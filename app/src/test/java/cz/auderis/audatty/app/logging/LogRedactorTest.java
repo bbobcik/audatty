@@ -1,0 +1,52 @@
+package cz.auderis.audatty.app.logging;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class LogRedactorTest {
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            org.apache.sshd.common.config.keys.loader.openssh.OpenSSHKeyPairResourceParser | extractKeyPairs(Z:\\fixture_keys\\demo_operator_20250101.openssh_priv.txt) read public key #1: ecdsa-sha2-nistp521 SHA256:L5chKqZMGesOhI2ZSqNyeTKW0BtA6XnswkPlk2Hqrg0 | extractKeyPairs(<redacted-path>) read public key #1: ecdsa-sha2-nistp521 SHA256:L5chKqZMGesOhI2ZSqNyeTKW0BtA6XnswkPlk2Hqrg0
+            org.apache.sshd.common.config.keys.loader.openssh.OpenSSHKeyPairResourceParser | extractKeyPairs(Z:\\fixture_keys\\demo_operator_20250101.openssh_priv.txt) add private key #1: ecdsa-sha2-nistp521 demo_operator_202501 | extractKeyPairs(<redacted-path>) add private key #1: ecdsa-sha2-nistp521 <redacted-comment>
+            org.apache.sshd.client.auth.keyboard.UserAuthKeyboardInteractive | processAuthDataRequest(session)[ssh-connection] response #1: superSecretPassword | processAuthDataRequest(session)[ssh-connection] response #1: <redacted>
+            org.apache.sshd.client.auth.pubkey.UserAuthPublicKey | appendSignature(session)[ssh-connection] name=publickey, key type=ecdsa-sha2-nistp521, fingerprint=SHA256:abc - verification data=00010203040506070809 | appendSignature(session)[ssh-connection] name=publickey, key type=ecdsa-sha2-nistp521, fingerprint=SHA256:abc - verification data=<redacted>
+            org.apache.sshd.server.kex.DHGServer | next(session)[id][K_S]:  00112233445566778899aabbccddeeff | next(session)[id][K_S]:  <redacted>
+            cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector | Loaded 1 SSH private key identity/identities from Z:\\fixture_keys\\demo_operator_20250101.openssh_priv.txt | Loaded 1 SSH private key identity/identities from <redacted-path>
+            """, delimiter = '|')
+    void shouldRedactSensitiveLogMessageParts(String loggerName, String message, String expected) {
+        // When
+        String redacted = LogRedactor.redactMessage(loggerName.strip(), message.strip());
+
+        // Then
+        assertThat(redacted).isEqualTo(expected.strip());
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            org.apache.sshd.common.session.helpers.AbstractSession | encode(session) packet #4 command=SSH_MSG_CHANNEL_DATA[94] len=32, pad=8, mac=16 | encode(session) packet #4 command=SSH_MSG_CHANNEL_DATA[94] len=32, pad=8, mac=16
+            cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector | Writing 5 byte(s) to SSH shell channel | Writing 5 byte(s) to SSH shell channel
+            """, delimiter = '|')
+    void shouldPreserveReviewableTraceMetadata(String loggerName, String message, String expected) {
+        // When
+        String redacted = LogRedactor.redactMessage(loggerName.strip(), message.strip());
+
+        // Then
+        assertThat(redacted).isEqualTo(expected.strip());
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            java.lang.IllegalArgumentException: Not a directory: Z:\\fixture_keys\\demo_operator_20250101.openssh_priv.txt | java.lang.IllegalArgumentException: Not a directory: <redacted-path>
+            java.io.IOException: password=letMeIn | java.io.IOException: password=<redacted>
+            """, delimiter = '|')
+    void shouldRedactSensitiveThrowableText(String throwableText, String expected) {
+        // When
+        String redacted = LogRedactor.redactThrowable(throwableText.strip());
+
+        // Then
+        assertThat(redacted).isEqualTo(expected.strip());
+    }
+}

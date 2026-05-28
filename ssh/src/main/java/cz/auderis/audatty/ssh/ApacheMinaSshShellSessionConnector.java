@@ -51,6 +51,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTING));
         SshClient client = clientFactory.createClient();
         try {
+            log.info("SSH transport connect started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             configureHostKeyPolicy(client, parameters);
             configureAuthentication(client, parameters.authentication());
             client.start();
@@ -58,8 +59,10 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
                     .verify(CONNECT_TIMEOUT)
                     .getSession();
+            log.info("SSH transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             log.trace("SSH transport connected, authenticating");
             authenticate(session, parameters.authentication());
+            log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             ChannelShell channel = session.createShellChannel(pty(initialSize), Map.of());
             channel.setRedirectErrorStream(true);
@@ -67,6 +70,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener);
             shellSession.startOutputReader(readerExecutor);
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
+            log.info("SSH shell channel opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             log.trace("SSH shell channel connected");
             return shellSession;
         } catch (IOException | RuntimeException exception) {
@@ -160,6 +164,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         public void close() throws IOException {
             state = SshConnectionState.DISCONNECTING;
             listener.onEvent(SshShellSessionEvent.state(state));
+            log.info("SSH shell session close started");
             try {
                 channel.close();
                 session.close();
@@ -167,6 +172,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 client.stop();
                 state = SshConnectionState.DISCONNECTED;
                 listener.onEvent(SshShellSessionEvent.state(state));
+                log.info("SSH shell session closed");
             }
         }
 

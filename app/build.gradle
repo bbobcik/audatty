@@ -17,7 +17,9 @@ dependencies {
     implementation libs.bundles.desktopUi
     implementation libs.bundles.loggingApi
 
+    compileOnly libs.logback.classic
     runtimeOnly libs.bundles.loggingRuntime
 
     testImplementation project(':support:test-utils')
+    testImplementation libs.logback.classic
 }

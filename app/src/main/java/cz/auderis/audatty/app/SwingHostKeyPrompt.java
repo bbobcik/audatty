@@ -3,15 +3,18 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPrompt;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import java.util.concurrent.atomic.AtomicReference;
 
+@Slf4j
 public final class SwingHostKeyPrompt implements HostKeyPrompt {
 
     @Override
     public HostKeyDecision decide(HostKeyIdentity identity) {
+        log.info("SSH unknown host-key prompt requested host={} algorithm={}", identity.hostAndPort(), identity.algorithm());
         AtomicReference<HostKeyDecision> decision = new AtomicReference<>(HostKeyDecision.REJECT);
         Runnable prompt = () -> {
             String message = "Trust SSH host key for " + identity.hostAndPort() + "?\n"
@@ -25,9 +28,11 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
             try {
                 SwingUtilities.invokeAndWait(prompt);
             } catch (Exception exception) {
+                log.warn("SSH unknown host-key prompt failed; rejecting host key", exception);
                 return HostKeyDecision.REJECT;
             }
         }
+        log.info("SSH unknown host-key prompt decision host={} decision={}", identity.hostAndPort(), decision.get());
         return decision.get();
     }
 }

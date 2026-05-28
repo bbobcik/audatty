@@ -7,6 +7,7 @@ import cz.auderis.audatty.terminal.core.TerminalParser;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalTextStyle;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
@@ -28,6 +29,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
+@Slf4j
 public final class TerminalPanel extends JComponent {
 
     private static final long serialVersionUID = 1L;
@@ -100,9 +102,11 @@ public final class TerminalPanel extends JComponent {
     }
 
     public void copyVisibleTextToClipboard() {
+        String text = visibleText();
+        log.info("Terminal copy requested characters={} lines={}", text.length(), lineCount(text));
         Toolkit.getDefaultToolkit()
                 .getSystemClipboard()
-                .setContents(new StringSelection(visibleText()), null);
+                .setContents(new StringSelection(text), null);
     }
 
     public void pasteClipboardText() {
@@ -111,9 +115,11 @@ public final class TerminalPanel extends JComponent {
                     .getSystemClipboard()
                     .getData(DataFlavor.stringFlavor);
             if (value instanceof String text) {
+                log.info("Terminal paste requested characters={} lines={}", text.length(), lineCount(text));
                 emitInput(inputEncoder.encodePaste(text));
             }
-        } catch (UnsupportedFlavorException | IOException ignored) {
+        } catch (UnsupportedFlavorException | IOException exception) {
+            log.warn("Terminal paste failed", exception);
         }
     }
 
@@ -239,6 +245,7 @@ public final class TerminalPanel extends JComponent {
                 TerminalSize size = estimateTerminalSize();
                 if (!size.equals(lastReportedSize)) {
                     lastReportedSize = size;
+                    log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
                     sizeListeners.forEach(listener -> listener.onTerminalSizeChanged(size));
                 }
             }
@@ -246,11 +253,42 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void encodeAndEmit(KeyEvent event) {
-        inputEncoder.encode(event).ifPresent(this::emitInput);
+        inputEncoder.encode(event).ifPresent(bytes -> {
+            log.trace(
+                    "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
+                    inputKind(event),
+                    event.getKeyCode(),
+                    event.getModifiersEx(),
+                    bytes.length);
+            emitInput(bytes);
+        });
     }
 
     private void emitInput(byte[] bytes) {
         byte[] copy = bytes.clone();
         inputListeners.forEach(listener -> listener.onInput(copy.clone()));
+    }
+
+    private String inputKind(KeyEvent event) {
+        if (event.getID() == KeyEvent.KEY_TYPED) {
+            return "printable";
+        }
+        return switch (event.getKeyCode()) {
+            case KeyEvent.VK_ENTER -> "enter";
+            case KeyEvent.VK_BACK_SPACE -> "backspace";
+            case KeyEvent.VK_TAB -> "tab";
+            case KeyEvent.VK_ESCAPE -> "escape";
+            case KeyEvent.VK_DELETE -> "delete";
+            case KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_RIGHT, KeyEvent.VK_LEFT -> "arrow";
+            case KeyEvent.VK_HOME, KeyEvent.VK_END, KeyEvent.VK_PAGE_UP, KeyEvent.VK_PAGE_DOWN -> "navigation";
+            default -> "special";
+        };
+    }
+
+    private int lineCount(String text) {
+        if (text.isEmpty()) {
+            return 0;
+        }
+        return (int) text.chars().filter(character -> character == '\n').count() + 1;
     }
 }

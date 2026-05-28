@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
@@ -51,6 +52,12 @@ public final class TerminalSessionCoordinator {
 
     public void connect(SshConnectionParameters parameters) {
         reportStatus("CONNECTING");
+        log.info(
+                "SSH session connect requested host={} port={} username={} authentication={}",
+                parameters.host(),
+                parameters.port(),
+                parameters.username(),
+                authenticationKind(parameters));
         log.trace("Queueing SSH connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         connectionExecutor.submit(() -> {
             try {
@@ -65,8 +72,10 @@ public final class TerminalSessionCoordinator {
     public void disconnect() {
         SshShellSession session = activeSession;
         if (session == null) {
+            log.debug("SSH session disconnect requested with no active session");
             return;
         }
+        log.info("SSH session disconnect requested");
         connectionExecutor.submit(() -> {
             try {
                 session.close();
@@ -95,10 +104,13 @@ public final class TerminalSessionCoordinator {
         if (event.type() == SshShellSessionEventType.OUTPUT) {
             SwingUtilities.invokeLater(() -> terminalPanel.acceptOutput(event.bytes()));
         } else if (event.type() == SshShellSessionEventType.STATE) {
+            log.info("SSH session state changed to {}", event.message());
             reportStatus(event.message());
         } else if (event.type() == SshShellSessionEventType.FAILURE) {
+            log.warn("SSH session failure reported: {}", event.message());
             reportStatus("FAILED: " + event.message());
         } else if (event.type() == SshShellSessionEventType.CLOSED) {
+            log.info("SSH session channel closed");
             reportStatus("CLOSED");
         }
     }
@@ -115,5 +127,12 @@ public final class TerminalSessionCoordinator {
 
     private void reportStatus(String status) {
         SwingUtilities.invokeLater(() -> statusConsumer.accept(status));
+    }
+
+    private String authenticationKind(SshConnectionParameters parameters) {
+        return switch (parameters.authentication()) {
+            case SshAuthentication.Password ignored -> "password";
+            case SshAuthentication.PublicKeyFile ignored -> "public-key";
+        };
     }
 }

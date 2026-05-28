@@ -1,7 +1,10 @@
 <configuration>
+    <conversionRule conversionWord="redactedMsg" converterClass="cz.auderis.audatty.app.logging.RedactedMessageConverter"/>
+    <conversionRule conversionWord="redactedEx" converterClass="cz.auderis.audatty.app.logging.RedactedThrowableConverter"/>
+
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger - %msg%n</pattern>
+            <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger - %redactedMsg%n%redactedEx</pattern>
         </encoder>
     </appender>
 
