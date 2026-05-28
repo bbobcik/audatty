@@ -102,6 +102,33 @@ class TerminalParserTest {
         assertThat(screen.lineText(0)).isEqualTo("AB    ");
     }
 
+    @Test
+    void shouldConsumeCharacterSetDesignationsWithoutRenderingSelectors() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(6, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept("A\u001B(0B\u001B(B".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB    ");
+    }
+
+    @Test
+    void shouldUseAlternateScreenForFullScreenApplications() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept("shell".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept("\u001B[?1049hhtop\u001B[?1049l".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).startsWith("shell");
+    }
+
     private static Stream<Arguments> printableTextAndControlCases() {
         return Stream.of(
                 Arguments.of("plain text", "plain text"),

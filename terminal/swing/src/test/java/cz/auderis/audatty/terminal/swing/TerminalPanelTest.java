@@ -39,6 +39,18 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldUseModelSizeBeforeComponentIsLaidOut() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
+
+        // When
+        TerminalSize size = panel.estimateTerminalSize();
+
+        // Then
+        assertThat(size).isEqualTo(new TerminalSize(80, 24));
+    }
+
+    @Test
     void shouldNotifySizeListenersWhenComponentSizeChanges() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
@@ -51,5 +63,18 @@ class TerminalPanelTest {
 
         // Then
         assertThat(sizes).isNotEmpty();
+    }
+
+    @Test
+    void shouldResizeScreenModelWhenComponentSizeChanges() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        panel.setSize(120, 60);
+
+        // When
+        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+
+        // Then
+        assertThat(panel.screen().size()).isEqualTo(panel.currentTerminalSize());
     }
 }

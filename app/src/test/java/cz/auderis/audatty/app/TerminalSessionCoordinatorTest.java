@@ -42,6 +42,43 @@ class TerminalSessionCoordinatorTest {
         assertThat(connector.session.writes).containsExactly(new byte[] { 'A' });
     }
 
+    @Test
+    void shouldConnectWithLastReportedTerminalSize() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        panel.setSize(120, 60);
+        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // Then
+        assertThat(connector.initialSize).isEqualTo(panel.currentTerminalSize());
+    }
+
+    @Test
+    void shouldIgnoreInputAfterRemoteChannelClose() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+        connector.listener.onEvent(new SshShellSessionEvent(cz.auderis.audatty.ssh.SshShellSessionEventType.CLOSED, new byte[0], ""));
+
+        // When
+        KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, 'A');
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyTyped(event);
+        }
+
+        // Then
+        assertThat(connector.session.writes).isEmpty();
+    }
+
     private static SshConnectionParameters parameters() {
         return new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
     }
@@ -54,6 +91,8 @@ class TerminalSessionCoordinatorTest {
     private static final class FakeConnector implements SshShellSessionConnector {
         private final CountDownLatch connected = new CountDownLatch(1);
         private FakeSession session;
+        private TerminalSize initialSize;
+        private SshShellSessionListener listener;
 
         @Override
         public SshShellSession connect(
@@ -61,6 +100,8 @@ class TerminalSessionCoordinatorTest {
                 TerminalSize initialSize,
                 SshShellSessionListener listener
         ) {
+            this.initialSize = initialSize;
+            this.listener = listener;
             session = new FakeSession();
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
             connected.countDown();

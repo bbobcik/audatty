@@ -10,6 +10,7 @@ public final class TerminalParser {
     private enum State {
         GROUND,
         ESCAPE,
+        CHARSET_DESIGNATION,
         CSI,
         OSC,
         OSC_ESC
@@ -41,6 +42,7 @@ public final class TerminalParser {
         switch (state) {
             case GROUND -> acceptGroundByte(value);
             case ESCAPE -> acceptEscapeByte(value);
+            case CHARSET_DESIGNATION -> state = State.GROUND;
             case CSI -> acceptCsiByte(value);
             case OSC -> acceptOscByte(value);
             case OSC_ESC -> acceptOscEscByte(value);
@@ -81,6 +83,7 @@ public final class TerminalParser {
                 state = State.CSI;
             }
             case ']' -> state = State.OSC;
+            case '(', ')', '*', '+', '-' -> state = State.CHARSET_DESIGNATION;
             case '7', '8' -> state = State.GROUND;
             default -> state = State.GROUND;
         }
@@ -127,8 +130,10 @@ public final class TerminalParser {
             }
             case 'G' -> screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor().row());
             case 'H', 'f' -> screen.moveCursorTo(oneBased(values, 1) - 1, oneBased(values, 0) - 1);
+            case 'd' -> screen.moveCursorTo(screen.cursor().column(), oneBased(values, 0) - 1);
             case 'J' -> screen.eraseDisplay(valueOrDefault(values, 0, 0));
             case 'K' -> screen.eraseLine(valueOrDefault(values, 0, 0));
+            case 'X' -> screen.eraseCharacters(oneBased(values, 0));
             case 'm' -> applySgr(values);
             case 'h' -> applyPrivateMode(privateMode, values, true);
             case 'l' -> applyPrivateMode(privateMode, values, false);
@@ -144,6 +149,8 @@ public final class TerminalParser {
         for (int value : values) {
             if (value == 25) {
                 screen.setCursorVisible(enabled);
+            } else if (value == 47 || value == 1047 || value == 1049) {
+                screen.setAlternateScreen(enabled);
             }
         }
     }

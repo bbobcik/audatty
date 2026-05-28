@@ -25,7 +25,7 @@ class ApplicationSettingsStoreTest {
     void shouldSaveAndLoadSettings() throws Exception {
         // Given
         ApplicationSettingsStore store = new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper());
-        ApplicationSettings settings = new ApplicationSettings("Audatty", "host", 2022, "user", 500);
+        ApplicationSettings settings = new ApplicationSettings("Audatty", "host", 2022, "user", "C:\\keys\\id.txt", 500);
 
         // When
         store.save(settings);

@@ -63,6 +63,7 @@ public final class MainWindowFactory {
                             parameters.host(),
                             parameters.port(),
                             parameters.username(),
+                            privateKeyFile(parameters),
                             settings.scrollbackSize()));
                 } catch (IOException ignored) {
                 }
@@ -71,5 +72,12 @@ public final class MainWindowFactory {
         } catch (IOException exception) {
             javax.swing.JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", javax.swing.JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private String privateKeyFile(cz.auderis.audatty.ssh.SshConnectionParameters parameters) {
+        return switch (parameters.authentication()) {
+            case cz.auderis.audatty.ssh.SshAuthentication.Password ignored -> "";
+            case cz.auderis.audatty.ssh.SshAuthentication.PublicKeyFile publicKey -> publicKey.privateKeyFile().toString();
+        };
     }
 }

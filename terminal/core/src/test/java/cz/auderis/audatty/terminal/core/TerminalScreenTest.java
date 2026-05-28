@@ -115,6 +115,23 @@ class TerminalScreenTest {
         assertThat(screen.cellAt(1, 0)).isEqualTo(TerminalCell.blank(style));
     }
 
+    @Test
+    void shouldEraseCharactersFromCursorWithoutMovingCursor() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(5, 1), 10);
+        "abcde".chars()
+                .mapToObj(character -> (char) character)
+                .forEach(screen::put);
+        screen.moveCursorTo(1, 0);
+
+        // When
+        screen.eraseCharacters(3);
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("a   e");
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 0, true));
+    }
+
     private static void writeLine(TerminalScreen screen, String text) {
         text.chars()
                 .mapToObj(character -> (char) character)

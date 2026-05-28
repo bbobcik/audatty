@@ -15,12 +15,14 @@ final class LogRedactor {
             "(?i)(read public key #\\d+: \\S+ \\S+) \\S+");
     private static final Pattern PRIVATE_KEY_COMMENT = Pattern.compile(
             "(?i)(add private key #\\d+: \\S+) \\S+");
+    private static final Pattern HEX_CHUNK = Pattern.compile(
+            "(?i)(\\[chunk #\\d+]\\([^)]*\\) ).*");
     private static final Pattern PASSWORD_VALUE = Pattern.compile(
             "(?i)(\\b(?:password|passphrase|secret)(?:\\s+(?:fingerprint|identity))?\\s*[=:]\\s*)\\S+");
     private static final Pattern KEYBOARD_INTERACTIVE_RESPONSE = Pattern.compile(
             "(?i)(\\bresponse #\\d+:\\s*).*");
     private static final Pattern SENSITIVE_ASSIGNMENT = Pattern.compile(
-            "(?i)(\\b(?:verification data|generated signature|expected signature|signature|data|cookie)\\s*[:=]\\s*)(?:\\[[^]]*]|\\S+)");
+            "(?i)(\\b(?:verification data|generated signature|expected signature|signature|data|cookie|seed)\\s*[:=]\\s*).*");
     private static final Pattern DH_PAYLOAD = Pattern.compile(
             "(\\[(?:K_S|f|sigH)]\\s*:\\s*)[0-9A-Fa-f: ]+");
 
@@ -57,6 +59,7 @@ final class LogRedactor {
         String redacted = KEY_RESOURCE_METHOD.matcher(message).replaceAll("$1(" + REDACTED_PATH + ")");
         redacted = PUBLIC_KEY_COMMENT.matcher(redacted).replaceAll("$1 " + REDACTED_COMMENT);
         redacted = PRIVATE_KEY_COMMENT.matcher(redacted).replaceAll("$1 " + REDACTED_COMMENT);
+        redacted = HEX_CHUNK.matcher(redacted).replaceAll("$1" + REDACTED);
         redacted = KEYBOARD_INTERACTIVE_RESPONSE.matcher(redacted).replaceAll("$1" + REDACTED);
         redacted = SENSITIVE_ASSIGNMENT.matcher(redacted).replaceAll("$1" + REDACTED);
         redacted = DH_PAYLOAD.matcher(redacted).replaceAll("$1" + REDACTED);

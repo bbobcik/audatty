@@ -61,7 +61,7 @@ public final class TerminalSessionCoordinator {
         log.trace("Queueing SSH connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         connectionExecutor.submit(() -> {
             try {
-                activeSession = connector.connect(parameters, terminalPanel.estimateTerminalSize(), this::handleEvent);
+                activeSession = connector.connect(parameters, terminalPanel.currentTerminalSize(), this::handleEvent);
             } catch (Exception exception) {
                 log.error("SSH connection failed", exception);
                 reportFailure(exception);
@@ -90,6 +90,10 @@ public final class TerminalSessionCoordinator {
     private void writeInput(byte[] bytes) {
         SshShellSession session = activeSession;
         if (session == null || session.state() != SshConnectionState.CONNECTED) {
+            log.trace(
+                    "Dropping {} byte(s) of terminal input because session is {}",
+                    bytes.length,
+                    session == null ? "absent" : session.state());
             return;
         }
         try {
@@ -106,11 +110,15 @@ public final class TerminalSessionCoordinator {
         } else if (event.type() == SshShellSessionEventType.STATE) {
             log.info("SSH session state changed to {}", event.message());
             reportStatus(event.message());
+            if (SshConnectionState.CONNECTED.name().equals(event.message())) {
+                SwingUtilities.invokeLater(terminalPanel::requestFocusInWindow);
+            }
         } else if (event.type() == SshShellSessionEventType.FAILURE) {
             log.warn("SSH session failure reported: {}", event.message());
             reportStatus("FAILED: " + event.message());
         } else if (event.type() == SshShellSessionEventType.CLOSED) {
             log.info("SSH session channel closed");
+            activeSession = null;
             reportStatus("CLOSED");
         }
     }

@@ -35,6 +35,10 @@ public final class ConnectDialog {
         hostField.setText(settings.lastHost());
         portField.setText(Integer.toString(settings.lastPort()));
         usernameField.setText(settings.lastUsername());
+        keyFileField.setText(settings.lastPrivateKeyFile());
+        if (!settings.lastPrivateKeyFile().isBlank()) {
+            publicKeyAuthentication.setSelected(true);
+        }
         JPanel panel = contentPanel(owner);
         int result = JOptionPane.showConfirmDialog(owner, panel, "Connect", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result != JOptionPane.OK_OPTION) {

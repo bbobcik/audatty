@@ -5,6 +5,7 @@ public record ApplicationSettings(
         String lastHost,
         int lastPort,
         String lastUsername,
+        String lastPrivateKeyFile,
         int scrollbackSize
 ) {
 
@@ -21,12 +22,15 @@ public record ApplicationSettings(
         if (lastUsername == null) {
             lastUsername = "";
         }
+        if (lastPrivateKeyFile == null) {
+            lastPrivateKeyFile = "";
+        }
         if (scrollbackSize < 0) {
             throw new IllegalArgumentException("Scrollback size must not be negative");
         }
     }
 
     public static ApplicationSettings defaults() {
-        return new ApplicationSettings("Audatty", "", 22, "", 1_000);
+        return new ApplicationSettings("Audatty", "", 22, "", "", 1_000);
     }
 }

@@ -10,6 +10,11 @@ public final class TerminalScreen {
     private TerminalBuffer buffer;
     private TerminalCursor cursor;
     private TerminalTextStyle currentStyle;
+    private TerminalBuffer mainBuffer;
+    private TerminalCursor mainCursor;
+    private TerminalTextStyle mainStyle;
+    private boolean mainPendingWrap;
+    private boolean alternateScreen;
     private final int scrollbackLimit;
     private final List<List<TerminalCell>> scrollback;
     private boolean pendingWrap;
@@ -134,6 +139,14 @@ public final class TerminalScreen {
         }
     }
 
+    public void eraseCharacters(int count) {
+        int endColumn = Math.min(size.columns(), cursor.column() + Math.max(0, count));
+        for (int column = cursor.column(); column < endColumn; column++) {
+            buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+        }
+        pendingWrap = false;
+    }
+
     public void eraseDisplay(int mode) {
         switch (mode) {
             case 0 -> {
@@ -170,15 +183,43 @@ public final class TerminalScreen {
         pendingWrap = false;
     }
 
+    public void setAlternateScreen(boolean enabled) {
+        if (enabled == alternateScreen) {
+            return;
+        }
+        if (enabled) {
+            mainBuffer = buffer;
+            mainCursor = cursor;
+            mainStyle = currentStyle;
+            mainPendingWrap = pendingWrap;
+            buffer = new TerminalBuffer(size, currentStyle);
+            cursor = TerminalCursor.home();
+            pendingWrap = false;
+            alternateScreen = true;
+        } else {
+            buffer = mainBuffer == null ? new TerminalBuffer(size, currentStyle) : mainBuffer;
+            cursor = mainCursor == null ? TerminalCursor.home() : mainCursor;
+            currentStyle = mainStyle == null ? TerminalTextStyle.defaults() : mainStyle;
+            pendingWrap = mainPendingWrap;
+            mainBuffer = null;
+            mainCursor = null;
+            mainStyle = null;
+            mainPendingWrap = false;
+            alternateScreen = false;
+        }
+    }
+
     public void resize(TerminalSize newSize) {
-        TerminalBuffer resized = new TerminalBuffer(newSize, currentStyle);
-        int columnsToCopy = Math.min(size.columns(), newSize.columns());
-        int rowsToCopy = Math.min(size.rows(), newSize.rows());
-        for (int row = 0; row < rowsToCopy; row++) {
-            for (int column = 0; column < columnsToCopy; column++) {
-                resized.put(column, row, buffer.cellAt(column, row));
+        if (alternateScreen && mainBuffer != null) {
+            mainBuffer = resizeBuffer(mainBuffer, size, newSize, mainStyle == null ? currentStyle : mainStyle);
+            if (mainCursor != null) {
+                mainCursor = new TerminalCursor(
+                        Math.min(mainCursor.column(), newSize.columns() - 1),
+                        Math.min(mainCursor.row(), newSize.rows() - 1),
+                        mainCursor.visible());
             }
         }
+        TerminalBuffer resized = resizeBuffer(buffer, size, newSize, currentStyle);
         size = newSize;
         buffer = resized;
         cursor = new TerminalCursor(
@@ -186,6 +227,18 @@ public final class TerminalScreen {
                 Math.min(cursor.row(), newSize.rows() - 1),
                 cursor.visible());
         pendingWrap = false;
+    }
+
+    private TerminalBuffer resizeBuffer(TerminalBuffer source, TerminalSize oldSize, TerminalSize newSize, TerminalTextStyle style) {
+        TerminalBuffer resized = new TerminalBuffer(newSize, style);
+        int columnsToCopy = Math.min(oldSize.columns(), newSize.columns());
+        int rowsToCopy = Math.min(oldSize.rows(), newSize.rows());
+        for (int row = 0; row < rowsToCopy; row++) {
+            for (int column = 0; column < columnsToCopy; column++) {
+                resized.put(column, row, source.cellAt(column, row));
+            }
+        }
+        return resized;
     }
 
     public String lineText(int row) {

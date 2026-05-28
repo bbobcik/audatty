@@ -1,6 +1,7 @@
 <configuration>
-    <conversionRule conversionWord="redactedMsg" converterClass="cz.auderis.audatty.app.logging.RedactedMessageConverter"/>
-    <conversionRule conversionWord="redactedEx" converterClass="cz.auderis.audatty.app.logging.RedactedThrowableConverter"/>
+    <conversionRule conversionWord="redactedMsg" class="cz.auderis.audatty.app.logging.RedactedMessageConverter"/>
+    <conversionRule conversionWord="redactedEx" class="cz.auderis.audatty.app.logging.RedactedThrowableConverter"/>
+    <timestamp key="runTimestamp" datePattern="yyyyMMdd-HHmmss"/>
 
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
@@ -8,8 +9,17 @@
         </encoder>
     </appender>
 
+    <appender name="RUN_FILE" class="ch.qos.logback.core.FileAppender">
+        <file>${user.home}/.audatty/logs/audatty-${runTimestamp}.log</file>
+        <append>false</append>
+        <encoder>
+            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger - %redactedMsg%n%redactedEx</pattern>
+        </encoder>
+    </appender>
+
     <root level="TRACE">
         <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="RUN_FILE"/>
     </root>
 
     <logger name="cz.auderis.audatty" level="TRACE"/>

@@ -25,6 +25,8 @@ import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
@@ -42,7 +44,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient TerminalParser parser;
     private final transient TerminalScreen screen;
-    private transient TerminalSize lastReportedSize;
+    private transient volatile TerminalSize lastReportedSize;
 
     @Inject
     public TerminalPanel() {
@@ -84,10 +86,17 @@ public final class TerminalPanel extends JComponent {
     }
 
     public TerminalSize estimateTerminalSize() {
+        if (getWidth() <= 0 || getHeight() <= 0) {
+            return lastReportedSize;
+        }
         FontMetrics metrics = getFontMetrics(getFont());
         int columns = Math.max(1, getWidth() / Math.max(1, metrics.charWidth('W')));
         int rows = Math.max(1, getHeight() / Math.max(1, metrics.getHeight()));
         return new TerminalSize(columns, rows);
+    }
+
+    public TerminalSize currentTerminalSize() {
+        return lastReportedSize;
     }
 
     public String visibleText() {
@@ -211,6 +220,12 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void installInputHandling() {
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mousePressed(MouseEvent event) {
+                requestFocusInWindow();
+            }
+        });
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent event) {
@@ -245,7 +260,9 @@ public final class TerminalPanel extends JComponent {
                 TerminalSize size = estimateTerminalSize();
                 if (!size.equals(lastReportedSize)) {
                     lastReportedSize = size;
+                    screen.resize(size);
                     log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
+                    repaint();
                     sizeListeners.forEach(listener -> listener.onTerminalSizeChanged(size));
                 }
             }

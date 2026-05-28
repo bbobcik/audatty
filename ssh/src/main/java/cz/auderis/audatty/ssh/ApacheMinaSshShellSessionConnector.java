@@ -20,6 +20,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 @Slf4j
 public final class ApacheMinaSshShellSessionConnector implements SshShellSessionConnector {
@@ -126,6 +127,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         private final ClientSession session;
         private final ChannelShell channel;
         private final SshShellSessionListener listener;
+        private final AtomicBoolean closed;
         private volatile SshConnectionState state;
 
         private ApacheMinaSshShellSession(
@@ -138,6 +140,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             this.session = session;
             this.channel = channel;
             this.listener = listener;
+            this.closed = new AtomicBoolean(false);
             this.state = SshConnectionState.CONNECTED;
         }
 
@@ -162,6 +165,10 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
         @Override
         public void close() throws IOException {
+            if (!closed.compareAndSet(false, true)) {
+                log.debug("SSH shell session close requested after session was already closed");
+                return;
+            }
             state = SshConnectionState.DISCONNECTING;
             listener.onEvent(SshShellSessionEvent.state(state));
             log.info("SSH shell session close started");
@@ -185,12 +192,33 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                         log.trace("Read {} byte(s) from SSH shell channel", read);
                         listener.onEvent(SshShellSessionEvent.output(java.util.Arrays.copyOf(buffer, read)));
                     }
-                    listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));
+                    handleRemoteChannelClosed();
                 } catch (IOException exception) {
-                    state = SshConnectionState.FAILED;
-                    listener.onEvent(SshShellSessionEvent.failure(exception));
+                    if (!closed.get()) {
+                        state = SshConnectionState.FAILED;
+                        listener.onEvent(SshShellSessionEvent.failure(exception));
+                    }
                 }
             });
+        }
+
+        private void handleRemoteChannelClosed() {
+            log.info("SSH shell channel closed by remote");
+            if (closed.compareAndSet(false, true)) {
+                try {
+                    session.close();
+                } catch (IOException exception) {
+                    log.debug("SSH session close after remote channel close failed", exception);
+                } finally {
+                    client.stop();
+                    state = SshConnectionState.DISCONNECTED;
+                    listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));
+                    listener.onEvent(SshShellSessionEvent.state(state));
+                    log.info("SSH shell session closed after remote channel close");
+                }
+            } else {
+                listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));
+            }
         }
     }
 }
