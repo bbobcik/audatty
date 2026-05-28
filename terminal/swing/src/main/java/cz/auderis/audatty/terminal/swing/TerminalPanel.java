@@ -104,8 +104,11 @@ public final class TerminalPanel extends JComponent {
             return lastReportedSize;
         }
         FontMetrics metrics = getFontMetrics(getFont());
-        int columns = Math.max(1, getWidth() / Math.max(1, metrics.charWidth('W')));
-        int rows = Math.max(1, getHeight() / Math.max(1, metrics.getHeight()));
+        int border = outerBorderSize();
+        int contentWidth = Math.max(1, getWidth() - border * 2);
+        int contentHeight = Math.max(1, getHeight() - border * 2);
+        int columns = Math.max(1, contentWidth / Math.max(1, metrics.charWidth('W')));
+        int rows = Math.max(1, contentHeight / Math.max(1, metrics.getHeight()));
         return new TerminalSize(columns, rows);
     }
 
@@ -126,6 +129,7 @@ public final class TerminalPanel extends JComponent {
         setFont(new Font(this.preferences.fontFamily(), Font.PLAIN, this.preferences.fontSize()));
         setForeground(this.preferences.theme().foreground());
         setBackground(this.preferences.theme().background());
+        setBorder(null);
         updatePreferredTerminalSize();
         refreshTerminalSize();
         revalidate();
@@ -247,15 +251,40 @@ public final class TerminalPanel extends JComponent {
             int cellWidth = Math.max(1, metrics.charWidth('W'));
             int cellHeight = Math.max(1, metrics.getHeight());
             int baselineOffset = metrics.getAscent();
+            int border = outerBorderSize();
             for (int row = 0; row < screen.size().rows(); row++) {
                 for (int column = 0; column < screen.size().columns(); column++) {
-                    paintCell(graphics2d, metrics, cellWidth, cellHeight, baselineOffset, column, row);
+                    paintCell(graphics2d, metrics, cellWidth, cellHeight, baselineOffset, border, column, row);
                 }
             }
-            paintCursor(graphics2d, cellWidth, cellHeight);
+            paintTint(graphics2d, border);
+            paintCursor(graphics2d, cellWidth, cellHeight, border);
+            paintOuterBorder(graphics2d);
         } finally {
             graphics2d.dispose();
         }
+    }
+
+    private void paintTint(Graphics2D graphics, int border) {
+        if (preferences.tintColor() == null || preferences.tintStrength() <= 0) {
+            return;
+        }
+        Color tint = preferences.tintColor();
+        int alpha = Math.clamp((int) Math.round(90.0 * preferences.tintStrength() / 100.0), 0, 90);
+        graphics.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
+        graphics.fillRect(border, border, Math.max(0, getWidth() - border * 2), Math.max(0, getHeight() - border * 2));
+    }
+
+    private void paintOuterBorder(Graphics2D graphics) {
+        int border = outerBorderSize();
+        if (border <= 0) {
+            return;
+        }
+        graphics.setColor(preferences.borderColor());
+        graphics.fillRect(0, 0, getWidth(), border);
+        graphics.fillRect(0, Math.max(0, getHeight() - border), getWidth(), border);
+        graphics.fillRect(0, 0, border, getHeight());
+        graphics.fillRect(Math.max(0, getWidth() - border), 0, border, getHeight());
     }
 
     private void paintCell(
@@ -264,13 +293,14 @@ public final class TerminalPanel extends JComponent {
             int cellWidth,
             int cellHeight,
             int baselineOffset,
+            int border,
             int column,
             int row
     ) {
         TerminalCell cell = screen.cellAt(column, row);
         TerminalTextStyle style = cell.style();
-        int x = column * cellWidth;
-        int y = row * cellHeight;
+        int x = border + column * cellWidth;
+        int y = border + row * cellHeight;
         Color foreground = colorOf(style.foreground(), getForeground());
         Color background = colorOf(style.background(), getBackground());
         if (style.inverse()) {
@@ -291,13 +321,13 @@ public final class TerminalPanel extends JComponent {
         }
     }
 
-    private void paintCursor(Graphics2D graphics, int cellWidth, int cellHeight) {
+    private void paintCursor(Graphics2D graphics, int cellWidth, int cellHeight, int border) {
         if (!screen.cursor().visible()) {
             return;
         }
         graphics.setColor(preferences.theme().cursor());
-        int x = screen.cursor().column() * cellWidth;
-        int y = screen.cursor().row() * cellHeight;
+        int x = border + screen.cursor().column() * cellWidth;
+        int y = border + screen.cursor().row() * cellHeight;
         switch (preferences.cursorStyle()) {
             case BLOCK -> graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
             case UNDERLINE -> graphics.fillRect(x, y + cellHeight - 2, cellWidth, 2);
@@ -423,7 +453,8 @@ public final class TerminalPanel extends JComponent {
         FontMetrics metrics = getFontMetrics(getFont());
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
-        setPreferredSize(new Dimension(DEFAULT_COLUMNS * cellWidth, DEFAULT_ROWS * cellHeight));
+        int border = outerBorderSize();
+        setPreferredSize(new Dimension(DEFAULT_COLUMNS * cellWidth + border * 2, DEFAULT_ROWS * cellHeight + border * 2));
     }
 
     private void repaintImmediately() {
@@ -520,9 +551,14 @@ public final class TerminalPanel extends JComponent {
         FontMetrics metrics = getFontMetrics(getFont());
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
-        int column = Math.clamp(event.getX() / cellWidth, 0, screen.size().columns() - 1);
-        int row = Math.clamp(event.getY() / cellHeight, 0, screen.size().rows() - 1);
+        int border = outerBorderSize();
+        int column = Math.clamp((event.getX() - border) / cellWidth, 0, screen.size().columns() - 1);
+        int row = Math.clamp((event.getY() - border) / cellHeight, 0, screen.size().rows() - 1);
         return new SelectionPoint(column, row);
+    }
+
+    private int outerBorderSize() {
+        return preferences.borderColor() == null ? 0 : preferences.borderSize();
     }
 
     private void selectWord(SelectionPoint point) {

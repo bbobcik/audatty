@@ -130,6 +130,57 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldApplyVisualDecorationPreferences() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        TerminalPanelPreferences preferences = new TerminalPanelPreferences(
+                "DialogInput",
+                18,
+                TerminalTheme.light(),
+                TerminalCursorStyle.BAR,
+                TerminalPastePolicy.PASTE_IMMEDIATELY,
+                new Color(128, 0, 0),
+                3,
+                new Color(255, 0, 0),
+                40);
+
+        // When
+        panel.applyPreferences(preferences);
+
+        // Then
+        assertThat(panel.preferences()).isEqualTo(preferences);
+        assertThat(panel.getBorder()).isNull();
+        assertThat(panel.getPreferredSize().width).isGreaterThan(0);
+    }
+
+    @Test
+    void shouldTreatVisualBorderAsOuterAreaWhenEstimatingTerminalSize() {
+        // Given
+        TerminalPanel plainPanel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
+        plainPanel.setSize(200, 100);
+        TerminalSize plainSize = plainPanel.estimateTerminalSize();
+        TerminalPanel borderedPanel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
+        borderedPanel.applyPreferences(new TerminalPanelPreferences(
+                "Monospaced",
+                14,
+                TerminalTheme.dark(),
+                TerminalCursorStyle.BLOCK,
+                TerminalPastePolicy.CONFIRM_MULTILINE,
+                new Color(128, 0, 0),
+                20,
+                null,
+                0));
+        borderedPanel.setSize(200, 100);
+
+        // When
+        TerminalSize borderedSize = borderedPanel.estimateTerminalSize();
+
+        // Then
+        assertThat(borderedSize.columns()).isLessThan(plainSize.columns());
+        assertThat(borderedSize.rows()).isLessThan(plainSize.rows());
+    }
+
+    @Test
     void shouldRecalculateTerminalSizeWhenFontSizeChanges() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
