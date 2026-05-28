@@ -6,7 +6,11 @@ public record TerminalPreferences(
         TerminalThemeName theme,
         CursorStyle cursorStyle,
         int scrollbackSize,
-        PastePolicy pastePolicy
+        PastePolicy pastePolicy,
+        String borderColor,
+        Integer borderSize,
+        String tintColor,
+        Integer tintStrength
 ) {
 
     public TerminalPreferences {
@@ -28,6 +32,14 @@ public record TerminalPreferences(
         if (pastePolicy == null) {
             pastePolicy = PastePolicy.CONFIRM_MULTILINE;
         }
+        if (borderSize != null && borderSize < 0) {
+            throw new IllegalArgumentException("Terminal border size must not be negative");
+        }
+        if (tintStrength != null && (tintStrength < 0 || tintStrength > 100)) {
+            throw new IllegalArgumentException("Terminal tint strength must be between 0 and 100");
+        }
+        borderColor = normalizedColor(borderColor, "Terminal border color");
+        tintColor = normalizedColor(tintColor, "Terminal tint color");
     }
 
     public static TerminalPreferences defaults() {
@@ -37,10 +49,35 @@ public record TerminalPreferences(
                 TerminalThemeName.DARK,
                 CursorStyle.BLOCK,
                 1_000,
-                PastePolicy.CONFIRM_MULTILINE);
+                PastePolicy.CONFIRM_MULTILINE,
+                null,
+                null,
+                null,
+                null);
     }
 
     public TerminalPreferences withScrollbackSize(int scrollbackSize) {
-        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, scrollbackSize, pastePolicy);
+        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+    }
+
+    public TerminalPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            int scrollbackSize,
+            PastePolicy pastePolicy
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, scrollbackSize, pastePolicy, null, null, null, null);
+    }
+
+    private static String normalizedColor(String value, String label) {
+        if (value != null && value.isBlank()) {
+            return null;
+        }
+        if (value != null && !value.matches("#[0-9a-fA-F]{6}")) {
+            throw new IllegalArgumentException(label + " must use #RRGGBB format");
+        }
+        return value;
     }
 }

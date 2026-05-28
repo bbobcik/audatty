@@ -1,0 +1,56 @@
+package cz.auderis.audatty.settings;
+
+import java.util.UUID;
+
+public record SavedServerProfile(
+        String id,
+        String name,
+        String host,
+        int port,
+        String username,
+        SavedServerAuthentication authentication,
+        String privateKeyFile,
+        String startupCommand,
+        InheritableTerminalPreferences terminalPreferences
+) {
+
+    public SavedServerProfile {
+        if (id == null || id.isBlank()) {
+            id = UUID.randomUUID().toString();
+        }
+        if (name == null || name.isBlank()) {
+            throw new IllegalArgumentException("Saved server name must be specified");
+        }
+        if (host == null || host.isBlank()) {
+            throw new IllegalArgumentException("Saved server host must be specified");
+        }
+        if (port <= 0 || port > 65_535) {
+            throw new IllegalArgumentException("Saved server port must be between 1 and 65535");
+        }
+        if (username == null) {
+            username = "";
+        }
+        if (privateKeyFile == null) {
+            privateKeyFile = "";
+        }
+        if (startupCommand == null) {
+            startupCommand = "";
+        }
+        if (terminalPreferences == null) {
+            terminalPreferences = InheritableTerminalPreferences.empty();
+        }
+    }
+
+    public static SavedServerProfile password(String name, String host, int port, String username) {
+        return new SavedServerProfile(
+                UUID.randomUUID().toString(),
+                name,
+                host,
+                port,
+                username,
+                SavedServerAuthentication.PASSWORD,
+                "",
+                "",
+                InheritableTerminalPreferences.empty());
+    }
+}

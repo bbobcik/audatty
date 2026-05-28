@@ -1,0 +1,64 @@
+package cz.auderis.audatty.settings;
+
+public record InheritableTerminalPreferences(
+        String fontFamily,
+        Integer fontSize,
+        TerminalThemeName theme,
+        CursorStyle cursorStyle,
+        Integer scrollbackSize,
+        PastePolicy pastePolicy,
+        String borderColor,
+        Integer borderSize,
+        String tintColor,
+        Integer tintStrength
+) {
+
+    public InheritableTerminalPreferences {
+        if (fontFamily != null && fontFamily.isBlank()) {
+            fontFamily = null;
+        }
+        if (fontSize != null && fontSize <= 0) {
+            throw new IllegalArgumentException("Font size must be positive");
+        }
+        if (scrollbackSize != null && scrollbackSize < 0) {
+            throw new IllegalArgumentException("Scrollback size must not be negative");
+        }
+        if (borderSize != null && borderSize < 0) {
+            throw new IllegalArgumentException("Terminal border size must not be negative");
+        }
+        if (tintStrength != null && (tintStrength < 0 || tintStrength > 100)) {
+            throw new IllegalArgumentException("Terminal tint strength must be between 0 and 100");
+        }
+        borderColor = normalizedColor(borderColor, "Terminal border color");
+        tintColor = normalizedColor(tintColor, "Terminal tint color");
+    }
+
+    public static InheritableTerminalPreferences empty() {
+        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null);
+    }
+
+    public TerminalPreferences applyTo(TerminalPreferences base) {
+        TerminalPreferences fallback = base == null ? TerminalPreferences.defaults() : base;
+        return new TerminalPreferences(
+                fontFamily == null ? fallback.fontFamily() : fontFamily,
+                fontSize == null ? fallback.fontSize() : fontSize,
+                theme == null ? fallback.theme() : theme,
+                cursorStyle == null ? fallback.cursorStyle() : cursorStyle,
+                scrollbackSize == null ? fallback.scrollbackSize() : scrollbackSize,
+                pastePolicy == null ? fallback.pastePolicy() : pastePolicy,
+                borderColor == null ? fallback.borderColor() : borderColor,
+                borderSize == null ? fallback.borderSize() : borderSize,
+                tintColor == null ? fallback.tintColor() : tintColor,
+                tintStrength == null ? fallback.tintStrength() : tintStrength);
+    }
+
+    private static String normalizedColor(String value, String label) {
+        if (value != null && value.isBlank()) {
+            return null;
+        }
+        if (value != null && !value.matches("#[0-9a-fA-F]{6}")) {
+            throw new IllegalArgumentException(label + " must use #RRGGBB format");
+        }
+        return value;
+    }
+}
