@@ -16,14 +16,23 @@ import java.util.List;
 public final class SshPrivateKeyValidator {
 
     public SshPrivateKeyValidationResult validate(Path path) {
+        try {
+            List<KeyPair> loaded = loadKeyPairs(path);
+            return SshPrivateKeyValidationResult.valid("Loaded " + loaded.size() + " private key identity from " + path);
+        } catch (IOException exception) {
+            return SshPrivateKeyValidationResult.invalid(exception.getMessage());
+        }
+    }
+
+    public List<KeyPair> loadKeyPairs(Path path) throws IOException {
         if (path == null) {
-            return SshPrivateKeyValidationResult.invalid("Private key file is not selected");
+            throw new IOException("Private key file is not selected");
         }
         if (!Files.isRegularFile(path)) {
-            return SshPrivateKeyValidationResult.invalid("Private key file does not exist: " + path);
+            throw new IOException("Private key file does not exist: " + path);
         }
         if (!Files.isReadable(path)) {
-            return SshPrivateKeyValidationResult.invalid("Private key file is not readable: " + path);
+            throw new IOException("Private key file is not readable: " + path);
         }
         try (InputStream input = Files.newInputStream(path)) {
             Iterable<KeyPair> identities = SecurityUtils.loadKeyPairIdentities(
@@ -34,18 +43,15 @@ public final class SshPrivateKeyValidator {
             List<KeyPair> loaded = new ArrayList<>();
             identities.forEach(loaded::add);
             if (loaded.isEmpty()) {
-                return SshPrivateKeyValidationResult.invalid("No private key identities found in " + path);
+                throw new IOException("No private key identities found in " + path);
             }
-            return SshPrivateKeyValidationResult.valid("Loaded " + loaded.size() + " private key identity from " + path);
+            return List.copyOf(loaded);
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
-            return SshPrivateKeyValidationResult.invalid("Unable to read private key " + path + ": " + exception.getMessage());
+            throw new IOException("Unable to read private key " + path + ": " + exception.getMessage(), exception);
         }
     }
 
     public void requireValid(Path path) throws IOException {
-        SshPrivateKeyValidationResult result = validate(path);
-        if (!result.valid()) {
-            throw new IOException(result.message());
-        }
+        loadKeyPairs(path);
     }
 }

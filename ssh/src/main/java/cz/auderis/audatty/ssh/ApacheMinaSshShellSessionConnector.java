@@ -6,6 +6,7 @@ import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
+import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 
 import com.google.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -13,7 +14,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.security.KeyPair;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -89,12 +92,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
             log.trace("Validating SSH private key file {}", publicKeyFile.privateKeyFile());
-            privateKeyValidator.requireValid(publicKeyFile.privateKeyFile());
-            try {
-                SshClient.setKeyPairProvider(client, publicKeyFile.privateKeyFile(), false, false, null);
-            } catch (java.security.GeneralSecurityException exception) {
-                throw new IOException("Unable to load SSH private key", exception);
-            }
+            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(publicKeyFile.privateKeyFile());
+            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
+            log.trace("Loaded {} SSH private key identity/identities from {}", keyPairs.size(), publicKeyFile.privateKeyFile());
         }
     }
 
