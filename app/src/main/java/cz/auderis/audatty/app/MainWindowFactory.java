@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.terminal.swing.PlaceholderTerminalPanel;
+import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.RequiredArgsConstructor;
 import net.miginfocom.swing.MigLayout;
 
@@ -14,7 +14,7 @@ import java.awt.Dimension;
 @RequiredArgsConstructor(onConstructor_ = @Inject)
 public final class MainWindowFactory {
 
-    private final PlaceholderTerminalPanel terminalPanel;
+    private final TerminalPanel terminalPanel;
 
     public JFrame create() {
         JFrame frame = new JFrame("Audatty");
