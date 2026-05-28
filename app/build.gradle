@@ -1,0 +1,23 @@
+plugins {
+    id 'application'
+}
+
+application {
+    mainClass = 'cz.auderis.audatty.app.AudattyApplication'
+}
+
+dependencies {
+    implementation project(':terminal:core')
+    implementation project(':terminal:swing')
+    implementation project(':ssh')
+    implementation project(':settings')
+
+    implementation libs.bundles.commandLine
+    implementation libs.bundles.dependencyInjection
+    implementation libs.bundles.desktopUi
+    implementation libs.bundles.loggingApi
+
+    runtimeOnly libs.bundles.loggingRuntime
+
+    testImplementation project(':support:test-utils')
+}

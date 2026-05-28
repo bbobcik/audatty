@@ -1,0 +1,14 @@
+# Coding Agent Guidance
+
+- Read `doc/adr/` before making architectural changes.
+- Observe repository-local instructions under `.github/skills`.
+- Keep terminal core logic independent from Swing and SSH concerns.
+- Keep SSH transport independent from Swing rendering.
+- Do not bypass host-key verification in SSH-related work.
+- Use JUnit Jupiter and AssertJ for tests. Default to `@ParameterizedTest` unless the tested behavior has exactly one meaningful case; design tests by identifying the movable parts, making them parameters, and keeping the test body case-independent.
+- Keep tests deterministic; avoid ambient time, randomness, locale, timezone, filesystem, and network dependence unless a test explicitly covers one of those concerns.
+- Put cross-module reusable test support in `support/test-utils`.
+- Declare dependency versions and coherent dependency bundles in `gradle/libs.versions.toml`, not directly in module build scripts.
+- Prefer `libs.bundles.*` in module build scripts when a module needs a coherent dependency group.
+- Prefer Lombok for routine boilerplate where it improves clarity, including `@Slf4j` for loggers and `@RequiredArgsConstructor` for straightforward injected constructors.
+- Keep machine-local notes under `.machine_env/`; this directory is intentionally ignored by version control.

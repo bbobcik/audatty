@@ -1,0 +1,7 @@
+dependencies {
+    api project(':terminal:core')
+
+    api libs.bundles.dependencyInjection
+    implementation libs.bundles.desktopUi
+    implementation libs.bundles.loggingApi
+}
