@@ -1,0 +1,9 @@
+flowchart LR
+    user["User keyboard, mouse, clipboard"] --> clientTerm["Audatty terminal emulator"]
+    clientTerm --> renderer["Swing renderer"]
+    clientTerm <--> sshClient["SSH client session channel"]
+    sshClient <--> encrypted["Encrypted SSH transport"]
+    encrypted <--> sshd["Remote sshd"]
+    sshd <--> ptyMaster["Remote PTY master"]
+    ptyMaster <--> ptySlave["Remote PTY slave"]
+    ptySlave <--> remoteApp["Shell / vim / less / top"]

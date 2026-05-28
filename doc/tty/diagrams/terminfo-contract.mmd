@@ -1,0 +1,5 @@
+flowchart LR
+    term["TERM=xterm-256color"] --> db["terminfo database on remote host"]
+    db --> app["curses / app capability lookup"]
+    app --> output["emits sequences described by terminfo"]
+    output --> emulator["terminal emulator must actually support them"]

@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User as User
+    participant Swing as Swing input
+    participant Encoder as Input encoder
+    participant Ssh as Audatty SSH
+    participant Pty as Remote PTY
+    participant App as Remote app
+
+    User->>Swing: key press / paste / mouse
+    Swing->>Encoder: logical input event
+    Encoder->>Ssh: terminal input bytes
+    Ssh->>Pty: SSH channel data
+    Pty->>App: tty input

@@ -1,0 +1,7 @@
+flowchart LR
+    user["User keyboard, mouse, clipboard"] --> emulator["Terminal emulator"]
+    emulator --> screen["Screen model and renderer"]
+    emulator <--> ptyMaster["PTY master"]
+    ptyMaster <--> ptySlave["PTY slave"]
+    ptySlave <--> lineDiscipline["Kernel tty line discipline"]
+    lineDiscipline <--> app["Shell / TUI program"]

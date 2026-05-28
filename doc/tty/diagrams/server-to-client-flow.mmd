@@ -1,0 +1,15 @@
+sequenceDiagram
+    participant App as Remote app
+    participant Pty as Remote PTY
+    participant Sshd as sshd
+    participant Client as Audatty SSH
+    participant Parser as Terminal parser
+    participant Model as Screen model
+    participant Swing as Swing renderer
+
+    App->>Pty: write bytes
+    Pty->>Sshd: terminal output stream
+    Sshd->>Client: SSH channel data
+    Client->>Parser: byte chunks
+    Parser->>Model: cell and mode updates
+    Model->>Swing: repaint dirty region
