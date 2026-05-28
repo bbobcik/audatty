@@ -10,6 +10,7 @@ miglayout = "11.4.3"
 picocli = "4.7.7"
 slf4j = "2.0.18"
 sshd = "2.18.0"
+testcontainers = "2.0.5"
 
 [libraries]
 assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
@@ -25,6 +26,8 @@ picocli = { module = "info.picocli:picocli", version.ref = "picocli" }
 slf4j-api = { module = "org.slf4j:slf4j-api", version.ref = "slf4j" }
 sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" }
 sshd-mina = { module = "org.apache.sshd:sshd-mina", version.ref = "sshd" }
+testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
 
 [bundles]
 desktopUi = [ "flatlaf", "miglayout-swing" ]
@@ -36,3 +39,4 @@ loggingRuntime = [ "logback-classic" ]
 sshClient = [ "sshd-core", "sshd-mina" ]
 testPlatform = [ "junit-jupiter", "assertj-core" ]
 testPlatformRuntime = [ "junit-platform-launcher" ]
+containerTesting = [ "testcontainers", "testcontainers-junit-jupiter" ]

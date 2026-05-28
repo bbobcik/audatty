@@ -9,6 +9,7 @@ The Phase 1 client is intentionally limited. It is suitable for validating the c
 ## Build And Run
 
 - Build and test: `.\gradlew.bat build`
+- Run SSH container integration tests: `.\gradlew.bat :ssh:integrationTest` (requires Docker)
 - Run the application: `.\gradlew.bat :app:run`
 - Run the terminal simulator: `.\gradlew.bat :terminal:sim:run`
 

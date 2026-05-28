@@ -1,7 +1,30 @@
+sourceSets {
+    integrationTest {
+        compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+
+configurations {
+    integrationTestImplementation.extendsFrom testImplementation
+    integrationTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
 dependencies {
     api project(':terminal:core')
 
     api libs.bundles.dependencyInjection
     implementation libs.bundles.loggingApi
     implementation libs.bundles.sshClient
+
+    integrationTestImplementation libs.bundles.containerTesting
+    integrationTestRuntimeOnly libs.bundles.loggingRuntime
+}
+
+tasks.register('integrationTest', Test) {
+    description = 'Runs SSH container-backed integration tests.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    shouldRunAfter test
 }

@@ -446,6 +446,9 @@ extend in Phase 2 and Phase 4.
 ## Validation Notes
 
 - The full Gradle build passed with `.\gradlew.bat build`.
+- SSH container integration tests can be run with
+  `.\gradlew.bat :ssh:integrationTest`; they use Testcontainers to exercise
+  real OpenSSH server combinations without depending on an ambient SSH host.
 - Automated validation covers terminal model behavior, parser behavior, Swing
   input and rendering support, simulation capture/export, settings persistence,
   host-key policy, SSH lifecycle modeling, and application orchestration.
