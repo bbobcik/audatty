@@ -109,8 +109,58 @@ public final class TerminalScreen {
     }
 
     public void clearLineFromCursor() {
-        for (int column = cursor.column(); column < size.columns(); column++) {
-            buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+        eraseLine(0);
+    }
+
+    public void eraseLine(int mode) {
+        switch (mode) {
+            case 0 -> {
+                for (int column = cursor.column(); column < size.columns(); column++) {
+                    buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+                }
+            }
+            case 1 -> {
+                for (int column = 0; column <= cursor.column(); column++) {
+                    buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+                }
+            }
+            case 2 -> {
+                for (int column = 0; column < size.columns(); column++) {
+                    buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    public void eraseDisplay(int mode) {
+        switch (mode) {
+            case 0 -> {
+                eraseLine(0);
+                for (int row = cursor.row() + 1; row < size.rows(); row++) {
+                    clearRow(row);
+                }
+            }
+            case 1 -> {
+                for (int row = 0; row < cursor.row(); row++) {
+                    clearRow(row);
+                }
+                eraseLine(1);
+            }
+            case 2 -> {
+                for (int row = 0; row < size.rows(); row++) {
+                    clearRow(row);
+                }
+            }
+            default -> {
+            }
+        }
+    }
+
+    private void clearRow(int row) {
+        for (int column = 0; column < size.columns(); column++) {
+            buffer.put(column, row, TerminalCell.blank(currentStyle));
         }
     }
 

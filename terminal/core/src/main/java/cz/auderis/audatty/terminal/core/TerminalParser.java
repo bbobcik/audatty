@@ -1,0 +1,276 @@
+package cz.auderis.audatty.terminal.core;
+
+import java.io.ByteArrayOutputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+
+public final class TerminalParser {
+
+    private enum State {
+        GROUND,
+        ESCAPE,
+        CSI,
+        OSC,
+        OSC_ESC
+    }
+
+    private final TerminalScreen screen;
+    private State state;
+    private final StringBuilder parameters;
+    private final ByteArrayOutputStream printableBytes;
+
+    public TerminalParser(TerminalScreen screen) {
+        this.screen = screen;
+        this.state = State.GROUND;
+        this.parameters = new StringBuilder();
+        this.printableBytes = new ByteArrayOutputStream();
+    }
+
+    public TerminalScreen screen() {
+        return screen;
+    }
+
+    public void accept(byte[] bytes) {
+        for (byte rawByte : bytes) {
+            acceptByte(rawByte & 0xFF);
+        }
+    }
+
+    private void acceptByte(int value) {
+        switch (state) {
+            case GROUND -> acceptGroundByte(value);
+            case ESCAPE -> acceptEscapeByte(value);
+            case CSI -> acceptCsiByte(value);
+            case OSC -> acceptOscByte(value);
+            case OSC_ESC -> acceptOscEscByte(value);
+        }
+    }
+
+    private void acceptGroundByte(int value) {
+        if (value == 0x1B) {
+            flushPrintableBytes();
+            state = State.ESCAPE;
+        } else if (value < 0x20) {
+            flushPrintableBytes();
+            acceptControl(value);
+        } else {
+            printableBytes.write(value);
+            flushPrintableBytesWhenComplete();
+        }
+    }
+
+    private void acceptControl(int value) {
+        switch (value) {
+            case 0x00, 0x07 -> {
+            }
+            case 0x08 -> screen.backspace();
+            case 0x09 -> screen.tab();
+            case 0x0A, 0x0B, 0x0C -> screen.lineFeed();
+            case 0x0D -> screen.carriageReturn();
+            case 0x18, 0x1A -> state = State.GROUND;
+            default -> {
+            }
+        }
+    }
+
+    private void acceptEscapeByte(int value) {
+        switch (value) {
+            case '[' -> {
+                parameters.setLength(0);
+                state = State.CSI;
+            }
+            case ']' -> state = State.OSC;
+            case '7', '8' -> state = State.GROUND;
+            default -> state = State.GROUND;
+        }
+    }
+
+    private void acceptCsiByte(int value) {
+        if ((value >= 0x30 && value <= 0x3F) || (value >= 0x20 && value <= 0x2F)) {
+            parameters.append((char) value);
+            return;
+        }
+        dispatchCsi((char) value, parameters.toString());
+        parameters.setLength(0);
+        state = State.GROUND;
+    }
+
+    private void acceptOscByte(int value) {
+        if (value == 0x07) {
+            state = State.GROUND;
+        } else if (value == 0x1B) {
+            state = State.OSC_ESC;
+        }
+    }
+
+    private void acceptOscEscByte(int value) {
+        state = value == '\\' ? State.GROUND : State.OSC;
+    }
+
+    private void dispatchCsi(char finalByte, String rawParameters) {
+        boolean privateMode = rawParameters.startsWith("?");
+        String parameterText = privateMode ? rawParameters.substring(1) : rawParameters;
+        List<Integer> values = parseParameters(parameterText);
+        switch (finalByte) {
+            case 'A' -> screen.moveCursorBy(0, -oneBased(values, 0));
+            case 'B' -> screen.moveCursorBy(0, oneBased(values, 0));
+            case 'C' -> screen.moveCursorBy(oneBased(values, 0), 0);
+            case 'D' -> screen.moveCursorBy(-oneBased(values, 0), 0);
+            case 'E' -> {
+                screen.moveCursorBy(0, oneBased(values, 0));
+                screen.carriageReturn();
+            }
+            case 'F' -> {
+                screen.moveCursorBy(0, -oneBased(values, 0));
+                screen.carriageReturn();
+            }
+            case 'G' -> screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor().row());
+            case 'H', 'f' -> screen.moveCursorTo(oneBased(values, 1) - 1, oneBased(values, 0) - 1);
+            case 'J' -> screen.eraseDisplay(valueOrDefault(values, 0, 0));
+            case 'K' -> screen.eraseLine(valueOrDefault(values, 0, 0));
+            case 'm' -> applySgr(values);
+            case 'h' -> applyPrivateMode(privateMode, values, true);
+            case 'l' -> applyPrivateMode(privateMode, values, false);
+            default -> {
+            }
+        }
+    }
+
+    private void applyPrivateMode(boolean privateMode, List<Integer> values, boolean enabled) {
+        if (!privateMode) {
+            return;
+        }
+        for (int value : values) {
+            if (value == 25) {
+                screen.setCursorVisible(enabled);
+            }
+        }
+    }
+
+    private void applySgr(List<Integer> values) {
+        List<Integer> codes = values.isEmpty() ? List.of(0) : values;
+        TerminalTextStyle style = screen.currentStyle();
+        for (int index = 0; index < codes.size(); index++) {
+            int code = codes.get(index);
+            if (code == 0) {
+                style = TerminalTextStyle.defaults();
+            } else if (code == 1) {
+                style = style.withBold(true);
+            } else if (code == 2) {
+                style = style.withFaint(true);
+            } else if (code == 4) {
+                style = style.withUnderline(true);
+            } else if (code == 7) {
+                style = style.withInverse(true);
+            } else if (code == 22) {
+                style = style.withBold(false).withFaint(false);
+            } else if (code == 24) {
+                style = style.withUnderline(false);
+            } else if (code == 27) {
+                style = style.withInverse(false);
+            } else if (code >= 30 && code <= 37) {
+                style = style.withForeground(TerminalColor.indexed(code - 30));
+            } else if (code == 39) {
+                style = style.withForeground(TerminalColor.defaults());
+            } else if (code >= 40 && code <= 47) {
+                style = style.withBackground(TerminalColor.indexed(code - 40));
+            } else if (code == 49) {
+                style = style.withBackground(TerminalColor.defaults());
+            } else if (code >= 90 && code <= 97) {
+                style = style.withForeground(TerminalColor.indexed(code - 90 + 8));
+            } else if (code >= 100 && code <= 107) {
+                style = style.withBackground(TerminalColor.indexed(code - 100 + 8));
+            } else if ((code == 38 || code == 48) && index + 2 < codes.size() && codes.get(index + 1) == 5) {
+                TerminalColor color = TerminalColor.indexed(codes.get(index + 2));
+                style = code == 38 ? style.withForeground(color) : style.withBackground(color);
+                index += 2;
+            }
+        }
+        screen.setCurrentStyle(style);
+    }
+
+    private static List<Integer> parseParameters(String rawParameters) {
+        if (rawParameters.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> result = new ArrayList<>();
+        for (String token : rawParameters.split(";")) {
+            if (token.isEmpty()) {
+                result.add(0);
+            } else {
+                int colonIndex = token.indexOf(':');
+                String numericToken = colonIndex >= 0 ? token.substring(0, colonIndex) : token;
+                try {
+                    result.add(Integer.parseInt(numericToken));
+                } catch (NumberFormatException ignored) {
+                    result.add(0);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static int oneBased(List<Integer> values, int index) {
+        int value = valueOrDefault(values, index, 1);
+        return value <= 0 ? 1 : value;
+    }
+
+    private static int valueOrDefault(List<Integer> values, int index, int defaultValue) {
+        if (index >= values.size()) {
+            return defaultValue;
+        }
+        return values.get(index);
+    }
+
+    private void flushPrintableBytesWhenComplete() {
+        byte[] bytes = printableBytes.toByteArray();
+        if (!isCompleteUtf8Prefix(bytes)) {
+            return;
+        }
+        printableBytes.reset();
+        screenText(bytes).chars()
+                .mapToObj(character -> (char) character)
+                .forEach(screen::put);
+    }
+
+    private void flushPrintableBytes() {
+        if (printableBytes.size() == 0) {
+            return;
+        }
+        byte[] bytes = printableBytes.toByteArray();
+        printableBytes.reset();
+        screenText(bytes).chars()
+                .mapToObj(character -> (char) character)
+                .forEach(screen::put);
+    }
+
+    private static boolean isCompleteUtf8Prefix(byte[] bytes) {
+        int expectedContinuationBytes = 0;
+        for (byte rawByte : bytes) {
+            int value = rawByte & 0xFF;
+            if (expectedContinuationBytes == 0) {
+                if ((value & 0b1000_0000) == 0) {
+                    continue;
+                } else if ((value & 0b1110_0000) == 0b1100_0000) {
+                    expectedContinuationBytes = 1;
+                } else if ((value & 0b1111_0000) == 0b1110_0000) {
+                    expectedContinuationBytes = 2;
+                } else if ((value & 0b1111_1000) == 0b1111_0000) {
+                    expectedContinuationBytes = 3;
+                } else {
+                    return true;
+                }
+            } else if ((value & 0b1100_0000) == 0b1000_0000) {
+                expectedContinuationBytes--;
+            } else {
+                return true;
+            }
+        }
+        return expectedContinuationBytes == 0;
+    }
+
+    private String screenText(byte[] bytes) {
+        return new String(bytes, StandardCharsets.UTF_8);
+    }
+}

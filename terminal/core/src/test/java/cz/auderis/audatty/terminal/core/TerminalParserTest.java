@@ -1,0 +1,126 @@
+package cz.auderis.audatty.terminal.core;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.nio.charset.StandardCharsets;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TerminalParserTest {
+
+    @ParameterizedTest
+    @MethodSource("printableTextAndControlCases")
+    void shouldParsePrintableTextAndCommonControls(String input, String expectedFirstLine) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, 3), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(input.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).startsWith(expectedFirstLine);
+    }
+
+    @Test
+    void shouldPreserveUtf8AcrossChunks() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        byte[] bytes = "AžB".getBytes(StandardCharsets.UTF_8);
+
+        // When
+        parser.accept(new byte[] { bytes[0], bytes[1] });
+        parser.accept(new byte[] { bytes[2], bytes[3] });
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AžB ");
+    }
+
+    @ParameterizedTest
+    @MethodSource("cursorMovementCases")
+    void shouldApplyCursorMovementSequences(String sequence, int expectedColumn, int expectedRow) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(5, 4), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept("AB".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(expectedColumn, expectedRow, true));
+    }
+
+    @Test
+    void shouldApplySgrAttributesAndIndexedColors() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept("\u001B[1;4;38;5;196mX".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        TerminalTextStyle style = screen.cellAt(0, 0).style();
+        assertThat(style.bold()).isTrue();
+        assertThat(style.underline()).isTrue();
+        assertThat(style.foreground()).isEqualTo(TerminalColor.indexed(196));
+    }
+
+    @ParameterizedTest
+    @MethodSource("eraseSequenceCases")
+    void shouldApplyEraseSequences(String sequence, String expectedPrefix) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept("ABCD".getBytes(StandardCharsets.UTF_8));
+        parser.accept("\r".getBytes(StandardCharsets.UTF_8));
+        parser.accept("AB".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).startsWith(expectedPrefix);
+    }
+
+    @Test
+    void shouldRecoverFromUnknownCsiAndOscSequences() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(6, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept("A\u001B[?9999h\u001B]0;title\u0007B".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB    ");
+    }
+
+    private static Stream<Arguments> printableTextAndControlCases() {
+        return Stream.of(
+                Arguments.of("plain text", "plain text"),
+                Arguments.of("line\rfeed", "feed"),
+                Arguments.of("line\nnext", "line"));
+    }
+
+    private static Stream<Arguments> cursorMovementCases() {
+        return Stream.of(
+                Arguments.of("\u001B[2D", 0, 0),
+                Arguments.of("\u001B[2B", 2, 2),
+                Arguments.of("\u001B[3G", 2, 0),
+                Arguments.of("\u001B[2;3H", 2, 1));
+    }
+
+    private static Stream<Arguments> eraseSequenceCases() {
+        return Stream.of(
+                Arguments.of("\u001B[K", "AB"),
+                Arguments.of("\u001B[2K", ""),
+                Arguments.of("\u001B[J", "AB"));
+    }
+}
