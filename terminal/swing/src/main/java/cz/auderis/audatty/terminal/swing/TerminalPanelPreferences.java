@@ -1,13 +1,18 @@
 package cz.auderis.audatty.terminal.swing;
 
 import java.awt.Font;
+import java.awt.Color;
 
 public record TerminalPanelPreferences(
         String fontFamily,
         int fontSize,
         TerminalTheme theme,
         TerminalCursorStyle cursorStyle,
-        TerminalPastePolicy pastePolicy
+        TerminalPastePolicy pastePolicy,
+        Color borderColor,
+        int borderSize,
+        Color tintColor,
+        int tintStrength
 ) {
 
     public TerminalPanelPreferences {
@@ -26,9 +31,31 @@ public record TerminalPanelPreferences(
         if (pastePolicy == null) {
             pastePolicy = TerminalPastePolicy.CONFIRM_MULTILINE;
         }
+        if (borderSize < 0) {
+            throw new IllegalArgumentException("Terminal border size must not be negative");
+        }
+        if (borderColor == null) {
+            borderSize = 0;
+        }
+        if (tintStrength < 0 || tintStrength > 100) {
+            throw new IllegalArgumentException("Terminal tint strength must be between 0 and 100");
+        }
+        if (tintColor == null) {
+            tintStrength = 0;
+        }
     }
 
     public static TerminalPanelPreferences defaults() {
         return new TerminalPanelPreferences(Font.MONOSPACED, 14, TerminalTheme.dark(), TerminalCursorStyle.BLOCK, TerminalPastePolicy.CONFIRM_MULTILINE);
+    }
+
+    public TerminalPanelPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalTheme theme,
+            TerminalCursorStyle cursorStyle,
+            TerminalPastePolicy pastePolicy
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, pastePolicy, null, 0, null, 0);
     }
 }
