@@ -18,7 +18,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
 @Slf4j
-public final class TerminalSessionCoordinator {
+public class TerminalSessionCoordinator {
 
     private final TerminalPanel terminalPanel;
     private final SshShellSessionConnector connector;
