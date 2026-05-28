@@ -1,18 +1,24 @@
 # Audatty
 
-Audatty is a Java 25 desktop SSH terminal client with a Swing user interface. The project is currently in Phase 0, which establishes the Gradle multi-module foundation, placeholder application window, dependency conventions, logging, and initial tests.
+Audatty is a Java 25 desktop SSH terminal client with a Swing user interface. The project currently contains the Phase 1 single-session prototype: a custom terminal model/parser/renderer, a developer terminal simulation tool, Apache MINA SSHD shell-session wiring, Audatty-managed host-key storage, and a simple connect/disconnect UI.
 
 The first implementation target is a secure, maintainable single-window SSH terminal client. Later phases will add profiles, multi-session workflows, richer terminal fidelity, file transfer, port forwarding, and TMUX-aware capabilities.
 
-The Phase 0 application shell is intentionally minimal. SSH sessions, terminal emulation, settings persistence, and profiles are planned for later phases.
+The Phase 1 client is intentionally limited. It is suitable for validating the core architecture and basic SSH terminal behavior, but richer terminal fidelity, profiles, tabs, file transfer, port forwarding, and packaging remain later-phase work.
+
+## Build And Run
+
+- Build and test: `.\gradlew.bat build`
+- Run the application: `.\gradlew.bat :app:run`
+- Run the terminal simulator: `.\gradlew.bat :terminal:swing:runTerminalSimulator`
 
 ## Project Layout
 
-- `app` - Swing entry point, main window bootstrap, Guice assembly.
-- `terminal:core` - protocol-independent terminal model placeholders.
-- `terminal:swing` - Swing terminal component placeholders.
-- `ssh` - Apache MINA SSHD integration scaffolding.
-- `settings` - JSON settings model and mapper scaffolding.
+- `app` - Swing entry point, main window bootstrap, Guice assembly, connect UI, and session orchestration.
+- `terminal:core` - protocol-independent terminal model, parser, screen state, and scrollback.
+- `terminal:swing` - Swing terminal component, input mapping, and terminal simulation tool.
+- `ssh` - Apache MINA SSHD integration, shell lifecycle, authentication model, and host-key policy.
+- `settings` - JSON settings model, mapper, and local settings store.
 - `support:test-utils` - shared deterministic test helpers.
 
 Architectural decisions are recorded under `doc/adr/`.
