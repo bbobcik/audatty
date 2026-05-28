@@ -301,6 +301,8 @@ saved-server-only and should not be inherited.
   - Field is hidden when effective authentication is password, but its contents
     are retained.
   - Passwords and private-key passphrases are intentionally not stored.
+  - Password authentication prompts use transient sensitive-entry dialogs with
+    a show toggle.
 
 ## Visual
 

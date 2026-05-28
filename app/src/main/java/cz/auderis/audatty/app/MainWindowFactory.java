@@ -47,7 +47,6 @@ import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSplitPane;
@@ -944,12 +943,14 @@ public final class MainWindowFactory {
             }
             authentication = new SshAuthentication.PublicKeyFile(Path.of(effective.privateKeyFile()));
         } else {
-            JPasswordField passwordField = new JPasswordField(24);
-            if (JOptionPane.showConfirmDialog(frame, passwordField, "Password for " + profile.name(), JOptionPane.OK_CANCEL_OPTION)
-                    != JOptionPane.OK_OPTION) {
+            Optional<char[]> password = SensitiveTextDialog.promptPassword(
+                    frame,
+                    "SSH Password",
+                    "Password for " + profile.username() + "@" + profile.host());
+            if (password.isEmpty()) {
                 return Optional.empty();
             }
-            authentication = new SshAuthentication.Password(passwordField.getPassword());
+            authentication = new SshAuthentication.Password(password.get());
         }
         return Optional.of(new SshConnectionParameters(profile.host(), profile.port(), profile.username(), authentication));
     }

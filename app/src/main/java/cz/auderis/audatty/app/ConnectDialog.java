@@ -12,7 +12,6 @@ import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.JRadioButton;
 import javax.swing.JTextField;
 import javax.swing.ButtonGroup;
@@ -25,7 +24,6 @@ public final class ConnectDialog {
     private final JTextField hostField = new JTextField(24);
     private final JTextField portField = new JTextField(6);
     private final JTextField usernameField = new JTextField(20);
-    private final JPasswordField passwordField = new JPasswordField(20);
     private final JTextField keyFileField = new JTextField(20);
     private final JRadioButton passwordAuthentication = new JRadioButton("Password", true);
     private final JRadioButton publicKeyAuthentication = new JRadioButton("Public key");
@@ -46,7 +44,7 @@ public final class ConnectDialog {
                 return Optional.empty();
             }
             try {
-                return Optional.of(toParameters());
+                return toParameters(owner);
             } catch (IllegalArgumentException exception) {
                 JOptionPane.showMessageDialog(owner, exception.getMessage(), "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
             }
@@ -70,8 +68,6 @@ public final class ConnectDialog {
         panel.add(new JLabel("Username"));
         panel.add(usernameField, "growx, wrap");
         panel.add(passwordAuthentication, "span 2, wrap");
-        panel.add(new JLabel("Password"));
-        panel.add(passwordField, "growx, wrap");
         panel.add(publicKeyAuthentication, "span 2, wrap");
         panel.add(new JLabel("Private key"));
         panel.add(keyFileField, "split 3, growx");
@@ -89,7 +85,7 @@ public final class ConnectDialog {
         }
     }
 
-    private SshConnectionParameters toParameters() {
+    private Optional<SshConnectionParameters> toParameters(Frame owner) {
         String host = hostField.getText().trim();
         if (host.isBlank()) {
             throw new IllegalArgumentException("Host must be specified");
@@ -99,14 +95,21 @@ public final class ConnectDialog {
             throw new IllegalArgumentException("Username must be specified");
         }
         int port = parsePort();
-        SshAuthentication authentication = passwordAuthentication.isSelected()
-                ? new SshAuthentication.Password(passwordField.getPassword())
-                : validatedPublicKeyAuthentication();
-        return new SshConnectionParameters(
+        SshAuthentication authentication;
+        if (passwordAuthentication.isSelected()) {
+            Optional<char[]> password = SensitiveTextDialog.promptPassword(owner, "SSH Password", "Password for " + username + "@" + host);
+            if (password.isEmpty()) {
+                return Optional.empty();
+            }
+            authentication = new SshAuthentication.Password(password.get());
+        } else {
+            authentication = validatedPublicKeyAuthentication();
+        }
+        return Optional.of(new SshConnectionParameters(
                 host,
                 port,
                 username,
-                authentication);
+                authentication));
     }
 
     private int parsePort() {

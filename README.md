@@ -14,6 +14,7 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Saved servers can be created, edited, duplicated, moved, deleted, and launched.
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
+- Password authentication uses transient sensitive-entry dialogs with a show toggle and does not store passwords.
 - Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
 - Active session close asks for confirmation when the session can still disconnect.
 - `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active session.
