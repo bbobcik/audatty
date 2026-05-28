@@ -11,6 +11,7 @@ import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
+import cz.auderis.audatty.settings.InputSequence;
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
@@ -99,6 +100,7 @@ public final class MainWindowFactory {
     private Action copyAction;
     private Action pasteAction;
     private Action commandEditorAction;
+    private Action inputSequencesAction;
     private Action specialKeyModeAction;
     private Action presentationModeAction;
     private Action addGroupAction;
@@ -115,6 +117,7 @@ public final class MainWindowFactory {
     private DefaultMutableTreeNode rootTreeNode;
     private ApplicationSettings settings;
     private CommandEditorDialog commandEditorDialog;
+    private InputSequenceDialog inputSequenceDialog;
 
     public JFrame create() {
         JFrame frame = new JFrame("Audatty");
@@ -201,6 +204,7 @@ public final class MainWindowFactory {
         terminal.add(new JMenuItem(copyAction));
         terminal.add(new JMenuItem(pasteAction));
         terminal.add(new JMenuItem(commandEditorAction));
+        terminal.add(new JMenuItem(inputSequencesAction));
         terminal.addSeparator();
         terminal.add(new JCheckBoxMenuItem(specialKeyModeAction));
 
@@ -232,6 +236,7 @@ public final class MainWindowFactory {
         copyAction = action("Copy", KeyStroke.getKeyStroke('C', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
         pasteAction = action("Paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
+        inputSequencesAction = action("Input Sequences", null, () -> showInputSequences(frame));
         presentationModeAction = action("Presentation Mode", null, this::showPresentationMode);
         addGroupAction = action("Add Group", null, () -> addGroup(frame));
         addServerAction = action("Add Server", null, () -> addServer(frame));
@@ -286,6 +291,26 @@ public final class MainWindowFactory {
                     selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
         }
         commandEditorDialog.showEditor();
+    }
+
+    private void showInputSequences(JFrame frame) {
+        if (inputSequenceDialog == null) {
+            inputSequenceDialog = new InputSequenceDialog(
+                    frame,
+                    settings.inputSequences(),
+                    sequences -> saveInputSequences(frame, sequences),
+                    text -> selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
+        }
+        inputSequenceDialog.showDialog();
+    }
+
+    private void saveInputSequences(JFrame frame, List<InputSequence> sequences) {
+        try {
+            settings = settings.withInputSequences(sequences);
+            settingsStore.save(settings);
+        } catch (IOException exception) {
+            JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void showPresentationMode() {
@@ -711,7 +736,8 @@ public final class MainWindowFactory {
                             current.scrollbackSize(),
                             current.terminalPreferences(),
                             toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
-                            current.mcpSettings());
+                            current.mcpSettings(),
+                            current.inputSequences());
                     settingsStore.save(settings);
                 } catch (IOException ignored) {
                 }
@@ -1034,7 +1060,8 @@ public final class MainWindowFactory {
                             updatedSettings.scrollbackSize(),
                             updatedSettings.terminalPreferences(),
                             toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
-                            updatedSettings.mcpSettings());
+                            updatedSettings.mcpSettings(),
+                            updatedSettings.inputSequences());
                     settingsStore.save(settings);
                 } catch (IOException exception) {
                     JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
@@ -1074,6 +1101,7 @@ public final class MainWindowFactory {
         copyAction.setEnabled(hasSelectedSession);
         pasteAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
+        inputSequencesAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
         presentationModeAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer()).orElse(false));
@@ -1278,7 +1306,8 @@ public final class MainWindowFactory {
                     settings.scrollbackSize(),
                     settings.terminalPreferences(),
                     toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
-                    settings.mcpSettings());
+                    settings.mcpSettings(),
+                    settings.inputSequences());
             settingsStore.save(settings);
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);

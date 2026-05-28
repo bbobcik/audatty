@@ -1,0 +1,189 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.settings.InputSequence;
+import net.miginfocom.swing.MigLayout;
+
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
+import javax.swing.WindowConstants;
+import java.awt.BorderLayout;
+import java.awt.Component;
+import java.awt.Dimension;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+
+final class InputSequenceDialog extends JDialog {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient Consumer<List<InputSequence>> saver;
+    private final transient Consumer<String> replayer;
+    private final DefaultListModel<InputSequence> listModel;
+    private final JList<InputSequence> sequenceList;
+    private final JTextField nameField;
+    private final JTextArea textArea;
+
+    InputSequenceDialog(
+            JFrame owner,
+            List<InputSequence> sequences,
+            Consumer<List<InputSequence>> saver,
+            Consumer<String> replayer
+    ) {
+        super(owner, "Input Sequences", false);
+        this.saver = saver;
+        this.replayer = replayer;
+        this.listModel = new DefaultListModel<>();
+        sequences.forEach(listModel::addElement);
+        this.sequenceList = new JList<>(listModel);
+        this.nameField = new JTextField(24);
+        this.textArea = new JTextArea(12, 48);
+
+        setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+        setContentPane(contentPane());
+        setMinimumSize(new Dimension(720, 420));
+        setSize(new Dimension(820, 520));
+        setLocationRelativeTo(owner);
+        if (!listModel.isEmpty()) {
+            sequenceList.setSelectedIndex(0);
+        }
+    }
+
+    void showDialog() {
+        setVisible(true);
+        toFront();
+    }
+
+    private JPanel contentPane() {
+        sequenceList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        sequenceList.setCellRenderer(new SequenceCellRenderer());
+        sequenceList.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting()) {
+                loadSelectedSequence();
+            }
+        });
+
+        JPanel editor = new JPanel(new MigLayout("fill, insets 8", "[][grow]", "[][grow]"));
+        editor.add(new JLabel("Name"));
+        editor.add(nameField, "growx, wrap");
+        editor.add(new JLabel("Text"), "top");
+        editor.add(new JScrollPane(textArea), "grow, wrap");
+
+        JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[][][][grow][]", ""));
+        JButton addButton = new JButton("New");
+        addButton.addActionListener(event -> addSequence());
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> saveSelectedSequence());
+        JButton deleteButton = new JButton("Delete");
+        deleteButton.addActionListener(event -> deleteSelectedSequence());
+        JButton replayButton = new JButton("Replay");
+        replayButton.addActionListener(event -> replaySelectedSequence());
+        buttons.add(addButton);
+        buttons.add(saveButton);
+        buttons.add(deleteButton);
+        buttons.add(replayButton, "skip, right");
+
+        JPanel panel = new JPanel(new BorderLayout());
+        panel.add(new JScrollPane(sequenceList), BorderLayout.WEST);
+        panel.add(editor, BorderLayout.CENTER);
+        panel.add(buttons, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private void addSequence() {
+        InputSequence sequence = new InputSequence("", "New Sequence", "");
+        listModel.addElement(sequence);
+        sequenceList.setSelectedIndex(listModel.size() - 1);
+        saveAll();
+    }
+
+    private void loadSelectedSequence() {
+        InputSequence selected = sequenceList.getSelectedValue();
+        if (selected == null) {
+            nameField.setText("");
+            textArea.setText("");
+            return;
+        }
+        nameField.setText(selected.name());
+        textArea.setText(selected.text());
+    }
+
+    private boolean saveSelectedSequence() {
+        int index = sequenceList.getSelectedIndex();
+        if (index < 0) {
+            return false;
+        }
+        try {
+            InputSequence updated = listModel.get(index).withNameAndText(nameField.getText().trim(), textArea.getText());
+            listModel.set(index, updated);
+            sequenceList.setSelectedIndex(index);
+            saveAll();
+            return true;
+        } catch (IllegalArgumentException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(), "Input Sequence", JOptionPane.ERROR_MESSAGE);
+            return false;
+        }
+    }
+
+    private void deleteSelectedSequence() {
+        int index = sequenceList.getSelectedIndex();
+        if (index < 0) {
+            return;
+        }
+        listModel.remove(index);
+        if (!listModel.isEmpty()) {
+            sequenceList.setSelectedIndex(Math.min(index, listModel.size() - 1));
+        }
+        saveAll();
+    }
+
+    private void replaySelectedSequence() {
+        if (saveSelectedSequence()) {
+            InputSequence selected = sequenceList.getSelectedValue();
+            if (selected != null && !selected.text().isEmpty()) {
+                replayer.accept(selected.text());
+            }
+        }
+    }
+
+    private void saveAll() {
+        List<InputSequence> sequences = new ArrayList<>(listModel.size());
+        for (int i = 0; i < listModel.size(); i++) {
+            sequences.add(listModel.get(i));
+        }
+        saver.accept(List.copyOf(sequences));
+    }
+
+    private static final class SequenceCellRenderer extends DefaultListCellRenderer {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Component getListCellRendererComponent(
+                JList<?> list,
+                Object value,
+                int index,
+                boolean isSelected,
+                boolean cellHasFocus
+        ) {
+            Component component = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+            if (component instanceof JLabel label && value instanceof InputSequence sequence) {
+                label.setText(sequence.name());
+            }
+            return component;
+        }
+
+    }
+
+}

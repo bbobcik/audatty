@@ -115,7 +115,8 @@ public final class PreferencesDialog {
                 preferences.scrollbackSize(),
                 preferences,
                 current.rootGroup(),
-                mcpSettings);
+                mcpSettings,
+                current.inputSequences());
     }
 
     private JTabbedPane contentPanel() {

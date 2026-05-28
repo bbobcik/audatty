@@ -66,6 +66,7 @@ class ApplicationSettingsStoreTest {
                 .isEqualTo(TerminalPreferences.defaults().withScrollbackSize(750));
         assertThat(settings.scrollbackSize()).isEqualTo(750);
         assertThat(settings.mcpSettings()).isEqualTo(McpSettings.defaults());
+        assertThat(settings.inputSequences()).isEmpty();
     }
 
     @Test

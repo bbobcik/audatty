@@ -1,5 +1,7 @@
 package cz.auderis.audatty.settings;
 
+import java.util.List;
+
 public record ApplicationSettings(
         String applicationName,
         String lastHost,
@@ -9,7 +11,8 @@ public record ApplicationSettings(
         int scrollbackSize,
         TerminalPreferences terminalPreferences,
         ConnectionGroup rootGroup,
-        McpSettings mcpSettings
+        McpSettings mcpSettings,
+        List<InputSequence> inputSequences
 ) {
 
     public ApplicationSettings {
@@ -43,6 +46,11 @@ public record ApplicationSettings(
         if (mcpSettings == null) {
             mcpSettings = McpSettings.defaults();
         }
+        if (inputSequences == null) {
+            inputSequences = List.of();
+        } else {
+            inputSequences = List.copyOf(inputSequences);
+        }
         scrollbackSize = terminalPreferences.scrollbackSize();
     }
 
@@ -56,7 +64,8 @@ public record ApplicationSettings(
                 1_000,
                 TerminalPreferences.defaults(),
                 ConnectionGroup.root(),
-                McpSettings.defaults());
+                McpSettings.defaults(),
+                List.of());
     }
 
     public ApplicationSettings(
@@ -68,7 +77,7 @@ public record ApplicationSettings(
             int scrollbackSize,
             TerminalPreferences terminalPreferences
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null);
     }
 
     public ApplicationSettings(
@@ -81,7 +90,21 @@ public record ApplicationSettings(
             TerminalPreferences terminalPreferences,
             ConnectionGroup rootGroup
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, null, null);
+    }
+
+    public ApplicationSettings(
+            String applicationName,
+            String lastHost,
+            int lastPort,
+            String lastUsername,
+            String lastPrivateKeyFile,
+            int scrollbackSize,
+            TerminalPreferences terminalPreferences,
+            ConnectionGroup rootGroup,
+            McpSettings mcpSettings
+    ) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, mcpSettings, null);
     }
 
     public ApplicationSettings(
@@ -92,6 +115,20 @@ public record ApplicationSettings(
             String lastPrivateKeyFile,
             int scrollbackSize
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null);
+    }
+
+    public ApplicationSettings withInputSequences(List<InputSequence> newInputSequences) {
+        return new ApplicationSettings(
+                applicationName,
+                lastHost,
+                lastPort,
+                lastUsername,
+                lastPrivateKeyFile,
+                scrollbackSize,
+                terminalPreferences,
+                rootGroup,
+                mcpSettings,
+                newInputSequences);
     }
 }

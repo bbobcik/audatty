@@ -59,6 +59,19 @@ Saved-server-only settings do not inherit.
 - UI section: Application preferences / MCP.
 - Notes: Initial implementation exposes application status only.
 
+### Input Sequences
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.inputSequences`.
+- Inherited: No.
+- Validation: Null becomes empty list.
+- Current default: empty list.
+- UI section: Terminal / Input Sequences.
+- Notes:
+  - Stores manually replayed input snippets.
+  - Sequence contents are persisted in Audatty settings JSON.
+  - Sequence contents should not contain passwords, tokens, or other secrets.
+
 ## MCP
 
 These settings control the optional local MCP endpoint.
