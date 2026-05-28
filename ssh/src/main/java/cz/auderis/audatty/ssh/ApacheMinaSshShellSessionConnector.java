@@ -7,6 +7,7 @@ import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
 
+import com.google.inject.Inject;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -25,6 +26,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     private final HostKeyPolicy hostKeyPolicy;
     private final ExecutorService readerExecutor;
 
+    @Inject
     public ApacheMinaSshShellSessionConnector(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
         this.clientFactory = clientFactory;
         this.hostKeyPolicy = hostKeyPolicy;

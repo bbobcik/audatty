@@ -1,0 +1,92 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.SshAuthentication;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshShellSession;
+import cz.auderis.audatty.ssh.SshShellSessionConnector;
+import cz.auderis.audatty.ssh.SshShellSessionEvent;
+import cz.auderis.audatty.ssh.SshShellSessionListener;
+import cz.auderis.audatty.terminal.core.TerminalScreen;
+import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import org.junit.jupiter.api.Test;
+
+import java.awt.event.KeyEvent;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TerminalSessionCoordinatorTest {
+
+    @Test
+    void shouldWriteTerminalInputToConnectedSession() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // When
+        KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, 'A');
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyTyped(event);
+        }
+
+        // Then
+        assertThat(connector.session.writes).containsExactly(new byte[] { 'A' });
+    }
+
+    private static SshConnectionParameters parameters() {
+        return new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
+    }
+
+    private static void awaitConnection(FakeConnector connector) throws InterruptedException {
+        assertThat(connector.connected.await(5, TimeUnit.SECONDS)).isTrue();
+        assertThat(connector.session).isNotNull();
+    }
+
+    private static final class FakeConnector implements SshShellSessionConnector {
+        private final CountDownLatch connected = new CountDownLatch(1);
+        private FakeSession session;
+
+        @Override
+        public SshShellSession connect(
+                SshConnectionParameters parameters,
+                TerminalSize initialSize,
+                SshShellSessionListener listener
+        ) {
+            session = new FakeSession();
+            listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
+            connected.countDown();
+            return session;
+        }
+    }
+
+    private static final class FakeSession implements SshShellSession {
+        private final List<byte[]> writes = new ArrayList<>();
+
+        @Override
+        public SshConnectionState state() {
+            return SshConnectionState.CONNECTED;
+        }
+
+        @Override
+        public void write(byte[] bytes) {
+            writes.add(bytes.clone());
+        }
+
+        @Override
+        public void resize(TerminalSize size) {
+        }
+
+        @Override
+        public void close() {
+        }
+    }
+}
