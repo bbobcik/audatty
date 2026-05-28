@@ -2,6 +2,9 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
+import com.google.inject.multibindings.OptionalBinder;
+import cz.auderis.audatty.mcp.api.McpApprovalHandler;
+import cz.auderis.audatty.mcp.server.McpServerModule;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.SettingsModule;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
@@ -21,8 +24,13 @@ public final class AudattyModule extends AbstractModule {
     @Override
     protected void configure() {
         install(new SettingsModule());
+        install(new McpServerModule());
+        install(new AppMcpModule());
         install(new SshModule());
         install(new TerminalSwingModule());
+        OptionalBinder.newOptionalBinder(binder(), McpApprovalHandler.class)
+                .setBinding()
+                .to(SwingMcpApprovalHandler.class);
         bind(HostKeyPrompt.class).to(SwingHostKeyPrompt.class);
         bind(SshShellSessionConnector.class).to(ApacheMinaSshShellSessionConnector.class);
     }

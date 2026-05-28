@@ -15,6 +15,9 @@ dependencyResolutionManagement {
 rootProject.name = 'audatty'
 
 include 'app'
+include 'mcp:api'
+include 'mcp:processor'
+include 'mcp:server'
 include 'terminal:core'
 include 'terminal:swing'
 include 'terminal:sim'

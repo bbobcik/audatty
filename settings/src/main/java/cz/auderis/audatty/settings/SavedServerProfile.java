@@ -11,7 +11,8 @@ public record SavedServerProfile(
         SavedServerAuthentication authentication,
         String privateKeyFile,
         String startupCommand,
-        InheritableTerminalPreferences terminalPreferences
+        InheritableTerminalPreferences terminalPreferences,
+        boolean mcpAccessEnabled
 ) {
 
     public SavedServerProfile {
@@ -51,6 +52,21 @@ public record SavedServerProfile(
                 SavedServerAuthentication.PASSWORD,
                 "",
                 "",
-                InheritableTerminalPreferences.empty());
+                InheritableTerminalPreferences.empty(),
+                false);
+    }
+
+    public SavedServerProfile(
+            String id,
+            String name,
+            String host,
+            int port,
+            String username,
+            SavedServerAuthentication authentication,
+            String privateKeyFile,
+            String startupCommand,
+            InheritableTerminalPreferences terminalPreferences
+    ) {
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, terminalPreferences, false);
     }
 }

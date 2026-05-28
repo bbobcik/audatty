@@ -8,7 +8,8 @@ public record ApplicationSettings(
         String lastPrivateKeyFile,
         int scrollbackSize,
         TerminalPreferences terminalPreferences,
-        ConnectionGroup rootGroup
+        ConnectionGroup rootGroup,
+        McpSettings mcpSettings
 ) {
 
     public ApplicationSettings {
@@ -39,11 +40,23 @@ public record ApplicationSettings(
         if (!"root".equals(rootGroup.id())) {
             throw new IllegalArgumentException("Root connection group id must be root");
         }
+        if (mcpSettings == null) {
+            mcpSettings = McpSettings.defaults();
+        }
         scrollbackSize = terminalPreferences.scrollbackSize();
     }
 
     public static ApplicationSettings defaults() {
-        return new ApplicationSettings("Audatty", "", 22, "", "", 1_000, TerminalPreferences.defaults(), ConnectionGroup.root());
+        return new ApplicationSettings(
+                "Audatty",
+                "",
+                22,
+                "",
+                "",
+                1_000,
+                TerminalPreferences.defaults(),
+                ConnectionGroup.root(),
+                McpSettings.defaults());
     }
 
     public ApplicationSettings(
@@ -55,7 +68,20 @@ public record ApplicationSettings(
             int scrollbackSize,
             TerminalPreferences terminalPreferences
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null);
+    }
+
+    public ApplicationSettings(
+            String applicationName,
+            String lastHost,
+            int lastPort,
+            String lastUsername,
+            String lastPrivateKeyFile,
+            int scrollbackSize,
+            TerminalPreferences terminalPreferences,
+            ConnectionGroup rootGroup
+    ) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, null);
     }
 
     public ApplicationSettings(
@@ -66,6 +92,6 @@ public record ApplicationSettings(
             String lastPrivateKeyFile,
             int scrollbackSize
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null);
     }
 }

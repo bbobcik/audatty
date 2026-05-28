@@ -1,0 +1,8 @@
+dependencies {
+    api project(':mcp:api')
+    implementation project(':settings')
+
+    implementation libs.bundles.dependencyInjection
+    implementation libs.bundles.jsonLibs
+    implementation libs.bundles.loggingApi
+}

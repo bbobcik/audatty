@@ -38,7 +38,7 @@ Saved-server-only settings do not inherit.
 - Inherited: No.
 - Validation: Required, non-blank.
 - Current default: `Audatty`.
-- Notes: Currently persisted but not exposed through the Phase 3 manager UI.
+- UI section: Application preferences / Main.
 
 ### Connection Tree
 
@@ -48,6 +48,82 @@ Saved-server-only settings do not inherit.
 - Validation: Root group must exist and its ID must be `root`.
 - Notes: Contains all persisted groups and saved servers. Active sessions are
   runtime-only and are not written into this tree.
+
+### MCP Settings
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.mcpSettings`.
+- Inherited: No.
+- Validation: Null becomes default MCP settings.
+- Current default: disabled, loopback bind address, port `37701`, and approval-dialog authorization.
+- UI section: Application preferences / MCP.
+- Notes: Initial implementation exposes application status only.
+
+## MCP
+
+These settings control the optional local MCP endpoint.
+The initial endpoint is disabled by default and exposes only application status.
+The streamable HTTP endpoint path is `/mcp`.
+For the default bind address and port, MCP Inspector should connect to `http://127.0.0.1:37701/mcp`.
+
+### Enabled
+
+- Appears in: Application.
+- Code field: `McpSettings.enabled`.
+- Inherited: No.
+- Validation: Boolean.
+- Current default: `false`.
+- UI section: Application preferences / MCP.
+- Notes: When disabled, no MCP HTTP listener is started.
+
+### Bind Address
+
+- Appears in: Application.
+- Code field: `McpSettings.bindAddress`.
+- Inherited: No.
+- Validation: Must be `127.0.0.1`.
+- Current default: `127.0.0.1`.
+- UI section: Application preferences / MCP.
+- Notes: Non-loopback binding is intentionally deferred.
+
+### Port
+
+- Appears in: Application.
+- Code field: `McpSettings.port`.
+- Inherited: No.
+- Validation: Must be between 1 and 65535.
+- Current default: `37701`.
+- UI section: Application preferences / MCP.
+
+### Authorization Mode
+
+- Appears in: Application.
+- Code field: `McpSettings.authorizationMode`.
+- Inherited: No.
+- Values: `NONE`, `TOKEN`, `APPROVAL_DIALOG`.
+- Current default: `APPROVAL_DIALOG`.
+- UI section: Application preferences / MCP.
+- Notes: Approval-dialog mode is defined but the first endpoint slice denies requests until UI approval is implemented.
+
+### Access Token
+
+- Appears in: Application.
+- Code field: `McpSettings.accessToken`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- Current default: empty.
+- UI section: Application preferences / MCP.
+- Notes: Used only when authorization mode is `TOKEN`.
+
+### Access Token HTTP Header
+
+- Appears in: Application.
+- Code field: `McpSettings.accessTokenHttpHeader`.
+- Inherited: No.
+- Validation: Blank values become `X-Audatty-MCP-Token`.
+- Current default: `X-Audatty-MCP-Token`.
+- UI section: Application preferences / MCP.
+- Notes: Carries the access token for token authorization.
 
 ## Recent / Ad Hoc Connection Compatibility
 
@@ -181,6 +257,19 @@ saved-server-only and should not be inherited.
 - Notes: Persisted but not yet fully wired into SSH shell startup behavior.
 - Open question: Should startup command remain saved-server-only, become
   inheritable, or move into a separate launch section?
+
+### MCP Access Enabled
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.mcpAccessEnabled`.
+- Inherited: No.
+- Validation: Boolean.
+- Current default: `false`.
+- UI section: Saved server / Main.
+- Notes:
+  - Gates MCP exposure for the saved server.
+  - Active sessions are exposed through MCP only when their saved server has this enabled.
+  - The setting does not expose credentials, key paths, terminal contents, or terminal input.
 
 ## Authentication
 
@@ -410,8 +499,8 @@ manager tree. They are not persisted.
 
 ## Current Gaps And Review Questions
 
-- Application preferences still use the older preferences dialog rather than the
-  same tabbed section-pane model as groups and saved servers.
+- Application preferences use the tabbed section-pane model but do not yet share
+  the reusable group and saved-server configuration pane implementations.
 - Saved-server duplicate-name handling is basic; copied nodes receive ` Copy`
   suffixes but uniqueness is not enforced comprehensively.
 - Group move currently means ordering within the same parent. Cross-parent move

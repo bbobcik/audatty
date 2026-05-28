@@ -65,5 +65,40 @@ class ApplicationSettingsStoreTest {
         assertThat(settings.terminalPreferences())
                 .isEqualTo(TerminalPreferences.defaults().withScrollbackSize(750));
         assertThat(settings.scrollbackSize()).isEqualTo(750);
+        assertThat(settings.mcpSettings()).isEqualTo(McpSettings.defaults());
+    }
+
+    @Test
+    void shouldDefaultMissingSavedServerMcpAccessToDisabled() throws Exception {
+        // Given
+        Path settingsFile = tempDir.resolve("settings.json");
+        Files.writeString(settingsFile, """
+                {
+                  "applicationName": "Audatty",
+                  "lastPort": 22,
+                  "rootGroup": {
+                    "id": "root",
+                    "name": "Connections",
+                    "servers": [
+                      {
+                        "id": "server-1",
+                        "name": "Server",
+                        "host": "example.test",
+                        "port": 22
+                      }
+                    ]
+                  }
+                }
+                """);
+        ApplicationSettingsStore store = new ApplicationSettingsStore(settingsFile, new SettingsJsonMapper());
+
+        // When
+        ApplicationSettings settings = store.load();
+
+        // Then
+        assertThat(settings.rootGroup().servers())
+                .singleElement()
+                .extracting(SavedServerProfile::mcpAccessEnabled)
+                .isEqualTo(false);
     }
 }

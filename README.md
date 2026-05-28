@@ -24,6 +24,18 @@ The Phase 2 client remains intentionally single-session. It is suitable for repe
 - Run the application: `.\gradlew.bat :app:run`
 - Run the terminal simulator: `.\gradlew.bat :terminal:sim:run`
 
+## MCP Endpoint
+
+Audatty includes an optional local MCP endpoint for read-only integration.
+It is disabled by default.
+Enable it in Application Preferences, then restart the application.
+
+The default streamable HTTP endpoint is `http://127.0.0.1:37701/mcp`.
+
+The initial MCP surface exposes application status, MCP-enabled saved-server summaries, and active-session summaries.
+Saved servers are hidden from MCP unless their Saved server / Main configuration has MCP access enabled.
+Credentials, private key paths, terminal input, terminal contents, and scrollback are not exposed.
+
 ## Project Layout
 
 - `app` - Swing entry point, main window bootstrap, Guice assembly, menus/actions, preferences UI, connect UI, and session orchestration.
@@ -32,6 +44,9 @@ The Phase 2 client remains intentionally single-session. It is suitable for repe
 - `terminal:sim` - developer-only terminal simulation and capture application; not part of Audatty runtime packaging.
 - `ssh` - Apache MINA SSHD integration, shell lifecycle, authentication model, and host-key policy.
 - `settings` - JSON settings model, mapper, and local settings store.
+- `mcp:api` - MCP annotations, DTOs, runtime contracts, and generated-contribution contracts.
+- `mcp:processor` - compile-time annotation processor that generates MCP endpoint contributions.
+- `mcp:server` - local MCP HTTP endpoint, authorization checks, protocol handling, and endpoint registry.
 - `support:test-utils` - shared deterministic test helpers.
 
 Architectural decisions are recorded under `doc/adr/`.

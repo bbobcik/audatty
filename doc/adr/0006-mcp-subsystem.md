@@ -14,90 +14,118 @@ ADR 0005 included MCP in the broader Phase 3 plan.
 That made sense for initial planning, but MCP has enough security, lifecycle, protocol, and
 product-surface decisions to deserve its own ADR before implementation.
 
-The MCP subsystem is intended to expose a small local integration surface for Audatty.
+The MCP subsystem is intended to expose a local integration surface for Audatty.
 It must not weaken SSH security, terminal privacy, saved-server secret handling, or application stability.
 The initial implementation should be conservative and explicitly disabled unless the user enables it.
 
+MCP access is controlled at two levels.
+The application-level MCP setting controls whether the local MCP endpoint exists.
+Each saved connection profile will also have an MCP access toggle.
+MCP resources and tools may expose only profiles and sessions whose saved profile allows MCP access.
+
 This document is intentionally editable.
-Sections marked `[USER INPUT REQUIRED]` are open policy or product decisions that should be reviewed
-before implementation begins.
+Markdown documentation should keep one sentence per line where practical.
+Long sentences may be wrapped when needed for readable line length.
 
 ## Decision Summary
 
-[USER INPUT REQUIRED: Replace this section after review.]
-
-Draft decision:
-
-- Add an optional local MCP subsystem, disabled by default.
-- Host it inside the desktop application process unless review selects an external helper process.
+- Add an optional local MCP subsystem using streaming HTTP.
+- Keep MCP disabled by default.
+- Host the MCP endpoint inside the desktop application process.
 - Bind only to a local interface by default.
-- Expose only low-risk read-only data initially.
-- Do not expose terminal input, terminal scrollback, profile mutation, private key file contents,
-  passwords, passphrases, or host-key verification bypasses.
-- Require an explicit local authorization mechanism before accepting requests.
+- Add profile-level MCP access control for saved connection profiles.
+- Expose only low-risk read-only data in the first implementation.
+- Do not expose credentials, private key file contents, passwords, passphrases, or SSH host-key bypasses.
+- Require explicit local authorization before accepting requests.
+- Use an annotation-discovered resource/tool registry adapted to Guice.
+- Add the MCP configuration UI before or together with endpoint implementation.
+
+## Primary User Story
+
+The primary user story is AI-assisted DevOps operation through Audatty.
+As an AI-agent user, I want the agent to connect to predefined servers and perform ad hoc operational work.
+Predefined servers are saved profiles that can use password-less private-key authentication.
+Future MCP control capabilities should allow the agent to operate approved sessions by sending terminal input and
+reading terminal responses.
+This is intended to supplement rigid automation such as Ansible.
+The main target use case is flexible ad hoc work, such as incident investigation.
 
 ## Goals
 
-- Provide a local MCP endpoint for read-only Audatty status and metadata.
+- Provide a local MCP endpoint for Audatty status, connection metadata, and active-session metadata.
 - Keep the subsystem opt-in and visibly configurable.
+- Gate profile and session exposure by a saved-profile MCP access toggle.
 - Preserve separation between MCP transport, application state, SSH transport, terminal core, and Swing rendering.
 - Make data exposure easy to audit and test.
-- Keep the first implementation small enough to validate before adding any control-plane capabilities.
+- Keep the first implementation small enough to validate before adding control-plane capabilities.
 
 ## Non-Goals
 
 - No remote network access by default.
-- No terminal input injection.
-- No terminal scrollback exposure.
 - No saved password or passphrase storage.
 - No private key file content access.
 - No host-key verification bypass or SSH policy override.
 - No saved-server mutation in the initial surface.
 - No file transfer, port forwarding, or SFTP surface.
 
-[USER INPUT REQUIRED: Confirm whether any of these non-goals should move into future-scope rather than
-permanent non-goals.]
+These non-goals describe the initial MCP subsystem.
+Later MCP control-plane work must be covered by a separate accepted decision before it can expose terminal input,
+terminal screen state, terminal scrollback, or session control operations.
 
 ## User-Facing Configuration
 
-The MCP subsystem should have a dedicated application-level configuration section.
+The MCP subsystem has a dedicated application-level configuration section.
 
-Draft options:
+Application-level options:
 
 - `enabled`
   - Type: boolean.
   - Default: `false`.
   - Scope: Application only.
   - Meaning: Starts the local MCP endpoint when Audatty starts.
+  - Applies: Requires application restart.
 
 - `bindAddress`
   - Type: string or enum.
   - Default: `127.0.0.1`.
   - Scope: Application only.
-  - Candidate values: `127.0.0.1`, `localhost`, `::1`, custom.
-  - [USER INPUT REQUIRED: Decide whether custom bind addresses are allowed in Phase 3 or deferred.]
+  - Allowed value: local loopback only.
+  - Custom bind addresses are deferred.
 
 - `port`
-  - Type: integer or automatic allocation.
-  - Default: `[USER INPUT REQUIRED: fixed default, auto, or prompt?]`.
+  - Type: integer.
   - Scope: Application only.
-  - Validation: TCP port range if fixed.
+  - Assignment: fixed configured port.
+  - Default: `37701`.
+  - Validation: TCP port range.
 
 - `authorizationMode`
   - Type: enum.
-  - Default: `[USER INPUT REQUIRED: token, loopback-only, OS-user-bound, or other?]`.
+  - Values: `NONE`, `TOKEN`, `APPROVAL_DIALOG`.
+  - Default: `APPROVAL_DIALOG`.
   - Scope: Application only.
+  - Meaning: Selects how local MCP clients are authorized.
+  - `NONE` is available in production builds.
 
 - `accessToken`
   - Type: generated secret if token mode is selected.
-  - Persistence: `[USER INPUT REQUIRED: settings file, OS credential store, generated per app start,
-    or file with restricted permissions?]`.
+  - Scope: Application only.
   - Notes: Must be redacted from logs and diagnostics.
+  - Persistence: initially stored in the existing JSON settings.
 
-- `exposedResources`
-  - Type: set of enum values or separate toggles.
-  - Default: minimum read-only set.
-  - [USER INPUT REQUIRED: Decide whether exposure is one coarse enable switch or separate per-resource toggles.]
+- `accessTokenHttpHeader`
+  - Type: string.
+  - Scope: Application only.
+  - Default: `X-Audatty-MCP-Token`.
+  - Meaning: HTTP header that carries the access token when token authorization is used.
+
+Profile-level option:
+
+- `mcpAccessEnabled`
+  - Type: boolean.
+  - Default: `false`.
+  - Scope: Saved server.
+  - Meaning: Allows MCP resources and tools to expose this saved server and its active sessions.
 
 Documentation requirement:
 
@@ -108,91 +136,316 @@ Documentation requirement:
 The initial MCP server is a local integration endpoint.
 It should treat every request as untrusted until it passes the configured authorization check.
 
-Default trust assumptions:
+Localhost is not sufficient by itself if other local processes can connect.
+Access tokens or equivalent local secrets must not be logged.
+MCP requests must not receive credentials or sensitive local file contents.
+Data returned by MCP must be constructed through dedicated DTOs.
+Internal domain objects must not be serialized directly.
 
-- Localhost is not sufficient by itself if other local processes can connect.
-- Access tokens or equivalent local secrets must not be logged.
-- MCP requests must not receive raw terminal contents or sensitive local file paths unless a future
-  ADR explicitly allows it.
-- Data returned by MCP must be constructed through dedicated DTOs, not by serializing internal domain objects directly.
+## Authorization
 
-[USER INPUT REQUIRED: Define the intended user story.]
-[USER INPUT REQUIRED: Is MCP primarily for local automation by the same user, integration with the
-Codex app, scripting by trusted local tools, or another scenario?]
+`APPROVAL_DIALOG` is the default authorization mode.
+In this mode, an incoming MCP client request causes Audatty to ask the user to approve access.
+Approval lasts until application restart.
+Approved clients are not listed in the UI.
+Approval cannot be revoked without restarting Audatty.
+
+`TOKEN` mode authorizes requests that present the configured token in the configured HTTP header.
+The token must be redacted everywhere except deliberate UI copy or regeneration actions.
+
+`NONE` mode disables authorization checks after the endpoint accepts a local connection.
+This mode is available in production builds.
+It should still be clearly labeled as unsafe in the application preferences UI.
 
 ## Transport And Protocol Shape
 
-Draft approach:
+The MCP transport is streaming HTTP.
+The endpoint starts and stops with the application lifecycle.
+The endpoint implementation must remain independent from Swing components.
+The endpoint publishes data through application-level service facades and dedicated MCP DTOs.
 
-- Use a streaming HTTP endpoint suitable for MCP communication.
-- Start and stop the endpoint with the application lifecycle.
-- Keep the endpoint implementation independent from Swing components.
-- Publish data through an application-level service facade.
+The endpoint and current MCP status are discoverable through an application status dialog.
+The application status dialog includes an MCP info tab.
+The MCP info tab shows whether MCP is disabled, running, failed, or waiting for restart.
+The MCP info tab may provide explicit copy actions for endpoint details and token material.
 
-Open decisions:
-
-- [USER INPUT REQUIRED: Confirm streaming HTTP as the Phase 3 transport, or choose stdio / named pipe /
-  another local transport.]
-- [USER INPUT REQUIRED: Decide whether the port is discoverable through a local metadata file,
-  UI copy button, logs, or not discoverable.]
-- [USER INPUT REQUIRED: Decide whether MCP startup failures should block app startup, disable MCP with
-  a diagnostic, or prompt the user.]
+MCP startup failure must not block normal application startup.
+The failure is logged, the MCP status becomes failed, and the user can inspect the failure through application status.
+If the configured fixed port is occupied, Audatty logs the MCP startup failure, shows warning status, and continues
+normal application startup.
+Audatty does not automatically choose another port.
+The MCP endpoint does not write a local metadata file for external tool discovery.
 
 ## Initial MCP Surface
 
-The initial surface should be read-only and low-risk.
+The initial surface is read-only and low-risk.
+Profile and session metadata is exposed only for saved servers with `mcpAccessEnabled`.
 
-Candidate resources/tools:
+Application status:
 
-- Application status
-  - App name.
-  - App version/build if available.
-  - MCP enabled/config summary with secrets redacted.
-  - Active session count.
+- App name.
+- App version/build if available.
+- MCP enabled/running/failed state.
 
-- Connection manager summary
-  - Group names and IDs.
-  - Saved-server names and IDs.
-  - Saved-server hostnames: `[USER INPUT REQUIRED: expose exact host, redacted host, or omit host?]`.
-  - Authentication method only, without key paths or secrets.
+Connection manager summary:
 
-- Active session summary
-  - Session ID.
-  - Display title.
-  - Connection state.
-  - Selected/not selected.
-  - Alternate-screen flag.
-  - Special-key mode flag.
-  - Remote endpoint metadata: `[USER INPUT REQUIRED: exact host/port/user, partial redaction, or omit?]`.
+- Saved-server names and IDs for MCP-enabled saved servers.
+- Exact saved-server hostnames for MCP-enabled saved servers.
+- Authentication method without key paths or secrets.
 
-Explicitly excluded from initial surface:
+Active session summary:
 
-- Terminal scrollback.
-- Terminal input.
-- Live screen buffer.
+- Session ID.
+- Display title.
+- Connection state.
+- Connection duration.
+- Session start timestamp.
+- Selected/not selected.
+- Alternate-screen flag.
+- Special-key mode flag.
+- Exact remote host, port, and username.
+
+Explicitly excluded from the initial surface:
+
 - Passwords and passphrases.
 - Private key file contents.
-- Full private key file paths unless explicitly approved.
+- Private key file paths.
 - Saved-server mutation.
-- Connect/disconnect/reconnect commands.
+- Connect, disconnect, reconnect, and close commands.
+- Terminal input.
+- Terminal screen contents.
+- Terminal scrollback.
+
+## Future Control Surface
+
+Future MCP control operations are expected but not part of the first implementation.
+The profile-level MCP access toggle is intended to support that later control surface.
+The first future control operation to consider is terminal input.
+The profile-level MCP access toggle remains a single flag rather than a set of permissions.
+Any future terminal input, terminal screen, scrollback, session lifecycle, or profile mutation capabilities require a
+separate review.
 
 ## Architecture
 
-Proposed modules/classes are placeholders and may be adjusted during design.
+MCP resources and tools should be declared with annotations.
+Compile-time annotation processing should generate runtime contribution classes from those annotations.
+Guice should assemble generated contributions through explicit multibindings.
+
+The transferable concepts are:
+
+- Annotate MCP tool methods.
+- Annotate MCP resource methods.
+- Generate stable resource and tool metadata from annotations at compile time.
+- Route invocations through a registry.
+- Emit official MCP tool annotations such as read-only, destructive, idempotent, and open-world hints.
+- Keep authorization and redaction centralized.
+
+## Dependency Injection Architecture
+
+Guice should assemble MCP from explicit modules and multibindings.
+The design should avoid classpath scanning.
+Each module that contributes MCP behavior should bind generated contribution classes into a multibinder.
+The MCP registry should consume generated contributions and must not use runtime method scanning.
+
+Core API abstractions:
+
+- `McpOperations`
+  - Marker interface for classes that provide annotated MCP resources or tools.
+  - Implemented by application-specific provider classes.
+
+- `@McpResource`
+  - Method annotation for read-only MCP resources.
+  - Defines URI, name, description, and MIME type.
+
+- `@McpTool`
+  - Method annotation for MCP tools.
+  - Defines name, description, input schema metadata, and MCP tool annotation metadata.
+
+- MCP tool annotation metadata
+  - Java annotations must provide a way to emit MCP `Tool.annotations`.
+  - The supported metadata fields are `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`.
+  - Empty `title` means the `title` field is omitted from MCP metadata.
+  - Boolean defaults should match the MCP schema defaults.
+  - The default for `readOnlyHint` is `false`.
+  - The default for `destructiveHint` is `true`.
+  - The default for `idempotentHint` is `false`.
+  - The default for `openWorldHint` is `true`.
+  - Read-only Audatty tools should set `readOnlyHint = true` and `destructiveHint = false`.
+  - Read-only Audatty tools that only inspect local app state should usually set `openWorldHint = false`.
+  - Future tools that send terminal input or affect remote systems should keep `openWorldHint = true`.
+  - The registry should reject contradictory metadata where `readOnlyHint = true` and `destructiveHint = true`.
+  - The registry should expose these values directly through `tools/list` metadata.
+
+- `@McpArgument`
+  - Nested annotation for tool argument metadata.
+  - Defines argument name, type, description, and required flag.
+
+- `McpEndpointContribution`
+  - Generated or hand-written descriptor and invocation adapter for one operation provider.
+  - Exposes resource descriptors, tool descriptors, and direct invocation dispatch.
+  - Generated contributions call annotated provider methods directly.
+
+- MCP annotation processor
+  - Runs during Java compilation for modules that contain MCP operation providers.
+  - Validates method shape and annotation consistency.
+  - Generates one `McpEndpointContribution` implementation per provider class with MCP annotations.
+
+- `McpMethodRegistry`
+  - Receives generated `McpEndpointContribution` instances through Guice.
+  - Produces stable tool and resource metadata.
+  - Invokes selected resources and tools through generated direct dispatch.
+  - Rejects duplicate tool names and resource URIs at startup.
+
+- `McpAuthorizationService`
+  - Evaluates `NONE`, `TOKEN`, and `APPROVAL_DIALOG` authorization modes.
+  - Owns approval state for the current application run.
+  - Does not expose tokens in diagnostics.
+
+- `McpRedactionService`
+  - Redacts tokens, private key paths, and sensitive values before logging or returning diagnostics.
+  - Is used by protocol handling, diagnostics, and DTO construction.
+
+- `McpRuntime`
+  - Starts and stops the local streaming HTTP server.
+  - Reports runtime state: disabled, restart required, starting, running, failed, and stopped.
+  - Never starts when `McpSettings.enabled` is false.
+
+- `McpProtocolService`
+  - Handles JSON-RPC or MCP protocol requests.
+  - Delegates list/read/call operations to `McpMethodRegistry`.
+  - Applies authorization checks before registry dispatch.
+
+Guice binding shape:
+
+```java
+public final class McpServerModule extends AbstractModule {
+    @Override
+    protected void configure() {
+        bind(McpRuntime.class).to(DefaultMcpRuntime.class).in(Singleton.class);
+        bind(McpMethodRegistry.class).to(ContributionMcpMethodRegistry.class).in(Singleton.class);
+        bind(McpProtocolService.class).to(DefaultMcpProtocolService.class).in(Singleton.class);
+        bind(McpAuthorizationService.class).to(DefaultMcpAuthorizationService.class).in(Singleton.class);
+        bind(McpRedactionService.class).to(DefaultMcpRedactionService.class).in(Singleton.class);
+        Multibinder.newSetBinder(binder(), McpEndpointContribution.class);
+    }
+}
+```
+
+Application modules add providers through the same multibinder:
+
+```java
+public final class AppMcpModule extends AbstractModule {
+    @Override
+    protected void configure() {
+        Multibinder<McpEndpointContribution> contributions =
+                Multibinder.newSetBinder(binder(), McpEndpointContribution.class);
+        contributions.addBinding().to(ApplicationStatusMcpOperations_McpContribution.class).in(Singleton.class);
+        contributions.addBinding().to(ConnectionManagerMcpOperations_McpContribution.class).in(Singleton.class);
+        contributions.addBinding().to(ActiveSessionMcpOperations_McpContribution.class).in(Singleton.class);
+    }
+}
+```
+
+Operation providers should depend on narrow application-facing facades.
+They should not depend directly on Swing widgets, SSH sessions, or mutable settings objects.
+Examples of facade interfaces are `McpApplicationStatusSource`, `McpConnectionProfileSource`, and
+`McpActiveSessionSource`.
+
+The app module owns those facade implementations.
+The facade implementations translate current app state into immutable DTOs.
+The DTO construction step applies the profile-level `mcpAccessEnabled` gate.
+The DTO construction step also applies redaction before data reaches the MCP server.
+
+The registry startup flow is:
+
+1. Java compilation runs the MCP annotation processor for operation provider classes.
+2. The processor validates annotated method signatures and annotation consistency.
+3. The processor generates `McpEndpointContribution` classes with descriptors and direct invocation dispatch.
+4. Guice creates operation providers and generated contributions through normal injection.
+5. `ContributionMcpMethodRegistry` receives `Set<McpEndpointContribution>`.
+6. The registry validates uniqueness of generated resource URIs and tool names.
+7. Protocol handlers use descriptor metadata for `tools/list`, `resources/list`, and invocation routing.
+
+Method signature rules:
+
+- Resource methods should take no arguments and return DTOs or JSON-serializable values.
+- Tool methods may take no arguments or one structured argument object.
+- Raw `Map<String, Object>` arguments are allowed only in early scaffolding.
+- Tool methods must declare MCP tool annotations explicitly when schema defaults would mislead clients.
+- Read-only tools should set `readOnlyHint = true` and `destructiveHint = false`.
+- Tools that can affect remote systems should set `readOnlyHint = false` and choose `destructiveHint` deliberately.
+- Tools that can affect remote systems should normally keep `openWorldHint = true`.
+- Mutating and control tools remain unavailable until a later ADR accepts the matching control surface.
+
+Example read-only tool annotation:
+
+```java
+@McpTool(
+    name = "sessions.list",
+    description = "List active sessions exposed through MCP.",
+    title = "List active sessions",
+    readOnlyHint = true,
+    destructiveHint = false,
+    idempotentHint = true,
+    openWorldHint = false
+)
+public List<McpSessionSummary> listSessions() {
+    return sessionSource.listSessions();
+}
+```
+
+Lifecycle wiring:
+
+- The desktop app creates the Guice injector with MCP modules installed.
+- MCP runtime startup is controlled by application lifecycle code, not module installation.
+- Startup reads `McpSettings.enabled`.
+- If MCP is disabled, the runtime reports disabled and does not bind a socket.
+- If MCP is enabled, the runtime binds loopback on port `37701`.
+- If bind fails, the runtime reports failed and normal application startup continues.
+- Application shutdown calls `McpRuntime.stop()`.
+
+UI integration:
+
+- UI code observes `McpRuntimeStatus` rather than server internals.
+- Application preferences edit persisted `McpSettings`.
+- The application status dialog reads `McpRuntimeStatus` and redacted endpoint details.
+- Token copy and regeneration actions go through a small application service that can require confirmation.
+
+Test architecture:
+
+- Unit tests can construct `ContributionMcpMethodRegistry` with fake `McpEndpointContribution` sets.
+- Annotation processor tests should verify generated descriptors and direct dispatch for annotated operation providers.
+- Authorization tests can use fake approval and settings providers.
+- Protocol tests can bind fake operations and assert metadata and invocation behavior.
+- App tests can bind fake facade sources without starting an HTTP listener.
+
+Modules:
+
+- `:mcp:api`
+  - Contains annotations, generated-contribution contracts, DTO contracts, and Guice binding support.
+  - Exists to keep the MCP server independent from application-specific resource providers.
+  - May be used to break cyclic module dependencies when warranted.
+
+- `:mcp:processor`
+  - Contains the compile-time annotation processor for MCP provider annotations.
+  - Depends on `:mcp:api`.
+  - Does not depend on Swing rendering or SSH implementation details.
+
+- `:mcp:server`
+  - Contains MCP protocol handling and the local streaming HTTP endpoint.
+  - Depends on `:mcp:api`.
+  - Does not depend on Swing rendering or SSH implementation details.
 
 - `:settings`
-  - Add `McpSettings` under application settings.
-  - Validate defaults and redaction behavior.
+  - Adds `McpSettings` under application settings.
+  - Adds profile-level MCP access setting.
+  - Validates defaults and redaction behavior.
 
 - `:app`
-  - Add `McpService` or equivalent application facade.
-  - Own lifecycle coordination: start when enabled, stop on app shutdown.
-  - Read application/session/profile summaries without depending on Swing rendering classes.
-
-- New module or package:
-  - `[USER INPUT REQUIRED: decide whether MCP lives in :app initially or a new :mcp module.]`
-  - Candidate: `:mcp` for protocol and HTTP server code.
-  - Candidate: app-local package for a smaller first implementation.
+  - Owns MCP lifecycle coordination.
+  - Provides application, profile, and session summary providers.
+  - Starts MCP when enabled and reports MCP status to the UI.
+  - Reads application/session/profile summaries without depending on Swing rendering classes.
 
 Dependency direction:
 
@@ -204,31 +457,32 @@ Dependency direction:
 
 ## Persistence And Secrets
 
-- MCP enabled state and non-secret config may be stored in the existing JSON settings.
-- Secrets must be handled according to the selected authorization mode.
-- Logs, diagnostics, and MCP responses must redact secrets.
-
-[USER INPUT REQUIRED: Decide whether an MCP token may be persisted in the JSON settings file.]
-Conservative recommendation: do not persist raw tokens in the settings JSON.
+MCP enabled state and non-secret config may be stored in the existing JSON settings.
+Profile-level MCP access may be stored with the saved-server profile.
+Token-mode access tokens may initially be stored in the existing JSON settings.
+Logs, diagnostics, and MCP responses must redact secrets.
 
 ## UI Requirements
 
-Draft UI behavior:
+Application preferences show MCP settings in a dedicated section or tab.
+The MCP configuration UI must be implemented before or together with endpoint implementation.
+Changing MCP enabled state, bind address, port, or authorization mode requires application restart.
+The UI clearly indicates when a restart is required.
 
-- Application preferences show MCP settings in a dedicated section/tab.
-- The UI clearly indicates whether MCP is disabled, running, failed, or awaiting restart.
-- Secret values are never displayed in cleartext after generation.
-- A copy action may expose endpoint/token details only after explicit user action.
-
-[USER INPUT REQUIRED: Decide whether enabling/disabling MCP applies immediately, requires restart, or offers both.]
+When MCP is active, the application status bar shows an MCP status icon.
+When the MCP server is enabled and listening, the status bar shows an MCP logo resembling an electric coil symbol.
+The application status dialog includes an MCP info tab.
+Secret values are never displayed in cleartext after generation.
+A copy action may expose endpoint or token details only after explicit user action.
+Token copy and regeneration actions require confirmation.
 
 ## Logging And Diagnostics
 
-- Log server lifecycle events: disabled, starting, started, failed, stopped.
-- Redact tokens and sensitive values.
-- Include bind address and port only if considered non-sensitive by policy.
-- Record authorization failures without logging presented credentials.
-- Add user-facing diagnostics for startup failure and port conflicts.
+Log server lifecycle events: disabled, starting, started, failed, stopped.
+Redact tokens and sensitive values.
+Include bind address and port only if considered non-sensitive by policy.
+Record authorization failures without logging presented credentials.
+Add user-facing diagnostics for startup failure and port conflicts.
 
 ## Validation Plan
 
@@ -236,37 +490,44 @@ Automated tests:
 
 - Settings defaults: MCP disabled by default.
 - Settings serialization and deserialization.
+- Profile-level MCP access default and serialization.
 - Configuration validation for bind address, port, and auth mode.
-- Redaction tests for logs/diagnostics/DTOs.
-- Server lifecycle tests for disabled, enabled, startup failure, shutdown.
+- Redaction tests for logs, diagnostics, DTOs, and token copy surfaces.
+- Server lifecycle tests for disabled, enabled, startup failure, shutdown, and restart-required states.
 - Authorization tests for missing, invalid, and valid credentials.
+- Approval-dialog authorization tests with deterministic test doubles.
+- Annotation processor tests for generated resources, tools, and tool annotation metadata.
+- Annotation processor tests for MCP tool annotation defaults.
+- Registry tests for duplicate names and contradictory read-only and destructive metadata.
 - DTO serialization tests for each exposed resource/tool.
-- Negative exposure tests proving secrets, terminal scrollback, and terminal input are not exposed.
+- Negative exposure tests proving secrets, key paths, terminal input, terminal screen, and scrollback are not exposed.
 
 Manual validation:
 
 - Start Audatty with MCP disabled and confirm no endpoint is listening.
-- Enable MCP and confirm endpoint starts only on allowed bind address.
-- Connect with missing/invalid credentials and confirm rejection.
-- Connect with valid credentials and inspect the initial read-only surface.
-- Confirm active sessions can be listed without exposing scrollback or input.
-- Confirm logs contain no token, password, passphrase, or private key content.
+- Enable MCP and confirm endpoint starts after restart.
+- Confirm the MCP status bar icon and MCP info tab reflect the running state.
+- Connect with missing or invalid credentials and confirm rejection.
+- Connect with valid credentials or approved dialog access and inspect the initial read-only surface.
+- Confirm only MCP-enabled saved servers and sessions are listed.
+- Confirm active sessions can be listed without exposing screen contents, scrollback, or input.
+- Confirm logs contain no token, password, passphrase, private key path, or private key content.
+- Occupy the configured port and confirm Audatty logs MCP failure while normal application startup proceeds.
 
 ## Implementation Steps
 
 Suggested commit-sized subphases:
 
-1. Add MCP settings model and documentation.
-2. Add redacted DTOs and service facade for application/profile/session status.
-3. Add disabled-by-default server lifecycle scaffold.
-4. Add authorization and access checks.
-5. Add initial read-only MCP resources/tools.
-6. Add application preferences UI for MCP configuration.
-7. Add README and user documentation.
-8. Perform full validation and close the ADR review placeholders.
-
-[USER INPUT REQUIRED: Confirm whether UI configuration should precede endpoint implementation, or
-whether a settings-only first slice is acceptable.]
+1. Add MCP settings model, profile access flag, and configuration documentation.
+2. Add `:mcp:api` with annotations, generated-contribution contracts, descriptors, and registry interfaces.
+3. Add `:mcp:processor` with compile-time generation for MCP operation providers.
+4. Add `:mcp:server` lifecycle scaffold with disabled-by-default behavior.
+5. Add application preferences UI and application status MCP info tab.
+6. Add authorization modes and access checks.
+7. Add redacted DTOs and service facades for application, profile, and session status.
+8. Add initial read-only MCP resources/tools for allowed profiles and sessions.
+9. Add README and user documentation.
+10. Perform full validation and close the ADR review placeholders.
 
 ## Consequences
 
@@ -275,23 +536,15 @@ Positive:
 - Separates MCP policy decisions from the rest of Phase 3.
 - Keeps the first MCP surface auditable and low-risk.
 - Establishes clear tests for disabled-by-default and redaction behavior.
+- Sets up a registry model that can grow without hard-wiring every tool into the protocol server.
 
 Negative:
 
 - Adds another local service lifecycle to the desktop app.
 - Requires careful documentation and UI to avoid surprising users.
+- Adds annotation and registry infrastructure before the initial surface is large enough to fully justify it.
 - Future mutation/control features will need separate security review.
 
-## Open Review Checklist
+## Open Review Questions
 
-- [ ] Confirm primary MCP user story.
-- [ ] Confirm transport.
-- [ ] Confirm bind-address policy.
-- [ ] Confirm port policy.
-- [ ] Confirm authorization mode and token persistence policy.
-- [ ] Confirm exact initial data exposure.
-- [ ] Confirm whether host/user/port metadata is sensitive.
-- [ ] Confirm module boundary: `:app` package or new `:mcp` module.
-- [ ] Confirm UI behavior for enable/disable and token display.
-- [ ] Confirm whether any control-plane operations are allowed in Phase 3.
-- [ ] Confirm documentation locations to update during implementation.
+All current review questions have been answered.

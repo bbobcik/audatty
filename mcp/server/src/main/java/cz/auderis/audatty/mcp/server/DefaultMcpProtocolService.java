@@ -1,0 +1,175 @@
+package cz.auderis.audatty.mcp.server;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.google.inject.Inject;
+import cz.auderis.audatty.mcp.api.McpMethodRegistry;
+import cz.auderis.audatty.mcp.api.McpProtocolService;
+import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
+import cz.auderis.audatty.mcp.api.McpToolAnnotations;
+import cz.auderis.audatty.mcp.api.McpToolDescriptor;
+
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+public final class DefaultMcpProtocolService implements McpProtocolService {
+
+    static final String PROTOCOL_VERSION = "2025-11-25";
+
+    private final McpMethodRegistry registry;
+    private final ObjectMapper objectMapper;
+
+    @Inject
+    public DefaultMcpProtocolService(McpMethodRegistry registry, ObjectMapper objectMapper) {
+        this.registry = registry;
+        this.objectMapper = objectMapper;
+    }
+
+    @Override
+    public Object handle(Map<String, Object> request) {
+        Object id = request.get("id");
+        String method = String.valueOf(request.get("method"));
+        if (!request.containsKey("id")) {
+            return null;
+        }
+        try {
+            Object result = resultFor(method, request);
+            return success(id, result);
+        } catch (IllegalArgumentException exception) {
+            return error(id, -32_602, exception.getMessage());
+        } catch (RuntimeException exception) {
+            return error(id, -32_603, "Internal MCP error");
+        }
+    }
+
+    private Object resultFor(String method, Map<String, Object> request) {
+        return switch (method) {
+            case "initialize" -> initializeResult();
+            case "ping" -> Map.of();
+            case "resources/list" -> resourcesListResult();
+            case "resources/read" -> resourcesReadResult(request);
+            case "tools/list" -> toolsListResult();
+            case "tools/call" -> toolsCallResult(request);
+            default -> throw new IllegalArgumentException("Unsupported MCP method: " + method);
+        };
+    }
+
+    private Map<String, Object> initializeResult() {
+        return orderedMap(
+                "protocolVersion", PROTOCOL_VERSION,
+                "capabilities", orderedMap(
+                        "resources", Map.of(),
+                        "tools", Map.of()),
+                "serverInfo", orderedMap(
+                        "name", "Audatty",
+                        "version", "0.1.0-SNAPSHOT"));
+    }
+
+    private Map<String, Object> resourcesListResult() {
+        List<Map<String, Object>> resources = registry.listResources().stream()
+                .map(this::resourceMetadata)
+                .toList();
+        return Map.of("resources", resources);
+    }
+
+    private Map<String, Object> resourceMetadata(McpResourceDescriptor resource) {
+        Map<String, Object> metadata = orderedMap(
+                "uri", resource.uri(),
+                "name", resource.name(),
+                "mimeType", resource.mimeType());
+        if (!resource.description().isBlank()) {
+            metadata.put("description", resource.description());
+        }
+        return metadata;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> resourcesReadResult(Map<String, Object> request) {
+        Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
+        String uri = String.valueOf(params.get("uri"));
+        Object value = registry.readResource(uri);
+        return Map.of(
+                "contents",
+                List.of(orderedMap(
+                        "uri", uri,
+                        "mimeType", "application/json",
+                        "text", toJson(value))));
+    }
+
+    private Map<String, Object> toolsListResult() {
+        List<Map<String, Object>> tools = registry.listTools().stream()
+                .map(this::toolMetadata)
+                .toList();
+        return Map.of("tools", tools);
+    }
+
+    private Map<String, Object> toolMetadata(McpToolDescriptor tool) {
+        Map<String, Object> metadata = orderedMap(
+                "name", tool.name(),
+                "inputSchema", tool.inputSchema(),
+                "annotations", annotations(tool.annotations()));
+        if (!tool.description().isBlank()) {
+            metadata.put("description", tool.description());
+        }
+        return metadata;
+    }
+
+    private Map<String, Object> annotations(McpToolAnnotations annotations) {
+        Map<String, Object> metadata = orderedMap(
+                "readOnlyHint", annotations.readOnlyHint(),
+                "destructiveHint", annotations.destructiveHint(),
+                "idempotentHint", annotations.idempotentHint(),
+                "openWorldHint", annotations.openWorldHint());
+        if (!annotations.title().isBlank()) {
+            metadata.put("title", annotations.title());
+        }
+        return metadata;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> toolsCallResult(Map<String, Object> request) {
+        Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
+        String name = String.valueOf(params.get("name"));
+        Object value = registry.callTool(name);
+        return Map.of(
+                "content",
+                List.of(orderedMap(
+                        "type", "text",
+                        "text", toJson(value))),
+                "isError",
+                false);
+    }
+
+    private String toJson(Object value) {
+        try {
+            return objectMapper.writeValueAsString(value);
+        } catch (JsonProcessingException exception) {
+            throw new IllegalStateException("Cannot serialize MCP response value", exception);
+        }
+    }
+
+    private Map<String, Object> success(Object id, Object result) {
+        return orderedMap(
+                "jsonrpc", "2.0",
+                "id", id,
+                "result", result);
+    }
+
+    private Map<String, Object> error(Object id, int code, String message) {
+        return orderedMap(
+                "jsonrpc", "2.0",
+                "id", id,
+                "error", orderedMap(
+                        "code", code,
+                        "message", message));
+    }
+
+    private Map<String, Object> orderedMap(Object... entries) {
+        Map<String, Object> result = new LinkedHashMap<>();
+        for (int index = 0; index < entries.length; index += 2) {
+            result.put(String.valueOf(entries[index]), entries[index + 1]);
+        }
+        return result;
+    }
+}

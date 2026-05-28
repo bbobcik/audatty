@@ -1,11 +1,14 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.mcp.api.McpRuntime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 
 @Slf4j
 @RequiredArgsConstructor(onConstructor_ = @Inject)
@@ -13,6 +16,7 @@ public final class AudattyLauncher {
 
     private final LookAndFeelInstaller lookAndFeelInstaller;
     private final MainWindowFactory mainWindowFactory;
+    private final McpRuntime mcpRuntime;
 
     public JFrame createMainWindow() {
         lookAndFeelInstaller.install();
@@ -23,7 +27,14 @@ public final class AudattyLauncher {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("Audatty UI must be launched on the Swing event dispatch thread");
         }
+        mcpRuntime.start();
         JFrame frame = createMainWindow();
+        frame.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                mcpRuntime.stop();
+            }
+        });
         frame.setVisible(true);
         log.info("Audatty placeholder window launched");
     }

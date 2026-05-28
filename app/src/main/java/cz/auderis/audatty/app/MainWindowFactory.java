@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.mcp.api.McpRuntime;
+import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConnectionGroup;
@@ -34,6 +36,7 @@ import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JColorChooser;
 import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
@@ -87,6 +90,8 @@ public final class MainWindowFactory {
 
     private final SshShellSessionConnector connector;
     private final ApplicationSettingsStore settingsStore;
+    private final AppMcpSessionRegistry mcpSessionRegistry;
+    private final McpRuntime mcpRuntime;
 
     private Action connectAction;
     private Action disconnectAction;
@@ -102,6 +107,7 @@ public final class MainWindowFactory {
     private Action moveDownAction;
     private Action deleteNodeAction;
     private JLabel statusLabel;
+    private JLabel mcpStatusLabel;
     private JPanel mainPanel;
     private JTree connectionTree;
     private DefaultTreeModel treeModel;
@@ -160,9 +166,15 @@ public final class MainWindowFactory {
     }
 
     private JPanel statusBar() {
-        JPanel statusBar = new JPanel(new MigLayout("fillx, insets 4 8 4 8", "[grow]", ""));
+        mcpStatusLabel = new JLabel(mcpStatusText());
+        JPanel statusBar = new JPanel(new MigLayout("fillx, insets 4 8 4 8", "[grow][]", ""));
         statusBar.add(statusLabel, "growx");
+        statusBar.add(mcpStatusLabel);
         return statusBar;
+    }
+
+    private String mcpStatusText() {
+        return "MCP: " + mcpRuntime.status().state();
     }
 
     private JMenuBar menuBar(JFrame frame) {
@@ -194,6 +206,7 @@ public final class MainWindowFactory {
         view.add(new JMenuItem(action("Focus Connection Tree", KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK), () -> connectionTree.requestFocusInWindow())));
 
         JMenu help = new JMenu("Help");
+        help.add(new JMenuItem(action("MCP Status", null, () -> showMcpStatus(frame))));
         help.add(new JMenuItem(action("About Audatty", null, () ->
                 JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE))));
 
@@ -265,15 +278,18 @@ public final class MainWindowFactory {
         Object selected = selectedUserObject().orElse(null);
         mainPanel.removeAll();
         if (selected instanceof GroupNode groupNode) {
+            mcpSessionRegistry.select("");
             mainPanel.add(groupPanel(frame, groupNode), BorderLayout.CENTER);
             statusLabel.setText("GROUP: " + groupNode.name);
         } else if (selected instanceof ServerNode serverNode) {
+            mcpSessionRegistry.select("");
             mainPanel.add(serverPanel(frame, serverNode), BorderLayout.CENTER);
             statusLabel.setText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
             mainPanel.add(sessionNode.terminalPanel, BorderLayout.CENTER);
             sessionNode.terminalPanel.requestFocusInWindow();
             updateStatus(sessionNode);
+            mcpSessionRegistry.select(sessionNode.id);
         }
         mainPanel.revalidate();
         mainPanel.repaint();
@@ -348,14 +364,35 @@ public final class MainWindowFactory {
     }
 
     private JPanel serverMainPanel(JFrame frame, ServerNode serverNode) {
+        JCheckBox mcpAccessEnabled = new JCheckBox();
+        mcpAccessEnabled.setSelected(serverNode.profile.mcpAccessEnabled());
         JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
         panel.add(new JLabel("Saved server"), "");
         panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
         panel.add(new JLabel("Endpoint"), "");
         panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
+        panel.add(new JLabel("MCP access"), "");
+        panel.add(mcpAccessEnabled, "growx, wrap");
         JButton connectButton = new JButton("Open Session");
         connectButton.addActionListener(event -> openSession(frame, serverNode));
-        panel.add(connectButton, "skip, right");
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            SavedServerProfile old = serverNode.profile;
+            serverNode.profile = new SavedServerProfile(
+                    old.id(),
+                    old.name(),
+                    old.host(),
+                    old.port(),
+                    old.username(),
+                    old.authentication(),
+                    old.privateKeyFile(),
+                    old.startupCommand(),
+                    old.terminalPreferences(),
+                    mcpAccessEnabled.isSelected());
+            saveSettings(frame);
+        });
+        panel.add(connectButton, "skip, split 2, right");
+        panel.add(saveButton, "right");
         return panel;
     }
 
@@ -390,7 +427,8 @@ public final class MainWindowFactory {
                         profile.authentication(),
                         profile.privateKeyFile(),
                         startupField.getText().trim(),
-                        profile.terminalPreferences());
+                        profile.terminalPreferences(),
+                        profile.mcpAccessEnabled());
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
                 saveSettings(frame);
                 showSelectedNode(frame);
@@ -445,7 +483,8 @@ public final class MainWindowFactory {
                         selectedNullable(authenticationBox),
                         keyField.getText().trim(),
                         old.startupCommand(),
-                        old.terminalPreferences());
+                        old.terminalPreferences(),
+                        old.mcpAccessEnabled());
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
                 saveSettings(frame);
                 showSelectedNode(frame);
@@ -470,7 +509,8 @@ public final class MainWindowFactory {
                     old.authentication(),
                     old.privateKeyFile(),
                     old.startupCommand(),
-                    updated);
+                    updated,
+                    old.mcpAccessEnabled());
         });
     }
 
@@ -652,7 +692,8 @@ public final class MainWindowFactory {
                             privateKeyFile(parameters),
                             current.scrollbackSize(),
                             current.terminalPreferences(),
-                            toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode));
+                            toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
+                            current.mcpSettings());
                     settingsStore.save(settings);
                 } catch (IOException ignored) {
                 }
@@ -665,7 +706,8 @@ public final class MainWindowFactory {
                     authentication(parameters),
                     privateKeyFile(parameters),
                     "",
-                    InheritableTerminalPreferences.empty()), false);
+                    InheritableTerminalPreferences.empty(),
+                    false), false);
                 DefaultMutableTreeNode treeNode = new DefaultMutableTreeNode(serverNode);
                 rootTreeNode.add(treeNode);
                 treeModel.nodesWereInserted(rootTreeNode, new int[] { rootTreeNode.getIndex(treeNode) });
@@ -747,7 +789,8 @@ public final class MainWindowFactory {
                     profile.authentication(),
                     profile.privateKeyFile(),
                     profile.startupCommand(),
-                    profile.terminalPreferences()), true));
+                    profile.terminalPreferences(),
+                    profile.mcpAccessEnabled()), true));
         }
         throw new IllegalArgumentException("Unsupported node type");
     }
@@ -826,8 +869,21 @@ public final class MainWindowFactory {
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector);
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), terminalPanel, coordinator);
+        mcpSessionRegistry.register(
+                sessionNode.id,
+                serverNode.profile.id(),
+                sessionNode.title,
+                parameters.get().host(),
+                parameters.get().port(),
+                parameters.get().username(),
+                serverNode.profile.mcpAccessEnabled());
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
+            mcpSessionRegistry.updateStatus(
+                    sessionNode.id,
+                    status.connectionState(),
+                    status.alternateScreen(),
+                    sessionNode.terminalPanel.specialKeysSentToServer());
             SwingUtilities.invokeLater(() -> {
                 DefaultMutableTreeNode sessionTreeNode = findNode(sessionNode);
                 if (sessionTreeNode != null) {
@@ -842,6 +898,11 @@ public final class MainWindowFactory {
         coordinator.setDiagnosticConsumer(diagnostic ->
                 JOptionPane.showMessageDialog(frame, diagnostic.message(), diagnostic.title(), JOptionPane.ERROR_MESSAGE));
         terminalPanel.addSpecialKeyModeListener(sentToServer -> {
+            mcpSessionRegistry.updateStatus(
+                    sessionNode.id,
+                    sessionNode.status.connectionState(),
+                    sessionNode.status.alternateScreen(),
+                    sentToServer);
             if (selectedSession().filter(session -> session == sessionNode).isPresent()) {
                 specialKeyModeAction.putValue(Action.SELECTED_KEY, sentToServer);
                 updateStatus(sessionNode);
@@ -894,6 +955,7 @@ public final class MainWindowFactory {
             if (!confirmClose(frame, session)) {
                 return;
             }
+            mcpSessionRegistry.remove(session.id);
             selectedTreeNode().ifPresent(treeModel::removeNodeFromParent);
             refreshActionState();
         });
@@ -928,8 +990,11 @@ public final class MainWindowFactory {
     private void closeActiveSessionDescendants(DefaultMutableTreeNode node) {
         for (int i = 0; i < node.getChildCount(); i++) {
             DefaultMutableTreeNode child = (DefaultMutableTreeNode) node.getChildAt(i);
-            if (child.getUserObject() instanceof ActiveSessionNode session && session.coordinator.canDisconnect()) {
-                session.coordinator.disconnect();
+            if (child.getUserObject() instanceof ActiveSessionNode session) {
+                mcpSessionRegistry.remove(session.id);
+                if (session.coordinator.canDisconnect()) {
+                    session.coordinator.disconnect();
+                }
             }
             closeActiveSessionDescendants(child);
         }
@@ -938,17 +1003,18 @@ public final class MainWindowFactory {
     private void showPreferencesDialog(JFrame frame) {
         try {
             ApplicationSettings current = settingsStore.load();
-            new PreferencesDialog().show(frame, current.terminalPreferences()).ifPresent(preferences -> {
+            new PreferencesDialog().show(frame, current).ifPresent(updatedSettings -> {
                 try {
                     settings = new ApplicationSettings(
-                            current.applicationName(),
-                            current.lastHost(),
-                            current.lastPort(),
-                            current.lastUsername(),
-                            current.lastPrivateKeyFile(),
-                            preferences.scrollbackSize(),
-                            preferences,
-                            toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode));
+                            updatedSettings.applicationName(),
+                            updatedSettings.lastHost(),
+                            updatedSettings.lastPort(),
+                            updatedSettings.lastUsername(),
+                            updatedSettings.lastPrivateKeyFile(),
+                            updatedSettings.scrollbackSize(),
+                            updatedSettings.terminalPreferences(),
+                            toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
+                            updatedSettings.mcpSettings());
                     settingsStore.save(settings);
                 } catch (IOException exception) {
                     JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
@@ -956,6 +1022,23 @@ public final class MainWindowFactory {
             });
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
+        }
+    }
+
+    private void showMcpStatus(JFrame frame) {
+        McpRuntimeStatus status = mcpRuntime.status();
+        String endpoint = status.bindAddress().isBlank()
+                ? "not available"
+                : "http://" + status.bindAddress() + ":" + status.port() + "/mcp";
+        JOptionPane.showMessageDialog(
+                frame,
+                "State: " + status.state()
+                        + "\nEndpoint: " + endpoint
+                        + (status.message().isBlank() ? "" : "\nMessage: " + status.message()),
+                "MCP Status",
+                JOptionPane.INFORMATION_MESSAGE);
+        if (mcpStatusLabel != null) {
+            mcpStatusLabel.setText(mcpStatusText());
         }
     }
 
@@ -1100,7 +1183,8 @@ public final class MainWindowFactory {
                 null,
                 "",
                 profile.startupCommand(),
-                InheritableTerminalPreferences.empty());
+                InheritableTerminalPreferences.empty(),
+                profile.mcpAccessEnabled());
         return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), withoutLocalInheritedSettings);
     }
 
@@ -1171,7 +1255,8 @@ public final class MainWindowFactory {
                     settings.lastPrivateKeyFile(),
                     settings.scrollbackSize(),
                     settings.terminalPreferences(),
-                    toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode));
+                    toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
+                    settings.mcpSettings());
             settingsStore.save(settings);
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);

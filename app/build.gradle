@@ -11,6 +11,9 @@ dependencies {
     implementation project(':terminal:swing')
     implementation project(':ssh')
     implementation project(':settings')
+    implementation project(':mcp:api')
+    implementation project(':mcp:server')
+    annotationProcessor project(':mcp:processor')
 
     implementation libs.bundles.commandLine
     implementation libs.bundles.dependencyInjection

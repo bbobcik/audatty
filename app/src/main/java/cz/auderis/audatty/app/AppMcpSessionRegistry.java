@@ -1,0 +1,143 @@
+package cz.auderis.audatty.app;
+
+import com.google.inject.Singleton;
+import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
+import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
+import cz.auderis.audatty.ssh.SshConnectionState;
+
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+@Singleton
+public final class AppMcpSessionRegistry implements McpActiveSessionSource {
+
+    private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
+    private final Clock clock;
+
+    public AppMcpSessionRegistry() {
+        this(Clock.systemUTC());
+    }
+
+    AppMcpSessionRegistry(Clock clock) {
+        this.clock = clock;
+    }
+
+    public void register(
+            String sessionId,
+            String savedServerId,
+            String title,
+            String remoteHost,
+            int remotePort,
+            String username,
+            boolean mcpAccessEnabled
+    ) {
+        if (!mcpAccessEnabled) {
+            sessions.remove(sessionId);
+            return;
+        }
+        sessions.put(sessionId, new SessionState(
+                sessionId,
+                savedServerId,
+                title,
+                remoteHost,
+                remotePort,
+                username,
+                Instant.now(clock),
+                SshConnectionState.DISCONNECTED.name(),
+                false,
+                false,
+                false));
+    }
+
+    public void updateStatus(
+            String sessionId,
+            SshConnectionState connectionState,
+            boolean alternateScreen,
+            boolean specialKeyMode
+    ) {
+        sessions.computeIfPresent(sessionId, (ignored, state) -> state.withStatus(connectionState.name(), alternateScreen, specialKeyMode));
+    }
+
+    public void select(String sessionId) {
+        sessions.replaceAll((ignored, state) -> state.withSelected(state.sessionId().equals(sessionId)));
+    }
+
+    public void remove(String sessionId) {
+        sessions.remove(sessionId);
+    }
+
+    @Override
+    public List<McpActiveSessionSummary> listActiveSessions() {
+        Instant now = Instant.now(clock);
+        return sessions.values().stream()
+                .sorted(Comparator.comparing(SessionState::sessionStartTimestamp))
+                .map(state -> state.toSummary(now))
+                .toList();
+    }
+
+    private record SessionState(
+            String sessionId,
+            String savedServerId,
+            String title,
+            String remoteHost,
+            int remotePort,
+            String username,
+            Instant sessionStartTimestamp,
+            String connectionState,
+            boolean selected,
+            boolean alternateScreen,
+            boolean specialKeyMode
+    ) {
+
+        SessionState withStatus(String state, boolean alternate, boolean specialKeys) {
+            return new SessionState(
+                    sessionId,
+                    savedServerId,
+                    title,
+                    remoteHost,
+                    remotePort,
+                    username,
+                    sessionStartTimestamp,
+                    state,
+                    selected,
+                    alternate,
+                    specialKeys);
+        }
+
+        SessionState withSelected(boolean selected) {
+            return new SessionState(
+                    sessionId,
+                    savedServerId,
+                    title,
+                    remoteHost,
+                    remotePort,
+                    username,
+                    sessionStartTimestamp,
+                    connectionState,
+                    selected,
+                    alternateScreen,
+                    specialKeyMode);
+        }
+
+        McpActiveSessionSummary toSummary(Instant now) {
+            return new McpActiveSessionSummary(
+                    sessionId,
+                    savedServerId,
+                    title,
+                    connectionState,
+                    Duration.between(sessionStartTimestamp, now).toMillis(),
+                    sessionStartTimestamp,
+                    selected,
+                    alternateScreen,
+                    specialKeyMode,
+                    remoteHost,
+                    remotePort,
+                    username);
+        }
+    }
+}
