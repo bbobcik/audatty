@@ -99,6 +99,7 @@ public final class MainWindowFactory {
     private Action closeSessionAction;
     private Action copyAction;
     private Action pasteAction;
+    private Action commandEditorAction;
     private Action specialKeyModeAction;
     private Action addGroupAction;
     private Action addServerAction;
@@ -113,6 +114,7 @@ public final class MainWindowFactory {
     private DefaultTreeModel treeModel;
     private DefaultMutableTreeNode rootTreeNode;
     private ApplicationSettings settings;
+    private CommandEditorDialog commandEditorDialog;
 
     public JFrame create() {
         JFrame frame = new JFrame("Audatty");
@@ -198,6 +200,7 @@ public final class MainWindowFactory {
         JMenu terminal = new JMenu("Terminal");
         terminal.add(new JMenuItem(copyAction));
         terminal.add(new JMenuItem(pasteAction));
+        terminal.add(new JMenuItem(commandEditorAction));
         terminal.addSeparator();
         terminal.add(new JCheckBoxMenuItem(specialKeyModeAction));
 
@@ -227,6 +230,7 @@ public final class MainWindowFactory {
         closeSessionAction = action("Close Selected Session", KeyStroke.getKeyStroke('W', InputEvent.CTRL_DOWN_MASK), () -> closeSelectedSession(frame));
         copyAction = action("Copy", KeyStroke.getKeyStroke('C', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
         pasteAction = action("Paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
+        commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
         addGroupAction = action("Add Group", null, () -> addGroup(frame));
         addServerAction = action("Add Server", null, () -> addServer(frame));
         duplicateNodeAction = action("Duplicate", null, () -> duplicateSelectedNode(frame));
@@ -272,6 +276,14 @@ public final class MainWindowFactory {
                 .filter(session -> session.terminalPanel.specialKeysSentToServer())
                 .filter(session -> SwingUtilities.isDescendingFrom(focusOwner, session.terminalPanel) || focusOwner == session.terminalPanel)
                 .isPresent();
+    }
+
+    private void showCommandEditor(JFrame frame) {
+        if (commandEditorDialog == null) {
+            commandEditorDialog = new CommandEditorDialog(frame, text ->
+                    selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
+        }
+        commandEditorDialog.showEditor();
     }
 
     private void showSelectedNode(JFrame frame) {
@@ -1053,6 +1065,7 @@ public final class MainWindowFactory {
         closeSessionAction.setEnabled(hasSelectedSession);
         copyAction.setEnabled(hasSelectedSession);
         pasteAction.setEnabled(hasSelectedSession);
+        commandEditorAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer()).orElse(false));
         addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());

@@ -16,6 +16,7 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
 - Active session close asks for confirmation when the session can still disconnect.
+- `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active session.
 - Terminal preferences include font, theme, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Multiline paste can be confirmed, rejected, or sent immediately according to preferences.
 - Bracketed paste is honored when the remote application enables it.
