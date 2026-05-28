@@ -147,8 +147,12 @@ public final class TerminalParser {
             return;
         }
         for (int value : values) {
-            if (value == 25) {
+            if (value == 1) {
+                screen.setApplicationCursorKeys(enabled);
+            } else if (value == 25) {
                 screen.setCursorVisible(enabled);
+            } else if (value == 2004) {
+                screen.setBracketedPaste(enabled);
             } else if (value == 47 || value == 1047 || value == 1049) {
                 screen.setAlternateScreen(enabled);
             }

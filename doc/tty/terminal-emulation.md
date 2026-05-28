@@ -676,6 +676,32 @@ Use small fixtures that show the screen as text plus attributes. Avoid tests
 that depend on fonts, Swing painting, real time, locale, timezone, filesystem,
 or network unless the test explicitly covers that concern.
 
+## Phase 2 Additions
+
+Phase 2 keeps the terminal single-session but improves daily interaction:
+
+- Bracketed paste mode (`CSI ? 2004 h` / `CSI ? 2004 l`) is tracked by the
+  terminal parser and used by Swing paste handling.
+- Multiline paste behavior is controlled by user preference: confirm, reject,
+  or paste immediately.
+- Application cursor-key mode (`CSI ? 1 h` / `CSI ? 1 l`) is tracked for input
+  encoding.
+- Swing input encoding covers common function keys and modified cursor keys.
+- Special-key handling is modal: cursor, navigation, and function keys can be
+  sent to the server or released for application handling.
+- The Swing terminal panel supports configurable font, theme, cursor style, and
+  paste policy.
+- The application status reports whether the active terminal buffer is the main
+  or alternate screen and whether special keys are application-controlled or
+  server-bound.
+
+Still deferred after Phase 2:
+
+- Terminal title sequence handling.
+- Mouse reporting in the main terminal client.
+- Full Unicode grapheme and ambiguous-width behavior.
+- Full xterm compatibility.
+
 ## References
 
 - [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)

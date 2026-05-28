@@ -40,15 +40,16 @@ public final class ConnectDialog {
             publicKeyAuthentication.setSelected(true);
         }
         JPanel panel = contentPanel(owner);
-        int result = JOptionPane.showConfirmDialog(owner, panel, "Connect", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (result != JOptionPane.OK_OPTION) {
-            return Optional.empty();
-        }
-        try {
-            return Optional.of(toParameters());
-        } catch (IllegalArgumentException exception) {
-            JOptionPane.showMessageDialog(owner, exception.getMessage(), "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
-            return Optional.empty();
+        while (true) {
+            int result = JOptionPane.showConfirmDialog(owner, panel, "Connect", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (result != JOptionPane.OK_OPTION) {
+                return Optional.empty();
+            }
+            try {
+                return Optional.of(toParameters());
+            } catch (IllegalArgumentException exception) {
+                JOptionPane.showMessageDialog(owner, exception.getMessage(), "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
+            }
         }
     }
 
@@ -89,14 +90,35 @@ public final class ConnectDialog {
     }
 
     private SshConnectionParameters toParameters() {
+        String host = hostField.getText().trim();
+        if (host.isBlank()) {
+            throw new IllegalArgumentException("Host must be specified");
+        }
+        String username = usernameField.getText().trim();
+        if (username.isBlank()) {
+            throw new IllegalArgumentException("Username must be specified");
+        }
+        int port = parsePort();
         SshAuthentication authentication = passwordAuthentication.isSelected()
                 ? new SshAuthentication.Password(passwordField.getPassword())
                 : validatedPublicKeyAuthentication();
         return new SshConnectionParameters(
-                hostField.getText().trim(),
-                Integer.parseInt(portField.getText().trim()),
-                usernameField.getText().trim(),
+                host,
+                port,
+                username,
                 authentication);
+    }
+
+    private int parsePort() {
+        try {
+            int port = Integer.parseInt(portField.getText().trim());
+            if (port <= 0 || port > 65_535) {
+                throw new IllegalArgumentException("Port must be between 1 and 65535");
+            }
+            return port;
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Port must be a number between 1 and 65535", exception);
+        }
     }
 
     private SshAuthentication validatedPublicKeyAuthentication() {

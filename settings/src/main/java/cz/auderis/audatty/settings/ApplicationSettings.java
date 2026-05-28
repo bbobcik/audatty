@@ -6,7 +6,8 @@ public record ApplicationSettings(
         int lastPort,
         String lastUsername,
         String lastPrivateKeyFile,
-        int scrollbackSize
+        int scrollbackSize,
+        TerminalPreferences terminalPreferences
 ) {
 
     public ApplicationSettings {
@@ -28,9 +29,24 @@ public record ApplicationSettings(
         if (scrollbackSize < 0) {
             throw new IllegalArgumentException("Scrollback size must not be negative");
         }
+        if (terminalPreferences == null) {
+            terminalPreferences = TerminalPreferences.defaults().withScrollbackSize(scrollbackSize);
+        }
+        scrollbackSize = terminalPreferences.scrollbackSize();
     }
 
     public static ApplicationSettings defaults() {
-        return new ApplicationSettings("Audatty", "", 22, "", "", 1_000);
+        return new ApplicationSettings("Audatty", "", 22, "", "", 1_000, TerminalPreferences.defaults());
+    }
+
+    public ApplicationSettings(
+            String applicationName,
+            String lastHost,
+            int lastPort,
+            String lastUsername,
+            String lastPrivateKeyFile,
+            int scrollbackSize
+    ) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null);
     }
 }

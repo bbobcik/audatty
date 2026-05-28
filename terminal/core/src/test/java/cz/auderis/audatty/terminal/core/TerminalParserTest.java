@@ -102,6 +102,26 @@ class TerminalParserTest {
         assertThat(screen.lineText(0)).isEqualTo("AB    ");
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "'\u001B[?2004h', true",
+            "'\u001B[?2004l', false"
+    })
+    void shouldTrackBracketedPasteMode(String input, boolean expectedEnabled) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(10, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        if (!expectedEnabled) {
+            parser.accept("\u001B[?2004h".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        // When
+        parser.accept(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.bracketedPaste()).isEqualTo(expectedEnabled);
+    }
+
     @Test
     void shouldConsumeCharacterSetDesignationsWithoutRenderingSelectors() {
         // Given

@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -79,6 +80,59 @@ class TerminalSessionCoordinatorTest {
         assertThat(connector.session.writes).isEmpty();
     }
 
+    @Test
+    void shouldEnableReconnectForSuccessfulPublicKeyConnection() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        coordinator.connect(new SshConnectionParameters(
+                "host",
+                22,
+                "user",
+                new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa"))));
+        awaitConnection(connector);
+
+        // Then
+        assertThat(coordinator.canReconnect()).isTrue();
+    }
+
+    @Test
+    void shouldNotEnableReconnectForPasswordConnection() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // Then
+        assertThat(coordinator.canReconnect()).isFalse();
+    }
+
+    @Test
+    void shouldReportAlternateScreenStatusAfterOutputChangesScreenBuffer() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        List<TerminalSessionStatus> statuses = new ArrayList<>();
+        coordinator.setStatusConsumer(statuses::add);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // When
+        connector.listener.onEvent(SshShellSessionEvent.output("\u001B[?1049h".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        // Then
+        awaitCondition(() -> statuses.stream().anyMatch(TerminalSessionStatus::alternateScreen));
+        assertThat(statuses).anyMatch(TerminalSessionStatus::alternateScreen);
+    }
+
     private static SshConnectionParameters parameters() {
         return new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
     }
@@ -86,6 +140,13 @@ class TerminalSessionCoordinatorTest {
     private static void awaitConnection(FakeConnector connector) throws InterruptedException {
         assertThat(connector.connected.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(connector.session).isNotNull();
+    }
+
+    private static void awaitCondition(BooleanSupplier condition) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            Thread.sleep(10);
+        }
     }
 
     private static final class FakeConnector implements SshShellSessionConnector {

@@ -4,9 +4,15 @@ import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,7 +57,7 @@ class TerminalPanelTest {
     }
 
     @Test
-    void shouldNotifySizeListenersWhenComponentSizeChanges() {
+    void shouldNotifySizeListenersWhenComponentSizeChanges() throws Exception {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
         List<TerminalSize> sizes = new ArrayList<>();
@@ -60,9 +66,31 @@ class TerminalPanelTest {
         // When
         panel.setSize(120, 60);
         panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        awaitCondition(() -> !sizes.isEmpty());
 
         // Then
         assertThat(sizes).isNotEmpty();
+    }
+
+    @Test
+    void shouldDebounceRepeatedSizeListenerNotifications() throws Exception {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<TerminalSize> sizes = new ArrayList<>();
+        panel.addSizeListener(sizes::add);
+
+        // When
+        panel.setSize(120, 60);
+        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        panel.setSize(240, 120);
+        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        panel.setSize(360, 180);
+        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        awaitCondition(() -> !sizes.isEmpty());
+
+        // Then
+        assertThat(sizes).hasSize(1);
+        assertThat(sizes.getFirst()).isEqualTo(panel.currentTerminalSize());
     }
 
     @Test
@@ -76,5 +104,205 @@ class TerminalPanelTest {
 
         // Then
         assertThat(panel.screen().size()).isEqualTo(panel.currentTerminalSize());
+    }
+
+    @Test
+    void shouldApplyPreferences() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        Dimension originalPreferredSize = panel.getPreferredSize();
+        TerminalPanelPreferences preferences = new TerminalPanelPreferences(
+                "DialogInput",
+                18,
+                TerminalTheme.light(),
+                TerminalCursorStyle.BAR,
+                TerminalPastePolicy.PASTE_IMMEDIATELY);
+
+        // When
+        panel.applyPreferences(preferences);
+
+        // Then
+        assertThat(panel.preferences()).isEqualTo(preferences);
+        assertThat(panel.getFont().getFamily()).isNotBlank();
+        assertThat(panel.getFont().getSize()).isEqualTo(18);
+        assertThat(panel.getBackground()).isEqualTo(new Color(250, 250, 250));
+        assertThat(panel.getPreferredSize()).isNotEqualTo(originalPreferredSize);
+    }
+
+    @Test
+    void shouldRecalculateTerminalSizeWhenFontSizeChanges() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
+        panel.setSize(800, 400);
+        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        TerminalSize originalSize = panel.currentTerminalSize();
+
+        // When
+        panel.applyPreferences(new TerminalPanelPreferences(
+                "Monospaced",
+                28,
+                TerminalTheme.dark(),
+                TerminalCursorStyle.BLOCK,
+                TerminalPastePolicy.CONFIRM_MULTILINE));
+
+        // Then
+        assertThat(panel.currentTerminalSize()).isNotEqualTo(originalSize);
+    }
+
+    @Test
+    void shouldRejectMultilinePasteWhenPolicyRequiresIt() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.applyPreferences(new TerminalPanelPreferences(
+                "Monospaced",
+                14,
+                TerminalTheme.dark(),
+                TerminalCursorStyle.BLOCK,
+                TerminalPastePolicy.REJECT_MULTILINE));
+
+        // When
+        boolean pasted = panel.emitPasteText("a\nb");
+
+        // Then
+        assertThat(pasted).isFalse();
+        assertThat(emitted).isEmpty();
+    }
+
+    @Test
+    void shouldConfirmMultilinePasteBeforeEmittingInput() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.setPasteConfirmation(text -> false);
+
+        // When
+        boolean pasted = panel.emitPasteText("a\nb");
+
+        // Then
+        assertThat(pasted).isFalse();
+        assertThat(emitted).isEmpty();
+    }
+
+    @Test
+    void shouldWrapPasteWhenBracketedPasteModeIsEnabled() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.acceptOutput("\u001B[?2004h".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        boolean pasted = panel.emitPasteText("abc");
+
+        // Then
+        assertThat(pasted).isTrue();
+        assertThat(emitted).containsExactly("\u001B[200~abc\u001B[201~".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldReturnSelectedTextFromMouseDrag() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        panel.acceptOutput("hello".getBytes(StandardCharsets.UTF_8));
+        panel.setSize(120, 60);
+
+        // When
+        dispatchMouse(panel, MouseEvent.MOUSE_PRESSED, 1, 1);
+        dispatchMouse(panel, MouseEvent.MOUSE_DRAGGED, 32, 1);
+        dispatchMouse(panel, MouseEvent.MOUSE_RELEASED, 32, 1);
+
+        // Then
+        assertThat(panel.selectedText()).startsWith("hel");
+    }
+
+    @Test
+    void shouldEmitCursorKeyThroughFocusedKeyBinding() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+
+        // When
+        boolean handled = panel.handleTerminalSpecialKey(KeyEvent.VK_UP, 0);
+
+        // Then
+        assertThat(handled).isTrue();
+        assertThat(emitted).containsExactly("\u001B[A".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldEmitApplicationCursorKeyThroughFocusedKeyBinding() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.acceptOutput("\u001B[?1h".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        boolean handled = panel.handleTerminalSpecialKey(KeyEvent.VK_UP, 0);
+
+        // Then
+        assertThat(handled).isTrue();
+        assertThat(emitted).containsExactly("\u001BOA".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldEmitFunctionKeyThroughFocusedKeyBinding() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+
+        // When
+        boolean handled = panel.handleTerminalSpecialKey(KeyEvent.VK_F5, 0);
+
+        // Then
+        assertThat(handled).isTrue();
+        assertThat(emitted).containsExactly("\u001B[15~".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldReleaseSpecialKeysWhenApplicationModeIsSelected() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.setSpecialKeysSentToServer(false);
+
+        // When
+        boolean handled = panel.handleTerminalSpecialKey(KeyEvent.VK_F5, 0);
+
+        // Then
+        assertThat(handled).isFalse();
+        assertThat(emitted).isEmpty();
+    }
+
+    private static void dispatchMouse(TerminalPanel panel, int id, int x, int y) {
+        MouseEvent event = new MouseEvent(panel, id, 0, 0, x, y, 1, false);
+        if (id == MouseEvent.MOUSE_DRAGGED) {
+            for (java.awt.event.MouseMotionListener listener : panel.getMouseMotionListeners()) {
+                listener.mouseDragged(event);
+            }
+        } else {
+            for (java.awt.event.MouseListener listener : panel.getMouseListeners()) {
+                if (id == MouseEvent.MOUSE_PRESSED) {
+                    listener.mousePressed(event);
+                } else if (id == MouseEvent.MOUSE_RELEASED) {
+                    listener.mouseReleased(event);
+                }
+            }
+        }
+    }
+
+    private static void awaitCondition(BooleanSupplier condition) throws Exception {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (!condition.getAsBoolean() && System.nanoTime() < deadline) {
+            javax.swing.SwingUtilities.invokeAndWait(() -> {
+            });
+            Thread.sleep(10);
+        }
     }
 }

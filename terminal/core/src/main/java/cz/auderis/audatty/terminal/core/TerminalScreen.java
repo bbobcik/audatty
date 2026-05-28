@@ -15,6 +15,8 @@ public final class TerminalScreen {
     private TerminalTextStyle mainStyle;
     private boolean mainPendingWrap;
     private boolean alternateScreen;
+    private boolean bracketedPaste;
+    private boolean applicationCursorKeys;
     private final int scrollbackLimit;
     private final List<List<TerminalCell>> scrollback;
     private boolean pendingWrap;
@@ -58,6 +60,18 @@ public final class TerminalScreen {
         return scrollback.stream()
                 .map(List::copyOf)
                 .toList();
+    }
+
+    public boolean alternateScreen() {
+        return alternateScreen;
+    }
+
+    public boolean bracketedPaste() {
+        return bracketedPaste;
+    }
+
+    public boolean applicationCursorKeys() {
+        return applicationCursorKeys;
     }
 
     public void put(char character) {
@@ -207,6 +221,14 @@ public final class TerminalScreen {
             mainPendingWrap = false;
             alternateScreen = false;
         }
+    }
+
+    public void setBracketedPaste(boolean enabled) {
+        bracketedPaste = enabled;
+    }
+
+    public void setApplicationCursorKeys(boolean enabled) {
+        applicationCursorKeys = enabled;
     }
 
     public void resize(TerminalSize newSize) {

@@ -11,6 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
+import javax.swing.Timer;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -29,7 +30,9 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
+import java.util.function.Consumer;
 
 @Slf4j
 public final class TerminalPanel extends JComponent {
@@ -45,6 +48,13 @@ public final class TerminalPanel extends JComponent {
     private final transient TerminalParser parser;
     private final transient TerminalScreen screen;
     private transient volatile TerminalSize lastReportedSize;
+    private transient TerminalPanelPreferences preferences;
+    private transient TerminalPasteConfirmation pasteConfirmation;
+    private transient SelectionPoint selectionAnchor;
+    private transient SelectionPoint selectionEnd;
+    private transient boolean specialKeysSentToServer;
+    private transient List<Consumer<Boolean>> specialKeyModeListeners;
+    private transient Timer resizeNotificationTimer;
 
     @Inject
     public TerminalPanel() {
@@ -58,12 +68,16 @@ public final class TerminalPanel extends JComponent {
         this.inputListeners = new ArrayList<>();
         this.sizeListeners = new ArrayList<>();
         this.lastReportedSize = screen.size();
+        this.preferences = TerminalPanelPreferences.defaults();
+        this.pasteConfirmation = ignored -> true;
+        this.specialKeysSentToServer = true;
+        this.specialKeyModeListeners = new ArrayList<>();
+        this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
+        this.resizeNotificationTimer.setRepeats(false);
         setFocusable(true);
+        setFocusTraversalKeysEnabled(false);
         setOpaque(true);
-        setBackground(Color.BLACK);
-        setForeground(Color.LIGHT_GRAY);
-        setFont(new Font(Font.MONOSPACED, Font.PLAIN, 14));
-        setPreferredSize(new Dimension(DEFAULT_COLUMNS * 9, DEFAULT_ROWS * 17));
+        applyPreferences(preferences);
         installInputHandling();
         installResizeHandling();
     }
@@ -99,6 +113,49 @@ public final class TerminalPanel extends JComponent {
         return lastReportedSize;
     }
 
+    public boolean alternateScreen() {
+        return screen.alternateScreen();
+    }
+
+    public boolean bracketedPaste() {
+        return screen.bracketedPaste();
+    }
+
+    public void applyPreferences(TerminalPanelPreferences preferences) {
+        this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
+        setFont(new Font(this.preferences.fontFamily(), Font.PLAIN, this.preferences.fontSize()));
+        setForeground(this.preferences.theme().foreground());
+        setBackground(this.preferences.theme().background());
+        updatePreferredTerminalSize();
+        refreshTerminalSize();
+        revalidate();
+        repaintImmediately();
+    }
+
+    public TerminalPanelPreferences preferences() {
+        return preferences;
+    }
+
+    public void setPasteConfirmation(TerminalPasteConfirmation pasteConfirmation) {
+        this.pasteConfirmation = pasteConfirmation == null ? ignored -> true : pasteConfirmation;
+    }
+
+    public boolean specialKeysSentToServer() {
+        return specialKeysSentToServer;
+    }
+
+    public void setSpecialKeysSentToServer(boolean specialKeysSentToServer) {
+        if (this.specialKeysSentToServer == specialKeysSentToServer) {
+            return;
+        }
+        this.specialKeysSentToServer = specialKeysSentToServer;
+        specialKeyModeListeners.forEach(listener -> listener.accept(specialKeysSentToServer));
+    }
+
+    public void addSpecialKeyModeListener(Consumer<Boolean> listener) {
+        specialKeyModeListeners.add(listener);
+    }
+
     public String visibleText() {
         StringBuilder result = new StringBuilder();
         for (int row = 0; row < screen.size().rows(); row++) {
@@ -111,7 +168,10 @@ public final class TerminalPanel extends JComponent {
     }
 
     public void copyVisibleTextToClipboard() {
-        String text = visibleText();
+        String text = selectedText();
+        if (text.isEmpty()) {
+            text = visibleText();
+        }
         log.info("Terminal copy requested characters={} lines={}", text.length(), lineCount(text));
         Toolkit.getDefaultToolkit()
                 .getSystemClipboard()
@@ -124,19 +184,65 @@ public final class TerminalPanel extends JComponent {
                     .getSystemClipboard()
                     .getData(DataFlavor.stringFlavor);
             if (value instanceof String text) {
-                log.info("Terminal paste requested characters={} lines={}", text.length(), lineCount(text));
-                emitInput(inputEncoder.encodePaste(text));
+                emitPasteText(text);
             }
         } catch (UnsupportedFlavorException | IOException exception) {
             log.warn("Terminal paste failed", exception);
         }
     }
 
+    public boolean emitPasteText(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        if (isMultiline(text)) {
+            if (preferences.pastePolicy() == TerminalPastePolicy.REJECT_MULTILINE) {
+                log.info("Terminal multiline paste rejected by policy characters={} lines={}", text.length(), lineCount(text));
+                return false;
+            }
+            if (preferences.pastePolicy() == TerminalPastePolicy.CONFIRM_MULTILINE && !pasteConfirmation.confirmMultilinePaste(text)) {
+                log.info("Terminal multiline paste cancelled characters={} lines={}", text.length(), lineCount(text));
+                return false;
+            }
+        }
+        log.info("Terminal paste requested characters={} lines={} bracketed={}", text.length(), lineCount(text), screen.bracketedPaste());
+        emitInput(inputEncoder.encodePaste(text, screen.bracketedPaste()));
+        return true;
+    }
+
+    public String selectedText() {
+        if (selectionAnchor == null || selectionEnd == null) {
+            return "";
+        }
+        SelectionPoint start = Comparator.<SelectionPoint>comparingInt(SelectionPoint::row)
+                .thenComparingInt(SelectionPoint::column)
+                .compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
+        SelectionPoint end = start == selectionAnchor ? selectionEnd : selectionAnchor;
+        StringBuilder result = new StringBuilder();
+        for (int row = start.row(); row <= end.row(); row++) {
+            int from = row == start.row() ? start.column() : 0;
+            int to = row == end.row() ? end.column() : screen.size().columns() - 1;
+            if (row > start.row()) {
+                result.append(System.lineSeparator());
+            }
+            String line = screen.lineText(row);
+            result.append(line, Math.min(from, line.length()), Math.min(to + 1, line.length()));
+        }
+        return result.toString().stripTrailing();
+    }
+
+    public void clearSelection() {
+        selectionAnchor = null;
+        selectionEnd = null;
+        repaint();
+    }
+
     @Override
     protected void paintComponent(Graphics graphics) {
-        super.paintComponent(graphics);
         Graphics2D graphics2d = (Graphics2D) graphics.create();
         try {
+            graphics2d.setColor(getBackground());
+            graphics2d.fillRect(0, 0, getWidth(), getHeight());
             FontMetrics metrics = graphics2d.getFontMetrics(getFont());
             int cellWidth = Math.max(1, metrics.charWidth('W'));
             int cellHeight = Math.max(1, metrics.getHeight());
@@ -172,6 +278,10 @@ public final class TerminalPanel extends JComponent {
             foreground = background;
             background = swap;
         }
+        if (isSelected(column, row)) {
+            foreground = preferences.theme().selectionForeground();
+            background = preferences.theme().selectionBackground();
+        }
         graphics.setColor(background);
         graphics.fillRect(x, y, cellWidth, cellHeight);
         graphics.setColor(foreground);
@@ -185,8 +295,14 @@ public final class TerminalPanel extends JComponent {
         if (!screen.cursor().visible()) {
             return;
         }
-        graphics.setColor(new Color(220, 220, 220, 160));
-        graphics.drawRect(screen.cursor().column() * cellWidth, screen.cursor().row() * cellHeight, cellWidth - 1, cellHeight - 1);
+        graphics.setColor(preferences.theme().cursor());
+        int x = screen.cursor().column() * cellWidth;
+        int y = screen.cursor().row() * cellHeight;
+        switch (preferences.cursorStyle()) {
+            case BLOCK -> graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
+            case UNDERLINE -> graphics.fillRect(x, y + cellHeight - 2, cellWidth, 2);
+            case BAR -> graphics.fillRect(x, y, 2, cellHeight);
+        }
     }
 
     private Color colorOf(TerminalColor color, Color fallback) {
@@ -224,6 +340,30 @@ public final class TerminalPanel extends JComponent {
             @Override
             public void mousePressed(MouseEvent event) {
                 requestFocusInWindow();
+                SelectionPoint point = selectionPoint(event);
+                if (event.getClickCount() >= 3) {
+                    selectionAnchor = new SelectionPoint(0, point.row());
+                    selectionEnd = new SelectionPoint(screen.size().columns() - 1, point.row());
+                } else if (event.getClickCount() == 2) {
+                    selectWord(point);
+                } else {
+                    selectionAnchor = point;
+                    selectionEnd = point;
+                }
+                repaint();
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                selectionEnd = selectionPoint(event);
+                repaint();
+            }
+        });
+        addMouseMotionListener(new MouseAdapter() {
+            @Override
+            public void mouseDragged(MouseEvent event) {
+                selectionEnd = selectionPoint(event);
+                repaint();
             }
         });
         addKeyListener(new KeyAdapter() {
@@ -257,20 +397,44 @@ public final class TerminalPanel extends JComponent {
         addComponentListener(new ComponentAdapter() {
             @Override
             public void componentResized(ComponentEvent event) {
-                TerminalSize size = estimateTerminalSize();
-                if (!size.equals(lastReportedSize)) {
-                    lastReportedSize = size;
-                    screen.resize(size);
-                    log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
-                    repaint();
-                    sizeListeners.forEach(listener -> listener.onTerminalSizeChanged(size));
-                }
+                refreshTerminalSize();
+                repaintImmediately();
             }
         });
     }
 
+    private void refreshTerminalSize() {
+        TerminalSize size = estimateTerminalSize();
+        if (!size.equals(lastReportedSize)) {
+            lastReportedSize = size;
+            screen.resize(size);
+            clearSelection();
+            log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
+            resizeNotificationTimer.restart();
+        }
+    }
+
+    private void notifyTerminalSizeListeners() {
+        TerminalSize size = lastReportedSize;
+        sizeListeners.forEach(listener -> listener.onTerminalSizeChanged(size));
+    }
+
+    private void updatePreferredTerminalSize() {
+        FontMetrics metrics = getFontMetrics(getFont());
+        int cellWidth = Math.max(1, metrics.charWidth('W'));
+        int cellHeight = Math.max(1, metrics.getHeight());
+        setPreferredSize(new Dimension(DEFAULT_COLUMNS * cellWidth, DEFAULT_ROWS * cellHeight));
+    }
+
+    private void repaintImmediately() {
+        repaint(0, 0, getWidth(), getHeight());
+    }
+
     private void encodeAndEmit(KeyEvent event) {
-        inputEncoder.encode(event).ifPresent(bytes -> {
+        if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalSpecialKey(event.getKeyCode())) {
+            return;
+        }
+        inputEncoder.encode(event, screen.applicationCursorKeys()).ifPresent(bytes -> {
             log.trace(
                     "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
                     inputKind(event),
@@ -279,6 +443,45 @@ public final class TerminalPanel extends JComponent {
                     bytes.length);
             emitInput(bytes);
         });
+    }
+
+    @Override
+    protected boolean processKeyBinding(KeyStroke keyStroke, KeyEvent event, int condition, boolean pressed) {
+        if (pressed
+                && condition == WHEN_FOCUSED
+                && event.getID() == KeyEvent.KEY_PRESSED
+                && isTerminalSpecialKey(event.getKeyCode())) {
+            return handleTerminalSpecialKey(event.getKeyCode(), event.getModifiersEx());
+        }
+        return super.processKeyBinding(keyStroke, event, condition, pressed);
+    }
+
+    boolean handleTerminalSpecialKey(int keyCode, int modifiersEx) {
+        if (!specialKeysSentToServer || !isTerminalSpecialKey(keyCode)) {
+            return false;
+        }
+        inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys())
+                .ifPresent(this::emitInput);
+        return true;
+    }
+
+    private boolean isTerminalSpecialKey(int keyCode) {
+        return switch (keyCode) {
+            case KeyEvent.VK_ENTER,
+                 KeyEvent.VK_BACK_SPACE,
+                 KeyEvent.VK_TAB,
+                 KeyEvent.VK_ESCAPE,
+                 KeyEvent.VK_DELETE,
+                 KeyEvent.VK_UP,
+                 KeyEvent.VK_DOWN,
+                 KeyEvent.VK_RIGHT,
+                 KeyEvent.VK_LEFT,
+                 KeyEvent.VK_HOME,
+                 KeyEvent.VK_END,
+                 KeyEvent.VK_PAGE_UP,
+                 KeyEvent.VK_PAGE_DOWN -> true;
+            default -> keyCode >= KeyEvent.VK_F1 && keyCode <= KeyEvent.VK_F12;
+        };
     }
 
     private void emitInput(byte[] bytes) {
@@ -307,5 +510,56 @@ public final class TerminalPanel extends JComponent {
             return 0;
         }
         return (int) text.chars().filter(character -> character == '\n').count() + 1;
+    }
+
+    private boolean isMultiline(String text) {
+        return text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0;
+    }
+
+    private SelectionPoint selectionPoint(MouseEvent event) {
+        FontMetrics metrics = getFontMetrics(getFont());
+        int cellWidth = Math.max(1, metrics.charWidth('W'));
+        int cellHeight = Math.max(1, metrics.getHeight());
+        int column = Math.clamp(event.getX() / cellWidth, 0, screen.size().columns() - 1);
+        int row = Math.clamp(event.getY() / cellHeight, 0, screen.size().rows() - 1);
+        return new SelectionPoint(column, row);
+    }
+
+    private void selectWord(SelectionPoint point) {
+        String line = screen.lineText(point.row());
+        int start = Math.min(point.column(), line.length() - 1);
+        if (start < 0 || Character.isWhitespace(line.charAt(start))) {
+            selectionAnchor = point;
+            selectionEnd = point;
+            return;
+        }
+        int end = start;
+        while (start > 0 && !Character.isWhitespace(line.charAt(start - 1))) {
+            start--;
+        }
+        while (end + 1 < line.length() && !Character.isWhitespace(line.charAt(end + 1))) {
+            end++;
+        }
+        selectionAnchor = new SelectionPoint(start, point.row());
+        selectionEnd = new SelectionPoint(end, point.row());
+    }
+
+    private boolean isSelected(int column, int row) {
+        if (selectionAnchor == null || selectionEnd == null) {
+            return false;
+        }
+        SelectionPoint start = Comparator.<SelectionPoint>comparingInt(SelectionPoint::row)
+                .thenComparingInt(SelectionPoint::column)
+                .compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
+        SelectionPoint end = start == selectionAnchor ? selectionEnd : selectionAnchor;
+        if (row < start.row() || row > end.row()) {
+            return false;
+        }
+        int from = row == start.row() ? start.column() : 0;
+        int to = row == end.row() ? end.column() : screen.size().columns() - 1;
+        return column >= from && column <= to;
+    }
+
+    private record SelectionPoint(int column, int row) {
     }
 }
