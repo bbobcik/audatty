@@ -10,18 +10,17 @@ Draft for review.
 
 ## Context
 
-ADR 0005 included MCP in the broader Phase 3 plan. That made sense for initial
-planning, but MCP has enough security, lifecycle, protocol, and product-surface
-decisions to deserve its own ADR before implementation.
+ADR 0005 included MCP in the broader Phase 3 plan.
+That made sense for initial planning, but MCP has enough security, lifecycle, protocol, and
+product-surface decisions to deserve its own ADR before implementation.
 
-The MCP subsystem is intended to expose a small local integration surface for
-Audatty. It must not weaken SSH security, terminal privacy, saved-server secret
-handling, or application stability. The initial implementation should be
-conservative and explicitly disabled unless the user enables it.
+The MCP subsystem is intended to expose a small local integration surface for Audatty.
+It must not weaken SSH security, terminal privacy, saved-server secret handling, or application stability.
+The initial implementation should be conservative and explicitly disabled unless the user enables it.
 
-This document is intentionally editable. Sections marked `[USER INPUT
-REQUIRED]` are open policy or product decisions that should be reviewed before
-implementation begins.
+This document is intentionally editable.
+Sections marked `[USER INPUT REQUIRED]` are open policy or product decisions that should be reviewed
+before implementation begins.
 
 ## Decision Summary
 
@@ -30,23 +29,20 @@ implementation begins.
 Draft decision:
 
 - Add an optional local MCP subsystem, disabled by default.
-- Host it inside the desktop application process unless review selects an
-  external helper process.
+- Host it inside the desktop application process unless review selects an external helper process.
 - Bind only to a local interface by default.
 - Expose only low-risk read-only data initially.
-- Do not expose terminal input, terminal scrollback, profile mutation, private
-  key file contents, passwords, passphrases, or host-key verification bypasses.
+- Do not expose terminal input, terminal scrollback, profile mutation, private key file contents,
+  passwords, passphrases, or host-key verification bypasses.
 - Require an explicit local authorization mechanism before accepting requests.
 
 ## Goals
 
 - Provide a local MCP endpoint for read-only Audatty status and metadata.
 - Keep the subsystem opt-in and visibly configurable.
-- Preserve separation between MCP transport, application state, SSH transport,
-  terminal core, and Swing rendering.
+- Preserve separation between MCP transport, application state, SSH transport, terminal core, and Swing rendering.
 - Make data exposure easy to audit and test.
-- Keep the first implementation small enough to validate before adding any
-  control-plane capabilities.
+- Keep the first implementation small enough to validate before adding any control-plane capabilities.
 
 ## Non-Goals
 
@@ -59,13 +55,12 @@ Draft decision:
 - No saved-server mutation in the initial surface.
 - No file transfer, port forwarding, or SFTP surface.
 
-[USER INPUT REQUIRED: Confirm whether any of these non-goals should move into
-future-scope rather than permanent non-goals.]
+[USER INPUT REQUIRED: Confirm whether any of these non-goals should move into future-scope rather than
+permanent non-goals.]
 
 ## User-Facing Configuration
 
-The MCP subsystem should have a dedicated application-level configuration
-section.
+The MCP subsystem should have a dedicated application-level configuration section.
 
 Draft options:
 
@@ -80,8 +75,7 @@ Draft options:
   - Default: `127.0.0.1`.
   - Scope: Application only.
   - Candidate values: `127.0.0.1`, `localhost`, `::1`, custom.
-  - [USER INPUT REQUIRED: Decide whether custom bind addresses are allowed in
-    Phase 3 or deferred.]
+  - [USER INPUT REQUIRED: Decide whether custom bind addresses are allowed in Phase 3 or deferred.]
 
 - `port`
   - Type: integer or automatic allocation.
@@ -91,44 +85,40 @@ Draft options:
 
 - `authorizationMode`
   - Type: enum.
-  - Default: `[USER INPUT REQUIRED: token, loopback-only, OS-user-bound, or
-    other?]`.
+  - Default: `[USER INPUT REQUIRED: token, loopback-only, OS-user-bound, or other?]`.
   - Scope: Application only.
 
 - `accessToken`
   - Type: generated secret if token mode is selected.
-  - Persistence: `[USER INPUT REQUIRED: settings file, OS credential store,
-    generated per app start, or file with restricted permissions?]`.
+  - Persistence: `[USER INPUT REQUIRED: settings file, OS credential store, generated per app start,
+    or file with restricted permissions?]`.
   - Notes: Must be redacted from logs and diagnostics.
 
 - `exposedResources`
   - Type: set of enum values or separate toggles.
   - Default: minimum read-only set.
-  - [USER INPUT REQUIRED: Decide whether exposure is one coarse enable switch
-    or separate per-resource toggles.]
+  - [USER INPUT REQUIRED: Decide whether exposure is one coarse enable switch or separate per-resource toggles.]
 
 Documentation requirement:
 
-- Any new settings added here must also be documented in
-  `doc/configuration/options.md`.
+- Any new settings added here must also be documented in `doc/configuration/options.md`.
 
 ## Trust Boundary
 
-The initial MCP server is a local integration endpoint. It should treat every
-request as untrusted until it passes the configured authorization check.
+The initial MCP server is a local integration endpoint.
+It should treat every request as untrusted until it passes the configured authorization check.
 
 Default trust assumptions:
 
 - Localhost is not sufficient by itself if other local processes can connect.
 - Access tokens or equivalent local secrets must not be logged.
-- MCP requests must not receive raw terminal contents or sensitive local file
-  paths unless a future ADR explicitly allows it.
-- Data returned by MCP must be constructed through dedicated DTOs, not by
-  serializing internal domain objects directly.
+- MCP requests must not receive raw terminal contents or sensitive local file paths unless a future
+  ADR explicitly allows it.
+- Data returned by MCP must be constructed through dedicated DTOs, not by serializing internal domain objects directly.
 
-[USER INPUT REQUIRED: Define the intended user story. Is MCP primarily for
-local automation by the same user, integration with the Codex app, scripting by
-trusted local tools, or another scenario?]
+[USER INPUT REQUIRED: Define the intended user story.]
+[USER INPUT REQUIRED: Is MCP primarily for local automation by the same user, integration with the
+Codex app, scripting by trusted local tools, or another scenario?]
 
 ## Transport And Protocol Shape
 
@@ -141,12 +131,12 @@ Draft approach:
 
 Open decisions:
 
-- [USER INPUT REQUIRED: Confirm streaming HTTP as the Phase 3 transport, or
-  choose stdio / named pipe / another local transport.]
-- [USER INPUT REQUIRED: Decide whether the port is discoverable through a local
-  metadata file, UI copy button, logs, or not discoverable.]
-- [USER INPUT REQUIRED: Decide whether MCP startup failures should block app
-  startup, disable MCP with a diagnostic, or prompt the user.]
+- [USER INPUT REQUIRED: Confirm streaming HTTP as the Phase 3 transport, or choose stdio / named pipe /
+  another local transport.]
+- [USER INPUT REQUIRED: Decide whether the port is discoverable through a local metadata file,
+  UI copy button, logs, or not discoverable.]
+- [USER INPUT REQUIRED: Decide whether MCP startup failures should block app startup, disable MCP with
+  a diagnostic, or prompt the user.]
 
 ## Initial MCP Surface
 
@@ -163,8 +153,7 @@ Candidate resources/tools:
 - Connection manager summary
   - Group names and IDs.
   - Saved-server names and IDs.
-  - Saved-server hostnames: `[USER INPUT REQUIRED: expose exact host, redacted
-    host, or omit host?]`.
+  - Saved-server hostnames: `[USER INPUT REQUIRED: expose exact host, redacted host, or omit host?]`.
   - Authentication method only, without key paths or secrets.
 
 - Active session summary
@@ -174,8 +163,7 @@ Candidate resources/tools:
   - Selected/not selected.
   - Alternate-screen flag.
   - Special-key mode flag.
-  - Remote endpoint metadata: `[USER INPUT REQUIRED: exact host/port/user,
-    partial redaction, or omit?]`.
+  - Remote endpoint metadata: `[USER INPUT REQUIRED: exact host/port/user, partial redaction, or omit?]`.
 
 Explicitly excluded from initial surface:
 
@@ -199,12 +187,10 @@ Proposed modules/classes are placeholders and may be adjusted during design.
 - `:app`
   - Add `McpService` or equivalent application facade.
   - Own lifecycle coordination: start when enabled, stop on app shutdown.
-  - Read application/session/profile summaries without depending on Swing
-    rendering classes.
+  - Read application/session/profile summaries without depending on Swing rendering classes.
 
 - New module or package:
-  - `[USER INPUT REQUIRED: decide whether MCP lives in :app initially or a new
-    :mcp module.]`
+  - `[USER INPUT REQUIRED: decide whether MCP lives in :app initially or a new :mcp module.]`
   - Candidate: `:mcp` for protocol and HTTP server code.
   - Candidate: app-local package for a smaller first implementation.
 
@@ -218,28 +204,23 @@ Dependency direction:
 
 ## Persistence And Secrets
 
-- MCP enabled state and non-secret config may be stored in the existing JSON
-  settings.
+- MCP enabled state and non-secret config may be stored in the existing JSON settings.
 - Secrets must be handled according to the selected authorization mode.
 - Logs, diagnostics, and MCP responses must redact secrets.
 
-[USER INPUT REQUIRED: Decide whether an MCP token may be persisted in the JSON
-settings file. Conservative recommendation: do not persist raw tokens in the
-settings JSON.]
+[USER INPUT REQUIRED: Decide whether an MCP token may be persisted in the JSON settings file.]
+Conservative recommendation: do not persist raw tokens in the settings JSON.
 
 ## UI Requirements
 
 Draft UI behavior:
 
 - Application preferences show MCP settings in a dedicated section/tab.
-- The UI clearly indicates whether MCP is disabled, running, failed, or
-  awaiting restart.
+- The UI clearly indicates whether MCP is disabled, running, failed, or awaiting restart.
 - Secret values are never displayed in cleartext after generation.
-- A copy action may expose endpoint/token details only after explicit user
-  action.
+- A copy action may expose endpoint/token details only after explicit user action.
 
-[USER INPUT REQUIRED: Decide whether enabling/disabling MCP applies
-immediately, requires restart, or offers both.]
+[USER INPUT REQUIRED: Decide whether enabling/disabling MCP applies immediately, requires restart, or offers both.]
 
 ## Logging And Diagnostics
 
@@ -260,8 +241,7 @@ Automated tests:
 - Server lifecycle tests for disabled, enabled, startup failure, shutdown.
 - Authorization tests for missing, invalid, and valid credentials.
 - DTO serialization tests for each exposed resource/tool.
-- Negative exposure tests proving secrets, terminal scrollback, and terminal
-  input are not exposed.
+- Negative exposure tests proving secrets, terminal scrollback, and terminal input are not exposed.
 
 Manual validation:
 
@@ -285,8 +265,8 @@ Suggested commit-sized subphases:
 7. Add README and user documentation.
 8. Perform full validation and close the ADR review placeholders.
 
-[USER INPUT REQUIRED: Confirm whether UI configuration should precede endpoint
-implementation, or whether a settings-only first slice is acceptable.]
+[USER INPUT REQUIRED: Confirm whether UI configuration should precede endpoint implementation, or
+whether a settings-only first slice is acceptable.]
 
 ## Consequences
 
