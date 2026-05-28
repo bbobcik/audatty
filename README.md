@@ -10,13 +10,14 @@ The Phase 1 client is intentionally limited. It is suitable for validating the c
 
 - Build and test: `.\gradlew.bat build`
 - Run the application: `.\gradlew.bat :app:run`
-- Run the terminal simulator: `.\gradlew.bat :terminal:swing:runTerminalSimulator`
+- Run the terminal simulator: `.\gradlew.bat :terminal:sim:run`
 
 ## Project Layout
 
 - `app` - Swing entry point, main window bootstrap, Guice assembly, connect UI, and session orchestration.
 - `terminal:core` - protocol-independent terminal model, parser, screen state, and scrollback.
-- `terminal:swing` - Swing terminal component, input mapping, and terminal simulation tool.
+- `terminal:swing` - Swing terminal component and input mapping.
+- `terminal:sim` - developer-only terminal simulation and capture application; not part of Audatty runtime packaging.
 - `ssh` - Apache MINA SSHD integration, shell lifecycle, authentication model, and host-key policy.
 - `settings` - JSON settings model, mapper, and local settings store.
 - `support:test-utils` - shared deterministic test helpers.

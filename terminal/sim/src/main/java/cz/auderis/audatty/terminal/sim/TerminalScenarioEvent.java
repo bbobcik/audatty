@@ -1,4 +1,4 @@
-package cz.auderis.audatty.terminal.swing.sim;
+package cz.auderis.audatty.terminal.sim;
 
 import java.util.HexFormat;
 

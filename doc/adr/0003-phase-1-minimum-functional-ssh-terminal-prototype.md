@@ -452,7 +452,7 @@ extend in Phase 2 and Phase 4.
 - Manual end-to-end validation against a real SSH server still requires an
   available local or disposable SSH target.
 - The terminal simulator can be launched with
-  `.\gradlew.bat :terminal:swing:runTerminalSimulator` to capture terminal
+  `.\gradlew.bat :terminal:sim:run` to capture terminal
   defects and edge cases for later regression-test construction.
 
 ## Accepted Scope Decisions

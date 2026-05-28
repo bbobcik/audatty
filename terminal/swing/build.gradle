@@ -5,10 +5,3 @@ dependencies {
     implementation libs.bundles.desktopUi
     implementation libs.bundles.loggingApi
 }
-
-tasks.register('runTerminalSimulator', JavaExec) {
-    group = 'application'
-    description = 'Runs the Audatty terminal simulator tool.'
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'cz.auderis.audatty.terminal.swing.sim.TerminalSimulatorTool'
-}

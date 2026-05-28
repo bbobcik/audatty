@@ -1,4 +1,4 @@
-package cz.auderis.audatty.terminal.swing.sim;
+package cz.auderis.audatty.terminal.sim;
 
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;

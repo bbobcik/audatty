@@ -1,4 +1,4 @@
-package cz.auderis.audatty.terminal.swing.sim;
+package cz.auderis.audatty.terminal.sim;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;

@@ -1,0 +1,17 @@
+plugins {
+    id 'application'
+}
+
+application {
+    mainClass = 'cz.auderis.audatty.terminal.sim.TerminalSimulatorTool'
+}
+
+dependencies {
+    implementation project(':terminal:core')
+    implementation project(':terminal:swing')
+
+    implementation libs.bundles.desktopUi
+    implementation libs.bundles.loggingApi
+
+    runtimeOnly libs.bundles.loggingRuntime
+}
