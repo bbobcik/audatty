@@ -1,20 +1,25 @@
 # Audatty
 
-Audatty is a Java 25 desktop SSH terminal client with a Swing user interface. The project currently contains the Phase 2 single-window client: a custom terminal model/parser/renderer, a developer terminal simulation tool, Apache MINA SSHD shell-session wiring, Audatty-managed host-key storage, menu and shortcut actions, reconnect support for non-secret authentication parameters, terminal preferences, safer paste behavior, and structured connection diagnostics.
+Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.
+It contains a custom terminal model/parser/renderer, Apache MINA SSHD shell-session wiring, Audatty-managed host-key storage, and a left-docked tree connection manager for saved servers and active sessions.
 
-The first implementation target is a secure, maintainable single-window SSH terminal client. Later phases will add profiles, multi-session workflows, richer terminal fidelity, file transfer, port forwarding, and TMUX-aware capabilities.
+The first implementation target is a secure, maintainable multi-session SSH terminal client.
+Later phases may add richer terminal fidelity, file transfer, port forwarding, presentation tools, automation helpers, and TMUX-aware capabilities.
 
-The Phase 2 client remains intentionally single-session. It is suitable for repeated single-window SSH terminal use, but richer terminal fidelity, profiles, tabs, file transfer, port forwarding, and packaging remain later-phase work.
+## Current Phase 3 Behavior
 
-## Current Phase 2 Behavior
-
-- Connect and disconnect from the Connection menu.
-- Reconnect is available after a successful public-key connection; password reconnect is disabled because Audatty does not retain passwords.
-- Terminal preferences include font family, font size, light/dark theme, cursor style, scrollback size, and paste policy.
+- The left-docked connection manager contains groups, saved servers, and active sessions.
+- Selecting a group or saved server replaces the main panel with non-modal configuration.
+- Selecting an active session replaces the main panel with that session terminal.
+- Saved servers can be created, edited, duplicated, moved, deleted, and launched.
+- Groups can be created, edited, duplicated, moved, and deleted.
+- Authentication and terminal visual settings can be inherited through the group hierarchy.
+- Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
+- Active session close asks for confirmation when the session can still disconnect.
+- Terminal preferences include font, theme, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Multiline paste can be confirmed, rejected, or sent immediately according to preferences.
 - Bracketed paste is honored when the remote application enables it.
-- The status bar reports connection state, main or alternate screen, and whether special keys are sent to the server or controlled by the application.
-- `Terminal > Send Special Keys To Server` toggles cursor, navigation, and function key routing. The shortcut is `Ctrl+Shift+K`.
+- `Terminal > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
 - Common connection failures are mapped to user-facing diagnostics.
 
 ## Build And Run
