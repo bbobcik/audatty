@@ -1,0 +1,131 @@
+package cz.auderis.audatty.terminal.core;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TerminalScreenTest {
+
+    @Test
+    void shouldWritePrintableCharactersAtCursor() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 2), 10);
+
+        // When
+        screen.put('A');
+        screen.put('B');
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB  ");
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(2, 0, true));
+    }
+
+    @Test
+    void shouldDelayWrapUntilNextPrintableCharacter() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 2), 10);
+
+        // When
+        screen.put('A');
+        screen.put('B');
+        screen.put('C');
+        screen.put('D');
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("ABC");
+        assertThat(screen.lineText(1)).isEqualTo("D  ");
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 1, true));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            CR, 0, 0
+            BS, 1, 0
+            LF, 2, 1
+            TAB, 7, 0
+            """)
+    void shouldMoveCursorForControlOperations(String operation, int expectedColumn, int expectedRow) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 3), 10);
+        screen.put('A');
+        screen.put('B');
+
+        // When
+        switch (operation) {
+            case "CR" -> screen.carriageReturn();
+            case "BS" -> screen.backspace();
+            case "LF" -> screen.lineFeed();
+            case "TAB" -> screen.tab();
+            default -> throw new IllegalArgumentException(operation);
+        }
+
+        // Then
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(expectedColumn, expectedRow, true));
+    }
+
+    @Test
+    void shouldScrollAtBottomRowAndRetainScrollback() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 2), 2);
+
+        // When
+        writeLine(screen, "abc");
+        writeLine(screen, "def");
+        writeLine(screen, "ghi");
+
+        // Then
+        assertThat(screen.scrollback()).hasSize(2);
+        assertThat(textOf(screen.scrollback().getFirst())).isEqualTo("abc");
+        assertThat(textOf(screen.scrollback().getLast())).isEqualTo("def");
+        assertThat(screen.lineText(0)).isEqualTo("ghi");
+    }
+
+    @Test
+    void shouldResizeByPreservingVisibleCellsAndClampingCursor() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 2), 10);
+        screen.put('A');
+        screen.moveCursorTo(3, 1);
+        screen.put('Z');
+
+        // When
+        screen.resize(new TerminalSize(2, 1));
+
+        // Then
+        assertThat(screen.size()).isEqualTo(new TerminalSize(2, 1));
+        assertThat(screen.lineText(0)).isEqualTo("A ");
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 0, true));
+    }
+
+    @Test
+    void shouldUseCurrentStyleForWrittenAndClearedCells() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 1), 10);
+        TerminalTextStyle style = TerminalTextStyle.defaults().withForeground(TerminalColor.indexed(4));
+        screen.setCurrentStyle(style);
+
+        // When
+        screen.put('A');
+        screen.clearLineFromCursor();
+
+        // Then
+        assertThat(screen.cellAt(0, 0)).isEqualTo(new TerminalCell('A', style));
+        assertThat(screen.cellAt(1, 0)).isEqualTo(TerminalCell.blank(style));
+    }
+
+    private static void writeLine(TerminalScreen screen, String text) {
+        text.chars()
+                .mapToObj(character -> (char) character)
+                .forEach(screen::put);
+        screen.lineFeed();
+        screen.carriageReturn();
+    }
+
+    private static String textOf(Iterable<TerminalCell> cells) {
+        StringBuilder result = new StringBuilder();
+        cells.forEach(cell -> result.append(cell.character()));
+        return result.toString();
+    }
+}

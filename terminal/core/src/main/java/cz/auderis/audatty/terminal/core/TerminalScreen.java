@@ -1,0 +1,197 @@
+package cz.auderis.audatty.terminal.core;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+public final class TerminalScreen {
+
+    private TerminalSize size;
+    private TerminalBuffer buffer;
+    private TerminalCursor cursor;
+    private TerminalTextStyle currentStyle;
+    private final int scrollbackLimit;
+    private final List<List<TerminalCell>> scrollback;
+    private boolean pendingWrap;
+
+    public TerminalScreen(TerminalSize size, int scrollbackLimit) {
+        if (scrollbackLimit < 0) {
+            throw new IllegalArgumentException("Scrollback limit must not be negative");
+        }
+        this.size = size;
+        this.buffer = new TerminalBuffer(size);
+        this.cursor = TerminalCursor.home();
+        this.currentStyle = TerminalTextStyle.defaults();
+        this.scrollbackLimit = scrollbackLimit;
+        this.scrollback = new ArrayList<>();
+    }
+
+    public TerminalSize size() {
+        return size;
+    }
+
+    public TerminalCursor cursor() {
+        return cursor;
+    }
+
+    public TerminalTextStyle currentStyle() {
+        return currentStyle;
+    }
+
+    public void setCurrentStyle(TerminalTextStyle currentStyle) {
+        if (currentStyle == null) {
+            throw new IllegalArgumentException("Current style must be specified");
+        }
+        this.currentStyle = currentStyle;
+    }
+
+    public TerminalCell cellAt(int column, int row) {
+        return buffer.cellAt(column, row);
+    }
+
+    public List<List<TerminalCell>> scrollback() {
+        return scrollback.stream()
+                .map(List::copyOf)
+                .toList();
+    }
+
+    public void put(char character) {
+        if (Character.isISOControl(character)) {
+            throw new IllegalArgumentException("Printable character expected");
+        }
+        applyPendingWrap();
+        buffer.put(cursor.column(), cursor.row(), new TerminalCell(character, currentStyle));
+        if (cursor.column() == size.columns() - 1) {
+            pendingWrap = true;
+        } else {
+            cursor = new TerminalCursor(cursor.column() + 1, cursor.row(), cursor.visible());
+        }
+    }
+
+    public void carriageReturn() {
+        cursor = new TerminalCursor(0, cursor.row(), cursor.visible());
+        pendingWrap = false;
+    }
+
+    public void lineFeed() {
+        if (cursor.row() == size.rows() - 1) {
+            scrollUp();
+        } else {
+            cursor = new TerminalCursor(cursor.column(), cursor.row() + 1, cursor.visible());
+        }
+        pendingWrap = false;
+    }
+
+    public void backspace() {
+        if (cursor.column() > 0) {
+            cursor = new TerminalCursor(cursor.column() - 1, cursor.row(), cursor.visible());
+        }
+        pendingWrap = false;
+    }
+
+    public void tab() {
+        moveCursorTo(Math.min(nextTabStop(cursor.column()), size.columns() - 1), cursor.row());
+    }
+
+    public void moveCursorBy(int columnDelta, int rowDelta) {
+        moveCursorTo(cursor.column() + columnDelta, cursor.row() + rowDelta);
+    }
+
+    public void moveCursorTo(int column, int row) {
+        int clampedColumn = Math.clamp(column, 0, size.columns() - 1);
+        int clampedRow = Math.clamp(row, 0, size.rows() - 1);
+        cursor = new TerminalCursor(clampedColumn, clampedRow, cursor.visible());
+        pendingWrap = false;
+    }
+
+    public void setCursorVisible(boolean visible) {
+        cursor = new TerminalCursor(cursor.column(), cursor.row(), visible);
+    }
+
+    public void clearLineFromCursor() {
+        for (int column = cursor.column(); column < size.columns(); column++) {
+            buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+        }
+    }
+
+    public void clearScreen() {
+        buffer = new TerminalBuffer(size, currentStyle);
+        cursor = TerminalCursor.home();
+        pendingWrap = false;
+    }
+
+    public void resize(TerminalSize newSize) {
+        TerminalBuffer resized = new TerminalBuffer(newSize, currentStyle);
+        int columnsToCopy = Math.min(size.columns(), newSize.columns());
+        int rowsToCopy = Math.min(size.rows(), newSize.rows());
+        for (int row = 0; row < rowsToCopy; row++) {
+            for (int column = 0; column < columnsToCopy; column++) {
+                resized.put(column, row, buffer.cellAt(column, row));
+            }
+        }
+        size = newSize;
+        buffer = resized;
+        cursor = new TerminalCursor(
+                Math.min(cursor.column(), newSize.columns() - 1),
+                Math.min(cursor.row(), newSize.rows() - 1),
+                cursor.visible());
+        pendingWrap = false;
+    }
+
+    public String lineText(int row) {
+        validateRow(row);
+        StringBuilder result = new StringBuilder(size.columns());
+        for (int column = 0; column < size.columns(); column++) {
+            result.append(buffer.cellAt(column, row).character());
+        }
+        return result.toString();
+    }
+
+    private void applyPendingWrap() {
+        if (pendingWrap) {
+            cursor = new TerminalCursor(0, cursor.row(), cursor.visible());
+            lineFeed();
+            pendingWrap = false;
+        }
+    }
+
+    private void scrollUp() {
+        addScrollbackLine(rowCells(0));
+        TerminalBuffer scrolled = new TerminalBuffer(size, currentStyle);
+        for (int row = 1; row < size.rows(); row++) {
+            for (int column = 0; column < size.columns(); column++) {
+                scrolled.put(column, row - 1, buffer.cellAt(column, row));
+            }
+        }
+        buffer = scrolled;
+    }
+
+    private List<TerminalCell> rowCells(int row) {
+        validateRow(row);
+        List<TerminalCell> cells = new ArrayList<>(size.columns());
+        for (int column = 0; column < size.columns(); column++) {
+            cells.add(buffer.cellAt(column, row));
+        }
+        return Collections.unmodifiableList(cells);
+    }
+
+    private void addScrollbackLine(List<TerminalCell> line) {
+        if (scrollbackLimit == 0) {
+            return;
+        }
+        scrollback.add(line);
+        while (scrollback.size() > scrollbackLimit) {
+            scrollback.removeFirst();
+        }
+    }
+
+    private int nextTabStop(int column) {
+        return ((column / 8) + 1) * 8;
+    }
+
+    private void validateRow(int row) {
+        if (row < 0 || row >= size.rows()) {
+            throw new IndexOutOfBoundsException("Row outside terminal screen: " + row);
+        }
+    }
+}

@@ -10,8 +10,12 @@ public final class TerminalBuffer {
     private final List<TerminalCell> cells;
 
     public TerminalBuffer(TerminalSize size) {
+        this(size, TerminalTextStyle.defaults());
+    }
+
+    public TerminalBuffer(TerminalSize size, TerminalTextStyle blankStyle) {
         this.size = size;
-        this.cells = new ArrayList<>(Collections.nCopies(size.columns() * size.rows(), TerminalCell.blank()));
+        this.cells = new ArrayList<>(Collections.nCopies(size.columns() * size.rows(), TerminalCell.blank(blankStyle)));
     }
 
     public TerminalSize size() {

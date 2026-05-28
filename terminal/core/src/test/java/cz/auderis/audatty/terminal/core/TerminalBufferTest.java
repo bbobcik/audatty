@@ -9,14 +9,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TerminalBufferTest {
 
-    @Test
-    void shouldInitializeCellsAsBlank() {
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            0, 0
+            1, 1
+            """)
+    void shouldInitializeCellsAsBlank(int column, int row) {
         // Given / When
         TerminalBuffer buffer = new TerminalBuffer(new TerminalSize(2, 2));
 
         // Then
-        assertThat(buffer.cellAt(0, 0)).isEqualTo(TerminalCell.blank());
-        assertThat(buffer.cellAt(1, 1)).isEqualTo(TerminalCell.blank());
+        assertThat(buffer.cellAt(column, row)).isEqualTo(TerminalCell.blank());
     }
 
     @Test
@@ -29,6 +32,20 @@ class TerminalBufferTest {
 
         // Then
         assertThat(buffer.cellAt(2, 1)).isEqualTo(new TerminalCell('A'));
+    }
+
+    @Test
+    void shouldInitializeCellsWithCustomBlankStyle() {
+        // Given
+        TerminalTextStyle style = TerminalTextStyle.defaults()
+                .withForeground(TerminalColor.indexed(2))
+                .withBold(true);
+
+        // When
+        TerminalBuffer buffer = new TerminalBuffer(new TerminalSize(2, 1), style);
+
+        // Then
+        assertThat(buffer.cellAt(0, 0)).isEqualTo(TerminalCell.blank(style));
     }
 
     @ParameterizedTest
