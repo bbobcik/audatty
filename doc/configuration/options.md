@@ -1,0 +1,423 @@
+# Audatty Configuration Options
+
+## Status
+
+Draft reference for Phase 3 configuration review.
+
+## Purpose
+
+This document inventories available configuration options in an editable format.
+Each option is listed as its own subsection so we can annotate it with UI
+placement, inheritance, validation, and open design questions.
+
+## Inheritance Model
+
+Configuration scopes:
+
+- Application: global defaults and compatibility fields from earlier phases.
+- Root group: top-level connection tree group.
+- Group: nested organizational node under the root or another group.
+- Saved server: reusable SSH endpoint under a group.
+- Active session: runtime-only terminal session under a saved server.
+
+For inheritable settings, the effective value is resolved in this order:
+
+1. Saved-server value.
+2. Direct parent group value.
+3. Ancestor group values, walking toward the root group.
+4. Application default.
+
+Saved-server-only settings do not inherit.
+
+## General
+
+### Application Name
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.applicationName`.
+- Inherited: No.
+- Validation: Required, non-blank.
+- Current default: `Audatty`.
+- Notes: Currently persisted but not exposed through the Phase 3 manager UI.
+
+### Connection Tree
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.rootGroup`.
+- Inherited: No.
+- Validation: Root group must exist and its ID must be `root`.
+- Notes: Contains all persisted groups and saved servers. Active sessions are
+  runtime-only and are not written into this tree.
+
+## Recent / Ad Hoc Connection Compatibility
+
+These fields remain from earlier phases and are used to prefill the ad hoc
+connection flow. They are not the saved-server model.
+
+### Last Host
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.lastHost`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- Notes: Compatibility field.
+
+### Last Port
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.lastPort`.
+- Inherited: No.
+- Validation: Must be between 1 and 65535.
+- Notes: Compatibility field.
+
+### Last Username
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.lastUsername`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- Notes: Compatibility field.
+
+### Last Private Key File
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.lastPrivateKeyFile`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- Notes: Compatibility field. Does not store passphrases.
+
+## Group Structure
+
+### Group ID
+
+- Appears in: Group.
+- Code field: `ConnectionGroup.id`.
+- Inherited: No.
+- Validation: Required, non-blank. Root group ID must be `root`.
+- Notes: Internal identifier.
+
+### Group Name
+
+- Appears in: Group.
+- Code field: `ConnectionGroup.name`.
+- Inherited: No.
+- Validation: Required, non-blank.
+- Current default: root group defaults to `Connections`; new groups default to
+  `New Group`.
+- UI section: Group / Main.
+
+### Child Groups
+
+- Appears in: Group.
+- Code field: `ConnectionGroup.groups`.
+- Inherited: No.
+- Validation: Null becomes empty list.
+- Notes: Ordered list. Current UI supports add, duplicate, delete, and move
+  within the same parent.
+
+### Saved Servers
+
+- Appears in: Group.
+- Code field: `ConnectionGroup.servers`.
+- Inherited: No.
+- Validation: Null becomes empty list.
+- Notes: Ordered list. Runtime active sessions are not persisted here.
+
+## Saved Server Identity
+
+These settings define the remote endpoint or saved-server identity. They are
+saved-server-only and should not be inherited.
+
+### Saved Server ID
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.id`.
+- Inherited: No.
+- Validation: Generated UUID if blank.
+- Notes: Internal identifier.
+
+### Name
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.name`.
+- Inherited: No.
+- Validation: Required, non-blank.
+- Current default: `New Server` for manually added servers.
+- UI sections: Saved server / Main, Saved server / Connection.
+
+### Host
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.host`.
+- Inherited: No.
+- Validation: Required, non-blank.
+- UI section: Saved server / Connection.
+- Notes: Remote server address. This is intentionally connection-only.
+
+### Port
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.port`.
+- Inherited: No.
+- Validation: Must be between 1 and 65535.
+- UI section: Saved server / Connection.
+
+### Username
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.username`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- UI section: Saved server / Connection.
+- Notes: Empty is allowed by the model but may not be useful for SSH.
+
+### Startup Command
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.startupCommand`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- UI section: Saved server / Connection.
+- Notes: Persisted but not yet fully wired into SSH shell startup behavior.
+- Open question: Should startup command remain saved-server-only, become
+  inheritable, or move into a separate launch section?
+
+## Authentication
+
+### Authentication Method
+
+- Appears in: Group, Saved server.
+- Code fields:
+  - Group: `ConnectionGroup.authenticationSettings.authentication`.
+  - Saved server: `SavedServerProfile.authentication`.
+- Inherited: Yes.
+- Application default: Password authentication.
+- Values: `PASSWORD`, `PUBLIC_KEY`.
+- UI sections: Group / Authentication, Saved server / Authentication.
+- Notes: Empty group or saved-server value inherits from ancestor/application.
+
+### Private Key File
+
+- Appears in: Group, Saved server.
+- Code fields:
+  - Group: `ConnectionGroup.authenticationSettings.privateKeyFile`.
+  - Saved server: `SavedServerProfile.privateKeyFile`.
+- Inherited: Yes.
+- Application default: Empty.
+- Validation: Null becomes empty string.
+- UI sections: Group / Authentication, Saved server / Authentication.
+- Notes:
+  - Used when effective authentication method is public key.
+  - File selector is provided.
+  - Field is hidden when effective authentication is password, but its contents
+    are retained.
+  - Passwords and private-key passphrases are intentionally not stored.
+
+## Visual
+
+These settings affect terminal rendering and interaction behavior. They can be
+defined at application level as defaults and inherited through groups and saved
+servers.
+
+### Font Family
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.fontFamily`.
+  - Group: `InheritableTerminalPreferences.fontFamily`.
+  - Saved server: `SavedServerProfile.terminalPreferences.fontFamily`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Blank inherited value means inherit; blank application value
+  becomes `Monospaced`.
+- Current application default: `Monospaced`.
+- UI sections: Group / Visual, Saved server / Visual.
+
+### Font Size
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.fontSize`.
+  - Group: `InheritableTerminalPreferences.fontSize`.
+  - Saved server: `SavedServerProfile.terminalPreferences.fontSize`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Positive integer.
+- Current application default: `14`.
+- UI sections: Group / Visual, Saved server / Visual.
+
+### Theme
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.theme`.
+  - Group: `InheritableTerminalPreferences.theme`.
+  - Saved server: `SavedServerProfile.terminalPreferences.theme`.
+- Inherited: Yes for group and saved-server values.
+- Values: `DARK`, `LIGHT`.
+- Current application default: `DARK`.
+- UI sections: Group / Visual, Saved server / Visual.
+
+### Cursor Style
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.cursorStyle`.
+  - Group: `InheritableTerminalPreferences.cursorStyle`.
+  - Saved server: `SavedServerProfile.terminalPreferences.cursorStyle`.
+- Inherited: Yes for group and saved-server values.
+- Values: `BLOCK`, `UNDERLINE`, `BAR`.
+- Current application default: `BLOCK`.
+- UI sections: Group / Visual, Saved server / Visual.
+
+### Font Rendering Mode
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.fontRenderingMode`.
+  - Group: `InheritableTerminalPreferences.fontRenderingMode`.
+  - Saved server: `SavedServerProfile.terminalPreferences.fontRenderingMode`.
+- Inherited: Yes for group and saved-server values.
+- Values: `NORMAL`, `ANTIALIAS`, `CLEAR_TYPE`.
+- Current application default: `ANTIALIAS`.
+- UI sections: Application preferences, Group / Visual, Saved server / Visual.
+- Notes:
+  - Controls Java2D text antialiasing hints for terminal glyph rendering.
+  - `CLEAR_TYPE` maps to LCD subpixel text antialiasing.
+  - Visual preview uses the selected or inherited font rendering mode.
+
+### Scrollback Size
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.scrollbackSize`.
+  - Legacy mirror: `ApplicationSettings.scrollbackSize`.
+  - Group: `InheritableTerminalPreferences.scrollbackSize`.
+  - Saved server: `SavedServerProfile.terminalPreferences.scrollbackSize`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Non-negative integer.
+- Current application default: `1000`.
+- UI sections: Group / Visual, Saved server / Visual.
+- Notes: `ApplicationSettings.scrollbackSize` is retained for compatibility and
+  mirrors `terminalPreferences.scrollbackSize`.
+
+### Paste Policy
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.pastePolicy`.
+  - Group: `InheritableTerminalPreferences.pastePolicy`.
+  - Saved server: `SavedServerProfile.terminalPreferences.pastePolicy`.
+- Inherited: Yes for group and saved-server values.
+- Values: confirm multiline, paste immediately, reject multiline.
+- Current application default: confirm multiline.
+- UI sections: Group / Visual, Saved server / Visual.
+
+### Border Color
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.borderColor`.
+  - Group: `InheritableTerminalPreferences.borderColor`.
+  - Saved server: `SavedServerProfile.terminalPreferences.borderColor`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Empty means inherit/no value. Non-empty values must use `#RRGGBB`.
+- UI sections: Group / Visual, Saved server / Visual.
+- Notes: Intended to visually distinguish sessions, for example production
+  systems.
+
+### Border Size
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.borderSize`.
+  - Group: `InheritableTerminalPreferences.borderSize`.
+  - Saved server: `SavedServerProfile.terminalPreferences.borderSize`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Non-negative integer.
+- UI sections: Group / Visual, Saved server / Visual.
+- Notes:
+  - Interpreted as pixels.
+  - Applied only when effective border color is defined.
+  - Border is rendered outside the TTY cell grid and is accounted for in
+    terminal row/column size calculation.
+
+### Tint Color
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.tintColor`.
+  - Group: `InheritableTerminalPreferences.tintColor`.
+  - Saved server: `SavedServerProfile.terminalPreferences.tintColor`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Empty means inherit/no value. Non-empty values must use `#RRGGBB`.
+- UI sections: Group / Visual, Saved server / Visual.
+- Notes: Tints the whole terminal panel without replacing terminal colors.
+
+### Tint Strength
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.tintStrength`.
+  - Group: `InheritableTerminalPreferences.tintStrength`.
+  - Saved server: `SavedServerProfile.terminalPreferences.tintStrength`.
+- Inherited: Yes for group and saved-server values.
+- Validation: Integer 0-100.
+- UI sections: Group / Visual, Saved server / Visual.
+- Notes:
+  - `0` means no tint effect.
+  - `100` means strongest supported mix, not complete color replacement.
+  - Visual preview shows font, theme, border, tint, sample terminal text, and a
+    color grid.
+
+## Active Session Runtime State
+
+Active sessions are runtime-only children of saved servers in the connection
+manager tree. They are not persisted.
+
+### Session ID
+
+- Appears in: Active session.
+- Code fields: `ActiveSessionNode.id`, `ManagedSession.id`.
+- Persisted: No.
+- Notes: Runtime identifier.
+
+### Session Title
+
+- Appears in: Active session.
+- Code fields: `ActiveSessionNode.title`, `ManagedSession.title`.
+- Persisted: No.
+- Notes: Usually based on saved-server name.
+
+### Terminal Panel
+
+- Appears in: Active session.
+- Code field: `TerminalPanel`.
+- Persisted: No.
+- Notes: Holds runtime terminal parser/model/rendering state.
+
+### Session Coordinator
+
+- Appears in: Active session.
+- Code field: `TerminalSessionCoordinator`.
+- Persisted: No.
+- Notes: Owns SSH lifecycle for the active session.
+
+### Session Status
+
+- Appears in: Active session.
+- Code field: `TerminalSessionStatus`.
+- Persisted: No.
+- Notes: Displayed in tree/status area and drives session-state icons.
+
+## Current Gaps And Review Questions
+
+- Application preferences still use the older preferences dialog rather than the
+  same tabbed section-pane model as groups and saved servers.
+- Saved-server duplicate-name handling is basic; copied nodes receive ` Copy`
+  suffixes but uniqueness is not enforced comprehensively.
+- Group move currently means ordering within the same parent. Cross-parent move
+  is not yet modeled in the UI.
+- Startup command is persisted but needs review before deciding whether it
+  should be inherited, saved-server-only, or moved to a separate launch section.
+- Authentication inheritance currently covers method and private key file only.
+- Passwords and private-key passphrases remain intentionally unstored.
+- Active sessions are not restored after restart.

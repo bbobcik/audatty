@@ -695,6 +695,21 @@ Phase 2 keeps the terminal single-session but improves daily interaction:
   or alternate screen and whether special keys are application-controlled or
   server-bound.
 
+## Phase 3 Additions
+
+Phase 3 extends terminal behavior required by multi-session daily use:
+
+- Full-screen pagers receive additional screen update support: reverse index
+  (`ESC M`), index (`ESC D`), next line (`ESC E`), insert line (`CSI L`),
+  delete line (`CSI M`), scroll up (`CSI S`), and scroll down (`CSI T`).
+- Alternate-screen scrolling no longer contributes to main scrollback.
+- Control-key input such as `Ctrl-B` and `Ctrl-D` is governed by the same
+  special-key mode as navigation/function keys: when special keys are sent to
+  the server, terminal-focused application accelerators yield to the terminal;
+  when disabled, application accelerators can take effect.
+- The Swing terminal panel supports configurable font rendering mode: normal,
+  antialias, or clear-type style LCD antialiasing.
+
 Still deferred after Phase 2:
 
 - Terminal title sequence handling.

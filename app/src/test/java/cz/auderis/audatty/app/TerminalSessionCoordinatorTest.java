@@ -61,6 +61,22 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldRefreshTerminalSizeBeforeConnecting() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        panel.setSize(240, 120);
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // Then
+        assertThat(connector.initialSize).isEqualTo(panel.estimateTerminalSize());
+    }
+
+    @Test
     void shouldIgnoreInputAfterRemoteChannelClose() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

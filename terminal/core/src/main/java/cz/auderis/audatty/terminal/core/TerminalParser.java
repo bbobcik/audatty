@@ -84,6 +84,19 @@ public final class TerminalParser {
             }
             case ']' -> state = State.OSC;
             case '(', ')', '*', '+', '-' -> state = State.CHARSET_DESIGNATION;
+            case 'D' -> {
+                screen.lineFeed();
+                state = State.GROUND;
+            }
+            case 'E' -> {
+                screen.lineFeed();
+                screen.carriageReturn();
+                state = State.GROUND;
+            }
+            case 'M' -> {
+                screen.reverseIndex();
+                state = State.GROUND;
+            }
             case '7', '8' -> state = State.GROUND;
             default -> state = State.GROUND;
         }
@@ -134,6 +147,10 @@ public final class TerminalParser {
             case 'J' -> screen.eraseDisplay(valueOrDefault(values, 0, 0));
             case 'K' -> screen.eraseLine(valueOrDefault(values, 0, 0));
             case 'X' -> screen.eraseCharacters(oneBased(values, 0));
+            case 'L' -> screen.insertLines(oneBased(values, 0));
+            case 'M' -> screen.deleteLines(oneBased(values, 0));
+            case 'S' -> screen.scrollUp(oneBased(values, 0));
+            case 'T' -> screen.scrollDown(oneBased(values, 0));
             case 'm' -> applySgr(values);
             case 'h' -> applyPrivateMode(privateMode, values, true);
             case 'l' -> applyPrivateMode(privateMode, values, false);

@@ -107,6 +107,20 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldRefreshTerminalSizeWithoutResizeEvent() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        panel.setSize(240, 120);
+
+        // When
+        TerminalSize size = panel.currentTerminalSize();
+
+        // Then
+        assertThat(size).isEqualTo(panel.estimateTerminalSize());
+        assertThat(panel.screen().size()).isEqualTo(size);
+    }
+
+    @Test
     void shouldApplyPreferences() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
@@ -138,6 +152,7 @@ class TerminalPanelTest {
                 18,
                 TerminalTheme.light(),
                 TerminalCursorStyle.BAR,
+                TerminalFontRendering.CLEAR_TYPE,
                 TerminalPastePolicy.PASTE_IMMEDIATELY,
                 new Color(128, 0, 0),
                 3,
@@ -149,6 +164,7 @@ class TerminalPanelTest {
 
         // Then
         assertThat(panel.preferences()).isEqualTo(preferences);
+        assertThat(panel.preferences().fontRendering()).isEqualTo(TerminalFontRendering.CLEAR_TYPE);
         assertThat(panel.getBorder()).isNull();
         assertThat(panel.getPreferredSize().width).isGreaterThan(0);
     }
@@ -251,6 +267,41 @@ class TerminalPanelTest {
         // Then
         assertThat(pasted).isTrue();
         assertThat(emitted).containsExactly("\u001B[200~abc\u001B[201~".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldNotEmitControlKeyWhenSpecialKeysAreNotSentToServer() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.setSpecialKeysSentToServer(false);
+        KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_D, KeyEvent.CHAR_UNDEFINED);
+
+        // When
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyPressed(event);
+        }
+
+        // Then
+        assertThat(emitted).isEmpty();
+    }
+
+    @Test
+    void shouldEmitControlKeyWhenSpecialKeysAreSentToServer() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_D, KeyEvent.CHAR_UNDEFINED);
+
+        // When
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyPressed(event);
+        }
+
+        // Then
+        assertThat(emitted).containsExactly(new byte[] { 0x04 });
     }
 
     @Test

@@ -18,6 +18,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
@@ -113,6 +114,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     public TerminalSize currentTerminalSize() {
+        refreshTerminalSize();
         return lastReportedSize;
     }
 
@@ -247,6 +249,7 @@ public final class TerminalPanel extends JComponent {
         try {
             graphics2d.setColor(getBackground());
             graphics2d.fillRect(0, 0, getWidth(), getHeight());
+            applyFontRendering(graphics2d);
             FontMetrics metrics = graphics2d.getFontMetrics(getFont());
             int cellWidth = Math.max(1, metrics.charWidth('W'));
             int cellHeight = Math.max(1, metrics.getHeight());
@@ -262,6 +265,20 @@ public final class TerminalPanel extends JComponent {
             paintOuterBorder(graphics2d);
         } finally {
             graphics2d.dispose();
+        }
+    }
+
+    private void applyFontRendering(Graphics2D graphics) {
+        switch (preferences.fontRendering()) {
+            case NORMAL -> graphics.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+            case ANTIALIAS -> graphics.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            case CLEAR_TYPE -> graphics.setRenderingHint(
+                    RenderingHints.KEY_TEXT_ANTIALIASING,
+                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
         }
     }
 
@@ -465,6 +482,9 @@ public final class TerminalPanel extends JComponent {
         if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalSpecialKey(event.getKeyCode())) {
             return;
         }
+        if (event.getID() == KeyEvent.KEY_PRESSED && !specialKeysSentToServer && isTerminalControlKey(event)) {
+            return;
+        }
         inputEncoder.encode(event, screen.applicationCursorKeys()).ifPresent(bytes -> {
             log.trace(
                     "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
@@ -513,6 +533,23 @@ public final class TerminalPanel extends JComponent {
                  KeyEvent.VK_PAGE_DOWN -> true;
             default -> keyCode >= KeyEvent.VK_F1 && keyCode <= KeyEvent.VK_F12;
         };
+    }
+
+    private boolean isTerminalControlKey(KeyEvent event) {
+        if ((event.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) == 0) {
+            return false;
+        }
+        if ((event.getModifiersEx() & (KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0) {
+            return false;
+        }
+        int keyCode = event.getKeyCode();
+        return (keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z)
+                || keyCode == KeyEvent.VK_OPEN_BRACKET
+                || keyCode == KeyEvent.VK_BACK_SLASH
+                || keyCode == KeyEvent.VK_CLOSE_BRACKET
+                || keyCode == KeyEvent.VK_6
+                || keyCode == KeyEvent.VK_MINUS
+                || keyCode == KeyEvent.VK_SPACE;
     }
 
     private void emitInput(byte[] bytes) {

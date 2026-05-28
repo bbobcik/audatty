@@ -17,6 +17,10 @@ public final class TerminalInputEncoder {
     }
 
     public Optional<byte[]> encodePressedKey(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
+        Optional<byte[]> controlSequence = controlSequence(keyCode, modifiersEx);
+        if (controlSequence.isPresent()) {
+            return controlSequence;
+        }
         Optional<String> modifiedSequence = modifiedCursorSequence(keyCode, modifiersEx, applicationCursorKeys);
         if (modifiedSequence.isPresent()) {
             return bytes(modifiedSequence.orElseThrow());
@@ -66,10 +70,38 @@ public final class TerminalInputEncoder {
 
     private Optional<byte[]> encodeTyped(KeyEvent event) {
         char character = event.getKeyChar();
-        if (character == KeyEvent.CHAR_UNDEFINED || Character.isISOControl(character)) {
+        if (character == KeyEvent.CHAR_UNDEFINED) {
+            return Optional.empty();
+        }
+        if (Character.isISOControl(character)) {
             return Optional.empty();
         }
         return Optional.of(String.valueOf(character).getBytes(StandardCharsets.UTF_8));
+    }
+
+    private Optional<byte[]> controlSequence(int keyCode, int modifiersEx) {
+        if ((modifiersEx & KeyEvent.CTRL_DOWN_MASK) == 0) {
+            return Optional.empty();
+        }
+        if ((modifiersEx & (KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0) {
+            return Optional.empty();
+        }
+        int value = switch (keyCode) {
+            case KeyEvent.VK_A, KeyEvent.VK_B, KeyEvent.VK_C, KeyEvent.VK_D, KeyEvent.VK_E,
+                 KeyEvent.VK_F, KeyEvent.VK_G, KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_J,
+                 KeyEvent.VK_K, KeyEvent.VK_L, KeyEvent.VK_M, KeyEvent.VK_N, KeyEvent.VK_O,
+                 KeyEvent.VK_P, KeyEvent.VK_Q, KeyEvent.VK_R, KeyEvent.VK_S, KeyEvent.VK_T,
+                 KeyEvent.VK_U, KeyEvent.VK_V, KeyEvent.VK_W, KeyEvent.VK_X, KeyEvent.VK_Y,
+                 KeyEvent.VK_Z -> keyCode - KeyEvent.VK_A + 1;
+            case KeyEvent.VK_OPEN_BRACKET -> 0x1B;
+            case KeyEvent.VK_BACK_SLASH -> 0x1C;
+            case KeyEvent.VK_CLOSE_BRACKET -> 0x1D;
+            case KeyEvent.VK_6 -> 0x1E;
+            case KeyEvent.VK_MINUS -> 0x1F;
+            case KeyEvent.VK_SPACE -> 0x00;
+            default -> -1;
+        };
+        return value < 0 ? Optional.empty() : Optional.of(new byte[] { (byte) value });
     }
 
     private Optional<String> modifiedCursorSequence(int keyCode, int modifiersEx, boolean applicationCursorKeys) {

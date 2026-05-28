@@ -5,6 +5,7 @@ public record TerminalPreferences(
         int fontSize,
         TerminalThemeName theme,
         CursorStyle cursorStyle,
+        FontRenderingMode fontRenderingMode,
         int scrollbackSize,
         PastePolicy pastePolicy,
         String borderColor,
@@ -25,6 +26,9 @@ public record TerminalPreferences(
         }
         if (cursorStyle == null) {
             cursorStyle = CursorStyle.BLOCK;
+        }
+        if (fontRenderingMode == null) {
+            fontRenderingMode = FontRenderingMode.ANTIALIAS;
         }
         if (scrollbackSize < 0) {
             throw new IllegalArgumentException("Scrollback size must not be negative");
@@ -48,6 +52,7 @@ public record TerminalPreferences(
                 14,
                 TerminalThemeName.DARK,
                 CursorStyle.BLOCK,
+                FontRenderingMode.ANTIALIAS,
                 1_000,
                 PastePolicy.CONFIRM_MULTILINE,
                 null,
@@ -57,7 +62,22 @@ public record TerminalPreferences(
     }
 
     public TerminalPreferences withScrollbackSize(int scrollbackSize) {
-        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+    }
+
+    public TerminalPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            int scrollbackSize,
+            PastePolicy pastePolicy,
+            String borderColor,
+            Integer borderSize,
+            String tintColor,
+            Integer tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
     }
 
     public TerminalPreferences(
@@ -68,7 +88,7 @@ public record TerminalPreferences(
             int scrollbackSize,
             PastePolicy pastePolicy
     ) {
-        this(fontFamily, fontSize, theme, cursorStyle, scrollbackSize, pastePolicy, null, null, null, null);
+        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, null, null, null, null);
     }
 
     private static String normalizedColor(String value, String label) {

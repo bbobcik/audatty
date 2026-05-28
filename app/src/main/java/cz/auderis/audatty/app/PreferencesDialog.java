@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.CursorStyle;
+import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
@@ -24,6 +25,7 @@ public final class PreferencesDialog {
     private final JSpinner fontSize = new JSpinner(new SpinnerNumberModel(14, 6, 72, 1));
     private final JComboBox<TerminalThemeName> theme = new JComboBox<>(TerminalThemeName.values());
     private final JComboBox<CursorStyle> cursorStyle = new JComboBox<>(CursorStyle.values());
+    private final JComboBox<FontRenderingMode> fontRenderingMode = new JComboBox<>(FontRenderingMode.values());
     private final JSpinner scrollbackSize = new JSpinner(new SpinnerNumberModel(1_000, 0, 1_000_000, 100));
     private final JComboBox<PastePolicy> pastePolicy = new JComboBox<>(PastePolicy.values());
 
@@ -33,6 +35,7 @@ public final class PreferencesDialog {
         fontSize.setValue(effective.fontSize());
         theme.setSelectedItem(effective.theme());
         cursorStyle.setSelectedItem(effective.cursorStyle());
+        fontRenderingMode.setSelectedItem(effective.fontRenderingMode());
         scrollbackSize.setValue(effective.scrollbackSize());
         pastePolicy.setSelectedItem(effective.pastePolicy());
 
@@ -45,8 +48,13 @@ public final class PreferencesDialog {
                 ((Number) fontSize.getValue()).intValue(),
                 (TerminalThemeName) theme.getSelectedItem(),
                 (CursorStyle) cursorStyle.getSelectedItem(),
+                (FontRenderingMode) fontRenderingMode.getSelectedItem(),
                 ((Number) scrollbackSize.getValue()).intValue(),
-                (PastePolicy) pastePolicy.getSelectedItem()));
+                (PastePolicy) pastePolicy.getSelectedItem(),
+                effective.borderColor(),
+                effective.borderSize(),
+                effective.tintColor(),
+                effective.tintStrength()));
     }
 
     private JPanel contentPanel() {
@@ -59,6 +67,8 @@ public final class PreferencesDialog {
         panel.add(theme, "growx, wrap");
         panel.add(new JLabel("Cursor"));
         panel.add(cursorStyle, "growx, wrap");
+        panel.add(new JLabel("Font rendering"));
+        panel.add(fontRenderingMode, "growx, wrap");
         panel.add(new JLabel("Scrollback"));
         panel.add(scrollbackSize, "growx, wrap");
         panel.add(new JLabel("Paste"));

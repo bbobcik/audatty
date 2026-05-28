@@ -6,6 +6,7 @@ import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
+import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.PastePolicy;
@@ -20,6 +21,7 @@ import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
+import cz.auderis.audatty.terminal.swing.TerminalFontRendering;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;
@@ -66,6 +68,8 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.KeyboardFocusManager;
+import java.awt.RenderingHints;
 import java.awt.event.InputEvent;
 import java.io.IOException;
 import java.nio.file.Path;
@@ -230,6 +234,9 @@ public final class MainWindowFactory {
         AbstractAction action = new AbstractAction(name) {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
+                if (isAcceleratorEvent(event) && shouldReserveAcceleratorForTerminal()) {
+                    return;
+                }
                 runnable.run();
             }
         };
@@ -237,6 +244,21 @@ public final class MainWindowFactory {
             action.putValue(Action.ACCELERATOR_KEY, accelerator);
         }
         return action;
+    }
+
+    private boolean isAcceleratorEvent(java.awt.event.ActionEvent event) {
+        return event.getModifiers() != 0;
+    }
+
+    private boolean shouldReserveAcceleratorForTerminal() {
+        Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+        if (focusOwner == null) {
+            return false;
+        }
+        return selectedSession()
+                .filter(session -> session.terminalPanel.specialKeysSentToServer())
+                .filter(session -> SwingUtilities.isDescendingFrom(focusOwner, session.terminalPanel) || focusOwner == session.terminalPanel)
+                .isPresent();
     }
 
     private void showSelectedNode(JFrame frame) {
@@ -462,6 +484,7 @@ public final class MainWindowFactory {
         JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize().toString(), 8);
         JComboBox<TerminalThemeName> themeBox = nullableCombo(TerminalThemeName.values(), preferences.theme());
         JComboBox<CursorStyle> cursorBox = nullableCombo(CursorStyle.values(), preferences.cursorStyle());
+        JComboBox<FontRenderingMode> fontRenderingBox = nullableCombo(FontRenderingMode.values(), preferences.fontRenderingMode());
         JTextField scrollbackField = new JTextField(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize().toString(), 8);
         JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), preferences.pastePolicy());
         JTextField borderColorField = new JTextField(nullToEmpty(preferences.borderColor()), 8);
@@ -477,6 +500,7 @@ public final class MainWindowFactory {
                 fontField,
                 fontSizeField,
                 themeBox,
+                fontRenderingBox,
                 borderColorField,
                 borderSizeField,
                 tintColorField,
@@ -495,6 +519,7 @@ public final class MainWindowFactory {
         previewFields.forEach(field -> field.getDocument().addDocumentListener((SimpleDocumentListener) visualPreview::repaint));
         themeBox.addActionListener(event -> visualPreview.repaint());
         cursorBox.addActionListener(event -> visualPreview.repaint());
+        fontRenderingBox.addActionListener(event -> visualPreview.repaint());
         tintStrengthField.getDocument().addDocumentListener((SimpleDocumentListener) () -> {
             Integer value = optionalIntegerOrNull(tintStrengthField.getText());
             if (value != null && value >= 0 && value <= 100 && tintStrengthSlider.getValue() != value) {
@@ -511,6 +536,7 @@ public final class MainWindowFactory {
         addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
         addInheritedRow(panel, "Theme", themeBox, "Ancestor value: " + ancestor.theme(), () -> themeBox.setSelectedItem(null));
         addInheritedRow(panel, "Cursor", cursorBox, "Ancestor value: " + ancestor.cursorStyle(), () -> cursorBox.setSelectedItem(null));
+        addInheritedRow(panel, "Font rendering", fontRenderingBox, "Ancestor value: " + ancestor.fontRenderingMode(), () -> fontRenderingBox.setSelectedItem(null));
         addInheritedRow(panel, "Scrollback", scrollbackField, "Ancestor value: " + ancestor.scrollbackSize(), () -> scrollbackField.setText(""));
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
         addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), "Ancestor value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
@@ -530,6 +556,7 @@ public final class MainWindowFactory {
                         optionalInteger(fontSizeField.getText()),
                         selectedNullable(themeBox),
                         selectedNullable(cursorBox),
+                        selectedNullable(fontRenderingBox),
                         optionalInteger(scrollbackField.getText()),
                         selectedNullable(pasteBox),
                         blankToNull(borderColorField.getText()),
@@ -827,7 +854,10 @@ public final class MainWindowFactory {
         treeModel.nodesWereInserted(serverTreeNode, new int[] { serverTreeNode.getIndex(sessionTreeNode) });
         connectionTree.expandPath(new TreePath(serverTreeNode.getPath()));
         connectionTree.setSelectionPath(new TreePath(sessionTreeNode.getPath()));
-        coordinator.connect(parameters.get());
+        SwingUtilities.invokeLater(() -> {
+            terminalPanel.currentTerminalSize();
+            coordinator.connect(parameters.get());
+        });
     }
 
     private Optional<SshConnectionParameters> connectionParameters(JFrame frame, ServerNode serverNode) {
@@ -1170,6 +1200,7 @@ public final class MainWindowFactory {
                 preferences.fontSize(),
                 theme,
                 toTerminalCursorStyle(preferences.cursorStyle()),
+                toTerminalFontRendering(preferences.fontRenderingMode()),
                 toTerminalPastePolicy(preferences.pastePolicy()),
                 parseColor(preferences.borderColor()).orElse(null),
                 preferences.borderSize() == null ? 0 : preferences.borderSize(),
@@ -1182,6 +1213,14 @@ public final class MainWindowFactory {
             case BLOCK -> TerminalCursorStyle.BLOCK;
             case UNDERLINE -> TerminalCursorStyle.UNDERLINE;
             case BAR -> TerminalCursorStyle.BAR;
+        };
+    }
+
+    private TerminalFontRendering toTerminalFontRendering(FontRenderingMode fontRenderingMode) {
+        return switch (fontRenderingMode) {
+            case NORMAL -> TerminalFontRendering.NORMAL;
+            case ANTIALIAS -> TerminalFontRendering.ANTIALIAS;
+            case CLEAR_TYPE -> TerminalFontRendering.CLEAR_TYPE;
         };
     }
 
@@ -1458,6 +1497,7 @@ public final class MainWindowFactory {
         private final transient JTextField fontField;
         private final transient JTextField fontSizeField;
         private final transient JComboBox<TerminalThemeName> themeBox;
+        private final transient JComboBox<FontRenderingMode> fontRenderingBox;
         private final transient JTextField borderColorField;
         private final transient JTextField borderSizeField;
         private final transient JTextField tintColorField;
@@ -1479,6 +1519,7 @@ public final class MainWindowFactory {
                 JTextField fontField,
                 JTextField fontSizeField,
                 JComboBox<TerminalThemeName> themeBox,
+                JComboBox<FontRenderingMode> fontRenderingBox,
                 JTextField borderColorField,
                 JTextField borderSizeField,
                 JTextField tintColorField,
@@ -1488,6 +1529,7 @@ public final class MainWindowFactory {
             this.fontField = fontField;
             this.fontSizeField = fontSizeField;
             this.themeBox = themeBox;
+            this.fontRenderingBox = fontRenderingBox;
             this.borderColorField = borderColorField;
             this.borderSizeField = borderSizeField;
             this.tintColorField = tintColorField;
@@ -1507,6 +1549,10 @@ public final class MainWindowFactory {
                 String fontFamily = blankToNull(fontField.getText());
                 if (fontFamily == null) {
                     fontFamily = ancestor.fontFamily();
+                }
+                FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
+                if (fontRenderingMode == null) {
+                    fontRenderingMode = ancestor.fontRenderingMode();
                 }
                 int fontSize = Optional.ofNullable(optionalIntegerOrNull(fontSizeField.getText())).orElse(ancestor.fontSize());
                 Color borderColor = parseColor(borderColorField.getText())
@@ -1559,6 +1605,7 @@ public final class MainWindowFactory {
 
                 int textX = innerX + gridWidth + 12;
                 graphics2d.setFont(new Font(fontFamily, Font.PLAIN, Math.clamp(fontSize, 9, 22)));
+                applyFontRendering(graphics2d, fontRenderingMode);
                 graphics2d.setColor(theme.foreground());
                 graphics2d.drawString("user@prod:~$ tail -f app.log", textX, innerY + 22);
                 graphics2d.drawString("WARN deploy window active", textX, innerY + 44);
@@ -1569,6 +1616,14 @@ public final class MainWindowFactory {
                 }
             } finally {
                 graphics2d.dispose();
+            }
+        }
+
+        private void applyFontRendering(Graphics2D graphics, FontRenderingMode fontRenderingMode) {
+            switch (fontRenderingMode) {
+                case NORMAL -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+                case ANTIALIAS -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                case CLEAR_TYPE -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
             }
         }
     }

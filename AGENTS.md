@@ -11,4 +11,5 @@
 - Declare dependency versions and coherent dependency bundles in `gradle/libs.versions.toml`, not directly in module build scripts.
 - Prefer `libs.bundles.*` in module build scripts when a module needs a coherent dependency group.
 - Prefer Lombok for routine boilerplate where it improves clarity, including `@Slf4j` for loggers and `@RequiredArgsConstructor` for straightforward injected constructors.
+- Keep code-complementing documentation in sync with implementation changes. In particular, when adding, removing, renaming, or changing configuration options, update `doc/configuration/options.md` in the same change.
 - Keep machine-local notes under `.machine_env/`; this directory is intentionally ignored by version control.

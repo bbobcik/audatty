@@ -8,6 +8,7 @@ public record TerminalPanelPreferences(
         int fontSize,
         TerminalTheme theme,
         TerminalCursorStyle cursorStyle,
+        TerminalFontRendering fontRendering,
         TerminalPastePolicy pastePolicy,
         Color borderColor,
         int borderSize,
@@ -28,6 +29,9 @@ public record TerminalPanelPreferences(
         if (cursorStyle == null) {
             cursorStyle = TerminalCursorStyle.BLOCK;
         }
+        if (fontRendering == null) {
+            fontRendering = TerminalFontRendering.ANTIALIAS;
+        }
         if (pastePolicy == null) {
             pastePolicy = TerminalPastePolicy.CONFIRM_MULTILINE;
         }
@@ -46,7 +50,18 @@ public record TerminalPanelPreferences(
     }
 
     public static TerminalPanelPreferences defaults() {
-        return new TerminalPanelPreferences(Font.MONOSPACED, 14, TerminalTheme.dark(), TerminalCursorStyle.BLOCK, TerminalPastePolicy.CONFIRM_MULTILINE);
+        return new TerminalPanelPreferences(Font.MONOSPACED, 14, TerminalTheme.dark(), TerminalCursorStyle.BLOCK, TerminalFontRendering.ANTIALIAS, TerminalPastePolicy.CONFIRM_MULTILINE);
+    }
+
+    public TerminalPanelPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalTheme theme,
+            TerminalCursorStyle cursorStyle,
+            TerminalFontRendering fontRendering,
+            TerminalPastePolicy pastePolicy
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRendering, pastePolicy, null, 0, null, 0);
     }
 
     public TerminalPanelPreferences(
@@ -56,6 +71,20 @@ public record TerminalPanelPreferences(
             TerminalCursorStyle cursorStyle,
             TerminalPastePolicy pastePolicy
     ) {
-        this(fontFamily, fontSize, theme, cursorStyle, pastePolicy, null, 0, null, 0);
+        this(fontFamily, fontSize, theme, cursorStyle, null, pastePolicy, null, 0, null, 0);
+    }
+
+    public TerminalPanelPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalTheme theme,
+            TerminalCursorStyle cursorStyle,
+            TerminalPastePolicy pastePolicy,
+            Color borderColor,
+            int borderSize,
+            Color tintColor,
+            int tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, null, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
     }
 }

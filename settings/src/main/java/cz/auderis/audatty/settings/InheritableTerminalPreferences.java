@@ -5,6 +5,7 @@ public record InheritableTerminalPreferences(
         Integer fontSize,
         TerminalThemeName theme,
         CursorStyle cursorStyle,
+        FontRenderingMode fontRenderingMode,
         Integer scrollbackSize,
         PastePolicy pastePolicy,
         String borderColor,
@@ -34,7 +35,22 @@ public record InheritableTerminalPreferences(
     }
 
     public static InheritableTerminalPreferences empty() {
-        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null);
+        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    public InheritableTerminalPreferences(
+            String fontFamily,
+            Integer fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            Integer scrollbackSize,
+            PastePolicy pastePolicy,
+            String borderColor,
+            Integer borderSize,
+            String tintColor,
+            Integer tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
     }
 
     public TerminalPreferences applyTo(TerminalPreferences base) {
@@ -44,6 +60,7 @@ public record InheritableTerminalPreferences(
                 fontSize == null ? fallback.fontSize() : fontSize,
                 theme == null ? fallback.theme() : theme,
                 cursorStyle == null ? fallback.cursorStyle() : cursorStyle,
+                fontRenderingMode == null ? fallback.fontRenderingMode() : fontRenderingMode,
                 scrollbackSize == null ? fallback.scrollbackSize() : scrollbackSize,
                 pastePolicy == null ? fallback.pastePolicy() : pastePolicy,
                 borderColor == null ? fallback.borderColor() : borderColor,

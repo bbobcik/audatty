@@ -77,6 +77,23 @@ class TerminalInputEncoderTest {
     }
 
     @ParameterizedTest
+    @MethodSource("controlKeyCases")
+    void shouldEncodeControlKeys(int keyCode, byte expectedByte) {
+        // Given
+        KeyEvent event = new KeyEvent(
+                new JPanel(),
+                KeyEvent.KEY_PRESSED,
+                0,
+                KeyEvent.CTRL_DOWN_MASK,
+                keyCode,
+                KeyEvent.CHAR_UNDEFINED);
+
+        // When / Then
+        assertThat(encoder.encode(event, false))
+                .hasValue(new byte[] { expectedByte });
+    }
+
+    @ParameterizedTest
     @MethodSource("pasteCases")
     void shouldEncodePaste(String text, boolean bracketed, String expectedSequence) {
         assertThat(encoder.encodePaste(text, bracketed))
@@ -102,5 +119,14 @@ class TerminalInputEncoderTest {
         return Stream.of(
                 Arguments.of("abc", false, "abc"),
                 Arguments.of("abc", true, "\u001B[200~abc\u001B[201~"));
+    }
+
+    private static Stream<Arguments> controlKeyCases() {
+        return Stream.of(
+                Arguments.of(KeyEvent.VK_A, (byte) 0x01),
+                Arguments.of(KeyEvent.VK_B, (byte) 0x02),
+                Arguments.of(KeyEvent.VK_Z, (byte) 0x1A),
+                Arguments.of(KeyEvent.VK_OPEN_BRACKET, (byte) 0x1B),
+                Arguments.of(KeyEvent.VK_SPACE, (byte) 0x00));
     }
 }

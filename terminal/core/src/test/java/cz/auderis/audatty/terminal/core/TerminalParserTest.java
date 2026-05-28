@@ -149,6 +149,40 @@ class TerminalParserTest {
         assertThat(screen.lineText(0)).startsWith("shell");
     }
 
+    @ParameterizedTest
+    @MethodSource("lineEditingCases")
+    void shouldApplyLineEditingSequences(String sequence, String expectedLine0, String expectedLine1, String expectedLine2) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 3), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept("aaaa\r\nbbbb\r\ncccc".getBytes(StandardCharsets.UTF_8));
+        parser.accept("\u001B[2;1H".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo(expectedLine0);
+        assertThat(screen.lineText(1)).isEqualTo(expectedLine1);
+        assertThat(screen.lineText(2)).isEqualTo(expectedLine2);
+    }
+
+    @Test
+    void shouldApplyReverseIndexAtTopOfScreen() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 3), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept("aaaa\r\nbbbb\r\ncccc\u001B[H".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept("\u001BMzz".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("zz  ");
+        assertThat(screen.lineText(1)).isEqualTo("aaaa");
+        assertThat(screen.lineText(2)).isEqualTo("bbbb");
+    }
+
     private static Stream<Arguments> printableTextAndControlCases() {
         return Stream.of(
                 Arguments.of("plain text", "plain text"),
@@ -169,5 +203,13 @@ class TerminalParserTest {
                 Arguments.of("\u001B[K", "AB"),
                 Arguments.of("\u001B[2K", ""),
                 Arguments.of("\u001B[J", "AB"));
+    }
+
+    private static Stream<Arguments> lineEditingCases() {
+        return Stream.of(
+                Arguments.of("\u001B[L", "aaaa", "    ", "bbbb"),
+                Arguments.of("\u001B[M", "aaaa", "cccc", "    "),
+                Arguments.of("\u001B[T", "    ", "aaaa", "bbbb"),
+                Arguments.of("\u001B[S", "bbbb", "cccc", "    "));
     }
 }
