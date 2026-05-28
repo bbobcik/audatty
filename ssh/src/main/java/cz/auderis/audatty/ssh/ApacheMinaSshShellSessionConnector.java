@@ -8,6 +8,8 @@ import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
 
 import com.google.inject.Inject;
+import lombok.extern.slf4j.Slf4j;
+
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -16,6 +18,7 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+@Slf4j
 public final class ApacheMinaSshShellSessionConnector implements SshShellSessionConnector {
 
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
@@ -24,12 +27,14 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
     private final SshClientFactory clientFactory;
     private final HostKeyPolicy hostKeyPolicy;
+    private final SshPrivateKeyValidator privateKeyValidator;
     private final ExecutorService readerExecutor;
 
     @Inject
     public ApacheMinaSshShellSessionConnector(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
         this.clientFactory = clientFactory;
         this.hostKeyPolicy = hostKeyPolicy;
+        this.privateKeyValidator = new SshPrivateKeyValidator();
         this.readerExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("audatty-ssh-reader-", 0).factory());
     }
 
@@ -39,29 +44,43 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             TerminalSize initialSize,
             SshShellSessionListener listener
     ) throws IOException {
+        log.trace("Starting SSH shell connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTING));
         SshClient client = clientFactory.createClient();
-        configureHostKeyPolicy(client, parameters);
-        configureAuthentication(client, parameters.authentication());
-        client.start();
-        ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
-                .verify(CONNECT_TIMEOUT)
-                .getSession();
-        authenticate(session, parameters.authentication());
-        ChannelShell channel = session.createShellChannel(pty(initialSize), Map.of());
-        channel.setRedirectErrorStream(true);
-        channel.open().verify(OPEN_TIMEOUT);
-        ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener);
-        shellSession.startOutputReader(readerExecutor);
-        listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
-        return shellSession;
+        try {
+            configureHostKeyPolicy(client, parameters);
+            configureAuthentication(client, parameters.authentication());
+            client.start();
+            log.trace("SSH client started, opening TCP/SSH connection");
+            ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
+                    .verify(CONNECT_TIMEOUT)
+                    .getSession();
+            log.trace("SSH transport connected, authenticating");
+            authenticate(session, parameters.authentication());
+            log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
+            ChannelShell channel = session.createShellChannel(pty(initialSize), Map.of());
+            channel.setRedirectErrorStream(true);
+            channel.open().verify(OPEN_TIMEOUT);
+            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener);
+            shellSession.startOutputReader(readerExecutor);
+            listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
+            log.trace("SSH shell channel connected");
+            return shellSession;
+        } catch (IOException | RuntimeException exception) {
+            log.error("SSH shell connection failed", exception);
+            client.stop();
+            throw exception;
+        }
     }
 
     private void configureHostKeyPolicy(SshClient client, SshConnectionParameters parameters) {
         client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
             try {
-                return hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey).accepted();
+                var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
+                log.trace("SSH host-key verification result for {}:{}: {}", parameters.host(), parameters.port(), result.status());
+                return result.accepted();
             } catch (IOException exception) {
+                log.error("SSH host-key verification failed", exception);
                 return false;
             }
         });
@@ -69,6 +88,8 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
     private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
+            log.trace("Validating SSH private key file {}", publicKeyFile.privateKeyFile());
+            privateKeyValidator.requireValid(publicKeyFile.privateKeyFile());
             try {
                 SshClient.setKeyPairProvider(client, publicKeyFile.privateKeyFile(), false, false, null);
             } catch (java.security.GeneralSecurityException exception) {
@@ -79,7 +100,10 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
     private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.Password password) {
+            log.trace("Using password authentication");
             session.addPasswordIdentity(new String(password.password()));
+        } else if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
+            log.trace("Using public-key authentication with {}", publicKeyFile.privateKeyFile());
         }
         session.auth().verify(AUTH_TIMEOUT);
     }
@@ -120,6 +144,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
         @Override
         public void write(byte[] bytes) throws IOException {
+            log.trace("Writing {} byte(s) to SSH shell channel", bytes.length);
             OutputStream input = channel.getInvertedIn();
             input.write(bytes);
             input.flush();
@@ -127,6 +152,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
         @Override
         public void resize(TerminalSize size) throws IOException {
+            log.trace("Sending SSH window-change {}x{}", size.columns(), size.rows());
             channel.sendWindowChange(size.columns(), size.rows());
         }
 
@@ -150,6 +176,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 try (InputStream output = channel.getInvertedOut()) {
                     int read;
                     while ((read = output.read(buffer)) >= 0) {
+                        log.trace("Read {} byte(s) from SSH shell channel", read);
                         listener.onEvent(SshShellSessionEvent.output(java.util.Arrays.copyOf(buffer, read)));
                     }
                     listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));

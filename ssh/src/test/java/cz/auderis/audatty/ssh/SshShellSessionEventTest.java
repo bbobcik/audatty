@@ -18,4 +18,13 @@ class SshShellSessionEventTest {
         // Then
         assertThat(event.bytes()).containsExactly(1, 2);
     }
+
+    @Test
+    void shouldIncludeExceptionTypeInFailureMessage() {
+        // When
+        SshShellSessionEvent event = SshShellSessionEvent.failure(new IllegalStateException("bad state"));
+
+        // Then
+        assertThat(event.message()).isEqualTo("IllegalStateException: bad state");
+    }
 }

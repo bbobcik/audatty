@@ -8,6 +8,7 @@ import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionEventType;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
@@ -15,6 +16,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 
+@Slf4j
 public final class TerminalSessionCoordinator {
 
     private final TerminalPanel terminalPanel;
@@ -48,10 +50,13 @@ public final class TerminalSessionCoordinator {
     }
 
     public void connect(SshConnectionParameters parameters) {
+        reportStatus("CONNECTING");
+        log.trace("Queueing SSH connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         connectionExecutor.submit(() -> {
             try {
                 activeSession = connector.connect(parameters, terminalPanel.estimateTerminalSize(), this::handleEvent);
-            } catch (IOException exception) {
+            } catch (Exception exception) {
+                log.error("SSH connection failed", exception);
                 reportFailure(exception);
             }
         });
@@ -66,7 +71,8 @@ public final class TerminalSessionCoordinator {
             try {
                 session.close();
                 activeSession = null;
-            } catch (IOException exception) {
+            } catch (Exception exception) {
+                log.error("SSH disconnect failed", exception);
                 reportFailure(exception);
             }
         });
@@ -80,6 +86,7 @@ public final class TerminalSessionCoordinator {
         try {
             session.write(bytes);
         } catch (IOException exception) {
+            log.error("Writing terminal input to SSH failed", exception);
             reportFailure(exception);
         }
     }
@@ -97,7 +104,13 @@ public final class TerminalSessionCoordinator {
     }
 
     private void reportFailure(Exception exception) {
-        reportStatus("FAILED: " + exception.getMessage());
+        String message = exception.getMessage();
+        if (message == null || message.isBlank()) {
+            message = exception.getClass().getSimpleName();
+        } else {
+            message = exception.getClass().getSimpleName() + ": " + message;
+        }
+        reportStatus("FAILED: " + message);
     }
 
     private void reportStatus(String status) {

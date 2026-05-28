@@ -24,6 +24,12 @@ public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, 
     }
 
     public static SshShellSessionEvent failure(Throwable failure) {
-        return new SshShellSessionEvent(SshShellSessionEventType.FAILURE, new byte[0], failure.getMessage());
+        String message = failure.getMessage();
+        if (message == null || message.isBlank()) {
+            message = failure.getClass().getSimpleName();
+        } else {
+            message = failure.getClass().getSimpleName() + ": " + message;
+        }
+        return new SshShellSessionEvent(SshShellSessionEventType.FAILURE, new byte[0], message);
     }
 }

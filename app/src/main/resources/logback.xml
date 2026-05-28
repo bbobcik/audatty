@@ -1,13 +1,14 @@
 <configuration>
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
-            <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n</pattern>
+            <pattern>%d{HH:mm:ss.SSS} %-5level [%thread] %logger - %msg%n</pattern>
         </encoder>
     </appender>
 
-    <root level="INFO">
+    <root level="TRACE">
         <appender-ref ref="CONSOLE"/>
     </root>
 
-    <logger name="cz.auderis.audatty" level="DEBUG"/>
+    <logger name="cz.auderis.audatty" level="TRACE"/>
+    <logger name="org.apache.sshd" level="TRACE"/>
 </configuration>
