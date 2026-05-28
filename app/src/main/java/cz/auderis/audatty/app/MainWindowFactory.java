@@ -100,6 +100,7 @@ public final class MainWindowFactory {
     private Action pasteAction;
     private Action commandEditorAction;
     private Action specialKeyModeAction;
+    private Action presentationModeAction;
     private Action addGroupAction;
     private Action addServerAction;
     private Action duplicateNodeAction;
@@ -206,6 +207,7 @@ public final class MainWindowFactory {
         JMenu view = new JMenu("View");
         view.add(new JMenuItem(action("Application Preferences", KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK), () -> showPreferencesDialog(frame))));
         view.add(new JMenuItem(action("Focus Connection Tree", KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK), () -> connectionTree.requestFocusInWindow())));
+        view.add(new JMenuItem(presentationModeAction));
 
         JMenu help = new JMenu("Help");
         help.add(new JMenuItem(action("MCP Status", null, () -> showMcpStatus(frame))));
@@ -230,6 +232,7 @@ public final class MainWindowFactory {
         copyAction = action("Copy", KeyStroke.getKeyStroke('C', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
         pasteAction = action("Paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
+        presentationModeAction = action("Presentation Mode", null, this::showPresentationMode);
         addGroupAction = action("Add Group", null, () -> addGroup(frame));
         addServerAction = action("Add Server", null, () -> addServer(frame));
         duplicateNodeAction = action("Duplicate", null, () -> duplicateSelectedNode(frame));
@@ -283,6 +286,10 @@ public final class MainWindowFactory {
                     selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
         }
         commandEditorDialog.showEditor();
+    }
+
+    private void showPresentationMode() {
+        selectedSession().ifPresent(session -> new PresentationWindow(session.title, session.terminalPanel).setVisible(true));
     }
 
     private void showSelectedNode(JFrame frame) {
@@ -1068,6 +1075,7 @@ public final class MainWindowFactory {
         pasteAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
+        presentationModeAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer()).orElse(false));
         addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());
         addServerAction.setEnabled(selectedGroupTreeNode().isPresent());
