@@ -61,6 +61,8 @@ The current parser still mutates `TerminalScreen` in the same pass.
 
 This keeps the first operation-stream slice low risk while creating a concrete contract for later renderer and parser-variant work.
 Future slices can replace direct screen mutation with operation application once the operation coverage is complete and tested against captured streams.
+The first operation applier can replay captured streams from emitted operations into a separate `TerminalScreen`.
+This verifies that parser variants can normalize to operations before the renderer consumes terminal state.
 
 ### Phase 7.1: Paste Inspector And Semantic Heuristic Plug-In Foundations
 

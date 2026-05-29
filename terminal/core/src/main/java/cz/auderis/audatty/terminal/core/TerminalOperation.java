@@ -45,4 +45,21 @@ public record TerminalOperation(TerminalOperationType type, Map<String, String> 
                 "enabled", Boolean.toString(enabled)));
     }
 
+    public String attribute(String name) {
+        return attributes.getOrDefault(name, "");
+    }
+
+    public int intAttribute(String name, int defaultValue) {
+        try {
+            return Integer.parseInt(attribute(name));
+        } catch (NumberFormatException exception) {
+            return defaultValue;
+        }
+    }
+
+    public boolean booleanAttribute(String name, boolean defaultValue) {
+        String value = attribute(name);
+        return value.isBlank() ? defaultValue : Boolean.parseBoolean(value);
+    }
+
 }

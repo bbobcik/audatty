@@ -1,0 +1,101 @@
+package cz.auderis.audatty.terminal.core;
+
+public final class TerminalOperationApplier implements TerminalOperationListener {
+
+    private final TerminalScreen screen;
+
+    public TerminalOperationApplier(TerminalScreen screen) {
+        if (screen == null) {
+            throw new IllegalArgumentException("Terminal screen must be specified");
+        }
+        this.screen = screen;
+    }
+
+    @Override
+    public void onTerminalOperation(TerminalOperation operation) {
+        switch (operation.type()) {
+            case PRINT_TEXT -> printText(operation.attribute("text"));
+            case CONTROL -> applyControl(operation.attribute("name"));
+            case CURSOR_MOVE -> screen.moveCursorBy(operation.intAttribute("columns", 0), operation.intAttribute("rows", 0));
+            case CURSOR_POSITION -> screen.moveCursorTo(operation.intAttribute("column", 0), operation.intAttribute("row", 0));
+            case ERASE_DISPLAY -> screen.eraseDisplay(operation.intAttribute("count", 0));
+            case ERASE_LINE -> screen.eraseLine(operation.intAttribute("count", 0));
+            case ERASE_CHARACTERS -> screen.eraseCharacters(operation.intAttribute("count", 1));
+            case INSERT_LINES -> screen.insertLines(operation.intAttribute("count", 1));
+            case DELETE_LINES -> screen.deleteLines(operation.intAttribute("count", 1));
+            case SCROLL -> applyScroll(operation);
+            case SCROLL_REGION -> applyScrollRegion(operation);
+            case MODE -> applyMode(operation.attribute("name"), operation.booleanAttribute("enabled", false));
+            case STYLE -> {
+            }
+            case CURSOR_SHAPE -> screen.setCursorShape(shape(operation.intAttribute("count", 0)));
+            case SAVE_CURSOR -> screen.saveCursor();
+            case RESTORE_CURSOR -> screen.restoreCursor();
+        }
+    }
+
+    private void printText(String text) {
+        text.codePoints().forEach(screen::putCodePoint);
+    }
+
+    private void applyControl(String name) {
+        switch (name) {
+            case "backspace" -> screen.backspace();
+            case "tab" -> screen.tab();
+            case "line-feed", "index" -> screen.lineFeed();
+            case "carriage-return" -> screen.carriageReturn();
+            case "next-line" -> {
+                screen.lineFeed();
+                screen.carriageReturn();
+            }
+            case "reverse-index" -> screen.reverseIndex();
+            default -> {
+            }
+        }
+    }
+
+    private void applyScroll(TerminalOperation operation) {
+        int count = operation.intAttribute("count", 1);
+        if ("down".equals(operation.attribute("direction"))) {
+            screen.scrollDown(count);
+        } else {
+            screen.scrollUp(count);
+        }
+    }
+
+    private void applyScrollRegion(TerminalOperation operation) {
+        if (!operation.attributes().containsKey("top")) {
+            screen.resetScrollRegion();
+            return;
+        }
+        screen.setScrollRegion(operation.intAttribute("top", 0), operation.intAttribute("bottom", screen.size().rows() - 1));
+    }
+
+    private void applyMode(String name, boolean enabled) {
+        switch (name) {
+            case "application-keypad" -> screen.setApplicationKeypad(enabled);
+            case "application-cursor-keys" -> screen.setApplicationCursorKeys(enabled);
+            case "focus-reporting" -> screen.setFocusReporting(enabled);
+            case "synchronized-output" -> screen.setSynchronizedOutput(enabled);
+            case "cursor-visible" -> screen.setCursorVisible(enabled);
+            case "mouse-normal" -> screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.NORMAL : TerminalMouseTrackingMode.NONE);
+            case "mouse-button-event" -> screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.BUTTON_EVENT : TerminalMouseTrackingMode.NONE);
+            case "mouse-any-event" -> screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.ANY_EVENT : TerminalMouseTrackingMode.NONE);
+            case "sgr-mouse" -> screen.setSgrMouseMode(enabled);
+            case "bracketed-paste" -> screen.setBracketedPaste(enabled);
+            case "alternate-screen" -> screen.setAlternateScreen(enabled);
+            default -> {
+            }
+        }
+    }
+
+    private TerminalCursorShape shape(int value) {
+        return switch (value) {
+            case 1, 2 -> TerminalCursorShape.BLOCK;
+            case 3, 4 -> TerminalCursorShape.UNDERLINE;
+            case 5, 6 -> TerminalCursorShape.BAR;
+            default -> TerminalCursorShape.DEFAULT;
+        };
+    }
+
+}

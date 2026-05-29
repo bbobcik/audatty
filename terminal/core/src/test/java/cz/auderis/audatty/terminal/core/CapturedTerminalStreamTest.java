@@ -4,6 +4,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
@@ -26,6 +27,28 @@ class CapturedTerminalStreamTest {
 
         // Then
         assertThat(snapshot(screen)).isEqualTo(expectedLines);
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("capturedStreams")
+    void shouldReplayCapturedTerminalStreamFromOperations(String name, String stream, List<String> expectedLines) {
+        // Given
+        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
+        List<TerminalOperation> operations = new ArrayList<>();
+        TerminalParser parser = new TerminalParser(
+                parserScreen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE,
+                operations::add);
+        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
+        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
+
+        // When
+        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
+        operations.forEach(applier::onTerminalOperation);
+
+        // Then
+        assertThat(snapshot(replayScreen)).isEqualTo(expectedLines);
     }
 
     private static List<String> snapshot(TerminalScreen screen) {
