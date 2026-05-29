@@ -81,6 +81,9 @@ The first Phase 4C slice adds xterm modified function and editing-key sequences 
 
 Define and implement the Unicode cell-width policy for combining marks, wide characters, emoji, and ambiguous-width characters.
 This subphase may need a follow-up ADR if the chosen width library changes dependencies.
+The implemented Phase 4D slice uses an internal deterministic width policy, keeps ambiguous-width characters narrow,
+stores combining marks on the preceding cell, and reserves continuation cells for width-2 characters.
+Full grapheme-cluster shaping remains a future terminal-fidelity item.
 
 ## Implementation Notes
 

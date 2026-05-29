@@ -534,12 +534,23 @@ Unicode East Asian Width is useful background, but Unicode explicitly warns that
 modern terminal emulators need tailoring; it is not an off-the-shelf answer for
 all terminal width decisions.
 
+Audatty currently uses an internal deterministic width policy.
+Combining and enclosing marks are zero-width and attach to the preceding cell.
+Common East Asian wide ranges, CJK ideographs, Hangul syllables, fullwidth forms,
+and emoji ranges occupy two cells.
+Ambiguous-width characters remain narrow.
+
 ### Grapheme Clusters
 
 A user-perceived character may be multiple Unicode code points. Examples include
 letter plus combining accent, emoji plus variation selector, and zero-width
 joiner emoji sequences. Terminal cells, cursor movement, selection, and deletion
 can disagree unless the emulator has a clear policy.
+
+Audatty supports combining marks on a base cell and reserves continuation cells
+for width-2 characters.
+Full grapheme cluster shaping, including complete zero-width-joiner emoji
+sequence handling, remains a known limitation.
 
 ### Legacy Character Sets
 

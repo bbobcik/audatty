@@ -109,12 +109,38 @@ public final class TerminalScreen {
         if (Character.isISOControl(character)) {
             throw new IllegalArgumentException("Printable character expected");
         }
+        putCodePoint(character);
+    }
+
+    /**
+     * Writes one decoded Unicode code point using terminal cell-width rules.
+     *
+     * @param codePoint printable Unicode code point
+     */
+    public void putCodePoint(int codePoint) {
+        if (Character.isISOControl(codePoint)) {
+            throw new IllegalArgumentException("Printable character expected");
+        }
+        int width = TerminalUnicodeWidth.cellWidth(codePoint);
+        if (width == 0) {
+            appendCombiningCodePoint(codePoint);
+            return;
+        }
         applyPendingWrap();
-        buffer.put(cursor.column(), cursor.row(), new TerminalCell(character, currentStyle));
-        if (cursor.column() == size.columns() - 1) {
+        if (width == 2 && cursor.column() == size.columns() - 1) {
+            buffer.put(cursor.column(), cursor.row(), TerminalCell.blank(currentStyle));
+            pendingWrap = true;
+            applyPendingWrap();
+        }
+        clearCellForWrite(cursor.column(), cursor.row());
+        buffer.put(cursor.column(), cursor.row(), new TerminalCell(new String(Character.toChars(codePoint)), width, currentStyle));
+        if (width == 2 && cursor.column() + 1 < size.columns()) {
+            buffer.put(cursor.column() + 1, cursor.row(), TerminalCell.continuation(currentStyle));
+        }
+        if (cursor.column() + width >= size.columns()) {
             pendingWrap = true;
         } else {
-            cursor = new TerminalCursor(cursor.column() + 1, cursor.row(), cursor.visible());
+            cursor = new TerminalCursor(cursor.column() + width, cursor.row(), cursor.visible());
         }
     }
 
@@ -175,17 +201,17 @@ public final class TerminalScreen {
         switch (mode) {
             case 0 -> {
                 for (int column = cursor.column(); column < size.columns(); column++) {
-                    buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+                    blankCell(column, cursor.row());
                 }
             }
             case 1 -> {
                 for (int column = 0; column <= cursor.column(); column++) {
-                    buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+                    blankCell(column, cursor.row());
                 }
             }
             case 2 -> {
                 for (int column = 0; column < size.columns(); column++) {
-                    buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+                    blankCell(column, cursor.row());
                 }
             }
             default -> {
@@ -196,7 +222,7 @@ public final class TerminalScreen {
     public void eraseCharacters(int count) {
         int endColumn = Math.min(size.columns(), cursor.column() + Math.max(0, count));
         for (int column = cursor.column(); column < endColumn; column++) {
-            buffer.put(column, cursor.row(), TerminalCell.blank(currentStyle));
+            blankCell(column, cursor.row());
         }
         pendingWrap = false;
     }
@@ -275,7 +301,7 @@ public final class TerminalScreen {
 
     private void clearRow(int row) {
         for (int column = 0; column < size.columns(); column++) {
-            buffer.put(column, row, TerminalCell.blank(currentStyle));
+            blankCell(column, row);
         }
     }
 
@@ -380,11 +406,65 @@ public final class TerminalScreen {
 
     public String lineText(int row) {
         validateRow(row);
+        return lineText(row, 0, size.columns() - 1);
+    }
+
+    public String lineText(int row, int fromColumn, int toColumn) {
+        validateRow(row);
+        int from = Math.clamp(fromColumn, 0, size.columns() - 1);
+        int to = Math.clamp(toColumn, 0, size.columns() - 1);
+        if (from > to) {
+            return "";
+        }
         StringBuilder result = new StringBuilder(size.columns());
-        for (int column = 0; column < size.columns(); column++) {
-            result.append(buffer.cellAt(column, row).character());
+        for (int column = from; column <= to; column++) {
+            TerminalCell cell = buffer.cellAt(column, row);
+            if (cell.width() > 0) {
+                result.append(cell.text());
+            }
         }
         return result.toString();
+    }
+
+    private void appendCombiningCodePoint(int codePoint) {
+        int column = pendingWrap ? size.columns() - 1 : cursor.column() - 1;
+        int row = cursor.row();
+        if (column < 0) {
+            buffer.put(cursor.column(), cursor.row(), new TerminalCell(new String(Character.toChars(codePoint)), 1, currentStyle));
+            if (cursor.column() == size.columns() - 1) {
+                pendingWrap = true;
+            } else {
+                cursor = new TerminalCursor(cursor.column() + 1, cursor.row(), cursor.visible());
+            }
+            return;
+        }
+        TerminalCell cell = buffer.cellAt(column, row);
+        if (cell.width() == 0 && column > 0) {
+            column--;
+            cell = buffer.cellAt(column, row);
+        }
+        if (cell.width() == 0) {
+            return;
+        }
+        buffer.put(column, row, cell.appendCodePoint(codePoint));
+    }
+
+    private void clearCellForWrite(int column, int row) {
+        TerminalCell cell = buffer.cellAt(column, row);
+        if (cell.width() == 0 && column > 0) {
+            buffer.put(column - 1, row, TerminalCell.blank(currentStyle));
+        }
+        if (column > 0 && buffer.cellAt(column - 1, row).width() == 2) {
+            buffer.put(column - 1, row, TerminalCell.blank(currentStyle));
+        }
+        if (cell.width() == 2 && column + 1 < size.columns()) {
+            buffer.put(column + 1, row, TerminalCell.blank(currentStyle));
+        }
+    }
+
+    private void blankCell(int column, int row) {
+        clearCellForWrite(column, row);
+        buffer.put(column, row, TerminalCell.blank(currentStyle));
     }
 
     private void applyPendingWrap() {

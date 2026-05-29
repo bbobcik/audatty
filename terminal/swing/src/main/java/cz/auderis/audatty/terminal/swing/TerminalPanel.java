@@ -235,8 +235,7 @@ public final class TerminalPanel extends JComponent {
             if (row > start.row()) {
                 result.append(System.lineSeparator());
             }
-            String line = screen.lineText(row);
-            result.append(line, Math.min(from, line.length()), Math.min(to + 1, line.length()));
+            result.append(screen.lineText(row, from, to));
         }
         return result.toString().stripTrailing();
     }
@@ -319,6 +318,9 @@ public final class TerminalPanel extends JComponent {
             int row
     ) {
         TerminalCell cell = screen.cellAt(column, row);
+        if (cell.width() == 0) {
+            return;
+        }
         TerminalTextStyle style = cell.style();
         int x = border + column * cellWidth;
         int y = border + row * cellHeight;
@@ -334,11 +336,11 @@ public final class TerminalPanel extends JComponent {
             background = preferences.theme().selectionBackground();
         }
         graphics.setColor(background);
-        graphics.fillRect(x, y, cellWidth, cellHeight);
+        graphics.fillRect(x, y, cellWidth * cell.width(), cellHeight);
         graphics.setColor(foreground);
-        graphics.drawString(String.valueOf(cell.character()), x, y + baselineOffset);
+        graphics.drawString(cell.text(), x, y + baselineOffset);
         if (style.underline()) {
-            graphics.drawLine(x, y + baselineOffset + 1, x + metrics.charWidth(cell.character()), y + baselineOffset + 1);
+            graphics.drawLine(x, y + baselineOffset + 1, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), y + baselineOffset + 1);
         }
     }
 

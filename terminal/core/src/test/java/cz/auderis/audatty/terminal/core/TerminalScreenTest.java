@@ -116,6 +116,35 @@ class TerminalScreenTest {
     }
 
     @Test
+    void shouldCombineMarksWithPreviousCell() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 1), 10);
+
+        // When
+        "e\u0301x".codePoints().forEach(screen::putCodePoint);
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("e\u0301x  ");
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(2, 0, true));
+        assertThat(screen.cellAt(0, 0).width()).isOne();
+    }
+
+    @Test
+    void shouldReserveContinuationCellForWideCharacters() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 1), 10);
+
+        // When
+        "A界B".codePoints().forEach(screen::putCodePoint);
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("A界B");
+        assertThat(screen.cellAt(1, 0).width()).isEqualTo(2);
+        assertThat(screen.cellAt(2, 0).width()).isZero();
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(3, 0, true));
+    }
+
+    @Test
     void shouldEraseCharactersFromCursorWithoutMovingCursor() {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(5, 1), 10);
@@ -142,7 +171,11 @@ class TerminalScreenTest {
 
     private static String textOf(Iterable<TerminalCell> cells) {
         StringBuilder result = new StringBuilder();
-        cells.forEach(cell -> result.append(cell.character()));
+        cells.forEach(cell -> {
+            if (cell.width() > 0) {
+                result.append(cell.text());
+            }
+        });
         return result.toString();
     }
 }

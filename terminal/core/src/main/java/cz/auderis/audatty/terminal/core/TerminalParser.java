@@ -277,9 +277,8 @@ public final class TerminalParser {
             return;
         }
         printableBytes.reset();
-        screenText(bytes).chars()
-                .mapToObj(character -> (char) character)
-                .forEach(screen::put);
+        screenText(bytes).codePoints()
+                .forEach(screen::putCodePoint);
     }
 
     private void flushPrintableBytes() {
@@ -288,9 +287,8 @@ public final class TerminalParser {
         }
         byte[] bytes = printableBytes.toByteArray();
         printableBytes.reset();
-        screenText(bytes).chars()
-                .mapToObj(character -> (char) character)
-                .forEach(screen::put);
+        screenText(bytes).codePoints()
+                .forEach(screen::putCodePoint);
     }
 
     private static boolean isCompleteUtf8Prefix(byte[] bytes) {
