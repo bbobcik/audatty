@@ -19,6 +19,8 @@ import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPrompt;
 import cz.auderis.audatty.ssh.hostkey.KnownHostsStore;
+import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
+import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
 import cz.auderis.audatty.terminal.swing.TerminalSwingModule;
 
 import java.nio.file.Path;
@@ -37,6 +39,7 @@ public final class AudattyModule extends AbstractModule {
                 .to(SwingMcpApprovalHandler.class);
         bind(HostKeyPrompt.class).to(SwingHostKeyPrompt.class);
         bind(SshShellSessionConnector.class).to(ApacheMinaSshShellSessionConnector.class);
+        bind(SshProbeExecutor.class).to(ApacheMinaSshProbeExecutor.class);
         bind(SftpTransferService.class).to(ApacheMinaSftpTransferService.class);
         bind(TerminalFeaturePolicyService.class).to(DefaultTerminalFeaturePolicyService.class);
     }
