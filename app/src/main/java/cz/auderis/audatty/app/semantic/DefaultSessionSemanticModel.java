@@ -32,6 +32,11 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionSemanticProvenance runtimeProvenance;
     private String connectionState;
     private SessionSemanticProvenance connectionStateProvenance;
+    private long bytesReceived;
+    private long bytesSent;
+    private Instant lastReceivedAt;
+    private Instant lastSentAt;
+    private int reconnectCount;
     private SessionCurrentDirectory currentDirectory;
     private SessionShellState shellState;
     private SessionSemanticProvenance shellStateProvenance;
@@ -92,6 +97,12 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(runtimeProvenance),
                 Optional.ofNullable(connectionState),
                 Optional.ofNullable(connectionStateProvenance),
+                new SessionConnectionHealth(
+                        bytesReceived,
+                        bytesSent,
+                        Optional.ofNullable(lastReceivedAt),
+                        Optional.ofNullable(lastSentAt),
+                        reconnectCount),
                 Optional.ofNullable(currentDirectory),
                 shellState,
                 Optional.ofNullable(shellStateProvenance),
@@ -203,6 +214,31 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             recentConnectionSteps.removeFirst();
         }
         touch(now);
+    }
+
+    public synchronized void recordBytesReceived(int byteCount) {
+        if (byteCount <= 0) {
+            return;
+        }
+        Instant now = clock.instant();
+        bytesReceived += byteCount;
+        lastReceivedAt = now;
+        touch(now);
+    }
+
+    public synchronized void recordBytesSent(int byteCount) {
+        if (byteCount <= 0) {
+            return;
+        }
+        Instant now = clock.instant();
+        bytesSent += byteCount;
+        lastSentAt = now;
+        touch(now);
+    }
+
+    public synchronized void recordReconnectRequested() {
+        reconnectCount++;
+        touch(clock.instant());
     }
 
     public synchronized void recordTerminalSize(TerminalSize terminalSize) {

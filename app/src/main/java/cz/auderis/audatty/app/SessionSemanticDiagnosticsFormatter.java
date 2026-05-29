@@ -23,6 +23,7 @@ final class SessionSemanticDiagnosticsFormatter {
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
                         .orElse("unknown"))
                 .append(System.lineSeparator());
+        appendConnectionHealth(text, snapshot);
         text.append("Shell state: ").append(snapshot.shellState()).append(System.lineSeparator());
         text.append("Shell state source: ")
                 .append(snapshot.shellStateProvenance()
@@ -110,6 +111,25 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(snapshot.runtimeProvenance()
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
                         .orElse("unknown"))
+                .append(System.lineSeparator());
+    }
+
+    private void appendConnectionHealth(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Connection health").append(System.lineSeparator());
+        text.append("  Bytes received: ")
+                .append(snapshot.connectionHealth().bytesReceived())
+                .append(System.lineSeparator());
+        text.append("  Bytes sent: ")
+                .append(snapshot.connectionHealth().bytesSent())
+                .append(System.lineSeparator());
+        text.append("  Last receive: ")
+                .append(snapshot.connectionHealth().lastReceivedAt().map(TIMESTAMP_FORMAT::format).orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Last send: ")
+                .append(snapshot.connectionHealth().lastSentAt().map(TIMESTAMP_FORMAT::format).orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Reconnect count: ")
+                .append(snapshot.connectionHealth().reconnectCount())
                 .append(System.lineSeparator());
     }
 

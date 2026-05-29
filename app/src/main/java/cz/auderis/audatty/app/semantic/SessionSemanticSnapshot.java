@@ -16,6 +16,7 @@ public record SessionSemanticSnapshot(
         Optional<SessionSemanticProvenance> runtimeProvenance,
         Optional<String> connectionState,
         Optional<SessionSemanticProvenance> connectionStateProvenance,
+        SessionConnectionHealth connectionHealth,
         Optional<SessionCurrentDirectory> currentDirectory,
         SessionShellState shellState,
         Optional<SessionSemanticProvenance> shellStateProvenance,
@@ -52,6 +53,7 @@ public record SessionSemanticSnapshot(
         runtimeProvenance = runtimeProvenance == null ? Optional.empty() : runtimeProvenance;
         connectionState = connectionState == null ? Optional.empty() : connectionState;
         connectionStateProvenance = connectionStateProvenance == null ? Optional.empty() : connectionStateProvenance;
+        connectionHealth = connectionHealth == null ? SessionConnectionHealth.empty() : connectionHealth;
         currentDirectory = currentDirectory == null ? Optional.empty() : currentDirectory;
         if (shellState == null) {
             throw new IllegalArgumentException("Shell state must be specified");
@@ -94,6 +96,7 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
+                SessionConnectionHealth.empty(),
                 Optional.empty(),
                 SessionShellState.UNKNOWN,
                 Optional.empty(),

@@ -341,6 +341,49 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            received, 12, 0
+            sent,     0, 7
+            """)
+    void shouldTrackConnectionByteCounters(String direction, long expectedReceived, long expectedSent) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        if ("received".equals(direction)) {
+            model.recordBytesReceived((int) expectedReceived);
+        } else {
+            model.recordBytesSent((int) expectedSent);
+        }
+
+        // Then
+        assertThat(model.snapshot().connectionHealth().bytesReceived()).isEqualTo(expectedReceived);
+        assertThat(model.snapshot().connectionHealth().bytesSent()).isEqualTo(expectedSent);
+        if ("received".equals(direction)) {
+            assertThat(model.snapshot().connectionHealth().lastReceivedAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(model.snapshot().connectionHealth().lastSentAt()).isEmpty();
+        } else {
+            assertThat(model.snapshot().connectionHealth().lastSentAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(model.snapshot().connectionHealth().lastReceivedAt()).isEmpty();
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "1", "2" })
+    void shouldTrackReconnectCount(int reconnects) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        for (int index = 0; index < reconnects; index++) {
+            model.recordReconnectRequested();
+        }
+
+        // Then
+        assertThat(model.snapshot().connectionHealth().reconnectCount()).isEqualTo(reconnects);
+    }
+
+    @ParameterizedTest
     @CsvSource({ "vt-xterm", "custom-parser" })
     void shouldTrackParserPluginWithProfileProvenance(String parserPluginId) {
         // Given

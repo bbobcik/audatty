@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionConnectionStep;
+import cz.auderis.audatty.app.semantic.SessionConnectionHealth;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionHyperlinkRange;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
@@ -72,6 +73,12 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "ssh-session",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                new SessionConnectionHealth(
+                                        128,
+                                        64,
+                                        Optional.of(Instant.parse("2026-05-29T12:00:00Z")),
+                                        Optional.of(Instant.parse("2026-05-29T12:00:00Z")),
+                                        1),
                                 Optional.of(new SessionCurrentDirectory(
                                         "file://other.example.test/srv/app",
                                         "other.example.test",

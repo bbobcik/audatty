@@ -47,6 +47,8 @@ class TerminalSessionCoordinatorTest {
 
         // Then
         assertThat(connector.session.writes).containsExactly(new byte[] { 'A' });
+        assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().bytesSent()).isEqualTo(1);
+        assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().lastSentAt()).isPresent();
     }
 
     @Test
@@ -188,6 +190,8 @@ class TerminalSessionCoordinatorTest {
                     assertThat(currentDirectory.hostMismatch()).isFalse();
                 });
         assertThat(coordinator.semanticStateSource().snapshot().shellState()).isEqualTo(SessionShellState.COMMAND_RUNNING);
+        assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().bytesReceived()).isGreaterThan(0);
+        assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().lastReceivedAt()).isPresent();
     }
 
     @Test
@@ -210,6 +214,26 @@ class TerminalSessionCoordinatorTest {
                     assertThat(step.status()).isEqualTo("SUCCEEDED");
                     assertThat(step.source()).isEqualTo("ssh-session");
                 });
+    }
+
+    @Test
+    void shouldTrackReconnectRequestsInConnectionHealth() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(new SshConnectionParameters(
+                "host",
+                22,
+                "user",
+                new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa"))));
+        awaitConnection(connector);
+
+        // When
+        coordinator.reconnect();
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().reconnectCount()).isEqualTo(1);
     }
 
     @Test

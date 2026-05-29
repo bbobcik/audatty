@@ -191,6 +191,7 @@ public class TerminalSessionCoordinator {
             log.debug("SSH reconnect requested without suitable previous connection");
             return;
         }
+        semanticModel.recordReconnectRequested();
         SshShellSession session = activeSession;
         if (session == null) {
             connect(parameters);
@@ -302,6 +303,7 @@ public class TerminalSessionCoordinator {
         }
         try {
             session.write(bytes);
+            semanticModel.recordBytesSent(bytes.length);
             return true;
         } catch (IOException exception) {
             log.error("Writing terminal input to SSH failed", exception);
@@ -312,6 +314,7 @@ public class TerminalSessionCoordinator {
 
     private void handleEvent(SshShellSessionEvent event) {
         if (event.type() == SshShellSessionEventType.OUTPUT) {
+            semanticModel.recordBytesReceived(event.bytes().length);
             SwingUtilities.invokeLater(() -> {
                 terminalPanel.acceptOutput(event.bytes());
                 semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
