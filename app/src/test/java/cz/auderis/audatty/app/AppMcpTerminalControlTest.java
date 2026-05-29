@@ -72,6 +72,40 @@ class AppMcpTerminalControlTest {
         assertThat(inputTarget.keyInputs).containsExactly(List.of("Ctrl+B", "t"));
     }
 
+    @Test
+    void shouldSubmitCommandWithTrailingCarriageReturn() {
+        // Given
+        AppMcpSessionRegistry registry = registryWithSession();
+        FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
+        registry.updateTerminalInputTarget("session-1", inputTarget);
+        registry.requestControl("session-1", "agent-a");
+
+        // When
+        McpTerminalInputResult result = registry.runCommand("session-1", "agent-a", "uptime");
+
+        // Then
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.reasonCode()).isEqualTo("SUBMITTED_NO_COMPLETION_WAIT");
+        assertThat(result.characterCount()).isEqualTo(6);
+        assertThat(inputTarget.textInputs).containsExactly("uptime\r");
+    }
+
+    @Test
+    void shouldNotAppendCarriageReturnWhenCommandAlreadyEndsWithLineBreak() {
+        // Given
+        AppMcpSessionRegistry registry = registryWithSession();
+        FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
+        registry.updateTerminalInputTarget("session-1", inputTarget);
+        registry.requestControl("session-1", "agent-a");
+
+        // When
+        McpTerminalInputResult result = registry.runCommand("session-1", "agent-a", "pwd\n");
+
+        // Then
+        assertThat(result.accepted()).isTrue();
+        assertThat(inputTarget.textInputs).containsExactly("pwd\n");
+    }
+
     private AppMcpSessionRegistry registryWithSession() {
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));

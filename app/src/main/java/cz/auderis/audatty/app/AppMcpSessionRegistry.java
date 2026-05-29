@@ -186,6 +186,20 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return new McpTerminalInputResult(emitted, emitted ? "SENT" : "NOT_CONNECTED", safeSessionId, safeText.length(), byteCount);
     }
 
+    public McpTerminalInputResult runCommand(String sessionId, String clientId, String command) {
+        String safeCommand = command == null ? "" : command;
+        String submittedCommand = safeCommand.endsWith("\r") || safeCommand.endsWith("\n")
+                ? safeCommand
+                : safeCommand + "\r";
+        McpTerminalInputResult result = sendText(sessionId, clientId, submittedCommand);
+        return new McpTerminalInputResult(
+                result.accepted(),
+                result.accepted() ? "SUBMITTED_NO_COMPLETION_WAIT" : result.reasonCode(),
+                result.sessionId(),
+                safeCommand.length(),
+                result.byteCount());
+    }
+
     public McpTerminalInputResult sendKeys(String sessionId, String clientId, List<String> keyNames) {
         String safeSessionId = normalize(sessionId);
         String safeClientId = clientId(clientId);

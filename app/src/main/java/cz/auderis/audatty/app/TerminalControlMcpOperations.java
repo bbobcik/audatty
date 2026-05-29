@@ -17,6 +17,7 @@ final class TerminalControlMcpOperations implements McpOperations {
     static final String CONTROL_GRANT_RELEASE_TOOL_NAME = "sessions.control_grant.release";
     static final String TERMINAL_TEXT_SEND_TOOL_NAME = "terminal.text.send";
     static final String TERMINAL_KEYS_SEND_TOOL_NAME = "terminal.keys.send";
+    static final String TERMINAL_COMMAND_RUN_TOOL_NAME = "terminal.command.run";
 
     private final AppMcpSessionRegistry sessionRegistry;
 
@@ -69,6 +70,25 @@ final class TerminalControlMcpOperations implements McpOperations {
         String text = textArgument(arguments, "text");
         log.info("MCP terminal text tool invoked sessionId={} clientId={} characters={}", sessionId, clientId, text.length());
         return sessionRegistry.sendText(sessionId, clientId, text);
+    }
+
+    @McpTool(
+            name = TERMINAL_COMMAND_RUN_TOOL_NAME,
+            description = "Submit a command to a controlled interactive terminal session.",
+            title = "Run terminal command",
+            readOnlyHint = false,
+            destructiveHint = true,
+            idempotentHint = false,
+            openWorldHint = true)
+    McpTerminalInputResult runTerminalCommand(Map<String, Object> arguments) {
+        String sessionId = textArgument(arguments, "sessionId");
+        String clientId = textArgument(arguments, "clientId");
+        String command = textArgument(arguments, "command");
+        log.info("MCP terminal command tool invoked sessionId={} clientId={} characters={}",
+                sessionId,
+                clientId,
+                command.length());
+        return sessionRegistry.runCommand(sessionId, clientId, command);
     }
 
     @McpTool(

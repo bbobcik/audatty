@@ -20,7 +20,7 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
                 covered("PRESENTATION-STATUS", "Presentation status", "presentation", "audatty://presentation/status"),
                 covered("INTERNAL-LOGS", "Internal diagnostics log", "diagnostics", "audatty://logs/internal"),
                 covered("SESSION-CONTROL-GRANT", "Exclusive MCP session control grant", "control", "sessions.control_grant.request"),
-                partialControl("TERMINAL-INPUT", "Send terminal input", "control", "terminal.text.send and terminal.keys.send"),
+                partialControl("TERMINAL-INPUT", "Send terminal input", "control", "terminal.text.send, terminal.keys.send, terminal.command.run"),
                 deferred("SENSITIVE-INPUT", "Send sensitive input", "control", "requires credential and redaction policy approval"),
                 deferred("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "requires explicit control-plane approval"));
     }
