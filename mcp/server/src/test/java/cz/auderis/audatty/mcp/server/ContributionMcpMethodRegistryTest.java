@@ -47,7 +47,7 @@ class ContributionMcpMethodRegistryTest {
                     assertThat(tool.annotations().idempotentHint()).isTrue();
                     assertThat(tool.annotations().openWorldHint()).isFalse();
                 });
-        assertThat(registry.callTool("application.status")).isEqualTo(Map.of("state", "running"));
+        assertThat(registry.callTool("application.status", Map.of("client", "test"))).isEqualTo(Map.of("client", "test"));
     }
 
     @Test
@@ -83,8 +83,8 @@ class ContributionMcpMethodRegistryTest {
         }
 
         @Override
-        public Object callTool(String name) {
-            return Map.of("state", "running");
+        public Object callTool(String name, Map<String, Object> arguments) {
+            return arguments;
         }
     }
 
@@ -110,7 +110,7 @@ class ContributionMcpMethodRegistryTest {
         }
 
         @Override
-        public Object callTool(String name) {
+        public Object callTool(String name, Map<String, Object> arguments) {
             throw new IllegalArgumentException(name);
         }
     }

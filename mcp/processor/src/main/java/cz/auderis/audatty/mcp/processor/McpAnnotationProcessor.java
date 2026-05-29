@@ -49,8 +49,12 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 continue;
             }
             ExecutableElement method = (ExecutableElement) element;
-            if (!method.getParameters().isEmpty()) {
-                error(method, "MCP methods with arguments are not supported yet");
+            if (method.getParameters().size() > 1) {
+                error(method, "MCP methods may declare at most one argument map");
+                continue;
+            }
+            if (method.getParameters().size() == 1 && !isArgumentMap(method)) {
+                error(method, "MCP method argument must be java.util.Map<String, Object>");
                 continue;
             }
             if (method.getModifiers().contains(Modifier.PRIVATE)) {
@@ -184,18 +188,29 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
     private void appendCallTool(StringBuilder source, List<ExecutableElement> methods) {
         source.append("    @Override\n");
-        source.append("    public Object callTool(String name) {\n");
+        source.append("    public Object callTool(String name, Map<String, Object> arguments) {\n");
         source.append("        return switch (name) {\n");
         for (ExecutableElement method : methods) {
             McpTool tool = method.getAnnotation(McpTool.class);
             if (tool != null) {
                 source.append("            case ").append(quoted(tool.name()))
-                        .append(" -> target.").append(method.getSimpleName()).append("();\n");
+                        .append(" -> target.").append(method.getSimpleName()).append("(");
+                if (method.getParameters().size() == 1) {
+                    source.append("arguments");
+                }
+                source.append(");\n");
             }
         }
         source.append("            default -> throw new IllegalArgumentException(\"Unknown MCP tool name: \" + name);\n");
         source.append("        };\n");
         source.append("    }\n\n");
+    }
+
+    private boolean isArgumentMap(ExecutableElement method) {
+        String typeName = method.getParameters().get(0).asType().toString();
+        return typeName.equals("java.util.Map<java.lang.String,java.lang.Object>")
+                || typeName.equals("java.util.Map<java.lang.String, java.lang.Object>")
+                || typeName.equals("java.util.Map");
     }
 
     private String quoted(String value) {

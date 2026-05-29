@@ -104,6 +104,30 @@ class DefaultMcpProtocolServiceTest {
                 .isEqualTo("[{\"sessionStartTimestamp\":\"2026-05-28T12:00:00Z\"}]");
     }
 
+    @Test
+    void shouldPassToolArgumentsToRegistry() {
+        // When
+        Object response = service.handle(Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "tools/call",
+                "params", Map.of(
+                        "name", "application.status",
+                        "arguments", Map.of("sessionId", "session-1"))));
+
+        // Then
+        assertThat(response)
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .extractingByKey("result")
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .extractingByKey("content")
+                .asInstanceOf(LIST)
+                .singleElement()
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .extractingByKey("text")
+                .isEqualTo("{\"sessionId\":\"session-1\"}");
+    }
+
     private static final class FakeRegistry implements McpMethodRegistry {
 
         @Override
@@ -130,8 +154,11 @@ class DefaultMcpProtocolServiceTest {
         }
 
         @Override
-        public Object callTool(String name) {
-            return Map.of("appName", "Audatty");
+        public Object callTool(String name, Map<String, Object> arguments) {
+            if (arguments.isEmpty()) {
+                return Map.of("appName", "Audatty");
+            }
+            return arguments;
         }
     }
 
@@ -153,7 +180,7 @@ class DefaultMcpProtocolServiceTest {
         }
 
         @Override
-        public Object callTool(String name) {
+        public Object callTool(String name, Map<String, Object> arguments) {
             return List.of(Map.of("sessionStartTimestamp", Instant.parse("2026-05-28T12:00:00Z")));
         }
     }

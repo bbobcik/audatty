@@ -64,14 +64,15 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
     }
 
     @Override
-    public Object callTool(String name) {
-        log.info("MCP tool call requested name={}", name);
+    public Object callTool(String name, Map<String, Object> arguments) {
+        Map<String, Object> safeArguments = arguments == null ? Map.of() : new LinkedHashMap<>(arguments);
+        log.info("MCP tool call requested name={} argumentCount={}", name, safeArguments.size());
         ToolEntry tool = tools.get(name);
         if (tool == null) {
             log.warn("MCP tool call rejected unknownName={}", name);
             throw new IllegalArgumentException("Unknown MCP tool name: " + name);
         }
-        Object result = tool.contribution().callTool(name);
+        Object result = tool.contribution().callTool(name, safeArguments);
         log.info("MCP tool call completed name={}", name);
         return result;
     }

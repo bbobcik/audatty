@@ -138,7 +138,8 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
     private Map<String, Object> toolsCallResult(Map<String, Object> request) {
         Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
         String name = String.valueOf(params.get("name"));
-        Object value = registry.callTool(name);
+        Map<String, Object> arguments = (Map<String, Object>) params.getOrDefault("arguments", Map.of());
+        Object value = registry.callTool(name, arguments);
         return Map.of(
                 "content",
                 List.of(orderedMap(
