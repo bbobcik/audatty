@@ -69,6 +69,8 @@ class AppMcpSessionRegistryTest {
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged("BAR"));
         semanticModel.recordTerminalSize(new TerminalSize(132, 43));
         semanticModel.recordTerminalFocus(true);
+        semanticModel.recordAlternateScreen(true);
+        semanticModel.recordSpecialKeyMode(false);
         semanticModel.recordParserPlugin("vt-xterm");
         semanticModel.recordFeaturePolicy(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
@@ -127,6 +129,14 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().terminalFocusSource()).isEqualTo("terminal-panel");
                     assertThat(session.semanticSnapshot().terminalFocusConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().terminalFocusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().alternateScreen()).isTrue();
+                    assertThat(session.semanticSnapshot().alternateScreenSource()).isEqualTo("terminal-panel");
+                    assertThat(session.semanticSnapshot().alternateScreenConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().alternateScreenObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().specialKeysSentToServer()).isFalse();
+                    assertThat(session.semanticSnapshot().specialKeyModeSource()).isEqualTo("terminal-panel");
+                    assertThat(session.semanticSnapshot().specialKeyModeConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().specialKeyModeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().parserPluginId()).isEqualTo("vt-xterm");
                     assertThat(session.semanticSnapshot().parserPluginSource()).isEqualTo("saved-profile");
                     assertThat(session.semanticSnapshot().parserPluginConfidence()).isEqualTo("HIGH");

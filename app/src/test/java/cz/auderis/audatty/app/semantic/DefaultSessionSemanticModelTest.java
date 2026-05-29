@@ -204,6 +204,43 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            alternate-screen, true
+            alternate-screen, false
+            special-key-mode, true
+            special-key-mode, false
+            """)
+    void shouldTrackTerminalRuntimeModesWithLocalProvenance(String mode, boolean enabled) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        if ("alternate-screen".equals(mode)) {
+            model.recordAlternateScreen(enabled);
+        } else {
+            model.recordSpecialKeyMode(enabled);
+        }
+
+        // Then
+        SessionSemanticSnapshot snapshot = model.snapshot();
+        if ("alternate-screen".equals(mode)) {
+            assertThat(snapshot.alternateScreen()).contains(enabled);
+            assertThat(snapshot.alternateScreenProvenance()).hasValueSatisfying(provenance -> {
+                assertThat(provenance.source()).isEqualTo("terminal-panel");
+                assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+                assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+            });
+        } else {
+            assertThat(snapshot.specialKeysSentToServer()).contains(enabled);
+            assertThat(snapshot.specialKeyModeProvenance()).hasValueSatisfying(provenance -> {
+                assertThat(provenance.source()).isEqualTo("terminal-panel");
+                assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+                assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+            });
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({ "CONNECTING", "CONNECTED", "FAILED" })
     void shouldTrackConnectionStateWithSshProvenance(String connectionState) {
         // Given

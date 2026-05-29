@@ -52,6 +52,14 @@ public record McpSessionSemanticSnapshot(
         String terminalFocusSource,
         String terminalFocusConfidence,
         Instant terminalFocusObservedAt,
+        Boolean alternateScreen,
+        String alternateScreenSource,
+        String alternateScreenConfidence,
+        Instant alternateScreenObservedAt,
+        Boolean specialKeysSentToServer,
+        String specialKeyModeSource,
+        String specialKeyModeConfidence,
+        Instant specialKeyModeObservedAt,
         String parserPluginId,
         String parserPluginSource,
         String parserPluginConfidence,
@@ -155,6 +163,18 @@ public record McpSessionSemanticSnapshot(
         if (terminalFocusConfidence == null) {
             terminalFocusConfidence = "";
         }
+        if (alternateScreenSource == null) {
+            alternateScreenSource = "";
+        }
+        if (alternateScreenConfidence == null) {
+            alternateScreenConfidence = "";
+        }
+        if (specialKeyModeSource == null) {
+            specialKeyModeSource = "";
+        }
+        if (specialKeyModeConfidence == null) {
+            specialKeyModeConfidence = "";
+        }
         if (parserPluginId == null) {
             parserPluginId = "";
         }
@@ -232,6 +252,14 @@ public record McpSessionSemanticSnapshot(
                 false,
                 false,
                 "NONE",
+                null,
+                null,
+                "",
+                "",
+                null,
+                null,
+                "",
+                "",
                 null,
                 null,
                 "",

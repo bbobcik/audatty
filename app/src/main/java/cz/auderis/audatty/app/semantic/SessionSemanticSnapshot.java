@@ -26,6 +26,10 @@ public record SessionSemanticSnapshot(
         Optional<SessionSemanticProvenance> terminalSizeProvenance,
         Optional<Boolean> terminalFocused,
         Optional<SessionSemanticProvenance> terminalFocusProvenance,
+        Optional<Boolean> alternateScreen,
+        Optional<SessionSemanticProvenance> alternateScreenProvenance,
+        Optional<Boolean> specialKeysSentToServer,
+        Optional<SessionSemanticProvenance> specialKeyModeProvenance,
         Optional<String> parserPluginId,
         Optional<SessionSemanticProvenance> parserPluginProvenance,
         Optional<SessionFeaturePolicyState> featurePolicy,
@@ -55,6 +59,10 @@ public record SessionSemanticSnapshot(
         terminalSizeProvenance = terminalSizeProvenance == null ? Optional.empty() : terminalSizeProvenance;
         terminalFocused = terminalFocused == null ? Optional.empty() : terminalFocused;
         terminalFocusProvenance = terminalFocusProvenance == null ? Optional.empty() : terminalFocusProvenance;
+        alternateScreen = alternateScreen == null ? Optional.empty() : alternateScreen;
+        alternateScreenProvenance = alternateScreenProvenance == null ? Optional.empty() : alternateScreenProvenance;
+        specialKeysSentToServer = specialKeysSentToServer == null ? Optional.empty() : specialKeysSentToServer;
+        specialKeyModeProvenance = specialKeyModeProvenance == null ? Optional.empty() : specialKeyModeProvenance;
         parserPluginId = parserPluginId == null ? Optional.empty() : parserPluginId;
         parserPluginProvenance = parserPluginProvenance == null ? Optional.empty() : parserPluginProvenance;
         featurePolicy = featurePolicy == null ? Optional.empty() : featurePolicy;
@@ -82,6 +90,10 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 SessionTerminalFeatures.defaults(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),

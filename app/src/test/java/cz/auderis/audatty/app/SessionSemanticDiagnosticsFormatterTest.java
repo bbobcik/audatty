@@ -97,6 +97,16 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "terminal-panel",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of(true),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "terminal-panel",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of(false),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "terminal-panel",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Optional.of("vt-xterm"),
                                 Optional.of(new SessionSemanticProvenance(
                                         "saved-profile",
@@ -112,7 +122,7 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
                                 List.of()),
-                        "Remote clipboard policy: DENY"),
+                        "Special keys sent to server: false"),
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),
                         "Path: unknown"));

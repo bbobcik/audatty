@@ -1118,6 +1118,7 @@ public final class MainWindowFactory {
         coordinator.recordSessionStarted(true);
         coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
         coordinator.recordFeaturePolicy(SessionFeaturePolicyState.conservative(effective.terminalPreferences().pastePolicy().name()));
+        coordinator.recordSpecialKeyMode(terminalPanel.specialKeysSentToServer());
         mcpSessionRegistry.register(
                 sessionNode.id,
                 serverNode.profile.id(),
@@ -1148,6 +1149,7 @@ public final class MainWindowFactory {
         coordinator.setDiagnosticConsumer(diagnostic ->
                 JOptionPane.showMessageDialog(frame, diagnostic.message(), diagnostic.title(), JOptionPane.ERROR_MESSAGE));
         terminalPanel.addSpecialKeyModeListener(sentToServer -> {
+            coordinator.recordSpecialKeyMode(sentToServer);
             mcpSessionRegistry.updateStatus(
                     sessionNode.id,
                     sessionNode.status.connectionState(),

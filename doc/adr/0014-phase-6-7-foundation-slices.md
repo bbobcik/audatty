@@ -137,6 +137,7 @@ Stored input sequence replay uses the same paste inspection path and records a s
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
 It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
+Runtime context records alternate-screen state and special-key routing mode with terminal-panel provenance.
 SSH lifecycle state is stored in the semantic snapshot with local provenance so diagnostics and MCP consumers can use the semantic model as the common session-context surface.
 Capability state includes the selected terminal parser plug-in identifier with saved-profile provenance.
 Capability state also includes the active terminal feature-policy posture: paste policy, remote clipboard policy, hyperlink policy, and inline graphics policy.
@@ -151,6 +152,7 @@ The first DTO exposes session identity, runtime context, shell state, last exit 
 It also exposes the normalized terminal feature state that is useful for diagnostics and automation decisions.
 It exposes the last observed terminal size as local runtime context.
 It exposes local terminal focus state as nullable runtime context.
+It exposes alternate-screen state and special-key routing mode as nullable local runtime context.
 It exposes semantic connection state with source, confidence, and observation time even though the outer active-session summary also keeps a direct connection-state field.
 It exposes the selected parser plug-in identifier so MCP consumers can tell which normalized parser contract is active.
 It exposes the conservative terminal feature-policy posture so MCP consumers can reason about policy before future control-plane tools exist.

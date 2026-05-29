@@ -156,6 +156,9 @@ class TerminalSessionCoordinatorTest {
         // Then
         awaitCondition(() -> statuses.stream().anyMatch(TerminalSessionStatus::alternateScreen));
         assertThat(statuses).anyMatch(TerminalSessionStatus::alternateScreen);
+        assertThat(coordinator.semanticStateSource().snapshot().alternateScreen()).contains(true);
+        assertThat(coordinator.semanticStateSource().snapshot().alternateScreenProvenance())
+                .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
 
     @Test
@@ -220,6 +223,23 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(coordinator.semanticStateSource().snapshot().terminalFocused()).contains(true);
         assertThat(coordinator.semanticStateSource().snapshot().terminalFocusProvenance())
+                .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
+    }
+
+    @Test
+    void shouldRecordSpecialKeyModeIntoSemanticSnapshot() {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        coordinator.recordSpecialKeyMode(panel.specialKeysSentToServer());
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().specialKeysSentToServer())
+                .contains(panel.specialKeysSentToServer());
+        assertThat(coordinator.semanticStateSource().snapshot().specialKeyModeProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
 

@@ -36,6 +36,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionSemanticProvenance terminalSizeProvenance;
     private Boolean terminalFocused;
     private SessionSemanticProvenance terminalFocusProvenance;
+    private Boolean alternateScreen;
+    private SessionSemanticProvenance alternateScreenProvenance;
+    private Boolean specialKeysSentToServer;
+    private SessionSemanticProvenance specialKeyModeProvenance;
     private String parserPluginId;
     private SessionSemanticProvenance parserPluginProvenance;
     private SessionFeaturePolicyState featurePolicy;
@@ -88,6 +92,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(terminalSizeProvenance),
                 Optional.ofNullable(terminalFocused),
                 Optional.ofNullable(terminalFocusProvenance),
+                Optional.ofNullable(alternateScreen),
+                Optional.ofNullable(alternateScreenProvenance),
+                Optional.ofNullable(specialKeysSentToServer),
+                Optional.ofNullable(specialKeyModeProvenance),
                 Optional.ofNullable(parserPluginId),
                 Optional.ofNullable(parserPluginProvenance),
                 Optional.ofNullable(featurePolicy),
@@ -163,6 +171,26 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         Instant now = clock.instant();
         terminalFocused = focused;
         terminalFocusProvenance = new SessionSemanticProvenance(
+                "terminal-panel",
+                SemanticObservationConfidence.HIGH,
+                now);
+        touch(now);
+    }
+
+    public synchronized void recordAlternateScreen(boolean alternateScreen) {
+        Instant now = clock.instant();
+        this.alternateScreen = alternateScreen;
+        this.alternateScreenProvenance = new SessionSemanticProvenance(
+                "terminal-panel",
+                SemanticObservationConfidence.HIGH,
+                now);
+        touch(now);
+    }
+
+    public synchronized void recordSpecialKeyMode(boolean specialKeysSentToServer) {
+        Instant now = clock.instant();
+        this.specialKeysSentToServer = specialKeysSentToServer;
+        this.specialKeyModeProvenance = new SessionSemanticProvenance(
                 "terminal-panel",
                 SemanticObservationConfidence.HIGH,
                 now);

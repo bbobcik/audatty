@@ -137,6 +137,10 @@ public class TerminalSessionCoordinator {
         semanticModel.recordFeaturePolicy(featurePolicy);
     }
 
+    public void recordSpecialKeyMode(boolean specialKeysSentToServer) {
+        semanticModel.recordSpecialKeyMode(specialKeysSentToServer);
+    }
+
     public void connect(SshConnectionParameters parameters) {
         if (currentState == SshConnectionState.CONNECTING || currentState == SshConnectionState.DISCONNECTING) {
             log.debug("Ignoring connect request while state is {}", currentState);
@@ -271,6 +275,7 @@ public class TerminalSessionCoordinator {
         if (event.type() == SshShellSessionEventType.OUTPUT) {
             SwingUtilities.invokeLater(() -> {
                 terminalPanel.acceptOutput(event.bytes());
+                semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
                 statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), terminalPanel.alternateScreen()));
             });
         } else if (event.type() == SshShellSessionEventType.STATE) {
@@ -348,6 +353,7 @@ public class TerminalSessionCoordinator {
     private void reportStatus(SshConnectionState state, String message) {
         currentState = state;
         semanticModel.recordConnectionState(state.name());
+        semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
         TerminalSessionStatus status = new TerminalSessionStatus(state, message, terminalPanel.alternateScreen());
         SwingUtilities.invokeLater(() -> statusConsumer.accept(status));
     }

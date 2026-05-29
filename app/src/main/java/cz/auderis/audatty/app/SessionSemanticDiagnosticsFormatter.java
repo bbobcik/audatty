@@ -147,6 +147,26 @@ final class SessionSemanticDiagnosticsFormatter {
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
                         .orElse("unknown"))
                 .append(System.lineSeparator());
+        text.append("  Alternate screen: ")
+                .append(snapshot.alternateScreen()
+                        .map(Object::toString)
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Alternate screen source: ")
+                .append(snapshot.alternateScreenProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Special keys sent to server: ")
+                .append(snapshot.specialKeysSentToServer()
+                        .map(Object::toString)
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Special key mode source: ")
+                .append(snapshot.specialKeyModeProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
     }
 
     private void appendParserPolicy(StringBuilder text, SessionSemanticSnapshot snapshot) {
