@@ -8,11 +8,14 @@ import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import cz.auderis.audatty.mcp.api.McpMethodRegistry;
 import cz.auderis.audatty.mcp.api.McpProtocolService;
 import cz.auderis.audatty.mcp.api.McpRuntime;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 public final class McpServerModule extends AbstractModule {
 
     @Override
     protected void configure() {
+        log.info("Configuring MCP server Guice bindings");
         bind(McpRuntime.class).to(DefaultMcpRuntime.class).asEagerSingleton();
         bind(McpProtocolService.class).to(DefaultMcpProtocolService.class).asEagerSingleton();
         bind(McpMethodRegistry.class).to(ContributionMcpMethodRegistry.class).asEagerSingleton();
@@ -21,5 +24,6 @@ public final class McpServerModule extends AbstractModule {
                 .setDefault()
                 .to(DenyingMcpApprovalHandler.class);
         Multibinder.newSetBinder(binder(), McpEndpointContribution.class);
+        log.info("MCP server Guice bindings configured");
     }
 }

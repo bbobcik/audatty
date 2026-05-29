@@ -19,23 +19,28 @@ public final class AudattyLauncher {
     private final McpRuntime mcpRuntime;
 
     public JFrame createMainWindow() {
+        log.info("Creating Audatty main window");
         lookAndFeelInstaller.install();
-        return mainWindowFactory.create();
+        JFrame frame = mainWindowFactory.create();
+        log.info("Audatty main window created");
+        return frame;
     }
 
     public void launch() {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("Audatty UI must be launched on the Swing event dispatch thread");
         }
+        log.info("Audatty launcher starting runtime services");
         mcpRuntime.start();
         JFrame frame = createMainWindow();
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent event) {
+                log.info("Audatty main window closed; stopping runtime services");
                 mcpRuntime.stop();
             }
         });
         frame.setVisible(true);
-        log.info("Audatty placeholder window launched");
+        log.info("Audatty main window launched");
     }
 }

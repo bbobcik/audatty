@@ -126,11 +126,17 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     }
 
     private ConnectedSftp connect(SshConnectionParameters parameters) throws IOException {
+        log.info("SFTP connection started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
         SshClient client = clientFactory.createClient();
         try {
             client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
                 try {
-                    return hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey).accepted();
+                    var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
+                    log.debug("SFTP host-key verification completed host={} port={} status={}",
+                            parameters.host(),
+                            parameters.port(),
+                            result.status());
+                    return result.accepted();
                 } catch (IOException exception) {
                     log.error("SFTP host-key verification failed", exception);
                     return false;
@@ -138,13 +144,18 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             });
             configureAuthentication(client, parameters.authentication());
             client.start();
+            log.trace("SFTP SSH client started");
             ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
                     .verify(CONNECT_TIMEOUT)
                     .getSession();
+            log.info("SFTP transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             authenticate(session, parameters.authentication());
+            log.info("SFTP authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             SftpClient sftp = SftpClientFactory.instance().createSftpClient(session);
+            log.info("SFTP subsystem opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             return new ConnectedSftp(client, session, sftp);
         } catch (IOException | RuntimeException exception) {
+            log.warn("SFTP connection failed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username(), exception);
             client.stop();
             throw exception;
         }
@@ -154,12 +165,16 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
             List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(publicKeyFile.privateKeyFile());
             client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
+            log.debug("SFTP public-key authentication configured keyIdentityCount={}", keyPairs.size());
         }
     }
 
     private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.Password password) {
             session.addPasswordIdentity(new String(password.password()));
+            log.trace("SFTP password authentication configured");
+        } else if (authentication instanceof SshAuthentication.PublicKeyFile) {
+            log.trace("SFTP public-key authentication configured");
         }
         session.auth().verify(AUTH_TIMEOUT);
     }
@@ -193,6 +208,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         @Override
         public void cancel() {
             cancelled.set(true);
+            log.info("SFTP transfer handle cancelled");
         }
 
         @Override
@@ -210,6 +226,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                 session.close();
             } finally {
                 client.stop();
+                log.debug("SFTP connection closed");
             }
         }
     }
@@ -220,8 +237,10 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         public boolean exists(String remotePath) throws IOException {
             try {
                 client.stat(remotePath);
+                log.trace("SFTP remote path exists remotePath={}", remotePath);
                 return true;
             } catch (IOException exception) {
+                log.trace("SFTP remote path does not exist or cannot be stated remotePath={}", remotePath, exception);
                 return false;
             }
         }

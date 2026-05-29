@@ -7,11 +7,14 @@ import cz.auderis.audatty.mcp.api.McpApplicationStatusSource;
 import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
 import cz.auderis.audatty.mcp.api.McpConnectionProfileSource;
 import cz.auderis.audatty.mcp.api.McpEndpointContribution;
+import lombok.extern.slf4j.Slf4j;
 
+@Slf4j
 public final class AppMcpModule extends AbstractModule {
 
     @Override
     protected void configure() {
+        log.info("Configuring application MCP Guice bindings");
         bind(McpApplicationStatusSource.class).to(AppMcpApplicationStatusSource.class);
         bind(McpCapabilityCoverageSource.class).to(AppMcpCapabilityCoverageSource.class);
         bind(McpConnectionProfileSource.class).to(AppMcpConnectionProfileSource.class);
@@ -21,5 +24,6 @@ public final class AppMcpModule extends AbstractModule {
         contributions.addBinding().to(CapabilityCoverageMcpOperations_McpContribution.class);
         contributions.addBinding().to(ConnectionManagerMcpOperations_McpContribution.class);
         contributions.addBinding().to(ActiveSessionMcpOperations_McpContribution.class);
+        log.info("Application MCP Guice bindings configured contributionCount=4");
     }
 }

@@ -5,6 +5,7 @@ import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import cz.auderis.audatty.mcp.api.McpMethodRegistry;
 import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
 import cz.auderis.audatty.mcp.api.McpToolDescriptor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -12,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+@Slf4j
 public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
 
     private final Map<String, ResourceEntry> resources;
@@ -24,10 +26,15 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
         contributions.forEach(contribution -> register(contribution, discoveredResources, discoveredTools));
         this.resources = Map.copyOf(discoveredResources);
         this.tools = Map.copyOf(discoveredTools);
+        log.info("MCP method registry initialized contributionCount={} resourceCount={} toolCount={}",
+                contributions.size(),
+                resources.size(),
+                tools.size());
     }
 
     @Override
     public List<McpResourceDescriptor> listResources() {
+        log.trace("Listing MCP resources count={}", resources.size());
         return resources.values().stream()
                 .map(ResourceEntry::descriptor)
                 .sorted(Comparator.comparing(McpResourceDescriptor::uri))
@@ -36,15 +43,20 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
 
     @Override
     public Object readResource(String uri) {
+        log.info("MCP resource read requested uri={}", uri);
         ResourceEntry resource = resources.get(uri);
         if (resource == null) {
+            log.warn("MCP resource read rejected unknownUri={}", uri);
             throw new IllegalArgumentException("Unknown MCP resource URI: " + uri);
         }
-        return resource.contribution().readResource(uri);
+        Object result = resource.contribution().readResource(uri);
+        log.info("MCP resource read completed uri={}", uri);
+        return result;
     }
 
     @Override
     public List<McpToolDescriptor> listTools() {
+        log.trace("Listing MCP tools count={}", tools.size());
         return tools.values().stream()
                 .map(ToolEntry::descriptor)
                 .sorted(Comparator.comparing(McpToolDescriptor::name))
@@ -53,11 +65,15 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
 
     @Override
     public Object callTool(String name) {
+        log.info("MCP tool call requested name={}", name);
         ToolEntry tool = tools.get(name);
         if (tool == null) {
+            log.warn("MCP tool call rejected unknownName={}", name);
             throw new IllegalArgumentException("Unknown MCP tool name: " + name);
         }
-        return tool.contribution().callTool(name);
+        Object result = tool.contribution().callTool(name);
+        log.info("MCP tool call completed name={}", name);
+        return result;
     }
 
     private void register(
@@ -68,17 +84,22 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
         for (McpResourceDescriptor resource : contribution.resources()) {
             String uri = requireText(resource.uri(), "MCP resource URI");
             if (discoveredResources.putIfAbsent(uri, new ResourceEntry(contribution, resource)) != null) {
+                log.error("Duplicate MCP resource URI discovered uri={}", uri);
                 throw new IllegalArgumentException("Duplicate MCP resource URI: " + uri);
             }
+            log.debug("Registered MCP resource uri={} contribution={}", uri, contribution.getClass().getName());
         }
         for (McpToolDescriptor tool : contribution.tools()) {
             String name = requireText(tool.name(), "MCP tool name");
             if (tool.annotations().readOnlyHint() && tool.annotations().destructiveHint()) {
+                log.error("Invalid MCP tool annotations name={} readOnly=true destructive=true", name);
                 throw new IllegalArgumentException("MCP tool cannot be both read-only and destructive: " + name);
             }
             if (discoveredTools.putIfAbsent(name, new ToolEntry(contribution, tool)) != null) {
+                log.error("Duplicate MCP tool name discovered name={}", name);
                 throw new IllegalArgumentException("Duplicate MCP tool name: " + name);
             }
+            log.debug("Registered MCP tool name={} contribution={}", name, contribution.getClass().getName());
         }
     }
 

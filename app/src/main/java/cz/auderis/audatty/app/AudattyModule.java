@@ -22,18 +22,26 @@ import cz.auderis.audatty.ssh.hostkey.KnownHostsStore;
 import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
 import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
 import cz.auderis.audatty.terminal.swing.TerminalSwingModule;
+import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
 
+@Slf4j
 public final class AudattyModule extends AbstractModule {
 
     @Override
     protected void configure() {
+        log.info("Configuring Audatty Guice module");
         install(new SettingsModule());
+        log.debug("Installed SettingsModule");
         install(new McpServerModule());
+        log.debug("Installed McpServerModule");
         install(new AppMcpModule());
+        log.debug("Installed AppMcpModule");
         install(new SshModule());
+        log.debug("Installed SshModule");
         install(new TerminalSwingModule());
+        log.debug("Installed TerminalSwingModule");
         OptionalBinder.newOptionalBinder(binder(), McpApprovalHandler.class)
                 .setBinding()
                 .to(SwingMcpApprovalHandler.class);
@@ -42,20 +50,26 @@ public final class AudattyModule extends AbstractModule {
         bind(SshProbeExecutor.class).to(ApacheMinaSshProbeExecutor.class);
         bind(SftpTransferService.class).to(ApacheMinaSftpTransferService.class);
         bind(TerminalFeaturePolicyService.class).to(DefaultTerminalFeaturePolicyService.class);
+        log.info("Audatty Guice module configured");
     }
 
     @Provides
     ApplicationSettingsStore applicationSettingsStore(SettingsJsonMapper mapper) {
-        return new ApplicationSettingsStore(audattyHome().resolve("settings.json"), mapper);
+        Path path = audattyHome().resolve("settings.json");
+        log.debug("Providing ApplicationSettingsStore path={}", path);
+        return new ApplicationSettingsStore(path, mapper);
     }
 
     @Provides
     KnownHostsStore knownHostsStore() {
-        return new FileKnownHostsStore(audattyHome().resolve("known_hosts"));
+        Path path = audattyHome().resolve("known_hosts");
+        log.debug("Providing KnownHostsStore path={}", path);
+        return new FileKnownHostsStore(path);
     }
 
     @Provides
     HostKeyPolicy hostKeyPolicy(KnownHostsStore store, HostKeyPrompt prompt) {
+        log.debug("Providing HostKeyPolicy store={} prompt={}", store.getClass().getName(), prompt.getClass().getName());
         return new HostKeyPolicy(store, prompt);
     }
 

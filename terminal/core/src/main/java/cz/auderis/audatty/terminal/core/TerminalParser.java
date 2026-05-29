@@ -1,5 +1,7 @@
 package cz.auderis.audatty.terminal.core;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.io.ByteArrayOutputStream;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -7,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
+@Slf4j
 public final class TerminalParser implements TerminalStreamParser {
 
     private enum State {
@@ -60,6 +63,7 @@ public final class TerminalParser implements TerminalStreamParser {
         this.parameters = new StringBuilder();
         this.printableBytes = new ByteArrayOutputStream();
         this.stringControlPayload = new ByteArrayOutputStream();
+        log.debug("Terminal parser created maxStringControlBytes={}", this.options.maxStringControlBytes());
     }
 
     @Override
@@ -257,6 +261,10 @@ public final class TerminalParser implements TerminalStreamParser {
         if (!stringControlLimitExceeded && stringControlBytes > options.maxStringControlBytes()) {
             stringControlLimitExceeded = true;
             stringControlPayload.reset();
+            log.warn("Terminal parser string control limit exceeded kind={} payloadBytes={} limit={}",
+                    stringControlKind,
+                    stringControlBytes,
+                    options.maxStringControlBytes());
             semanticEventListener.onTerminalSemanticEvent(
                     TerminalSemanticEvent.parserLimitExceeded(stringControlKind, stringControlBytes));
         }
@@ -283,12 +291,14 @@ public final class TerminalParser implements TerminalStreamParser {
 
     private void dispatchStringControl() {
         if (stringControlKind != TerminalStringControlKind.OSC) {
+            log.debug("Terminal parser ignored unsupported string control kind={} payloadBytes={}", stringControlKind, stringControlBytes);
             semanticEventListener.onTerminalSemanticEvent(
                     TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
             return;
         }
         String payload = stringControlPayload.toString(StandardCharsets.UTF_8);
         if (!dispatchOscPayload(payload)) {
+            log.debug("Terminal parser ignored unsupported OSC payload command={} payloadBytes={}", oscCommand(payload), stringControlBytes);
             semanticEventListener.onTerminalSemanticEvent(
                     TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
         }
@@ -333,6 +343,7 @@ public final class TerminalParser implements TerminalStreamParser {
                             uri.getPath()));
             return true;
         } catch (URISyntaxException exception) {
+            log.debug("Terminal parser rejected OSC 7 current-directory URI value={}", value, exception);
             return false;
         }
     }
@@ -535,6 +546,8 @@ public final class TerminalParser implements TerminalStreamParser {
                 emitOperation(TerminalOperation.mode("alternate-screen", enabled));
                 emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("alternate-screen", enabled));
                 screen.setAlternateScreen(enabled);
+            } else {
+                log.trace("Terminal parser ignored unsupported private mode value={} enabled={}", value, enabled);
             }
         }
     }
@@ -622,7 +635,8 @@ public final class TerminalParser implements TerminalStreamParser {
                 String numericToken = colonIndex >= 0 ? token.substring(0, colonIndex) : token;
                 try {
                     result.add(Integer.parseInt(numericToken));
-                } catch (NumberFormatException ignored) {
+                } catch (NumberFormatException exception) {
+                    log.trace("Terminal parser treated malformed CSI parameter as zero token={}", token, exception);
                     result.add(0);
                 }
             }
@@ -669,7 +683,16 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     private void emitSemanticEvent(TerminalSemanticEvent event) {
+        log.trace("Terminal semantic event emitted type={} payloadBytes={}", event.type(), event.payloadBytes());
         semanticEventListener.onTerminalSemanticEvent(event);
+    }
+
+    private static String oscCommand(String payload) {
+        int delimiter = payload == null ? -1 : payload.indexOf(';');
+        if (delimiter < 0) {
+            return "";
+        }
+        return payload.substring(0, delimiter);
     }
 
     private static boolean isCompleteUtf8Prefix(byte[] bytes) {

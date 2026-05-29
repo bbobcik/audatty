@@ -1,9 +1,12 @@
 package cz.auderis.audatty.terminal.core;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
+@Slf4j
 public final class TerminalScreen {
 
     private TerminalSize size;
@@ -45,6 +48,10 @@ public final class TerminalScreen {
         this.scrollback = new ArrayList<>();
         this.scrollTop = 0;
         this.scrollBottom = size.rows() - 1;
+        log.debug("Terminal screen created columns={} rows={} scrollbackLimit={}",
+                size.columns(),
+                size.rows(),
+                scrollbackLimit);
     }
 
     public TerminalSize size() {
@@ -411,6 +418,7 @@ public final class TerminalScreen {
         if (enabled == alternateScreen) {
             return;
         }
+        log.info("Terminal alternate screen changed enabled={}", enabled);
         if (enabled) {
             mainBuffer = buffer;
             mainCursor = cursor;
@@ -434,10 +442,16 @@ public final class TerminalScreen {
     }
 
     public void setBracketedPaste(boolean enabled) {
+        if (bracketedPaste != enabled) {
+            log.info("Terminal bracketed paste changed enabled={}", enabled);
+        }
         bracketedPaste = enabled;
     }
 
     public void setApplicationCursorKeys(boolean enabled) {
+        if (applicationCursorKeys != enabled) {
+            log.debug("Terminal application cursor keys changed enabled={}", enabled);
+        }
         applicationCursorKeys = enabled;
     }
 
@@ -447,6 +461,9 @@ public final class TerminalScreen {
      * @param enabled {@code true} to emit application-keypad sequences
      */
     public void setApplicationKeypad(boolean enabled) {
+        if (applicationKeypad != enabled) {
+            log.debug("Terminal application keypad changed enabled={}", enabled);
+        }
         applicationKeypad = enabled;
     }
 
@@ -456,7 +473,11 @@ public final class TerminalScreen {
      * @param mouseTrackingMode new mouse tracking mode
      */
     public void setMouseTrackingMode(TerminalMouseTrackingMode mouseTrackingMode) {
-        this.mouseTrackingMode = mouseTrackingMode == null ? TerminalMouseTrackingMode.NONE : mouseTrackingMode;
+        TerminalMouseTrackingMode updatedMode = mouseTrackingMode == null ? TerminalMouseTrackingMode.NONE : mouseTrackingMode;
+        if (this.mouseTrackingMode != updatedMode) {
+            log.info("Terminal mouse tracking mode changed mode={}", updatedMode);
+        }
+        this.mouseTrackingMode = updatedMode;
     }
 
     /**
@@ -465,22 +486,42 @@ public final class TerminalScreen {
      * @param enabled {@code true} to encode mouse events as SGR mouse reports
      */
     public void setSgrMouseMode(boolean enabled) {
+        if (sgrMouseMode != enabled) {
+            log.debug("Terminal SGR mouse mode changed enabled={}", enabled);
+        }
         sgrMouseMode = enabled;
     }
 
     public void setFocusReporting(boolean enabled) {
+        if (focusReporting != enabled) {
+            log.debug("Terminal focus reporting changed enabled={}", enabled);
+        }
         focusReporting = enabled;
     }
 
     public void setCursorShape(TerminalCursorShape cursorShape) {
-        this.cursorShape = cursorShape == null ? TerminalCursorShape.DEFAULT : cursorShape;
+        TerminalCursorShape updatedShape = cursorShape == null ? TerminalCursorShape.DEFAULT : cursorShape;
+        if (this.cursorShape != updatedShape) {
+            log.debug("Terminal cursor shape changed shape={}", updatedShape);
+        }
+        this.cursorShape = updatedShape;
     }
 
     public void setSynchronizedOutput(boolean enabled) {
+        if (synchronizedOutput != enabled) {
+            log.info("Terminal synchronized output changed enabled={}", enabled);
+        }
         synchronizedOutput = enabled;
     }
 
     public void resize(TerminalSize newSize) {
+        if (!size.equals(newSize)) {
+            log.info("Terminal screen resized oldColumns={} oldRows={} newColumns={} newRows={}",
+                    size.columns(),
+                    size.rows(),
+                    newSize.columns(),
+                    newSize.rows());
+        }
         if (alternateScreen && mainBuffer != null) {
             mainBuffer = resizeBuffer(mainBuffer, size, newSize, mainStyle == null ? currentStyle : mainStyle);
             if (mainCursor != null) {

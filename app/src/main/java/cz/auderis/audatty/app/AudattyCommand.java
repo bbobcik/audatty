@@ -26,6 +26,7 @@ final class AudattyCommand implements Callable<Integer> {
 
     @Override
     public Integer call() {
+        log.info("Audatty command started smokeTest={}", smokeTest);
         if (smokeTest) {
             runSmokeTest();
         } else {
@@ -35,18 +36,30 @@ final class AudattyCommand implements Callable<Integer> {
     }
 
     private void launchGui() {
+        log.info("Scheduling Audatty GUI launch on EDT");
         SwingUtilities.invokeLater(() -> {
-            var injector = AudattyApplication.createInjector();
-            injector.getInstance(AudattyLauncher.class).launch();
+            try {
+                log.info("Audatty GUI launch started on EDT");
+                var injector = AudattyApplication.createInjector();
+                AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
+                log.info("Audatty launcher resolved from injector");
+                launcher.launch();
+            } catch (RuntimeException exception) {
+                log.error("Audatty GUI launch failed", exception);
+                throw exception;
+            }
         });
     }
 
     private void runSmokeTest() {
+        log.info("Audatty launch smoke test started");
         try {
             SwingUtilities.invokeAndWait(() -> {
-                JFrame frame = AudattyApplication.createInjector()
-                        .getInstance(AudattyLauncher.class)
-                        .createMainWindow();
+                var injector = AudattyApplication.createInjector();
+                log.info("Audatty smoke-test injector created");
+                AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
+                log.info("Audatty smoke-test launcher resolved");
+                JFrame frame = launcher.createMainWindow();
                 frame.dispose();
             });
             log.info("Audatty launch smoke test completed");

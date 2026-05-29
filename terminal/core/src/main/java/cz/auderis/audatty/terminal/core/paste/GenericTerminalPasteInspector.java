@@ -1,10 +1,13 @@
 package cz.auderis.audatty.terminal.core.paste;
 
+import lombok.extern.slf4j.Slf4j;
+
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
 
+@Slf4j
 public final class GenericTerminalPasteInspector implements TerminalPasteInspector {
 
     public static final String ID = "generic";
@@ -44,6 +47,9 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
         }
         addControlCharacterFindings(text, findings);
         addBidiControlFindings(text, findings);
+        if (!findings.isEmpty()) {
+            log.info("Terminal paste inspection produced findings characterCount={} findingCount={}", text.length(), findings.size());
+        }
         return new PasteInspectionResult(findings);
     }
 

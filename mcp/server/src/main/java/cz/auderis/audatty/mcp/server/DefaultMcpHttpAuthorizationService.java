@@ -5,10 +5,12 @@ import com.google.inject.Inject;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
+@Slf4j
 final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationService {
 
     private final McpApprovalHandler approvalHandler;
@@ -21,6 +23,7 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
 
     @Override
     public boolean isAuthorized(HttpExchange exchange, McpSettings settings) {
+        log.trace("Authorizing MCP HTTP request remote={} mode={}", exchange.getRemoteAddress(), settings.authorizationMode());
         return switch (settings.authorizationMode()) {
             case NONE -> true;
             case TOKEN -> isTokenAuthorized(exchange, settings);
@@ -31,21 +34,30 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
     private boolean isTokenAuthorized(HttpExchange exchange, McpSettings settings) {
         String expectedToken = settings.accessToken();
         if (expectedToken == null || expectedToken.isBlank()) {
+            log.warn("MCP token authorization rejected because expected token is not configured remote={}", exchange.getRemoteAddress());
             return false;
         }
         String actualToken = exchange.getRequestHeaders().getFirst(settings.accessTokenHttpHeader());
-        return expectedToken.equals(actualToken);
+        boolean authorized = expectedToken.equals(actualToken);
+        log.info("MCP token authorization completed remote={} authorized={} headerPresent={}",
+                exchange.getRemoteAddress(),
+                authorized,
+                actualToken != null);
+        return authorized;
     }
 
     private boolean isApproved(HttpExchange exchange) {
         String remoteAddress = exchange.getRemoteAddress().getAddress().getHostAddress();
         if (approvedRemoteAddresses.contains(remoteAddress)) {
+            log.debug("MCP approval authorization reused remoteAddress={}", remoteAddress);
             return true;
         }
         if (approvalHandler.approve(remoteAddress)) {
             approvedRemoteAddresses.add(remoteAddress);
+            log.info("MCP approval authorization accepted remoteAddress={}", remoteAddress);
             return true;
         }
+        log.warn("MCP approval authorization rejected remoteAddress={}", remoteAddress);
         return false;
     }
 }

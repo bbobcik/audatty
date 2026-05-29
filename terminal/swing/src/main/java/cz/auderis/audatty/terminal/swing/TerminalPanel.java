@@ -127,6 +127,10 @@ public final class TerminalPanel extends JComponent {
         installInputHandling();
         installFocusHandling();
         installResizeHandling();
+        log.debug("Terminal panel created parserPlugin={} columns={} rows={}",
+                selectedParserPlugin.id(),
+                screen.size().columns(),
+                screen.size().rows());
     }
 
     public TerminalScreen screen() {
@@ -134,6 +138,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     public void acceptOutput(byte[] bytes) {
+        log.trace("Terminal output accepted bytes={}", bytes.length);
         boolean wasSynchronized = screen.synchronizedOutput();
         parser.accept(bytes);
         if (screen.synchronizedOutput()) {
@@ -148,24 +153,30 @@ public final class TerminalPanel extends JComponent {
 
     public void addInputListener(TerminalInputListener listener) {
         inputListeners.add(listener);
+        log.trace("Terminal input listener added listenerCount={}", inputListeners.size());
     }
 
     public void addSizeListener(TerminalSizeListener listener) {
         sizeListeners.add(listener);
+        log.trace("Terminal size listener added listenerCount={}", sizeListeners.size());
     }
 
     public void addSemanticEventListener(TerminalSemanticEventListener listener) {
         semanticEventListeners.add(listener);
+        log.trace("Terminal semantic event listener added listenerCount={}", semanticEventListeners.size());
     }
 
     public void setHyperlinkActivationHandler(TerminalHyperlinkActivationHandler hyperlinkActivationHandler) {
         this.hyperlinkActivationHandler = hyperlinkActivationHandler == null
                 ? TerminalHyperlinkActivationHandler.IGNORE
                 : hyperlinkActivationHandler;
+        log.debug("Terminal hyperlink activation handler configured handler={}",
+                this.hyperlinkActivationHandler.getClass().getName());
     }
 
     public void addPasteActivityListener(TerminalPasteActivityListener listener) {
         pasteActivityListeners.add(listener);
+        log.trace("Terminal paste activity listener added listenerCount={}", pasteActivityListeners.size());
     }
 
     public void addSpecialKeyPresentationListener(Consumer<String> listener) {
@@ -218,6 +229,10 @@ public final class TerminalPanel extends JComponent {
         refreshTerminalSize();
         revalidate();
         repaintImmediately();
+        log.info("Terminal preferences applied fontFamily={} fontSize={} pastePolicy={}",
+                this.preferences.fontFamily(),
+                this.preferences.fontSize(),
+                this.preferences.pastePolicy());
     }
 
     public TerminalPanelPreferences preferences() {
@@ -234,22 +249,26 @@ public final class TerminalPanel extends JComponent {
                     ? Optional.of(PasteInspectionAction.PASTE_AS_IS)
                     : Optional.of(PasteInspectionAction.CANCEL);
         };
+        log.debug("Terminal paste confirmation configured");
     }
 
     public void setPasteInspector(TerminalPasteInspector pasteInspector) {
         this.pasteInspector = pasteInspector == null ? new GenericTerminalPasteInspector() : pasteInspector;
+        log.debug("Terminal paste inspector configured inspectorId={}", this.pasteInspector.id());
     }
 
     public void setPasteReviewer(TerminalPasteReviewer pasteReviewer) {
         this.pasteReviewer = pasteReviewer == null
                 ? request -> Optional.of(PasteInspectionAction.PASTE_AS_IS)
                 : pasteReviewer;
+        log.debug("Terminal paste reviewer configured reviewer={}", this.pasteReviewer.getClass().getName());
     }
 
     public void setPastePolicyEvaluator(TerminalPastePolicyEvaluator pastePolicyEvaluator) {
         this.pastePolicyEvaluator = pastePolicyEvaluator == null
                 ? TerminalPanel::defaultPastePolicyDecision
                 : pastePolicyEvaluator;
+        log.debug("Terminal paste policy evaluator configured evaluator={}", this.pastePolicyEvaluator.getClass().getName());
     }
 
     public boolean specialKeysSentToServer() {
@@ -261,6 +280,7 @@ public final class TerminalPanel extends JComponent {
             return;
         }
         this.specialKeysSentToServer = specialKeysSentToServer;
+        log.info("Terminal special-key routing changed sentToServer={}", specialKeysSentToServer);
         specialKeyModeListeners.forEach(listener -> listener.accept(specialKeysSentToServer));
     }
 
@@ -345,6 +365,7 @@ public final class TerminalPanel extends JComponent {
             textToPaste = applyPasteAction(text, action.get());
             if (textToPaste == null || textToPaste.isEmpty()) {
                 emitPasteActivity(policyDecision, action, text, "", policyDecision.findingCodes());
+                log.info("Terminal paste cancelled because selected action produced empty text action={}", action.orElse(null));
                 return false;
             }
         }
@@ -532,6 +553,7 @@ public final class TerminalPanel extends JComponent {
 
     private void emitFocusEvent(boolean focused) {
         focusStateListeners.forEach(listener -> listener.accept(focused));
+        log.trace("Terminal focus changed focused={} focusReporting={}", focused, screen.focusReporting());
         if (!screen.focusReporting()) {
             return;
         }
@@ -551,6 +573,10 @@ public final class TerminalPanel extends JComponent {
 
     private void notifyTerminalSizeListeners() {
         TerminalSize size = lastReportedSize;
+        log.debug("Terminal size listeners notified columns={} rows={} listenerCount={}",
+                size.columns(),
+                size.rows(),
+                sizeListeners.size());
         sizeListeners.forEach(listener -> listener.onTerminalSizeChanged(size));
     }
 
@@ -656,6 +682,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
+        log.trace("Terminal semantic event received type={} payloadBytes={}", event.type(), event.payloadBytes());
         recordHyperlinkEvent(event);
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
     }
@@ -673,6 +700,9 @@ public final class TerminalPanel extends JComponent {
                     parsePosition(event.attributes().get("row")),
                     -1,
                     -1);
+            log.debug("Terminal hyperlink range started uriPresent={} idPresent={}",
+                    !pendingHyperlink.uri().isBlank(),
+                    !pendingHyperlink.id().isBlank());
             return;
         }
         if (pendingHyperlink == null) {
@@ -688,6 +718,12 @@ public final class TerminalPanel extends JComponent {
         while (hyperlinkRanges.size() > 100) {
             hyperlinkRanges.removeFirst();
         }
+        log.debug("Terminal hyperlink range recorded uriPresent={} startColumn={} startRow={} endColumn={} endRow={}",
+                !pendingHyperlink.uri().isBlank(),
+                pendingHyperlink.startColumn(),
+                pendingHyperlink.startRow(),
+                parsePosition(event.attributes().get("column")),
+                parsePosition(event.attributes().get("row")));
         pendingHyperlink = null;
     }
 
@@ -703,6 +739,10 @@ public final class TerminalPanel extends JComponent {
         if (range.isEmpty()) {
             return false;
         }
+        log.info("Terminal hyperlink activation requested column={} row={} uriPresent={}",
+                point.column(),
+                point.row(),
+                !range.get().uri().isBlank());
         return hyperlinkActivationHandler.activate(new TerminalHyperlinkActivation(
                 range.get().uri(),
                 range.get().id(),
@@ -727,6 +767,7 @@ public final class TerminalPanel extends JComponent {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException exception) {
+            log.trace("Terminal ignored malformed hyperlink coordinate value={}", value, exception);
             return -1;
         }
     }
@@ -747,6 +788,12 @@ public final class TerminalPanel extends JComponent {
                 lineCount(emittedText),
                 screen.bracketedPaste(),
                 findingCodes);
+        log.debug("Terminal paste activity emitted outcome={} selectedAction={} originalCharacters={} emittedCharacters={} findingCount={}",
+                activity.outcome(),
+                activity.selectedAction().orElse(null),
+                activity.originalCharacterCount(),
+                activity.emittedCharacterCount(),
+                findingCodes.size());
         pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity));
     }
 
