@@ -69,6 +69,7 @@ This subphase should land as one commit.
 Add a fixture format for captured terminal streams and expected screen snapshots.
 Use it for high-risk parser behavior such as alternate screen transitions and common TUI output.
 This subphase should land as one commit.
+The initial fixture format is Java test data rather than external files so expected snapshots stay easy to review with the parser tests.
 
 ### Phase 4C: Keyboard Protocol Expansion
 

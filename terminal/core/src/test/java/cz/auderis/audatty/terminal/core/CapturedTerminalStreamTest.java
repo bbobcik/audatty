@@ -1,0 +1,53 @@
+package cz.auderis.audatty.terminal.core;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.stream.IntStream;
+import java.util.stream.Stream;
+
+import org.junit.jupiter.params.provider.Arguments;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class CapturedTerminalStreamTest {
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("capturedStreams")
+    void shouldReplayCapturedTerminalStream(String name, String stream, List<String> expectedLines) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(snapshot(screen)).isEqualTo(expectedLines);
+    }
+
+    private static List<String> snapshot(TerminalScreen screen) {
+        return IntStream.range(0, screen.size().rows())
+                .mapToObj(screen::lineText)
+                .toList();
+    }
+
+    private static Stream<Arguments> capturedStreams() {
+        return Stream.of(
+                Arguments.of(
+                        "alternate screen returns to shell buffer",
+                        "shell\r\nprompt\u001B[?1049hfull-screen\u001B[2;1Hview\u001B[?1049l",
+                        List.of("shell       ", "prompt      ", "            ")),
+                Arguments.of(
+                        "less style status repaint",
+                        "line1\r\nline2\r\n:\u001B[3;1HPage 1\u001B[3;1HPage 2",
+                        List.of("line1       ", "line2       ", "Page 2      ")),
+                Arguments.of(
+                        "truecolor tui header",
+                        "\u001B[38;2;10;20;30mHEADER\u001B[0m\r\nbody",
+                        List.of("HEADER      ", "body        ", "            ")));
+    }
+
+}
