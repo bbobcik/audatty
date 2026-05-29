@@ -16,6 +16,10 @@ final class SensitiveTextDialog {
     }
 
     static Optional<char[]> promptPassword(Component owner, String title, String prompt) {
+        return promptSensitiveText(owner, title, prompt, "Password");
+    }
+
+    static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
         JPasswordField field = new JPasswordField(24);
         char echoChar = field.getEchoChar();
         JCheckBox show = new JCheckBox("Show");
@@ -23,7 +27,7 @@ final class SensitiveTextDialog {
 
         JPanel panel = new JPanel(new MigLayout("fillx, insets 0", "[][grow]", ""));
         panel.add(new JLabel(prompt), "span 2, wrap");
-        panel.add(new JLabel("Password"));
+        panel.add(new JLabel(fieldLabel == null || fieldLabel.isBlank() ? "Sensitive text" : fieldLabel));
         panel.add(field, "split 2, growx");
         panel.add(show, "wrap");
 

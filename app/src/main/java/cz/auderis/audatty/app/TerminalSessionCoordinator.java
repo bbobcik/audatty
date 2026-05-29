@@ -28,6 +28,10 @@ import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -36,7 +40,6 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -268,20 +271,42 @@ public class TerminalSessionCoordinator {
         });
     }
 
-    private void writeInput(byte[] bytes) {
+    public boolean sendSensitiveText(char[] text) {
+        if (text == null || text.length == 0) {
+            return false;
+        }
+        byte[] bytes = encodeSensitiveText(text);
+        try {
+            boolean emitted = writeInput(bytes);
+            if (emitted) {
+                Map<String, String> attributes = new LinkedHashMap<>();
+                attributes.put("characters", Integer.toString(text.length));
+                attributes.put("lines", Integer.toString(lineCount(text)));
+                attributes.put("encodedBytes", Integer.toString(bytes.length));
+                semanticModel.recordLocalActivity(SessionLocalActivityType.SENSITIVE_INPUT, "sensitive-input", attributes);
+            }
+            return emitted;
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    private boolean writeInput(byte[] bytes) {
         SshShellSession session = activeSession;
         if (session == null || session.state() != SshConnectionState.CONNECTED) {
             log.trace(
                     "Dropping {} byte(s) of terminal input because session is {}",
                     bytes.length,
                     session == null ? "absent" : session.state());
-            return;
+            return false;
         }
         try {
             session.write(bytes);
+            return true;
         } catch (IOException exception) {
             log.error("Writing terminal input to SSH failed", exception);
             reportFailure(exception);
+            return false;
         }
     }
 
@@ -457,6 +482,32 @@ public class TerminalSessionCoordinator {
             }
         }
         return lines;
+    }
+
+    private int lineCount(char[] text) {
+        if (text == null || text.length == 0) {
+            return 0;
+        }
+        int lines = 1;
+        for (int index = 0; index < text.length; index++) {
+            char character = text[index];
+            if (character == '\r') {
+                lines++;
+                if (index + 1 < text.length && text[index + 1] == '\n') {
+                    index++;
+                }
+            } else if (character == '\n') {
+                lines++;
+            }
+        }
+        return lines;
+    }
+
+    private byte[] encodeSensitiveText(char[] text) {
+        ByteBuffer byteBuffer = StandardCharsets.UTF_8.encode(CharBuffer.wrap(text));
+        byte[] bytes = new byte[byteBuffer.remaining()];
+        byteBuffer.get(bytes);
+        return bytes;
     }
 
     private String authenticationKind(SshConnectionParameters parameters) {

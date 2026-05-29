@@ -97,6 +97,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -123,6 +124,7 @@ public final class MainWindowFactory {
     private Action pasteAction;
     private Action commandEditorAction;
     private Action inputSequencesAction;
+    private Action sensitiveInputAction;
     private Action sessionDiagnosticsAction;
     private Action specialKeyModeAction;
     private Action presentationModeAction;
@@ -228,6 +230,7 @@ public final class MainWindowFactory {
         terminal.add(new JMenuItem(pasteAction));
         terminal.add(new JMenuItem(commandEditorAction));
         terminal.add(new JMenuItem(inputSequencesAction));
+        terminal.add(new JMenuItem(sensitiveInputAction));
         terminal.add(new JMenuItem(sessionDiagnosticsAction));
         terminal.addSeparator();
         terminal.add(new JCheckBoxMenuItem(specialKeyModeAction));
@@ -261,6 +264,7 @@ public final class MainWindowFactory {
         pasteAction = action("Paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", null, () -> showInputSequences(frame));
+        sensitiveInputAction = action("Send Sensitive Text", null, () -> sendSensitiveText(frame));
         sessionDiagnosticsAction = action("Session Diagnostics", null, () -> showSessionDiagnostics(frame));
         presentationModeAction = action("Presentation Mode", null, this::togglePresentationMode);
         addGroupAction = action("Add Group", null, () -> addGroup(frame));
@@ -1399,6 +1403,22 @@ public final class MainWindowFactory {
         });
     }
 
+    private void sendSensitiveText(JFrame frame) {
+        selectedSession().ifPresent(session ->
+                SensitiveTextDialog.promptSensitiveText(
+                                frame,
+                                "Send Sensitive Text",
+                                "Send sensitive text to " + session.title + ". The value is not logged or stored.",
+                                "Sensitive text")
+                        .ifPresent(text -> {
+                            try {
+                                session.coordinator.sendSensitiveText(text);
+                            } finally {
+                                Arrays.fill(text, '\0');
+                            }
+                        }));
+    }
+
     private void refreshActionState() {
         if (connectAction == null) {
             return;
@@ -1412,6 +1432,7 @@ public final class MainWindowFactory {
         pasteAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
+        sensitiveInputAction.setEnabled(selectedSession.map(session -> session.coordinator.canDisconnect()).orElse(false));
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
         presentationModeAction.setEnabled(hasSelectedSession || PresentationWindow.isPresenting());

@@ -5,5 +5,6 @@ public enum SessionLocalActivityType {
     PORT_FORWARDING,
     SFTP_TRANSFER,
     INPUT_SEQUENCE_REPLAY,
+    SENSITIVE_INPUT,
     POLICY_DECISION
 }

@@ -15,6 +15,8 @@ import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.awt.event.KeyEvent;
 import java.io.IOException;
@@ -266,6 +268,44 @@ class TerminalSessionCoordinatorTest {
                 .containsEntry("characters", "13")
                 .containsEntry("lines", "2")
                 .doesNotContainValue("first\r\nsecond");
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            true,  true
+            false, false
+            """)
+    void shouldSendSensitiveTextThroughRedactedPath(boolean connected, boolean expectedEmitted) throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        if (connected) {
+            coordinator.connect(parameters());
+            awaitConnection(connector);
+        }
+
+        // When
+        boolean emitted = coordinator.sendSensitiveText("secret\n".toCharArray());
+
+        // Then
+        assertThat(emitted).isEqualTo(expectedEmitted);
+        if (connected) {
+            assertThat(connector.session.writes).containsExactly("secret\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                    .singleElement()
+                    .satisfies(activity -> {
+                        assertThat(activity.type().name()).isEqualTo("SENSITIVE_INPUT");
+                        assertThat(activity.source()).isEqualTo("sensitive-input");
+                        assertThat(activity.attributes())
+                                .containsEntry("characters", "7")
+                                .containsEntry("lines", "2")
+                                .containsEntry("encodedBytes", "7")
+                                .doesNotContainValue("secret\n");
+                    });
+        } else {
+            assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities()).isEmpty();
+        }
     }
 
     @Test
