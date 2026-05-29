@@ -267,7 +267,7 @@ Core API abstractions:
 
 - `@McpTool`
   - Method annotation for MCP tools.
-  - Defines name, description, input schema metadata, and MCP tool annotation metadata.
+  - Defines name, description, and MCP tool annotation metadata.
 
 - MCP tool annotation metadata
   - Java annotations must provide a way to emit MCP `Tool.annotations`.
@@ -285,8 +285,9 @@ Core API abstractions:
   - The registry should expose these values directly through `tools/list` metadata.
 
 - `@McpArgument`
-  - Nested annotation for tool argument metadata.
-  - Defines argument name, type, description, and required flag.
+  - Record-component annotation for tool argument metadata on structured argument DTOs.
+  - Defines optional argument name override, type, description, and required flag.
+  - When the annotation name is empty, the record component name is used.
 
 - `McpEndpointContribution`
   - Generated or hand-written descriptor and invocation adapter for one operation provider.
@@ -378,7 +379,8 @@ Method signature rules:
 
 - Resource methods should take no arguments and return DTOs or JSON-serializable values.
 - Tool methods may take no arguments or one structured argument object.
-- Raw `Map<String, Object>` arguments are allowed only in early scaffolding.
+- Structured tool arguments must be record DTOs with `@McpArgument` on every record component.
+- Raw `Map<String, Object>` arguments are not accepted in operation providers.
 - Tool methods must declare MCP tool annotations explicitly when schema defaults would mislead clients.
 - Read-only tools should set `readOnlyHint = true` and `destructiveHint = false`.
 - Tools that can affect remote systems should set `readOnlyHint = false` and choose `destructiveHint` deliberately.

@@ -1,6 +1,14 @@
 package cz.auderis.audatty.app;
 
-record McpTerminalCommandRequest(String sessionId, String clientId, String command) {
+import cz.auderis.audatty.mcp.api.McpArgument;
+
+record McpTerminalCommandRequest(
+        @McpArgument(description = "Active session identifier.")
+        String sessionId,
+        @McpArgument(description = "Stable MCP client label.", required = false)
+        String clientId,
+        @McpArgument(description = "Command text to submit. A trailing line break is added when missing.")
+        String command) {
 
     McpTerminalCommandRequest {
         sessionId = text(sessionId);

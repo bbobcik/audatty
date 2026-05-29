@@ -1,6 +1,10 @@
 package cz.auderis.audatty.app;
 
-record McpSessionIdRequest(String sessionId) {
+import cz.auderis.audatty.mcp.api.McpArgument;
+
+record McpSessionIdRequest(
+        @McpArgument(description = "Active session identifier.")
+        String sessionId) {
 
     McpSessionIdRequest {
         sessionId = sessionId == null ? "" : sessionId;

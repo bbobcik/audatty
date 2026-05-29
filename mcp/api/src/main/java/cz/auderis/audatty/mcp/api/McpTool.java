@@ -22,6 +22,4 @@ public @interface McpTool {
     boolean idempotentHint() default false;
 
     boolean openWorldHint() default true;
-
-    McpArgument[] arguments() default {};
 }

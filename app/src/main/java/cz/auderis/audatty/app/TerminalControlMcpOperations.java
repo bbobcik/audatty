@@ -1,7 +1,6 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.mcp.api.McpArgument;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
@@ -31,11 +30,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false,
-            arguments = {
-                    @McpArgument(name = "sessionId", description = "Active session identifier."),
-                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false)
-            })
+            openWorldHint = false)
     McpControlGrantResult requestControlGrant(McpControlGrantRequest request) {
         log.info("MCP control grant request tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
         return sessionRegistry.requestControl(request.sessionId(), request.clientId());
@@ -48,11 +43,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false,
-            arguments = {
-                    @McpArgument(name = "sessionId", description = "Active session identifier."),
-                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false)
-            })
+            openWorldHint = false)
     McpControlGrantResult releaseControlGrant(McpControlGrantRequest request) {
         log.info("MCP control grant release tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
         return sessionRegistry.releaseControl(request.sessionId(), request.clientId());
@@ -65,12 +56,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = true,
             idempotentHint = false,
-            openWorldHint = true,
-            arguments = {
-                    @McpArgument(name = "sessionId", description = "Active session identifier."),
-                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false),
-                    @McpArgument(name = "text", description = "Text to send to the terminal session.")
-            })
+            openWorldHint = true)
     McpTerminalInputResult sendTerminalText(McpTerminalTextRequest request) {
         log.info("MCP terminal text tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
@@ -86,12 +72,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = true,
             idempotentHint = false,
-            openWorldHint = true,
-            arguments = {
-                    @McpArgument(name = "sessionId", description = "Active session identifier."),
-                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false),
-                    @McpArgument(name = "command", description = "Command text to submit. A trailing line break is added when missing.")
-            })
+            openWorldHint = true)
     McpTerminalInputResult runTerminalCommand(McpTerminalCommandRequest request) {
         log.info("MCP terminal command tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
@@ -107,12 +88,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = true,
             idempotentHint = false,
-            openWorldHint = true,
-            arguments = {
-                    @McpArgument(name = "sessionId", description = "Active session identifier."),
-                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false),
-                    @McpArgument(name = "keys", type = "array", description = "Normalized key names such as ENTER, Ctrl+B, or LEFT.")
-            })
+            openWorldHint = true)
     McpTerminalInputResult sendTerminalKeys(McpTerminalKeysRequest request) {
         log.info("MCP terminal keys tool invoked sessionId={} clientId={} keyCount={}",
                 request.sessionId(),

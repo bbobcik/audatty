@@ -1,8 +1,16 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpArgument;
+
 import java.util.List;
 
-record McpTerminalKeysRequest(String sessionId, String clientId, List<String> keys) {
+record McpTerminalKeysRequest(
+        @McpArgument(description = "Active session identifier.")
+        String sessionId,
+        @McpArgument(description = "Stable MCP client label.", required = false)
+        String clientId,
+        @McpArgument(type = "array", description = "Normalized key names such as ENTER, Ctrl+B, or LEFT.")
+        List<String> keys) {
 
     McpTerminalKeysRequest {
         sessionId = text(sessionId);

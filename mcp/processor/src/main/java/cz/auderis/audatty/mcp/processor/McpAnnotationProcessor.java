@@ -15,6 +15,7 @@ import javax.lang.model.element.ElementKind;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.Modifier;
 import javax.lang.model.element.PackageElement;
+import javax.lang.model.element.RecordComponentElement;
 import javax.lang.model.element.TypeElement;
 import javax.lang.model.util.Elements;
 import javax.tools.Diagnostic;
@@ -56,6 +57,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
             }
             if (method.getParameters().size() == 1 && isArgumentMap(method)) {
                 error(method, "MCP method argument must be a typed DTO, not a raw map");
+                continue;
+            }
+            if (method.getParameters().size() == 1 && !validateArgumentDto(method)) {
                 continue;
             }
             if (method.getModifiers().contains(Modifier.PRIVATE)) {
@@ -166,7 +170,7 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
             source.append("new McpToolDescriptor(")
                     .append(quoted(tool.name())).append(", ")
                     .append(quoted(tool.description())).append(", ")
-                    .append(inputSchema(tool)).append(", ")
+                    .append(inputSchema(method)).append(", ")
                     .append("new McpToolAnnotations(")
                     .append(quoted(tool.title())).append(", ")
                     .append(tool.readOnlyHint()).append(", ")
@@ -244,8 +248,31 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 || typeName.equals("java.util.Map");
     }
 
-    private String inputSchema(McpTool tool) {
-        McpArgument[] arguments = tool.arguments();
+    private boolean validateArgumentDto(ExecutableElement method) {
+        Element dtoElement = processingEnv.getTypeUtils().asElement(method.getParameters().get(0).asType());
+        if (!(dtoElement instanceof TypeElement dtoType) || dtoType.getKind() != ElementKind.RECORD) {
+            error(method, "MCP method argument must be a record DTO");
+            return false;
+        }
+        Map<String, RecordComponentElement> names = new LinkedHashMap<>();
+        for (RecordComponentElement component : dtoType.getRecordComponents()) {
+            McpArgument argument = component.getAnnotation(McpArgument.class);
+            if (argument == null) {
+                error(component, "MCP record component must declare @McpArgument metadata");
+                return false;
+            }
+            String name = argumentName(component, argument);
+            RecordComponentElement previous = names.putIfAbsent(name, component);
+            if (previous != null) {
+                error(component, "Duplicate MCP argument name: " + name);
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private String inputSchema(ExecutableElement method) {
+        List<? extends RecordComponentElement> arguments = recordComponents(method);
         StringBuilder schema = new StringBuilder();
         schema.append("Map.of(\"type\", \"object\", \"properties\", ");
         schema.append(argumentProperties(arguments));
@@ -258,18 +285,30 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         return schema.toString();
     }
 
-    private String argumentProperties(McpArgument[] arguments) {
-        if (arguments.length == 0) {
+    private List<? extends RecordComponentElement> recordComponents(ExecutableElement method) {
+        if (method.getParameters().isEmpty()) {
+            return List.of();
+        }
+        Element dtoElement = processingEnv.getTypeUtils().asElement(method.getParameters().get(0).asType());
+        if (dtoElement instanceof TypeElement dtoType && dtoType.getKind() == ElementKind.RECORD) {
+            return dtoType.getRecordComponents();
+        }
+        return List.of();
+    }
+
+    private String argumentProperties(List<? extends RecordComponentElement> arguments) {
+        if (arguments.isEmpty()) {
             return "Map.of()";
         }
         StringBuilder properties = new StringBuilder("Map.ofEntries(");
-        for (int index = 0; index < arguments.length; index++) {
+        for (int index = 0; index < arguments.size(); index++) {
             if (index > 0) {
                 properties.append(", ");
             }
-            McpArgument argument = arguments[index];
+            RecordComponentElement component = arguments.get(index);
+            McpArgument argument = component.getAnnotation(McpArgument.class);
             properties.append("Map.entry(")
-                    .append(quoted(argument.name()))
+                    .append(quoted(argumentName(component, argument)))
                     .append(", ")
                     .append(argumentProperty(argument))
                     .append(")");
@@ -288,11 +327,12 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         return property.toString();
     }
 
-    private String requiredArguments(McpArgument[] arguments) {
+    private String requiredArguments(List<? extends RecordComponentElement> arguments) {
         List<String> required = new ArrayList<>();
-        for (McpArgument argument : arguments) {
+        for (RecordComponentElement component : arguments) {
+            McpArgument argument = component.getAnnotation(McpArgument.class);
             if (argument.required()) {
-                required.add(argument.name());
+                required.add(argumentName(component, argument));
             }
         }
         if (required.isEmpty()) {
@@ -307,6 +347,10 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         }
         result.append(")");
         return result.toString();
+    }
+
+    private String argumentName(RecordComponentElement component, McpArgument argument) {
+        return argument.name().isBlank() ? component.getSimpleName().toString() : argument.name();
     }
 
     private String quoted(String value) {

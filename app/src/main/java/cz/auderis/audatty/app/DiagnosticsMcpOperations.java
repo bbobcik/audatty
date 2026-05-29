@@ -3,7 +3,6 @@ package cz.auderis.audatty.app;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
-import cz.auderis.audatty.mcp.api.McpArgument;
 import cz.auderis.audatty.mcp.api.McpInternalLogEntry;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpPresentationStatus;
@@ -65,8 +64,7 @@ final class DiagnosticsMcpOperations implements McpOperations {
             readOnlyHint = true,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false,
-            arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
+            openWorldHint = false)
     McpSessionSemanticSnapshot readSessionSemanticSnapshot(McpSessionIdRequest request) {
         log.info("MCP session semantic snapshot tool invoked sessionId={}", request.sessionId());
         return sessionRegistry.semanticSnapshot(request.sessionId());
@@ -79,8 +77,7 @@ final class DiagnosticsMcpOperations implements McpOperations {
             readOnlyHint = true,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false,
-            arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
+            openWorldHint = false)
     McpSessionDiagnostics readConnectionDiagnostics(McpSessionIdRequest request) {
         log.info("MCP connection diagnostics tool invoked sessionId={}", request.sessionId());
         return sessionRegistry.connectionDiagnostics(request.sessionId());
@@ -93,8 +90,7 @@ final class DiagnosticsMcpOperations implements McpOperations {
             readOnlyHint = true,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false,
-            arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
+            openWorldHint = false)
     McpTerminalHealth readTerminalHealth(McpSessionIdRequest request) {
         log.info("MCP terminal health tool invoked sessionId={}", request.sessionId());
         return sessionRegistry.terminalHealth(request.sessionId());
