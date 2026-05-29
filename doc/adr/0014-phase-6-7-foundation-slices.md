@@ -113,6 +113,7 @@ The default policy denies OSC 52 clipboard requests and ignores OSC 8 hyperlink 
 Clipboard and hyperlink policy decisions receive a redacted session policy context derived from the semantic model.
 The context includes session identity keys, connection state, shell state, selected state, terminal runtime modes, current-directory host mismatch, feature policy posture, recent local activity types, and heuristic observation kinds.
 It intentionally excludes terminal output, paste text, clipboard payloads, hyperlink URIs, current-directory paths, and heuristic evidence maps.
+Policy decision logs and semantic local-activity records include the same redacted session/profile identity and non-sensitive state context.
 
 ### Phase 7.4: OSC 7 And OSC 133 Semantic Consumers
 

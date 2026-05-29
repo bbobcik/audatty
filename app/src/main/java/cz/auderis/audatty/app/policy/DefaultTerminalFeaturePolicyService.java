@@ -32,10 +32,12 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
                 "clipboard",
                 "clipboard.remote-write.denied");
         log.info(
-                "Terminal feature policy decision feature={} outcome={} reason={} connectionState={} shellState={} selection={} encodedBytes={}",
+                "Terminal feature policy decision feature={} outcome={} reason={} sessionId={} savedServerId={} connectionState={} shellState={} selection={} encodedBytes={}",
                 decision.feature(),
                 decision.outcome(),
                 decision.reason(),
+                policyContext.sessionId().orElse("unknown"),
+                policyContext.savedServerId().orElse("unknown"),
                 policyContext.connectionState().orElse("unknown"),
                 policyContext.shellState(),
                 event.attributes().getOrDefault("selection", ""),
@@ -50,10 +52,12 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
                 "hyperlink",
                 "hyperlink.activation.deferred");
         log.info(
-                "Terminal feature policy decision feature={} outcome={} reason={} connectionState={} shellState={} active={}",
+                "Terminal feature policy decision feature={} outcome={} reason={} sessionId={} savedServerId={} connectionState={} shellState={} active={}",
                 decision.feature(),
                 decision.outcome(),
                 decision.reason(),
+                policyContext.sessionId().orElse("unknown"),
+                policyContext.savedServerId().orElse("unknown"),
                 policyContext.connectionState().orElse("unknown"),
                 policyContext.shellState(),
                 event.attributes().getOrDefault("active", "false"));

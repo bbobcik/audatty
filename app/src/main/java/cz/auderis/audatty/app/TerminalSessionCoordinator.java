@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
+import cz.auderis.audatty.app.policy.SessionPolicyContext;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyDecision;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
@@ -99,9 +100,11 @@ public class TerminalSessionCoordinator {
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
         semanticModel.acceptTerminalEvent(event);
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
-            recordPolicyDecision(terminalFeaturePolicyService.decideClipboardRequest(event, semanticModel.policyContext()), event);
+            SessionPolicyContext context = semanticModel.policyContext();
+            recordPolicyDecision(terminalFeaturePolicyService.decideClipboardRequest(event, context), event, context);
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
-            recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event, semanticModel.policyContext()), event);
+            SessionPolicyContext context = semanticModel.policyContext();
+            recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event, context), event, context);
         }
     }
 
@@ -400,11 +403,21 @@ public class TerminalSessionCoordinator {
         semanticModel.recordLocalActivity(SessionLocalActivityType.PORT_FORWARDING, "ssh-session", attributes);
     }
 
-    private void recordPolicyDecision(TerminalFeaturePolicyDecision decision, TerminalSemanticEvent event) {
+    private void recordPolicyDecision(
+            TerminalFeaturePolicyDecision decision,
+            TerminalSemanticEvent event,
+            SessionPolicyContext context
+    ) {
+        SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;
         Map<String, String> attributes = new LinkedHashMap<>();
         attributes.put("feature", decision.feature());
         attributes.put("outcome", decision.outcome().name());
         attributes.put("reason", decision.reason());
+        attributes.put("sessionId", policyContext.sessionId().orElse(""));
+        attributes.put("savedServerId", policyContext.savedServerId().orElse(""));
+        attributes.put("connectionState", policyContext.connectionState().orElse(""));
+        attributes.put("shellState", policyContext.shellState().name());
+        attributes.put("currentDirectoryHostMismatch", Boolean.toString(policyContext.currentDirectoryHostMismatch()));
         attributes.put("eventType", event.type().name());
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             attributes.put("selection", event.attributes().getOrDefault("selection", ""));

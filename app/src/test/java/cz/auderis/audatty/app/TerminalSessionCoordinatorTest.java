@@ -9,6 +9,7 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionListener;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -335,6 +336,13 @@ class TerminalSessionCoordinatorTest {
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.recordIdentity(new SessionIdentity(
+                "session-1",
+                "profile-1",
+                "prod",
+                "host",
+                22,
+                "user"));
         coordinator.connect(parameters());
         awaitConnection(connector);
 
@@ -351,6 +359,10 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().getFirst().attributes())
                 .containsEntry("feature", "clipboard")
                 .containsEntry("outcome", "DENY")
+                .containsEntry("sessionId", "session-1")
+                .containsEntry("savedServerId", "profile-1")
+                .containsEntry("connectionState", "CONNECTED")
+                .containsEntry("shellState", "UNKNOWN")
                 .containsEntry("encodedBytes", "8")
                 .doesNotContainValue("c2VjcmV0");
         assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().get(1).attributes())
