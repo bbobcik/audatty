@@ -71,4 +71,24 @@ public record TerminalSemanticEvent(
                         "parameters", parameters == null ? "" : parameters));
     }
 
+    public static TerminalSemanticEvent terminalModeChanged(String mode, boolean enabled) {
+        return new TerminalSemanticEvent(
+                TerminalSemanticEventType.TERMINAL_MODE_CHANGED,
+                null,
+                0,
+                "Terminal mode changed",
+                Map.of(
+                        "mode", mode == null ? "" : mode,
+                        "enabled", Boolean.toString(enabled)));
+    }
+
+    public static TerminalSemanticEvent cursorShapeChanged(String shape) {
+        return new TerminalSemanticEvent(
+                TerminalSemanticEventType.CURSOR_SHAPE_CHANGED,
+                null,
+                0,
+                "Cursor shape changed",
+                Map.of("shape", shape == null ? "" : shape));
+    }
+
 }

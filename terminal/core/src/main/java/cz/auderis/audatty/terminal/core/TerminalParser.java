@@ -449,33 +449,43 @@ public final class TerminalParser implements TerminalStreamParser {
         for (int value : values) {
             if (value == 1) {
                 emitOperation(TerminalOperation.mode("application-cursor-keys", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("application-cursor-keys", enabled));
                 screen.setApplicationCursorKeys(enabled);
             } else if (value == 1004) {
                 emitOperation(TerminalOperation.mode("focus-reporting", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("focus-reporting", enabled));
                 screen.setFocusReporting(enabled);
             } else if (value == 2026) {
                 emitOperation(TerminalOperation.mode("synchronized-output", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("synchronized-output", enabled));
                 screen.setSynchronizedOutput(enabled);
             } else if (value == 25) {
                 emitOperation(TerminalOperation.mode("cursor-visible", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("cursor-visible", enabled));
                 screen.setCursorVisible(enabled);
             } else if (value == 1000) {
                 emitOperation(TerminalOperation.mode("mouse-normal", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("mouse-normal", enabled));
                 screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.NORMAL : TerminalMouseTrackingMode.NONE);
             } else if (value == 1002) {
                 emitOperation(TerminalOperation.mode("mouse-button-event", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("mouse-button-event", enabled));
                 screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.BUTTON_EVENT : TerminalMouseTrackingMode.NONE);
             } else if (value == 1003) {
                 emitOperation(TerminalOperation.mode("mouse-any-event", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("mouse-any-event", enabled));
                 screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.ANY_EVENT : TerminalMouseTrackingMode.NONE);
             } else if (value == 1006) {
                 emitOperation(TerminalOperation.mode("sgr-mouse", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("sgr-mouse", enabled));
                 screen.setSgrMouseMode(enabled);
             } else if (value == 2004) {
                 emitOperation(TerminalOperation.mode("bracketed-paste", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", enabled));
                 screen.setBracketedPaste(enabled);
             } else if (value == 47 || value == 1047 || value == 1049) {
                 emitOperation(TerminalOperation.mode("alternate-screen", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("alternate-screen", enabled));
                 screen.setAlternateScreen(enabled);
             }
         }
@@ -541,12 +551,14 @@ public final class TerminalParser implements TerminalStreamParser {
         List<Integer> values = parseParameters(normalized);
         int shape = valueOrDefault(values, 0, 0);
         emitOperation(TerminalOperation.withCount(TerminalOperationType.CURSOR_SHAPE, shape));
-        screen.setCursorShape(switch (shape) {
+        TerminalCursorShape cursorShape = switch (shape) {
             case 1, 2 -> TerminalCursorShape.BLOCK;
             case 3, 4 -> TerminalCursorShape.UNDERLINE;
             case 5, 6 -> TerminalCursorShape.BAR;
             default -> TerminalCursorShape.DEFAULT;
-        });
+        };
+        emitSemanticEvent(TerminalSemanticEvent.cursorShapeChanged(cursorShape.name()));
+        screen.setCursorShape(cursorShape);
     }
 
     private static List<Integer> parseParameters(String rawParameters) {
@@ -606,6 +618,10 @@ public final class TerminalParser implements TerminalStreamParser {
 
     private void emitOperation(TerminalOperation operation) {
         operationListener.onTerminalOperation(operation);
+    }
+
+    private void emitSemanticEvent(TerminalSemanticEvent event) {
+        semanticEventListener.onTerminalSemanticEvent(event);
     }
 
     private static boolean isCompleteUtf8Prefix(byte[] bytes) {

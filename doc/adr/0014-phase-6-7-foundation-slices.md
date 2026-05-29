@@ -39,6 +39,7 @@ Phase 6.1 introduces:
 - Immutable terminal semantic events for parser-limit and future OSC-derived signals.
 - Listener delivery for terminal semantic events.
 - Explicit parser states for unsupported string controls so malformed or excessive payloads are discarded safely.
+- Terminal semantic events for selected terminal capability state changes such as focus reporting and cursor shape.
 
 The default parser may still mutate `TerminalScreen` internally in this slice.
 The normalized terminal operation stream from ADR 0013 remains a later Phase 6 slice because it is a larger refactor.

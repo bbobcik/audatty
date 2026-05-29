@@ -198,6 +198,27 @@ class TerminalParserPluginTest {
                 .containsEntry("enabled", "true");
     }
 
+    @Test
+    void shouldEmitTerminalCapabilitySemanticEvents() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept("\u001B[?1004h\u001B[5 q".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(events)
+                .extracting(TerminalSemanticEvent::type)
+                .containsExactly(
+                        TerminalSemanticEventType.TERMINAL_MODE_CHANGED,
+                        TerminalSemanticEventType.CURSOR_SHAPE_CHANGED);
+        assertThat(events.getFirst().attributes())
+                .containsEntry("mode", "focus-reporting")
+                .containsEntry("enabled", "true");
+        assertThat(events.get(1).attributes()).containsEntry("shape", "BAR");
+    }
 
     private static Stream<Arguments> unsupportedStringControlCases() {
         return Stream.of(
