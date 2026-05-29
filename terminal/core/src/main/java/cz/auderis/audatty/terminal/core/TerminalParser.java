@@ -5,7 +5,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 
-public final class TerminalParser {
+public final class TerminalParser implements TerminalStreamParser {
 
     private enum State {
         GROUND,
@@ -13,25 +13,47 @@ public final class TerminalParser {
         CHARSET_DESIGNATION,
         CSI,
         OSC,
-        OSC_ESC
+        OSC_ESC,
+        DCS,
+        DCS_ESC,
+        APC,
+        APC_ESC,
+        PM,
+        PM_ESC
     }
 
     private final TerminalScreen screen;
+    private final TerminalParserOptions options;
+    private final TerminalSemanticEventListener semanticEventListener;
     private State state;
     private final StringBuilder parameters;
     private final ByteArrayOutputStream printableBytes;
+    private TerminalStringControlKind stringControlKind;
+    private int stringControlBytes;
+    private boolean stringControlLimitExceeded;
 
     public TerminalParser(TerminalScreen screen) {
+        this(screen, TerminalParserOptions.defaults(), TerminalSemanticEventListener.IGNORE);
+    }
+
+    public TerminalParser(
+            TerminalScreen screen,
+            TerminalParserOptions options,
+            TerminalSemanticEventListener semanticEventListener) {
         this.screen = screen;
+        this.options = options == null ? TerminalParserOptions.defaults() : options;
+        this.semanticEventListener = semanticEventListener == null ? TerminalSemanticEventListener.IGNORE : semanticEventListener;
         this.state = State.GROUND;
         this.parameters = new StringBuilder();
         this.printableBytes = new ByteArrayOutputStream();
     }
 
+    @Override
     public TerminalScreen screen() {
         return screen;
     }
 
+    @Override
     public void accept(byte[] bytes) {
         for (byte rawByte : bytes) {
             acceptByte(rawByte & 0xFF);
@@ -46,6 +68,12 @@ public final class TerminalParser {
             case CSI -> acceptCsiByte(value);
             case OSC -> acceptOscByte(value);
             case OSC_ESC -> acceptOscEscByte(value);
+            case DCS -> acceptStringControlByte(value, State.DCS_ESC);
+            case DCS_ESC -> acceptStringControlEscByte(value, State.DCS);
+            case APC -> acceptStringControlByte(value, State.APC_ESC);
+            case APC_ESC -> acceptStringControlEscByte(value, State.APC);
+            case PM -> acceptStringControlByte(value, State.PM_ESC);
+            case PM_ESC -> acceptStringControlEscByte(value, State.PM);
         }
     }
 
@@ -82,7 +110,10 @@ public final class TerminalParser {
                 parameters.setLength(0);
                 state = State.CSI;
             }
-            case ']' -> state = State.OSC;
+            case ']' -> enterStringControl(TerminalStringControlKind.OSC, State.OSC);
+            case 'P' -> enterStringControl(TerminalStringControlKind.DCS, State.DCS);
+            case '_' -> enterStringControl(TerminalStringControlKind.APC, State.APC);
+            case '^' -> enterStringControl(TerminalStringControlKind.PM, State.PM);
             case '(', ')', '*', '+', '-' -> state = State.CHARSET_DESIGNATION;
             case 'D' -> {
                 screen.lineFeed();
@@ -129,14 +160,65 @@ public final class TerminalParser {
 
     private void acceptOscByte(int value) {
         if (value == 0x07) {
-            state = State.GROUND;
+            finishStringControl();
         } else if (value == 0x1B) {
             state = State.OSC_ESC;
+        } else {
+            countStringControlByte();
         }
     }
 
     private void acceptOscEscByte(int value) {
-        state = value == '\\' ? State.GROUND : State.OSC;
+        if (value == '\\') {
+            finishStringControl();
+        } else {
+            countStringControlByte();
+            state = State.OSC;
+        }
+    }
+
+    private void acceptStringControlByte(int value, State escapeState) {
+        if (value == 0x1B) {
+            state = escapeState;
+        } else {
+            countStringControlByte();
+        }
+    }
+
+    private void acceptStringControlEscByte(int value, State stringState) {
+        if (value == '\\') {
+            finishStringControl();
+        } else {
+            countStringControlByte();
+            state = stringState;
+        }
+    }
+
+    private void enterStringControl(TerminalStringControlKind kind, State stringState) {
+        stringControlKind = kind;
+        stringControlBytes = 0;
+        stringControlLimitExceeded = false;
+        state = stringState;
+    }
+
+    private void countStringControlByte() {
+        stringControlBytes++;
+        if (!stringControlLimitExceeded && stringControlBytes > options.maxStringControlBytes()) {
+            stringControlLimitExceeded = true;
+            semanticEventListener.onTerminalSemanticEvent(
+                    TerminalSemanticEvent.parserLimitExceeded(stringControlKind, stringControlBytes));
+        }
+    }
+
+    private void finishStringControl() {
+        if (!stringControlLimitExceeded && stringControlKind != null) {
+            semanticEventListener.onTerminalSemanticEvent(
+                    TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
+        }
+        stringControlKind = null;
+        stringControlBytes = 0;
+        stringControlLimitExceeded = false;
+        state = State.GROUND;
     }
 
     private void dispatchCsi(char finalByte, String rawParameters) {

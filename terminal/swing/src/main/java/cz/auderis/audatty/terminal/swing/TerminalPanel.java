@@ -1,10 +1,13 @@
 package cz.auderis.audatty.terminal.swing;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.terminal.core.TerminalParser;
+import cz.auderis.audatty.terminal.core.DefaultTerminalParserPlugin;
+import cz.auderis.audatty.terminal.core.TerminalParserOptions;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
+import cz.auderis.audatty.terminal.core.TerminalStreamParser;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
@@ -43,7 +46,7 @@ public final class TerminalPanel extends JComponent {
     private final transient TerminalInputEncoder inputEncoder;
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
-    private final transient TerminalParser parser;
+    private final transient TerminalStreamParser parser;
     private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
     private transient volatile TerminalSize lastReportedSize;
@@ -62,7 +65,10 @@ public final class TerminalPanel extends JComponent {
 
     public TerminalPanel(TerminalScreen screen) {
         this.screen = screen;
-        this.parser = new TerminalParser(screen);
+        this.parser = new DefaultTerminalParserPlugin().createParser(
+                screen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE);
         this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();

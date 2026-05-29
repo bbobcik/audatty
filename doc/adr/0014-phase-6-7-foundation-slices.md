@@ -1,0 +1,90 @@
+# ADR 0014: Phase 6 And 7 Foundation Slices
+
+## Status
+
+Accepted
+
+## Date
+
+2026-05-29
+
+## Context
+
+ADR 0013 accepts the terminal protocol and semantic-integration roadmap for the inserted Phase 6 and Phase 7.
+Those phases are too broad to implement as one change.
+They span parser architecture, semantic events, TUI compatibility, paste inspection, policy, OSC 7 and OSC 133 consumers, semantic session state, and future MCP exposure.
+
+The first implementation must preserve existing terminal behavior while creating real extension points.
+The current parser directly mutates `TerminalScreen`.
+The current paste path only distinguishes multiline paste through Swing preferences.
+There is not yet a common plug-in shape for server-related behavior that varies by terminal family, shell, operating system, or operational environment.
+
+## Decision
+
+Implement Phase 6 and Phase 7 through smaller foundation slices.
+Each slice must leave the application usable and tests green.
+Each slice should add enough structure for the next slice rather than implementing isolated behavior that later needs to be replaced.
+
+The first slice is Phase 6.1 and Phase 7.1.
+It introduces the plug-in seams and normalized carrier objects that later slices will consume.
+
+### Phase 6.1: Parser Plug-In And Semantic Event Foundation
+
+Phase 6.1 introduces:
+
+- A parser interface used by terminal consumers instead of depending only on the concrete default parser.
+- A default VT/xterm parser implementation that preserves current behavior.
+- Parser options for bounded string-control payloads.
+- A parser plug-in descriptor and default plug-in.
+- Immutable terminal semantic events for parser-limit and future OSC-derived signals.
+- Listener delivery for terminal semantic events.
+- Explicit parser states for unsupported string controls so malformed or excessive payloads are discarded safely.
+
+The default parser may still mutate `TerminalScreen` internally in this slice.
+The normalized terminal operation stream from ADR 0013 remains a later Phase 6 slice because it is a larger refactor.
+This slice must avoid making Swing or SSH aware of parser internals.
+
+### Phase 7.1: Paste Inspector And Semantic Heuristic Plug-In Foundations
+
+Phase 7.1 introduces:
+
+- A paste-inspector interface.
+- A generic paste inspector that reports platform-neutral findings.
+- Normalized paste findings with severity, explanation, affected range, and suggested safe actions.
+- A semantic-heuristic interface for future platform-specific session observations.
+- Normalized semantic observations with source, confidence, freshness, and evidence metadata.
+
+The first generic paste inspector detects multiline paste, trailing newline, control characters, and bidi controls.
+Destructive-command pattern detection remains deferred as decided in ADR 0013.
+The first semantic-heuristic types are infrastructure only; actual privilege, nested-context, and shell heuristics are later slices.
+
+## Subphase Plan
+
+Phase 6 should proceed as:
+
+1. Phase 6.1: parser plug-in seam, parser limits, and semantic-event carriers.
+2. Phase 6.2: OSC, DCS, APC, PM handling hardening and captured-stream fixtures.
+3. Phase 6.3: cursor shape, focus reporting, and missing SGR attributes.
+4. Phase 6.4: synchronized output repaint batching.
+5. Phase 6.5: normalized terminal operation stream refactor if the earlier seams prove stable.
+
+Phase 7 should proceed as:
+
+1. Phase 7.1: paste inspector and semantic-heuristic plug-in foundations.
+2. Phase 7.2: paste-review UI backed by normalized paste findings.
+3. Phase 7.3: minimal terminal feature policy service and policy decision logging.
+4. Phase 7.4: OSC 7 and OSC 133 parsing consumers.
+5. Phase 7.5: bounded semantic session model snapshots and UI diagnostics panel.
+6. Phase 7.6: redacted MCP semantic snapshot DTOs.
+
+## Consequences
+
+The first slice increases the number of small domain types.
+That is acceptable because the new types define stable boundaries that later slices can use.
+
+Current parser behavior remains intentionally conservative.
+The default parser still owns screen mutation until the normalized terminal operation stream is implemented.
+The new semantic event delivery is therefore additive in this slice.
+
+Paste inspection becomes testable outside Swing.
+The Swing paste UI can later consume the same normalized findings without needing to understand platform-specific inspectors.

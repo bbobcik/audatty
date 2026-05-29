@@ -1,0 +1,104 @@
+package cz.auderis.audatty.terminal.core;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.stream.Stream;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class TerminalParserPluginTest {
+
+    @Test
+    void shouldCreateDefaultParserThroughPlugin() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(6, 1), 10);
+        TerminalParserPlugin plugin = new DefaultTerminalParserPlugin();
+
+        // When
+        TerminalStreamParser parser = plugin.createParser(
+                screen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE);
+        parser.accept("ok".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(plugin.id()).isEqualTo(DefaultTerminalParserPlugin.ID);
+        assertThat(parser.screen()).isSameAs(screen);
+        assertThat(screen.lineText(0)).isEqualTo("ok    ");
+    }
+
+    @Test
+    void shouldSelectDefaultParserWhenPreferredParserIsUnknown() {
+        // Given
+        TerminalParserPluginRegistry registry = TerminalParserPluginRegistry.defaults();
+
+        // When
+        TerminalParserPlugin selected = registry.select("exotic-missing");
+
+        // Then
+        assertThat(selected.id()).isEqualTo(DefaultTerminalParserPlugin.ID);
+    }
+
+    @ParameterizedTest
+    @MethodSource("unsupportedStringControlCases")
+    void shouldReportUnsupportedStringControls(TerminalStringControlKind expectedKind, String sequence) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept(("A" + sequence + "B").getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB      ");
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.type()).isEqualTo(TerminalSemanticEventType.UNSUPPORTED_STRING_CONTROL);
+            assertThat(event.stringControlKind()).isEqualTo(expectedKind);
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("limitedStringControlCases")
+    void shouldReportStringControlLimitOnce(TerminalStringControlKind expectedKind, String sequence) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, new TerminalParserOptions(3), events::add);
+
+        // When
+        parser.accept(("A" + sequence + "B").getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB      ");
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.type()).isEqualTo(TerminalSemanticEventType.PARSER_LIMIT_EXCEEDED);
+            assertThat(event.stringControlKind()).isEqualTo(expectedKind);
+            assertThat(event.payloadBytes()).isEqualTo(4);
+        });
+    }
+
+    private static Stream<Arguments> unsupportedStringControlCases() {
+        return Stream.of(
+                Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;title\u0007"),
+                Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;title\u001B\\"),
+                Arguments.of(TerminalStringControlKind.DCS, "\u001BPpayload\u001B\\"),
+                Arguments.of(TerminalStringControlKind.APC, "\u001B_payload\u001B\\"),
+                Arguments.of(TerminalStringControlKind.PM, "\u001B^payload\u001B\\"));
+    }
+
+    private static Stream<Arguments> limitedStringControlCases() {
+        return Stream.of(
+                Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;abcdef\u0007"),
+                Arguments.of(TerminalStringControlKind.DCS, "\u001BPabcdef\u001B\\"),
+                Arguments.of(TerminalStringControlKind.APC, "\u001B_abcdef\u001B\\"),
+                Arguments.of(TerminalStringControlKind.PM, "\u001B^abcdef\u001B\\"));
+    }
+
+}
