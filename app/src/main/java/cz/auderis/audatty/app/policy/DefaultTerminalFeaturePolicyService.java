@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.policy;
 
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicyContext;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicyDecision;
@@ -21,6 +22,35 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
                 context.lineCount(),
                 context.bracketedPaste(),
                 decision.findingCodes());
+        return decision;
+    }
+
+    @Override
+    public TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event) {
+        TerminalFeaturePolicyDecision decision = TerminalFeaturePolicyDecision.deny(
+                "clipboard",
+                "clipboard.remote-write.denied");
+        log.info(
+                "Terminal feature policy decision feature={} outcome={} reason={} selection={} encodedBytes={}",
+                decision.feature(),
+                decision.outcome(),
+                decision.reason(),
+                event.attributes().getOrDefault("selection", ""),
+                event.attributes().getOrDefault("encodedBytes", "0"));
+        return decision;
+    }
+
+    @Override
+    public TerminalFeaturePolicyDecision decideHyperlink(TerminalSemanticEvent event) {
+        TerminalFeaturePolicyDecision decision = TerminalFeaturePolicyDecision.ignore(
+                "hyperlink",
+                "hyperlink.activation.deferred");
+        log.info(
+                "Terminal feature policy decision feature={} outcome={} reason={} active={}",
+                decision.feature(),
+                decision.outcome(),
+                decision.reason(),
+                event.attributes().getOrDefault("active", "false"));
         return decision;
     }
 

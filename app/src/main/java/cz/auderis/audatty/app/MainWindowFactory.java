@@ -1101,7 +1101,7 @@ public final class MainWindowFactory {
         terminalPanel.setPastePolicyEvaluator(terminalFeaturePolicyService::decidePaste);
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
-        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector);
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         mcpSessionRegistry.register(
                 sessionNode.id,

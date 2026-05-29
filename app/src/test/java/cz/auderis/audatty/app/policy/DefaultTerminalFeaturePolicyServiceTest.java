@@ -4,9 +4,11 @@ import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionRange;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicyContext;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicyOutcome;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -42,6 +44,34 @@ class DefaultTerminalFeaturePolicyServiceTest {
                         .map(PasteInspectionFinding::code)
                         .distinct()
                         .toList());
+    }
+
+    @Test
+    void shouldDenyRemoteClipboardRequestsByDefault() {
+        // Given
+        DefaultTerminalFeaturePolicyService service = new DefaultTerminalFeaturePolicyService();
+
+        // When
+        TerminalFeaturePolicyDecision decision = service.decideClipboardRequest(TerminalSemanticEvent.clipboardRequest(12, "c", 8));
+
+        // Then
+        assertThat(decision.feature()).isEqualTo("clipboard");
+        assertThat(decision.outcome()).isEqualTo(TerminalFeaturePolicyOutcome.DENY);
+        assertThat(decision.reason()).isEqualTo("clipboard.remote-write.denied");
+    }
+
+    @Test
+    void shouldIgnoreHyperlinkActivationByDefault() {
+        // Given
+        DefaultTerminalFeaturePolicyService service = new DefaultTerminalFeaturePolicyService();
+
+        // When
+        TerminalFeaturePolicyDecision decision = service.decideHyperlink(TerminalSemanticEvent.hyperlink(20, "https://example.test", "", true));
+
+        // Then
+        assertThat(decision.feature()).isEqualTo("hyperlink");
+        assertThat(decision.outcome()).isEqualTo(TerminalFeaturePolicyOutcome.IGNORE);
+        assertThat(decision.reason()).isEqualTo("hyperlink.activation.deferred");
     }
 
     private static Stream<Arguments> pastePolicyCases() {

@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
+import cz.auderis.audatty.app.policy.TerminalFeaturePolicyDecision;
+import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
@@ -13,6 +16,8 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionEventType;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -36,6 +41,7 @@ public class TerminalSessionCoordinator {
     private final ScheduledExecutorService antiIdleExecutor;
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
+    private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private volatile SshShellSession activeSession;
     private volatile SshConnectionParameters pendingParameters;
     private volatile SshConnectionParameters reconnectParameters;
@@ -48,14 +54,25 @@ public class TerminalSessionCoordinator {
 
     @Inject
     public TerminalSessionCoordinator(TerminalPanel terminalPanel, SshShellSessionConnector connector) {
+        this(terminalPanel, connector, new DefaultTerminalFeaturePolicyService());
+    }
+
+    public TerminalSessionCoordinator(
+            TerminalPanel terminalPanel,
+            SshShellSessionConnector connector,
+            TerminalFeaturePolicyService terminalFeaturePolicyService
+    ) {
         this.terminalPanel = terminalPanel;
         this.connector = connector;
         this.diagnosticMapper = new UserDiagnosticMapper();
         this.semanticModel = new DefaultSessionSemanticModel();
+        this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
+                ? new DefaultTerminalFeaturePolicyService()
+                : terminalFeaturePolicyService;
         this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-connector-", 0).factory());
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
         terminalPanel.addInputListener(this::writeInput);
-        terminalPanel.addSemanticEventListener(semanticModel::acceptTerminalEvent);
+        terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
                 SessionLocalActivityType.PASTE,
                 "terminal-panel",
@@ -70,6 +87,15 @@ public class TerminalSessionCoordinator {
                 }
             }
         });
+    }
+
+    private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
+        semanticModel.acceptTerminalEvent(event);
+        if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
+            recordPolicyDecision(terminalFeaturePolicyService.decideClipboardRequest(event), event);
+        } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
+            recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event), event);
+        }
     }
 
     public void setStatusConsumer(Consumer<TerminalSessionStatus> statusConsumer) {
@@ -319,6 +345,21 @@ public class TerminalSessionCoordinator {
         attributes.put("remoteRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.REMOTE)));
         attributes.put("dynamicRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.DYNAMIC)));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PORT_FORWARDING, "ssh-session", attributes);
+    }
+
+    private void recordPolicyDecision(TerminalFeaturePolicyDecision decision, TerminalSemanticEvent event) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("feature", decision.feature());
+        attributes.put("outcome", decision.outcome().name());
+        attributes.put("reason", decision.reason());
+        attributes.put("eventType", event.type().name());
+        if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
+            attributes.put("selection", event.attributes().getOrDefault("selection", ""));
+            attributes.put("encodedBytes", event.attributes().getOrDefault("encodedBytes", "0"));
+        } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
+            attributes.put("active", event.attributes().getOrDefault("active", "false"));
+        }
+        semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "terminal-policy", attributes);
     }
 
     private long countForwardingRules(SshConnectionParameters parameters, SshPortForwardingKind kind) {

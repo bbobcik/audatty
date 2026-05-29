@@ -259,6 +259,37 @@ class TerminalSessionCoordinatorTest {
                 });
     }
 
+    @Test
+    void shouldRecordPolicyDecisionsForClipboardAndHyperlinkEvents() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // When
+        connector.listener.onEvent(SshShellSessionEvent.output((
+                "\u001B]52;c;c2VjcmV0\u0007"
+                        + "\u001B]8;id=issue;https://example.test\u001B\\link\u001B]8;;\u001B\\").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        // Then
+        awaitCondition(() -> coordinator.semanticStateSource().snapshot().recentLocalActivities().size() >= 3);
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                .extracting(activity -> activity.type().name())
+                .containsExactly("POLICY_DECISION", "POLICY_DECISION", "POLICY_DECISION");
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().getFirst().attributes())
+                .containsEntry("feature", "clipboard")
+                .containsEntry("outcome", "DENY")
+                .containsEntry("encodedBytes", "8")
+                .doesNotContainValue("c2VjcmV0");
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().get(1).attributes())
+                .containsEntry("feature", "hyperlink")
+                .containsEntry("outcome", "IGNORE")
+                .containsEntry("active", "true")
+                .doesNotContainValue("https://example.test");
+    }
+
     private static SshConnectionParameters parameters() {
         return new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
     }

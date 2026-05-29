@@ -108,6 +108,7 @@ The default app policy preserves the existing behavior:
 
 The policy service logs the decision outcome, reason, counts, bracketed-paste state, and finding codes.
 It must not log raw paste text, clipboard payloads, credentials, or terminal output.
+The default policy denies OSC 52 clipboard requests and ignores OSC 8 hyperlink activation while recording redacted policy-decision activity.
 
 ### Phase 7.4: OSC 7 And OSC 133 Semantic Consumers
 
