@@ -11,7 +11,8 @@ public record TerminalPreferences(
         String borderColor,
         Integer borderSize,
         String tintColor,
-        Integer tintStrength
+        Integer tintStrength,
+        String parserPluginId
 ) {
 
     public TerminalPreferences {
@@ -36,6 +37,9 @@ public record TerminalPreferences(
         if (pastePolicy == null) {
             pastePolicy = PastePolicy.CONFIRM_MULTILINE;
         }
+        if (parserPluginId == null || parserPluginId.isBlank()) {
+            parserPluginId = "vt-xterm";
+        }
         if (borderSize != null && borderSize < 0) {
             throw new IllegalArgumentException("Terminal border size must not be negative");
         }
@@ -58,11 +62,28 @@ public record TerminalPreferences(
                 null,
                 null,
                 null,
-                null);
+                null,
+                "vt-xterm");
     }
 
     public TerminalPreferences withScrollbackSize(int scrollbackSize) {
-        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId);
+    }
+
+    public TerminalPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            FontRenderingMode fontRenderingMode,
+            int scrollbackSize,
+            PastePolicy pastePolicy,
+            String borderColor,
+            Integer borderSize,
+            String tintColor,
+            Integer tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
     }
 
     public TerminalPreferences(
@@ -77,7 +98,7 @@ public record TerminalPreferences(
             String tintColor,
             Integer tintStrength
     ) {
-        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
     }
 
     public TerminalPreferences(
@@ -88,7 +109,7 @@ public record TerminalPreferences(
             int scrollbackSize,
             PastePolicy pastePolicy
     ) {
-        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, null, null, null, null);
+        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, null, null, null, null, null);
     }
 
     private static String normalizedColor(String value, String label) {

@@ -98,7 +98,8 @@ public final class PreferencesDialog {
                 currentPreferences.borderColor(),
                 currentPreferences.borderSize(),
                 currentPreferences.tintColor(),
-                currentPreferences.tintStrength());
+                currentPreferences.tintStrength(),
+                currentPreferences.parserPluginId());
         McpSettings mcpSettings = new McpSettings(
                 mcpEnabled.isSelected(),
                 mcpBindAddress.getText().trim(),

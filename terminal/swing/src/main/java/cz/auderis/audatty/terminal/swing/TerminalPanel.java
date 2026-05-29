@@ -3,6 +3,7 @@ package cz.auderis.audatty.terminal.swing;
 import com.google.inject.Inject;
 import cz.auderis.audatty.terminal.core.DefaultTerminalParserPlugin;
 import cz.auderis.audatty.terminal.core.TerminalParserOptions;
+import cz.auderis.audatty.terminal.core.TerminalParserPlugin;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
@@ -79,10 +80,15 @@ public final class TerminalPanel extends JComponent {
     }
 
     public TerminalPanel(TerminalScreen screen) {
+        this(screen, new DefaultTerminalParserPlugin());
+    }
+
+    public TerminalPanel(TerminalScreen screen, TerminalParserPlugin parserPlugin) {
         this.screen = screen;
         this.semanticEventListeners = new ArrayList<>();
         this.pasteActivityListeners = new ArrayList<>();
-        this.parser = new DefaultTerminalParserPlugin().createParser(
+        TerminalParserPlugin selectedParserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
+        this.parser = selectedParserPlugin.createParser(
                 screen,
                 TerminalParserOptions.defaults(),
                 this::emitTerminalSemanticEvent,

@@ -558,6 +558,23 @@ servers.
 - Current application default: confirm multiline.
 - UI sections: Group / Visual, Saved server / Visual.
 
+### Terminal Parser Plug-In
+
+- Appears in: Application, Group, Saved server.
+- Code fields:
+  - Application: `TerminalPreferences.parserPluginId`.
+  - Group: `InheritableTerminalPreferences.parserPluginId`.
+  - Saved server: `SavedServerProfile.terminalPreferences.parserPluginId`.
+- Inherited: Yes for group and saved-server values.
+- Current application default: `vt-xterm`.
+- Notes:
+  - Selects the terminal protocol parser plug-in for sessions opened from the
+    effective profile.
+  - Unknown values fall back to the default VT/xterm-compatible parser.
+  - This option is intentionally not exposed in the first UI slice; it exists
+    so future exotic terminal support can be selected without changing the
+    renderer or SSH transport.
+
 ### Border Color
 
 - Appears in: Application, Group, Saved server.

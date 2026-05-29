@@ -146,6 +146,63 @@ class EffectiveConnectionSettingsTest {
         assertThat(effective.terminalPreferences().borderColor()).isEqualTo(expectedColor);
     }
 
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            server-parser, group-parser, vt-xterm, server-parser
+            ,             group-parser, vt-xterm, group-parser
+            ,             ,            vt-xterm, vt-xterm
+            """)
+    void shouldResolveFirstAvailableInheritedParserPluginId(
+            String serverParser,
+            String groupParser,
+            String applicationParser,
+            String expectedParser
+    ) {
+        // Given
+        ApplicationSettings applicationSettings = new ApplicationSettings(
+                "Audatty",
+                "",
+                22,
+                "",
+                "",
+                1_000,
+                new TerminalPreferences(
+                        "Monospaced",
+                        14,
+                        TerminalThemeName.DARK,
+                        CursorStyle.BLOCK,
+                        FontRenderingMode.ANTIALIAS,
+                        1_000,
+                        PastePolicy.CONFIRM_MULTILINE,
+                        null,
+                        null,
+                        null,
+                        null,
+                        applicationParser));
+        ConnectionGroup parent = new ConnectionGroup(
+                "parent",
+                "parent",
+                new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null, groupParser),
+                List.of(),
+                List.of());
+        SavedServerProfile server = new SavedServerProfile(
+                "server",
+                "Server",
+                "host",
+                22,
+                "user",
+                SavedServerAuthentication.PASSWORD,
+                "",
+                "",
+                new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null, serverParser));
+
+        // When
+        EffectiveConnectionSettings effective = EffectiveConnectionSettings.resolve(applicationSettings, List.of(parent), server);
+
+        // Then
+        assertThat(effective.terminalPreferences().parserPluginId()).isEqualTo(expectedParser);
+    }
+
     private static ConnectionGroup group(String id, String fontFamily) {
         return new ConnectionGroup(
                 id,

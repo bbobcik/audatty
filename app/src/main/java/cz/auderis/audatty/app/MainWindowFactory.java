@@ -32,6 +32,7 @@ import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.TerminalParserPluginRegistry;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
@@ -824,7 +825,8 @@ public final class MainWindowFactory {
                         blankToNull(borderColorField.getText()),
                         optionalInteger(borderSizeField.getText()),
                         blankToNull(tintColorField.getText()),
-                        optionalInteger(tintStrengthField.getText()));
+                        optionalInteger(tintStrengthField.getText()),
+                        preferences.parserPluginId());
                 saveConsumer.accept(updated);
                 saveSettings(frame);
                 showSelectedNode(frame);
@@ -1089,8 +1091,11 @@ public final class MainWindowFactory {
         if (parameters.isEmpty()) {
             return;
         }
-        TerminalPanel terminalPanel = new TerminalPanel(new TerminalScreen(DEFAULT_TERMINAL_SIZE, DEFAULT_SCROLLBACK));
-        terminalPanel.applyPreferences(toTerminalPanelPreferences(effectiveSettings(serverNode).terminalPreferences()));
+        EffectiveConnectionSettings effective = effectiveSettings(serverNode);
+        TerminalPanel terminalPanel = new TerminalPanel(
+                new TerminalScreen(DEFAULT_TERMINAL_SIZE, DEFAULT_SCROLLBACK),
+                TerminalParserPluginRegistry.defaults().select(effective.terminalPreferences().parserPluginId()));
+        terminalPanel.applyPreferences(toTerminalPanelPreferences(effective.terminalPreferences()));
         terminalPanel.setPastePolicyEvaluator(terminalFeaturePolicyService::decidePaste);
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 

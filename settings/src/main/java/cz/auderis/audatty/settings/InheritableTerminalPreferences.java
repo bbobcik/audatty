@@ -11,7 +11,8 @@ public record InheritableTerminalPreferences(
         String borderColor,
         Integer borderSize,
         String tintColor,
-        Integer tintStrength
+        Integer tintStrength,
+        String parserPluginId
 ) {
 
     public InheritableTerminalPreferences {
@@ -30,12 +31,31 @@ public record InheritableTerminalPreferences(
         if (tintStrength != null && (tintStrength < 0 || tintStrength > 100)) {
             throw new IllegalArgumentException("Terminal tint strength must be between 0 and 100");
         }
+        if (parserPluginId != null && parserPluginId.isBlank()) {
+            parserPluginId = null;
+        }
         borderColor = normalizedColor(borderColor, "Terminal border color");
         tintColor = normalizedColor(tintColor, "Terminal tint color");
     }
 
     public static InheritableTerminalPreferences empty() {
-        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null);
+        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    public InheritableTerminalPreferences(
+            String fontFamily,
+            Integer fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            FontRenderingMode fontRenderingMode,
+            Integer scrollbackSize,
+            PastePolicy pastePolicy,
+            String borderColor,
+            Integer borderSize,
+            String tintColor,
+            Integer tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
     }
 
     public InheritableTerminalPreferences(
@@ -50,7 +70,7 @@ public record InheritableTerminalPreferences(
             String tintColor,
             Integer tintStrength
     ) {
-        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+        this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
     }
 
     public TerminalPreferences applyTo(TerminalPreferences base) {
@@ -66,7 +86,8 @@ public record InheritableTerminalPreferences(
                 borderColor == null ? fallback.borderColor() : borderColor,
                 borderSize == null ? fallback.borderSize() : borderSize,
                 tintColor == null ? fallback.tintColor() : tintColor,
-                tintStrength == null ? fallback.tintStrength() : tintStrength);
+                tintStrength == null ? fallback.tintStrength() : tintStrength,
+                parserPluginId == null ? fallback.parserPluginId() : parserPluginId);
     }
 
     private static String normalizedColor(String value, String label) {

@@ -60,6 +60,8 @@ Phase 6.5 starts the normalized terminal operation stream without moving renderi
 The parser emits immutable operation carriers for printable text, controls, cursor movement, erasing, scrolling, modes, style changes, cursor shape, and cursor save or restore.
 The current parser still mutates `TerminalScreen` in the same pass.
 Parser plug-ins receive both semantic-event and operation listeners so non-default parser variants can normalize into the same output model.
+Effective terminal preferences include a parser plug-in identifier.
+Sessions select the parser through the registry when they are opened, with unknown identifiers falling back to the default VT/xterm-compatible parser.
 
 This keeps the first operation-stream slice low risk while creating a concrete contract for later renderer and parser-variant work.
 Future slices can replace direct screen mutation with operation application once the operation coverage is complete and tested against captured streams.
