@@ -240,6 +240,31 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldUsePastePolicyEvaluatorBeforeEmittingInput() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        List<TerminalPastePolicyContext> contexts = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.setPastePolicyEvaluator(context -> {
+            contexts.add(context);
+            return TerminalPastePolicyDecision.deny("test.denied", List.of());
+        });
+
+        // When
+        boolean pasted = panel.emitPasteText("abc");
+
+        // Then
+        assertThat(pasted).isFalse();
+        assertThat(emitted).isEmpty();
+        assertThat(contexts).singleElement()
+                .satisfies(context -> {
+                    assertThat(context.characterCount()).isEqualTo(3);
+                    assertThat(context.lineCount()).isEqualTo(1);
+                });
+    }
+
+    @Test
     void shouldConfirmMultilinePasteBeforeEmittingInput() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));

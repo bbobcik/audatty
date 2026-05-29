@@ -3,6 +3,8 @@ package cz.auderis.audatty.app;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.multibindings.OptionalBinder;
+import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
+import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
 import cz.auderis.audatty.mcp.server.McpServerModule;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
@@ -36,6 +38,7 @@ public final class AudattyModule extends AbstractModule {
         bind(HostKeyPrompt.class).to(SwingHostKeyPrompt.class);
         bind(SshShellSessionConnector.class).to(ApacheMinaSshShellSessionConnector.class);
         bind(SftpTransferService.class).to(ApacheMinaSftpTransferService.class);
+        bind(TerminalFeaturePolicyService.class).to(DefaultTerminalFeaturePolicyService.class);
     }
 
     @Provides

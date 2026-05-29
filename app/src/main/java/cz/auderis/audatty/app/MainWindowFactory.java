@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.settings.AntiIdleSettings;
@@ -108,6 +109,7 @@ public final class MainWindowFactory {
     private final ApplicationSettingsStore settingsStore;
     private final AppMcpSessionRegistry mcpSessionRegistry;
     private final McpRuntime mcpRuntime;
+    private final TerminalFeaturePolicyService terminalFeaturePolicyService;
 
     private Action connectAction;
     private Action disconnectAction;
@@ -1086,6 +1088,7 @@ public final class MainWindowFactory {
         }
         TerminalPanel terminalPanel = new TerminalPanel(new TerminalScreen(DEFAULT_TERMINAL_SIZE, DEFAULT_SCROLLBACK));
         terminalPanel.applyPreferences(toTerminalPanelPreferences(effectiveSettings(serverNode).terminalPreferences()));
+        terminalPanel.setPastePolicyEvaluator(terminalFeaturePolicyService::decidePaste);
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector);

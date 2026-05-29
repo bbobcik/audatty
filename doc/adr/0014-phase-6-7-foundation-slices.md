@@ -58,6 +58,23 @@ The first generic paste inspector detects multiline paste, trailing newline, con
 Destructive-command pattern detection remains deferred as decided in ADR 0013.
 The first semantic-heuristic types are infrastructure only; actual privilege, nested-context, and shell heuristics are later slices.
 
+### Phase 7.3: Minimal Terminal Feature Policy Service
+
+Phase 7.3 introduces an app-level terminal feature policy service.
+The first implemented decision is paste handling.
+Swing terminal components provide a narrow paste policy evaluator hook and sanitized paste context.
+The context includes the configured paste policy, normalized inspection findings, character count, line count, and bracketed-paste state.
+It does not expose raw pasted text to the policy service.
+
+The default app policy preserves the existing behavior:
+
+- Reject multiline paste when the configured paste policy is reject multiline.
+- Review any normalized paste finding when the configured paste policy is confirm multiline.
+- Allow paste otherwise.
+
+The policy service logs the decision outcome, reason, counts, bracketed-paste state, and finding codes.
+It must not log raw paste text, clipboard payloads, credentials, or terminal output.
+
 ## Subphase Plan
 
 Phase 6 should proceed as:

@@ -63,6 +63,7 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalPasteConfirmation pasteConfirmation;
     private transient TerminalPasteInspector pasteInspector;
     private transient TerminalPasteReviewer pasteReviewer;
+    private transient TerminalPastePolicyEvaluator pastePolicyEvaluator;
     private transient SelectionPoint selectionAnchor;
     private transient SelectionPoint selectionEnd;
     private transient boolean specialKeysSentToServer;
@@ -91,6 +92,7 @@ public final class TerminalPanel extends JComponent {
         this.pasteConfirmation = ignored -> true;
         this.pasteInspector = new GenericTerminalPasteInspector();
         this.pasteReviewer = request -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
+        this.pastePolicyEvaluator = TerminalPanel::defaultPastePolicyDecision;
         this.specialKeysSentToServer = true;
         this.specialKeyModeListeners = new ArrayList<>();
         this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
@@ -199,6 +201,12 @@ public final class TerminalPanel extends JComponent {
                 : pasteReviewer;
     }
 
+    public void setPastePolicyEvaluator(TerminalPastePolicyEvaluator pastePolicyEvaluator) {
+        this.pastePolicyEvaluator = pastePolicyEvaluator == null
+                ? TerminalPanel::defaultPastePolicyDecision
+                : pastePolicyEvaluator;
+    }
+
     public boolean specialKeysSentToServer() {
         return specialKeysSentToServer;
     }
@@ -255,13 +263,24 @@ public final class TerminalPanel extends JComponent {
             return false;
         }
         PasteInspectionResult inspectionResult = pasteInspector.inspect(text);
-        if (containsFinding(inspectionResult, "paste.multiline")
-                && preferences.pastePolicy() == TerminalPastePolicy.REJECT_MULTILINE) {
-            log.info("Terminal multiline paste rejected by policy characters={} lines={}", text.length(), lineCount(text));
+        TerminalPastePolicyContext policyContext = new TerminalPastePolicyContext(
+                preferences.pastePolicy(),
+                inspectionResult,
+                text.length(),
+                lineCount(text),
+                screen.bracketedPaste());
+        TerminalPastePolicyDecision policyDecision = Optional.ofNullable(pastePolicyEvaluator.decidePaste(policyContext))
+                .orElseGet(() -> defaultPastePolicyDecision(policyContext));
+        if (policyDecision.outcome() == TerminalPastePolicyOutcome.DENY) {
+            log.info(
+                    "Terminal paste denied by policy reason={} characters={} lines={}",
+                    policyDecision.reason(),
+                    text.length(),
+                    lineCount(text));
             return false;
         }
         String textToPaste = text;
-        if (inspectionResult.hasFindings() && preferences.pastePolicy() == TerminalPastePolicy.CONFIRM_MULTILINE) {
+        if (policyDecision.outcome() == TerminalPastePolicyOutcome.REVIEW) {
             Optional<PasteInspectionAction> action = pasteReviewer.reviewPaste(new TerminalPasteReviewRequest(text, inspectionResult));
             if (action.isEmpty() || action.get() == PasteInspectionAction.CANCEL) {
                 log.info(
@@ -594,6 +613,20 @@ public final class TerminalPanel extends JComponent {
     private boolean containsFinding(PasteInspectionResult inspectionResult, String code) {
         return inspectionResult.findings().stream()
                 .anyMatch(finding -> code.equals(finding.code()));
+    }
+
+    private static TerminalPastePolicyDecision defaultPastePolicyDecision(TerminalPastePolicyContext context) {
+        List<String> findingCodes = context.inspectionResult().findings().stream()
+                .map(finding -> finding.code())
+                .distinct()
+                .toList();
+        if (context.hasFinding("paste.multiline") && context.policy() == TerminalPastePolicy.REJECT_MULTILINE) {
+            return TerminalPastePolicyDecision.deny("paste.multiline.rejected", findingCodes);
+        }
+        if (context.inspectionResult().hasFindings() && context.policy() == TerminalPastePolicy.CONFIRM_MULTILINE) {
+            return TerminalPastePolicyDecision.review("paste.findings.review", findingCodes);
+        }
+        return TerminalPastePolicyDecision.allow("paste.allowed", findingCodes);
     }
 
     private String applyPasteAction(String text, PasteInspectionAction action) {
