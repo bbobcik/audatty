@@ -1583,11 +1583,18 @@ public final class MainWindowFactory {
                 : request.text();
         int result = JOptionPane.showConfirmDialog(
                 frame,
-                "Allow remote application to write the local clipboard?\n\n"
-                        + "Selection: " + (request.selection().isBlank() ? "default" : request.selection()) + "\n"
-                        + "Characters: " + request.characterCount() + "\n"
-                        + "Lines: " + request.lineCount() + "\n\n"
-                        + preview,
+                /* language=text */ """
+                        Allow remote application to write the local clipboard?
+
+                        Selection: %s
+                        Characters: %d
+                        Lines: %d
+
+                        %s""".formatted(
+                        request.selection().isBlank() ? "default" : request.selection(),
+                        request.characterCount(),
+                        request.lineCount(),
+                        preview),
                 "Remote Clipboard Request",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
@@ -1845,9 +1852,12 @@ public final class MainWindowFactory {
                 : "http://" + status.bindAddress() + ":" + status.port() + "/mcp";
         JOptionPane.showMessageDialog(
                 frame,
-                "State: " + status.state()
-                        + "\nEndpoint: " + endpoint
-                        + (status.message().isBlank() ? "" : "\nMessage: " + status.message()),
+                /* language=text */ """
+                        State: %s
+                        Endpoint: %s%s""".formatted(
+                        status.state(),
+                        endpoint,
+                        status.message().isBlank() ? "" : "\nMessage: " + status.message()),
                 "MCP Status",
                 JOptionPane.INFORMATION_MESSAGE);
         if (mcpStatusLabel != null) {

@@ -11,6 +11,8 @@
 - Declare dependency versions and coherent dependency bundles in `gradle/libs.versions.toml`, not directly in module build scripts.
 - Prefer `libs.bundles.*` in module build scripts when a module needs a coherent dependency group.
 - Prefer Lombok for routine boilerplate where it improves clarity, including `@Slf4j` for loggers and `@RequiredArgsConstructor` for straightforward injected constructors.
+- Prefer Java text blocks for multi-line string literals and generated code fragments.
+  Add IntelliJ language-injection comments such as `/* language=java */` or `/* language=text */` before embedded fragments where useful.
 - Keep code-complementing documentation in sync with implementation changes. In particular, when adding, removing, renaming, or changing configuration options, update `doc/configuration/options.md` in the same change.
 - For Markdown documentation, prefer one sentence per line for easier review and editing.
   Break a sentence across multiple lines only when a line would become too long, for example over

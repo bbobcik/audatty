@@ -37,11 +37,13 @@ public final class TerminalScenarioRecorder {
 
     public String export(TerminalScreen screen) {
         StringBuilder result = new StringBuilder();
-        result.append("# Audatty terminal scenario").append('\n');
-        result.append("created: ").append(Instant.EPOCH).append('\n');
-        result.append("size: ").append(screen.size().columns()).append('x').append(screen.size().rows()).append('\n');
-        result.append('\n');
-        result.append("[events]").append('\n');
+        result.append(/* language=text */ """
+                # Audatty terminal scenario
+                created: %s
+                size: %dx%d
+
+                [events]
+                """.formatted(Instant.EPOCH, screen.size().columns(), screen.size().rows()));
         for (int index = 0; index < events.size(); index++) {
             TerminalScenarioEvent event = events.get(index);
             result.append(index + 1)
@@ -50,8 +52,10 @@ public final class TerminalScenarioRecorder {
                     .append(" detail=").append(escape(event.detail()))
                     .append('\n');
         }
-        result.append('\n');
-        result.append("[screen]").append('\n');
+        result.append(/* language=text */ """
+
+                [screen]
+                """);
         for (int row = 0; row < screen.size().rows(); row++) {
             result.append(row)
                     .append(": ")

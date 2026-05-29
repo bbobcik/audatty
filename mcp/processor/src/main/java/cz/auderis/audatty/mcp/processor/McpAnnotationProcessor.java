@@ -100,39 +100,54 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
     private String source(String packageName, String ownerName, String generatedName, List<ExecutableElement> methods) {
         StringBuilder source = new StringBuilder();
-        source.append("package ").append(packageName).append(";\n\n");
-        source.append("import com.fasterxml.jackson.databind.ObjectMapper;\n");
-        source.append("import com.google.inject.Inject;\n");
-        source.append("import cz.auderis.audatty.mcp.api.McpEndpointContribution;\n");
-        source.append("import cz.auderis.audatty.mcp.api.McpResourceDescriptor;\n");
-        source.append("import cz.auderis.audatty.mcp.api.McpToolAnnotations;\n");
-        source.append("import cz.auderis.audatty.mcp.api.McpToolDescriptor;\n");
-        source.append("import java.util.List;\n");
-        source.append("import java.util.Map;\n\n");
-        source.append("final class ").append(generatedName).append(" implements McpEndpointContribution {\n\n");
-        source.append("    private final ").append(ownerName).append(" target;\n");
-        source.append("    private final ObjectMapper objectMapper;\n\n");
-        source.append("    @Inject\n");
-        source.append("    ").append(generatedName).append("(").append(ownerName).append(" target, ObjectMapper objectMapper) {\n");
-        source.append("        this.target = target;\n");
-        source.append("        this.objectMapper = objectMapper;\n");
-        source.append("    }\n\n");
-        source.append("    ").append(generatedName).append("(").append(ownerName).append(" target) {\n");
-        source.append("        this(target, new ObjectMapper().findAndRegisterModules());\n");
-        source.append("    }\n\n");
+        source.append(/* language=java */ """
+                package %s;
+
+                """.formatted(packageName));
+        source.append(/* language=java */ """
+                import com.fasterxml.jackson.databind.ObjectMapper;
+                import com.google.inject.Inject;
+                import cz.auderis.audatty.mcp.api.McpEndpointContribution;
+                import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
+                import cz.auderis.audatty.mcp.api.McpToolAnnotations;
+                import cz.auderis.audatty.mcp.api.McpToolDescriptor;
+                import java.util.List;
+                import java.util.Map;
+
+                """);
+        source.append(/* language=java */ """
+                final class %s implements McpEndpointContribution {
+
+                    private final %s target;
+                    private final ObjectMapper objectMapper;
+
+                    @Inject
+                    %s(%s target, ObjectMapper objectMapper) {
+                        this.target = target;
+                        this.objectMapper = objectMapper;
+                    }
+
+                    %s(%s target) {
+                        this(target, new ObjectMapper().findAndRegisterModules());
+                    }
+
+                """.formatted(generatedName, ownerName, generatedName, ownerName, generatedName, ownerName));
         appendResources(source, methods);
         appendTools(source, methods);
         appendReadResource(source, methods);
         appendCallTool(source, methods);
         appendArgumentReader(source, methods);
-        source.append("}\n");
+        source.append(/* language=java */ """
+                }
+                """);
         return source.toString();
     }
 
     private void appendResources(StringBuilder source, List<ExecutableElement> methods) {
-        source.append("    @Override\n");
-        source.append("    public List<McpResourceDescriptor> resources() {\n");
-        source.append("        return List.of(");
+        source.append(/* language=java */ """
+                @Override
+                public List<McpResourceDescriptor> resources() {
+                    return List.of(""".indent(4));
         boolean first = true;
         for (ExecutableElement method : methods) {
             McpResource resource = method.getAnnotation(McpResource.class);
@@ -140,23 +155,30 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 continue;
             }
             if (!first) {
-                source.append(", ");
+                source.append(",\n");
             }
             first = false;
-            source.append("new McpResourceDescriptor(")
+            source.append("            new McpResourceDescriptor(")
                     .append(quoted(resource.uri())).append(", ")
                     .append(quoted(resource.name())).append(", ")
                     .append(quoted(resource.description())).append(", ")
                     .append(quoted(resource.mimeType())).append(")");
         }
-        source.append(");\n");
-        source.append("    }\n\n");
+        if (!first) {
+            source.append('\n');
+        }
+        source.append(/* language=java */ """
+                    );
+                }
+
+                """.indent(4));
     }
 
     private void appendTools(StringBuilder source, List<ExecutableElement> methods) {
-        source.append("    @Override\n");
-        source.append("    public List<McpToolDescriptor> tools() {\n");
-        source.append("        return List.of(");
+        source.append(/* language=java */ """
+                @Override
+                public List<McpToolDescriptor> tools() {
+                    return List.of(""".indent(4));
         boolean first = true;
         for (ExecutableElement method : methods) {
             McpTool tool = method.getAnnotation(McpTool.class);
@@ -164,10 +186,10 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 continue;
             }
             if (!first) {
-                source.append(", ");
+                source.append(",\n");
             }
             first = false;
-            source.append("new McpToolDescriptor(")
+            source.append("            new McpToolDescriptor(")
                     .append(quoted(tool.name())).append(", ")
                     .append(quoted(tool.description())).append(", ")
                     .append(inputSchema(method)).append(", ")
@@ -178,56 +200,82 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                     .append(tool.idempotentHint()).append(", ")
                     .append(tool.openWorldHint()).append("))");
         }
-        source.append(");\n");
-        source.append("    }\n\n");
+        if (!first) {
+            source.append('\n');
+        }
+        source.append(/* language=java */ """
+                    );
+                }
+
+                """.indent(4));
     }
 
     private void appendReadResource(StringBuilder source, List<ExecutableElement> methods) {
-        source.append("    @Override\n");
-        source.append("    public Object readResource(String uri) {\n");
+        source.append(/* language=java */ """
+                @Override
+                public Object readResource(String uri) {
+                """.indent(4));
         if (methods.stream().noneMatch(method -> method.getAnnotation(McpResource.class) != null)) {
-            source.append("        throw new IllegalArgumentException(\"Unknown MCP resource URI: \" + uri);\n");
-            source.append("    }\n\n");
+            source.append(/* language=java */ """
+                    throw new IllegalArgumentException("Unknown MCP resource URI: " + uri);
+                }
+
+                """.indent(4));
             return;
         }
-        source.append("        return switch (uri) {\n");
+        source.append(/* language=java */ """
+                    return switch (uri) {
+                """.indent(4));
         for (ExecutableElement method : methods) {
             McpResource resource = method.getAnnotation(McpResource.class);
             if (resource != null) {
-                source.append("            case ").append(quoted(resource.uri()))
-                        .append(" -> target.").append(method.getSimpleName()).append("();\n");
+                source.append(/* language=java */ """
+                        case %s -> target.%s();
+                        """.formatted(quoted(resource.uri()), method.getSimpleName()).indent(12));
             }
         }
-        source.append("            default -> throw new IllegalArgumentException(\"Unknown MCP resource URI: \" + uri);\n");
-        source.append("        };\n");
-        source.append("    }\n\n");
+        source.append(/* language=java */ """
+                        default -> throw new IllegalArgumentException("Unknown MCP resource URI: " + uri);
+                    };
+                }
+
+                """.indent(4));
     }
 
     private void appendCallTool(StringBuilder source, List<ExecutableElement> methods) {
-        source.append("    @Override\n");
-        source.append("    public Object callTool(String name, Map<String, Object> arguments) {\n");
+        source.append(/* language=java */ """
+                @Override
+                public Object callTool(String name, Map<String, Object> arguments) {
+                """.indent(4));
         if (methods.stream().noneMatch(method -> method.getAnnotation(McpTool.class) != null)) {
-            source.append("        throw new IllegalArgumentException(\"Unknown MCP tool name: \" + name);\n");
-            source.append("    }\n\n");
+            source.append(/* language=java */ """
+                    throw new IllegalArgumentException("Unknown MCP tool name: " + name);
+                }
+
+                """.indent(4));
             return;
         }
-        source.append("        return switch (name) {\n");
+        source.append(/* language=java */ """
+                    return switch (name) {
+                """.indent(4));
         for (ExecutableElement method : methods) {
             McpTool tool = method.getAnnotation(McpTool.class);
             if (tool != null) {
-                source.append("            case ").append(quoted(tool.name()))
-                        .append(" -> target.").append(method.getSimpleName()).append("(");
+                String arguments = "";
                 if (method.getParameters().size() == 1) {
-                    source.append("readArguments(arguments, ")
-                            .append(method.getParameters().getFirst().asType())
-                            .append(".class)");
+                    arguments = "readArguments(arguments, " + method.getParameters().getFirst().asType() + ".class)";
                 }
-                source.append(");\n");
+                source.append(/* language=java */ """
+                        case %s -> target.%s(%s);
+                        """.formatted(quoted(tool.name()), method.getSimpleName(), arguments).indent(12));
             }
         }
-        source.append("            default -> throw new IllegalArgumentException(\"Unknown MCP tool name: \" + name);\n");
-        source.append("        };\n");
-        source.append("    }\n\n");
+        source.append(/* language=java */ """
+                        default -> throw new IllegalArgumentException("Unknown MCP tool name: " + name);
+                    };
+                }
+
+                """.indent(4));
     }
 
     private void appendArgumentReader(StringBuilder source, List<ExecutableElement> methods) {
@@ -235,10 +283,13 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         if (!hasArguments) {
             return;
         }
-        source.append("    private <T> T readArguments(Map<String, Object> arguments, Class<T> type) {\n");
-        source.append("        Map<String, Object> safeArguments = arguments == null ? Map.of() : arguments;\n");
-        source.append("        return objectMapper.convertValue(safeArguments, type);\n");
-        source.append("    }\n\n");
+        source.append(/* language=java */ """
+                private <T> T readArguments(Map<String, Object> arguments, Class<T> type) {
+                    Map<String, Object> safeArguments = arguments == null ? Map.of() : arguments;
+                    return objectMapper.convertValue(safeArguments, type);
+                }
+
+                """.indent(4));
     }
 
     private boolean isArgumentMap(ExecutableElement method) {

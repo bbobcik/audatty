@@ -17,8 +17,9 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
         log.info("SSH unknown host-key prompt requested host={} algorithm={}", identity.hostAndPort(), identity.algorithm());
         AtomicReference<HostKeyDecision> decision = new AtomicReference<>(HostKeyDecision.REJECT);
         Runnable prompt = () -> {
-            String message = "Trust SSH host key for " + identity.hostAndPort() + "?\n"
-                    + "Algorithm: " + identity.algorithm();
+            String message = /* language=text */ """
+                    Trust SSH host key for %s?
+                    Algorithm: %s""".formatted(identity.hostAndPort(), identity.algorithm());
             int result = JOptionPane.showConfirmDialog(null, message, "Unknown SSH Host Key", JOptionPane.YES_NO_OPTION);
             decision.set(result == JOptionPane.YES_OPTION ? HostKeyDecision.TRUST_AND_STORE : HostKeyDecision.REJECT);
         };

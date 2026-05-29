@@ -72,10 +72,15 @@ final class ConnectionInfoPanel extends JComponent {
                 parameters.username());
         JOptionPane.showMessageDialog(
                 this,
-                "Host: " + parameters.host()
-                        + "\nPort: " + parameters.port()
-                        + "\nUsername: " + parameters.username()
-                        + "\nAuthentication: " + authenticationKind(parameters),
+                /* language=text */ """
+                        Host: %s
+                        Port: %d
+                        Username: %s
+                        Authentication: %s""".formatted(
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        authenticationKind(parameters)),
                 "Connection Details",
                 JOptionPane.INFORMATION_MESSAGE);
     }
