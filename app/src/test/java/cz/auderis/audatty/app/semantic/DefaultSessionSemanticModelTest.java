@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.semantic;
 
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
@@ -116,6 +117,24 @@ class DefaultSessionSemanticModelTest {
 
         // Then
         assertThat(model.snapshot().recentTerminalEvents()).hasSize(limit);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "80,24", "132,43" })
+    void shouldTrackTerminalSizeWithLocalProvenance(int columns, int rows) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordTerminalSize(new TerminalSize(columns, rows));
+
+        // Then
+        assertThat(model.snapshot().terminalSize()).contains(new TerminalSize(columns, rows));
+        assertThat(model.snapshot().terminalSizeProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("terminal-panel");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
     }
 
     @ParameterizedTest

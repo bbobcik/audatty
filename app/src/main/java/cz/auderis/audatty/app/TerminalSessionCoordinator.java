@@ -18,6 +18,7 @@ import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionEventType;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.extern.slf4j.Slf4j;
 
@@ -78,6 +79,7 @@ public class TerminalSessionCoordinator {
                 "terminal-panel",
                 pasteActivityAttributes(activity)));
         terminalPanel.addSizeListener(size -> {
+            semanticModel.recordTerminalSize(size);
             SshShellSession session = activeSession;
             if (session != null) {
                 try {
@@ -129,7 +131,9 @@ public class TerminalSessionCoordinator {
         log.trace("Queueing SSH connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         connectionExecutor.submit(() -> {
             try {
-                activeSession = connector.connect(parameters, terminalPanel.currentTerminalSize(), this::handleEvent);
+                TerminalSize initialSize = terminalPanel.currentTerminalSize();
+                semanticModel.recordTerminalSize(initialSize);
+                activeSession = connector.connect(parameters, initialSize, this::handleEvent);
             } catch (Exception exception) {
                 log.error("SSH connection failed", exception);
                 reportFailure(exception);

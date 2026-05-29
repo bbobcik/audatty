@@ -24,6 +24,11 @@ public record McpSessionSemanticSnapshot(
         boolean bracketedPaste,
         boolean synchronizedOutput,
         String mouseMode,
+        Integer terminalColumns,
+        Integer terminalRows,
+        String terminalSizeSource,
+        String terminalSizeConfidence,
+        Instant terminalSizeObservedAt,
         Instant updatedAt,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
@@ -68,6 +73,12 @@ public record McpSessionSemanticSnapshot(
         if (mouseMode == null || mouseMode.isBlank()) {
             mouseMode = "NONE";
         }
+        if (terminalSizeSource == null) {
+            terminalSizeSource = "";
+        }
+        if (terminalSizeConfidence == null) {
+            terminalSizeConfidence = "";
+        }
         if (updatedAt == null) {
             throw new IllegalArgumentException("Snapshot update time must be specified");
         }
@@ -99,6 +110,11 @@ public record McpSessionSemanticSnapshot(
                 false,
                 false,
                 "NONE",
+                null,
+                null,
+                "",
+                "",
+                null,
                 updatedAt,
                 0,
                 List.of(),

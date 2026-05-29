@@ -2,6 +2,7 @@ package cz.auderis.audatty.app.semantic;
 
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -23,6 +24,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private Integer lastExitStatus;
     private SessionSemanticProvenance lastExitStatusProvenance;
     private SessionTerminalFeatures terminalFeatures;
+    private TerminalSize terminalSize;
+    private SessionSemanticProvenance terminalSizeProvenance;
     private String remoteHost;
     private Instant updatedAt;
 
@@ -58,9 +61,24 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(lastExitStatus),
                 Optional.ofNullable(lastExitStatusProvenance),
                 terminalFeatures,
+                Optional.ofNullable(terminalSize),
+                Optional.ofNullable(terminalSizeProvenance),
                 updatedAt,
                 recentTerminalEvents,
                 recentLocalActivities);
+    }
+
+    public synchronized void recordTerminalSize(TerminalSize terminalSize) {
+        if (terminalSize == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        this.terminalSize = terminalSize;
+        this.terminalSizeProvenance = new SessionSemanticProvenance(
+                "terminal-panel",
+                SemanticObservationConfidence.HIGH,
+                now);
+        updatedAt = now;
     }
 
     public synchronized void recordLocalActivity(SessionLocalActivityType type, String source, java.util.Map<String, String> attributes) {

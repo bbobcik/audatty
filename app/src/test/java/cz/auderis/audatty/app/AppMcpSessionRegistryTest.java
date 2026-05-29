@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import org.junit.jupiter.api.Test;
 
@@ -55,6 +56,7 @@ class AppMcpSessionRegistryTest {
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", true));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged("BAR"));
+        semanticModel.recordTerminalSize(new TerminalSize(132, 43));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
         registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
         registry.updateSemanticStateSource("session", semanticModel);
@@ -83,6 +85,11 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().bracketedPaste()).isTrue();
                     assertThat(session.semanticSnapshot().cursorShape()).isEqualTo("BAR");
                     assertThat(session.semanticSnapshot().mouseMode()).isEqualTo("NONE");
+                    assertThat(session.semanticSnapshot().terminalColumns()).isEqualTo(132);
+                    assertThat(session.semanticSnapshot().terminalRows()).isEqualTo(43);
+                    assertThat(session.semanticSnapshot().terminalSizeSource()).isEqualTo("terminal-panel");
+                    assertThat(session.semanticSnapshot().terminalSizeConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().terminalSizeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().recentTerminalEventTypes())
                             .containsExactly(
                                     "CURRENT_DIRECTORY",

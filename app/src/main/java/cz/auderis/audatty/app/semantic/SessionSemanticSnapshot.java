@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.semantic;
 
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 
 import java.time.Instant;
 import java.util.List;
@@ -13,6 +14,8 @@ public record SessionSemanticSnapshot(
         Optional<Integer> lastExitStatus,
         Optional<SessionSemanticProvenance> lastExitStatusProvenance,
         SessionTerminalFeatures terminalFeatures,
+        Optional<TerminalSize> terminalSize,
+        Optional<SessionSemanticProvenance> terminalSizeProvenance,
         Instant updatedAt,
         List<TerminalSemanticEvent> recentTerminalEvents,
         List<SessionLocalActivity> recentLocalActivities) {
@@ -26,6 +29,8 @@ public record SessionSemanticSnapshot(
         lastExitStatus = lastExitStatus == null ? Optional.empty() : lastExitStatus;
         lastExitStatusProvenance = lastExitStatusProvenance == null ? Optional.empty() : lastExitStatusProvenance;
         terminalFeatures = terminalFeatures == null ? SessionTerminalFeatures.defaults() : terminalFeatures;
+        terminalSize = terminalSize == null ? Optional.empty() : terminalSize;
+        terminalSizeProvenance = terminalSizeProvenance == null ? Optional.empty() : terminalSizeProvenance;
         if (updatedAt == null) {
             throw new IllegalArgumentException("Update time must be specified");
         }
@@ -41,6 +46,8 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 SessionTerminalFeatures.defaults(),
+                Optional.empty(),
+                Optional.empty(),
                 updatedAt,
                 List.of(),
                 List.of());

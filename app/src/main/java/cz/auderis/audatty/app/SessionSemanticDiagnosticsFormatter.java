@@ -32,6 +32,7 @@ final class SessionSemanticDiagnosticsFormatter {
         appendCurrentDirectory(text, snapshot.currentDirectory());
         text.append(System.lineSeparator());
         appendTerminalFeatures(text, snapshot.terminalFeatures());
+        appendTerminalSize(text, snapshot);
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
@@ -75,6 +76,19 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Bracketed paste: ").append(terminalFeatures.bracketedPaste()).append(System.lineSeparator());
         text.append("  Synchronized output: ").append(terminalFeatures.synchronizedOutput()).append(System.lineSeparator());
         text.append("  Mouse mode: ").append(terminalFeatures.mouseMode()).append(System.lineSeparator());
+    }
+
+    private void appendTerminalSize(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("  Size: ")
+                .append(snapshot.terminalSize()
+                        .map(size -> size.columns() + "x" + size.rows())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Size source: ")
+                .append(snapshot.terminalSizeProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
     }
 
     private void appendLocalActivities(StringBuilder text, SessionSemanticSnapshot snapshot) {

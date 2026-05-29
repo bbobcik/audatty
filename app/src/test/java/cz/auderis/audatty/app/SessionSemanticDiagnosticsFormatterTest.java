@@ -7,6 +7,7 @@ import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.app.semantic.SessionTerminalFeatures;
 import cz.auderis.audatty.app.semantic.SemanticObservationConfidence;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -61,12 +62,17 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         SemanticObservationConfidence.MEDIUM,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
                                 new SessionTerminalFeatures(true, "BAR", true, false, "ANY_EVENT"),
+                                Optional.of(new TerminalSize(132, 43)),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "terminal-panel",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Instant.parse("2026-05-29T12:00:01Z"),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
                                 List.of()),
-                        "Mouse mode: ANY_EVENT"),
+                        "Size: 132x43"),
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),
                         "Path: unknown"));

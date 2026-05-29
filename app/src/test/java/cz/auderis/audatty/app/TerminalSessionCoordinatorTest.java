@@ -77,6 +77,9 @@ class TerminalSessionCoordinatorTest {
 
         // Then
         assertThat(connector.initialSize).isEqualTo(panel.estimateTerminalSize());
+        assertThat(coordinator.semanticStateSource().snapshot().terminalSize()).contains(connector.initialSize);
+        assertThat(coordinator.semanticStateSource().snapshot().terminalSizeProvenance())
+                .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
 
     @Test
