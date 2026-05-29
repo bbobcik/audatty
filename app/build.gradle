@@ -24,5 +24,6 @@ dependencies {
     runtimeOnly libs.bundles.loggingRuntime
 
     testImplementation project(':support:test-utils')
+    testImplementation libs.bundles.jsonLibs
     testImplementation libs.logback.classic
 }
