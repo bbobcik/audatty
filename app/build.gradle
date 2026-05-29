@@ -18,6 +18,7 @@ dependencies {
     implementation libs.bundles.commandLine
     implementation libs.bundles.dependencyInjection
     implementation libs.bundles.desktopUi
+    implementation libs.bundles.jsonLibs
     implementation libs.bundles.loggingApi
 
     compileOnly libs.logback.classic

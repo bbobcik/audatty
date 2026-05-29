@@ -15,7 +15,6 @@ import cz.auderis.audatty.mcp.api.McpTool;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
-import java.util.Map;
 
 @Slf4j
 final class DiagnosticsMcpOperations implements McpOperations {
@@ -68,10 +67,9 @@ final class DiagnosticsMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false,
             arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
-    McpSessionSemanticSnapshot readSessionSemanticSnapshot(Map<String, Object> arguments) {
-        String sessionId = textArgument(arguments, "sessionId");
-        log.info("MCP session semantic snapshot tool invoked sessionId={}", sessionId);
-        return sessionRegistry.semanticSnapshot(sessionId);
+    McpSessionSemanticSnapshot readSessionSemanticSnapshot(McpSessionIdRequest request) {
+        log.info("MCP session semantic snapshot tool invoked sessionId={}", request.sessionId());
+        return sessionRegistry.semanticSnapshot(request.sessionId());
     }
 
     @McpTool(
@@ -83,10 +81,9 @@ final class DiagnosticsMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false,
             arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
-    McpSessionDiagnostics readConnectionDiagnostics(Map<String, Object> arguments) {
-        String sessionId = textArgument(arguments, "sessionId");
-        log.info("MCP connection diagnostics tool invoked sessionId={}", sessionId);
-        return sessionRegistry.connectionDiagnostics(sessionId);
+    McpSessionDiagnostics readConnectionDiagnostics(McpSessionIdRequest request) {
+        log.info("MCP connection diagnostics tool invoked sessionId={}", request.sessionId());
+        return sessionRegistry.connectionDiagnostics(request.sessionId());
     }
 
     @McpTool(
@@ -98,14 +95,8 @@ final class DiagnosticsMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false,
             arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
-    McpTerminalHealth readTerminalHealth(Map<String, Object> arguments) {
-        String sessionId = textArgument(arguments, "sessionId");
-        log.info("MCP terminal health tool invoked sessionId={}", sessionId);
-        return sessionRegistry.terminalHealth(sessionId);
-    }
-
-    private String textArgument(Map<String, Object> arguments, String name) {
-        Object value = arguments == null ? null : arguments.get(name);
-        return value == null ? "" : String.valueOf(value);
+    McpTerminalHealth readTerminalHealth(McpSessionIdRequest request) {
+        log.info("MCP terminal health tool invoked sessionId={}", request.sessionId());
+        return sessionRegistry.terminalHealth(request.sessionId());
     }
 }

@@ -51,11 +51,11 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
             }
             ExecutableElement method = (ExecutableElement) element;
             if (method.getParameters().size() > 1) {
-                error(method, "MCP methods may declare at most one argument map");
+                error(method, "MCP methods may declare at most one argument DTO");
                 continue;
             }
-            if (method.getParameters().size() == 1 && !isArgumentMap(method)) {
-                error(method, "MCP method argument must be java.util.Map<String, Object>");
+            if (method.getParameters().size() == 1 && isArgumentMap(method)) {
+                error(method, "MCP method argument must be a typed DTO, not a raw map");
                 continue;
             }
             if (method.getModifiers().contains(Modifier.PRIVATE)) {
@@ -97,6 +97,7 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
     private String source(String packageName, String ownerName, String generatedName, List<ExecutableElement> methods) {
         StringBuilder source = new StringBuilder();
         source.append("package ").append(packageName).append(";\n\n");
+        source.append("import com.fasterxml.jackson.databind.ObjectMapper;\n");
         source.append("import com.google.inject.Inject;\n");
         source.append("import cz.auderis.audatty.mcp.api.McpEndpointContribution;\n");
         source.append("import cz.auderis.audatty.mcp.api.McpResourceDescriptor;\n");
@@ -105,15 +106,21 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         source.append("import java.util.List;\n");
         source.append("import java.util.Map;\n\n");
         source.append("final class ").append(generatedName).append(" implements McpEndpointContribution {\n\n");
-        source.append("    private final ").append(ownerName).append(" target;\n\n");
+        source.append("    private final ").append(ownerName).append(" target;\n");
+        source.append("    private final ObjectMapper objectMapper;\n\n");
         source.append("    @Inject\n");
-        source.append("    ").append(generatedName).append("(").append(ownerName).append(" target) {\n");
+        source.append("    ").append(generatedName).append("(").append(ownerName).append(" target, ObjectMapper objectMapper) {\n");
         source.append("        this.target = target;\n");
+        source.append("        this.objectMapper = objectMapper;\n");
+        source.append("    }\n\n");
+        source.append("    ").append(generatedName).append("(").append(ownerName).append(" target) {\n");
+        source.append("        this(target, new ObjectMapper().findAndRegisterModules());\n");
         source.append("    }\n\n");
         appendResources(source, methods);
         appendTools(source, methods);
         appendReadResource(source, methods);
         appendCallTool(source, methods);
+        appendArgumentReader(source, methods);
         source.append("}\n");
         return source.toString();
     }
@@ -207,13 +214,26 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 source.append("            case ").append(quoted(tool.name()))
                         .append(" -> target.").append(method.getSimpleName()).append("(");
                 if (method.getParameters().size() == 1) {
-                    source.append("arguments");
+                    source.append("readArguments(arguments, ")
+                            .append(method.getParameters().getFirst().asType())
+                            .append(".class)");
                 }
                 source.append(");\n");
             }
         }
         source.append("            default -> throw new IllegalArgumentException(\"Unknown MCP tool name: \" + name);\n");
         source.append("        };\n");
+        source.append("    }\n\n");
+    }
+
+    private void appendArgumentReader(StringBuilder source, List<ExecutableElement> methods) {
+        boolean hasArguments = methods.stream().anyMatch(method -> method.getParameters().size() == 1);
+        if (!hasArguments) {
+            return;
+        }
+        source.append("    private <T> T readArguments(Map<String, Object> arguments, Class<T> type) {\n");
+        source.append("        Map<String, Object> safeArguments = arguments == null ? Map.of() : arguments;\n");
+        source.append("        return objectMapper.convertValue(safeArguments, type);\n");
         source.append("    }\n\n");
     }
 
