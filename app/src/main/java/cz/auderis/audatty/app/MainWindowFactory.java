@@ -21,6 +21,7 @@ import cz.auderis.audatty.settings.PortForwardingKind;
 import cz.auderis.audatty.settings.PortForwardingRule;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
+import cz.auderis.audatty.settings.SensitiveTextEntry;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
@@ -401,6 +402,7 @@ public final class MainWindowFactory {
         selectedSession().ifPresent(session -> PresentationWindow.present(
                 session.title,
                 session.presentationTitle,
+                settings.presentationSettings(),
                 session.terminalPanel,
                 () -> presentationModeAction.putValue(Action.SELECTED_KEY, false)));
     }
@@ -435,6 +437,7 @@ public final class MainWindowFactory {
         tabs.addTab("Main", groupMainPanel(frame, groupNode));
         tabs.addTab("Authentication", groupAuthenticationPanel(frame, groupNode));
         tabs.addTab("Visual", groupVisualPanel(frame, groupNode));
+        tabs.addTab("Shell integration", groupShellIntegrationPanel(frame, groupNode));
         return tabs;
     }
 
@@ -488,12 +491,21 @@ public final class MainWindowFactory {
                 preferences -> groupNode.terminalPreferences = preferences);
     }
 
+    private JPanel groupShellIntegrationPanel(JFrame frame, GroupNode groupNode) {
+        return terminalShellIntegrationPanel(
+                frame,
+                groupNode.terminalPreferences,
+                ancestorTerminalPreferences(groupNode),
+                preferences -> groupNode.terminalPreferences = preferences);
+    }
+
     private JTabbedPane serverPanel(JFrame frame, ServerNode serverNode) {
         JTabbedPane tabs = new JTabbedPane();
         tabs.addTab("Main", serverMainPanel(frame, serverNode));
         tabs.addTab("Connection", serverConnectionPanel(frame, serverNode));
         tabs.addTab("Authentication", serverAuthenticationPanel(frame, serverNode));
         tabs.addTab("Network", serverNetworkPanel(frame, serverNode));
+        tabs.addTab("Shell integration", serverShellIntegrationPanel(frame, serverNode));
         tabs.addTab("Presentation", serverPresentationPanel(frame, serverNode));
         tabs.addTab("Visual", terminalVisualPanel(frame, serverNode));
         return tabs;
@@ -677,15 +689,10 @@ public final class MainWindowFactory {
     }
 
     private JPanel serverNetworkPanel(JFrame frame, ServerNode serverNode) {
-        AntiIdleSettings antiIdle = serverNode.profile.antiIdleSettings();
         SshKeepaliveSettings keepalive = serverNode.profile.keepaliveSettings();
         JCheckBox keepaliveEnabledBox = new JCheckBox();
         keepaliveEnabledBox.setSelected(keepalive.enabled());
         JSpinner keepaliveIntervalSpinner = new JSpinner(new SpinnerNumberModel(keepalive.intervalSeconds(), 1, 86_400, 30));
-        JCheckBox enabledBox = new JCheckBox();
-        enabledBox.setSelected(antiIdle.enabled());
-        JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
-        JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
         JTextArea forwardingRules = new JTextArea(6, 48);
         forwardingRules.setText(PortForwardingRuleLineCodec.format(serverNode.profile.portForwardingRules()));
 
@@ -694,17 +701,10 @@ public final class MainWindowFactory {
         panel.add(keepaliveEnabledBox, "growx, wrap");
         panel.add(new JLabel("Keepalive interval seconds"), "");
         panel.add(keepaliveIntervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Shell anti-idle"), "");
-        panel.add(enabledBox, "growx, wrap");
-        panel.add(new JLabel("Interval seconds"), "");
-        panel.add(intervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Sequence"), "");
-        panel.add(sequenceField, "growx, wrap");
         panel.add(new JLabel("Forwarding rules"), "top");
         panel.add(new JScrollPane(forwardingRules), "growx, wrap");
         panel.add(new JLabel("Note"), "");
         panel.add(new JLabel("Forwarding syntax: LOCAL ENABLED name bindHost bindPort targetHost targetPort; DYNAMIC ENABLED name bindHost bindPort."), "growx, wrap");
-        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "skip, growx, wrap");
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
             try {
@@ -721,13 +721,70 @@ public final class MainWindowFactory {
                         old.presentationTitle(),
                         old.terminalPreferences(),
                         old.mcpAccessEnabled(),
-                        new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()),
+                        old.antiIdleSettings(),
                         new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(), ((Number) keepaliveIntervalSpinner.getValue()).intValue()),
                         PortForwardingRuleLineCodec.parse(forwardingRules.getText()));
                 saveSettings(frame);
             } catch (RuntimeException exception) {
                 JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
+        });
+        panel.add(saveButton, "skip, right");
+        return panel;
+    }
+
+    private JPanel serverShellIntegrationPanel(JFrame frame, ServerNode serverNode) {
+        AntiIdleSettings antiIdle = serverNode.profile.antiIdleSettings();
+        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), serverNode.profile.terminalPreferences().pastePolicy());
+        TerminalPreferences ancestor = ancestorTerminalPreferences(serverNode);
+        JCheckBox enabledBox = new JCheckBox();
+        enabledBox.setSelected(antiIdle.enabled());
+        JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
+        JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
+
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
+        panel.add(new JLabel("Shell anti-idle"), "");
+        panel.add(enabledBox, "growx, wrap");
+        panel.add(new JLabel("Interval seconds"), "");
+        panel.add(intervalSpinner, "growx, wrap");
+        panel.add(new JLabel("Sequence"), "");
+        panel.add(sequenceField, "growx, wrap");
+        panel.add(new JLabel("Note"), "");
+        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "growx, wrap");
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            SavedServerProfile old = serverNode.profile;
+            InheritableTerminalPreferences oldPreferences = old.terminalPreferences();
+            InheritableTerminalPreferences updatedPreferences = new InheritableTerminalPreferences(
+                    oldPreferences.fontFamily(),
+                    oldPreferences.fontSize(),
+                    oldPreferences.theme(),
+                    oldPreferences.cursorStyle(),
+                    oldPreferences.fontRenderingMode(),
+                    oldPreferences.scrollbackSize(),
+                    selectedNullable(pasteBox),
+                    oldPreferences.borderColor(),
+                    oldPreferences.borderSize(),
+                    oldPreferences.tintColor(),
+                    oldPreferences.tintStrength(),
+                    oldPreferences.parserPluginId());
+            serverNode.profile = new SavedServerProfile(
+                    old.id(),
+                    old.name(),
+                    old.host(),
+                    old.port(),
+                    old.username(),
+                    old.authentication(),
+                    old.privateKeyFile(),
+                    old.startupCommand(),
+                    old.presentationTitle(),
+                    updatedPreferences,
+                    old.mcpAccessEnabled(),
+                    new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()),
+                    old.keepaliveSettings(),
+                    old.portForwardingRules());
+            saveSettings(frame);
         });
         panel.add(saveButton, "skip, right");
         return panel;
@@ -767,7 +824,6 @@ public final class MainWindowFactory {
         JComboBox<CursorStyle> cursorBox = nullableCombo(CursorStyle.values(), preferences.cursorStyle());
         JComboBox<FontRenderingMode> fontRenderingBox = nullableCombo(FontRenderingMode.values(), preferences.fontRenderingMode());
         JTextField scrollbackField = new JTextField(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize().toString(), 8);
-        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), preferences.pastePolicy());
         JTextField borderColorField = new JTextField(nullToEmpty(preferences.borderColor()), 8);
         JTextField borderSizeField = new JTextField(preferences.borderSize() == null ? "" : preferences.borderSize().toString(), 8);
         JTextField tintColorField = new JTextField(nullToEmpty(preferences.tintColor()), 8);
@@ -819,7 +875,6 @@ public final class MainWindowFactory {
         addInheritedRow(panel, "Cursor", cursorBox, "Ancestor value: " + ancestor.cursorStyle(), () -> cursorBox.setSelectedItem(null));
         addInheritedRow(panel, "Font rendering", fontRenderingBox, "Ancestor value: " + ancestor.fontRenderingMode(), () -> fontRenderingBox.setSelectedItem(null));
         addInheritedRow(panel, "Scrollback", scrollbackField, "Ancestor value: " + ancestor.scrollbackSize(), () -> scrollbackField.setText(""));
-        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
         addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), "Ancestor value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
         addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
         addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), "Ancestor value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
@@ -839,7 +894,7 @@ public final class MainWindowFactory {
                         selectedNullable(cursorBox),
                         selectedNullable(fontRenderingBox),
                         optionalInteger(scrollbackField.getText()),
-                        selectedNullable(pasteBox),
+                        preferences.pastePolicy(),
                         blankToNull(borderColorField.getText()),
                         optionalInteger(borderSizeField.getText()),
                         blankToNull(tintColorField.getText()),
@@ -851,6 +906,38 @@ public final class MainWindowFactory {
             } catch (RuntimeException exception) {
                 JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
+        });
+        panel.add(saveButton, "skip, right");
+        return panel;
+    }
+
+    private JPanel terminalShellIntegrationPanel(
+            JFrame frame,
+            InheritableTerminalPreferences preferences,
+            TerminalPreferences ancestor,
+            Consumer<InheritableTerminalPreferences> saveConsumer
+    ) {
+        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), preferences.pastePolicy());
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow][]", ""));
+        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            InheritableTerminalPreferences updated = new InheritableTerminalPreferences(
+                    preferences.fontFamily(),
+                    preferences.fontSize(),
+                    preferences.theme(),
+                    preferences.cursorStyle(),
+                    preferences.fontRenderingMode(),
+                    preferences.scrollbackSize(),
+                    selectedNullable(pasteBox),
+                    preferences.borderColor(),
+                    preferences.borderSize(),
+                    preferences.tintColor(),
+                    preferences.tintStrength(),
+                    preferences.parserPluginId());
+            saveConsumer.accept(updated);
+            saveSettings(frame);
+            showSelectedNode(frame);
         });
         panel.add(saveButton, "skip, right");
         return panel;
@@ -936,7 +1023,9 @@ public final class MainWindowFactory {
                             current.terminalPreferences(),
                             toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
                             current.mcpSettings(),
-                            current.inputSequences());
+                            current.inputSequences(),
+                            current.presentationSettings(),
+                            current.sensitiveTextEntries());
                     settingsStore.save(settings);
                 } catch (IOException ignored) {
                 }
@@ -1479,7 +1568,9 @@ public final class MainWindowFactory {
                             updatedSettings.terminalPreferences(),
                             toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
                             updatedSettings.mcpSettings(),
-                            updatedSettings.inputSequences());
+                            updatedSettings.inputSequences(),
+                            updatedSettings.presentationSettings(),
+                            updatedSettings.sensitiveTextEntries());
                     settingsStore.save(settings);
                 } catch (IOException exception) {
                     JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
@@ -1523,11 +1614,12 @@ public final class MainWindowFactory {
 
     private void sendSensitiveText(JFrame frame) {
         selectedSession().ifPresent(session ->
-                SensitiveTextDialog.promptSensitiveText(
+                SensitiveTextDialog.promptStoredSensitiveText(
                                 frame,
                                 "Send Sensitive Text",
-                                "Send sensitive text to " + session.title + ". The value is not logged or stored.",
-                                "Sensitive text")
+                                "Send sensitive text to " + session.title + ". The value is not logged.",
+                                settings.sensitiveTextEntries(),
+                                entries -> saveSensitiveTextEntries(frame, entries))
                         .ifPresent(text -> {
                             try {
                                 session.coordinator.sendSensitiveText(text);
@@ -1535,6 +1627,15 @@ public final class MainWindowFactory {
                                 Arrays.fill(text, '\0');
                             }
                         }));
+    }
+
+    private void saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
+        try {
+            settings = settings.withSensitiveTextEntries(entries);
+            settingsStore.save(settings);
+        } catch (IOException exception) {
+            JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
+        }
     }
 
     private void refreshActionState() {
@@ -1765,7 +1866,9 @@ public final class MainWindowFactory {
                     settings.terminalPreferences(),
                     toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
                     settings.mcpSettings(),
-                    settings.inputSequences());
+                    settings.inputSequences(),
+                    settings.presentationSettings(),
+                    settings.sensitiveTextEntries());
             settingsStore.save(settings);
         } catch (IOException exception) {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);

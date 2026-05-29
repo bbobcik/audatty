@@ -60,6 +60,20 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldNotifySpecialKeyPresentationListeners() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<String> labels = new ArrayList<>();
+        panel.addSpecialKeyPresentationListener(labels::add);
+
+        // When
+        panel.handleTerminalSpecialKey(KeyEvent.VK_ENTER, 0);
+
+        // Then
+        assertThat(labels).containsExactly("enter");
+    }
+
+    @Test
     void shouldNotifySizeListenersWhenComponentSizeChanges() throws Exception {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));

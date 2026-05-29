@@ -1,0 +1,79 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import net.miginfocom.swing.MigLayout;
+
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JMenuItem;
+import javax.swing.JOptionPane;
+import javax.swing.JPopupMenu;
+import java.awt.Font;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+
+final class ConnectionInfoPanel extends JComponent {
+
+    private static final long serialVersionUID = 1L;
+
+    private final transient SshConnectionParameters parameters;
+
+    ConnectionInfoPanel(SshConnectionParameters parameters) {
+        this.parameters = parameters;
+        setLayout(new MigLayout("insets 8, fillx", "[grow]", "[]"));
+        JLabel summary = new JLabel(summary(parameters));
+        summary.setFont(summary.getFont().deriveFont(Font.BOLD));
+        add(summary, "growx");
+        installDetailsGestures();
+    }
+
+    private void installDetailsGestures() {
+        JPopupMenu menu = new JPopupMenu();
+        JMenuItem details = new JMenuItem("Connection Details");
+        details.addActionListener(event -> showDetails());
+        menu.add(details);
+        addMouseListener(new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent event) {
+                if (event.getClickCount() == 2) {
+                    showDetails();
+                }
+            }
+
+            @Override
+            public void mousePressed(MouseEvent event) {
+                maybeShowPopup(event);
+            }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                maybeShowPopup(event);
+            }
+
+            private void maybeShowPopup(MouseEvent event) {
+                if (event.isPopupTrigger()) {
+                    menu.show(ConnectionInfoPanel.this, event.getX(), event.getY());
+                }
+            }
+        });
+    }
+
+    private void showDetails() {
+        JOptionPane.showMessageDialog(
+                this,
+                "Host: " + parameters.host()
+                        + "\nPort: " + parameters.port()
+                        + "\nUsername: " + parameters.username()
+                        + "\nAuthentication: " + authenticationKind(parameters),
+                "Connection Details",
+                JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    private static String summary(SshConnectionParameters parameters) {
+        return parameters.username() + "@" + parameters.host() + ":" + parameters.port();
+    }
+
+    private static String authenticationKind(SshConnectionParameters parameters) {
+        return parameters.authentication().getClass().getSimpleName().replace("File", "");
+    }
+}

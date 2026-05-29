@@ -6,40 +6,53 @@ import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import net.miginfocom.swing.MigLayout;
 
+import javax.swing.ButtonGroup;
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JColorChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JPasswordField;
+import javax.swing.JRadioButton;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import java.awt.Color;
 import java.awt.Font;
 import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
+import java.util.EnumMap;
+import java.util.Map;
 import java.util.Optional;
 
 public final class PreferencesDialog {
 
-    private final JTextField applicationName = new JTextField(24);
-    private final JComboBox<String> fontFamily = new JComboBox<>(monospacedFontFamilies());
+    private static final String APPLICATION_NAME = "Audatty";
+
+    private final JTextField fontFamily = new JTextField(18);
     private final JSpinner fontSize = new JSpinner(new SpinnerNumberModel(14, 6, 72, 1));
-    private final JComboBox<TerminalThemeName> theme = new JComboBox<>(TerminalThemeName.values());
-    private final JComboBox<CursorStyle> cursorStyle = new JComboBox<>(CursorStyle.values());
-    private final JComboBox<FontRenderingMode> fontRenderingMode = new JComboBox<>(FontRenderingMode.values());
+    private final Map<CursorStyle, JRadioButton> cursorStyle = radioButtons(CursorStyle.values());
+    private final Map<FontRenderingMode, JRadioButton> fontRenderingMode = radioButtons(FontRenderingMode.values());
     private final JSpinner scrollbackSize = new JSpinner(new SpinnerNumberModel(1_000, 0, 1_000_000, 100));
-    private final JComboBox<PastePolicy> pastePolicy = new JComboBox<>(PastePolicy.values());
+    private final Map<PastePolicy, JRadioButton> pastePolicy = radioButtons(PastePolicy.values());
+    private final JTextField presentationTitleFontFamily = new JTextField(18);
+    private final JSpinner presentationTitleFontSize = new JSpinner(new SpinnerNumberModel(28, 6, 96, 1));
+    private final JTextField presentationTitleForegroundColor = new JTextField(8);
+    private final JTextField presentationTitleBackgroundColor = new JTextField(8);
+    private final JCheckBox presentationShowSpecialKeys = new JCheckBox();
     private final JCheckBox mcpEnabled = new JCheckBox();
     private final JTextField mcpBindAddress = new JTextField(16);
     private final JSpinner mcpPort = new JSpinner(new SpinnerNumberModel(McpSettings.DEFAULT_PORT, 1, 65_535, 1));
-    private final JComboBox<McpAuthorizationMode> mcpAuthorizationMode = new JComboBox<>(McpAuthorizationMode.values());
+    private final Map<McpAuthorizationMode, JRadioButton> mcpAuthorizationMode = radioButtons(McpAuthorizationMode.values());
     private final JPasswordField mcpAccessToken = new JPasswordField(24);
     private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
 
@@ -49,13 +62,16 @@ public final class PreferencesDialog {
 
         JTabbedPane contentPanel = contentPanel();
         while (true) {
-            int result = JOptionPane.showConfirmDialog(
+            int result = JOptionPane.showOptionDialog(
                     owner,
                     contentPanel,
                     "Application Configuration",
                     JOptionPane.OK_CANCEL_OPTION,
-                    JOptionPane.PLAIN_MESSAGE);
-            if (result != JOptionPane.OK_OPTION) {
+                    JOptionPane.PLAIN_MESSAGE,
+                    null,
+                    new Object[] { "Save", "Cancel" },
+                    "Save");
+            if (result != 0) {
                 return Optional.empty();
             }
             try {
@@ -69,18 +85,22 @@ public final class PreferencesDialog {
     private void apply(ApplicationSettings settings) {
         TerminalPreferences preferences = settings.terminalPreferences();
         McpSettings mcpSettings = settings.mcpSettings();
-        applicationName.setText(settings.applicationName());
-        fontFamily.setSelectedItem(preferences.fontFamily());
+        PresentationSettings presentationSettings = settings.presentationSettings();
+        fontFamily.setText(preferences.fontFamily());
         fontSize.setValue(preferences.fontSize());
-        theme.setSelectedItem(preferences.theme());
-        cursorStyle.setSelectedItem(preferences.cursorStyle());
-        fontRenderingMode.setSelectedItem(preferences.fontRenderingMode());
+        selectRadio(cursorStyle, preferences.cursorStyle());
+        selectRadio(fontRenderingMode, preferences.fontRenderingMode());
         scrollbackSize.setValue(preferences.scrollbackSize());
-        pastePolicy.setSelectedItem(preferences.pastePolicy());
+        selectRadio(pastePolicy, preferences.pastePolicy());
+        presentationTitleFontFamily.setText(presentationSettings.titleFontFamily());
+        presentationTitleFontSize.setValue(presentationSettings.titleFontSize());
+        presentationTitleForegroundColor.setText(nullToEmpty(presentationSettings.titleForegroundColor()));
+        presentationTitleBackgroundColor.setText(nullToEmpty(presentationSettings.titleBackgroundColor()));
+        presentationShowSpecialKeys.setSelected(presentationSettings.showSpecialKeys());
         mcpEnabled.setSelected(mcpSettings.enabled());
         mcpBindAddress.setText(mcpSettings.bindAddress());
         mcpPort.setValue(mcpSettings.port());
-        mcpAuthorizationMode.setSelectedItem(mcpSettings.authorizationMode());
+        selectRadio(mcpAuthorizationMode, mcpSettings.authorizationMode());
         mcpAccessToken.setText(mcpSettings.accessToken());
         mcpAccessTokenHttpHeader.setText(mcpSettings.accessTokenHttpHeader());
     }
@@ -88,27 +108,33 @@ public final class PreferencesDialog {
     private ApplicationSettings toApplicationSettings(ApplicationSettings current) {
         TerminalPreferences currentPreferences = current.terminalPreferences();
         TerminalPreferences preferences = new TerminalPreferences(
-                String.valueOf(fontFamily.getSelectedItem()),
+                fontFamily.getText().trim(),
                 ((Number) fontSize.getValue()).intValue(),
-                (TerminalThemeName) theme.getSelectedItem(),
-                (CursorStyle) cursorStyle.getSelectedItem(),
-                (FontRenderingMode) fontRenderingMode.getSelectedItem(),
+                TerminalThemeName.DARK,
+                selectedRadio(cursorStyle),
+                selectedRadio(fontRenderingMode),
                 ((Number) scrollbackSize.getValue()).intValue(),
-                (PastePolicy) pastePolicy.getSelectedItem(),
+                selectedRadio(pastePolicy),
                 currentPreferences.borderColor(),
                 currentPreferences.borderSize(),
                 currentPreferences.tintColor(),
                 currentPreferences.tintStrength(),
                 currentPreferences.parserPluginId());
+        PresentationSettings presentationSettings = new PresentationSettings(
+                presentationTitleFontFamily.getText().trim(),
+                ((Number) presentationTitleFontSize.getValue()).intValue(),
+                blankToNull(presentationTitleForegroundColor.getText()),
+                blankToNull(presentationTitleBackgroundColor.getText()),
+                presentationShowSpecialKeys.isSelected());
         McpSettings mcpSettings = new McpSettings(
                 mcpEnabled.isSelected(),
                 mcpBindAddress.getText().trim(),
                 ((Number) mcpPort.getValue()).intValue(),
-                (McpAuthorizationMode) mcpAuthorizationMode.getSelectedItem(),
+                selectedRadio(mcpAuthorizationMode),
                 String.valueOf(mcpAccessToken.getPassword()),
                 mcpAccessTokenHttpHeader.getText().trim());
         return new ApplicationSettings(
-                applicationName.getText().trim(),
+                APPLICATION_NAME,
                 current.lastHost(),
                 current.lastPort(),
                 current.lastUsername(),
@@ -117,40 +143,62 @@ public final class PreferencesDialog {
                 preferences,
                 current.rootGroup(),
                 mcpSettings,
-                current.inputSequences());
+                current.inputSequences(),
+                presentationSettings,
+                current.sensitiveTextEntries());
     }
 
     private JTabbedPane contentPanel() {
         JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Main", mainPanel());
+        tabs.addTab("Application", mainPanel());
         tabs.addTab("Visual", visualPanel());
-        tabs.addTab("MCP", mcpPanel());
+        tabs.addTab("Shell integration", shellIntegrationPanel());
+        tabs.addTab("Presentation", presentationPanel());
+        tabs.addTab("AI integration", mcpPanel());
         return tabs;
     }
 
     private JPanel mainPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Application name"));
-        panel.add(applicationName, "growx, wrap");
+        panel.add(new JLabel(APPLICATION_NAME), "growx, wrap");
         return panel;
     }
 
     private JPanel visualPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Font"));
-        panel.add(fontFamily, "growx, wrap");
+        panel.add(fontSelectionPanel(), "growx, wrap");
         panel.add(new JLabel("Font size"));
         panel.add(fontSize, "growx, wrap");
-        panel.add(new JLabel("Theme"));
-        panel.add(theme, "growx, wrap");
         panel.add(new JLabel("Cursor"));
-        panel.add(cursorStyle, "growx, wrap");
+        panel.add(radioPanel(cursorStyle), "growx, wrap");
         panel.add(new JLabel("Font rendering"));
-        panel.add(fontRenderingMode, "growx, wrap");
+        panel.add(radioPanel(fontRenderingMode), "growx, wrap");
         panel.add(new JLabel("Scrollback"));
         panel.add(scrollbackSize, "growx, wrap");
-        panel.add(new JLabel("Paste"));
-        panel.add(pastePolicy, "growx, wrap");
+        return panel;
+    }
+
+    private JPanel shellIntegrationPanel() {
+        JPanel panel = sectionPanel();
+        panel.add(new JLabel("Paste policy"));
+        panel.add(radioPanel(pastePolicy), "growx, wrap");
+        return panel;
+    }
+
+    private JPanel presentationPanel() {
+        JPanel panel = sectionPanel();
+        panel.add(new JLabel("Title font"));
+        panel.add(fontTextFieldPanel(presentationTitleFontFamily), "growx, wrap");
+        panel.add(new JLabel("Title font size"));
+        panel.add(presentationTitleFontSize, "growx, wrap");
+        panel.add(new JLabel("Title foreground"));
+        panel.add(colorFieldPanel(presentationTitleForegroundColor), "growx, wrap");
+        panel.add(new JLabel("Title background"));
+        panel.add(colorFieldPanel(presentationTitleBackgroundColor), "growx, wrap");
+        panel.add(new JLabel("Show special keys"));
+        panel.add(presentationShowSpecialKeys, "growx, wrap");
         return panel;
     }
 
@@ -163,7 +211,7 @@ public final class PreferencesDialog {
         panel.add(new JLabel("Port"));
         panel.add(mcpPort, "growx, wrap");
         panel.add(new JLabel("Authorization"));
-        panel.add(mcpAuthorizationMode, "growx, wrap");
+        panel.add(radioPanel(mcpAuthorizationMode), "growx, wrap");
         panel.add(new JLabel("Access token"));
         panel.add(mcpAccessToken, "growx, wrap");
         panel.add(new JLabel("Token HTTP header"));
@@ -175,6 +223,89 @@ public final class PreferencesDialog {
 
     private JPanel sectionPanel() {
         return new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+    }
+
+    private JPanel fontSelectionPanel() {
+        return fontTextFieldPanel(fontFamily);
+    }
+
+    private JPanel fontTextFieldPanel(JTextField field) {
+        field.setEditable(false);
+        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
+        JButton chooseButton = new JButton("Choose");
+        chooseButton.addActionListener(event -> chooseFont(field));
+        panel.add(field, "growx");
+        panel.add(chooseButton);
+        return panel;
+    }
+
+    private void chooseFont(JTextField target) {
+        JComboBox<String> fonts = new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
+        fonts.setSelectedItem(target.getText().isBlank() ? Font.MONOSPACED : target.getText());
+        int result = JOptionPane.showConfirmDialog(null, fonts, "Choose Font", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result == JOptionPane.OK_OPTION) {
+            target.setText(String.valueOf(fonts.getSelectedItem()));
+        }
+    }
+
+    private JPanel colorFieldPanel(JTextField field) {
+        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
+        JButton chooseButton = new JButton("Choose");
+        chooseButton.addActionListener(event -> {
+            Color current = parseColor(field.getText()).orElse(Color.WHITE);
+            Color selected = JColorChooser.showDialog(panel, "Choose Color", current);
+            if (selected != null) {
+                field.setText(String.format("#%02X%02X%02X", selected.getRed(), selected.getGreen(), selected.getBlue()));
+            }
+        });
+        panel.add(field, "growx");
+        panel.add(chooseButton);
+        return panel;
+    }
+
+    private Optional<Color> parseColor(String text) {
+        if (text == null || text.isBlank() || !text.matches("#[0-9a-fA-F]{6}")) {
+            return Optional.empty();
+        }
+        return Optional.of(Color.decode(text));
+    }
+
+    private static <E extends Enum<E>> Map<E, JRadioButton> radioButtons(E[] values) {
+        Map<E, JRadioButton> result = new EnumMap<>(values[0].getDeclaringClass());
+        ButtonGroup group = new ButtonGroup();
+        for (E value : values) {
+            JRadioButton button = new JRadioButton(value.name());
+            group.add(button);
+            result.put(value, button);
+        }
+        return result;
+    }
+
+    private static <E extends Enum<E>> JPanel radioPanel(Map<E, JRadioButton> buttons) {
+        JPanel panel = new JPanel(new MigLayout("insets 0, flowx", "", ""));
+        buttons.values().forEach(panel::add);
+        return panel;
+    }
+
+    private static <E extends Enum<E>> void selectRadio(Map<E, JRadioButton> buttons, E value) {
+        buttons.get(value).setSelected(true);
+    }
+
+    private static <E extends Enum<E>> E selectedRadio(Map<E, JRadioButton> buttons) {
+        return buttons.entrySet().stream()
+                .filter(entry -> entry.getValue().isSelected())
+                .map(Map.Entry::getKey)
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private static String nullToEmpty(String text) {
+        return text == null ? "" : text;
+    }
+
+    private static String blankToNull(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.isEmpty() ? null : value;
     }
 
     private static String[] monospacedFontFamilies() {

@@ -26,8 +26,9 @@ The dialog uses a password field, a show toggle, and explicit OK and Cancel hand
 The dialog returns a character array and does not persist the entered value.
 The saved-server password prompt and ad hoc password authentication flow use this dialog.
 
-Stored passwords are deferred to a later ADR.
-That later ADR must choose a credential storage backend, define save and delete behavior, and define how saved credentials are scoped.
+Stored operating-system-backed credentials are deferred to a later ADR.
+Manual sensitive text entries may be stored in Audatty settings JSON for users who explicitly choose that workflow.
+The UI must not imply that JSON-backed entries are protected by an operating-system credential vault.
 
 ## Feature List
 
@@ -42,7 +43,7 @@ That later ADR must choose a credential storage backend, define save and delete 
 
 ## Out Of Scope
 
-- Stored passwords.
+- Operating-system credential-vault integration.
 - Private-key passphrase storage.
 - Operating-system credential-store integration.
 - Password reuse across sessions.
@@ -57,12 +58,18 @@ Implement the reusable dialog and route existing password authentication prompts
 Keep all password values transient.
 This phase should land as one commit.
 
-### Phase 5B: Credential Storage Design
+### Phase 5B: JSON-Backed Sensitive Entry List
+
+Add a small stored-entry list to the Send Sensitive Text dialog.
+The entries are persisted in Audatty settings JSON and are therefore convenient but not vault-protected.
+Sending an entry uses the same redacted sensitive-input boundary as manually typed sensitive text.
+
+### Phase 5C: Credential Storage Design
 
 Prepare a later ADR before adding stored passwords.
 The ADR must define the credential-store backend, credential lookup key, UI save/delete controls, migration behavior, and failure behavior.
 
-### Phase 5C: Sensitive Terminal Input Boundary
+### Phase 5D: Sensitive Terminal Input Boundary
 
 Prepare a later ADR before adding special handling for sensitive text sent to an already connected terminal.
 That ADR must define how sensitive input is delimited so logs, captures, dumps, MCP output, and future automation traces can exclude it.

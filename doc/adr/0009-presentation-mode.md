@@ -25,8 +25,8 @@ The first subphase provides an inert text mirror of the selected active terminal
 The mirror uses the selected terminal's visible text, font family, theme colors, and a larger font size.
 It refreshes periodically and does not send input to the session.
 
-Exact styled cell rendering, transient screenshots, special-keystroke display, and graphic annotation are deferred.
-Those later features need a richer presentation renderer and additional interaction decisions.
+Exact styled cell rendering, transient screenshots, and graphic annotation are deferred.
+The presentation window can show a transient special-key overlay when enabled in application presentation settings.
 
 ## Feature List
 
@@ -47,7 +47,6 @@ Those later features need a richer presentation renderer and additional interact
 - Cursor rendering.
 - Text selection in the presentation window.
 - Transient screenshots.
-- Special-keystroke display.
 - Graphic annotation.
 - Multiple synchronized presentation windows for one session.
 - Presentation-specific persisted settings.
@@ -66,7 +65,7 @@ This phase should have its own ADR update or follow-up ADR if renderer extractio
 
 ### Phase 6C: Presentation Tools
 
-Add transient screenshots, special-keystroke display, and graphic annotation after the styled mirror exists.
+Add transient screenshots and graphic annotation after the styled mirror exists.
 Each tool can be its own commit if the implementation is separable.
 
 ## Implementation Notes

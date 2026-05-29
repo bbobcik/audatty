@@ -187,6 +187,12 @@ Application status:
 - App version/build if available.
 - MCP enabled/running/failed state.
 
+Capability coverage:
+
+- Audatty capability codes and names.
+- Current MCP coverage state.
+- Read-only versus deferred control-plane exposure.
+
 Connection manager summary:
 
 - Saved-server names and IDs for MCP-enabled saved servers.

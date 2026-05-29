@@ -38,7 +38,8 @@ Saved-server-only settings do not inherit.
 - Inherited: No.
 - Validation: Required, non-blank.
 - Current default: `Audatty`.
-- UI section: Application preferences / Main.
+- UI section: Fixed application identity.
+- Notes: The application name is fixed and is no longer user-editable.
 
 ### Connection Tree
 
@@ -56,7 +57,7 @@ Saved-server-only settings do not inherit.
 - Inherited: No.
 - Validation: Null becomes default MCP settings.
 - Current default: disabled, loopback bind address, port `37701`, and approval-dialog authorization.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 - Notes: Initial implementation exposes application status only.
 
 ### Input Sequences
@@ -72,6 +73,32 @@ Saved-server-only settings do not inherit.
   - Sequence contents are persisted in Audatty settings JSON.
   - Sequence contents should not contain passwords, tokens, or other secrets.
 
+### Presentation Settings
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.presentationSettings`.
+- Inherited: No.
+- Validation: Null becomes default presentation settings.
+- Current default: title font `Monospaced`, title size `28`, terminal-derived title colors, special-key overlay disabled.
+- UI section: Application preferences / Presentation.
+- Notes:
+  - These settings control presentation title rendering and whether invisible special keys are shown as transient overlays.
+  - The presentation window remains a single shared window.
+
+### Sensitive Text Entries
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.sensitiveTextEntries`.
+- Inherited: No.
+- Validation: Null becomes empty list.
+- Current default: empty list.
+- UI section: Terminal / Send Sensitive Text.
+- Notes:
+  - Entries are persisted in Audatty settings JSON.
+  - Sending an entry uses the redacted sensitive-input path.
+  - Entry values are not logged or exposed through MCP summaries.
+  - This is not an operating-system credential vault.
+
 ## MCP
 
 These settings control the optional local MCP endpoint.
@@ -86,7 +113,7 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Inherited: No.
 - Validation: Boolean.
 - Current default: `false`.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 - Notes: When disabled, no MCP HTTP listener is started.
 
 ### Bind Address
@@ -96,7 +123,7 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Inherited: No.
 - Validation: Must be `127.0.0.1`.
 - Current default: `127.0.0.1`.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 - Notes: Non-loopback binding is intentionally deferred.
 
 ### Port
@@ -106,7 +133,7 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Inherited: No.
 - Validation: Must be between 1 and 65535.
 - Current default: `37701`.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 
 ### Authorization Mode
 
@@ -115,7 +142,7 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Inherited: No.
 - Values: `NONE`, `TOKEN`, `APPROVAL_DIALOG`.
 - Current default: `APPROVAL_DIALOG`.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 - Notes: Approval-dialog mode is defined but the first endpoint slice denies requests until UI approval is implemented.
 
 ### Access Token
@@ -125,7 +152,7 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Inherited: No.
 - Validation: Null becomes empty string.
 - Current default: empty.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 - Notes: Used only when authorization mode is `TOKEN`.
 
 ### Access Token HTTP Header
@@ -135,7 +162,7 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Inherited: No.
 - Validation: Blank values become `X-Audatty-MCP-Token`.
 - Current default: `X-Audatty-MCP-Token`.
-- UI section: Application preferences / MCP.
+- UI section: Application preferences / AI integration.
 - Notes: Carries the access token for token authorization.
 
 ## Recent / Ad Hoc Connection Compatibility
@@ -291,7 +318,7 @@ saved-server-only and should not be inherited.
 - Inherited: No.
 - Validation: Null becomes disabled settings.
 - Current default: disabled, interval `300`, empty sequence.
-- UI section: Saved server / Network.
+- UI section: Saved server / Shell integration.
 - Notes:
   - Shell anti-idle sends configured text to the remote shell.
   - Shell anti-idle is distinct from SSH keepalive.
@@ -305,7 +332,7 @@ saved-server-only and should not be inherited.
 - Inherited: No.
 - Validation: Null becomes disabled settings.
 - Current default: disabled, interval `60`.
-- UI section: Saved server / Network.
+- UI section: Saved server / Shell integration.
 - Notes:
   - SSH keepalive uses SSH protocol heartbeat messages.
   - SSH keepalive is distinct from shell anti-idle and does not send shell input.
@@ -317,7 +344,7 @@ saved-server-only and should not be inherited.
 - Inherited: No.
 - Validation: Boolean.
 - Current default: `false`.
-- UI section: Saved server / Network.
+- UI section: Saved server / Shell integration.
 
 ### SSH Keepalive Interval Seconds
 
@@ -326,7 +353,7 @@ saved-server-only and should not be inherited.
 - Inherited: No.
 - Validation: Non-positive values become `60`.
 - Current default: `60`.
-- UI section: Saved server / Network.
+- UI section: Saved server / Shell integration.
 
 ### Port Forwarding Rules
 
@@ -454,6 +481,7 @@ saved-server-only and should not be inherited.
 - Notes:
   - Used when effective authentication method is public key.
   - File selector is provided.
+  - OpenSSH private-key files and PuTTY `.ppk` key files are supported.
   - Field is hidden when effective authentication is password, but its contents
     are retained.
   - Passwords and private-key passphrases are intentionally not stored.
@@ -501,7 +529,8 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Values: `DARK`, `LIGHT`.
 - Current application default: `DARK`.
-- UI sections: Group / Visual, Saved server / Visual.
+- UI sections: Not currently user-editable.
+- Notes: Dark mode is the product default; theme selection is intentionally hidden for now.
 
 ### Cursor Style
 
@@ -513,7 +542,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Values: `BLOCK`, `UNDERLINE`, `BAR`.
 - Current application default: `BLOCK`.
-- UI sections: Group / Visual, Saved server / Visual.
+- UI sections: Application preferences / Shell integration, Group / Shell integration, Saved server / Shell integration.
 
 ### Font Rendering Mode
 
@@ -556,7 +585,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Values: confirm multiline, paste immediately, reject multiline.
 - Current application default: confirm multiline.
-- UI sections: Group / Visual, Saved server / Visual.
+- UI sections: Application preferences / Shell integration, Group / Shell integration, Saved server / Shell integration.
 
 ### Terminal Parser Plug-In
 

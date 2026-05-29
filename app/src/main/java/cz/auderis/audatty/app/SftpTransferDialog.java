@@ -22,10 +22,13 @@ import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
+import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
+import java.io.File;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +41,7 @@ final class SftpTransferDialog {
     private final Consumer<SftpTransferActivity> activityConsumer;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-sftp-ui-", 0).factory());
     private final DefaultListModel<SftpFileEntry> entryModel = new DefaultListModel<>();
+    private final DefaultListModel<File> localEntryModel = new DefaultListModel<>();
     private SftpTransferHandle activeTransfer;
 
     SftpTransferDialog(SftpTransferService transferService) {
@@ -62,6 +66,9 @@ final class SftpTransferDialog {
         JTextField remoteDirectory = new JTextField(".", 32);
         JList<SftpFileEntry> entries = new JList<>(entryModel);
         entries.setCellRenderer(new EntryRenderer());
+        JTextField localDirectory = new JTextField(Path.of(".").toAbsolutePath().normalize().toString(), 32);
+        JList<File> localEntries = new JList<>(localEntryModel);
+        localEntries.setCellRenderer(new LocalEntryRenderer());
         JLabel status = new JLabel(" ");
         JProgressBar progress = new JProgressBar(0, 100);
         JCheckBox followCurrentDirectory = new JCheckBox("Use terminal current directory");
@@ -69,33 +76,52 @@ final class SftpTransferDialog {
         followCurrentDirectory.setToolTipText(startDirectory.detail());
         JCheckBox overwrite = new JCheckBox("Overwrite");
         JButton refresh = new JButton("Refresh");
+        JButton refreshLocal = new JButton("Refresh");
         JButton up = new JButton("Up");
+        JButton localUp = new JButton("Up");
         JButton open = new JButton("Open");
+        JButton openLocal = new JButton("Open");
         JButton download = new JButton("Download");
         JButton upload = new JButton("Upload");
         JButton cancel = new JButton("Cancel");
         cancel.setEnabled(false);
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[][grow][]", "[][][grow][][]"));
-        panel.add(new JLabel("Remote directory"), "");
-        panel.add(remoteDirectory, "growx");
-        panel.add(refresh, "wrap");
-        panel.add(new JLabel("Start directory"), "");
-        panel.add(followCurrentDirectory, "span 2, growx, wrap");
-        panel.add(new JScrollPane(entries), "span 3, grow, wrap");
-        panel.add(up, "split 6");
-        panel.add(open);
-        panel.add(download);
-        panel.add(upload);
-        panel.add(overwrite);
-        panel.add(cancel, "wrap");
-        panel.add(progress, "span 3, growx, wrap");
-        panel.add(status, "span 3, growx");
+        JPanel remotePanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][][grow][]"));
+        remotePanel.add(new JLabel("Remote directory"), "");
+        remotePanel.add(remoteDirectory, "growx");
+        remotePanel.add(refresh, "wrap");
+        remotePanel.add(new JLabel("Start directory"), "");
+        remotePanel.add(followCurrentDirectory, "span 2, growx, wrap");
+        remotePanel.add(new JScrollPane(entries), "span 3, grow, wrap");
+        remotePanel.add(up, "split 3");
+        remotePanel.add(open);
+        remotePanel.add(download, "wrap");
+
+        JPanel localPanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][grow][]"));
+        localPanel.add(new JLabel("Local directory"), "");
+        localPanel.add(localDirectory, "growx");
+        localPanel.add(refreshLocal, "wrap");
+        localPanel.add(new JScrollPane(localEntries), "span 3, grow, wrap");
+        localPanel.add(localUp, "split 4");
+        localPanel.add(openLocal);
+        localPanel.add(upload);
+        localPanel.add(overwrite, "wrap");
+
+        JSplitPane fileSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, remotePanel, localPanel);
+        fileSplit.setResizeWeight(0.5);
+
+        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[grow]", "[][grow][][]"));
+        panel.add(new ConnectionInfoPanel(parameters), "growx, wrap");
+        panel.add(fileSplit, "grow, wrap");
+        panel.add(cancel, "right, wrap");
+        panel.add(progress, "growx, wrap");
+        panel.add(status, "growx");
         dialog.setContentPane(panel);
-        dialog.setSize(760, 520);
+        dialog.setSize(980, 620);
         dialog.setLocationRelativeTo(owner);
 
         Runnable load = () -> loadDirectory(dialog, parameters, remoteDirectory.getText(), status);
+        Runnable loadLocal = () -> loadLocalDirectory(localDirectory.getText(), status);
         followCurrentDirectory.addActionListener(event -> {
             if (followCurrentDirectory.isSelected()) {
                 remoteDirectory.setText(startDirectory.path());
@@ -103,10 +129,16 @@ final class SftpTransferDialog {
             }
         });
         refresh.addActionListener(event -> load.run());
+        refreshLocal.addActionListener(event -> loadLocal.run());
         remoteDirectory.addActionListener(event -> load.run());
+        localDirectory.addActionListener(event -> loadLocal.run());
         up.addActionListener(event -> {
             remoteDirectory.setText(parent(remoteDirectory.getText()));
             load.run();
+        });
+        localUp.addActionListener(event -> {
+            localDirectory.setText(parentPath(localDirectory.getText()));
+            loadLocal.run();
         });
         open.addActionListener(event -> {
             SftpFileEntry selected = entries.getSelectedValue();
@@ -115,21 +147,25 @@ final class SftpTransferDialog {
                 load.run();
             }
         });
+        openLocal.addActionListener(event -> {
+            File selected = localEntries.getSelectedValue();
+            if (selected != null && selected.isDirectory()) {
+                localDirectory.setText(selected.toPath().toAbsolutePath().normalize().toString());
+                loadLocal.run();
+            }
+        });
         download.addActionListener(event -> {
             SftpFileEntry selected = entries.getSelectedValue();
             if (selected == null || selected.directory()) {
                 return;
             }
-            JFileChooser chooser = new JFileChooser();
-            chooser.setSelectedFile(Path.of(selected.name()).toFile());
-            if (chooser.showSaveDialog(dialog) == JFileChooser.APPROVE_OPTION) {
-                startDownload(parameters, selected.path(), chooser.getSelectedFile().toPath(), overwrite.isSelected(), status, progress, cancel);
-            }
+            Path localPath = Path.of(localDirectory.getText(), selected.name());
+            startDownload(parameters, selected.path(), localPath, overwrite.isSelected(), status, progress, cancel);
         });
         upload.addActionListener(event -> {
-            JFileChooser chooser = new JFileChooser();
-            if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
-                Path localPath = chooser.getSelectedFile().toPath();
+            File selected = localEntries.getSelectedValue();
+            if (selected != null && selected.isFile()) {
+                Path localPath = selected.toPath();
                 String remotePath = child(remoteDirectory.getText(), localPath.getFileName().toString());
                 startUpload(parameters, localPath, remotePath, overwrite.isSelected(), status, progress, cancel, load);
             }
@@ -144,6 +180,7 @@ final class SftpTransferDialog {
             @Override
             public void windowOpened(java.awt.event.WindowEvent event) {
                 load.run();
+                loadLocal.run();
             }
 
             @Override
@@ -152,6 +189,24 @@ final class SftpTransferDialog {
             }
         });
         dialog.setVisible(true);
+    }
+
+    private void loadLocalDirectory(String directory, JLabel status) {
+        File dir = Path.of(directory == null || directory.isBlank() ? "." : directory).toFile();
+        File[] files = dir.listFiles();
+        localEntryModel.clear();
+        if (files == null) {
+            status.setText("Local directory cannot be read: " + dir);
+            return;
+        }
+        Arrays.stream(files)
+                .sorted((left, right) -> {
+                    if (left.isDirectory() != right.isDirectory()) {
+                        return left.isDirectory() ? -1 : 1;
+                    }
+                    return left.getName().compareToIgnoreCase(right.getName());
+                })
+                .forEach(localEntryModel::addElement);
     }
 
     private void loadDirectory(JDialog dialog, SshConnectionParameters parameters, String directory, JLabel status) {
@@ -255,6 +310,12 @@ final class SftpTransferDialog {
         return ".".equals(value) || value.endsWith("/") ? value + name : value + '/' + name;
     }
 
+    private static String parentPath(String path) {
+        Path value = Path.of(path == null || path.isBlank() ? "." : path).toAbsolutePath().normalize();
+        Path parent = value.getParent();
+        return parent == null ? value.toString() : parent.toString();
+    }
+
     private static final class EntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
@@ -264,6 +325,20 @@ final class SftpTransferDialog {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
             if (value instanceof SftpFileEntry entry) {
                 label.setText((entry.directory() ? "[dir] " : "      ") + entry.name() + "  " + entry.size() + " bytes");
+            }
+            return label;
+        }
+    }
+
+    private static final class LocalEntryRenderer extends DefaultListCellRenderer {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
+            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
+            if (value instanceof File file) {
+                label.setText((file.isDirectory() ? "[dir] " : "      ") + file.getName());
             }
             return label;
         }

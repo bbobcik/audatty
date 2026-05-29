@@ -52,9 +52,11 @@ class SettingsJsonMapperTest {
                         InheritableTerminalPreferences.empty(),
                         InheritableAuthenticationSettings.empty(),
                         List.of(),
-                        List.of(profile)),
+                List.of(profile)),
                 settings.mcpSettings(),
-                settings.inputSequences());
+                settings.inputSequences(),
+                settings.presentationSettings(),
+                List.of(new SensitiveTextEntry("secret-1", "Root password", "correct horse battery staple")));
 
         // When
         String json = mapper.writeValueAsString(settings);

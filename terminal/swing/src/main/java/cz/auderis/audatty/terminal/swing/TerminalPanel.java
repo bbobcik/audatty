@@ -61,6 +61,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
     private final transient List<TerminalHyperlinkRange> hyperlinkRanges;
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
+    private final transient List<Consumer<String>> specialKeyPresentationListeners;
     private final transient List<Consumer<Boolean>> focusStateListeners;
     private final transient TerminalStreamParser parser;
     private final transient TerminalMouseEncoder mouseEncoder;
@@ -94,6 +95,7 @@ public final class TerminalPanel extends JComponent {
         this.semanticEventListeners = new ArrayList<>();
         this.hyperlinkRanges = new ArrayList<>();
         this.pasteActivityListeners = new ArrayList<>();
+        this.specialKeyPresentationListeners = new ArrayList<>();
         this.focusStateListeners = new ArrayList<>();
         TerminalParserPlugin selectedParserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
         this.parser = selectedParserPlugin.createParser(
@@ -164,6 +166,16 @@ public final class TerminalPanel extends JComponent {
 
     public void addPasteActivityListener(TerminalPasteActivityListener listener) {
         pasteActivityListeners.add(listener);
+    }
+
+    public void addSpecialKeyPresentationListener(Consumer<String> listener) {
+        if (listener != null) {
+            specialKeyPresentationListeners.add(listener);
+        }
+    }
+
+    public void removeSpecialKeyPresentationListener(Consumer<String> listener) {
+        specialKeyPresentationListeners.remove(listener);
     }
 
     public void addFocusStateListener(Consumer<Boolean> listener) {
@@ -562,6 +574,9 @@ public final class TerminalPanel extends JComponent {
             return;
         }
         inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad()).ifPresent(bytes -> {
+            if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalControlKey(event)) {
+                emitSpecialKeyPresentation(inputKind(event));
+            }
             log.trace(
                     "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
                     inputKind(event),
@@ -588,7 +603,10 @@ public final class TerminalPanel extends JComponent {
             return false;
         }
         inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
-                .ifPresent(this::emitInput);
+                .ifPresent(bytes -> {
+                    emitSpecialKeyPresentation(inputKind(keyCode));
+                    emitInput(bytes);
+                });
         return true;
     }
 
@@ -631,6 +649,10 @@ public final class TerminalPanel extends JComponent {
     private void emitInput(byte[] bytes) {
         byte[] copy = bytes.clone();
         inputListeners.forEach(listener -> listener.onInput(copy.clone()));
+    }
+
+    private void emitSpecialKeyPresentation(String label) {
+        specialKeyPresentationListeners.forEach(listener -> listener.accept(label));
     }
 
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
@@ -732,7 +754,14 @@ public final class TerminalPanel extends JComponent {
         if (event.getID() == KeyEvent.KEY_TYPED) {
             return "printable";
         }
-        return switch (event.getKeyCode()) {
+        if (isTerminalControlKey(event)) {
+            return "Ctrl+" + KeyEvent.getKeyText(event.getKeyCode());
+        }
+        return inputKind(event.getKeyCode());
+    }
+
+    private String inputKind(int keyCode) {
+        return switch (keyCode) {
             case KeyEvent.VK_ENTER -> "enter";
             case KeyEvent.VK_BACK_SPACE -> "backspace";
             case KeyEvent.VK_TAB -> "tab";
@@ -740,7 +769,9 @@ public final class TerminalPanel extends JComponent {
             case KeyEvent.VK_DELETE -> "delete";
             case KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_RIGHT, KeyEvent.VK_LEFT -> "arrow";
             case KeyEvent.VK_HOME, KeyEvent.VK_END, KeyEvent.VK_PAGE_UP, KeyEvent.VK_PAGE_DOWN -> "navigation";
-            default -> "special";
+            default -> keyCode >= KeyEvent.VK_F1 && keyCode <= KeyEvent.VK_F12
+                    ? KeyEvent.getKeyText(keyCode)
+                    : "special";
         };
     }
 

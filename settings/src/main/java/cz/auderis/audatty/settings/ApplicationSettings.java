@@ -12,7 +12,9 @@ public record ApplicationSettings(
         TerminalPreferences terminalPreferences,
         ConnectionGroup rootGroup,
         McpSettings mcpSettings,
-        List<InputSequence> inputSequences
+        List<InputSequence> inputSequences,
+        PresentationSettings presentationSettings,
+        List<SensitiveTextEntry> sensitiveTextEntries
 ) {
 
     public ApplicationSettings {
@@ -51,6 +53,14 @@ public record ApplicationSettings(
         } else {
             inputSequences = List.copyOf(inputSequences);
         }
+        if (presentationSettings == null) {
+            presentationSettings = PresentationSettings.defaults();
+        }
+        if (sensitiveTextEntries == null) {
+            sensitiveTextEntries = List.of();
+        } else {
+            sensitiveTextEntries = List.copyOf(sensitiveTextEntries);
+        }
         scrollbackSize = terminalPreferences.scrollbackSize();
     }
 
@@ -65,6 +75,8 @@ public record ApplicationSettings(
                 TerminalPreferences.defaults(),
                 ConnectionGroup.root(),
                 McpSettings.defaults(),
+                List.of(),
+                PresentationSettings.defaults(),
                 List.of());
     }
 
@@ -77,7 +89,7 @@ public record ApplicationSettings(
             int scrollbackSize,
             TerminalPreferences terminalPreferences
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -90,7 +102,7 @@ public record ApplicationSettings(
             TerminalPreferences terminalPreferences,
             ConnectionGroup rootGroup
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -104,7 +116,7 @@ public record ApplicationSettings(
             ConnectionGroup rootGroup,
             McpSettings mcpSettings
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, mcpSettings, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, mcpSettings, null, null, null);
     }
 
     public ApplicationSettings(
@@ -115,7 +127,7 @@ public record ApplicationSettings(
             String lastPrivateKeyFile,
             int scrollbackSize
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null, null, null);
     }
 
     public ApplicationSettings withInputSequences(List<InputSequence> newInputSequences) {
@@ -129,6 +141,24 @@ public record ApplicationSettings(
                 terminalPreferences,
                 rootGroup,
                 mcpSettings,
-                newInputSequences);
+                newInputSequences,
+                presentationSettings,
+                sensitiveTextEntries);
+    }
+
+    public ApplicationSettings withSensitiveTextEntries(List<SensitiveTextEntry> newSensitiveTextEntries) {
+        return new ApplicationSettings(
+                applicationName,
+                lastHost,
+                lastPort,
+                lastUsername,
+                lastPrivateKeyFile,
+                scrollbackSize,
+                terminalPreferences,
+                rootGroup,
+                mcpSettings,
+                inputSequences,
+                presentationSettings,
+                newSensitiveTextEntries);
     }
 }

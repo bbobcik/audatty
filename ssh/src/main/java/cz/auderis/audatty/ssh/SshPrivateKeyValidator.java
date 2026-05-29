@@ -3,14 +3,17 @@ package cz.auderis.audatty.ssh;
 import org.apache.sshd.common.NamedResource;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.util.security.SecurityUtils;
+import org.apache.sshd.putty.PuttyKeyUtils;
 
 import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
 
 public final class SshPrivateKeyValidator {
@@ -34,6 +37,9 @@ public final class SshPrivateKeyValidator {
         if (!Files.isReadable(path)) {
             throw new IOException("Private key file is not readable: " + path);
         }
+        if (path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".ppk")) {
+            return loadPuttyKeyPairs(path);
+        }
         try (InputStream input = Files.newInputStream(path)) {
             Iterable<KeyPair> identities = SecurityUtils.loadKeyPairIdentities(
                     null,
@@ -48,6 +54,23 @@ public final class SshPrivateKeyValidator {
             return List.copyOf(loaded);
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
             throw new IOException("Unable to read private key " + path + ": " + exception.getMessage(), exception);
+        }
+    }
+
+    private List<KeyPair> loadPuttyKeyPairs(Path path) throws IOException {
+        try {
+            List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
+            Collection<KeyPair> identities = PuttyKeyUtils.DEFAULT_INSTANCE.loadKeyPairs(
+                    null,
+                    NamedResource.ofName(path.toString()),
+                    FilePasswordProvider.EMPTY,
+                    lines);
+            if (identities.isEmpty()) {
+                throw new IOException("No PuTTY private key identities found in " + path);
+            }
+            return List.copyOf(identities);
+        } catch (IOException | GeneralSecurityException | RuntimeException exception) {
+            throw new IOException("Unable to read private key " + path + " as PuTTY PPK: " + exception.getMessage(), exception);
         }
     }
 

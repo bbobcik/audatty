@@ -14,7 +14,8 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Saved servers can be created, edited, duplicated, moved, deleted, and launched.
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
-- Password authentication uses transient sensitive-entry dialogs with a show toggle and does not store passwords.
+- Password authentication uses transient sensitive-entry dialogs with a show toggle.
+- `Terminal > Send Sensitive Text` can send stored sensitive text entries through a redacted send path; entries are stored in Audatty settings JSON, not an OS credential vault.
 - Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
@@ -24,7 +25,8 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active session.
 - `Terminal > Input Sequences` manages persisted manual snippets and replays them to the selected active session.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
-- Terminal preferences include font, theme, cursor style, font rendering, scrollback, paste policy, border, and tint.
+- Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.
+- Dark mode is the fixed default theme for now.
 - Multiline paste can be confirmed, rejected, or sent immediately according to preferences.
 - Bracketed paste is honored when the remote application enables it.
 - Truecolor SGR and xterm SGR mouse reporting are supported for mouse-aware TUI applications.
@@ -47,7 +49,7 @@ Enable it in Application Preferences, then restart the application.
 
 The default streamable HTTP endpoint is `http://127.0.0.1:37701/mcp`.
 
-The initial MCP surface exposes application status, MCP-enabled saved-server summaries, and active-session summaries.
+The initial MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, and active-session summaries.
 Saved servers are hidden from MCP unless their Saved server / Main configuration has MCP access enabled.
 Credentials, private key paths, terminal input, terminal contents, and scrollback are not exposed.
 

@@ -1,0 +1,41 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.mcp.api.McpCapabilityCoverage;
+import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
+
+import java.util.List;
+
+final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSource {
+
+    @Override
+    public List<McpCapabilityCoverage> listCapabilities() {
+        return List.of(
+                covered("APP-STATUS", "Application status", "application", "application.status"),
+                covered("SAVED-SERVERS", "MCP-enabled saved server summaries", "connection-manager", "connections.profiles.list"),
+                covered("ACTIVE-SESSIONS", "MCP-enabled active session summaries", "session", "sessions.active.list"),
+                partial("SESSION-SEMANTICS", "Redacted session semantic counters", "session", "active session summaries"),
+                planned("CONNECTION-DIAGNOSTICS", "Connection step diagnostics", "diagnostics", "read-only candidate from SSH-WL-020"),
+                planned("TERMINAL-HEALTH", "Terminal parser and render health", "diagnostics", "read-only candidate"),
+                planned("SFTP-ACTIVITY", "SFTP transfer activity", "file-transfer", "read-only candidate"),
+                planned("PRESENTATION-STATUS", "Presentation status", "presentation", "read-only candidate"),
+                deferred("TERMINAL-INPUT", "Send terminal input", "control", "requires separate MCP control-plane decision"),
+                deferred("SENSITIVE-INPUT", "Send sensitive input", "control", "requires credential and redaction policy approval"),
+                deferred("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "requires explicit control-plane approval"));
+    }
+
+    private static McpCapabilityCoverage covered(String code, String name, String category, String notes) {
+        return new McpCapabilityCoverage(code, name, category, "COVERED", "READ_ONLY", notes);
+    }
+
+    private static McpCapabilityCoverage partial(String code, String name, String category, String notes) {
+        return new McpCapabilityCoverage(code, name, category, "PARTIAL", "READ_ONLY", notes);
+    }
+
+    private static McpCapabilityCoverage planned(String code, String name, String category, String notes) {
+        return new McpCapabilityCoverage(code, name, category, "PLANNED", "READ_ONLY", notes);
+    }
+
+    private static McpCapabilityCoverage deferred(String code, String name, String category, String notes) {
+        return new McpCapabilityCoverage(code, name, category, "DEFERRED", "CONTROL_PLANE", notes);
+    }
+}
