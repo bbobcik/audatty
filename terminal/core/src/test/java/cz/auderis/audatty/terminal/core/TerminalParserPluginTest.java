@@ -19,18 +19,26 @@ class TerminalParserPluginTest {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(6, 1), 10);
         TerminalParserPlugin plugin = new DefaultTerminalParserPlugin();
+        List<TerminalOperation> operations = new ArrayList<>();
 
         // When
         TerminalStreamParser parser = plugin.createParser(
                 screen,
                 TerminalParserOptions.defaults(),
-                TerminalSemanticEventListener.IGNORE);
+                TerminalSemanticEventListener.IGNORE,
+                operations::add);
         parser.accept("ok".getBytes(StandardCharsets.UTF_8));
 
         // Then
         assertThat(plugin.id()).isEqualTo(DefaultTerminalParserPlugin.ID);
         assertThat(parser.screen()).isSameAs(screen);
         assertThat(screen.lineText(0)).isEqualTo("ok    ");
+        assertThat(operations)
+                .extracting(TerminalOperation::type)
+                .containsExactly(TerminalOperationType.PRINT_TEXT, TerminalOperationType.PRINT_TEXT);
+        assertThat(operations)
+                .map(operation -> operation.attribute("text"))
+                .containsExactly("o", "k");
     }
 
     @Test

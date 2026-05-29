@@ -18,8 +18,9 @@ public final class DefaultTerminalParserPlugin implements TerminalParserPlugin {
     public TerminalStreamParser createParser(
             TerminalScreen screen,
             TerminalParserOptions options,
-            TerminalSemanticEventListener semanticEventListener) {
-        return new TerminalParser(screen, options, semanticEventListener);
+            TerminalSemanticEventListener semanticEventListener,
+            TerminalOperationListener operationListener) {
+        return new TerminalParser(screen, options, semanticEventListener, operationListener);
     }
 
 }

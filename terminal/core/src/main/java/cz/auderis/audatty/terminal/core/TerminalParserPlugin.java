@@ -9,6 +9,14 @@ public interface TerminalParserPlugin {
     TerminalStreamParser createParser(
             TerminalScreen screen,
             TerminalParserOptions options,
-            TerminalSemanticEventListener semanticEventListener);
+            TerminalSemanticEventListener semanticEventListener,
+            TerminalOperationListener operationListener);
+
+    default TerminalStreamParser createParser(
+            TerminalScreen screen,
+            TerminalParserOptions options,
+            TerminalSemanticEventListener semanticEventListener) {
+        return createParser(screen, options, semanticEventListener, TerminalOperationListener.IGNORE);
+    }
 
 }

@@ -9,6 +9,7 @@ import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
 import cz.auderis.audatty.terminal.core.TerminalStreamParser;
+import cz.auderis.audatty.terminal.core.TerminalOperationListener;
 import cz.auderis.audatty.terminal.core.paste.GenericTerminalPasteInspector;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
@@ -82,7 +83,8 @@ public final class TerminalPanel extends JComponent {
         this.parser = new DefaultTerminalParserPlugin().createParser(
                 screen,
                 TerminalParserOptions.defaults(),
-                this::emitTerminalSemanticEvent);
+                this::emitTerminalSemanticEvent,
+                TerminalOperationListener.IGNORE);
         this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();
