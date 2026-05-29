@@ -366,7 +366,7 @@ public final class MainWindowFactory {
                     frame,
                     settings.inputSequences(),
                     sequences -> saveInputSequences(frame, sequences),
-                    text -> selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
+                    text -> selectedSession().ifPresent(session -> session.coordinator.replayInputSequence(text)));
         }
         inputSequenceDialog.showDialog();
     }

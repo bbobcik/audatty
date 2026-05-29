@@ -152,6 +152,17 @@ public class TerminalSessionCoordinator {
         return activeSession != null && currentState == SshConnectionState.CONNECTED;
     }
 
+    public boolean replayInputSequence(String text) {
+        boolean emitted = terminalPanel.emitPasteText(text);
+        if (emitted) {
+            Map<String, String> attributes = new LinkedHashMap<>();
+            attributes.put("characters", Integer.toString(text.length()));
+            attributes.put("lines", Integer.toString(lineCount(text)));
+            semanticModel.recordLocalActivity(SessionLocalActivityType.INPUT_SEQUENCE_REPLAY, "input-sequence", attributes);
+        }
+        return emitted;
+    }
+
     public void disconnect() {
         SshShellSession session = activeSession;
         if (session == null) {
@@ -315,6 +326,25 @@ public class TerminalSessionCoordinator {
                 .filter(SshPortForwardingRule::enabled)
                 .filter(rule -> rule.kind() == kind)
                 .count();
+    }
+
+    private int lineCount(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        int lines = 1;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character == '\r') {
+                lines++;
+                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
+                    index++;
+                }
+            } else if (character == '\n') {
+                lines++;
+            }
+        }
+        return lines;
     }
 
     private String authenticationKind(SshConnectionParameters parameters) {

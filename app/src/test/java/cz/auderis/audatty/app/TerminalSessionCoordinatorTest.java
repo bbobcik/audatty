@@ -200,6 +200,30 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldReplayInputSequenceThroughPasteInspectionAndRecordActivity() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // When
+        boolean replayed = coordinator.replayInputSequence("first\r\nsecond");
+
+        // Then
+        assertThat(replayed).isTrue();
+        assertThat(connector.session.writes).containsExactly("first\r\nsecond".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                .extracting(activity -> activity.type().name())
+                .containsExactly("PASTE", "INPUT_SEQUENCE_REPLAY");
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().get(1).attributes())
+                .containsEntry("characters", "13")
+                .containsEntry("lines", "2")
+                .doesNotContainValue("first\r\nsecond");
+    }
+
+    @Test
     void shouldAggregatePortForwardingActivityAfterConnection() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();
