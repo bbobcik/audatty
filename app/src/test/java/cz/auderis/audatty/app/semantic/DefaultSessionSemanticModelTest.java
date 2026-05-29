@@ -192,6 +192,29 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "CONFIRM_MULTILINE", "REJECT_MULTILINE" })
+    void shouldTrackFeaturePolicyWithProfileProvenance(String pastePolicy) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordFeaturePolicy(SessionFeaturePolicyState.conservative(pastePolicy));
+
+        // Then
+        assertThat(model.snapshot().featurePolicy()).hasValueSatisfying(featurePolicy -> {
+            assertThat(featurePolicy.pastePolicy()).isEqualTo(pastePolicy);
+            assertThat(featurePolicy.remoteClipboardPolicy()).isEqualTo("DENY");
+            assertThat(featurePolicy.hyperlinkPolicy()).isEqualTo("IGNORE");
+            assertThat(featurePolicy.inlineGraphicsPolicy()).isEqualTo("DISABLED");
+        });
+        assertThat(model.snapshot().featurePolicyProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("saved-profile");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentLocalActivityHistory(int limit, int activityCount) {
         // Given

@@ -41,6 +41,13 @@ public record McpSessionSemanticSnapshot(
         String parserPluginSource,
         String parserPluginConfidence,
         Instant parserPluginObservedAt,
+        String pastePolicy,
+        String remoteClipboardPolicy,
+        String hyperlinkPolicy,
+        String inlineGraphicsPolicy,
+        String featurePolicySource,
+        String featurePolicyConfidence,
+        Instant featurePolicyObservedAt,
         Instant updatedAt,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
@@ -115,6 +122,24 @@ public record McpSessionSemanticSnapshot(
         if (parserPluginConfidence == null) {
             parserPluginConfidence = "";
         }
+        if (pastePolicy == null) {
+            pastePolicy = "";
+        }
+        if (remoteClipboardPolicy == null) {
+            remoteClipboardPolicy = "";
+        }
+        if (hyperlinkPolicy == null) {
+            hyperlinkPolicy = "";
+        }
+        if (inlineGraphicsPolicy == null) {
+            inlineGraphicsPolicy = "";
+        }
+        if (featurePolicySource == null) {
+            featurePolicySource = "";
+        }
+        if (featurePolicyConfidence == null) {
+            featurePolicyConfidence = "";
+        }
         if (updatedAt == null) {
             throw new IllegalArgumentException("Snapshot update time must be specified");
         }
@@ -159,6 +184,13 @@ public record McpSessionSemanticSnapshot(
                 "",
                 "",
                 null,
+                "",
+                "",
+                "",
+                null,
+                "",
+                "",
+                "",
                 "",
                 "",
                 "",

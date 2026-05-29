@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionShellState;
@@ -82,12 +83,17 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "saved-profile",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE")),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "saved-profile",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Instant.parse("2026-05-29T12:00:01Z"),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
                                 List.of()),
-                        "Parser plug-in: vt-xterm"),
+                        "Remote clipboard policy: DENY"),
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),
                         "Path: unknown"));

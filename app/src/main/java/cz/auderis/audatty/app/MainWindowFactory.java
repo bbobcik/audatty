@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
+import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.settings.AntiIdleSettings;
@@ -1103,6 +1104,7 @@ public final class MainWindowFactory {
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
         coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
+        coordinator.recordFeaturePolicy(SessionFeaturePolicyState.conservative(effective.terminalPreferences().pastePolicy().name()));
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         mcpSessionRegistry.register(
                 sessionNode.id,

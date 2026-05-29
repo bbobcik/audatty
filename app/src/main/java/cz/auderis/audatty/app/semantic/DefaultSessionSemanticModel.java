@@ -32,6 +32,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionSemanticProvenance terminalFocusProvenance;
     private String parserPluginId;
     private SessionSemanticProvenance parserPluginProvenance;
+    private SessionFeaturePolicyState featurePolicy;
+    private SessionSemanticProvenance featurePolicyProvenance;
     private String remoteHost;
     private Instant updatedAt;
 
@@ -75,6 +77,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(terminalFocusProvenance),
                 Optional.ofNullable(parserPluginId),
                 Optional.ofNullable(parserPluginProvenance),
+                Optional.ofNullable(featurePolicy),
+                Optional.ofNullable(featurePolicyProvenance),
                 updatedAt,
                 recentTerminalEvents,
                 recentLocalActivities);
@@ -123,6 +127,19 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         Instant now = clock.instant();
         this.parserPluginId = parserPluginId;
         this.parserPluginProvenance = new SessionSemanticProvenance(
+                "saved-profile",
+                SemanticObservationConfidence.HIGH,
+                now);
+        updatedAt = now;
+    }
+
+    public synchronized void recordFeaturePolicy(SessionFeaturePolicyState featurePolicy) {
+        if (featurePolicy == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        this.featurePolicy = featurePolicy;
+        this.featurePolicyProvenance = new SessionSemanticProvenance(
                 "saved-profile",
                 SemanticObservationConfidence.HIGH,
                 now);

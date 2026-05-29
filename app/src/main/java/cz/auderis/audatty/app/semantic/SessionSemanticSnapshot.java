@@ -22,6 +22,8 @@ public record SessionSemanticSnapshot(
         Optional<SessionSemanticProvenance> terminalFocusProvenance,
         Optional<String> parserPluginId,
         Optional<SessionSemanticProvenance> parserPluginProvenance,
+        Optional<SessionFeaturePolicyState> featurePolicy,
+        Optional<SessionSemanticProvenance> featurePolicyProvenance,
         Instant updatedAt,
         List<TerminalSemanticEvent> recentTerminalEvents,
         List<SessionLocalActivity> recentLocalActivities) {
@@ -43,6 +45,8 @@ public record SessionSemanticSnapshot(
         terminalFocusProvenance = terminalFocusProvenance == null ? Optional.empty() : terminalFocusProvenance;
         parserPluginId = parserPluginId == null ? Optional.empty() : parserPluginId;
         parserPluginProvenance = parserPluginProvenance == null ? Optional.empty() : parserPluginProvenance;
+        featurePolicy = featurePolicy == null ? Optional.empty() : featurePolicy;
+        featurePolicyProvenance = featurePolicyProvenance == null ? Optional.empty() : featurePolicyProvenance;
         if (updatedAt == null) {
             throw new IllegalArgumentException("Update time must be specified");
         }
@@ -60,6 +64,8 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 SessionTerminalFeatures.defaults(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),

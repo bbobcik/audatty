@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
+import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -60,6 +61,7 @@ class AppMcpSessionRegistryTest {
         semanticModel.recordTerminalSize(new TerminalSize(132, 43));
         semanticModel.recordTerminalFocus(true);
         semanticModel.recordParserPlugin("vt-xterm");
+        semanticModel.recordFeaturePolicy(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
         registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
         registry.updateSemanticStateSource("session", semanticModel);
@@ -105,6 +107,13 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().parserPluginSource()).isEqualTo("saved-profile");
                     assertThat(session.semanticSnapshot().parserPluginConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().parserPluginObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().pastePolicy()).isEqualTo("CONFIRM_MULTILINE");
+                    assertThat(session.semanticSnapshot().remoteClipboardPolicy()).isEqualTo("DENY");
+                    assertThat(session.semanticSnapshot().hyperlinkPolicy()).isEqualTo("IGNORE");
+                    assertThat(session.semanticSnapshot().inlineGraphicsPolicy()).isEqualTo("DISABLED");
+                    assertThat(session.semanticSnapshot().featurePolicySource()).isEqualTo("saved-profile");
+                    assertThat(session.semanticSnapshot().featurePolicyConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().featurePolicyObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().recentTerminalEventTypes())
                             .containsExactly(
                                     "CURRENT_DIRECTORY",

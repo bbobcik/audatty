@@ -40,6 +40,7 @@ final class SessionSemanticDiagnosticsFormatter {
         appendTerminalFeatures(text, snapshot.terminalFeatures());
         appendTerminalSize(text, snapshot);
         appendParserPolicy(text, snapshot);
+        appendFeaturePolicy(text, snapshot);
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
@@ -114,6 +115,34 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(System.lineSeparator());
         text.append("  Parser plug-in source: ")
                 .append(snapshot.parserPluginProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+    }
+
+    private void appendFeaturePolicy(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("  Paste policy: ")
+                .append(snapshot.featurePolicy()
+                        .map(policy -> policy.pastePolicy())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Remote clipboard policy: ")
+                .append(snapshot.featurePolicy()
+                        .map(policy -> policy.remoteClipboardPolicy())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Hyperlink policy: ")
+                .append(snapshot.featurePolicy()
+                        .map(policy -> policy.hyperlinkPolicy())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Inline graphics policy: ")
+                .append(snapshot.featurePolicy()
+                        .map(policy -> policy.inlineGraphicsPolicy())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Feature policy source: ")
+                .append(snapshot.featurePolicyProvenance()
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
                         .orElse("unknown"))
                 .append(System.lineSeparator());
