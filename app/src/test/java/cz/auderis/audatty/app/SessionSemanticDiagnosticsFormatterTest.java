@@ -7,6 +7,7 @@ import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.app.semantic.SessionTerminalFeatures;
+import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SemanticObservationConfidence;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -36,6 +37,7 @@ class SessionSemanticDiagnosticsFormatterTest {
         assertThat(diagnostics).contains(expectedText);
         assertThat(diagnostics).doesNotContain("file://");
         assertThat(diagnostics).doesNotContain("parameters=");
+        assertThat(diagnostics).doesNotContain("secret");
     }
 
     private static Stream<Arguments> snapshotCases() {
@@ -121,8 +123,15 @@ class SessionSemanticDiagnosticsFormatterTest {
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
+                                List.of(new SemanticObservation(
+                                        "shell.prompt",
+                                        "idle",
+                                        "heuristic-test",
+                                        SemanticObservationConfidence.MEDIUM,
+                                        Instant.parse("2026-05-29T12:00:00Z"),
+                                        java.util.Map.of("prompt", "secret"))),
                                 List.of()),
-                        "Special keys sent to server: false"),
+                        "shell.prompt source=heuristic-test confidence=MEDIUM"),
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),
                         "Path: unknown"));

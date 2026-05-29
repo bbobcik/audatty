@@ -248,6 +248,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                             .map(event -> event.type().name())
                             .distinct()
                             .toList(),
+                    snapshot.recentHeuristicObservations().size(),
+                    snapshot.recentHeuristicObservations().stream()
+                            .map(observation -> observation.kind())
+                            .distinct()
+                            .toList(),
                     snapshot.recentLocalActivities().size(),
                     snapshot.recentLocalActivities().stream()
                             .map(activity -> activity.type().name())

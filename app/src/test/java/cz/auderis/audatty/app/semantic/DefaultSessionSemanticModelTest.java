@@ -8,6 +8,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -314,6 +315,30 @@ class DefaultSessionSemanticModelTest {
 
         // Then
         assertThat(model.snapshot().recentLocalActivities()).hasSize(limit);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2,3", "1,2" })
+    void shouldKeepBoundedRecentHeuristicObservationHistory(int limit, int observationCount) {
+        // Given
+        DefaultSessionSemanticModel model = new DefaultSessionSemanticModel(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),
+                limit);
+
+        // When
+        for (int index = 0; index < observationCount; index++) {
+            model.recordHeuristicObservations(List.of(new SemanticObservation(
+                    "shell.prompt",
+                    "idle",
+                    "test-heuristic",
+                    SemanticObservationConfidence.MEDIUM,
+                    Instant.parse("2026-05-29T12:00:00Z"),
+                    Map.of("index", Integer.toString(index)))));
+        }
+
+        // Then
+        assertThat(model.snapshot().recentHeuristicObservations()).hasSize(limit);
+        assertThat(model.snapshot().lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
     }
 
     @ParameterizedTest

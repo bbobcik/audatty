@@ -8,6 +8,7 @@ import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
+import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -33,6 +34,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 
 @Slf4j
@@ -139,6 +141,10 @@ public class TerminalSessionCoordinator {
 
     public void recordSpecialKeyMode(boolean specialKeysSentToServer) {
         semanticModel.recordSpecialKeyMode(specialKeysSentToServer);
+    }
+
+    public void recordHeuristicObservations(List<SemanticObservation> observations) {
+        semanticModel.recordHeuristicObservations(observations);
     }
 
     public void connect(SshConnectionParameters parameters) {

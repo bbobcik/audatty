@@ -74,6 +74,8 @@ public record McpSessionSemanticSnapshot(
         Instant updatedAt,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
+        int recentHeuristicObservationCount,
+        List<String> recentHeuristicObservationKinds,
         int recentLocalActivityCount,
         List<String> recentLocalActivityTypes
 ) {
@@ -207,6 +209,8 @@ public record McpSessionSemanticSnapshot(
         }
         recentTerminalEventCount = Math.max(0, recentTerminalEventCount);
         recentTerminalEventTypes = recentTerminalEventTypes == null ? List.of() : List.copyOf(recentTerminalEventTypes);
+        recentHeuristicObservationCount = Math.max(0, recentHeuristicObservationCount);
+        recentHeuristicObservationKinds = recentHeuristicObservationKinds == null ? List.of() : List.copyOf(recentHeuristicObservationKinds);
         recentLocalActivityCount = Math.max(0, recentLocalActivityCount);
         recentLocalActivityTypes = recentLocalActivityTypes == null ? List.of() : List.copyOf(recentLocalActivityTypes);
     }
@@ -281,6 +285,8 @@ public record McpSessionSemanticSnapshot(
                 "",
                 null,
                 updatedAt,
+                0,
+                List.of(),
                 0,
                 List.of(),
                 0,

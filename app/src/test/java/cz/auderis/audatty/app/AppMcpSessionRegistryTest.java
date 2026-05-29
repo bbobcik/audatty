@@ -4,6 +4,8 @@ import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
+import cz.auderis.audatty.app.semantic.SemanticObservation;
+import cz.auderis.audatty.app.semantic.SemanticObservationConfidence;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
@@ -12,6 +14,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -73,6 +76,13 @@ class AppMcpSessionRegistryTest {
         semanticModel.recordSpecialKeyMode(false);
         semanticModel.recordParserPlugin("vt-xterm");
         semanticModel.recordFeaturePolicy(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
+        semanticModel.recordHeuristicObservations(List.of(new SemanticObservation(
+                "shell.prompt",
+                "idle",
+                "heuristic-test",
+                SemanticObservationConfidence.MEDIUM,
+                Instant.parse("2026-05-28T12:00:00Z"),
+                Map.of("prompt", "secret"))));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
         registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
         registry.updateSemanticStateSource("session", semanticModel);
@@ -154,6 +164,8 @@ class AppMcpSessionRegistryTest {
                                     "SHELL_INTEGRATION_MARKER",
                                     "TERMINAL_MODE_CHANGED",
                                     "CURSOR_SHAPE_CHANGED");
+                    assertThat(session.semanticSnapshot().recentHeuristicObservationCount()).isEqualTo(1);
+                    assertThat(session.semanticSnapshot().recentHeuristicObservationKinds()).containsExactly("shell.prompt");
                     assertThat(session.semanticSnapshot().recentLocalActivityTypes()).containsExactly("PASTE");
                 });
     }

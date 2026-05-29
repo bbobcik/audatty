@@ -134,6 +134,7 @@ It records successful session port-forwarding activation as redacted local activ
 SFTP transfer dialogs emit redacted transfer activity for active sessions opened under the same saved-server node.
 The activity records direction, lifecycle status, overwrite choice, and byte counts, but not local or remote paths.
 Stored input sequence replay uses the same paste inspection path and records a separate redacted replay activity when text is accepted for emission.
+The semantic model stores bounded normalized heuristic-observation metadata so future platform-specific heuristics have a common aggregation surface.
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
 It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
@@ -156,6 +157,7 @@ It exposes alternate-screen state and special-key routing mode as nullable local
 It exposes semantic connection state with source, confidence, and observation time even though the outer active-session summary also keeps a direct connection-state field.
 It exposes the selected parser plug-in identifier so MCP consumers can tell which normalized parser contract is active.
 It exposes the conservative terminal feature-policy posture so MCP consumers can reason about policy before future control-plane tools exist.
+It exposes heuristic-observation counts and distinct normalized kinds, but not observation values or evidence maps.
 For remote-derived shell state, exit status, and current-directory values, the DTO also exposes source, confidence, and observation time so MCP consumers do not have to treat flattened values as facts.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
 

@@ -17,6 +17,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final Clock clock;
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
+    private final List<SemanticObservation> recentHeuristicObservations;
     private final List<SessionLocalActivity> recentLocalActivities;
     private SessionIdentity identity;
     private SessionSemanticProvenance identityProvenance;
@@ -58,6 +59,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.recentEventLimit = recentEventLimit;
         this.recentTerminalEvents = new ArrayList<>();
+        this.recentHeuristicObservations = new ArrayList<>();
         this.recentLocalActivities = new ArrayList<>();
         this.shellState = SessionShellState.UNKNOWN;
         this.terminalFeatures = SessionTerminalFeatures.defaults();
@@ -102,6 +104,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(featurePolicyProvenance),
                 updatedAt,
                 recentTerminalEvents,
+                recentHeuristicObservations,
                 recentLocalActivities);
     }
 
@@ -228,6 +231,20 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         recentLocalActivities.add(new SessionLocalActivity(type, source, now, attributes));
         while (recentLocalActivities.size() > recentEventLimit) {
             recentLocalActivities.removeFirst();
+        }
+        touch(now);
+    }
+
+    public synchronized void recordHeuristicObservations(List<SemanticObservation> observations) {
+        if (observations == null || observations.isEmpty()) {
+            return;
+        }
+        Instant now = clock.instant();
+        observations.stream()
+                .filter(observation -> observation != null)
+                .forEach(recentHeuristicObservations::add);
+        while (recentHeuristicObservations.size() > recentEventLimit) {
+            recentHeuristicObservations.removeFirst();
         }
         touch(now);
     }

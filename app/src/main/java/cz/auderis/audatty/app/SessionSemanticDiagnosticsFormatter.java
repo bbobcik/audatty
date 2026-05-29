@@ -46,6 +46,8 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
+        appendHeuristicObservations(text, snapshot);
+        text.append(System.lineSeparator());
         appendLocalActivities(text, snapshot);
         return text.toString();
     }
@@ -115,6 +117,21 @@ final class SessionSemanticDiagnosticsFormatter {
                     .append(event.payloadBytes())
                     .append(System.lineSeparator());
         }
+    }
+
+    private void appendHeuristicObservations(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Recent heuristic observations: ")
+                .append(snapshot.recentHeuristicObservations().size())
+                .append(System.lineSeparator());
+        snapshot.recentHeuristicObservations().forEach(observation -> text.append("  ")
+                .append(observation.kind())
+                .append(" source=")
+                .append(observation.source())
+                .append(" confidence=")
+                .append(observation.confidence())
+                .append(" observed=")
+                .append(TIMESTAMP_FORMAT.format(observation.observedAt()))
+                .append(System.lineSeparator()));
     }
 
     private void appendTerminalFeatures(StringBuilder text, SessionTerminalFeatures terminalFeatures) {
