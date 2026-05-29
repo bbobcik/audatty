@@ -126,6 +126,7 @@ Phase 7.5 adds a selected-session diagnostics action backed by the bounded seman
 The first UI is a read-only diagnostics dialog available from the Terminal menu.
 It shows shell state, last exit status, update time, current-directory path and host provenance, host mismatch, and recent terminal semantic event type summaries.
 The semantic model also records bounded local activity summaries, starting with paste outcomes and policy decision metadata.
+It records successful session port-forwarding activation as redacted local activity counts by forwarding kind.
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.

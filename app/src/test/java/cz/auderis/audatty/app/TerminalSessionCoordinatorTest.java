@@ -3,6 +3,8 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshPortForwardingKind;
+import cz.auderis.audatty.ssh.SshPortForwardingRule;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
@@ -194,6 +196,42 @@ class TerminalSessionCoordinatorTest {
                     assertThat(activity.attributes())
                             .containsEntry("outcome", "REVIEW");
                     assertThat(activity.attributes().get("findings")).contains("paste.trailing-newline");
+                });
+    }
+
+    @Test
+    void shouldAggregatePortForwardingActivityAfterConnection() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        SshConnectionParameters parameters = new SshConnectionParameters(
+                "host",
+                22,
+                "user",
+                new SshAuthentication.Password(new char[0]),
+                null,
+                null,
+                List.of(
+                        new SshPortForwardingRule("web", SshPortForwardingKind.LOCAL, true, "127.0.0.1", 8080, "target", 80),
+                        new SshPortForwardingRule("db", SshPortForwardingKind.REMOTE, true, "127.0.0.1", 15432, "target", 5432),
+                        new SshPortForwardingRule("disabled", SshPortForwardingKind.DYNAMIC, false, "127.0.0.1", 1080, "", 0)));
+
+        // When
+        coordinator.connect(parameters);
+        awaitConnection(connector);
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                .singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.type().name()).isEqualTo("PORT_FORWARDING");
+                    assertThat(activity.attributes())
+                            .containsEntry("enabledRules", "2")
+                            .containsEntry("localRules", "1")
+                            .containsEntry("remoteRules", "1")
+                            .containsEntry("dynamicRules", "0");
+                    assertThat(activity.attributes()).doesNotContainValue("target");
                 });
     }
 

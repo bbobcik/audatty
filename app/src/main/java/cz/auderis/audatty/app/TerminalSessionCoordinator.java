@@ -7,6 +7,8 @@ import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshPortForwardingKind;
+import cz.auderis.audatty.ssh.SshPortForwardingRule;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
@@ -200,6 +202,7 @@ public class TerminalSessionCoordinator {
             reportStatus(state, state.name());
             if (SshConnectionState.CONNECTED.name().equals(event.message())) {
                 reconnectParameters = reconnectableParameters(pendingParameters);
+                recordPortForwardingActivity(pendingParameters);
                 startAntiIdle(pendingParameters);
                 SwingUtilities.invokeLater(terminalPanel::requestFocusInWindow);
             }
@@ -287,6 +290,31 @@ public class TerminalSessionCoordinator {
         attributes.put("bracketedPaste", Boolean.toString(activity.bracketedPaste()));
         attributes.put("findings", String.join(",", activity.findingCodes()));
         return attributes;
+    }
+
+    private void recordPortForwardingActivity(SshConnectionParameters parameters) {
+        if (parameters == null) {
+            return;
+        }
+        long enabledRules = parameters.portForwardingRules().stream()
+                .filter(SshPortForwardingRule::enabled)
+                .count();
+        if (enabledRules == 0) {
+            return;
+        }
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("enabledRules", Long.toString(enabledRules));
+        attributes.put("localRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.LOCAL)));
+        attributes.put("remoteRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.REMOTE)));
+        attributes.put("dynamicRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.DYNAMIC)));
+        semanticModel.recordLocalActivity(SessionLocalActivityType.PORT_FORWARDING, "ssh-session", attributes);
+    }
+
+    private long countForwardingRules(SshConnectionParameters parameters, SshPortForwardingKind kind) {
+        return parameters.portForwardingRules().stream()
+                .filter(SshPortForwardingRule::enabled)
+                .filter(rule -> rule.kind() == kind)
+                .count();
     }
 
     private String authenticationKind(SshConnectionParameters parameters) {
