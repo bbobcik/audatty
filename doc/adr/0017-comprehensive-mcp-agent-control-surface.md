@@ -570,53 +570,30 @@ Negative consequences:
 
 ## Open Questions
 
-### Capability Permission UX
+All current review questions have been answered.
 
-Should saved profiles expose a simple preset such as read-only, assisted, and full control?
-Or should they expose a detailed capability matrix?
-The implementation can start with presets backed by an internal matrix if that keeps the UI understandable.
+Saved profiles should expose simple MCP presets rather than a detailed matrix in the first user-facing implementation.
+The implementation may still back those presets with an internal capability matrix.
 
-### Control Grant Consent
+MCP client consent lasts for one application run.
+The Help menu should include a `Reset AI access` action that revokes current MCP approval state and requires clients to request access again.
 
-Should the operator approve each mutating MCP action?
-Should the operator approve a short-lived session control lease or configure persistent grants?
-A short-lived session control lease appears to be the best default.
-It avoids repeated prompts while keeping live control visible and revocable.
+Terminal observation should let the agent see the same current terminal content as the human operator when the matching permission is enabled.
+Visible-screen snapshots remain a distinct permission from ordinary read context.
+Bulk scrollback export remains deferred.
 
-### Terminal Observation Boundary
+Command completion should report confidence and reason codes.
+OSC 133 completion is high confidence.
+Prompt heuristics are lower confidence.
 
-How much terminal content should an agent be allowed to read?
-Semantic snapshots and transcript metadata are clearly useful.
-Visible-screen snapshots are probably necessary for TUI assistance.
-They should be a separate permission from ordinary read context.
-Bulk scrollback export should remain deferred.
+MCP-triggered SFTP uploads and downloads should be limited to a preconfigured directory.
+The directory belongs in application settings, with optional group or saved-server overrides.
 
-### Command Completion Semantics
+Client identity may start with authorization mode and remote address.
+The audit model should still support a future stable client label.
 
-How should `terminal.command.run` report completion when shell integration is unavailable or contradictory?
-The likely answer is a result confidence field with reason codes.
-OSC 133 should be high confidence, while prompt heuristics are lower confidence.
+Terminal control is exclusive.
+If one MCP client controls a session, subsequent clients are refused until control is released, revoked, or reset.
 
-### Local File Access For SFTP
-
-Should MCP-triggered uploads and downloads be limited to application-approved file handles?
-Should they instead use a configured workspace directory or arbitrary local paths?
-Arbitrary local paths are too risky for the first SFTP control phase.
-
-### Client Identity
-
-How much MCP client identity can Audatty reliably know under token and approval-dialog authorization?
-The audit model should support a stable client label.
-The first implementation may record only authorization mode and remote address.
-
-### Multi-Agent Arbitration
-
-Should different clients be able to hold different capability grants for the same session?
-Read-only access can be concurrent.
-Terminal input should have one active controller per session to avoid interleaved input.
-
-### Result Streaming
-
-Should long-running MCP tools stream progress, return operation IDs, or support both?
-Operation IDs are simpler.
-They align well with session opening, command waiting, probes, transfers, and forwarding state changes.
+Long-running MCP tools should return operation IDs.
+This applies to session opening, command waiting, probes, transfers, and forwarding state changes.
