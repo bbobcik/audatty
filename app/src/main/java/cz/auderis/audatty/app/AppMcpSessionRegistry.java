@@ -180,6 +180,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.host()).orElse(""),
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.expectedHost()).orElse(""),
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.hostMismatch()).orElse(false),
+                    snapshot.terminalFeatures().focusReporting(),
+                    snapshot.terminalFeatures().cursorShape(),
+                    snapshot.terminalFeatures().bracketedPaste(),
+                    snapshot.terminalFeatures().synchronizedOutput(),
+                    snapshot.terminalFeatures().mouseMode(),
                     snapshot.updatedAt(),
                     snapshot.recentTerminalEvents().size(),
                     snapshot.recentTerminalEvents().stream()

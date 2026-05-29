@@ -53,6 +53,8 @@ class AppMcpSessionRegistryTest {
                 "other.example.test",
                 "/srv/app"));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"));
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", true));
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged("BAR"));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
         registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
         registry.updateSemanticStateSource("session", semanticModel);
@@ -69,8 +71,15 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().currentDirectoryHost()).isEqualTo("other.example.test");
                     assertThat(session.semanticSnapshot().expectedHost()).isEqualTo("prod.example.test");
                     assertThat(session.semanticSnapshot().currentDirectoryHostMismatch()).isTrue();
+                    assertThat(session.semanticSnapshot().bracketedPaste()).isTrue();
+                    assertThat(session.semanticSnapshot().cursorShape()).isEqualTo("BAR");
+                    assertThat(session.semanticSnapshot().mouseMode()).isEqualTo("NONE");
                     assertThat(session.semanticSnapshot().recentTerminalEventTypes())
-                            .containsExactly("CURRENT_DIRECTORY", "SHELL_INTEGRATION_MARKER");
+                            .containsExactly(
+                                    "CURRENT_DIRECTORY",
+                                    "SHELL_INTEGRATION_MARKER",
+                                    "TERMINAL_MODE_CHANGED",
+                                    "CURSOR_SHAPE_CHANGED");
                     assertThat(session.semanticSnapshot().recentLocalActivityTypes()).containsExactly("PASTE");
                 });
     }

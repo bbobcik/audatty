@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
+import cz.auderis.audatty.app.semantic.SessionTerminalFeatures;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 
 import java.time.ZoneOffset;
@@ -19,6 +20,8 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("Updated: ").append(TIMESTAMP_FORMAT.format(snapshot.updatedAt())).append(System.lineSeparator());
         text.append(System.lineSeparator());
         appendCurrentDirectory(text, snapshot.currentDirectory());
+        text.append(System.lineSeparator());
+        appendTerminalFeatures(text, snapshot.terminalFeatures());
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
@@ -51,6 +54,15 @@ final class SessionSemanticDiagnosticsFormatter {
                     .append(event.payloadBytes())
                     .append(System.lineSeparator());
         }
+    }
+
+    private void appendTerminalFeatures(StringBuilder text, SessionTerminalFeatures terminalFeatures) {
+        text.append("Terminal features").append(System.lineSeparator());
+        text.append("  Focus reporting: ").append(terminalFeatures.focusReporting()).append(System.lineSeparator());
+        text.append("  Cursor shape: ").append(terminalFeatures.cursorShape()).append(System.lineSeparator());
+        text.append("  Bracketed paste: ").append(terminalFeatures.bracketedPaste()).append(System.lineSeparator());
+        text.append("  Synchronized output: ").append(terminalFeatures.synchronizedOutput()).append(System.lineSeparator());
+        text.append("  Mouse mode: ").append(terminalFeatures.mouseMode()).append(System.lineSeparator());
     }
 
     private void appendLocalActivities(StringBuilder text, SessionSemanticSnapshot snapshot) {

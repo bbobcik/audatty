@@ -20,6 +20,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionCurrentDirectory currentDirectory;
     private SessionShellState shellState;
     private Integer lastExitStatus;
+    private SessionTerminalFeatures terminalFeatures;
     private String remoteHost;
     private Instant updatedAt;
 
@@ -36,6 +37,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.recentTerminalEvents = new ArrayList<>();
         this.recentLocalActivities = new ArrayList<>();
         this.shellState = SessionShellState.UNKNOWN;
+        this.terminalFeatures = SessionTerminalFeatures.defaults();
         this.remoteHost = "";
         this.updatedAt = this.clock.instant();
     }
@@ -51,6 +53,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(currentDirectory),
                 shellState,
                 Optional.ofNullable(lastExitStatus),
+                terminalFeatures,
                 updatedAt,
                 recentTerminalEvents,
                 recentLocalActivities);
@@ -83,6 +86,12 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     now);
         } else if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
             applyShellMarker(event);
+        } else if (event.type() == TerminalSemanticEventType.TERMINAL_MODE_CHANGED) {
+            terminalFeatures = terminalFeatures.withMode(
+                    event.attributes().getOrDefault("mode", ""),
+                    Boolean.parseBoolean(event.attributes().getOrDefault("enabled", "false")));
+        } else if (event.type() == TerminalSemanticEventType.CURSOR_SHAPE_CHANGED) {
+            terminalFeatures = terminalFeatures.withCursorShape(event.attributes().getOrDefault("shape", "DEFAULT"));
         }
         updatedAt = now;
     }

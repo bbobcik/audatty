@@ -122,6 +122,51 @@ class DefaultSessionSemanticModelTest {
         assertThat(model.snapshot().recentLocalActivities()).hasSize(limit);
     }
 
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            focus-reporting,      true,  true,  false, false, NONE
+            bracketed-paste,      true,  false, true,  false, NONE
+            synchronized-output,  true,  false, false, true,  NONE
+            mouse-normal,         true,  false, false, false, NORMAL
+            mouse-button-event,   true,  false, false, false, BUTTON_EVENT
+            mouse-any-event,      true,  false, false, false, ANY_EVENT
+            mouse-any-event,      false, false, false, false, NONE
+            """)
+    void shouldTrackTerminalFeatureModeState(
+            String mode,
+            boolean enabled,
+            boolean focusReporting,
+            boolean bracketedPaste,
+            boolean synchronizedOutput,
+            String mouseMode) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged(mode, enabled));
+
+        // Then
+        assertThat(model.snapshot().terminalFeatures()).satisfies(terminalFeatures -> {
+            assertThat(terminalFeatures.focusReporting()).isEqualTo(focusReporting);
+            assertThat(terminalFeatures.bracketedPaste()).isEqualTo(bracketedPaste);
+            assertThat(terminalFeatures.synchronizedOutput()).isEqualTo(synchronizedOutput);
+            assertThat(terminalFeatures.mouseMode()).isEqualTo(mouseMode);
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "BAR", "UNDERLINE", "STEADY_BLOCK" })
+    void shouldTrackTerminalCursorShapeState(String cursorShape) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged(cursorShape));
+
+        // Then
+        assertThat(model.snapshot().terminalFeatures().cursorShape()).isEqualTo(cursorShape);
+    }
+
     private static DefaultSessionSemanticModel model() {
         return new DefaultSessionSemanticModel(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),

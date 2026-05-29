@@ -10,6 +10,7 @@ public record SessionSemanticSnapshot(
         Optional<SessionCurrentDirectory> currentDirectory,
         SessionShellState shellState,
         Optional<Integer> lastExitStatus,
+        SessionTerminalFeatures terminalFeatures,
         Instant updatedAt,
         List<TerminalSemanticEvent> recentTerminalEvents,
         List<SessionLocalActivity> recentLocalActivities) {
@@ -20,6 +21,7 @@ public record SessionSemanticSnapshot(
             throw new IllegalArgumentException("Shell state must be specified");
         }
         lastExitStatus = lastExitStatus == null ? Optional.empty() : lastExitStatus;
+        terminalFeatures = terminalFeatures == null ? SessionTerminalFeatures.defaults() : terminalFeatures;
         if (updatedAt == null) {
             throw new IllegalArgumentException("Update time must be specified");
         }
@@ -32,6 +34,7 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 SessionShellState.UNKNOWN,
                 Optional.empty(),
+                SessionTerminalFeatures.defaults(),
                 updatedAt,
                 List.of(),
                 List.of());

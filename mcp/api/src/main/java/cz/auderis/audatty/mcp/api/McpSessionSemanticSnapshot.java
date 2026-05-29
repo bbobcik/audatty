@@ -10,6 +10,11 @@ public record McpSessionSemanticSnapshot(
         String currentDirectoryHost,
         String expectedHost,
         boolean currentDirectoryHostMismatch,
+        boolean focusReporting,
+        String cursorShape,
+        boolean bracketedPaste,
+        boolean synchronizedOutput,
+        String mouseMode,
         Instant updatedAt,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
@@ -30,6 +35,12 @@ public record McpSessionSemanticSnapshot(
         if (expectedHost == null) {
             expectedHost = "";
         }
+        if (cursorShape == null || cursorShape.isBlank()) {
+            cursorShape = "DEFAULT";
+        }
+        if (mouseMode == null || mouseMode.isBlank()) {
+            mouseMode = "NONE";
+        }
         if (updatedAt == null) {
             throw new IllegalArgumentException("Snapshot update time must be specified");
         }
@@ -47,6 +58,11 @@ public record McpSessionSemanticSnapshot(
                 "",
                 "",
                 false,
+                false,
+                "DEFAULT",
+                false,
+                false,
+                "NONE",
                 updatedAt,
                 0,
                 List.of(),

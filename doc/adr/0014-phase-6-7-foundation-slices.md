@@ -116,6 +116,7 @@ Phase 7.5 adds a selected-session diagnostics action backed by the bounded seman
 The first UI is a read-only diagnostics dialog available from the Terminal menu.
 It shows shell state, last exit status, update time, current-directory path and host provenance, host mismatch, and recent terminal semantic event type summaries.
 The semantic model also records bounded local activity summaries, starting with paste outcomes and policy decision metadata.
+It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
 It is a troubleshooting surface, not a transcript view.
@@ -124,6 +125,7 @@ It is a troubleshooting surface, not a transcript view.
 
 Phase 7.6 extends the existing active-session MCP surface with a redacted semantic snapshot.
 The first DTO exposes shell state, last exit status, current-directory path, announced host, expected host, host mismatch, update time, and terminal semantic event type names.
+It also exposes the normalized terminal feature state that is useful for diagnostics and automation decisions.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
 
 The DTO is nested in the active-session summary because MCP access is already controlled by saved-profile MCP access settings.
