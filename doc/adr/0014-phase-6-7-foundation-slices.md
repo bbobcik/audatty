@@ -66,7 +66,7 @@ Parser plug-ins receive both semantic-event and operation listeners so non-defau
 Effective terminal preferences include a parser plug-in identifier.
 Sessions select the parser through the registry when they are opened, with unknown identifiers falling back to the default VT/xterm-compatible parser.
 Style operations carry the full normalized text style so replay does not depend on parser-private SGR state.
-OSC 8 hyperlinks and OSC 52 clipboard requests are parsed into semantic events without enabling hyperlink activation or local clipboard writes.
+OSC 8 hyperlinks and OSC 52 clipboard requests are parsed into semantic events with payload handling constrained by the app policy layer.
 OSC 8 hyperlink events include the terminal cursor position at hyperlink start and end so later semantic consumers can preserve bounded hyperlink ranges.
 
 This keeps the first operation-stream slice low risk while creating a concrete contract for later renderer and parser-variant work.

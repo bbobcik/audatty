@@ -53,8 +53,8 @@ The default implementation may be built in and selected automatically, but the a
 Plug-in implementations must normalize their output into Audatty-owned DTOs or events before other subsystems consume it.
 UI, SSH transport, MCP, and renderer code must not depend on platform-specific implementation details.
 
-The inserted phases intentionally do not include remote clipboard integration, clickable hyperlink activation, inline graphics, native tmux mode, or full semantic transcripts.
-Those features depend on policy and event foundations that should land first.
+The inserted phases initially defer remote clipboard integration, clickable hyperlink activation, inline graphics, native tmux mode, and full semantic transcripts until policy and event foundations exist.
+Once those foundations are present, bounded clipboard approval, hyperlink activation, and command transcript slices may land before native tmux and inline graphics work.
 
 ## Roadmap Amendment
 
