@@ -8,8 +8,8 @@ public interface TerminalFeaturePolicyService {
 
     TerminalPastePolicyDecision decidePaste(TerminalPastePolicyContext context);
 
-    TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event);
+    TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event, SessionPolicyContext context);
 
-    TerminalFeaturePolicyDecision decideHyperlink(TerminalSemanticEvent event);
+    TerminalFeaturePolicyDecision decideHyperlink(TerminalSemanticEvent event, SessionPolicyContext context);
 
 }

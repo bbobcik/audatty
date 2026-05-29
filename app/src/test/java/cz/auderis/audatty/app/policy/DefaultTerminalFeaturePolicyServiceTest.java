@@ -52,7 +52,9 @@ class DefaultTerminalFeaturePolicyServiceTest {
         DefaultTerminalFeaturePolicyService service = new DefaultTerminalFeaturePolicyService();
 
         // When
-        TerminalFeaturePolicyDecision decision = service.decideClipboardRequest(TerminalSemanticEvent.clipboardRequest(12, "c", 8));
+        TerminalFeaturePolicyDecision decision = service.decideClipboardRequest(
+                TerminalSemanticEvent.clipboardRequest(12, "c", 8),
+                SessionPolicyContext.unknown());
 
         // Then
         assertThat(decision.feature()).isEqualTo("clipboard");
@@ -66,7 +68,9 @@ class DefaultTerminalFeaturePolicyServiceTest {
         DefaultTerminalFeaturePolicyService service = new DefaultTerminalFeaturePolicyService();
 
         // When
-        TerminalFeaturePolicyDecision decision = service.decideHyperlink(TerminalSemanticEvent.hyperlink(20, "https://example.test", "", true));
+        TerminalFeaturePolicyDecision decision = service.decideHyperlink(
+                TerminalSemanticEvent.hyperlink(20, "https://example.test", "", true),
+                SessionPolicyContext.unknown());
 
         // Then
         assertThat(decision.feature()).isEqualTo("hyperlink");

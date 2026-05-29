@@ -26,30 +26,36 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
     }
 
     @Override
-    public TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event) {
+    public TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event, SessionPolicyContext context) {
+        SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;
         TerminalFeaturePolicyDecision decision = TerminalFeaturePolicyDecision.deny(
                 "clipboard",
                 "clipboard.remote-write.denied");
         log.info(
-                "Terminal feature policy decision feature={} outcome={} reason={} selection={} encodedBytes={}",
+                "Terminal feature policy decision feature={} outcome={} reason={} connectionState={} shellState={} selection={} encodedBytes={}",
                 decision.feature(),
                 decision.outcome(),
                 decision.reason(),
+                policyContext.connectionState().orElse("unknown"),
+                policyContext.shellState(),
                 event.attributes().getOrDefault("selection", ""),
                 event.attributes().getOrDefault("encodedBytes", "0"));
         return decision;
     }
 
     @Override
-    public TerminalFeaturePolicyDecision decideHyperlink(TerminalSemanticEvent event) {
+    public TerminalFeaturePolicyDecision decideHyperlink(TerminalSemanticEvent event, SessionPolicyContext context) {
+        SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;
         TerminalFeaturePolicyDecision decision = TerminalFeaturePolicyDecision.ignore(
                 "hyperlink",
                 "hyperlink.activation.deferred");
         log.info(
-                "Terminal feature policy decision feature={} outcome={} reason={} active={}",
+                "Terminal feature policy decision feature={} outcome={} reason={} connectionState={} shellState={} active={}",
                 decision.feature(),
                 decision.outcome(),
                 decision.reason(),
+                policyContext.connectionState().orElse("unknown"),
+                policyContext.shellState(),
                 event.attributes().getOrDefault("active", "false"));
         return decision;
     }

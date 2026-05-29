@@ -99,9 +99,9 @@ public class TerminalSessionCoordinator {
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
         semanticModel.acceptTerminalEvent(event);
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
-            recordPolicyDecision(terminalFeaturePolicyService.decideClipboardRequest(event), event);
+            recordPolicyDecision(terminalFeaturePolicyService.decideClipboardRequest(event, semanticModel.policyContext()), event);
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
-            recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event), event);
+            recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event, semanticModel.policyContext()), event);
         }
     }
 

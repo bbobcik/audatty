@@ -109,6 +109,9 @@ The default app policy preserves the existing behavior:
 The policy service logs the decision outcome, reason, counts, bracketed-paste state, and finding codes.
 It must not log raw paste text, clipboard payloads, credentials, or terminal output.
 The default policy denies OSC 52 clipboard requests and ignores OSC 8 hyperlink activation while recording redacted policy-decision activity.
+Clipboard and hyperlink policy decisions receive a redacted session policy context derived from the semantic model.
+The context includes session identity keys, connection state, shell state, selected state, terminal runtime modes, current-directory host mismatch, feature policy posture, recent local activity types, and heuristic observation kinds.
+It intentionally excludes terminal output, paste text, clipboard payloads, hyperlink URIs, current-directory paths, and heuristic evidence maps.
 
 ### Phase 7.4: OSC 7 And OSC 133 Semantic Consumers
 

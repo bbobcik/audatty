@@ -343,6 +343,45 @@ class DefaultSessionSemanticModelTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
+            CONNECTED, true
+            DISCONNECTED, false
+            """)
+    void shouldExposeRedactedSessionPolicyContext(String connectionState, boolean selected) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        model.recordIdentity(new SessionIdentity("session-1", "profile-1", "prod", "prod.example.test", 22, "ops"));
+        model.recordConnectionState(connectionState);
+        model.recordSelected(selected);
+        model.recordAlternateScreen(true);
+        model.recordSpecialKeyMode(false);
+        model.recordFeaturePolicy(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
+        model.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
+        model.recordHeuristicObservations(List.of(new SemanticObservation(
+                "shell.prompt",
+                "idle",
+                "test-heuristic",
+                SemanticObservationConfidence.MEDIUM,
+                Instant.parse("2026-05-29T12:00:00Z"),
+                Map.of("evidence", "redacted"))));
+
+        // When
+        var policyContext = model.policyContext();
+
+        // Then
+        assertThat(policyContext.sessionId()).contains("session-1");
+        assertThat(policyContext.savedServerId()).contains("profile-1");
+        assertThat(policyContext.connectionState()).contains(connectionState);
+        assertThat(policyContext.selected()).contains(selected);
+        assertThat(policyContext.alternateScreen()).contains(true);
+        assertThat(policyContext.specialKeysSentToServer()).contains(false);
+        assertThat(policyContext.featurePolicy()).contains(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
+        assertThat(policyContext.recentLocalActivityTypes()).containsExactly("PASTE");
+        assertThat(policyContext.recentHeuristicObservationKinds()).containsExactly("shell.prompt");
+        assertThat(policyContext.toString()).doesNotContain("redacted");
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
             focus-reporting,      true,  true,  false, false, NONE
             bracketed-paste,      true,  false, true,  false, NONE
             synchronized-output,  true,  false, false, true,  NONE

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app.semantic;
 
+import cz.auderis.audatty.app.policy.SessionPolicyContext;
+import cz.auderis.audatty.app.policy.SessionPolicyContextSource;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -10,7 +12,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
-public final class DefaultSessionSemanticModel implements SessionSemanticStateSource, SessionSemanticEventSink {
+public final class DefaultSessionSemanticModel implements SessionSemanticStateSource, SessionSemanticEventSink, SessionPolicyContextSource {
 
     private static final int DEFAULT_RECENT_EVENT_LIMIT = 100;
 
@@ -106,6 +108,30 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 recentTerminalEvents,
                 recentHeuristicObservations,
                 recentLocalActivities);
+    }
+
+    @Override
+    public synchronized SessionPolicyContext policyContext() {
+        return new SessionPolicyContext(
+                Optional.ofNullable(identity).map(SessionIdentity::sessionId),
+                Optional.ofNullable(identity).map(SessionIdentity::savedServerId),
+                Optional.ofNullable(connectionState),
+                shellState,
+                Optional.ofNullable(selected),
+                Optional.ofNullable(alternateScreen),
+                Optional.ofNullable(specialKeysSentToServer),
+                Optional.ofNullable(currentDirectory)
+                        .map(SessionCurrentDirectory::hostMismatch)
+                        .orElse(false),
+                Optional.ofNullable(featurePolicy),
+                recentLocalActivities.stream()
+                        .map(activity -> activity.type().name())
+                        .distinct()
+                        .toList(),
+                recentHeuristicObservations.stream()
+                        .map(SemanticObservation::kind)
+                        .distinct()
+                        .toList());
     }
 
     public synchronized void recordIdentity(SessionIdentity identity) {
