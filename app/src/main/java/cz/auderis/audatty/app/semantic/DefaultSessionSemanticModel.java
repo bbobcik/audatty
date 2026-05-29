@@ -19,6 +19,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final Clock clock;
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
+    private final List<SessionConnectionStep> recentConnectionSteps;
     private final List<SessionHyperlinkRange> recentHyperlinkRanges;
     private final List<SemanticObservation> recentHeuristicObservations;
     private final List<SessionLocalActivity> recentLocalActivities;
@@ -64,6 +65,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.recentEventLimit = recentEventLimit;
         this.recentTerminalEvents = new ArrayList<>();
+        this.recentConnectionSteps = new ArrayList<>();
         this.recentHyperlinkRanges = new ArrayList<>();
         this.recentHeuristicObservations = new ArrayList<>();
         this.recentLocalActivities = new ArrayList<>();
@@ -111,6 +113,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(featurePolicyProvenance),
                 updatedAt,
                 discrepancies(),
+                recentConnectionSteps,
                 recentTerminalEvents,
                 recentHyperlinkRanges,
                 recentHeuristicObservations,
@@ -187,6 +190,18 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "ssh-session",
                 SemanticObservationConfidence.HIGH,
                 now);
+        touch(now);
+    }
+
+    public synchronized void recordConnectionStep(String step, String status, String source, String detail) {
+        if (step == null || step.isBlank()) {
+            return;
+        }
+        Instant now = clock.instant();
+        recentConnectionSteps.add(new SessionConnectionStep(step, status, source, detail, now));
+        while (recentConnectionSteps.size() > recentEventLimit) {
+            recentConnectionSteps.removeFirst();
+        }
         touch(now);
     }
 

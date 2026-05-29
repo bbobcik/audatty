@@ -74,19 +74,25 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             configureAuthentication(client, parameters.authentication());
             client.start();
             log.trace("SSH client started, opening TCP/SSH connection");
+            listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTING", "STARTED", ""));
             ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
                     .verify(CONNECT_TIMEOUT)
                     .getSession();
+            listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTED", "SUCCEEDED", ""));
             log.info("SSH transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             configureKeepalive(session, parameters.keepalivePolicy());
             log.trace("SSH transport connected, authenticating");
+            listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "STARTED", ""));
             authenticate(session, parameters.authentication());
+            listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
             log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             List<AutoCloseable> forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules());
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
+            listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
             ChannelShell channel = session.createShellChannel(pty(initialSize), terminalIdentity.environment());
             channel.setRedirectErrorStream(true);
             channel.open().verify(OPEN_TIMEOUT);
+            listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENED", "SUCCEEDED", ""));
             ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener, forwardingTrackers);
             shellSession.startOutputReader(readerExecutor);
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
@@ -95,6 +101,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             return shellSession;
         } catch (IOException | RuntimeException exception) {
             log.error("SSH shell connection failed", exception);
+            listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass().getSimpleName()));
             client.stop();
             throw exception;
         }

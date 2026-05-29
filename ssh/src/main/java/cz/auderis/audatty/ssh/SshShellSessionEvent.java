@@ -1,6 +1,8 @@
 package cz.auderis.audatty.ssh;
 
-public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, String message) {
+import java.util.Map;
+
+public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, String message, Map<String, String> attributes) {
 
     public SshShellSessionEvent {
         if (type == null) {
@@ -8,6 +10,11 @@ public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, 
         }
         bytes = bytes == null ? new byte[0] : bytes.clone();
         message = message == null ? "" : message;
+        attributes = attributes == null ? Map.of() : Map.copyOf(attributes);
+    }
+
+    public SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, String message) {
+        this(type, bytes, message, Map.of());
     }
 
     @Override
@@ -21,6 +28,17 @@ public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, 
 
     public static SshShellSessionEvent state(SshConnectionState state) {
         return new SshShellSessionEvent(SshShellSessionEventType.STATE, new byte[0], state.name());
+    }
+
+    public static SshShellSessionEvent connectionStep(String step, String status, String detail) {
+        return new SshShellSessionEvent(
+                SshShellSessionEventType.CONNECTION_STEP,
+                new byte[0],
+                step == null ? "" : step,
+                Map.of(
+                        "step", step == null ? "" : step,
+                        "status", status == null ? "" : status,
+                        "detail", detail == null ? "" : detail));
     }
 
     public static SshShellSessionEvent failure(Throwable failure) {

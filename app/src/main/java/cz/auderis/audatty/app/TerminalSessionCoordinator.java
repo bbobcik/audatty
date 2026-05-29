@@ -327,6 +327,12 @@ public class TerminalSessionCoordinator {
                 startAntiIdle(pendingParameters);
                 SwingUtilities.invokeLater(terminalPanel::requestFocusInWindow);
             }
+        } else if (event.type() == SshShellSessionEventType.CONNECTION_STEP) {
+            semanticModel.recordConnectionStep(
+                    event.attributes().getOrDefault("step", event.message()),
+                    event.attributes().getOrDefault("status", ""),
+                    "ssh-session",
+                    event.attributes().getOrDefault("detail", ""));
         } else if (event.type() == SshShellSessionEventType.FAILURE) {
             log.warn("SSH session failure reported: {}", event.message());
             stopAntiIdle();

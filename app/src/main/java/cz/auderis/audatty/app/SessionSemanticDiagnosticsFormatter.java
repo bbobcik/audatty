@@ -47,6 +47,8 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append(System.lineSeparator());
         appendDiscrepancies(text, snapshot);
         text.append(System.lineSeparator());
+        appendConnectionSteps(text, snapshot);
+        text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
         appendHyperlinkRanges(text, snapshot);
@@ -122,6 +124,22 @@ final class SessionSemanticDiagnosticsFormatter {
                     .append(event.payloadBytes())
                     .append(System.lineSeparator());
         }
+    }
+
+    private void appendConnectionSteps(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Recent connection steps: ")
+                .append(snapshot.recentConnectionSteps().size())
+                .append(System.lineSeparator());
+        snapshot.recentConnectionSteps().forEach(step -> text.append("  ")
+                .append(step.step())
+                .append(" status=")
+                .append(step.status())
+                .append(" source=")
+                .append(blankToUnknown(step.source()))
+                .append(step.detail().isBlank() ? "" : " detail=" + step.detail())
+                .append(" observed=")
+                .append(TIMESTAMP_FORMAT.format(step.observedAt()))
+                .append(System.lineSeparator()));
     }
 
     private void appendDiscrepancies(StringBuilder text, SessionSemanticSnapshot snapshot) {

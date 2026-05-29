@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionConnectionStep;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionHyperlinkRange;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
@@ -135,6 +136,12 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "CURRENT_DIRECTORY_HOST_MISMATCH",
                                         "WARNING",
                                         "OSC7",
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
+                                List.of(new SessionConnectionStep(
+                                        "AUTHENTICATED",
+                                        "SUCCEEDED",
+                                        "ssh-session",
+                                        "",
                                         Instant.parse("2026-05-29T12:00:00Z"))),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),

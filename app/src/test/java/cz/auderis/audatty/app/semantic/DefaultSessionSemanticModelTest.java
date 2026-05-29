@@ -317,6 +317,30 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            AUTHENTICATED, SUCCEEDED
+            CONNECT,       FAILED
+            """)
+    void shouldTrackConnectionSteps(String step, String status) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordConnectionStep(step, status, "ssh-session", "detail");
+
+        // Then
+        assertThat(model.snapshot().recentConnectionSteps())
+                .singleElement()
+                .satisfies(connectionStep -> {
+                    assertThat(connectionStep.step()).isEqualTo(step);
+                    assertThat(connectionStep.status()).isEqualTo(status);
+                    assertThat(connectionStep.source()).isEqualTo("ssh-session");
+                    assertThat(connectionStep.detail()).isEqualTo("detail");
+                    assertThat(connectionStep.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+                });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "vt-xterm", "custom-parser" })
     void shouldTrackParserPluginWithProfileProvenance(String parserPluginId) {
         // Given

@@ -191,6 +191,28 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldAggregateConnectionStepsIntoSemanticSnapshot() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // When
+        connector.listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().recentConnectionSteps())
+                .singleElement()
+                .satisfies(step -> {
+                    assertThat(step.step()).isEqualTo("AUTHENTICATED");
+                    assertThat(step.status()).isEqualTo("SUCCEEDED");
+                    assertThat(step.source()).isEqualTo("ssh-session");
+                });
+    }
+
+    @Test
     void shouldAggregatePasteActivityIntoSemanticSnapshot() {
         // Given
         FakeConnector connector = new FakeConnector();
