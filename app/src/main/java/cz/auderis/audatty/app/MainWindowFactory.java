@@ -1188,7 +1188,23 @@ public final class MainWindowFactory {
 
     private void openSftpTransfer(JFrame frame, ServerNode serverNode) {
         connectionParameters(frame, serverNode)
-                .ifPresent(parameters -> new SftpTransferDialog(sftpTransferService).show(frame, parameters));
+                .ifPresent(parameters -> new SftpTransferDialog(
+                        sftpTransferService,
+                        activity -> recordSftpTransferActivity(serverNode, activity))
+                        .show(frame, parameters));
+    }
+
+    private void recordSftpTransferActivity(ServerNode serverNode, SftpTransferActivity activity) {
+        DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
+        if (serverTreeNode == null) {
+            return;
+        }
+        for (int index = 0; index < serverTreeNode.getChildCount(); index++) {
+            Object child = ((DefaultMutableTreeNode) serverTreeNode.getChildAt(index)).getUserObject();
+            if (child instanceof ActiveSessionNode sessionNode) {
+                sessionNode.coordinator.recordSftpTransferActivity(activity);
+            }
+        }
     }
 
     private SshAntiIdlePolicy toSshAntiIdlePolicy(AntiIdleSettings settings) {

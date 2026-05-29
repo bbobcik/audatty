@@ -281,6 +281,32 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldRecordRedactedSftpTransferActivity() {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        coordinator.recordSftpTransferActivity(new SftpTransferActivity("DOWNLOAD", "COMPLETED", true, 1024, 2048));
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                .singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.type().name()).isEqualTo("SFTP_TRANSFER");
+                    assertThat(activity.source()).isEqualTo("sftp-transfer");
+                    assertThat(activity.attributes())
+                            .containsEntry("direction", "DOWNLOAD")
+                            .containsEntry("status", "COMPLETED")
+                            .containsEntry("overwrite", "true")
+                            .containsEntry("transferredBytes", "1024")
+                            .containsEntry("totalBytes", "2048");
+                    assertThat(activity.attributes()).doesNotContainValue("/srv/secret.txt");
+                });
+    }
+
+    @Test
     void shouldRecordPolicyDecisionsForClipboardAndHyperlinkEvents() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

@@ -6,7 +6,6 @@ import cz.auderis.audatty.ssh.SftpTransferListener;
 import cz.auderis.audatty.ssh.SftpTransferProgress;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
@@ -30,15 +29,27 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
 @Slf4j
-@RequiredArgsConstructor
 final class SftpTransferDialog {
 
     private final SftpTransferService transferService;
+    private final Consumer<SftpTransferActivity> activityConsumer;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-sftp-ui-", 0).factory());
     private final DefaultListModel<SftpFileEntry> entryModel = new DefaultListModel<>();
     private SftpTransferHandle activeTransfer;
+
+    SftpTransferDialog(SftpTransferService transferService) {
+        this(transferService, ignored -> {
+        });
+    }
+
+    SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activityConsumer) {
+        this.transferService = transferService;
+        this.activityConsumer = activityConsumer == null ? ignored -> {
+        } : activityConsumer;
+    }
 
     void show(JFrame owner, SshConnectionParameters parameters) {
         JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
@@ -149,12 +160,16 @@ final class SftpTransferDialog {
 
     private void startDownload(SshConnectionParameters parameters, String remotePath, Path localPath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel) {
         prepareTransferUi(status, progress, cancel, "Downloading " + remotePath + "...");
-        activeTransfer = transferService.download(parameters, remotePath, localPath, overwrite, listener(status, progress, cancel, null));
+        SftpTransferActivity activity = SftpTransferActivity.started("DOWNLOAD", overwrite);
+        activityConsumer.accept(activity);
+        activeTransfer = transferService.download(parameters, remotePath, localPath, overwrite, listener(status, progress, cancel, null, activity));
     }
 
     private void startUpload(SshConnectionParameters parameters, Path localPath, String remotePath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel, Runnable reload) {
         prepareTransferUi(status, progress, cancel, "Uploading " + localPath.getFileName() + "...");
-        activeTransfer = transferService.upload(parameters, localPath, remotePath, overwrite, listener(status, progress, cancel, reload));
+        SftpTransferActivity activity = SftpTransferActivity.started("UPLOAD", overwrite);
+        activityConsumer.accept(activity);
+        activeTransfer = transferService.upload(parameters, localPath, remotePath, overwrite, listener(status, progress, cancel, reload, activity));
     }
 
     private void prepareTransferUi(JLabel status, JProgressBar progress, JButton cancel, String message) {
@@ -163,10 +178,21 @@ final class SftpTransferDialog {
         cancel.setEnabled(true);
     }
 
-    private SftpTransferListener listener(JLabel status, JProgressBar progress, JButton cancel, Runnable completed) {
+    private SftpTransferListener listener(
+            JLabel status,
+            JProgressBar progress,
+            JButton cancel,
+            Runnable completed,
+            SftpTransferActivity activity
+    ) {
         return new SftpTransferListener() {
+            private long transferredBytes;
+            private long totalBytes = -1;
+
             @Override
             public void onProgress(SftpTransferProgress transferProgress) {
+                transferredBytes = transferProgress.transferredBytes();
+                totalBytes = transferProgress.totalBytes();
                 SwingUtilities.invokeLater(() -> {
                     if (transferProgress.totalBytes() > 0) {
                         progress.setValue((int) Math.min(100, transferProgress.transferredBytes() * 100 / transferProgress.totalBytes()));
@@ -177,6 +203,7 @@ final class SftpTransferDialog {
 
             @Override
             public void onCompleted() {
+                activityConsumer.accept(activity.completed(transferredBytes, totalBytes));
                 SwingUtilities.invokeLater(() -> {
                     cancel.setEnabled(false);
                     progress.setValue(100);
@@ -189,6 +216,7 @@ final class SftpTransferDialog {
 
             @Override
             public void onFailed(Exception exception) {
+                activityConsumer.accept(activity.failed(transferredBytes, totalBytes));
                 SwingUtilities.invokeLater(() -> {
                     cancel.setEnabled(false);
                     status.setText("Transfer failed: " + exception.getMessage());

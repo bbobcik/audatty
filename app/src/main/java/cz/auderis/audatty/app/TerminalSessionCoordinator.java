@@ -194,6 +194,19 @@ public class TerminalSessionCoordinator {
         return emitted;
     }
 
+    public void recordSftpTransferActivity(SftpTransferActivity activity) {
+        if (activity == null) {
+            return;
+        }
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("direction", activity.direction());
+        attributes.put("status", activity.status());
+        attributes.put("overwrite", Boolean.toString(activity.overwrite()));
+        attributes.put("transferredBytes", Long.toString(activity.transferredBytes()));
+        attributes.put("totalBytes", Long.toString(activity.totalBytes()));
+        semanticModel.recordLocalActivity(SessionLocalActivityType.SFTP_TRANSFER, "sftp-transfer", attributes);
+    }
+
     public void disconnect() {
         SshShellSession session = activeSession;
         if (session == null) {

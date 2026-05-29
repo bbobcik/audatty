@@ -129,6 +129,8 @@ It shows shell state, last exit status, update time, current-directory path and 
 Current-directory, shell-state, and last-exit-status values carry source, confidence, and observation-time provenance.
 The semantic model also records bounded local activity summaries, starting with paste outcomes and policy decision metadata.
 It records successful session port-forwarding activation as redacted local activity counts by forwarding kind.
+SFTP transfer dialogs emit redacted transfer activity for active sessions opened under the same saved-server node.
+The activity records direction, lifecycle status, overwrite choice, and byte counts, but not local or remote paths.
 Stored input sequence replay uses the same paste inspection path and records a separate redacted replay activity when text is accepted for emission.
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
