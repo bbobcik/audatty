@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.settings.AntiIdleSettings;
@@ -1103,9 +1104,16 @@ public final class MainWindowFactory {
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
+        ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
+        coordinator.recordIdentity(new SessionIdentity(
+                sessionNode.id,
+                serverNode.profile.id(),
+                sessionNode.title,
+                parameters.get().host(),
+                parameters.get().port(),
+                parameters.get().username()));
         coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
         coordinator.recordFeaturePolicy(SessionFeaturePolicyState.conservative(effective.terminalPreferences().pastePolicy().name()));
-        ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         mcpSessionRegistry.register(
                 sessionNode.id,
                 serverNode.profile.id(),

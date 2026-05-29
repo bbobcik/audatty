@@ -15,6 +15,7 @@ final class SessionSemanticDiagnosticsFormatter {
 
     String format(SessionSemanticSnapshot snapshot) {
         StringBuilder text = new StringBuilder();
+        appendIdentity(text, snapshot);
         text.append("Connection state: ").append(snapshot.connectionState().orElse("unknown")).append(System.lineSeparator());
         text.append("Connection state source: ")
                 .append(snapshot.connectionStateProvenance()
@@ -46,6 +47,26 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append(System.lineSeparator());
         appendLocalActivities(text, snapshot);
         return text.toString();
+    }
+
+    private void appendIdentity(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Session identity").append(System.lineSeparator());
+        if (snapshot.identity().isEmpty()) {
+            text.append("  Session ID: unknown").append(System.lineSeparator());
+            return;
+        }
+        var identity = snapshot.identity().get();
+        text.append("  Session ID: ").append(blankToUnknown(identity.sessionId())).append(System.lineSeparator());
+        text.append("  Saved server ID: ").append(blankToUnknown(identity.savedServerId())).append(System.lineSeparator());
+        text.append("  Title: ").append(blankToUnknown(identity.title())).append(System.lineSeparator());
+        text.append("  Remote host: ").append(blankToUnknown(identity.remoteHost())).append(System.lineSeparator());
+        text.append("  Remote port: ").append(identity.remotePort()).append(System.lineSeparator());
+        text.append("  Username: ").append(blankToUnknown(identity.username())).append(System.lineSeparator());
+        text.append("  Source: ")
+                .append(snapshot.identityProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
     }
 
     private void appendCurrentDirectory(StringBuilder text, Optional<SessionCurrentDirectory> currentDirectory) {

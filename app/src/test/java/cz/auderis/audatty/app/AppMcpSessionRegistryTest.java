@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -49,6 +50,13 @@ class AppMcpSessionRegistryTest {
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(clock);
         DefaultSessionSemanticModel semanticModel = new DefaultSessionSemanticModel(clock, 10);
         semanticModel.setRemoteHost("prod.example.test");
+        semanticModel.recordIdentity(new SessionIdentity(
+                "session",
+                "profile",
+                "prod",
+                "prod.example.test",
+                22,
+                "ops"));
         semanticModel.recordConnectionState("CONNECTED");
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
                 25,
@@ -72,6 +80,15 @@ class AppMcpSessionRegistryTest {
         // Then
         assertThat(sessions).singleElement()
                 .satisfies(session -> {
+                    assertThat(session.semanticSnapshot().sessionId()).isEqualTo("session");
+                    assertThat(session.semanticSnapshot().savedServerId()).isEqualTo("profile");
+                    assertThat(session.semanticSnapshot().sessionTitle()).isEqualTo("prod");
+                    assertThat(session.semanticSnapshot().remoteHost()).isEqualTo("prod.example.test");
+                    assertThat(session.semanticSnapshot().remotePort()).isEqualTo(22);
+                    assertThat(session.semanticSnapshot().username()).isEqualTo("ops");
+                    assertThat(session.semanticSnapshot().identitySource()).isEqualTo("saved-profile");
+                    assertThat(session.semanticSnapshot().identityConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().identityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().connectionState()).isEqualTo("CONNECTED");
                     assertThat(session.semanticSnapshot().connectionStateSource()).isEqualTo("ssh-session");
                     assertThat(session.semanticSnapshot().connectionStateConfidence()).isEqualTo("HIGH");

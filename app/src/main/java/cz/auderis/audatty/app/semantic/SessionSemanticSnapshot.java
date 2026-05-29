@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 public record SessionSemanticSnapshot(
+        Optional<SessionIdentity> identity,
+        Optional<SessionSemanticProvenance> identityProvenance,
         Optional<String> connectionState,
         Optional<SessionSemanticProvenance> connectionStateProvenance,
         Optional<SessionCurrentDirectory> currentDirectory,
@@ -29,6 +31,8 @@ public record SessionSemanticSnapshot(
         List<SessionLocalActivity> recentLocalActivities) {
 
     public SessionSemanticSnapshot {
+        identity = identity == null ? Optional.empty() : identity;
+        identityProvenance = identityProvenance == null ? Optional.empty() : identityProvenance;
         connectionState = connectionState == null ? Optional.empty() : connectionState;
         connectionStateProvenance = connectionStateProvenance == null ? Optional.empty() : connectionStateProvenance;
         currentDirectory = currentDirectory == null ? Optional.empty() : currentDirectory;
@@ -56,6 +60,8 @@ public record SessionSemanticSnapshot(
 
     public static SessionSemanticSnapshot empty(Instant updatedAt) {
         return new SessionSemanticSnapshot(
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),

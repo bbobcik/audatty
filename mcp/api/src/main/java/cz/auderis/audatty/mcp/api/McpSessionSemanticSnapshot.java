@@ -4,6 +4,15 @@ import java.time.Instant;
 import java.util.List;
 
 public record McpSessionSemanticSnapshot(
+        String sessionId,
+        String savedServerId,
+        String sessionTitle,
+        String remoteHost,
+        int remotePort,
+        String username,
+        String identitySource,
+        String identityConfidence,
+        Instant identityObservedAt,
         String connectionState,
         String connectionStateSource,
         String connectionStateConfidence,
@@ -56,6 +65,27 @@ public record McpSessionSemanticSnapshot(
 ) {
 
     public McpSessionSemanticSnapshot {
+        if (sessionId == null) {
+            sessionId = "";
+        }
+        if (savedServerId == null) {
+            savedServerId = "";
+        }
+        if (sessionTitle == null) {
+            sessionTitle = "";
+        }
+        if (remoteHost == null) {
+            remoteHost = "";
+        }
+        if (username == null) {
+            username = "";
+        }
+        if (identitySource == null) {
+            identitySource = "";
+        }
+        if (identityConfidence == null) {
+            identityConfidence = "";
+        }
         if (connectionState == null) {
             connectionState = "";
         }
@@ -151,6 +181,15 @@ public record McpSessionSemanticSnapshot(
 
     public static McpSessionSemanticSnapshot unknown(Instant updatedAt) {
         return new McpSessionSemanticSnapshot(
+                "",
+                "",
+                "",
+                "",
+                0,
+                "",
+                "",
+                "",
+                null,
                 "",
                 "",
                 "",

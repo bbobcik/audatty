@@ -125,6 +125,7 @@ It is recorded so later UI, SFTP follow-current-directory, policy, and MCP snaps
 
 Phase 7.5 adds a selected-session diagnostics action backed by the bounded semantic session snapshot.
 The first UI is a read-only diagnostics dialog available from the Terminal menu.
+The semantic snapshot includes session identity from the saved profile and active session registration: session ID, saved-server ID, title, SSH target, remote port, and username.
 It shows shell state, last exit status, update time, current-directory path and host provenance, host mismatch, and recent terminal semantic event type summaries.
 Current-directory, shell-state, and last-exit-status values carry source, confidence, and observation-time provenance.
 The semantic model also records bounded local activity summaries, starting with paste outcomes and policy decision metadata.
@@ -145,7 +146,7 @@ It is a troubleshooting surface, not a transcript view.
 ### Phase 7.6: Redacted MCP Semantic Snapshot DTOs
 
 Phase 7.6 extends the existing active-session MCP surface with a redacted semantic snapshot.
-The first DTO exposes shell state, last exit status, current-directory path, announced host, expected host, host mismatch, update time, and terminal semantic event type names.
+The first DTO exposes session identity, shell state, last exit status, current-directory path, announced host, expected host, host mismatch, update time, and terminal semantic event type names.
 It also exposes the normalized terminal feature state that is useful for diagnostics and automation decisions.
 It exposes the last observed terminal size as local runtime context.
 It exposes local terminal focus state as nullable runtime context.

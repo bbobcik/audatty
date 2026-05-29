@@ -6,6 +6,7 @@ import cz.auderis.audatty.app.policy.TerminalFeaturePolicyDecision;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.ssh.SshAuthentication;
@@ -114,6 +115,10 @@ public class TerminalSessionCoordinator {
 
     public SessionSemanticStateSource semanticStateSource() {
         return semanticModel;
+    }
+
+    public void recordIdentity(SessionIdentity identity) {
+        semanticModel.recordIdentity(identity);
     }
 
     public void recordParserPlugin(String parserPluginId) {

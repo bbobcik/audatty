@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionShellState;
@@ -41,6 +42,17 @@ class SessionSemanticDiagnosticsFormatterTest {
         return Stream.of(
                 Arguments.of(
                         new SessionSemanticSnapshot(
+                                Optional.of(new SessionIdentity(
+                                        "session-1",
+                                        "profile-1",
+                                        "prod",
+                                        "prod.example.test",
+                                        22,
+                                        "ops")),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "saved-profile",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Optional.of("CONNECTED"),
                                 Optional.of(new SessionSemanticProvenance(
                                         "ssh-session",

@@ -18,6 +18,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
     private final List<SessionLocalActivity> recentLocalActivities;
+    private SessionIdentity identity;
+    private SessionSemanticProvenance identityProvenance;
     private String connectionState;
     private SessionSemanticProvenance connectionStateProvenance;
     private SessionCurrentDirectory currentDirectory;
@@ -63,6 +65,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     @Override
     public synchronized SessionSemanticSnapshot snapshot() {
         return new SessionSemanticSnapshot(
+                Optional.ofNullable(identity),
+                Optional.ofNullable(identityProvenance),
                 Optional.ofNullable(connectionState),
                 Optional.ofNullable(connectionStateProvenance),
                 Optional.ofNullable(currentDirectory),
@@ -82,6 +86,19 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 updatedAt,
                 recentTerminalEvents,
                 recentLocalActivities);
+    }
+
+    public synchronized void recordIdentity(SessionIdentity identity) {
+        if (identity == null) {
+            return;
+        }
+        Instant now = clock.instant();
+        this.identity = identity;
+        this.identityProvenance = new SessionSemanticProvenance(
+                "saved-profile",
+                SemanticObservationConfidence.HIGH,
+                now);
+        updatedAt = now;
     }
 
     public synchronized void recordConnectionState(String connectionState) {

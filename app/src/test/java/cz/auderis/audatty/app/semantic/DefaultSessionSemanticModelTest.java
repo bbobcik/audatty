@@ -138,6 +138,34 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            session-1, profile-1, Prod, prod.example.test, 22, ops
+            session-2, '',        Dev,  dev.example.test,  2222, dev
+            """)
+    void shouldTrackSessionIdentityWithProfileProvenance(
+            String sessionId,
+            String savedServerId,
+            String title,
+            String remoteHost,
+            int remotePort,
+            String username) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        SessionIdentity identity = new SessionIdentity(sessionId, savedServerId, title, remoteHost, remotePort, username);
+
+        // When
+        model.recordIdentity(identity);
+
+        // Then
+        assertThat(model.snapshot().identity()).contains(identity);
+        assertThat(model.snapshot().identityProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("saved-profile");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "true", "false" })
     void shouldTrackTerminalFocusWithLocalProvenance(boolean focused) {
         // Given
