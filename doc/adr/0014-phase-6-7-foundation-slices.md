@@ -86,6 +86,15 @@ The SSH target host comes from the active connection parameters.
 An OSC 7 host mismatch is advisory, not a hard error.
 It is recorded so later UI, SFTP follow-current-directory, policy, and MCP snapshot work can decide how to present or trust it.
 
+### Phase 7.5: Semantic Snapshot Diagnostics
+
+Phase 7.5 adds a selected-session diagnostics action backed by the bounded semantic session snapshot.
+The first UI is a read-only diagnostics dialog available from the Terminal menu.
+It shows shell state, last exit status, update time, current-directory path and host provenance, host mismatch, and recent terminal semantic event type summaries.
+
+The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
+It is a troubleshooting surface, not a transcript view.
+
 ### Phase 7.6: Redacted MCP Semantic Snapshot DTOs
 
 Phase 7.6 extends the existing active-session MCP surface with a redacted semantic snapshot.

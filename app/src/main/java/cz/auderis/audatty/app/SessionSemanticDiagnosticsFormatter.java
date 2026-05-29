@@ -1,0 +1,58 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+
+import java.time.ZoneOffset;
+import java.time.format.DateTimeFormatter;
+import java.util.Optional;
+
+final class SessionSemanticDiagnosticsFormatter {
+
+    private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneOffset.UTC);
+
+    String format(SessionSemanticSnapshot snapshot) {
+        StringBuilder text = new StringBuilder();
+        text.append("Shell state: ").append(snapshot.shellState()).append(System.lineSeparator());
+        text.append("Last exit status: ").append(snapshot.lastExitStatus().map(Object::toString).orElse("unknown")).append(System.lineSeparator());
+        text.append("Updated: ").append(TIMESTAMP_FORMAT.format(snapshot.updatedAt())).append(System.lineSeparator());
+        text.append(System.lineSeparator());
+        appendCurrentDirectory(text, snapshot.currentDirectory());
+        text.append(System.lineSeparator());
+        appendRecentEvents(text, snapshot);
+        return text.toString();
+    }
+
+    private void appendCurrentDirectory(StringBuilder text, Optional<SessionCurrentDirectory> currentDirectory) {
+        text.append("Current directory").append(System.lineSeparator());
+        if (currentDirectory.isEmpty()) {
+            text.append("  Path: unknown").append(System.lineSeparator());
+            return;
+        }
+        SessionCurrentDirectory directory = currentDirectory.get();
+        text.append("  Path: ").append(blankToUnknown(directory.path())).append(System.lineSeparator());
+        text.append("  Announced host: ").append(blankToUnknown(directory.host())).append(System.lineSeparator());
+        text.append("  Expected host: ").append(blankToUnknown(directory.expectedHost())).append(System.lineSeparator());
+        text.append("  Host mismatch: ").append(directory.hostMismatch()).append(System.lineSeparator());
+        text.append("  Observed: ").append(TIMESTAMP_FORMAT.format(directory.observedAt())).append(System.lineSeparator());
+    }
+
+    private void appendRecentEvents(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Recent terminal semantic events: ").append(snapshot.recentTerminalEvents().size()).append(System.lineSeparator());
+        for (TerminalSemanticEvent event : snapshot.recentTerminalEvents()) {
+            text.append("  ")
+                    .append(event.type())
+                    .append(" kind=")
+                    .append(event.stringControlKind())
+                    .append(" bytes=")
+                    .append(event.payloadBytes())
+                    .append(System.lineSeparator());
+        }
+    }
+
+    private String blankToUnknown(String value) {
+        return value == null || value.isBlank() ? "unknown" : value;
+    }
+
+}

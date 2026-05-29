@@ -119,6 +119,7 @@ public final class MainWindowFactory {
     private Action pasteAction;
     private Action commandEditorAction;
     private Action inputSequencesAction;
+    private Action sessionDiagnosticsAction;
     private Action specialKeyModeAction;
     private Action presentationModeAction;
     private Action addGroupAction;
@@ -223,6 +224,7 @@ public final class MainWindowFactory {
         terminal.add(new JMenuItem(pasteAction));
         terminal.add(new JMenuItem(commandEditorAction));
         terminal.add(new JMenuItem(inputSequencesAction));
+        terminal.add(new JMenuItem(sessionDiagnosticsAction));
         terminal.addSeparator();
         terminal.add(new JCheckBoxMenuItem(specialKeyModeAction));
 
@@ -255,6 +257,7 @@ public final class MainWindowFactory {
         pasteAction = action("Paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", null, () -> showInputSequences(frame));
+        sessionDiagnosticsAction = action("Session Diagnostics", null, () -> showSessionDiagnostics(frame));
         presentationModeAction = action("Presentation Mode", null, this::togglePresentationMode);
         addGroupAction = action("Add Group", null, () -> addGroup(frame));
         addServerAction = action("Add Server", null, () -> addServer(frame));
@@ -1321,6 +1324,20 @@ public final class MainWindowFactory {
         }
     }
 
+    private void showSessionDiagnostics(JFrame frame) {
+        selectedSession().ifPresent(session -> {
+            JTextArea textArea = new JTextArea(new SessionSemanticDiagnosticsFormatter().format(session.coordinator.semanticStateSource().snapshot()), 18, 72);
+            textArea.setEditable(false);
+            textArea.setCaretPosition(0);
+            textArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            JOptionPane.showMessageDialog(
+                    frame,
+                    new JScrollPane(textArea),
+                    "Session Diagnostics",
+                    JOptionPane.INFORMATION_MESSAGE);
+        });
+    }
+
     private void refreshActionState() {
         if (connectAction == null) {
             return;
@@ -1334,6 +1351,7 @@ public final class MainWindowFactory {
         pasteAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
+        sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
         presentationModeAction.setEnabled(hasSelectedSession || PresentationWindow.isPresenting());
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer()).orElse(false));
