@@ -26,8 +26,7 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             case SCROLL -> applyScroll(operation);
             case SCROLL_REGION -> applyScrollRegion(operation);
             case MODE -> applyMode(operation.attribute("name"), operation.booleanAttribute("enabled", false));
-            case STYLE -> {
-            }
+            case STYLE -> screen.setCurrentStyle(style(operation));
             case CURSOR_SHAPE -> screen.setCursorShape(shape(operation.intAttribute("count", 0)));
             case SAVE_CURSOR -> screen.saveCursor();
             case RESTORE_CURSOR -> screen.restoreCursor();
@@ -95,6 +94,29 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             case 3, 4 -> TerminalCursorShape.UNDERLINE;
             case 5, 6 -> TerminalCursorShape.BAR;
             default -> TerminalCursorShape.DEFAULT;
+        };
+    }
+
+    private TerminalTextStyle style(TerminalOperation operation) {
+        return new TerminalTextStyle(
+                color(operation, "foreground"),
+                color(operation, "background"),
+                operation.booleanAttribute("bold", false),
+                operation.booleanAttribute("faint", false),
+                operation.booleanAttribute("italic", false),
+                operation.booleanAttribute("underline", false),
+                operation.booleanAttribute("strikethrough", false),
+                operation.booleanAttribute("inverse", false));
+    }
+
+    private TerminalColor color(TerminalOperation operation, String prefix) {
+        return switch (operation.attribute(prefix + ".type")) {
+            case "indexed" -> TerminalColor.indexed(operation.intAttribute(prefix + ".index", 0));
+            case "rgb" -> TerminalColor.rgb(
+                    operation.intAttribute(prefix + ".red", 0),
+                    operation.intAttribute(prefix + ".green", 0),
+                    operation.intAttribute(prefix + ".blue", 0));
+            default -> TerminalColor.defaults();
         };
     }
 

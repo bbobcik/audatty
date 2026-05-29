@@ -542,7 +542,7 @@ public final class TerminalParser implements TerminalStreamParser {
                 index += 4;
             }
         }
-        emitOperation(TerminalOperation.simple(TerminalOperationType.STYLE));
+        emitOperation(TerminalOperation.style(style));
         screen.setCurrentStyle(style);
     }
 

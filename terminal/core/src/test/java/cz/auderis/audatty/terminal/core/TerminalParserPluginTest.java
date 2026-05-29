@@ -199,6 +199,48 @@ class TerminalParserPluginTest {
     }
 
     @Test
+    void shouldReplayStyleOperations() {
+        // Given
+        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(4, 1), 10);
+        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(4, 1), 10);
+        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
+        List<TerminalOperation> operations = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(
+                parserScreen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE,
+                operation -> {
+                    operations.add(operation);
+                    applier.onTerminalOperation(operation);
+                });
+
+        // When
+        parser.accept("\u001B[1;3;9;38;5;196;48;2;1;2;3mX\u001B[0mY".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(operations)
+                .extracting(TerminalOperation::type)
+                .containsExactly(
+                        TerminalOperationType.STYLE,
+                        TerminalOperationType.PRINT_TEXT,
+                        TerminalOperationType.STYLE,
+                        TerminalOperationType.PRINT_TEXT);
+        assertThat(operations.getFirst().attributes())
+                .containsEntry("bold", "true")
+                .containsEntry("italic", "true")
+                .containsEntry("strikethrough", "true")
+                .containsEntry("foreground.type", "indexed")
+                .containsEntry("foreground.index", "196")
+                .containsEntry("background.type", "rgb")
+                .containsEntry("background.red", "1")
+                .containsEntry("background.green", "2")
+                .containsEntry("background.blue", "3");
+        assertThat(replayScreen.lineText(0)).isEqualTo(parserScreen.lineText(0));
+        assertThat(replayScreen.cellAt(0, 0).style()).isEqualTo(parserScreen.cellAt(0, 0).style());
+        assertThat(replayScreen.cellAt(1, 0).style()).isEqualTo(TerminalTextStyle.defaults());
+    }
+
+    @Test
     void shouldEmitTerminalCapabilitySemanticEvents() {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);

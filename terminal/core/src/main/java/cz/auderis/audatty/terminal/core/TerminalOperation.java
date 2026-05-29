@@ -1,5 +1,6 @@
 package cz.auderis.audatty.terminal.core;
 
+import java.util.HashMap;
 import java.util.Map;
 
 public record TerminalOperation(TerminalOperationType type, Map<String, String> attributes) {
@@ -45,6 +46,22 @@ public record TerminalOperation(TerminalOperationType type, Map<String, String> 
                 "enabled", Boolean.toString(enabled)));
     }
 
+    public static TerminalOperation style(TerminalTextStyle style) {
+        if (style == null) {
+            throw new IllegalArgumentException("Terminal text style must be specified");
+        }
+        Map<String, String> attributes = new HashMap<>();
+        attributes.put("bold", Boolean.toString(style.bold()));
+        attributes.put("faint", Boolean.toString(style.faint()));
+        attributes.put("italic", Boolean.toString(style.italic()));
+        attributes.put("underline", Boolean.toString(style.underline()));
+        attributes.put("strikethrough", Boolean.toString(style.strikethrough()));
+        attributes.put("inverse", Boolean.toString(style.inverse()));
+        putColor(attributes, "foreground", style.foreground());
+        putColor(attributes, "background", style.background());
+        return new TerminalOperation(TerminalOperationType.STYLE, attributes);
+    }
+
     public String attribute(String name) {
         return attributes.getOrDefault(name, "");
     }
@@ -60,6 +77,20 @@ public record TerminalOperation(TerminalOperationType type, Map<String, String> 
     public boolean booleanAttribute(String name, boolean defaultValue) {
         String value = attribute(name);
         return value.isBlank() ? defaultValue : Boolean.parseBoolean(value);
+    }
+
+    private static void putColor(Map<String, String> attributes, String prefix, TerminalColor color) {
+        if (color instanceof TerminalColor.Indexed indexed) {
+            attributes.put(prefix + ".type", "indexed");
+            attributes.put(prefix + ".index", Integer.toString(indexed.index()));
+        } else if (color instanceof TerminalColor.Rgb rgb) {
+            attributes.put(prefix + ".type", "rgb");
+            attributes.put(prefix + ".red", Integer.toString(rgb.red()));
+            attributes.put(prefix + ".green", Integer.toString(rgb.green()));
+            attributes.put(prefix + ".blue", Integer.toString(rgb.blue()));
+        } else {
+            attributes.put(prefix + ".type", "default");
+        }
     }
 
 }
