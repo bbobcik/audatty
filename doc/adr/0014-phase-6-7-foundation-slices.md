@@ -126,6 +126,9 @@ Ordered marker transitions keep medium confidence.
 Partial, unknown, or out-of-order marker transitions still update the bounded semantic state, but with low confidence so downstream UI, MCP, and policy consumers do not treat them as fully reliable shell facts.
 OSC 7 updates the advisory current-directory state.
 The current-directory state stores the raw OSC 7 URI, announced host, path, SSH target host, host-mismatch flag, and observation time.
+The semantic model also keeps a bounded command transcript foundation derived from OSC 133 command start and finish markers.
+Transcript entries store sequence, host, cwd, start and finish time, exit status, advisory output byte range, completion flag, and provenance.
+They intentionally do not store raw command text or terminal output in this slice.
 
 The SSH target host comes from the active connection parameters.
 An OSC 7 host mismatch is advisory, not a hard error.
@@ -148,6 +151,7 @@ The use-current-directory choice remains explicit in the dialog, and host-mismat
 Stored input sequence replay uses the same paste inspection path and records a separate redacted replay activity when text is accepted for emission.
 The semantic model stores bounded normalized heuristic-observation metadata so future platform-specific heuristics have a common aggregation surface.
 It stores bounded OSC 8 hyperlink ranges internally for future transcript/export and policy work.
+It shows bounded command transcript entries with sequence, completion, exit status, cwd, output byte count, timestamps, and provenance.
 Diagnostics expose only counts, URI schemes, positions, and provenance, not raw hyperlink URIs.
 The snapshot derives normalized discrepancy summaries from contradictory or low-confidence semantic state.
 The first discrepancies cover OSC 7 host mismatch, low-confidence OSC 133 shell state, and low-confidence OSC 133 exit status.
@@ -168,6 +172,7 @@ It is a troubleshooting surface, not a transcript view.
 
 Phase 7.6 extends the existing active-session MCP surface with a redacted semantic snapshot.
 The first DTO exposes session identity, runtime context, shell state, last exit status, current-directory path, announced host, expected host, host mismatch, update time, and terminal semantic event type names.
+It also exposes bounded command transcript counts and failed-command counts without raw command text or output.
 It also exposes the normalized terminal feature state that is useful for diagnostics and automation decisions.
 It exposes the last observed terminal size as local runtime context.
 It exposes local terminal focus state as nullable runtime context.

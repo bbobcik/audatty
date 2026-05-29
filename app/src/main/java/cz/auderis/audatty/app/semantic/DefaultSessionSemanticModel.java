@@ -21,9 +21,12 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final List<TerminalSemanticEvent> recentTerminalEvents;
     private final List<SessionConnectionStep> recentConnectionSteps;
     private final List<SessionHyperlinkRange> recentHyperlinkRanges;
+    private final List<SessionCommandTranscriptEntry> recentCommandTranscript;
     private final List<SemanticObservation> recentHeuristicObservations;
     private final List<SessionLocalActivity> recentLocalActivities;
     private PendingHyperlink pendingHyperlink;
+    private PendingCommand pendingCommand;
+    private long commandSequence;
     private SessionIdentity identity;
     private SessionSemanticProvenance identityProvenance;
     private Instant sessionStartedAt;
@@ -72,6 +75,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.recentTerminalEvents = new ArrayList<>();
         this.recentConnectionSteps = new ArrayList<>();
         this.recentHyperlinkRanges = new ArrayList<>();
+        this.recentCommandTranscript = new ArrayList<>();
         this.recentHeuristicObservations = new ArrayList<>();
         this.recentLocalActivities = new ArrayList<>();
         this.shellState = SessionShellState.UNKNOWN;
@@ -127,6 +131,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 recentConnectionSteps,
                 recentTerminalEvents,
                 recentHyperlinkRanges,
+                recentCommandTranscript,
                 recentHeuristicObservations,
                 recentLocalActivities);
     }
@@ -411,21 +416,73 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             shellStateProvenance = osc133Provenance(now, confidence);
         } else if ("C".equals(marker)) {
             SemanticObservationConfidence confidence = commandStartConfidence();
+            startCommand(now, confidence);
             shellState = SessionShellState.COMMAND_RUNNING;
             shellStateProvenance = osc133Provenance(now, confidence);
             lastExitStatus = null;
             lastExitStatusProvenance = null;
         } else if ("D".equals(marker)) {
             SemanticObservationConfidence confidence = commandFinishedConfidence();
+            Integer parsedExitStatus = parseExitStatus(event.attributes().get("parameters"));
+            finishCommand(now, parsedExitStatus, confidence);
             shellState = SessionShellState.COMMAND_FINISHED;
             shellStateProvenance = osc133Provenance(now, confidence);
-            lastExitStatus = parseExitStatus(event.attributes().get("parameters"));
+            lastExitStatus = parsedExitStatus;
             lastExitStatusProvenance = lastExitStatus == null ? null : osc133Provenance(now, confidence);
         } else {
             shellState = SessionShellState.UNKNOWN;
             shellStateProvenance = osc133Provenance(now, SemanticObservationConfidence.LOW);
             lastExitStatus = null;
             lastExitStatusProvenance = null;
+        }
+    }
+
+    private void startCommand(Instant now, SemanticObservationConfidence confidence) {
+        if (pendingCommand != null) {
+            addCommandTranscript(pendingCommand.toEntry(
+                    now,
+                    null,
+                    bytesReceived,
+                    false,
+                    osc133Provenance(now, SemanticObservationConfidence.LOW)));
+        }
+        pendingCommand = new PendingCommand(
+                ++commandSequence,
+                remoteHost,
+                currentDirectory == null ? "" : currentDirectory.path(),
+                now,
+                bytesReceived,
+                osc133Provenance(now, confidence));
+    }
+
+    private void finishCommand(Instant now, Integer exitStatus, SemanticObservationConfidence confidence) {
+        if (pendingCommand == null) {
+            addCommandTranscript(new SessionCommandTranscriptEntry(
+                    ++commandSequence,
+                    remoteHost,
+                    currentDirectory == null ? "" : currentDirectory.path(),
+                    now,
+                    now,
+                    exitStatus,
+                    bytesReceived,
+                    bytesReceived,
+                    false,
+                    osc133Provenance(now, SemanticObservationConfidence.LOW)));
+            return;
+        }
+        addCommandTranscript(pendingCommand.toEntry(
+                now,
+                exitStatus,
+                bytesReceived,
+                true,
+                osc133Provenance(now, confidence)));
+        pendingCommand = null;
+    }
+
+    private void addCommandTranscript(SessionCommandTranscriptEntry entry) {
+        recentCommandTranscript.add(entry);
+        while (recentCommandTranscript.size() > recentEventLimit) {
+            recentCommandTranscript.removeFirst();
         }
     }
 
@@ -552,6 +609,34 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     }
 
     private record PendingHyperlink(String uri, String id, int startColumn, int startRow) {
+    }
+
+    private record PendingCommand(
+            long sequence,
+            String remoteHost,
+            String currentDirectory,
+            Instant startedAt,
+            long outputStartBytes,
+            SessionSemanticProvenance provenance) {
+
+        private SessionCommandTranscriptEntry toEntry(
+                Instant finishedAt,
+                Integer exitStatus,
+                long outputEndBytes,
+                boolean complete,
+                SessionSemanticProvenance finishProvenance) {
+            return new SessionCommandTranscriptEntry(
+                    sequence,
+                    remoteHost,
+                    currentDirectory,
+                    startedAt,
+                    finishedAt,
+                    exitStatus,
+                    outputStartBytes,
+                    outputEndBytes,
+                    complete,
+                    finishProvenance == null ? provenance : finishProvenance);
+        }
     }
 
 }

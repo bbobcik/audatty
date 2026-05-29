@@ -342,7 +342,8 @@ The status area or diagnostics can show prompt state and current directory.
 SFTP follow-current-directory is adopted as the first follow-up consumer of the current-directory semantic state.
 The SFTP dialog may offer an explicit use-terminal-current-directory option when an active session under the same saved server has a trusted OSC 7 path.
 The option must stay disabled when the OSC 7 host does not match the SSH target host, but the UI may explain the mismatch.
-Semantic transcript remains a follow-up feature.
+Adopt a bounded semantic command transcript foundation once OSC 133, OSC 7, and event routing are stable.
+The first transcript model stores command lifecycle metadata, cwd, host, exit status, and advisory output byte ranges without raw command text or terminal output.
 
 ## Defer
 
@@ -352,7 +353,7 @@ Unsupported OSC 8 hyperlinks should still be stored as semantic ranges before cl
 This preserves information for future transcript/export and allows URI policy work to proceed without coupling it to the first parser slice.
 Defer inline graphics until parser limits, renderer memory accounting, and scrollback eviction behavior are implemented.
 Defer terminal capability query responses until there is a registry of implemented features and a way to avoid advertising unsupported capabilities.
-Defer semantic command transcript storage until OSC 133, OSC 7, and event routing are stable.
+Defer raw command text, raw output retention, transcript export, and copy-last-command-output until transcript privacy, redaction, and retention policy are designed.
 Defer native tmux integration to Phase 8 because it changes the session model beyond terminal protocol parsing.
 Defer advanced keyboard protocols such as Kitty keyboard until baseline xterm compatibility gaps are closed.
 Defer destructive-command paste pattern detection until the paste policy model has enough context and testing to avoid excessive false positives.

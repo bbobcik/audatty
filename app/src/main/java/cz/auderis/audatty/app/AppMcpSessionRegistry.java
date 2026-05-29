@@ -266,6 +266,10 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                             .filter(scheme -> !scheme.isBlank())
                             .distinct()
                             .toList(),
+                    snapshot.recentCommandTranscript().size(),
+                    (int) snapshot.recentCommandTranscript().stream()
+                            .filter(entry -> entry.failed())
+                            .count(),
                     snapshot.recentHeuristicObservations().size(),
                     snapshot.recentHeuristicObservations().stream()
                             .map(observation -> observation.kind())

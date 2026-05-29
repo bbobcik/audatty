@@ -105,6 +105,73 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            0,  false
+            17, true
+            """)
+    void shouldRecordBoundedCommandTranscriptFromOsc133Markers(int exitStatus, boolean expectedFailed) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        model.setRemoteHost("prod.example.test");
+        model.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
+                25,
+                "file://prod.example.test/srv/app",
+                "prod.example.test",
+                "/srv/app"));
+        model.recordBytesReceived(120);
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "C", ""));
+        model.recordBytesReceived(42);
+        model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", Integer.toString(exitStatus)));
+
+        // Then
+        assertThat(model.snapshot().recentCommandTranscript())
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.sequence()).isEqualTo(1);
+                    assertThat(entry.remoteHost()).isEqualTo("prod.example.test");
+                    assertThat(entry.currentDirectory()).isEqualTo("/srv/app");
+                    assertThat(entry.complete()).isTrue();
+                    assertThat(entry.exitStatus()).isEqualTo(exitStatus);
+                    assertThat(entry.failed()).isEqualTo(expectedFailed);
+                    assertThat(entry.outputStartBytes()).isEqualTo(120);
+                    assertThat(entry.outputEndBytes()).isEqualTo(162);
+                    assertThat(entry.outputBytes()).isEqualTo(42);
+                    assertThat(entry.provenance().source()).isEqualTo("OSC133");
+                    assertThat(entry.provenance().confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            D, false
+            C, false
+            """)
+    void shouldKeepLowConfidenceTranscriptEntriesForBrokenOsc133CommandBoundaries(String marker, boolean complete) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        model.recordBytesReceived(64);
+
+        // When
+        if ("D".equals(marker)) {
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "1"));
+        } else {
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "C", ""));
+            model.recordBytesReceived(8);
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "C", ""));
+        }
+
+        // Then
+        assertThat(model.snapshot().recentCommandTranscript())
+                .singleElement()
+                .satisfies(entry -> {
+                    assertThat(entry.complete()).isEqualTo(complete);
+                    assertThat(entry.provenance().confidence()).isEqualTo(SemanticObservationConfidence.LOW);
+                });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "true", "false" })
     void shouldTrackRuntimeSelectionAndActivityWithAppProvenance(boolean selected) {
         // Given

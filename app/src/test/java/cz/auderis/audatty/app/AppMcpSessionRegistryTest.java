@@ -179,6 +179,8 @@ class AppMcpSessionRegistryTest {
                                     "HYPERLINK");
                     assertThat(session.semanticSnapshot().recentHyperlinkRangeCount()).isEqualTo(1);
                     assertThat(session.semanticSnapshot().recentHyperlinkUriSchemes()).containsExactly("https");
+                    assertThat(session.semanticSnapshot().recentCommandTranscriptCount()).isEqualTo(1);
+                    assertThat(session.semanticSnapshot().recentFailedCommandCount()).isEqualTo(1);
                     assertThat(session.semanticSnapshot().recentHeuristicObservationCount()).isEqualTo(1);
                     assertThat(session.semanticSnapshot().recentHeuristicObservationKinds()).containsExactly("shell.prompt");
                     assertThat(session.semanticSnapshot().recentLocalActivityTypes()).containsExactly("PASTE");

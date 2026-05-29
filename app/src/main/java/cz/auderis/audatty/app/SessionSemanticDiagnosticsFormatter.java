@@ -54,6 +54,8 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append(System.lineSeparator());
         appendHyperlinkRanges(text, snapshot);
         text.append(System.lineSeparator());
+        appendCommandTranscript(text, snapshot);
+        text.append(System.lineSeparator());
         appendHeuristicObservations(text, snapshot);
         text.append(System.lineSeparator());
         appendLocalActivities(text, snapshot);
@@ -210,6 +212,33 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(range.provenance().source())
                 .append(" ")
                 .append(range.provenance().confidence())
+                .append(System.lineSeparator()));
+    }
+
+    private void appendCommandTranscript(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Recent command transcript entries: ")
+                .append(snapshot.recentCommandTranscript().size())
+                .append(System.lineSeparator());
+        snapshot.recentCommandTranscript().forEach(entry -> text.append("  #")
+                .append(entry.sequence())
+                .append(" complete=")
+                .append(entry.complete())
+                .append(" exit=")
+                .append(entry.optionalExitStatus().map(Object::toString).orElse("unknown"))
+                .append(" failed=")
+                .append(entry.failed())
+                .append(" cwd=")
+                .append(blankToUnknown(entry.currentDirectory()))
+                .append(" outputBytes=")
+                .append(entry.outputBytes())
+                .append(" started=")
+                .append(TIMESTAMP_FORMAT.format(entry.startedAt()))
+                .append(" finished=")
+                .append(entry.optionalFinishedAt().map(TIMESTAMP_FORMAT::format).orElse("unknown"))
+                .append(" source=")
+                .append(entry.provenance().source())
+                .append(" ")
+                .append(entry.provenance().confidence())
                 .append(System.lineSeparator()));
     }
 

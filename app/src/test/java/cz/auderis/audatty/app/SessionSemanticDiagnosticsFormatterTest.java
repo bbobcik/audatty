@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionConnectionStep;
 import cz.auderis.audatty.app.semantic.SessionConnectionHealth;
+import cz.auderis.audatty.app.semantic.SessionCommandTranscriptEntry;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionHyperlinkRange;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
@@ -165,6 +166,20 @@ class SessionSemanticDiagnosticsFormatterTest {
                                                 "OSC8",
                                                 SemanticObservationConfidence.MEDIUM,
                                                 Instant.parse("2026-05-29T12:00:00Z")))),
+                                List.of(new SessionCommandTranscriptEntry(
+                                        1,
+                                        "prod.example.test",
+                                        "/srv/app",
+                                        Instant.parse("2026-05-29T12:00:00Z"),
+                                        Instant.parse("2026-05-29T12:00:02Z"),
+                                        17,
+                                        128,
+                                        256,
+                                        true,
+                                        new SessionSemanticProvenance(
+                                                "OSC133",
+                                                SemanticObservationConfidence.MEDIUM,
+                                                Instant.parse("2026-05-29T12:00:02Z")))),
                                 List.of(new SemanticObservation(
                                         "shell.prompt",
                                         "idle",

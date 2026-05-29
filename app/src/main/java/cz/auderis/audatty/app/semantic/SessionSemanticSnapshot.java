@@ -41,6 +41,7 @@ public record SessionSemanticSnapshot(
         List<SessionConnectionStep> recentConnectionSteps,
         List<TerminalSemanticEvent> recentTerminalEvents,
         List<SessionHyperlinkRange> recentHyperlinkRanges,
+        List<SessionCommandTranscriptEntry> recentCommandTranscript,
         List<SemanticObservation> recentHeuristicObservations,
         List<SessionLocalActivity> recentLocalActivities) {
 
@@ -82,6 +83,7 @@ public record SessionSemanticSnapshot(
         recentConnectionSteps = recentConnectionSteps == null ? List.of() : List.copyOf(recentConnectionSteps);
         recentTerminalEvents = recentTerminalEvents == null ? List.of() : List.copyOf(recentTerminalEvents);
         recentHyperlinkRanges = recentHyperlinkRanges == null ? List.of() : List.copyOf(recentHyperlinkRanges);
+        recentCommandTranscript = recentCommandTranscript == null ? List.of() : List.copyOf(recentCommandTranscript);
         recentHeuristicObservations = recentHeuristicObservations == null ? List.of() : List.copyOf(recentHeuristicObservations);
         recentLocalActivities = recentLocalActivities == null ? List.of() : List.copyOf(recentLocalActivities);
     }
@@ -117,6 +119,7 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 updatedAt,
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),
