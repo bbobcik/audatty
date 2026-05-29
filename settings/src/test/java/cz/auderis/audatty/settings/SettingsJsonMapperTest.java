@@ -26,7 +26,8 @@ class SettingsJsonMapperTest {
                 "",
                 InheritableTerminalPreferences.empty(),
                 true,
-                new AntiIdleSettings(true, 60, " \b"));
+                new AntiIdleSettings(true, 60, " \b"),
+                new SshKeepaliveSettings(true, 30));
         settings = new ApplicationSettings(
                 settings.applicationName(),
                 settings.lastHost(),

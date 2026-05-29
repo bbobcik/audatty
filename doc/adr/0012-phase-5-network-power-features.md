@@ -65,6 +65,8 @@ This subphase should land as one commit.
 
 Add SSH-level keepalive options as a separate setting group.
 Keep them visually and semantically distinct from shell anti-idle.
+The first Phase 5B slice uses Apache MINA SSHD session heartbeat with `IGNORE` requests.
+The keepalive setting is saved-server-only and disabled by default.
 
 ### Phase 5C: Port Forwarding
 

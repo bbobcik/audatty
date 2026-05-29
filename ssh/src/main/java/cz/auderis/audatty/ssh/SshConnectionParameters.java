@@ -8,13 +8,15 @@ package cz.auderis.audatty.ssh;
  * @param username SSH username
  * @param authentication authentication method and material
  * @param antiIdlePolicy optional shell anti-idle policy
+ * @param keepalivePolicy optional SSH transport keepalive policy
  */
 public record SshConnectionParameters(
         String host,
         int port,
         String username,
         SshAuthentication authentication,
-        SshAntiIdlePolicy antiIdlePolicy
+        SshAntiIdlePolicy antiIdlePolicy,
+        SshKeepalivePolicy keepalivePolicy
 ) {
 
     public SshConnectionParameters {
@@ -33,9 +35,22 @@ public record SshConnectionParameters(
         if (antiIdlePolicy == null) {
             antiIdlePolicy = SshAntiIdlePolicy.disabled();
         }
+        if (keepalivePolicy == null) {
+            keepalivePolicy = SshKeepalivePolicy.disabled();
+        }
+    }
+
+    public SshConnectionParameters(
+            String host,
+            int port,
+            String username,
+            SshAuthentication authentication,
+            SshAntiIdlePolicy antiIdlePolicy
+    ) {
+        this(host, port, username, authentication, antiIdlePolicy, null);
     }
 
     public SshConnectionParameters(String host, int port, String username, SshAuthentication authentication) {
-        this(host, port, username, authentication, null);
+        this(host, port, username, authentication, null, null);
     }
 }

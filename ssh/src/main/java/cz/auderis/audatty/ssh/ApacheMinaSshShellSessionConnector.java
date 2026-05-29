@@ -7,6 +7,7 @@ import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
+import org.apache.sshd.common.session.SessionHeartbeatController;
 
 import com.google.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +62,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                     .verify(CONNECT_TIMEOUT)
                     .getSession();
             log.info("SSH transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            configureKeepalive(session, parameters.keepalivePolicy());
             log.trace("SSH transport connected, authenticating");
             authenticate(session, parameters.authentication());
             log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -111,6 +113,16 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.trace("Using public-key authentication with {}", publicKeyFile.privateKeyFile());
         }
         session.auth().verify(AUTH_TIMEOUT);
+    }
+
+    private void configureKeepalive(ClientSession session, SshKeepalivePolicy keepalivePolicy) {
+        SshKeepalivePolicy policy = keepalivePolicy == null ? SshKeepalivePolicy.disabled() : keepalivePolicy;
+        if (!policy.enabled()) {
+            log.debug("SSH keepalive disabled for session");
+            return;
+        }
+        session.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE, policy.interval());
+        log.info("SSH keepalive enabled intervalSeconds={}", policy.interval().toSeconds());
     }
 
     private PtyChannelConfiguration pty(TerminalSize size) {

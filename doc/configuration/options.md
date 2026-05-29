@@ -285,6 +285,36 @@ saved-server-only and should not be inherited.
   - Sequence contents are persisted in Audatty settings JSON.
   - Sequence contents should not contain passwords, tokens, or other secrets.
 
+### SSH Keepalive Settings
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.keepaliveSettings`.
+- Inherited: No.
+- Validation: Null becomes disabled settings.
+- Current default: disabled, interval `60`.
+- UI section: Saved server / Network.
+- Notes:
+  - SSH keepalive uses SSH protocol heartbeat messages.
+  - SSH keepalive is distinct from shell anti-idle and does not send shell input.
+
+### SSH Keepalive Enabled
+
+- Appears in: Saved server.
+- Code field: `SshKeepaliveSettings.enabled`.
+- Inherited: No.
+- Validation: Boolean.
+- Current default: `false`.
+- UI section: Saved server / Network.
+
+### SSH Keepalive Interval Seconds
+
+- Appears in: Saved server.
+- Code field: `SshKeepaliveSettings.intervalSeconds`.
+- Inherited: No.
+- Validation: Non-positive values become `60`.
+- Current default: `60`.
+- UI section: Saved server / Network.
+
 ### Anti-Idle Enabled
 
 - Appears in: Saved server.
