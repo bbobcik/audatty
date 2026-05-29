@@ -211,6 +211,49 @@ class TerminalParserTest {
         assertThat(screen.lineText(2)).isEqualTo(expectedLine2);
     }
 
+    @ParameterizedTest
+    @MethodSource("cursorSaveRestoreCases")
+    void shouldSaveAndRestoreCursor(String sequence) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(5, 3), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 1, true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("scrollRegionCases")
+    void shouldLimitScrollingAndLineEditingToScrollRegion(
+            String sequence,
+            String expectedLine0,
+            String expectedLine1,
+            String expectedLine2,
+            String expectedLine3
+    ) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(4, 4), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept((
+                "\u001B[1;1Haaaa"
+                        + "\u001B[2;1Hbbbb"
+                        + "\u001B[3;1Hcccc"
+                        + "\u001B[4;1Hdddd"
+                        + "\u001B[2;3r").getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo(expectedLine0);
+        assertThat(screen.lineText(1)).isEqualTo(expectedLine1);
+        assertThat(screen.lineText(2)).isEqualTo(expectedLine2);
+        assertThat(screen.lineText(3)).isEqualTo(expectedLine3);
+    }
+
     @Test
     void shouldApplyReverseIndexAtTopOfScreen() {
         // Given
@@ -255,6 +298,22 @@ class TerminalParserTest {
                 Arguments.of("\u001B[M", "aaaa", "cccc", "    "),
                 Arguments.of("\u001B[T", "    ", "aaaa", "bbbb"),
                 Arguments.of("\u001B[S", "bbbb", "cccc", "    "));
+    }
+
+    private static Stream<Arguments> scrollRegionCases() {
+        return Stream.of(
+                Arguments.of("\u001B[3;1H\n", "aaaa", "cccc", "    ", "dddd"),
+                Arguments.of("\u001B[2;1H\u001BM", "aaaa", "    ", "bbbb", "dddd"),
+                Arguments.of("\u001B[2;1H\u001B[L", "aaaa", "    ", "bbbb", "dddd"),
+                Arguments.of("\u001B[2;1H\u001B[M", "aaaa", "cccc", "    ", "dddd"),
+                Arguments.of("\u001B[S", "aaaa", "cccc", "    ", "dddd"),
+                Arguments.of("\u001B[T", "aaaa", "    ", "bbbb", "dddd"));
+    }
+
+    private static Stream<Arguments> cursorSaveRestoreCases() {
+        return Stream.of(
+                Arguments.of("\u001B[2;2H\u001B7\u001B[3;5H\u001B8"),
+                Arguments.of("\u001B[2;2H\u001B[s\u001B[3;5H\u001B[u"));
     }
 
     private static Stream<Arguments> mouseTrackingModeCases() {

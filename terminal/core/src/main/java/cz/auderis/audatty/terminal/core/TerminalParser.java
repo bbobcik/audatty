@@ -97,7 +97,14 @@ public final class TerminalParser {
                 screen.reverseIndex();
                 state = State.GROUND;
             }
-            case '7', '8' -> state = State.GROUND;
+            case '7' -> {
+                screen.saveCursor();
+                state = State.GROUND;
+            }
+            case '8' -> {
+                screen.restoreCursor();
+                state = State.GROUND;
+            }
             case '=' -> {
                 screen.setApplicationKeypad(true);
                 state = State.GROUND;
@@ -159,12 +166,25 @@ public final class TerminalParser {
             case 'M' -> screen.deleteLines(oneBased(values, 0));
             case 'S' -> screen.scrollUp(oneBased(values, 0));
             case 'T' -> screen.scrollDown(oneBased(values, 0));
+            case 'r' -> applyScrollRegion(values);
+            case 's' -> screen.saveCursor();
+            case 'u' -> screen.restoreCursor();
             case 'm' -> applySgr(values);
             case 'h' -> applyPrivateMode(privateMode, values, true);
             case 'l' -> applyPrivateMode(privateMode, values, false);
             default -> {
             }
         }
+    }
+
+    private void applyScrollRegion(List<Integer> values) {
+        if (values.isEmpty()) {
+            screen.resetScrollRegion();
+            return;
+        }
+        int top = oneBased(values, 0) - 1;
+        int bottom = valueOrDefault(values, 1, screen.size().rows()) - 1;
+        screen.setScrollRegion(top, bottom);
     }
 
     private void applyPrivateMode(boolean privateMode, List<Integer> values, boolean enabled) {
