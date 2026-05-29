@@ -52,6 +52,29 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldMarkPromptIdleSessionAsCommandEditingWhenUserInputIsSent() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+        connector.listener.onEvent(SshShellSessionEvent.output("\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        awaitCondition(() -> coordinator.semanticStateSource().snapshot().shellState() == SessionShellState.PROMPT_IDLE);
+
+        // When
+        KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, 'A');
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyTyped(event);
+        }
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().shellState()).isEqualTo(SessionShellState.COMMAND_EDITING);
+        assertThat(coordinator.semanticStateSource().snapshot().shellStateProvenance())
+                .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-input"));
+    }
+
+    @Test
     void shouldConnectWithLastReportedTerminalSize() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

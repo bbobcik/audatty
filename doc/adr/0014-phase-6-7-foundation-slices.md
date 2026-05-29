@@ -121,6 +121,7 @@ Policy decision logs and semantic local-activity records include the same redact
 
 Phase 7.4 connects parsed OSC 7 and OSC 133 semantic events to the session semantic model.
 OSC 133 markers update the advisory shell state and the last command exit status when a finish marker includes one.
+`OSC 133;B` marks the prompt as idle, while subsequent local terminal input can move the advisory shell state to command editing.
 Ordered marker transitions keep medium confidence.
 Partial, unknown, or out-of-order marker transitions still update the bounded semantic state, but with low confidence so downstream UI, MCP, and policy consumers do not treat them as fully reliable shell facts.
 OSC 7 updates the advisory current-directory state.

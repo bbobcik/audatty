@@ -18,7 +18,7 @@ class DefaultSessionSemanticModelTest {
     @ParameterizedTest
     @CsvSource(textBlock = """
             A,,  PROMPT_RENDERING, MEDIUM
-            B,,  COMMAND_EDITING,  LOW
+            B,,  PROMPT_IDLE,      LOW
             C,,  COMMAND_RUNNING,  MEDIUM
             D,3, COMMAND_FINISHED, LOW
             X,,  UNKNOWN,          LOW
@@ -55,7 +55,7 @@ class DefaultSessionSemanticModelTest {
     @ParameterizedTest
     @CsvSource(textBlock = """
             A, PROMPT_RENDERING
-            B, COMMAND_EDITING
+            B, PROMPT_IDLE
             C, COMMAND_RUNNING
             D, COMMAND_FINISHED
             """)
@@ -73,6 +73,35 @@ class DefaultSessionSemanticModelTest {
         assertThat(model.snapshot().shellState()).isEqualTo(expectedState);
         assertThat(model.snapshot().shellStateProvenance()).hasValueSatisfying(provenance ->
                 assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            1,  COMMAND_EDITING, terminal-input, MEDIUM
+            8,  COMMAND_EDITING, terminal-input, MEDIUM
+            0,  PROMPT_IDLE,     OSC133,         MEDIUM
+            -1, PROMPT_IDLE,     OSC133,         MEDIUM
+            """)
+    void shouldMoveFromPromptIdleToCommandEditingWhenUserInputIsSent(
+            int byteCount,
+            SessionShellState expectedState,
+            String expectedSource,
+            SemanticObservationConfidence expectedConfidence) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, "A", ""));
+        model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, "B", ""));
+
+        // When
+        model.recordTerminalInput(byteCount);
+
+        // Then
+        assertThat(model.snapshot().shellState()).isEqualTo(expectedState);
+        assertThat(model.snapshot().shellStateProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo(expectedSource);
+            assertThat(provenance.confidence()).isEqualTo(expectedConfidence);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
     }
 
     @ParameterizedTest

@@ -81,7 +81,7 @@ public class TerminalSessionCoordinator {
                 : terminalFeaturePolicyService;
         this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-connector-", 0).factory());
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
-        terminalPanel.addInputListener(this::writeInput);
+        terminalPanel.addInputListener(this::writeUserInput);
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
         terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
@@ -278,7 +278,7 @@ public class TerminalSessionCoordinator {
         }
         byte[] bytes = encodeSensitiveText(text);
         try {
-            boolean emitted = writeInput(bytes);
+            boolean emitted = writeInput(bytes, false);
             if (emitted) {
                 Map<String, String> attributes = new LinkedHashMap<>();
                 attributes.put("characters", Integer.toString(text.length));
@@ -292,7 +292,11 @@ public class TerminalSessionCoordinator {
         }
     }
 
-    private boolean writeInput(byte[] bytes) {
+    private boolean writeUserInput(byte[] bytes) {
+        return writeInput(bytes, true);
+    }
+
+    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate) {
         SshShellSession session = activeSession;
         if (session == null || session.state() != SshConnectionState.CONNECTED) {
             log.trace(
@@ -304,6 +308,9 @@ public class TerminalSessionCoordinator {
         try {
             session.write(bytes);
             semanticModel.recordBytesSent(bytes.length);
+            if (commandEditingCandidate) {
+                semanticModel.recordTerminalInput(bytes.length);
+            }
             return true;
         } catch (IOException exception) {
             log.error("Writing terminal input to SSH failed", exception);

@@ -236,6 +236,19 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
     }
 
+    public synchronized void recordTerminalInput(int byteCount) {
+        if (byteCount <= 0 || shellState != SessionShellState.PROMPT_IDLE) {
+            return;
+        }
+        Instant now = clock.instant();
+        shellState = SessionShellState.COMMAND_EDITING;
+        shellStateProvenance = new SessionSemanticProvenance(
+                "terminal-input",
+                SemanticObservationConfidence.MEDIUM,
+                now);
+        touch(now);
+    }
+
     public synchronized void recordReconnectRequested() {
         reconnectCount++;
         touch(clock.instant());
@@ -394,7 +407,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             shellStateProvenance = osc133Provenance(now, confidence);
         } else if ("B".equals(marker)) {
             SemanticObservationConfidence confidence = promptEndConfidence();
-            shellState = SessionShellState.COMMAND_EDITING;
+            shellState = SessionShellState.PROMPT_IDLE;
             shellStateProvenance = osc133Provenance(now, confidence);
         } else if ("C".equals(marker)) {
             SemanticObservationConfidence confidence = commandStartConfidence();
