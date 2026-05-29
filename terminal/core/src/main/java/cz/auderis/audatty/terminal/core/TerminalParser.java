@@ -168,6 +168,14 @@ public final class TerminalParser {
                 screen.setApplicationCursorKeys(enabled);
             } else if (value == 25) {
                 screen.setCursorVisible(enabled);
+            } else if (value == 1000) {
+                screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.NORMAL : TerminalMouseTrackingMode.NONE);
+            } else if (value == 1002) {
+                screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.BUTTON_EVENT : TerminalMouseTrackingMode.NONE);
+            } else if (value == 1003) {
+                screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.ANY_EVENT : TerminalMouseTrackingMode.NONE);
+            } else if (value == 1006) {
+                screen.setSgrMouseMode(enabled);
             } else if (value == 2004) {
                 screen.setBracketedPaste(enabled);
             } else if (value == 47 || value == 1047 || value == 1049) {
@@ -213,6 +221,10 @@ public final class TerminalParser {
                 TerminalColor color = TerminalColor.indexed(codes.get(index + 2));
                 style = code == 38 ? style.withForeground(color) : style.withBackground(color);
                 index += 2;
+            } else if ((code == 38 || code == 48) && index + 4 < codes.size() && codes.get(index + 1) == 2) {
+                TerminalColor color = TerminalColor.rgb(codes.get(index + 2), codes.get(index + 3), codes.get(index + 4));
+                style = code == 38 ? style.withForeground(color) : style.withBackground(color);
+                index += 4;
             }
         }
         screen.setCurrentStyle(style);

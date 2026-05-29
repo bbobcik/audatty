@@ -7,6 +7,7 @@ import cz.auderis.audatty.terminal.core.TerminalParser;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalTextStyle;
+import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
@@ -33,6 +34,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -47,6 +49,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient TerminalParser parser;
+    private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
     private transient volatile TerminalSize lastReportedSize;
     private transient TerminalPanelPreferences preferences;
@@ -65,6 +68,7 @@ public final class TerminalPanel extends JComponent {
     public TerminalPanel(TerminalScreen screen) {
         this.screen = screen;
         this.parser = new TerminalParser(screen);
+        this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();
         this.sizeListeners = new ArrayList<>();
@@ -387,6 +391,9 @@ public final class TerminalPanel extends JComponent {
             @Override
             public void mousePressed(MouseEvent event) {
                 requestFocusInWindow();
+                if (emitMouseEvent(event)) {
+                    return;
+                }
                 SelectionPoint point = selectionPoint(event);
                 if (event.getClickCount() >= 3) {
                     selectionAnchor = new SelectionPoint(0, point.row());
@@ -402,6 +409,9 @@ public final class TerminalPanel extends JComponent {
 
             @Override
             public void mouseReleased(MouseEvent event) {
+                if (emitMouseEvent(event)) {
+                    return;
+                }
                 selectionEnd = selectionPoint(event);
                 repaint();
             }
@@ -409,10 +419,19 @@ public final class TerminalPanel extends JComponent {
         addMouseMotionListener(new MouseAdapter() {
             @Override
             public void mouseDragged(MouseEvent event) {
+                if (emitMouseEvent(event)) {
+                    return;
+                }
                 selectionEnd = selectionPoint(event);
                 repaint();
             }
+
+            @Override
+            public void mouseMoved(MouseEvent event) {
+                emitMouseEvent(event);
+            }
         });
+        addMouseWheelListener(event -> emitMouseEvent(event));
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent event) {
@@ -438,6 +457,29 @@ public final class TerminalPanel extends JComponent {
                 pasteClipboardText();
             }
         });
+    }
+
+    private boolean emitMouseEvent(MouseEvent event) {
+        if (event.isShiftDown()) {
+            return false;
+        }
+        if (screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
+            return false;
+        }
+        TerminalPoint point = terminalPoint(event);
+        Optional<byte[]> encoded = mouseEncoder.encode(event, point, screen.mouseTrackingMode(), screen.sgrMouseMode());
+        encoded.ifPresent(bytes -> {
+            log.trace(
+                    "Terminal mouse input emitted event={} column={} row={} mode={} sgr={} bytes={}",
+                    event.getID(),
+                    point.column(),
+                    point.row(),
+                    screen.mouseTrackingMode(),
+                    screen.sgrMouseMode(),
+                    bytes.length);
+            emitInput(bytes);
+        });
+        return encoded.isPresent();
     }
 
     private void installResizeHandling() {
@@ -585,13 +627,18 @@ public final class TerminalPanel extends JComponent {
     }
 
     private SelectionPoint selectionPoint(MouseEvent event) {
+        TerminalPoint point = terminalPoint(event);
+        return new SelectionPoint(point.column(), point.row());
+    }
+
+    private TerminalPoint terminalPoint(MouseEvent event) {
         FontMetrics metrics = getFontMetrics(getFont());
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
         int border = outerBorderSize();
         int column = Math.clamp((event.getX() - border) / cellWidth, 0, screen.size().columns() - 1);
         int row = Math.clamp((event.getY() - border) / cellHeight, 0, screen.size().rows() - 1);
-        return new SelectionPoint(column, row);
+        return new TerminalPoint(column, row);
     }
 
     private int outerBorderSize() {

@@ -17,6 +17,8 @@ public final class TerminalScreen {
     private boolean alternateScreen;
     private boolean bracketedPaste;
     private boolean applicationCursorKeys;
+    private TerminalMouseTrackingMode mouseTrackingMode;
+    private boolean sgrMouseMode;
     private final int scrollbackLimit;
     private final List<List<TerminalCell>> scrollback;
     private boolean pendingWrap;
@@ -29,6 +31,7 @@ public final class TerminalScreen {
         this.buffer = new TerminalBuffer(size);
         this.cursor = TerminalCursor.home();
         this.currentStyle = TerminalTextStyle.defaults();
+        this.mouseTrackingMode = TerminalMouseTrackingMode.NONE;
         this.scrollbackLimit = scrollbackLimit;
         this.scrollback = new ArrayList<>();
     }
@@ -72,6 +75,24 @@ public final class TerminalScreen {
 
     public boolean applicationCursorKeys() {
         return applicationCursorKeys;
+    }
+
+    /**
+     * Returns the mouse tracking mode requested by the remote application.
+     *
+     * @return active mouse tracking mode, or {@link TerminalMouseTrackingMode#NONE}
+     */
+    public TerminalMouseTrackingMode mouseTrackingMode() {
+        return mouseTrackingMode;
+    }
+
+    /**
+     * Indicates whether mouse events should use xterm SGR coordinate encoding.
+     *
+     * @return {@code true} when private mode 1006 is enabled
+     */
+    public boolean sgrMouseMode() {
+        return sgrMouseMode;
     }
 
     public void put(char character) {
@@ -286,6 +307,24 @@ public final class TerminalScreen {
 
     public void setApplicationCursorKeys(boolean enabled) {
         applicationCursorKeys = enabled;
+    }
+
+    /**
+     * Updates the mouse tracking mode requested by terminal private modes.
+     *
+     * @param mouseTrackingMode new mouse tracking mode
+     */
+    public void setMouseTrackingMode(TerminalMouseTrackingMode mouseTrackingMode) {
+        this.mouseTrackingMode = mouseTrackingMode == null ? TerminalMouseTrackingMode.NONE : mouseTrackingMode;
+    }
+
+    /**
+     * Enables or disables xterm SGR mouse encoding.
+     *
+     * @param enabled {@code true} to encode mouse events as SGR mouse reports
+     */
+    public void setSgrMouseMode(boolean enabled) {
+        sgrMouseMode = enabled;
     }
 
     public void resize(TerminalSize newSize) {

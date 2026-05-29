@@ -23,6 +23,7 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Terminal preferences include font, theme, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Multiline paste can be confirmed, rejected, or sent immediately according to preferences.
 - Bracketed paste is honored when the remote application enables it.
+- Truecolor SGR and xterm SGR mouse reporting are supported for mouse-aware TUI applications.
 - `Terminal > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
 - Common connection failures are mapped to user-facing diagnostics.
 

@@ -72,6 +72,21 @@ class TerminalParserTest {
         assertThat(style.foreground()).isEqualTo(TerminalColor.indexed(196));
     }
 
+    @Test
+    void shouldApplyTruecolorSgrAttributes() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept("\u001B[38;2;12;34;56;48;2;78;90;123mX".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        TerminalTextStyle style = screen.cellAt(0, 0).style();
+        assertThat(style.foreground()).isEqualTo(TerminalColor.rgb(12, 34, 56));
+        assertThat(style.background()).isEqualTo(TerminalColor.rgb(78, 90, 123));
+    }
+
     @ParameterizedTest
     @MethodSource("eraseSequenceCases")
     void shouldApplyEraseSequences(String sequence, String expectedPrefix) {
@@ -120,6 +135,21 @@ class TerminalParserTest {
 
         // Then
         assertThat(screen.bracketedPaste()).isEqualTo(expectedEnabled);
+    }
+
+    @ParameterizedTest
+    @MethodSource("mouseTrackingModeCases")
+    void shouldTrackMousePrivateModes(String sequence, TerminalMouseTrackingMode expectedMode, boolean expectedSgr) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(10, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.mouseTrackingMode()).isEqualTo(expectedMode);
+        assertThat(screen.sgrMouseMode()).isEqualTo(expectedSgr);
     }
 
     @Test
@@ -211,5 +241,13 @@ class TerminalParserTest {
                 Arguments.of("\u001B[M", "aaaa", "cccc", "    "),
                 Arguments.of("\u001B[T", "    ", "aaaa", "bbbb"),
                 Arguments.of("\u001B[S", "bbbb", "cccc", "    "));
+    }
+
+    private static Stream<Arguments> mouseTrackingModeCases() {
+        return Stream.of(
+                Arguments.of("\u001B[?1000h", TerminalMouseTrackingMode.NORMAL, false),
+                Arguments.of("\u001B[?1002h", TerminalMouseTrackingMode.BUTTON_EVENT, false),
+                Arguments.of("\u001B[?1003h\u001B[?1006h", TerminalMouseTrackingMode.ANY_EVENT, true),
+                Arguments.of("\u001B[?1003h\u001B[?1003l", TerminalMouseTrackingMode.NONE, false));
     }
 }

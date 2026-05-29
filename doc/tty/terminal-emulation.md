@@ -468,6 +468,7 @@ Modern terminal emulators add features that exceed basic xterm behavior:
 
 - 24-bit truecolor SGR.
 - Bracketed paste.
+- Xterm SGR mouse reports for press, release, drag, and wheel events.
 - Focus in/out reporting.
 - OSC 8 hyperlinks.
 - OSC 52 clipboard.
