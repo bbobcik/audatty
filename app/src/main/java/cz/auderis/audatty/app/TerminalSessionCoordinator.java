@@ -83,6 +83,7 @@ public class TerminalSessionCoordinator {
             return;
         }
         pendingParameters = parameters;
+        semanticModel.setRemoteHost(parameters.host());
         reportStatus(SshConnectionState.CONNECTING, "CONNECTING");
         log.info(
                 "SSH session connect requested host={} port={} username={} authentication={}",

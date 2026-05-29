@@ -54,7 +54,36 @@ class DefaultSessionSemanticModelTest {
             assertThat(currentDirectory.uri()).isEqualTo(uri);
             assertThat(currentDirectory.host()).isEqualTo(host);
             assertThat(currentDirectory.path()).isEqualTo(path);
+            assertThat(currentDirectory.expectedHost()).isEmpty();
+            assertThat(currentDirectory.hostMismatch()).isFalse();
             assertThat(currentDirectory.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            prod.example, prod.example, false
+            other.example, prod.example, true
+            '',           prod.example, false
+            prod.example, '',           false
+            """)
+    void shouldCompareOsc7HostWithRemoteHost(String announcedHost, String remoteHost, boolean expectedMismatch) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        model.setRemoteHost(remoteHost);
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
+                12,
+                "file://" + announcedHost + "/srv/app",
+                announcedHost,
+                "/srv/app"));
+
+        // Then
+        assertThat(model.snapshot().currentDirectory()).hasValueSatisfying(currentDirectory -> {
+            assertThat(currentDirectory.host()).isEqualTo(announcedHost);
+            assertThat(currentDirectory.expectedHost()).isEqualTo(remoteHost);
+            assertThat(currentDirectory.hostMismatch()).isEqualTo(expectedMismatch);
         });
     }
 

@@ -168,6 +168,11 @@ class TerminalSessionCoordinatorTest {
         awaitCondition(() -> coordinator.semanticStateSource().snapshot().currentDirectory().isPresent());
         assertThat(coordinator.semanticStateSource().snapshot().currentDirectory())
                 .hasValueSatisfying(currentDirectory -> assertThat(currentDirectory.path()).isEqualTo("/srv/app"));
+        assertThat(coordinator.semanticStateSource().snapshot().currentDirectory())
+                .hasValueSatisfying(currentDirectory -> {
+                    assertThat(currentDirectory.expectedHost()).isEqualTo("host");
+                    assertThat(currentDirectory.hostMismatch()).isFalse();
+                });
         assertThat(coordinator.semanticStateSource().snapshot().shellState()).isEqualTo(SessionShellState.COMMAND_RUNNING);
     }
 

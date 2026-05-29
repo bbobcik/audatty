@@ -19,6 +19,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionCurrentDirectory currentDirectory;
     private SessionShellState shellState;
     private Integer lastExitStatus;
+    private String remoteHost;
     private Instant updatedAt;
 
     public DefaultSessionSemanticModel() {
@@ -33,7 +34,13 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.recentEventLimit = recentEventLimit;
         this.recentTerminalEvents = new ArrayList<>();
         this.shellState = SessionShellState.UNKNOWN;
+        this.remoteHost = "";
         this.updatedAt = this.clock.instant();
+    }
+
+    public synchronized void setRemoteHost(String remoteHost) {
+        this.remoteHost = remoteHost == null ? "" : remoteHost;
+        updatedAt = clock.instant();
     }
 
     @Override
@@ -54,10 +61,13 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         Instant now = clock.instant();
         addRecentEvent(event);
         if (event.type() == TerminalSemanticEventType.CURRENT_DIRECTORY) {
+            String announcedHost = event.attributes().getOrDefault("host", "");
             currentDirectory = new SessionCurrentDirectory(
                     event.attributes().getOrDefault("uri", ""),
-                    event.attributes().getOrDefault("host", ""),
+                    announcedHost,
                     event.attributes().getOrDefault("path", ""),
+                    remoteHost,
+                    hostMismatch(announcedHost, remoteHost),
                     now);
         } else if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
             applyShellMarker(event);
@@ -97,6 +107,12 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         } catch (NumberFormatException exception) {
             return null;
         }
+    }
+
+    private boolean hostMismatch(String announcedHost, String expectedHost) {
+        return !announcedHost.isBlank()
+                && !expectedHost.isBlank()
+                && !announcedHost.equalsIgnoreCase(expectedHost);
     }
 
 }

@@ -75,6 +75,17 @@ The default app policy preserves the existing behavior:
 The policy service logs the decision outcome, reason, counts, bracketed-paste state, and finding codes.
 It must not log raw paste text, clipboard payloads, credentials, or terminal output.
 
+### Phase 7.4: OSC 7 And OSC 133 Semantic Consumers
+
+Phase 7.4 connects parsed OSC 7 and OSC 133 semantic events to the session semantic model.
+OSC 133 markers update the advisory shell state and the last command exit status when a finish marker includes one.
+OSC 7 updates the advisory current-directory state.
+The current-directory state stores the raw OSC 7 URI, announced host, path, SSH target host, host-mismatch flag, and observation time.
+
+The SSH target host comes from the active connection parameters.
+An OSC 7 host mismatch is advisory, not a hard error.
+It is recorded so later UI, SFTP follow-current-directory, policy, and MCP snapshot work can decide how to present or trust it.
+
 ## Subphase Plan
 
 Phase 6 should proceed as:
