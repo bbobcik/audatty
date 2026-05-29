@@ -29,6 +29,10 @@ public record McpSessionSemanticSnapshot(
         String terminalSizeSource,
         String terminalSizeConfidence,
         Instant terminalSizeObservedAt,
+        Boolean terminalFocused,
+        String terminalFocusSource,
+        String terminalFocusConfidence,
+        Instant terminalFocusObservedAt,
         Instant updatedAt,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
@@ -79,6 +83,12 @@ public record McpSessionSemanticSnapshot(
         if (terminalSizeConfidence == null) {
             terminalSizeConfidence = "";
         }
+        if (terminalFocusSource == null) {
+            terminalFocusSource = "";
+        }
+        if (terminalFocusConfidence == null) {
+            terminalFocusConfidence = "";
+        }
         if (updatedAt == null) {
             throw new IllegalArgumentException("Snapshot update time must be specified");
         }
@@ -110,6 +120,10 @@ public record McpSessionSemanticSnapshot(
                 false,
                 false,
                 "NONE",
+                null,
+                null,
+                "",
+                "",
                 null,
                 null,
                 "",

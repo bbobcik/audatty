@@ -16,6 +16,8 @@ public record SessionSemanticSnapshot(
         SessionTerminalFeatures terminalFeatures,
         Optional<TerminalSize> terminalSize,
         Optional<SessionSemanticProvenance> terminalSizeProvenance,
+        Optional<Boolean> terminalFocused,
+        Optional<SessionSemanticProvenance> terminalFocusProvenance,
         Instant updatedAt,
         List<TerminalSemanticEvent> recentTerminalEvents,
         List<SessionLocalActivity> recentLocalActivities) {
@@ -31,6 +33,8 @@ public record SessionSemanticSnapshot(
         terminalFeatures = terminalFeatures == null ? SessionTerminalFeatures.defaults() : terminalFeatures;
         terminalSize = terminalSize == null ? Optional.empty() : terminalSize;
         terminalSizeProvenance = terminalSizeProvenance == null ? Optional.empty() : terminalSizeProvenance;
+        terminalFocused = terminalFocused == null ? Optional.empty() : terminalFocused;
+        terminalFocusProvenance = terminalFocusProvenance == null ? Optional.empty() : terminalFocusProvenance;
         if (updatedAt == null) {
             throw new IllegalArgumentException("Update time must be specified");
         }
@@ -46,6 +50,8 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 SessionTerminalFeatures.defaults(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 updatedAt,

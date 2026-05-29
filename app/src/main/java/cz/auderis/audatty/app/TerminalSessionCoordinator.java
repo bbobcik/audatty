@@ -74,6 +74,7 @@ public class TerminalSessionCoordinator {
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
         terminalPanel.addInputListener(this::writeInput);
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
+        terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
         terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
                 SessionLocalActivityType.PASTE,
                 "terminal-panel",

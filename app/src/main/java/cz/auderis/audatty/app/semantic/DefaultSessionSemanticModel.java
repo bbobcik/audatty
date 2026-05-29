@@ -26,6 +26,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionTerminalFeatures terminalFeatures;
     private TerminalSize terminalSize;
     private SessionSemanticProvenance terminalSizeProvenance;
+    private Boolean terminalFocused;
+    private SessionSemanticProvenance terminalFocusProvenance;
     private String remoteHost;
     private Instant updatedAt;
 
@@ -63,6 +65,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 terminalFeatures,
                 Optional.ofNullable(terminalSize),
                 Optional.ofNullable(terminalSizeProvenance),
+                Optional.ofNullable(terminalFocused),
+                Optional.ofNullable(terminalFocusProvenance),
                 updatedAt,
                 recentTerminalEvents,
                 recentLocalActivities);
@@ -75,6 +79,16 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         Instant now = clock.instant();
         this.terminalSize = terminalSize;
         this.terminalSizeProvenance = new SessionSemanticProvenance(
+                "terminal-panel",
+                SemanticObservationConfidence.HIGH,
+                now);
+        updatedAt = now;
+    }
+
+    public synchronized void recordTerminalFocus(boolean focused) {
+        Instant now = clock.instant();
+        terminalFocused = focused;
+        terminalFocusProvenance = new SessionSemanticProvenance(
                 "terminal-panel",
                 SemanticObservationConfidence.HIGH,
                 now);

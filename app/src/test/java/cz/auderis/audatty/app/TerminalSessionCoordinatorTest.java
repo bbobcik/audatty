@@ -203,6 +203,24 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldAggregateTerminalFocusIntoSemanticSnapshot() {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        for (java.awt.event.FocusListener listener : panel.getFocusListeners()) {
+            listener.focusGained(new java.awt.event.FocusEvent(panel, java.awt.event.FocusEvent.FOCUS_GAINED));
+        }
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().terminalFocused()).contains(true);
+        assertThat(coordinator.semanticStateSource().snapshot().terminalFocusProvenance())
+                .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
+    }
+
+    @Test
     void shouldReplayInputSequenceThroughPasteInspectionAndRecordActivity() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

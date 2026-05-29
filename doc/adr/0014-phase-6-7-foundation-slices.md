@@ -132,6 +132,7 @@ It records successful session port-forwarding activation as redacted local activ
 Stored input sequence replay uses the same paste inspection path and records a separate redacted replay activity when text is accepted for emission.
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
+It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
 It is a troubleshooting surface, not a transcript view.
@@ -142,6 +143,7 @@ Phase 7.6 extends the existing active-session MCP surface with a redacted semant
 The first DTO exposes shell state, last exit status, current-directory path, announced host, expected host, host mismatch, update time, and terminal semantic event type names.
 It also exposes the normalized terminal feature state that is useful for diagnostics and automation decisions.
 It exposes the last observed terminal size as local runtime context.
+It exposes local terminal focus state as nullable runtime context.
 For remote-derived shell state, exit status, and current-directory values, the DTO also exposes source, confidence, and observation time so MCP consumers do not have to treat flattened values as facts.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
 

@@ -138,6 +138,24 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "true", "false" })
+    void shouldTrackTerminalFocusWithLocalProvenance(boolean focused) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordTerminalFocus(focused);
+
+        // Then
+        assertThat(model.snapshot().terminalFocused()).contains(focused);
+        assertThat(model.snapshot().terminalFocusProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("terminal-panel");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentLocalActivityHistory(int limit, int activityCount) {
         // Given

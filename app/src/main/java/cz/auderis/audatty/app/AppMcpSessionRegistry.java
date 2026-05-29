@@ -200,6 +200,10 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     snapshot.terminalSizeProvenance().map(SessionSemanticProvenance::source).orElse(""),
                     snapshot.terminalSizeProvenance().map(provenance -> provenance.confidence().name()).orElse(""),
                     snapshot.terminalSizeProvenance().map(SessionSemanticProvenance::observedAt).orElse(null),
+                    snapshot.terminalFocused().orElse(null),
+                    snapshot.terminalFocusProvenance().map(SessionSemanticProvenance::source).orElse(""),
+                    snapshot.terminalFocusProvenance().map(provenance -> provenance.confidence().name()).orElse(""),
+                    snapshot.terminalFocusProvenance().map(SessionSemanticProvenance::observedAt).orElse(null),
                     snapshot.updatedAt(),
                     snapshot.recentTerminalEvents().size(),
                     snapshot.recentTerminalEvents().stream()

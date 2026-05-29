@@ -89,6 +89,16 @@ final class SessionSemanticDiagnosticsFormatter {
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
                         .orElse("unknown"))
                 .append(System.lineSeparator());
+        text.append("  Focused: ")
+                .append(snapshot.terminalFocused()
+                        .map(Object::toString)
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Focus source: ")
+                .append(snapshot.terminalFocusProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
     }
 
     private void appendLocalActivities(StringBuilder text, SessionSemanticSnapshot snapshot) {

@@ -57,6 +57,7 @@ class AppMcpSessionRegistryTest {
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", true));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged("BAR"));
         semanticModel.recordTerminalSize(new TerminalSize(132, 43));
+        semanticModel.recordTerminalFocus(true);
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
         registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
         registry.updateSemanticStateSource("session", semanticModel);
@@ -90,6 +91,10 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().terminalSizeSource()).isEqualTo("terminal-panel");
                     assertThat(session.semanticSnapshot().terminalSizeConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().terminalSizeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().terminalFocused()).isTrue();
+                    assertThat(session.semanticSnapshot().terminalFocusSource()).isEqualTo("terminal-panel");
+                    assertThat(session.semanticSnapshot().terminalFocusConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().terminalFocusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().recentTerminalEventTypes())
                             .containsExactly(
                                     "CURRENT_DIRECTORY",

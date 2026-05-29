@@ -58,6 +58,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
+    private final transient List<Consumer<Boolean>> focusStateListeners;
     private final transient TerminalStreamParser parser;
     private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
@@ -87,6 +88,7 @@ public final class TerminalPanel extends JComponent {
         this.screen = screen;
         this.semanticEventListeners = new ArrayList<>();
         this.pasteActivityListeners = new ArrayList<>();
+        this.focusStateListeners = new ArrayList<>();
         TerminalParserPlugin selectedParserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
         this.parser = selectedParserPlugin.createParser(
                 screen,
@@ -149,6 +151,10 @@ public final class TerminalPanel extends JComponent {
 
     public void addPasteActivityListener(TerminalPasteActivityListener listener) {
         pasteActivityListeners.add(listener);
+    }
+
+    public void addFocusStateListener(Consumer<Boolean> listener) {
+        focusStateListeners.add(listener);
     }
 
     public TerminalSize estimateTerminalSize() {
@@ -493,6 +499,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void emitFocusEvent(boolean focused) {
+        focusStateListeners.forEach(listener -> listener.accept(focused));
         if (!screen.focusReporting()) {
             return;
         }

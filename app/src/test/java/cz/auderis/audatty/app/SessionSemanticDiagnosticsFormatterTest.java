@@ -67,6 +67,11 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "terminal-panel",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of(true),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "terminal-panel",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Instant.parse("2026-05-29T12:00:01Z"),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
