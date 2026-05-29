@@ -348,12 +348,14 @@ The first transcript model stores command lifecycle metadata, cwd, host, exit st
 ## Defer
 
 Defer OSC 52 clipboard integration until the policy model and approval UI exist.
-Defer OSC 8 hyperlink click behavior until URI validation, hover inspection, and opening policy exist.
-Unsupported OSC 8 hyperlinks should still be stored as semantic ranges before clickable UI exists.
-This preserves information for future transcript/export and allows URI policy work to proceed without coupling it to the first parser slice.
+Adopt basic OSC 8 hyperlink click behavior for explicit user activation.
+The initial UI should require a modifier-click, validate the URI, limit opening to HTTP and HTTPS, and ask for confirmation before launching the system browser.
+Unsupported OSC 8 hyperlinks should still be stored as semantic ranges even when the clickable UI refuses to open them.
+This preserves information for future transcript/export and allows broader URI policy work to proceed without coupling it to the first parser slice.
 Defer inline graphics until parser limits, renderer memory accounting, and scrollback eviction behavior are implemented.
 Defer terminal capability query responses until there is a registry of implemented features and a way to avoid advertising unsupported capabilities.
 Defer raw command text, raw output retention, transcript export, and copy-last-command-output until transcript privacy, redaction, and retention policy are designed.
+Defer non-HTTP hyperlink schemes, automatic hyperlink opening, and richer hover previews until the URI policy model has per-scheme rules.
 Defer native tmux integration to Phase 8 because it changes the session model beyond terminal protocol parsing.
 Defer advanced keyboard protocols such as Kitty keyboard until baseline xterm compatibility gaps are closed.
 Defer destructive-command paste pattern detection until the paste policy model has enough context and testing to avoid excessive false positives.

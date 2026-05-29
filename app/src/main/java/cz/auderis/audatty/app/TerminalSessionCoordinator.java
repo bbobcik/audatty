@@ -24,6 +24,7 @@ import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
@@ -249,6 +250,17 @@ public class TerminalSessionCoordinator {
         attributes.put("transferredBytes", Long.toString(activity.transferredBytes()));
         attributes.put("totalBytes", Long.toString(activity.totalBytes()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.SFTP_TRANSFER, "sftp-transfer", attributes);
+    }
+
+    public void recordHyperlinkActivation(String outcome, String reason, TerminalHyperlinkActivation activation) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("feature", "hyperlink");
+        attributes.put("outcome", outcome == null ? "" : outcome);
+        attributes.put("reason", reason == null ? "" : reason);
+        attributes.put("scheme", hyperlinkScheme(activation));
+        attributes.put("column", activation == null ? "-1" : Integer.toString(activation.column()));
+        attributes.put("row", activation == null ? "-1" : Integer.toString(activation.row()));
+        semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "hyperlink-activation", attributes);
     }
 
     public void disconnect() {
@@ -479,6 +491,17 @@ public class TerminalSessionCoordinator {
                 .filter(SshPortForwardingRule::enabled)
                 .filter(rule -> rule.kind() == kind)
                 .count();
+    }
+
+    private String hyperlinkScheme(TerminalHyperlinkActivation activation) {
+        if (activation == null || activation.uri().isBlank()) {
+            return "";
+        }
+        int delimiter = activation.uri().indexOf(':');
+        if (delimiter <= 0) {
+            return "";
+        }
+        return activation.uri().substring(0, delimiter).toLowerCase(java.util.Locale.ROOT);
     }
 
     private int lineCount(String text) {

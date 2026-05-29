@@ -9,6 +9,7 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.event.KeyEvent;
 import java.awt.event.FocusEvent;
+import java.awt.event.InputEvent;
 import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -435,6 +436,30 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldActivateOsc8HyperlinkOnControlClick() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 2), 10));
+        List<TerminalHyperlinkActivation> activations = new ArrayList<>();
+        panel.setHyperlinkActivationHandler(activation -> {
+            activations.add(activation);
+            return true;
+        });
+        panel.acceptOutput("\u001B]8;;https://example.test\u0007link\u001B]8;;\u0007".getBytes(StandardCharsets.UTF_8));
+        panel.setSize(240, 60);
+
+        // When
+        dispatchMouse(panel, MouseEvent.MOUSE_PRESSED, 1, 1, InputEvent.CTRL_DOWN_MASK);
+
+        // Then
+        assertThat(activations).singleElement()
+                .satisfies(activation -> {
+                    assertThat(activation.uri()).isEqualTo("https://example.test");
+                    assertThat(activation.column()).isEqualTo(0);
+                    assertThat(activation.row()).isEqualTo(0);
+                });
+    }
+
+    @Test
     void shouldEmitCursorKeyThroughFocusedKeyBinding() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
@@ -516,7 +541,13 @@ class TerminalPanelTest {
     }
 
     private static void dispatchMouse(TerminalPanel panel, int id, int x, int y) {
-        MouseEvent event = new MouseEvent(panel, id, 0, 0, x, y, 1, false);
+        dispatchMouse(panel, id, x, y, 0);
+    }
+
+    private static void dispatchMouse(TerminalPanel panel, int id, int x, int y, int modifiers) {
+        MouseEvent event = id == MouseEvent.MOUSE_DRAGGED
+                ? new MouseEvent(panel, id, 0, modifiers, x, y, 1, false)
+                : new MouseEvent(panel, id, 0, modifiers, x, y, 1, false, MouseEvent.BUTTON1);
         if (id == MouseEvent.MOUSE_DRAGGED) {
             for (java.awt.event.MouseMotionListener listener : panel.getMouseMotionListeners()) {
                 listener.mouseDragged(event);

@@ -40,6 +40,7 @@ import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
 import cz.auderis.audatty.terminal.swing.TerminalFontRendering;
+import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;
@@ -85,6 +86,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Desktop;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
@@ -94,6 +96,8 @@ import java.awt.KeyboardFocusManager;
 import java.awt.RenderingHints;
 import java.awt.event.InputEvent;
 import java.io.IOException;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -1112,6 +1116,7 @@ public final class MainWindowFactory {
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
+        terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, coordinator, activation));
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         coordinator.recordIdentity(new SessionIdentity(
                 sessionNode.id,
@@ -1218,6 +1223,49 @@ public final class MainWindowFactory {
                         sftpTransferService,
                         activity -> recordSftpTransferActivity(serverNode, activity))
                         .show(frame, parameters, sftpInitialDirectory(serverNode)));
+    }
+
+    private boolean activateHyperlink(JFrame frame, TerminalSessionCoordinator coordinator, TerminalHyperlinkActivation activation) {
+        Optional<URI> uri = hyperlinkUri(activation.uri());
+        if (uri.isEmpty()) {
+            coordinator.recordHyperlinkActivation("DENY", "hyperlink.uri.invalid", activation);
+            JOptionPane.showMessageDialog(frame, "The hyperlink target is not a valid HTTP or HTTPS URI.", "Hyperlink", JOptionPane.WARNING_MESSAGE);
+            return true;
+        }
+        int result = JOptionPane.showConfirmDialog(
+                frame,
+                "Open hyperlink?\n\n" + uri.get(),
+                "Open Hyperlink",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.QUESTION_MESSAGE);
+        if (result != JOptionPane.YES_OPTION) {
+            coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.cancelled", activation);
+            return true;
+        }
+        try {
+            Desktop.getDesktop().browse(uri.get());
+            coordinator.recordHyperlinkActivation("ALLOW", "hyperlink.opened", activation);
+        } catch (IOException | UnsupportedOperationException exception) {
+            coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.failed", activation);
+            JOptionPane.showMessageDialog(frame, exception.getMessage(), "Hyperlink Error", JOptionPane.ERROR_MESSAGE);
+        }
+        return true;
+    }
+
+    private Optional<URI> hyperlinkUri(String rawUri) {
+        if (rawUri == null || rawUri.isBlank()) {
+            return Optional.empty();
+        }
+        try {
+            URI uri = new URI(rawUri);
+            String scheme = uri.getScheme();
+            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+                return Optional.empty();
+            }
+            return Optional.of(uri);
+        } catch (URISyntaxException exception) {
+            return Optional.empty();
+        }
     }
 
     private SftpInitialDirectory sftpInitialDirectory(ServerNode serverNode) {

@@ -13,6 +13,7 @@ import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -479,6 +480,30 @@ class TerminalSessionCoordinatorTest {
                 .containsEntry("outcome", "IGNORE")
                 .containsEntry("active", "true")
                 .doesNotContainValue("https://example.test");
+    }
+
+    @Test
+    void shouldRecordRedactedHyperlinkActivationActivity() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, new FakeConnector());
+
+        // When
+        coordinator.recordHyperlinkActivation(
+                "ALLOW",
+                "hyperlink.opened",
+                new TerminalHyperlinkActivation("https://example.test/secret", "ticket", 2, 1));
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                .singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.type()).isEqualTo(cz.auderis.audatty.app.semantic.SessionLocalActivityType.POLICY_DECISION);
+                    assertThat(activity.source()).isEqualTo("hyperlink-activation");
+                    assertThat(activity.attributes()).containsEntry("scheme", "https");
+                    assertThat(activity.attributes()).containsEntry("outcome", "ALLOW");
+                    assertThat(activity.attributes()).doesNotContainValue("https://example.test/secret");
+                });
     }
 
     private static SshConnectionParameters parameters() {

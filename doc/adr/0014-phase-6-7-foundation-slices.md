@@ -153,6 +153,8 @@ The semantic model stores bounded normalized heuristic-observation metadata so f
 It stores bounded OSC 8 hyperlink ranges internally for future transcript/export and policy work.
 It shows bounded command transcript entries with sequence, completion, exit status, cwd, output byte count, timestamps, and provenance.
 Diagnostics expose only counts, URI schemes, positions, and provenance, not raw hyperlink URIs.
+The Swing terminal panel also keeps a bounded OSC 8 range tracker for explicit user activation.
+Ctrl-clicking a tracked HTTP or HTTPS hyperlink asks for confirmation before opening it in the system browser, while activation activity records only redacted scheme and position metadata.
 The snapshot derives normalized discrepancy summaries from contradictory or low-confidence semantic state.
 The first discrepancies cover OSC 7 host mismatch, low-confidence OSC 133 shell state, and low-confidence OSC 133 exit status.
 The selected-session status bar shows a compact semantic-check indicator when discrepancies are present, and the diagnostics dialog lists type, severity, source, and observation time.

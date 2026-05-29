@@ -9,6 +9,7 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalStreamParser;
 import cz.auderis.audatty.terminal.core.TerminalOperationListener;
 import cz.auderis.audatty.terminal.core.paste.GenericTerminalPasteInspector;
@@ -20,6 +21,7 @@ import lombok.extern.slf4j.Slf4j;
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
+import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
@@ -57,6 +59,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
+    private final transient List<TerminalHyperlinkRange> hyperlinkRanges;
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
     private final transient List<Consumer<Boolean>> focusStateListeners;
     private final transient TerminalStreamParser parser;
@@ -68,8 +71,10 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalPasteInspector pasteInspector;
     private transient TerminalPasteReviewer pasteReviewer;
     private transient TerminalPastePolicyEvaluator pastePolicyEvaluator;
+    private transient TerminalHyperlinkActivationHandler hyperlinkActivationHandler;
     private transient SelectionPoint selectionAnchor;
     private transient SelectionPoint selectionEnd;
+    private transient TerminalHyperlinkRange pendingHyperlink;
     private transient boolean specialKeysSentToServer;
     private transient List<Consumer<Boolean>> specialKeyModeListeners;
     private transient Timer resizeNotificationTimer;
@@ -87,6 +92,7 @@ public final class TerminalPanel extends JComponent {
     public TerminalPanel(TerminalScreen screen, TerminalParserPlugin parserPlugin) {
         this.screen = screen;
         this.semanticEventListeners = new ArrayList<>();
+        this.hyperlinkRanges = new ArrayList<>();
         this.pasteActivityListeners = new ArrayList<>();
         this.focusStateListeners = new ArrayList<>();
         TerminalParserPlugin selectedParserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
@@ -105,6 +111,7 @@ public final class TerminalPanel extends JComponent {
         this.pasteInspector = new GenericTerminalPasteInspector();
         this.pasteReviewer = request -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
         this.pastePolicyEvaluator = TerminalPanel::defaultPastePolicyDecision;
+        this.hyperlinkActivationHandler = TerminalHyperlinkActivationHandler.IGNORE;
         this.specialKeysSentToServer = true;
         this.specialKeyModeListeners = new ArrayList<>();
         this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
@@ -147,6 +154,12 @@ public final class TerminalPanel extends JComponent {
 
     public void addSemanticEventListener(TerminalSemanticEventListener listener) {
         semanticEventListeners.add(listener);
+    }
+
+    public void setHyperlinkActivationHandler(TerminalHyperlinkActivationHandler hyperlinkActivationHandler) {
+        this.hyperlinkActivationHandler = hyperlinkActivationHandler == null
+                ? TerminalHyperlinkActivationHandler.IGNORE
+                : hyperlinkActivationHandler;
     }
 
     public void addPasteActivityListener(TerminalPasteActivityListener listener) {
@@ -383,6 +396,9 @@ public final class TerminalPanel extends JComponent {
             @Override
             public void mousePressed(MouseEvent event) {
                 requestFocusInWindow();
+                if (activateHyperlink(event)) {
+                    return;
+                }
                 if (emitMouseEvent(event)) {
                     return;
                 }
@@ -420,7 +436,11 @@ public final class TerminalPanel extends JComponent {
 
             @Override
             public void mouseMoved(MouseEvent event) {
-                emitMouseEvent(event);
+                if (!emitMouseEvent(event)) {
+                    setCursor(hyperlinkAt(terminalPoint(event)).isPresent()
+                            ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
+                            : Cursor.getDefaultCursor());
+                }
             }
         });
         addMouseWheelListener(event -> emitMouseEvent(event));
@@ -614,7 +634,79 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
+        recordHyperlinkEvent(event);
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
+    }
+
+    private void recordHyperlinkEvent(TerminalSemanticEvent event) {
+        if (event.type() != TerminalSemanticEventType.HYPERLINK) {
+            return;
+        }
+        boolean active = Boolean.parseBoolean(event.attributes().getOrDefault("active", "false"));
+        if (active) {
+            pendingHyperlink = new TerminalHyperlinkRange(
+                    event.attributes().getOrDefault("uri", ""),
+                    event.attributes().getOrDefault("id", ""),
+                    parsePosition(event.attributes().get("column")),
+                    parsePosition(event.attributes().get("row")),
+                    -1,
+                    -1);
+            return;
+        }
+        if (pendingHyperlink == null) {
+            return;
+        }
+        hyperlinkRanges.add(new TerminalHyperlinkRange(
+                pendingHyperlink.uri(),
+                pendingHyperlink.id(),
+                pendingHyperlink.startColumn(),
+                pendingHyperlink.startRow(),
+                parsePosition(event.attributes().get("column")),
+                parsePosition(event.attributes().get("row"))));
+        while (hyperlinkRanges.size() > 100) {
+            hyperlinkRanges.removeFirst();
+        }
+        pendingHyperlink = null;
+    }
+
+    private boolean activateHyperlink(MouseEvent event) {
+        if (event.getID() != MouseEvent.MOUSE_PRESSED
+                || event.getButton() != MouseEvent.BUTTON1
+                || event.getClickCount() != 1
+                || !event.isControlDown()) {
+            return false;
+        }
+        TerminalPoint point = terminalPoint(event);
+        Optional<TerminalHyperlinkRange> range = hyperlinkAt(point);
+        if (range.isEmpty()) {
+            return false;
+        }
+        return hyperlinkActivationHandler.activate(new TerminalHyperlinkActivation(
+                range.get().uri(),
+                range.get().id(),
+                point.column(),
+                point.row()));
+    }
+
+    Optional<TerminalHyperlinkRange> hyperlinkAt(TerminalPoint point) {
+        for (int index = hyperlinkRanges.size() - 1; index >= 0; index--) {
+            TerminalHyperlinkRange range = hyperlinkRanges.get(index);
+            if (range.contains(point)) {
+                return Optional.of(range);
+            }
+        }
+        return Optional.empty();
+    }
+
+    private int parsePosition(String value) {
+        if (value == null || value.isBlank()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            return -1;
+        }
     }
 
     private void emitPasteActivity(
