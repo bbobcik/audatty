@@ -304,6 +304,14 @@ public final class TerminalParser implements TerminalStreamParser {
         if ("7".equals(command)) {
             return dispatchOsc7(value);
         }
+        if ("8".equals(command)) {
+            dispatchOsc8(value);
+            return true;
+        }
+        if ("52".equals(command)) {
+            dispatchOsc52(value);
+            return true;
+        }
         if ("133".equals(command)) {
             dispatchOsc133(value);
             return true;
@@ -327,6 +335,32 @@ public final class TerminalParser implements TerminalStreamParser {
         } catch (URISyntaxException exception) {
             return false;
         }
+    }
+
+    private void dispatchOsc8(String value) {
+        int delimiter = value.indexOf(';');
+        String parameters = delimiter < 0 ? value : value.substring(0, delimiter);
+        String uri = delimiter < 0 ? "" : value.substring(delimiter + 1);
+        semanticEventListener.onTerminalSemanticEvent(
+                TerminalSemanticEvent.hyperlink(stringControlBytes, uri, hyperlinkId(parameters), !uri.isBlank()));
+    }
+
+    private String hyperlinkId(String parameters) {
+        for (String parameter : parameters.split(":")) {
+            int equals = parameter.indexOf('=');
+            if (equals > 0 && "id".equals(parameter.substring(0, equals))) {
+                return parameter.substring(equals + 1);
+            }
+        }
+        return "";
+    }
+
+    private void dispatchOsc52(String value) {
+        int delimiter = value.indexOf(';');
+        String selection = delimiter < 0 ? value : value.substring(0, delimiter);
+        String encodedPayload = delimiter < 0 ? "" : value.substring(delimiter + 1);
+        semanticEventListener.onTerminalSemanticEvent(
+                TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection, encodedPayload.length()));
     }
 
     private void dispatchOsc133(String value) {

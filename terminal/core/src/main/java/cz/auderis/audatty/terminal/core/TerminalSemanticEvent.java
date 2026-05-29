@@ -71,6 +71,29 @@ public record TerminalSemanticEvent(
                         "parameters", parameters == null ? "" : parameters));
     }
 
+    public static TerminalSemanticEvent hyperlink(int payloadBytes, String uri, String id, boolean active) {
+        return new TerminalSemanticEvent(
+                TerminalSemanticEventType.HYPERLINK,
+                TerminalStringControlKind.OSC,
+                payloadBytes,
+                "OSC 8 hyperlink annotation",
+                Map.of(
+                        "uri", uri == null ? "" : uri,
+                        "id", id == null ? "" : id,
+                        "active", Boolean.toString(active)));
+    }
+
+    public static TerminalSemanticEvent clipboardRequest(int payloadBytes, String selection, int encodedBytes) {
+        return new TerminalSemanticEvent(
+                TerminalSemanticEventType.CLIPBOARD_REQUEST,
+                TerminalStringControlKind.OSC,
+                payloadBytes,
+                "OSC 52 clipboard request ignored",
+                Map.of(
+                        "selection", selection == null ? "" : selection,
+                        "encodedBytes", Integer.toString(Math.max(0, encodedBytes))));
+    }
+
     public static TerminalSemanticEvent terminalModeChanged(String mode, boolean enabled) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.TERMINAL_MODE_CHANGED,

@@ -167,6 +167,50 @@ class TerminalParserPluginTest {
     }
 
     @Test
+    void shouldEmitHyperlinkEventsForOsc8() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept("\u001B]8;id=issue-1;https://example.test/ticket\u001B\\link\u001B]8;;\u001B\\".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("link    ");
+        assertThat(events)
+                .extracting(TerminalSemanticEvent::type)
+                .containsExactly(TerminalSemanticEventType.HYPERLINK, TerminalSemanticEventType.HYPERLINK);
+        assertThat(events.getFirst().attributes())
+                .containsEntry("uri", "https://example.test/ticket")
+                .containsEntry("id", "issue-1")
+                .containsEntry("active", "true");
+        assertThat(events.get(1).attributes())
+                .containsEntry("uri", "")
+                .containsEntry("active", "false");
+    }
+
+    @Test
+    void shouldEmitRedactedClipboardRequestForOsc52() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept("\u001B]52;c;c2VjcmV0\u0007".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.type()).isEqualTo(TerminalSemanticEventType.CLIPBOARD_REQUEST);
+            assertThat(event.attributes())
+                    .containsEntry("selection", "c")
+                    .containsEntry("encodedBytes", "8");
+            assertThat(event.attributes()).doesNotContainValue("c2VjcmV0");
+        });
+    }
+
+    @Test
     void shouldEmitNormalizedTerminalOperations() {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 2), 10);
