@@ -81,6 +81,9 @@ Fine-grained runtime start and stop controls remain a follow-up within Phase 5C.
 
 Add SFTP browsing, upload, download, progress, cancellation, overwrite handling, and basic recovery.
 This subphase may require an additional dependency and should update `gradle/libs.versions.toml`.
+The implemented Phase 5D slice adds Apache MINA SFTP, a saved-server transfer dialog, remote directory browsing,
+upload and download actions, progress updates, cancellation, and explicit overwrite control.
+Transfers use a separate authenticated SFTP connection so the shell session lifecycle remains independent.
 
 ## Implementation Notes
 
@@ -107,6 +110,11 @@ Manual validation should cover:
 - Disconnect and verify the anti-idle task stops.
 - Confirm ad hoc password connections do not retain anti-idle behavior.
 - Confirm logs do not include the anti-idle sequence contents.
+- Open the SFTP transfer dialog for a disposable saved server.
+- Browse a remote directory.
+- Download a file with overwrite disabled and enabled.
+- Upload a file with overwrite disabled and enabled.
+- Cancel a large transfer and verify the UI reports cancellation.
 
 ## Consequences
 

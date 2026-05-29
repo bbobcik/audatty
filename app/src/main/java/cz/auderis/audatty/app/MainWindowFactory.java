@@ -28,6 +28,7 @@ import cz.auderis.audatty.ssh.SshKeepalivePolicy;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
+import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
@@ -100,6 +101,7 @@ public final class MainWindowFactory {
     private static final int DEFAULT_SCROLLBACK = 1_000;
 
     private final SshShellSessionConnector connector;
+    private final SftpTransferService sftpTransferService;
     private final ApplicationSettingsStore settingsStore;
     private final AppMcpSessionRegistry mcpSessionRegistry;
     private final McpRuntime mcpRuntime;
@@ -430,6 +432,8 @@ public final class MainWindowFactory {
         panel.add(mcpAccessEnabled, "growx, wrap");
         JButton connectButton = new JButton("Open Session");
         connectButton.addActionListener(event -> openSession(frame, serverNode));
+        JButton sftpButton = new JButton("SFTP Transfer");
+        sftpButton.addActionListener(event -> openSftpTransfer(frame, serverNode));
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
             SavedServerProfile old = serverNode.profile;
@@ -449,7 +453,8 @@ public final class MainWindowFactory {
                     old.portForwardingRules());
             saveSettings(frame);
         });
-        panel.add(connectButton, "skip, split 2, right");
+        panel.add(connectButton, "skip, split 3, right");
+        panel.add(sftpButton, "right");
         panel.add(saveButton, "right");
         return panel;
     }
@@ -1079,6 +1084,11 @@ public final class MainWindowFactory {
                 toSshAntiIdlePolicy(profile.antiIdleSettings()),
                 toSshKeepalivePolicy(profile.keepaliveSettings()),
                 toSshPortForwardingRules(profile.portForwardingRules())));
+    }
+
+    private void openSftpTransfer(JFrame frame, ServerNode serverNode) {
+        connectionParameters(frame, serverNode)
+                .ifPresent(parameters -> new SftpTransferDialog(sftpTransferService).show(frame, parameters));
     }
 
     private SshAntiIdlePolicy toSshAntiIdlePolicy(AntiIdleSettings settings) {

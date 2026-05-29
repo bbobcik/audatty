@@ -1,0 +1,228 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.SftpFileEntry;
+import cz.auderis.audatty.ssh.SftpTransferHandle;
+import cz.auderis.audatty.ssh.SftpTransferListener;
+import cz.auderis.audatty.ssh.SftpTransferProgress;
+import cz.auderis.audatty.ssh.SftpTransferService;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import net.miginfocom.swing.MigLayout;
+
+import javax.swing.DefaultListCellRenderer;
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JDialog;
+import javax.swing.JFileChooser;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JProgressBar;
+import javax.swing.JScrollPane;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import java.awt.Component;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@Slf4j
+@RequiredArgsConstructor
+final class SftpTransferDialog {
+
+    private final SftpTransferService transferService;
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-sftp-ui-", 0).factory());
+    private final DefaultListModel<SftpFileEntry> entryModel = new DefaultListModel<>();
+    private SftpTransferHandle activeTransfer;
+
+    void show(JFrame owner, SshConnectionParameters parameters) {
+        JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        JTextField remoteDirectory = new JTextField(".", 32);
+        JList<SftpFileEntry> entries = new JList<>(entryModel);
+        entries.setCellRenderer(new EntryRenderer());
+        JLabel status = new JLabel(" ");
+        JProgressBar progress = new JProgressBar(0, 100);
+        JCheckBox overwrite = new JCheckBox("Overwrite");
+        JButton refresh = new JButton("Refresh");
+        JButton up = new JButton("Up");
+        JButton open = new JButton("Open");
+        JButton download = new JButton("Download");
+        JButton upload = new JButton("Upload");
+        JButton cancel = new JButton("Cancel");
+        cancel.setEnabled(false);
+
+        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[][grow][]", "[][grow][][]"));
+        panel.add(new JLabel("Remote directory"), "");
+        panel.add(remoteDirectory, "growx");
+        panel.add(refresh, "wrap");
+        panel.add(new JScrollPane(entries), "span 3, grow, wrap");
+        panel.add(up, "split 6");
+        panel.add(open);
+        panel.add(download);
+        panel.add(upload);
+        panel.add(overwrite);
+        panel.add(cancel, "wrap");
+        panel.add(progress, "span 3, growx, wrap");
+        panel.add(status, "span 3, growx");
+        dialog.setContentPane(panel);
+        dialog.setSize(760, 520);
+        dialog.setLocationRelativeTo(owner);
+
+        Runnable load = () -> loadDirectory(dialog, parameters, remoteDirectory.getText(), status);
+        refresh.addActionListener(event -> load.run());
+        remoteDirectory.addActionListener(event -> load.run());
+        up.addActionListener(event -> {
+            remoteDirectory.setText(parent(remoteDirectory.getText()));
+            load.run();
+        });
+        open.addActionListener(event -> {
+            SftpFileEntry selected = entries.getSelectedValue();
+            if (selected != null && selected.directory()) {
+                remoteDirectory.setText(selected.path());
+                load.run();
+            }
+        });
+        download.addActionListener(event -> {
+            SftpFileEntry selected = entries.getSelectedValue();
+            if (selected == null || selected.directory()) {
+                return;
+            }
+            JFileChooser chooser = new JFileChooser();
+            chooser.setSelectedFile(Path.of(selected.name()).toFile());
+            if (chooser.showSaveDialog(dialog) == JFileChooser.APPROVE_OPTION) {
+                startDownload(parameters, selected.path(), chooser.getSelectedFile().toPath(), overwrite.isSelected(), status, progress, cancel);
+            }
+        });
+        upload.addActionListener(event -> {
+            JFileChooser chooser = new JFileChooser();
+            if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
+                Path localPath = chooser.getSelectedFile().toPath();
+                String remotePath = child(remoteDirectory.getText(), localPath.getFileName().toString());
+                startUpload(parameters, localPath, remotePath, overwrite.isSelected(), status, progress, cancel, load);
+            }
+        });
+        cancel.addActionListener(event -> {
+            if (activeTransfer != null) {
+                activeTransfer.cancel();
+                status.setText("Cancelling transfer...");
+            }
+        });
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override
+            public void windowOpened(java.awt.event.WindowEvent event) {
+                load.run();
+            }
+
+            @Override
+            public void windowClosed(java.awt.event.WindowEvent event) {
+                worker.shutdownNow();
+            }
+        });
+        dialog.setVisible(true);
+    }
+
+    private void loadDirectory(JDialog dialog, SshConnectionParameters parameters, String directory, JLabel status) {
+        status.setText("Loading " + directory + "...");
+        worker.submit(() -> {
+            try {
+                List<SftpFileEntry> entries = transferService.list(parameters, directory);
+                SwingUtilities.invokeLater(() -> {
+                    entryModel.clear();
+                    entries.forEach(entryModel::addElement);
+                    status.setText("Loaded " + entries.size() + " entr" + (entries.size() == 1 ? "y" : "ies"));
+                });
+            } catch (Exception exception) {
+                log.warn("SFTP directory load failed", exception);
+                SwingUtilities.invokeLater(() -> {
+                    status.setText("Load failed: " + exception.getMessage());
+                    JOptionPane.showMessageDialog(dialog, exception.getMessage(), "SFTP Error", JOptionPane.ERROR_MESSAGE);
+                });
+            }
+        });
+    }
+
+    private void startDownload(SshConnectionParameters parameters, String remotePath, Path localPath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel) {
+        prepareTransferUi(status, progress, cancel, "Downloading " + remotePath + "...");
+        activeTransfer = transferService.download(parameters, remotePath, localPath, overwrite, listener(status, progress, cancel, null));
+    }
+
+    private void startUpload(SshConnectionParameters parameters, Path localPath, String remotePath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel, Runnable reload) {
+        prepareTransferUi(status, progress, cancel, "Uploading " + localPath.getFileName() + "...");
+        activeTransfer = transferService.upload(parameters, localPath, remotePath, overwrite, listener(status, progress, cancel, reload));
+    }
+
+    private void prepareTransferUi(JLabel status, JProgressBar progress, JButton cancel, String message) {
+        status.setText(message);
+        progress.setValue(0);
+        cancel.setEnabled(true);
+    }
+
+    private SftpTransferListener listener(JLabel status, JProgressBar progress, JButton cancel, Runnable completed) {
+        return new SftpTransferListener() {
+            @Override
+            public void onProgress(SftpTransferProgress transferProgress) {
+                SwingUtilities.invokeLater(() -> {
+                    if (transferProgress.totalBytes() > 0) {
+                        progress.setValue((int) Math.min(100, transferProgress.transferredBytes() * 100 / transferProgress.totalBytes()));
+                    }
+                    status.setText(transferProgress.cancelled() ? "Transfer cancelled" : "Transferred " + transferProgress.transferredBytes() + " byte(s)");
+                });
+            }
+
+            @Override
+            public void onCompleted() {
+                SwingUtilities.invokeLater(() -> {
+                    cancel.setEnabled(false);
+                    progress.setValue(100);
+                    status.setText("Transfer completed");
+                    if (completed != null) {
+                        completed.run();
+                    }
+                });
+            }
+
+            @Override
+            public void onFailed(Exception exception) {
+                SwingUtilities.invokeLater(() -> {
+                    cancel.setEnabled(false);
+                    status.setText("Transfer failed: " + exception.getMessage());
+                });
+            }
+        };
+    }
+
+    private static String parent(String path) {
+        String value = path == null || path.isBlank() ? "." : path;
+        int slash = value.lastIndexOf('/');
+        if (slash <= 0) {
+            return ".";
+        }
+        return value.substring(0, slash);
+    }
+
+    private static String child(String directory, String name) {
+        String value = directory == null || directory.isBlank() ? "." : directory;
+        return ".".equals(value) || value.endsWith("/") ? value + name : value + '/' + name;
+    }
+
+    private static final class EntryRenderer extends DefaultListCellRenderer {
+
+        private static final long serialVersionUID = 1L;
+
+        @Override
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
+            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
+            if (value instanceof SftpFileEntry entry) {
+                label.setText((entry.directory() ? "[dir] " : "      ") + entry.name() + "  " + entry.size() + " bytes");
+            }
+            return label;
+        }
+    }
+
+}

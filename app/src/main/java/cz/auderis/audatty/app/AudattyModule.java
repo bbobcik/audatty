@@ -9,8 +9,10 @@ import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.SettingsModule;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector;
+import cz.auderis.audatty.ssh.ApacheMinaSftpTransferService;
 import cz.auderis.audatty.ssh.SshModule;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
+import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPrompt;
@@ -33,6 +35,7 @@ public final class AudattyModule extends AbstractModule {
                 .to(SwingMcpApprovalHandler.class);
         bind(HostKeyPrompt.class).to(SwingHostKeyPrompt.class);
         bind(SshShellSessionConnector.class).to(ApacheMinaSshShellSessionConnector.class);
+        bind(SftpTransferService.class).to(ApacheMinaSftpTransferService.class);
     }
 
     @Provides

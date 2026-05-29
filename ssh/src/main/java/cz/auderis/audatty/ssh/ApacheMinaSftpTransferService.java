@@ -1,0 +1,251 @@
+package cz.auderis.audatty.ssh;
+
+import com.google.inject.Inject;
+import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
+import lombok.extern.slf4j.Slf4j;
+import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.session.ClientSession;
+import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
+import org.apache.sshd.sftp.client.SftpClient;
+import org.apache.sshd.sftp.client.SftpClientFactory;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+/**
+ * Apache MINA backed SFTP transfer service.
+ */
+@Slf4j
+public final class ApacheMinaSftpTransferService implements SftpTransferService {
+
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
+    private static final Duration AUTH_TIMEOUT = Duration.ofSeconds(15);
+
+    private final SshClientFactory clientFactory;
+    private final HostKeyPolicy hostKeyPolicy;
+    private final SshPrivateKeyValidator privateKeyValidator;
+    private final SftpTransferEngine transferEngine;
+    private final ExecutorService transferExecutor;
+
+    @Inject
+    public ApacheMinaSftpTransferService(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
+        this.clientFactory = clientFactory;
+        this.hostKeyPolicy = hostKeyPolicy;
+        this.privateKeyValidator = new SshPrivateKeyValidator();
+        this.transferEngine = new SftpTransferEngine();
+        this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("audatty-sftp-", 0).factory());
+    }
+
+    @Override
+    public List<SftpFileEntry> list(SshConnectionParameters parameters, String remoteDirectory) throws IOException {
+        String directory = normalizeDirectory(remoteDirectory);
+        log.info("SFTP list started host={} port={} username={} directory={}", parameters.host(), parameters.port(), parameters.username(), directory);
+        try (ConnectedSftp connected = connect(parameters)) {
+            List<SftpFileEntry> entries = new ArrayList<>();
+            for (SftpClient.DirEntry entry : connected.sftp.readDir(directory)) {
+                String name = entry.getFilename();
+                if (".".equals(name) || "..".equals(name)) {
+                    continue;
+                }
+                SftpClient.Attributes attributes = entry.getAttributes();
+                entries.add(new SftpFileEntry(
+                        name,
+                        childPath(directory, name),
+                        attributes.isDirectory(),
+                        attributes.getSize(),
+                        modifiedTime(attributes)));
+            }
+            entries.sort(Comparator.comparing(SftpFileEntry::directory).reversed().thenComparing(SftpFileEntry::name, String.CASE_INSENSITIVE_ORDER));
+            log.info("SFTP list completed directory={} entries={}", directory, entries.size());
+            return List.copyOf(entries);
+        }
+    }
+
+    @Override
+    public SftpTransferHandle download(
+            SshConnectionParameters parameters,
+            String remotePath,
+            Path localPath,
+            boolean overwrite,
+            SftpTransferListener listener
+    ) {
+        TransferHandle handle = new TransferHandle();
+        transferExecutor.submit(() -> runTransfer(handle, listener, () -> {
+            log.info("SFTP download started host={} remote={} local={} overwrite={}", parameters.host(), remotePath, localPath, overwrite);
+            try (ConnectedSftp connected = connect(parameters)) {
+                transferEngine.download(new MinaRemoteFiles(connected.sftp), remotePath, localPath, overwrite, handle.cancelled, listener);
+            }
+            log.info("SFTP download completed remote={} local={}", remotePath, localPath);
+        }));
+        return handle;
+    }
+
+    @Override
+    public SftpTransferHandle upload(
+            SshConnectionParameters parameters,
+            Path localPath,
+            String remotePath,
+            boolean overwrite,
+            SftpTransferListener listener
+    ) {
+        TransferHandle handle = new TransferHandle();
+        transferExecutor.submit(() -> runTransfer(handle, listener, () -> {
+            log.info("SFTP upload started host={} local={} remote={} overwrite={}", parameters.host(), localPath, remotePath, overwrite);
+            try (ConnectedSftp connected = connect(parameters)) {
+                transferEngine.upload(new MinaRemoteFiles(connected.sftp), localPath, remotePath, overwrite, handle.cancelled, listener);
+            }
+            log.info("SFTP upload completed local={} remote={}", localPath, remotePath);
+        }));
+        return handle;
+    }
+
+    private void runTransfer(TransferHandle handle, SftpTransferListener listener, TransferWork work) {
+        try {
+            work.run();
+            if (handle.cancelled()) {
+                log.info("SFTP transfer cancelled");
+            } else {
+                listener.onCompleted();
+            }
+        } catch (Exception exception) {
+            log.warn("SFTP transfer failed", exception);
+            listener.onFailed(exception);
+        }
+    }
+
+    private ConnectedSftp connect(SshConnectionParameters parameters) throws IOException {
+        SshClient client = clientFactory.createClient();
+        try {
+            client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
+                try {
+                    return hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey).accepted();
+                } catch (IOException exception) {
+                    log.error("SFTP host-key verification failed", exception);
+                    return false;
+                }
+            });
+            configureAuthentication(client, parameters.authentication());
+            client.start();
+            ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
+                    .verify(CONNECT_TIMEOUT)
+                    .getSession();
+            authenticate(session, parameters.authentication());
+            SftpClient sftp = SftpClientFactory.instance().createSftpClient(session);
+            return new ConnectedSftp(client, session, sftp);
+        } catch (IOException | RuntimeException exception) {
+            client.stop();
+            throw exception;
+        }
+    }
+
+    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
+            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(publicKeyFile.privateKeyFile());
+            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
+        }
+    }
+
+    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.Password password) {
+            session.addPasswordIdentity(new String(password.password()));
+        }
+        session.auth().verify(AUTH_TIMEOUT);
+    }
+
+    private static String normalizeDirectory(String remoteDirectory) {
+        if (remoteDirectory == null || remoteDirectory.isBlank()) {
+            return ".";
+        }
+        return remoteDirectory.trim();
+    }
+
+    private static String childPath(String directory, String name) {
+        if (".".equals(directory) || directory.endsWith("/")) {
+            return directory + name;
+        }
+        return directory + '/' + name;
+    }
+
+    private static Instant modifiedTime(SftpClient.Attributes attributes) {
+        return attributes.getModifyTime() == null ? Instant.EPOCH : attributes.getModifyTime().toInstant();
+    }
+
+    private interface TransferWork {
+        void run() throws IOException;
+    }
+
+    private static final class TransferHandle implements SftpTransferHandle {
+
+        private final AtomicBoolean cancelled = new AtomicBoolean(false);
+
+        @Override
+        public void cancel() {
+            cancelled.set(true);
+        }
+
+        @Override
+        public boolean cancelled() {
+            return cancelled.get();
+        }
+    }
+
+    private record ConnectedSftp(SshClient client, ClientSession session, SftpClient sftp) implements AutoCloseable {
+
+        @Override
+        public void close() throws IOException {
+            try {
+                sftp.close();
+                session.close();
+            } finally {
+                client.stop();
+            }
+        }
+    }
+
+    private record MinaRemoteFiles(SftpClient client) implements SftpTransferEngine.RemoteFiles {
+
+        @Override
+        public boolean exists(String remotePath) throws IOException {
+            try {
+                client.stat(remotePath);
+                return true;
+            } catch (IOException exception) {
+                return false;
+            }
+        }
+
+        @Override
+        public long size(String remotePath) throws IOException {
+            return client.stat(remotePath).getSize();
+        }
+
+        @Override
+        public InputStream read(String remotePath) throws IOException {
+            return client.read(remotePath);
+        }
+
+        @Override
+        public OutputStream write(String remotePath, boolean overwrite) throws IOException {
+            EnumSet<SftpClient.OpenMode> modes = EnumSet.of(SftpClient.OpenMode.Write, SftpClient.OpenMode.Create);
+            if (overwrite) {
+                modes.add(SftpClient.OpenMode.Truncate);
+            } else {
+                modes.add(SftpClient.OpenMode.Exclusive);
+            }
+            return client.write(remotePath, modes);
+        }
+    }
+
+}
