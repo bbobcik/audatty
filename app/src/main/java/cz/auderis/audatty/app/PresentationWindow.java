@@ -9,6 +9,7 @@ import javax.swing.AbstractAction;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JLayeredPane;
 import javax.swing.JPanel;
 import javax.swing.KeyStroke;
 import javax.swing.SwingConstants;
@@ -17,8 +18,12 @@ import javax.swing.WindowConstants;
 import javax.swing.border.EmptyBorder;
 import java.awt.BorderLayout;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
@@ -34,8 +39,9 @@ final class PresentationWindow extends JFrame {
     private static PresentationWindow sharedWindow;
 
     private final JLabel presentationTitleLabel;
-    private final JLabel specialKeyOverlay;
+    private final OverlayLabel specialKeyOverlay;
     private final JPanel contentPanel;
+    private final MirrorLayeredPane mirrorLayer;
     private final transient Timer refreshTimer;
     private final transient Timer specialKeyOverlayTimer;
     private transient TerminalMirrorPanel mirror;
@@ -46,8 +52,9 @@ final class PresentationWindow extends JFrame {
     private PresentationWindow() {
         super("Presentation");
         this.presentationTitleLabel = new JLabel("", SwingConstants.CENTER);
-        this.specialKeyOverlay = new JLabel("", SwingConstants.CENTER);
+        this.specialKeyOverlay = new OverlayLabel();
         this.contentPanel = new JPanel(new BorderLayout());
+        this.mirrorLayer = new MirrorLayeredPane();
         this.refreshTimer = new Timer(REFRESH_MILLIS, event -> refresh());
         this.specialKeyOverlayTimer = new Timer(900, event -> specialKeyOverlay.setVisible(false));
         this.specialKeyOverlayTimer.setRepeats(false);
@@ -130,14 +137,14 @@ final class PresentationWindow extends JFrame {
                 Font.BOLD,
                 effectiveSettings.titleFontSize()));
         if (mirror != null) {
-            contentPanel.remove(mirror);
+            mirrorLayer.remove(mirror);
         }
         detachSpecialKeyListener();
         this.source = source;
         mirror = new TerminalMirrorPanel(source.screen(), source.preferences());
         contentPanel.add(presentationTitleLabel, BorderLayout.NORTH);
-        contentPanel.add(mirror, BorderLayout.CENTER);
-        contentPanel.add(specialKeyOverlay, BorderLayout.SOUTH);
+        mirrorLayer.setMirror(mirror);
+        contentPanel.add(mirrorLayer, BorderLayout.CENTER);
         attachSpecialKeyListener(effectiveSettings.showSpecialKeys());
         contentPanel.revalidate();
         contentPanel.repaint();
@@ -152,10 +159,10 @@ final class PresentationWindow extends JFrame {
         presentationTitleLabel.setOpaque(true);
         presentationTitleLabel.setBorder(new EmptyBorder(18, 24, 14, 24));
         presentationTitleLabel.setFont(presentationTitleLabel.getFont().deriveFont(Font.BOLD, 28f));
-        specialKeyOverlay.setOpaque(true);
         specialKeyOverlay.setVisible(false);
-        specialKeyOverlay.setBorder(new EmptyBorder(8, 18, 8, 18));
+        specialKeyOverlay.setBorder(new EmptyBorder(10, 22, 10, 22));
         specialKeyOverlay.setFont(specialKeyOverlay.getFont().deriveFont(Font.BOLD, 22f));
+        mirrorLayer.add(specialKeyOverlay, JLayeredPane.PALETTE_LAYER);
     }
 
     private void attachSpecialKeyListener(boolean enabled) {
@@ -164,11 +171,16 @@ final class PresentationWindow extends JFrame {
             log.debug("Presentation special-key overlay disabled");
             return;
         }
-        specialKeyOverlay.setForeground(source.preferences().theme().foreground());
-        specialKeyOverlay.setBackground(source.preferences().theme().background());
+        specialKeyOverlay.setForeground(Color.WHITE);
         specialKeyListener = label -> {
-            specialKeyOverlay.setText(label);
+            if (specialKeyOverlay.isVisible() && !specialKeyOverlay.getText().isBlank()) {
+                specialKeyOverlay.setText(specialKeyOverlay.getText() + ", " + label);
+            } else {
+                specialKeyOverlay.setText(label);
+            }
             specialKeyOverlay.setVisible(true);
+            mirrorLayer.revalidate();
+            mirrorLayer.repaint();
             specialKeyOverlayTimer.restart();
         };
         source.addSpecialKeyPresentationListener(specialKeyListener);
@@ -204,6 +216,61 @@ final class PresentationWindow extends JFrame {
     private void refresh() {
         if (mirror != null) {
             mirror.repaint();
+        }
+    }
+
+    private static final class MirrorLayeredPane extends JLayeredPane {
+
+        private static final long serialVersionUID = 1L;
+        private transient TerminalMirrorPanel mirror;
+
+        void setMirror(TerminalMirrorPanel mirror) {
+            if (this.mirror != null) {
+                remove(this.mirror);
+            }
+            this.mirror = mirror;
+            add(mirror, JLayeredPane.DEFAULT_LAYER);
+            revalidate();
+            repaint();
+        }
+
+        @Override
+        public void doLayout() {
+            if (mirror != null) {
+                mirror.setBounds(0, 0, getWidth(), getHeight());
+            }
+            for (Component component : getComponentsInLayer(JLayeredPane.PALETTE_LAYER)) {
+                Dimension preferred = component.getPreferredSize();
+                int width = Math.min(Math.max(preferred.width, getWidth() / 2), Math.max(1, getWidth() - 80));
+                int height = Math.min(Math.max(preferred.height, 48), Math.max(48, getHeight() / 3));
+                int x = Math.max(0, (getWidth() - width) / 2);
+                int bandTop = getHeight() * 2 / 3;
+                int y = bandTop + Math.max(0, (getHeight() - bandTop - height) / 2);
+                component.setBounds(x, y, width, height);
+            }
+        }
+    }
+
+    private static final class OverlayLabel extends JLabel {
+
+        private static final long serialVersionUID = 1L;
+
+        private OverlayLabel() {
+            super("", SwingConstants.CENTER);
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D graphics2d = (Graphics2D) graphics.create();
+            try {
+                graphics2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                graphics2d.setColor(new Color(0, 0, 0, 170));
+                graphics2d.fillRoundRect(0, 0, getWidth(), getHeight(), 16, 16);
+            } finally {
+                graphics2d.dispose();
+            }
+            super.paintComponent(graphics);
         }
     }
 }

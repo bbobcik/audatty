@@ -52,6 +52,33 @@ public final class TerminalPanel extends JComponent {
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_COLUMNS = 80;
     private static final int DEFAULT_ROWS = 24;
+    private static final int[] TERMINAL_SPECIAL_KEY_CODES = {
+            KeyEvent.VK_ENTER,
+            KeyEvent.VK_BACK_SPACE,
+            KeyEvent.VK_TAB,
+            KeyEvent.VK_ESCAPE,
+            KeyEvent.VK_DELETE,
+            KeyEvent.VK_UP,
+            KeyEvent.VK_DOWN,
+            KeyEvent.VK_RIGHT,
+            KeyEvent.VK_LEFT,
+            KeyEvent.VK_HOME,
+            KeyEvent.VK_END,
+            KeyEvent.VK_PAGE_UP,
+            KeyEvent.VK_PAGE_DOWN,
+            KeyEvent.VK_F1,
+            KeyEvent.VK_F2,
+            KeyEvent.VK_F3,
+            KeyEvent.VK_F4,
+            KeyEvent.VK_F5,
+            KeyEvent.VK_F6,
+            KeyEvent.VK_F7,
+            KeyEvent.VK_F8,
+            KeyEvent.VK_F9,
+            KeyEvent.VK_F10,
+            KeyEvent.VK_F11,
+            KeyEvent.VK_F12
+    };
     private static final int DEFAULT_SCROLLBACK = 1_000;
     private static final int SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS = 2_000;
 
@@ -502,6 +529,32 @@ public final class TerminalPanel extends JComponent {
                 pasteClipboardText();
             }
         });
+        installTerminalSpecialKeyBindings();
+    }
+
+    private void installTerminalSpecialKeyBindings() {
+        int[] modifiers = {
+                0,
+                KeyEvent.SHIFT_DOWN_MASK,
+                KeyEvent.ALT_DOWN_MASK,
+                KeyEvent.CTRL_DOWN_MASK,
+                KeyEvent.SHIFT_DOWN_MASK | KeyEvent.ALT_DOWN_MASK,
+                KeyEvent.SHIFT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK,
+                KeyEvent.ALT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK,
+                KeyEvent.SHIFT_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK
+        };
+        for (int keyCode : TERMINAL_SPECIAL_KEY_CODES) {
+            for (int modifier : modifiers) {
+                String actionName = "terminal-special-" + keyCode + '-' + modifier;
+                getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(keyCode, modifier), actionName);
+                getActionMap().put(actionName, new javax.swing.AbstractAction() {
+                    @Override
+                    public void actionPerformed(java.awt.event.ActionEvent event) {
+                        handleTerminalSpecialKey(keyCode, modifier);
+                    }
+                });
+            }
+        }
     }
 
     private boolean emitMouseEvent(MouseEvent event) {
@@ -600,7 +653,7 @@ public final class TerminalPanel extends JComponent {
             return;
         }
         inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad()).ifPresent(bytes -> {
-            if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalControlKey(event)) {
+            if (event.getID() == KeyEvent.KEY_PRESSED && isPresentationSpecialKey(event)) {
                 emitSpecialKeyPresentation(inputKind(event));
             }
             log.trace(
@@ -630,29 +683,35 @@ public final class TerminalPanel extends JComponent {
         }
         inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
                 .ifPresent(bytes -> {
-                    emitSpecialKeyPresentation(inputKind(keyCode));
+                    emitSpecialKeyPresentation(inputKind(keyCode, modifiersEx));
                     emitInput(bytes);
                 });
         return true;
     }
 
     private boolean isTerminalSpecialKey(int keyCode) {
-        return switch (keyCode) {
-            case KeyEvent.VK_ENTER,
-                 KeyEvent.VK_BACK_SPACE,
-                 KeyEvent.VK_TAB,
-                 KeyEvent.VK_ESCAPE,
-                 KeyEvent.VK_DELETE,
-                 KeyEvent.VK_UP,
-                 KeyEvent.VK_DOWN,
-                 KeyEvent.VK_RIGHT,
-                 KeyEvent.VK_LEFT,
-                 KeyEvent.VK_HOME,
-                 KeyEvent.VK_END,
-                 KeyEvent.VK_PAGE_UP,
-                 KeyEvent.VK_PAGE_DOWN -> true;
-            default -> keyCode >= KeyEvent.VK_F1 && keyCode <= KeyEvent.VK_F12;
-        };
+        for (int specialKeyCode : TERMINAL_SPECIAL_KEY_CODES) {
+            if (specialKeyCode == keyCode) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isPresentationSpecialKey(KeyEvent event) {
+        return isTerminalControlKey(event) || isAltPrintableKey(event);
+    }
+
+    private boolean isAltPrintableKey(KeyEvent event) {
+        if ((event.getModifiersEx() & KeyEvent.ALT_DOWN_MASK) == 0) {
+            return false;
+        }
+        if ((event.getModifiersEx() & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0) {
+            return false;
+        }
+        int keyCode = event.getKeyCode();
+        return (keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z)
+                || (keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9);
     }
 
     private boolean isTerminalControlKey(KeyEvent event) {
@@ -802,24 +861,52 @@ public final class TerminalPanel extends JComponent {
             return "printable";
         }
         if (isTerminalControlKey(event)) {
-            return "Ctrl+" + KeyEvent.getKeyText(event.getKeyCode());
+            return inputKind(event.getKeyCode(), event.getModifiersEx());
         }
-        return inputKind(event.getKeyCode());
+        if (isAltPrintableKey(event)) {
+            return inputKind(event.getKeyCode(), event.getModifiersEx());
+        }
+        return inputKind(event.getKeyCode(), event.getModifiersEx());
     }
 
-    private String inputKind(int keyCode) {
-        return switch (keyCode) {
-            case KeyEvent.VK_ENTER -> "enter";
-            case KeyEvent.VK_BACK_SPACE -> "backspace";
-            case KeyEvent.VK_TAB -> "tab";
-            case KeyEvent.VK_ESCAPE -> "escape";
-            case KeyEvent.VK_DELETE -> "delete";
-            case KeyEvent.VK_UP, KeyEvent.VK_DOWN, KeyEvent.VK_RIGHT, KeyEvent.VK_LEFT -> "arrow";
-            case KeyEvent.VK_HOME, KeyEvent.VK_END, KeyEvent.VK_PAGE_UP, KeyEvent.VK_PAGE_DOWN -> "navigation";
+    private String inputKind(int keyCode, int modifiersEx) {
+        String keyName = switch (keyCode) {
+            case KeyEvent.VK_ENTER -> "Enter";
+            case KeyEvent.VK_BACK_SPACE -> "Backspace";
+            case KeyEvent.VK_TAB -> "Tab";
+            case KeyEvent.VK_ESCAPE -> "Esc";
+            case KeyEvent.VK_DELETE -> "Delete";
+            case KeyEvent.VK_UP -> "↑";
+            case KeyEvent.VK_DOWN -> "↓";
+            case KeyEvent.VK_RIGHT -> "→";
+            case KeyEvent.VK_LEFT -> "←";
+            case KeyEvent.VK_HOME -> "Home";
+            case KeyEvent.VK_END -> "End";
+            case KeyEvent.VK_PAGE_UP -> "PgUp";
+            case KeyEvent.VK_PAGE_DOWN -> "PgDn";
             default -> keyCode >= KeyEvent.VK_F1 && keyCode <= KeyEvent.VK_F12
                     ? KeyEvent.getKeyText(keyCode)
-                    : "special";
+                    : KeyEvent.getKeyText(keyCode);
         };
+        String modifiers = modifierText(modifiersEx);
+        return modifiers.isEmpty() ? keyName : modifiers + keyName;
+    }
+
+    private String modifierText(int modifiersEx) {
+        StringBuilder text = new StringBuilder();
+        if ((modifiersEx & KeyEvent.CTRL_DOWN_MASK) != 0) {
+            text.append("Ctrl+");
+        }
+        if ((modifiersEx & KeyEvent.ALT_DOWN_MASK) != 0) {
+            text.append("Alt+");
+        }
+        if ((modifiersEx & KeyEvent.SHIFT_DOWN_MASK) != 0) {
+            text.append("Shift+");
+        }
+        if ((modifiersEx & KeyEvent.META_DOWN_MASK) != 0) {
+            text.append("Meta+");
+        }
+        return text.toString();
     }
 
     private int lineCount(String text) {

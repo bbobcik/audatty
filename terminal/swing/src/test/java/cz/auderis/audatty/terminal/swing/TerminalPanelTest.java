@@ -70,7 +70,7 @@ class TerminalPanelTest {
         panel.handleTerminalSpecialKey(KeyEvent.VK_ENTER, 0);
 
         // Then
-        assertThat(labels).containsExactly("enter");
+        assertThat(labels).containsExactly("Enter");
     }
 
     @Test
@@ -486,6 +486,44 @@ class TerminalPanelTest {
         // Then
         assertThat(handled).isTrue();
         assertThat(emitted).containsExactly("\u001B[A".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
+    void shouldEmitModifiedCursorKeyThroughFocusedKeyBinding() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.addSpecialKeyPresentationListener(labels::add);
+
+        // When
+        boolean handled = panel.handleTerminalSpecialKey(KeyEvent.VK_LEFT, KeyEvent.CTRL_DOWN_MASK);
+
+        // Then
+        assertThat(handled).isTrue();
+        assertThat(emitted).containsExactly("\u001B[1;5D".getBytes(StandardCharsets.UTF_8));
+        assertThat(labels).containsExactly("Ctrl+←");
+    }
+
+    @Test
+    void shouldEmitAltPrintableKeyWithPresentationLabel() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.addSpecialKeyPresentationListener(labels::add);
+        KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, KeyEvent.ALT_DOWN_MASK, KeyEvent.VK_1, KeyEvent.CHAR_UNDEFINED);
+
+        // When
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyPressed(event);
+        }
+
+        // Then
+        assertThat(emitted).containsExactly("\u001B1".getBytes(StandardCharsets.UTF_8));
+        assertThat(labels).containsExactly("Alt+1");
     }
 
     @Test

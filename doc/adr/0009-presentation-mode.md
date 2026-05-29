@@ -27,6 +27,8 @@ It refreshes periodically and does not send input to the session.
 
 Exact styled cell rendering, transient screenshots, and graphic annotation are deferred.
 The presentation window can show a transient special-key overlay when enabled in application presentation settings.
+The overlay is painted over the terminal mirror and does not participate in layout sizing.
+Repeated special keys within the overlay timeout are appended to the visible overlay text.
 
 ## Feature List
 
@@ -77,6 +79,8 @@ It must not register input listeners or call SSH transport APIs.
 
 The presentation window should stop its refresh timer when closed.
 The source terminal remains the only component that determines terminal size.
+The special-key display should remain a transient overlay in the lower part of the mirror.
+It must not resize the mirrored terminal component.
 
 ## Validation Plan
 

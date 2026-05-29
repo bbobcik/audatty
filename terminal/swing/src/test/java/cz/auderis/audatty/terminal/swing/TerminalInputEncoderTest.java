@@ -77,10 +77,32 @@ class TerminalInputEncoderTest {
     }
 
     @ParameterizedTest
+    @MethodSource("modifiedCursorCases")
+    void shouldEncodeModifiedCursorKeysWhenApplicationCursorModeIsActive(int keyCode, int modifiersEx, String expectedSequence) {
+        // Given
+        KeyEvent event = new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
+
+        // When / Then
+        assertThat(encoder.encode(event, true))
+                .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @ParameterizedTest
     @MethodSource("modifiedFunctionAndEditingCases")
     void shouldEncodeModifiedFunctionAndEditingKeys(int keyCode, int modifiersEx, String expectedSequence) {
         // Given
         KeyEvent event = new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
+
+        // When / Then
+        assertThat(encoder.encode(event, false))
+                .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @ParameterizedTest
+    @MethodSource("altPrintableCases")
+    void shouldEncodeAltPrintableKeys(int keyCode, String expectedSequence) {
+        // Given
+        KeyEvent event = new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, 0, KeyEvent.ALT_DOWN_MASK, keyCode, KeyEvent.CHAR_UNDEFINED);
 
         // When / Then
         assertThat(encoder.encode(event, false))
@@ -144,6 +166,13 @@ class TerminalInputEncoderTest {
                 Arguments.of(KeyEvent.VK_F12, KeyEvent.ALT_DOWN_MASK, "\u001B[24;3~"),
                 Arguments.of(KeyEvent.VK_DELETE, KeyEvent.CTRL_DOWN_MASK, "\u001B[3;5~"),
                 Arguments.of(KeyEvent.VK_PAGE_DOWN, KeyEvent.SHIFT_DOWN_MASK, "\u001B[6;2~"));
+    }
+
+    private static Stream<Arguments> altPrintableCases() {
+        return Stream.of(
+                Arguments.of(KeyEvent.VK_1, "\u001B1"),
+                Arguments.of(KeyEvent.VK_A, "\u001Ba"),
+                Arguments.of(KeyEvent.VK_Z, "\u001Bz"));
     }
 
     private static Stream<Arguments> applicationKeypadCases() {

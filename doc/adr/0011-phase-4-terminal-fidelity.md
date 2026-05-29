@@ -75,6 +75,8 @@ The initial fixture format is Java test data rather than external files so expec
 Fill remaining xterm keyboard sequence gaps for modified function keys, keypad behavior, and related protocol expectations.
 This subphase should land as one or more commits depending on surface area.
 The first Phase 4C slice adds xterm modified function and editing-key sequences and application keypad mode.
+The keyboard encoder also emits modified cursor sequences such as `Ctrl+Left` and `Ctrl+Right` using xterm modifier parameters.
+Alt-modified printable digits and letters are emitted as escape-prefixed printable input for common terminal shortcuts such as tmux window selection.
 
 ### Phase 4D: Unicode Width And Rendering
 
@@ -99,6 +101,8 @@ Automated validation should cover:
 - 256-color SGR behavior after truecolor changes.
 - Mouse private-mode parsing.
 - SGR mouse press, release, drag, and wheel encoding.
+- Modified cursor-key encoding.
+- Alt-modified printable key encoding.
 - Shift-modified local selection remains possible when mouse reporting is active.
 
 Manual validation should cover:

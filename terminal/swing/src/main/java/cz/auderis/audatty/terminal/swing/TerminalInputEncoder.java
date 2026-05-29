@@ -34,6 +34,10 @@ public final class TerminalInputEncoder {
         if (controlSequence.isPresent()) {
             return controlSequence;
         }
+        Optional<byte[]> altSequence = altPrintableSequence(keyCode, modifiersEx);
+        if (altSequence.isPresent()) {
+            return altSequence;
+        }
         Optional<String> modifiedFunctionSequence = modifiedFunctionSequence(keyCode, modifiersEx);
         if (modifiedFunctionSequence.isPresent()) {
             return bytes(modifiedFunctionSequence.orElseThrow());
@@ -129,8 +133,37 @@ public final class TerminalInputEncoder {
         return value < 0 ? Optional.empty() : Optional.of(new byte[] { (byte) value });
     }
 
+    private Optional<byte[]> altPrintableSequence(int keyCode, int modifiersEx) {
+        if ((modifiersEx & KeyEvent.ALT_DOWN_MASK) == 0) {
+            return Optional.empty();
+        }
+        if ((modifiersEx & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0) {
+            return Optional.empty();
+        }
+        String value = switch (keyCode) {
+            case KeyEvent.VK_0 -> "0";
+            case KeyEvent.VK_1 -> "1";
+            case KeyEvent.VK_2 -> "2";
+            case KeyEvent.VK_3 -> "3";
+            case KeyEvent.VK_4 -> "4";
+            case KeyEvent.VK_5 -> "5";
+            case KeyEvent.VK_6 -> "6";
+            case KeyEvent.VK_7 -> "7";
+            case KeyEvent.VK_8 -> "8";
+            case KeyEvent.VK_9 -> "9";
+            case KeyEvent.VK_A, KeyEvent.VK_B, KeyEvent.VK_C, KeyEvent.VK_D, KeyEvent.VK_E,
+                 KeyEvent.VK_F, KeyEvent.VK_G, KeyEvent.VK_H, KeyEvent.VK_I, KeyEvent.VK_J,
+                 KeyEvent.VK_K, KeyEvent.VK_L, KeyEvent.VK_M, KeyEvent.VK_N, KeyEvent.VK_O,
+                 KeyEvent.VK_P, KeyEvent.VK_Q, KeyEvent.VK_R, KeyEvent.VK_S, KeyEvent.VK_T,
+                 KeyEvent.VK_U, KeyEvent.VK_V, KeyEvent.VK_W, KeyEvent.VK_X, KeyEvent.VK_Y,
+                 KeyEvent.VK_Z -> String.valueOf((char) ('a' + keyCode - KeyEvent.VK_A));
+            default -> null;
+        };
+        return value == null ? Optional.empty() : bytes("\u001B" + value);
+    }
+
     private Optional<String> modifiedCursorSequence(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
-        if (applicationCursorKeys || modifiersEx == 0) {
+        if (modifiersEx == 0) {
             return Optional.empty();
         }
         String finalByte = switch (keyCode) {
