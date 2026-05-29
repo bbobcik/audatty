@@ -119,6 +119,22 @@ class TerminalParserTest {
         assertThat(screen.lineText(0)).startsWith(expectedPrefix);
     }
 
+    @ParameterizedTest
+    @MethodSource("characterEditSequenceCases")
+    void shouldApplyCharacterEditSequences(String sequence, String expectedLine) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        parser.accept("abcdef".getBytes(StandardCharsets.UTF_8));
+        parser.accept("\u001B[3G".getBytes(StandardCharsets.UTF_8));
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo(expectedLine);
+    }
+
     @Test
     void shouldRecoverFromUnknownCsiAndOscSequences() {
         // Given
@@ -364,6 +380,12 @@ class TerminalParserTest {
                 Arguments.of("\u001B[K", "AB"),
                 Arguments.of("\u001B[2K", ""),
                 Arguments.of("\u001B[J", "AB"));
+    }
+
+    private static Stream<Arguments> characterEditSequenceCases() {
+        return Stream.of(
+                Arguments.of("\u001B[2@", "ab  cdef"),
+                Arguments.of("\u001B[2P", "abef    "));
     }
 
     private static Stream<Arguments> lineEditingCases() {

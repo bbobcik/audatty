@@ -261,6 +261,34 @@ public final class TerminalScreen {
         pendingWrap = false;
     }
 
+    public void insertCharacters(int count) {
+        int cells = Math.clamp(count, 0, size.columns() - cursor.column());
+        if (cells == 0) {
+            return;
+        }
+        for (int column = size.columns() - 1; column >= cursor.column() + cells; column--) {
+            buffer.put(column, cursor.row(), buffer.cellAt(column - cells, cursor.row()));
+        }
+        for (int column = cursor.column(); column < cursor.column() + cells; column++) {
+            blankCell(column, cursor.row());
+        }
+        pendingWrap = false;
+    }
+
+    public void deleteCharacters(int count) {
+        int cells = Math.clamp(count, 0, size.columns() - cursor.column());
+        if (cells == 0) {
+            return;
+        }
+        for (int column = cursor.column(); column < size.columns() - cells; column++) {
+            buffer.put(column, cursor.row(), buffer.cellAt(column + cells, cursor.row()));
+        }
+        for (int column = size.columns() - cells; column < size.columns(); column++) {
+            blankCell(column, cursor.row());
+        }
+        pendingWrap = false;
+    }
+
     public void insertLines(int count) {
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
             return;

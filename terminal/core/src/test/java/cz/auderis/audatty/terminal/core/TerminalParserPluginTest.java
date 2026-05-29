@@ -285,6 +285,35 @@ class TerminalParserPluginTest {
     }
 
     @Test
+    void shouldReplayCharacterEditOperations() {
+        // Given
+        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
+        List<TerminalOperation> operations = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(
+                parserScreen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE,
+                operation -> {
+                    operations.add(operation);
+                    applier.onTerminalOperation(operation);
+                });
+
+        // When
+        parser.accept("abcdef\u001B[3G\u001B[2@\u001B[6G\u001B[P".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(operations)
+                .extracting(TerminalOperation::type)
+                .contains(
+                        TerminalOperationType.INSERT_CHARACTERS,
+                        TerminalOperationType.DELETE_CHARACTERS);
+        assertThat(replayScreen.lineText(0)).isEqualTo(parserScreen.lineText(0));
+        assertThat(replayScreen.lineText(0)).isEqualTo("ab  cef ");
+    }
+
+    @Test
     void shouldEmitTerminalCapabilitySemanticEvents() {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);

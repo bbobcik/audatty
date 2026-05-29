@@ -8,6 +8,8 @@ public enum TerminalOperationType {
     ERASE_DISPLAY,
     ERASE_LINE,
     ERASE_CHARACTERS,
+    INSERT_CHARACTERS,
+    DELETE_CHARACTERS,
     INSERT_LINES,
     DELETE_LINES,
     SCROLL,

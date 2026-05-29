@@ -376,6 +376,10 @@ public final class TerminalParser implements TerminalStreamParser {
         String parameterText = privateMode ? rawParameters.substring(1) : rawParameters;
         List<Integer> values = parseParameters(parameterText);
         switch (finalByte) {
+            case '@' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_CHARACTERS, oneBased(values, 0)));
+                screen.insertCharacters(oneBased(values, 0));
+            }
             case 'A' -> {
                 emitOperation(TerminalOperation.cursorMove(0, -oneBased(values, 0)));
                 screen.moveCursorBy(0, -oneBased(values, 0));
@@ -435,6 +439,10 @@ public final class TerminalParser implements TerminalStreamParser {
             case 'M' -> {
                 emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_LINES, oneBased(values, 0)));
                 screen.deleteLines(oneBased(values, 0));
+            }
+            case 'P' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_CHARACTERS, oneBased(values, 0)));
+                screen.deleteCharacters(oneBased(values, 0));
             }
             case 'S' -> {
                 emitOperation(TerminalOperation.withCount(TerminalOperationType.SCROLL, oneBased(values, 0)));

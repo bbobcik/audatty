@@ -21,6 +21,8 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             case ERASE_DISPLAY -> screen.eraseDisplay(operation.intAttribute("count", 0));
             case ERASE_LINE -> screen.eraseLine(operation.intAttribute("count", 0));
             case ERASE_CHARACTERS -> screen.eraseCharacters(operation.intAttribute("count", 1));
+            case INSERT_CHARACTERS -> screen.insertCharacters(operation.intAttribute("count", 1));
+            case DELETE_CHARACTERS -> screen.deleteCharacters(operation.intAttribute("count", 1));
             case INSERT_LINES -> screen.insertLines(operation.intAttribute("count", 1));
             case DELETE_LINES -> screen.deleteLines(operation.intAttribute("count", 1));
             case SCROLL -> applyScroll(operation);

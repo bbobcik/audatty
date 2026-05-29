@@ -58,6 +58,7 @@ The initial fixture includes a Vim-style title update followed by help-buffer re
 
 Phase 6.5 starts the normalized terminal operation stream without moving rendering off the existing screen-mutating parser yet.
 The parser emits immutable operation carriers for printable text, controls, cursor movement, erasing, scrolling, modes, style changes, cursor shape, and cursor save or restore.
+Character insertion and deletion are part of the normalized stream so TUI repaint sequences can be replayed without parser-specific CSI handling.
 The current parser still mutates `TerminalScreen` in the same pass.
 Parser plug-ins receive both semantic-event and operation listeners so non-default parser variants can normalize into the same output model.
 Effective terminal preferences include a parser plug-in identifier.
