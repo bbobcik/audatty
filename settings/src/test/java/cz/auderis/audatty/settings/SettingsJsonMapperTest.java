@@ -27,7 +27,16 @@ class SettingsJsonMapperTest {
                 InheritableTerminalPreferences.empty(),
                 true,
                 new AntiIdleSettings(true, 60, " \b"),
-                new SshKeepaliveSettings(true, 30));
+                new SshKeepaliveSettings(true, 30),
+                List.of(new PortForwardingRule(
+                        "forward-1",
+                        "web",
+                        PortForwardingKind.LOCAL,
+                        true,
+                        "127.0.0.1",
+                        8080,
+                        "target.example.test",
+                        80)));
         settings = new ApplicationSettings(
                 settings.applicationName(),
                 settings.lastHost(),

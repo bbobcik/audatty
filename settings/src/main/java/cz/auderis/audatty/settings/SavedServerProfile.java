@@ -1,5 +1,6 @@
 package cz.auderis.audatty.settings;
 
+import java.util.List;
 import java.util.UUID;
 
 public record SavedServerProfile(
@@ -14,7 +15,8 @@ public record SavedServerProfile(
         InheritableTerminalPreferences terminalPreferences,
         boolean mcpAccessEnabled,
         AntiIdleSettings antiIdleSettings,
-        SshKeepaliveSettings keepaliveSettings
+        SshKeepaliveSettings keepaliveSettings,
+        List<PortForwardingRule> portForwardingRules
 ) {
 
     public SavedServerProfile {
@@ -48,6 +50,11 @@ public record SavedServerProfile(
         if (keepaliveSettings == null) {
             keepaliveSettings = SshKeepaliveSettings.disabled();
         }
+        if (portForwardingRules == null) {
+            portForwardingRules = List.of();
+        } else {
+            portForwardingRules = List.copyOf(portForwardingRules);
+        }
     }
 
     public static SavedServerProfile password(String name, String host, int port, String username) {
@@ -63,7 +70,8 @@ public record SavedServerProfile(
                 InheritableTerminalPreferences.empty(),
                 false,
                 AntiIdleSettings.disabled(),
-                SshKeepaliveSettings.disabled());
+                SshKeepaliveSettings.disabled(),
+                List.of());
     }
 
     public SavedServerProfile(
@@ -109,5 +117,22 @@ public record SavedServerProfile(
             AntiIdleSettings antiIdleSettings
     ) {
         this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, terminalPreferences, mcpAccessEnabled, antiIdleSettings, null);
+    }
+
+    public SavedServerProfile(
+            String id,
+            String name,
+            String host,
+            int port,
+            String username,
+            SavedServerAuthentication authentication,
+            String privateKeyFile,
+            String startupCommand,
+            InheritableTerminalPreferences terminalPreferences,
+            boolean mcpAccessEnabled,
+            AntiIdleSettings antiIdleSettings,
+            SshKeepaliveSettings keepaliveSettings
+    ) {
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, terminalPreferences, mcpAccessEnabled, antiIdleSettings, keepaliveSettings, null);
     }
 }

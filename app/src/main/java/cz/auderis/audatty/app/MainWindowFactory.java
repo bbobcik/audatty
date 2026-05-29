@@ -14,6 +14,8 @@ import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.InputSequence;
 import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.audatty.settings.PortForwardingKind;
+import cz.auderis.audatty.settings.PortForwardingRule;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
@@ -23,6 +25,7 @@ import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshKeepalivePolicy;
+import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
@@ -57,6 +60,7 @@ import javax.swing.JSlider;
 import javax.swing.JSplitPane;
 import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
+import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTree;
 import javax.swing.KeyStroke;
@@ -441,7 +445,8 @@ public final class MainWindowFactory {
                     old.terminalPreferences(),
                     mcpAccessEnabled.isSelected(),
                     old.antiIdleSettings(),
-                    old.keepaliveSettings());
+                    old.keepaliveSettings(),
+                    old.portForwardingRules());
             saveSettings(frame);
         });
         panel.add(connectButton, "skip, split 2, right");
@@ -483,7 +488,8 @@ public final class MainWindowFactory {
                         profile.terminalPreferences(),
                         profile.mcpAccessEnabled(),
                         profile.antiIdleSettings(),
-                        profile.keepaliveSettings());
+                        profile.keepaliveSettings(),
+                        profile.portForwardingRules());
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
                 saveSettings(frame);
                 showSelectedNode(frame);
@@ -541,7 +547,8 @@ public final class MainWindowFactory {
                         old.terminalPreferences(),
                         old.mcpAccessEnabled(),
                         old.antiIdleSettings(),
-                        old.keepaliveSettings());
+                        old.keepaliveSettings(),
+                        old.portForwardingRules());
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
                 saveSettings(frame);
                 showSelectedNode(frame);
@@ -563,6 +570,8 @@ public final class MainWindowFactory {
         enabledBox.setSelected(antiIdle.enabled());
         JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
         JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
+        JTextArea forwardingRules = new JTextArea(6, 48);
+        forwardingRules.setText(PortForwardingRuleLineCodec.format(serverNode.profile.portForwardingRules()));
 
         JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
         panel.add(new JLabel("SSH keepalive"), "");
@@ -575,25 +584,33 @@ public final class MainWindowFactory {
         panel.add(intervalSpinner, "growx, wrap");
         panel.add(new JLabel("Sequence"), "");
         panel.add(sequenceField, "growx, wrap");
+        panel.add(new JLabel("Forwarding rules"), "top");
+        panel.add(new JScrollPane(forwardingRules), "growx, wrap");
         panel.add(new JLabel("Note"), "");
-        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "growx, wrap");
+        panel.add(new JLabel("Forwarding syntax: LOCAL ENABLED name bindHost bindPort targetHost targetPort; DYNAMIC ENABLED name bindHost bindPort."), "growx, wrap");
+        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "skip, growx, wrap");
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
-            SavedServerProfile old = serverNode.profile;
-            serverNode.profile = new SavedServerProfile(
-                    old.id(),
-                    old.name(),
-                    old.host(),
-                    old.port(),
-                    old.username(),
-                    old.authentication(),
-                    old.privateKeyFile(),
-                    old.startupCommand(),
-                    old.terminalPreferences(),
-                    old.mcpAccessEnabled(),
-                    new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()),
-                    new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(), ((Number) keepaliveIntervalSpinner.getValue()).intValue()));
-            saveSettings(frame);
+            try {
+                SavedServerProfile old = serverNode.profile;
+                serverNode.profile = new SavedServerProfile(
+                        old.id(),
+                        old.name(),
+                        old.host(),
+                        old.port(),
+                        old.username(),
+                        old.authentication(),
+                        old.privateKeyFile(),
+                        old.startupCommand(),
+                        old.terminalPreferences(),
+                        old.mcpAccessEnabled(),
+                        new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()),
+                        new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(), ((Number) keepaliveIntervalSpinner.getValue()).intValue()),
+                        PortForwardingRuleLineCodec.parse(forwardingRules.getText()));
+                saveSettings(frame);
+            } catch (RuntimeException exception) {
+                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+            }
         });
         panel.add(saveButton, "skip, right");
         return panel;
@@ -615,7 +632,8 @@ public final class MainWindowFactory {
                     updated,
                     old.mcpAccessEnabled(),
                     old.antiIdleSettings(),
-                    old.keepaliveSettings());
+                    old.keepaliveSettings(),
+                    old.portForwardingRules());
         });
     }
 
@@ -815,7 +833,8 @@ public final class MainWindowFactory {
                     InheritableTerminalPreferences.empty(),
                     false,
                     AntiIdleSettings.disabled(),
-                    SshKeepaliveSettings.disabled()), false);
+                    SshKeepaliveSettings.disabled(),
+                    List.of()), false);
                 DefaultMutableTreeNode treeNode = new DefaultMutableTreeNode(serverNode);
                 rootTreeNode.add(treeNode);
                 treeModel.nodesWereInserted(rootTreeNode, new int[] { rootTreeNode.getIndex(treeNode) });
@@ -900,7 +919,8 @@ public final class MainWindowFactory {
                     profile.terminalPreferences(),
                     profile.mcpAccessEnabled(),
                     profile.antiIdleSettings(),
-                    profile.keepaliveSettings()), true));
+                    profile.keepaliveSettings(),
+                    profile.portForwardingRules()), true));
         }
         throw new IllegalArgumentException("Unsupported node type");
     }
@@ -1057,7 +1077,8 @@ public final class MainWindowFactory {
                 profile.username(),
                 authentication,
                 toSshAntiIdlePolicy(profile.antiIdleSettings()),
-                toSshKeepalivePolicy(profile.keepaliveSettings())));
+                toSshKeepalivePolicy(profile.keepaliveSettings()),
+                toSshPortForwardingRules(profile.portForwardingRules())));
     }
 
     private SshAntiIdlePolicy toSshAntiIdlePolicy(AntiIdleSettings settings) {
@@ -1073,6 +1094,30 @@ public final class MainWindowFactory {
         return new SshKeepalivePolicy(
                 keepalive.enabled(),
                 Duration.ofSeconds(keepalive.intervalSeconds()));
+    }
+
+    private List<cz.auderis.audatty.ssh.SshPortForwardingRule> toSshPortForwardingRules(List<PortForwardingRule> rules) {
+        if (rules == null || rules.isEmpty()) {
+            return List.of();
+        }
+        return rules.stream()
+                .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(
+                        rule.name(),
+                        toSshPortForwardingKind(rule.kind()),
+                        rule.enabled(),
+                        rule.bindHost(),
+                        rule.bindPort(),
+                        rule.targetHost(),
+                        rule.targetPort()))
+                .toList();
+    }
+
+    private SshPortForwardingKind toSshPortForwardingKind(PortForwardingKind kind) {
+        return switch (kind) {
+            case LOCAL -> SshPortForwardingKind.LOCAL;
+            case REMOTE -> SshPortForwardingKind.REMOTE;
+            case DYNAMIC -> SshPortForwardingKind.DYNAMIC;
+        };
     }
 
     private void disconnectSelectedSession() {
@@ -1323,7 +1368,8 @@ public final class MainWindowFactory {
                 InheritableTerminalPreferences.empty(),
                 profile.mcpAccessEnabled(),
                 profile.antiIdleSettings(),
-                profile.keepaliveSettings());
+                profile.keepaliveSettings(),
+                profile.portForwardingRules());
         return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), withoutLocalInheritedSettings);
     }
 

@@ -73,6 +73,9 @@ The keepalive setting is saved-server-only and disabled by default.
 Add local, remote, and dynamic forwarding models and lifecycle UI.
 Forwarding state must be visible and easy to stop.
 This subphase may require more than one commit.
+The first Phase 5C slice stores saved-server forwarding rules and starts enabled rules automatically when a session opens.
+Rules stop when the owning shell session closes.
+Fine-grained runtime start and stop controls remain a follow-up within Phase 5C.
 
 ### Phase 5D: SFTP Transfer
 

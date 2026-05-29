@@ -315,6 +315,64 @@ saved-server-only and should not be inherited.
 - Current default: `60`.
 - UI section: Saved server / Network.
 
+### Port Forwarding Rules
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.portForwardingRules`.
+- Inherited: No.
+- Validation: Null becomes empty list.
+- Current default: empty list.
+- UI section: Saved server / Network.
+- Notes:
+  - Rules are persisted in Audatty settings JSON.
+  - Enabled rules start automatically when a session opens.
+  - Rules stop when the owning shell session closes.
+  - Initial UI uses one text line per rule.
+  - Line syntax is `LOCAL ENABLED name bindHost bindPort targetHost targetPort`, `REMOTE ENABLED name bindHost bindPort targetHost targetPort`, or `DYNAMIC ENABLED name bindHost bindPort`.
+  - `DISABLED` may be used instead of `ENABLED`.
+  - Older lines without an enabled state are accepted as enabled.
+
+### Port Forwarding Rule Enabled
+
+- Appears in: Saved server.
+- Code field: `PortForwardingRule.enabled`.
+- Inherited: No.
+- Validation: Boolean.
+- Current default: parsed text rules default to `true` when the state token is omitted.
+- UI section: Saved server / Network.
+
+### Port Forwarding Rule Kind
+
+- Appears in: Saved server.
+- Code field: `PortForwardingRule.kind`.
+- Inherited: No.
+- Values: `LOCAL`, `REMOTE`, `DYNAMIC`.
+- UI section: Saved server / Network.
+
+### Port Forwarding Rule Bind Host
+
+- Appears in: Saved server.
+- Code field: `PortForwardingRule.bindHost`.
+- Inherited: No.
+- Validation: Blank values become `127.0.0.1`.
+- UI section: Saved server / Network.
+
+### Port Forwarding Rule Bind Port
+
+- Appears in: Saved server.
+- Code field: `PortForwardingRule.bindPort`.
+- Inherited: No.
+- Validation: Must be between 1 and 65535.
+- UI section: Saved server / Network.
+
+### Port Forwarding Rule Target
+
+- Appears in: Saved server.
+- Code fields: `PortForwardingRule.targetHost`, `PortForwardingRule.targetPort`.
+- Inherited: No.
+- Validation: Required for `LOCAL` and `REMOTE`; ignored for `DYNAMIC`.
+- UI section: Saved server / Network.
+
 ### Anti-Idle Enabled
 
 - Appears in: Saved server.

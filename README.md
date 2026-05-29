@@ -17,6 +17,7 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Password authentication uses transient sensitive-entry dialogs with a show toggle and does not store passwords.
 - Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
+- Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
 - Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
 - Active session close asks for confirmation when the session can still disconnect.
 - `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active session.

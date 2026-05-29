@@ -8,6 +8,7 @@ import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.common.session.SessionHeartbeatController;
+import org.apache.sshd.common.util.net.SshdSocketAddress;
 
 import com.google.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ import java.security.KeyPair;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -66,11 +68,12 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.trace("SSH transport connected, authenticating");
             authenticate(session, parameters.authentication());
             log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            List<AutoCloseable> forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules());
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             ChannelShell channel = session.createShellChannel(pty(initialSize), Map.of());
             channel.setRedirectErrorStream(true);
             channel.open().verify(OPEN_TIMEOUT);
-            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener);
+            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener, forwardingTrackers);
             shellSession.startOutputReader(readerExecutor);
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
             log.info("SSH shell channel opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -125,6 +128,44 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         log.info("SSH keepalive enabled intervalSeconds={}", policy.interval().toSeconds());
     }
 
+    private List<AutoCloseable> startPortForwarding(ClientSession session, List<SshPortForwardingRule> rules) throws IOException {
+        if (rules == null || rules.isEmpty()) {
+            log.debug("No SSH port forwarding rules configured for session");
+            return List.of();
+        }
+        List<AutoCloseable> trackers = new ArrayList<>();
+        for (SshPortForwardingRule rule : rules) {
+            if (!rule.enabled()) {
+                log.debug("Skipping disabled SSH port forwarding rule name={} kind={}", rule.name(), rule.kind());
+                continue;
+            }
+            log.info(
+                    "Starting SSH port forwarding rule name={} kind={} bind={}:{} target={}:{}",
+                    rule.name(),
+                    rule.kind(),
+                    rule.bindHost(),
+                    rule.bindPort(),
+                    rule.targetHost(),
+                    rule.targetPort());
+            trackers.add(startPortForwardingRule(session, rule));
+        }
+        log.info("Started {} SSH port forwarding rule(s)", trackers.size());
+        return List.copyOf(trackers);
+    }
+
+    private AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
+        SshdSocketAddress bindAddress = new SshdSocketAddress(rule.bindHost(), rule.bindPort());
+        return switch (rule.kind()) {
+            case LOCAL -> session.createLocalPortForwardingTracker(
+                    bindAddress,
+                    new SshdSocketAddress(rule.targetHost(), rule.targetPort()));
+            case REMOTE -> session.createRemotePortForwardingTracker(
+                    bindAddress,
+                    new SshdSocketAddress(rule.targetHost(), rule.targetPort()));
+            case DYNAMIC -> session.createDynamicPortForwardingTracker(bindAddress);
+        };
+    }
+
     private PtyChannelConfiguration pty(TerminalSize size) {
         PtyChannelConfiguration pty = new PtyChannelConfiguration();
         pty.setPtyType("xterm-256color");
@@ -139,6 +180,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         private final ClientSession session;
         private final ChannelShell channel;
         private final SshShellSessionListener listener;
+        private final List<AutoCloseable> forwardingTrackers;
         private final AtomicBoolean closed;
         private volatile SshConnectionState state;
 
@@ -146,12 +188,14 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 SshClient client,
                 ClientSession session,
                 ChannelShell channel,
-                SshShellSessionListener listener
+                SshShellSessionListener listener,
+                List<AutoCloseable> forwardingTrackers
         ) {
             this.client = client;
             this.session = session;
             this.channel = channel;
             this.listener = listener;
+            this.forwardingTrackers = forwardingTrackers == null ? List.of() : List.copyOf(forwardingTrackers);
             this.closed = new AtomicBoolean(false);
             this.state = SshConnectionState.CONNECTED;
         }
@@ -185,6 +229,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             listener.onEvent(SshShellSessionEvent.state(state));
             log.info("SSH shell session close started");
             try {
+                closePortForwarding();
                 channel.close();
                 session.close();
             } finally {
@@ -218,6 +263,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.info("SSH shell channel closed by remote");
             if (closed.compareAndSet(false, true)) {
                 try {
+                    closePortForwarding();
                     session.close();
                 } catch (IOException exception) {
                     log.debug("SSH session close after remote channel close failed", exception);
@@ -230,6 +276,17 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 }
             } else {
                 listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));
+            }
+        }
+
+        private void closePortForwarding() {
+            for (AutoCloseable tracker : forwardingTrackers) {
+                try {
+                    tracker.close();
+                    log.info("SSH port forwarding rule stopped");
+                } catch (Exception exception) {
+                    log.warn("Stopping SSH port forwarding rule failed", exception);
+                }
             }
         }
     }

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.ssh;
 
+import java.util.List;
+
 /**
  * Complete runtime parameters needed to open an SSH shell session.
  *
@@ -9,6 +11,7 @@ package cz.auderis.audatty.ssh;
  * @param authentication authentication method and material
  * @param antiIdlePolicy optional shell anti-idle policy
  * @param keepalivePolicy optional SSH transport keepalive policy
+ * @param portForwardingRules enabled or disabled forwarding rules for the session
  */
 public record SshConnectionParameters(
         String host,
@@ -16,7 +19,8 @@ public record SshConnectionParameters(
         String username,
         SshAuthentication authentication,
         SshAntiIdlePolicy antiIdlePolicy,
-        SshKeepalivePolicy keepalivePolicy
+        SshKeepalivePolicy keepalivePolicy,
+        List<SshPortForwardingRule> portForwardingRules
 ) {
 
     public SshConnectionParameters {
@@ -38,6 +42,11 @@ public record SshConnectionParameters(
         if (keepalivePolicy == null) {
             keepalivePolicy = SshKeepalivePolicy.disabled();
         }
+        if (portForwardingRules == null) {
+            portForwardingRules = List.of();
+        } else {
+            portForwardingRules = List.copyOf(portForwardingRules);
+        }
     }
 
     public SshConnectionParameters(
@@ -47,10 +56,21 @@ public record SshConnectionParameters(
             SshAuthentication authentication,
             SshAntiIdlePolicy antiIdlePolicy
     ) {
-        this(host, port, username, authentication, antiIdlePolicy, null);
+        this(host, port, username, authentication, antiIdlePolicy, null, null);
+    }
+
+    public SshConnectionParameters(
+            String host,
+            int port,
+            String username,
+            SshAuthentication authentication,
+            SshAntiIdlePolicy antiIdlePolicy,
+            SshKeepalivePolicy keepalivePolicy
+    ) {
+        this(host, port, username, authentication, antiIdlePolicy, keepalivePolicy, null);
     }
 
     public SshConnectionParameters(String host, int port, String username, SshAuthentication authentication) {
-        this(host, port, username, authentication, null, null);
+        this(host, port, username, authentication, null, null, null);
     }
 }
