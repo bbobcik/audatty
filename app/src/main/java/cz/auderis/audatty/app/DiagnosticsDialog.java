@@ -105,10 +105,7 @@ final class DiagnosticsDialog extends JDialog {
         table.setRowHeight(Math.max(22, table.getRowHeight() + 4));
         table.getColumnModel().getColumn(0).setPreferredWidth(170);
         table.getColumnModel().getColumn(1).setPreferredWidth(90);
-        table.getColumnModel().getColumn(2).setPreferredWidth(130);
-        table.getColumnModel().getColumn(3).setPreferredWidth(260);
-        table.getColumnModel().getColumn(4).setPreferredWidth(420);
-        table.getColumnModel().getColumn(5).setPreferredWidth(70);
+        table.getColumnModel().getColumn(2).setPreferredWidth(700);
         table.getColumnModel().getColumn(1).setCellRenderer(new LevelCellRenderer(tableModel));
         table.addMouseListener(new MouseAdapter() {
             @Override
@@ -258,8 +255,6 @@ final class DiagnosticsDialog extends JDialog {
             metadata.add(new JLabel(record.threadName()));
             metadata.add(new JLabel("Logger"));
             metadata.add(new JLabel(record.loggerName()));
-            metadata.add(new JLabel("Retained"));
-            metadata.add(new JLabel(Boolean.toString(record.retained())));
 
             JTextArea messageArea = new JTextArea(record.message());
             messageArea.setEditable(false);

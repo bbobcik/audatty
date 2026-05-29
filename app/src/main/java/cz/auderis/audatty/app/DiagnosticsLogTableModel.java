@@ -20,10 +20,7 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
     private enum Column {
         TIMESTAMP("Time", String.class),
         LEVEL("Level", InternalLogLevel.class),
-        THREAD("Thread", String.class),
-        LOGGER("Logger", String.class),
-        MESSAGE("Message", String.class),
-        RETAINED("Retained", Boolean.class);
+        MESSAGE("Message", String.class);
 
         private final String title;
         private final Class<?> valueClass;
@@ -82,10 +79,7 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
         return switch (column(columnIndex)) {
             case TIMESTAMP -> TIMESTAMP_FORMATTER.format(record.timestamp());
             case LEVEL -> record.level();
-            case THREAD -> record.threadName();
-            case LOGGER -> record.loggerName();
             case MESSAGE -> record.message();
-            case RETAINED -> record.retained();
         };
     }
 

@@ -39,7 +39,8 @@ Snapshots include fresh all-message records, retained records, byte counters, an
 The buffer does not expose mutable internal lists.
 
 Audatty exposes the internal buffer through a modal diagnostics viewer under `Help -> Diagnostics`.
-The viewer displays records in a table, supports a log-level threshold filter, color-codes levels, and indicates records with stack traces in the level column.
+The viewer displays records in a brief table, supports a log-level threshold filter, color-codes levels, and indicates records with stack traces in the level column.
+Detailed fields such as logger and thread are shown in the record detail dialog.
 Stack traces are shown only in the record detail dialog so that the table stays readable.
 
 ## Consequences

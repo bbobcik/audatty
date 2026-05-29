@@ -53,7 +53,7 @@ class DiagnosticsLogTableModelTest {
 
     private static List<String> messages(DiagnosticsLogTableModel model) {
         return java.util.stream.IntStream.range(0, model.getRowCount())
-                .mapToObj(row -> (String) model.getValueAt(row, 4))
+                .mapToObj(row -> (String) model.getValueAt(row, 2))
                 .toList();
     }
 
