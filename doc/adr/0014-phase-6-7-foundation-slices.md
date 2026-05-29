@@ -118,6 +118,8 @@ It intentionally excludes terminal output, paste text, clipboard payloads, hyper
 
 Phase 7.4 connects parsed OSC 7 and OSC 133 semantic events to the session semantic model.
 OSC 133 markers update the advisory shell state and the last command exit status when a finish marker includes one.
+Ordered marker transitions keep medium confidence.
+Partial, unknown, or out-of-order marker transitions still update the bounded semantic state, but with low confidence so downstream UI, MCP, and policy consumers do not treat them as fully reliable shell facts.
 OSC 7 updates the advisory current-directory state.
 The current-directory state stores the raw OSC 7 URI, announced host, path, SSH target host, host-mismatch flag, and observation time.
 

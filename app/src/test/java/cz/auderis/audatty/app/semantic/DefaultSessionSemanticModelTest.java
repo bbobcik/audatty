@@ -17,15 +17,17 @@ class DefaultSessionSemanticModelTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
-            A,,  PROMPT_RENDERING,
-            B,,  PROMPT_IDLE,
-            C,,  COMMAND_RUNNING,
-            D,3, COMMAND_FINISHED
+            A,,  PROMPT_RENDERING, MEDIUM
+            B,,  COMMAND_EDITING,  LOW
+            C,,  COMMAND_RUNNING,  MEDIUM
+            D,3, COMMAND_FINISHED, LOW
+            X,,  UNKNOWN,          LOW
             """)
     void shouldUpdateShellStateFromOsc133Markers(
             String marker,
             String parameters,
-            SessionShellState expectedState) {
+            SessionShellState expectedState,
+            SemanticObservationConfidence expectedConfidence) {
         // Given
         DefaultSessionSemanticModel model = model();
 
@@ -37,17 +39,40 @@ class DefaultSessionSemanticModelTest {
         assertThat(snapshot.shellState()).isEqualTo(expectedState);
         assertThat(snapshot.shellStateProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("OSC133");
-            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+            assertThat(provenance.confidence()).isEqualTo(expectedConfidence);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
         if ("D".equals(marker)) {
             assertThat(snapshot.lastExitStatus()).contains(3);
             assertThat(snapshot.lastExitStatusProvenance()).hasValueSatisfying(provenance -> {
                 assertThat(provenance.source()).isEqualTo("OSC133");
-                assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+                assertThat(provenance.confidence()).isEqualTo(expectedConfidence);
                 assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
             });
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            A, PROMPT_RENDERING
+            B, COMMAND_EDITING
+            C, COMMAND_RUNNING
+            D, COMMAND_FINISHED
+            """)
+    void shouldKeepMediumConfidenceForOrderedOsc133Markers(String finalMarker, SessionShellState expectedState) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        for (String marker : List.of("A", "B", "C", "D")) {
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, marker, "D".equals(marker) ? "0" : ""));
+            if (marker.equals(finalMarker)) {
+                break;
+            }
+        }
+
+        // Then
+        assertThat(model.snapshot().shellState()).isEqualTo(expectedState);
+        assertThat(model.snapshot().shellStateProvenance()).hasValueSatisfying(provenance ->
+                assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM));
     }
 
     @ParameterizedTest

@@ -319,27 +319,62 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
 
     private void applyShellMarker(TerminalSemanticEvent event, Instant now) {
         String marker = event.attributes().getOrDefault("marker", "");
-        SessionSemanticProvenance provenance = new SessionSemanticProvenance(
-                "OSC133",
-                SemanticObservationConfidence.MEDIUM,
-                now);
         if ("A".equals(marker)) {
+            SemanticObservationConfidence confidence = promptStartConfidence();
             shellState = SessionShellState.PROMPT_RENDERING;
-            shellStateProvenance = provenance;
+            shellStateProvenance = osc133Provenance(now, confidence);
         } else if ("B".equals(marker)) {
-            shellState = SessionShellState.PROMPT_IDLE;
-            shellStateProvenance = provenance;
+            SemanticObservationConfidence confidence = promptEndConfidence();
+            shellState = SessionShellState.COMMAND_EDITING;
+            shellStateProvenance = osc133Provenance(now, confidence);
         } else if ("C".equals(marker)) {
+            SemanticObservationConfidence confidence = commandStartConfidence();
             shellState = SessionShellState.COMMAND_RUNNING;
-            shellStateProvenance = provenance;
+            shellStateProvenance = osc133Provenance(now, confidence);
             lastExitStatus = null;
             lastExitStatusProvenance = null;
         } else if ("D".equals(marker)) {
+            SemanticObservationConfidence confidence = commandFinishedConfidence();
             shellState = SessionShellState.COMMAND_FINISHED;
-            shellStateProvenance = provenance;
+            shellStateProvenance = osc133Provenance(now, confidence);
             lastExitStatus = parseExitStatus(event.attributes().get("parameters"));
-            lastExitStatusProvenance = lastExitStatus == null ? null : provenance;
+            lastExitStatusProvenance = lastExitStatus == null ? null : osc133Provenance(now, confidence);
+        } else {
+            shellState = SessionShellState.UNKNOWN;
+            shellStateProvenance = osc133Provenance(now, SemanticObservationConfidence.LOW);
+            lastExitStatus = null;
+            lastExitStatusProvenance = null;
         }
+    }
+
+    private SessionSemanticProvenance osc133Provenance(Instant now, SemanticObservationConfidence confidence) {
+        return new SessionSemanticProvenance("OSC133", confidence, now);
+    }
+
+    private SemanticObservationConfidence promptStartConfidence() {
+        return shellState == SessionShellState.COMMAND_RUNNING
+                ? SemanticObservationConfidence.LOW
+                : SemanticObservationConfidence.MEDIUM;
+    }
+
+    private SemanticObservationConfidence promptEndConfidence() {
+        return shellState == SessionShellState.PROMPT_RENDERING
+                ? SemanticObservationConfidence.MEDIUM
+                : SemanticObservationConfidence.LOW;
+    }
+
+    private SemanticObservationConfidence commandStartConfidence() {
+        return shellState == SessionShellState.COMMAND_EDITING
+                || shellState == SessionShellState.PROMPT_IDLE
+                || shellState == SessionShellState.UNKNOWN
+                ? SemanticObservationConfidence.MEDIUM
+                : SemanticObservationConfidence.LOW;
+    }
+
+    private SemanticObservationConfidence commandFinishedConfidence() {
+        return shellState == SessionShellState.COMMAND_RUNNING
+                ? SemanticObservationConfidence.MEDIUM
+                : SemanticObservationConfidence.LOW;
     }
 
     private void applyHyperlink(TerminalSemanticEvent event, Instant now) {

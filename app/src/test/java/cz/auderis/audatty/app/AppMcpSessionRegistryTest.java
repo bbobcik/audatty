@@ -67,6 +67,7 @@ class AppMcpSessionRegistryTest {
                 "file://other.example.test/srv/app",
                 "other.example.test",
                 "/srv/app"));
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "C", ""));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", true));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged("BAR"));
