@@ -77,12 +77,17 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "terminal-panel",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of("vt-xterm"),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "saved-profile",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Instant.parse("2026-05-29T12:00:01Z"),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
                                 List.of()),
-                        "Size: 132x43"),
+                        "Parser plug-in: vt-xterm"),
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),
                         "Path: unknown"));

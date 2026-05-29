@@ -37,6 +37,10 @@ public record McpSessionSemanticSnapshot(
         String terminalFocusSource,
         String terminalFocusConfidence,
         Instant terminalFocusObservedAt,
+        String parserPluginId,
+        String parserPluginSource,
+        String parserPluginConfidence,
+        Instant parserPluginObservedAt,
         Instant updatedAt,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
@@ -102,6 +106,15 @@ public record McpSessionSemanticSnapshot(
         if (terminalFocusConfidence == null) {
             terminalFocusConfidence = "";
         }
+        if (parserPluginId == null) {
+            parserPluginId = "";
+        }
+        if (parserPluginSource == null) {
+            parserPluginSource = "";
+        }
+        if (parserPluginConfidence == null) {
+            parserPluginConfidence = "";
+        }
         if (updatedAt == null) {
             throw new IllegalArgumentException("Snapshot update time must be specified");
         }
@@ -143,6 +156,10 @@ public record McpSessionSemanticSnapshot(
                 "",
                 null,
                 null,
+                "",
+                "",
+                null,
+                "",
                 "",
                 "",
                 null,

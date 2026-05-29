@@ -39,6 +39,7 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append(System.lineSeparator());
         appendTerminalFeatures(text, snapshot.terminalFeatures());
         appendTerminalSize(text, snapshot);
+        appendParserPolicy(text, snapshot);
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
@@ -102,6 +103,17 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(System.lineSeparator());
         text.append("  Focus source: ")
                 .append(snapshot.terminalFocusProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+    }
+
+    private void appendParserPolicy(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("  Parser plug-in: ")
+                .append(snapshot.parserPluginId().orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Parser plug-in source: ")
+                .append(snapshot.parserPluginProvenance()
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
                         .orElse("unknown"))
                 .append(System.lineSeparator());

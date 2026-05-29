@@ -115,6 +115,10 @@ public class TerminalSessionCoordinator {
         return semanticModel;
     }
 
+    public void recordParserPlugin(String parserPluginId) {
+        semanticModel.recordParserPlugin(parserPluginId);
+    }
+
     public void connect(SshConnectionParameters parameters) {
         if (currentState == SshConnectionState.CONNECTING || currentState == SshConnectionState.DISCONNECTING) {
             log.debug("Ignoring connect request while state is {}", currentState);

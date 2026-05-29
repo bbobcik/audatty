@@ -1102,6 +1102,7 @@ public final class MainWindowFactory {
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
+        coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         mcpSessionRegistry.register(
                 sessionNode.id,

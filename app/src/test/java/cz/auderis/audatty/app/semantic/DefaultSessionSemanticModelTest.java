@@ -174,6 +174,24 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "vt-xterm", "custom-parser" })
+    void shouldTrackParserPluginWithProfileProvenance(String parserPluginId) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordParserPlugin(parserPluginId);
+
+        // Then
+        assertThat(model.snapshot().parserPluginId()).contains(parserPluginId);
+        assertThat(model.snapshot().parserPluginProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("saved-profile");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentLocalActivityHistory(int limit, int activityCount) {
         // Given

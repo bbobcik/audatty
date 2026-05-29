@@ -136,6 +136,7 @@ It also keeps normalized terminal feature state derived from parser semantic eve
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
 It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
 SSH lifecycle state is stored in the semantic snapshot with local provenance so diagnostics and MCP consumers can use the semantic model as the common session-context surface.
+Capability state includes the selected terminal parser plug-in identifier with saved-profile provenance.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
 It is a troubleshooting surface, not a transcript view.
@@ -148,6 +149,7 @@ It also exposes the normalized terminal feature state that is useful for diagnos
 It exposes the last observed terminal size as local runtime context.
 It exposes local terminal focus state as nullable runtime context.
 It exposes semantic connection state with source, confidence, and observation time even though the outer active-session summary also keeps a direct connection-state field.
+It exposes the selected parser plug-in identifier so MCP consumers can tell which normalized parser contract is active.
 For remote-derived shell state, exit status, and current-directory values, the DTO also exposes source, confidence, and observation time so MCP consumers do not have to treat flattened values as facts.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
 
