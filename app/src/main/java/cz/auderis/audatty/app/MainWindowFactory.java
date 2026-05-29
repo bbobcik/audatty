@@ -1101,6 +1101,7 @@ public final class MainWindowFactory {
                 parameters.get().port(),
                 parameters.get().username(),
                 serverNode.profile.mcpAccessEnabled());
+        mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
             mcpSessionRegistry.updateStatus(

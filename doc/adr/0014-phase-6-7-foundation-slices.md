@@ -86,6 +86,15 @@ The SSH target host comes from the active connection parameters.
 An OSC 7 host mismatch is advisory, not a hard error.
 It is recorded so later UI, SFTP follow-current-directory, policy, and MCP snapshot work can decide how to present or trust it.
 
+### Phase 7.6: Redacted MCP Semantic Snapshot DTOs
+
+Phase 7.6 extends the existing active-session MCP surface with a redacted semantic snapshot.
+The first DTO exposes shell state, last exit status, current-directory path, announced host, expected host, host mismatch, update time, and terminal semantic event type names.
+It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
+
+The DTO is nested in the active-session summary because MCP access is already controlled by saved-profile MCP access settings.
+Later MCP tools can split semantic reads into a narrower permission if control-plane features need that distinction.
+
 ## Subphase Plan
 
 Phase 6 should proceed as:

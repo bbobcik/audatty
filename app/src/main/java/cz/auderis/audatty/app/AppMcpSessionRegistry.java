@@ -1,8 +1,11 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Singleton;
+import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
+import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
+import cz.auderis.audatty.mcp.api.McpSessionSemanticSnapshot;
 import cz.auderis.audatty.ssh.SshConnectionState;
 
 import java.time.Clock;
@@ -51,7 +54,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 SshConnectionState.DISCONNECTED.name(),
                 false,
                 false,
-                false));
+                false,
+                null));
     }
 
     public void updateStatus(
@@ -65,6 +69,10 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     public void select(String sessionId) {
         sessions.replaceAll((ignored, state) -> state.withSelected(state.sessionId().equals(sessionId)));
+    }
+
+    public void updateSemanticStateSource(String sessionId, SessionSemanticStateSource semanticStateSource) {
+        sessions.computeIfPresent(sessionId, (ignored, state) -> state.withSemanticStateSource(semanticStateSource));
     }
 
     public void remove(String sessionId) {
@@ -91,7 +99,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             String connectionState,
             boolean selected,
             boolean alternateScreen,
-            boolean specialKeyMode
+            boolean specialKeyMode,
+            SessionSemanticStateSource semanticStateSource
     ) {
 
         SessionState withStatus(String state, boolean alternate, boolean specialKeys) {
@@ -106,7 +115,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     state,
                     selected,
                     alternate,
-                    specialKeys);
+                    specialKeys,
+                    semanticStateSource);
         }
 
         SessionState withSelected(boolean selected) {
@@ -121,7 +131,24 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     connectionState,
                     selected,
                     alternateScreen,
-                    specialKeyMode);
+                    specialKeyMode,
+                    semanticStateSource);
+        }
+
+        SessionState withSemanticStateSource(SessionSemanticStateSource semanticStateSource) {
+            return new SessionState(
+                    sessionId,
+                    savedServerId,
+                    title,
+                    remoteHost,
+                    remotePort,
+                    username,
+                    sessionStartTimestamp,
+                    connectionState,
+                    selected,
+                    alternateScreen,
+                    specialKeyMode,
+                    semanticStateSource);
         }
 
         McpActiveSessionSummary toSummary(Instant now) {
@@ -137,7 +164,28 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     specialKeyMode,
                     remoteHost,
                     remotePort,
-                    username);
+                    username,
+                    semanticSnapshot(now));
+        }
+
+        private McpSessionSemanticSnapshot semanticSnapshot(Instant now) {
+            if (semanticStateSource == null) {
+                return McpSessionSemanticSnapshot.unknown(now);
+            }
+            SessionSemanticSnapshot snapshot = semanticStateSource.snapshot();
+            return new McpSessionSemanticSnapshot(
+                    snapshot.shellState().name(),
+                    snapshot.lastExitStatus().orElse(null),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.path()).orElse(""),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.host()).orElse(""),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.expectedHost()).orElse(""),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.hostMismatch()).orElse(false),
+                    snapshot.updatedAt(),
+                    snapshot.recentTerminalEvents().size(),
+                    snapshot.recentTerminalEvents().stream()
+                            .map(event -> event.type().name())
+                            .distinct()
+                            .toList());
         }
     }
 }

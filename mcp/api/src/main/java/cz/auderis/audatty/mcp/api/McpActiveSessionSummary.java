@@ -14,6 +14,7 @@ public record McpActiveSessionSummary(
         boolean specialKeyMode,
         String remoteHost,
         int remotePort,
-        String username
+        String username,
+        McpSessionSemanticSnapshot semanticSnapshot
 ) {
 }

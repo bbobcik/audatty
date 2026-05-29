@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -33,6 +35,39 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.alternateScreen()).isTrue();
                     assertThat(session.specialKeyMode()).isTrue();
                     assertThat(session.remoteHost()).isEqualTo("prod.example.test");
+                });
+    }
+
+    @Test
+    void shouldExposeRedactedSemanticSnapshotForMcpSessions() {
+        // Given
+        Clock clock = Clock.fixed(Instant.parse("2026-05-28T12:00:00Z"), ZoneOffset.UTC);
+        AppMcpSessionRegistry registry = new AppMcpSessionRegistry(clock);
+        DefaultSessionSemanticModel semanticModel = new DefaultSessionSemanticModel(clock, 10);
+        semanticModel.setRemoteHost("prod.example.test");
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
+                25,
+                "file://other.example.test/srv/app",
+                "other.example.test",
+                "/srv/app"));
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"));
+        registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
+        registry.updateSemanticStateSource("session", semanticModel);
+
+        // When
+        var sessions = registry.listActiveSessions();
+
+        // Then
+        assertThat(sessions).singleElement()
+                .satisfies(session -> {
+                    assertThat(session.semanticSnapshot().shellState()).isEqualTo("COMMAND_FINISHED");
+                    assertThat(session.semanticSnapshot().lastExitStatus()).isEqualTo(17);
+                    assertThat(session.semanticSnapshot().currentDirectoryPath()).isEqualTo("/srv/app");
+                    assertThat(session.semanticSnapshot().currentDirectoryHost()).isEqualTo("other.example.test");
+                    assertThat(session.semanticSnapshot().expectedHost()).isEqualTo("prod.example.test");
+                    assertThat(session.semanticSnapshot().currentDirectoryHostMismatch()).isTrue();
+                    assertThat(session.semanticSnapshot().recentTerminalEventTypes())
+                            .containsExactly("CURRENT_DIRECTORY", "SHELL_INTEGRATION_MARKER");
                 });
     }
 }
