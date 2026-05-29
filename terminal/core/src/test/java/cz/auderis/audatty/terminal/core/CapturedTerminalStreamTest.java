@@ -47,7 +47,11 @@ class CapturedTerminalStreamTest {
                 Arguments.of(
                         "truecolor tui header",
                         "\u001B[38;2;10;20;30mHEADER\u001B[0m\r\nbody",
-                        List.of("HEADER      ", "body        ", "            ")));
+                        List.of("HEADER      ", "body        ", "            ")),
+                Arguments.of(
+                        "vim style title and help repaint",
+                        "\u001B]0;help.txt\u001B\\HELP\r\n\u001B[2;1H:help",
+                        List.of("HELP        ", ":help       ", "            ")));
     }
 
 }

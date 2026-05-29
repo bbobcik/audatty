@@ -84,6 +84,41 @@ class TerminalParserPluginTest {
         });
     }
 
+    @ParameterizedTest
+    @MethodSource("c1TerminatedStringControlCases")
+    void shouldTerminateStringControlsWithC1St(TerminalStringControlKind expectedKind, byte[] sequence) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept(wrapWithPrintableText(sequence));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB      ");
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.type()).isEqualTo(TerminalSemanticEventType.UNSUPPORTED_STRING_CONTROL);
+            assertThat(event.stringControlKind()).isEqualTo(expectedKind);
+        });
+    }
+
+    @ParameterizedTest
+    @MethodSource("cancelledStringControlCases")
+    void shouldCancelStringControlsWithCanAndSub(byte[] sequence) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept(wrapWithPrintableText(sequence));
+
+        // Then
+        assertThat(screen.lineText(0)).isEqualTo("AB      ");
+        assertThat(events).isEmpty();
+    }
+
     @Test
     void shouldEmitCurrentDirectoryEventForOsc7() {
         // Given
@@ -138,6 +173,39 @@ class TerminalParserPluginTest {
                 Arguments.of(TerminalStringControlKind.DCS, "\u001BPabcdef\u001B\\"),
                 Arguments.of(TerminalStringControlKind.APC, "\u001B_abcdef\u001B\\"),
                 Arguments.of(TerminalStringControlKind.PM, "\u001B^abcdef\u001B\\"));
+    }
+
+    private static Stream<Arguments> c1TerminatedStringControlCases() {
+        return Stream.of(
+                Arguments.of(TerminalStringControlKind.OSC, bytes("\u001B]0;title", 0x9C)),
+                Arguments.of(TerminalStringControlKind.DCS, bytes("\u001BPpayload", 0x9C)),
+                Arguments.of(TerminalStringControlKind.APC, bytes("\u001B_payload", 0x9C)),
+                Arguments.of(TerminalStringControlKind.PM, bytes("\u001B^payload", 0x9C)));
+    }
+
+    private static Stream<Arguments> cancelledStringControlCases() {
+        return Stream.of(
+                Arguments.of(bytes("\u001B]0;title", 0x18)),
+                Arguments.of(bytes("\u001B]0;title", 0x1A)),
+                Arguments.of(bytes("\u001BPpayload", 0x18)),
+                Arguments.of(bytes("\u001B_payload", 0x18)),
+                Arguments.of(bytes("\u001B^payload", 0x18)));
+    }
+
+    private static byte[] wrapWithPrintableText(byte[] sequence) {
+        byte[] result = new byte[sequence.length + 2];
+        result[0] = 'A';
+        System.arraycopy(sequence, 0, result, 1, sequence.length);
+        result[result.length - 1] = 'B';
+        return result;
+    }
+
+    private static byte[] bytes(String prefix, int controlByte) {
+        byte[] prefixBytes = prefix.getBytes(StandardCharsets.UTF_8);
+        byte[] result = new byte[prefixBytes.length + 1];
+        System.arraycopy(prefixBytes, 0, result, 0, prefixBytes.length);
+        result[result.length - 1] = (byte) controlByte;
+        return result;
     }
 
 }

@@ -165,6 +165,10 @@ public final class TerminalParser implements TerminalStreamParser {
     private void acceptOscByte(int value) {
         if (value == 0x07) {
             finishStringControl();
+        } else if (value == 0x9C) {
+            finishStringControl();
+        } else if (value == 0x18 || value == 0x1A) {
+            cancelStringControl();
         } else if (value == 0x1B) {
             state = State.OSC_ESC;
         } else {
@@ -175,6 +179,8 @@ public final class TerminalParser implements TerminalStreamParser {
     private void acceptOscEscByte(int value) {
         if (value == '\\') {
             finishStringControl();
+        } else if (value == 0x18 || value == 0x1A) {
+            cancelStringControl();
         } else {
             countStringControlByte(0x1B);
             countStringControlByte(value);
@@ -183,7 +189,11 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     private void acceptStringControlByte(int value, State escapeState) {
-        if (value == 0x1B) {
+        if (value == 0x9C) {
+            finishStringControl();
+        } else if (value == 0x18 || value == 0x1A) {
+            cancelStringControl();
+        } else if (value == 0x1B) {
             state = escapeState;
         } else {
             countStringControlByte(value);
@@ -193,6 +203,8 @@ public final class TerminalParser implements TerminalStreamParser {
     private void acceptStringControlEscByte(int value, State stringState) {
         if (value == '\\') {
             finishStringControl();
+        } else if (value == 0x18 || value == 0x1A) {
+            cancelStringControl();
         } else {
             countStringControlByte(0x1B);
             countStringControlByte(value);
@@ -225,6 +237,14 @@ public final class TerminalParser implements TerminalStreamParser {
         if (!stringControlLimitExceeded && stringControlKind != null) {
             dispatchStringControl();
         }
+        stringControlKind = null;
+        stringControlBytes = 0;
+        stringControlLimitExceeded = false;
+        stringControlPayload.reset();
+        state = State.GROUND;
+    }
+
+    private void cancelStringControl() {
         stringControlKind = null;
         stringControlBytes = 0;
         stringControlLimitExceeded = false;

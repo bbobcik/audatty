@@ -44,6 +44,15 @@ The default parser may still mutate `TerminalScreen` internally in this slice.
 The normalized terminal operation stream from ADR 0013 remains a later Phase 6 slice because it is a larger refactor.
 This slice must avoid making Swing or SSH aware of parser internals.
 
+### Phase 6.2: String-Control Hardening And Captured Fixtures
+
+Phase 6.2 hardens OSC, DCS, APC, and PM parsing beyond simple happy-path termination.
+String controls terminate on BEL, ESC backslash, or single-byte C1 ST.
+CAN and SUB cancel an active string control and discard the buffered payload without producing a semantic event.
+
+Captured-stream fixtures should cover common TUI repaint patterns and unsupported string-control traffic that must not leak into the rendered screen.
+The initial fixture includes a Vim-style title update followed by help-buffer repaint text.
+
 ### Phase 7.1: Paste Inspector And Semantic Heuristic Plug-In Foundations
 
 Phase 7.1 introduces:
