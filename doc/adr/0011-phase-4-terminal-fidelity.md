@@ -47,7 +47,6 @@ Shift-modified mouse gestures remain available for local selection.
 ## Out Of Scope
 
 - Full Unicode grapheme cluster rendering.
-- East Asian width and ambiguous-width policy.
 - Captured-stream fixture corpus.
 - Kitty keyboard protocol.
 - ModifyOtherKeys.
@@ -113,4 +112,5 @@ Manual validation should cover:
 
 This improves compatibility with modern TUI applications without broad parser churn.
 Mouse reporting changes local selection behavior only while a remote application explicitly enables mouse reporting.
-The remaining Phase 4 work is intentionally left as separate subphases because Unicode width and captured-stream regression testing deserve focused review.
+The remaining terminal-fidelity work is intentionally left for later phases when it exceeds the Phase 4 scope.
+Full grapheme-cluster shaping, Kitty keyboard protocol, ModifyOtherKeys, focus reporting, and DEC locator reporting remain known gaps.

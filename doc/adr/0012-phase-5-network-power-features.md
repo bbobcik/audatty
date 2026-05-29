@@ -21,7 +21,7 @@ It is also risky enough to require deliberate UI and documentation because it ma
 
 Implement Phase 5 in subphases.
 The first subphase adds explicit saved-server shell anti-idle.
-SSH transport keepalives, port forwarding, and SFTP are deferred to later subphases.
+SSH transport keepalives, port forwarding, and SFTP are implemented in later subphases.
 
 Shell anti-idle is distinct from SSH keepalive.
 Shell anti-idle sends a configured byte sequence to the remote shell at a configured interval.
@@ -43,16 +43,12 @@ The default sequence is an empty string, so users must deliberately choose what 
 
 ## Out Of Scope
 
-- SSH protocol keepalive.
-- Local port forwarding.
-- Remote port forwarding.
-- Dynamic SOCKS forwarding.
-- SFTP browser.
-- Upload and download operations.
-- Transfer progress and cancellation.
 - Inherited anti-idle settings.
 - Anti-idle sequences for ad hoc unsaved connections.
 - Automatic anti-idle recommendations.
+- Shared SFTP sessions with active shell sessions.
+- Drag-and-drop file transfer.
+- Resume of partially completed SFTP transfers.
 
 ## Subphases
 
@@ -76,6 +72,9 @@ This subphase may require more than one commit.
 The first Phase 5C slice stores saved-server forwarding rules and starts enabled rules automatically when a session opens.
 Rules stop when the owning shell session closes.
 Fine-grained runtime start and stop controls remain a follow-up within Phase 5C.
+The implemented Phase 5C slice makes configured rules inspectable and removable in saved-server configuration,
+starts enabled rules automatically, skips disabled rules, logs lifecycle state, and stops all trackers when the owning shell session closes.
+Per-rule runtime toggles during an already-open shell session remain a known enhancement outside this phase.
 
 ### Phase 5D: SFTP Transfer
 
@@ -118,6 +117,6 @@ Manual validation should cover:
 
 ## Consequences
 
-The first Phase 5 slice gives users a controlled anti-idle mechanism without conflating it with SSH keepalive.
+Phase 5 gives users controlled anti-idle, SSH keepalive, port forwarding, and basic SFTP transfer without conflating their operational semantics.
 The implementation deliberately avoids inherited anti-idle settings until there is more confidence in operational policy expectations.
-Port forwarding and SFTP remain explicit Phase 5 backlog items rather than being hidden behind this first commit.
+Advanced port-forwarding runtime controls and advanced SFTP workflows remain future enhancements.
