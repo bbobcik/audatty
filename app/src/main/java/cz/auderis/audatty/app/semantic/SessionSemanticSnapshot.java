@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Optional;
 
 public record SessionSemanticSnapshot(
+        Optional<String> connectionState,
+        Optional<SessionSemanticProvenance> connectionStateProvenance,
         Optional<SessionCurrentDirectory> currentDirectory,
         SessionShellState shellState,
         Optional<SessionSemanticProvenance> shellStateProvenance,
@@ -23,6 +25,8 @@ public record SessionSemanticSnapshot(
         List<SessionLocalActivity> recentLocalActivities) {
 
     public SessionSemanticSnapshot {
+        connectionState = connectionState == null ? Optional.empty() : connectionState;
+        connectionStateProvenance = connectionStateProvenance == null ? Optional.empty() : connectionStateProvenance;
         currentDirectory = currentDirectory == null ? Optional.empty() : currentDirectory;
         if (shellState == null) {
             throw new IllegalArgumentException("Shell state must be specified");
@@ -44,6 +48,8 @@ public record SessionSemanticSnapshot(
 
     public static SessionSemanticSnapshot empty(Instant updatedAt) {
         return new SessionSemanticSnapshot(
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 SessionShellState.UNKNOWN,
                 Optional.empty(),

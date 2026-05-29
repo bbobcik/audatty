@@ -325,6 +325,7 @@ public class TerminalSessionCoordinator {
 
     private void reportStatus(SshConnectionState state, String message) {
         currentState = state;
+        semanticModel.recordConnectionState(state.name());
         TerminalSessionStatus status = new TerminalSessionStatus(state, message, terminalPanel.alternateScreen());
         SwingUtilities.invokeLater(() -> statusConsumer.accept(status));
     }

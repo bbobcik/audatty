@@ -18,6 +18,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
     private final List<SessionLocalActivity> recentLocalActivities;
+    private String connectionState;
+    private SessionSemanticProvenance connectionStateProvenance;
     private SessionCurrentDirectory currentDirectory;
     private SessionShellState shellState;
     private SessionSemanticProvenance shellStateProvenance;
@@ -57,6 +59,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     @Override
     public synchronized SessionSemanticSnapshot snapshot() {
         return new SessionSemanticSnapshot(
+                Optional.ofNullable(connectionState),
+                Optional.ofNullable(connectionStateProvenance),
                 Optional.ofNullable(currentDirectory),
                 shellState,
                 Optional.ofNullable(shellStateProvenance),
@@ -70,6 +74,19 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 updatedAt,
                 recentTerminalEvents,
                 recentLocalActivities);
+    }
+
+    public synchronized void recordConnectionState(String connectionState) {
+        if (connectionState == null || connectionState.isBlank()) {
+            return;
+        }
+        Instant now = clock.instant();
+        this.connectionState = connectionState;
+        this.connectionStateProvenance = new SessionSemanticProvenance(
+                "ssh-session",
+                SemanticObservationConfidence.HIGH,
+                now);
+        updatedAt = now;
     }
 
     public synchronized void recordTerminalSize(TerminalSize terminalSize) {

@@ -156,6 +156,24 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "CONNECTING", "CONNECTED", "FAILED" })
+    void shouldTrackConnectionStateWithSshProvenance(String connectionState) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordConnectionState(connectionState);
+
+        // Then
+        assertThat(model.snapshot().connectionState()).contains(connectionState);
+        assertThat(model.snapshot().connectionStateProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("ssh-session");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentLocalActivityHistory(int limit, int activityCount) {
         // Given

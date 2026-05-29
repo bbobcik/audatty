@@ -48,6 +48,7 @@ class AppMcpSessionRegistryTest {
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(clock);
         DefaultSessionSemanticModel semanticModel = new DefaultSessionSemanticModel(clock, 10);
         semanticModel.setRemoteHost("prod.example.test");
+        semanticModel.recordConnectionState("CONNECTED");
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
                 25,
                 "file://other.example.test/srv/app",
@@ -68,6 +69,10 @@ class AppMcpSessionRegistryTest {
         // Then
         assertThat(sessions).singleElement()
                 .satisfies(session -> {
+                    assertThat(session.semanticSnapshot().connectionState()).isEqualTo("CONNECTED");
+                    assertThat(session.semanticSnapshot().connectionStateSource()).isEqualTo("ssh-session");
+                    assertThat(session.semanticSnapshot().connectionStateConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().connectionStateObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().shellState()).isEqualTo("COMMAND_FINISHED");
                     assertThat(session.semanticSnapshot().shellStateSource()).isEqualTo("OSC133");
                     assertThat(session.semanticSnapshot().shellStateConfidence()).isEqualTo("MEDIUM");

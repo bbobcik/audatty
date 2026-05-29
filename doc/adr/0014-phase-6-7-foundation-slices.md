@@ -135,6 +135,7 @@ Stored input sequence replay uses the same paste inspection path and records a s
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
 It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
+SSH lifecycle state is stored in the semantic snapshot with local provenance so diagnostics and MCP consumers can use the semantic model as the common session-context surface.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
 It is a troubleshooting surface, not a transcript view.
@@ -146,6 +147,7 @@ The first DTO exposes shell state, last exit status, current-directory path, ann
 It also exposes the normalized terminal feature state that is useful for diagnostics and automation decisions.
 It exposes the last observed terminal size as local runtime context.
 It exposes local terminal focus state as nullable runtime context.
+It exposes semantic connection state with source, confidence, and observation time even though the outer active-session summary also keeps a direct connection-state field.
 For remote-derived shell state, exit status, and current-directory values, the DTO also exposes source, confidence, and observation time so MCP consumers do not have to treat flattened values as facts.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
 

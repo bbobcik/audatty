@@ -77,6 +77,9 @@ class TerminalSessionCoordinatorTest {
 
         // Then
         assertThat(connector.initialSize).isEqualTo(panel.estimateTerminalSize());
+        assertThat(coordinator.semanticStateSource().snapshot().connectionState()).contains("CONNECTED");
+        assertThat(coordinator.semanticStateSource().snapshot().connectionStateProvenance())
+                .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("ssh-session"));
         assertThat(coordinator.semanticStateSource().snapshot().terminalSize()).contains(connector.initialSize);
         assertThat(coordinator.semanticStateSource().snapshot().terminalSizeProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));

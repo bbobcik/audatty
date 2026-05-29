@@ -15,6 +15,12 @@ final class SessionSemanticDiagnosticsFormatter {
 
     String format(SessionSemanticSnapshot snapshot) {
         StringBuilder text = new StringBuilder();
+        text.append("Connection state: ").append(snapshot.connectionState().orElse("unknown")).append(System.lineSeparator());
+        text.append("Connection state source: ")
+                .append(snapshot.connectionStateProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
         text.append("Shell state: ").append(snapshot.shellState()).append(System.lineSeparator());
         text.append("Shell state source: ")
                 .append(snapshot.shellStateProvenance()

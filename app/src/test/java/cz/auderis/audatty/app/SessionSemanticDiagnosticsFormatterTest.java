@@ -40,6 +40,11 @@ class SessionSemanticDiagnosticsFormatterTest {
         return Stream.of(
                 Arguments.of(
                         new SessionSemanticSnapshot(
+                                Optional.of("CONNECTED"),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "ssh-session",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Optional.of(new SessionCurrentDirectory(
                                         "file://other.example.test/srv/app",
                                         "other.example.test",

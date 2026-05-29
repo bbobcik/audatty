@@ -175,6 +175,10 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             }
             SessionSemanticSnapshot snapshot = semanticStateSource.snapshot();
             return new McpSessionSemanticSnapshot(
+                    snapshot.connectionState().orElse(""),
+                    snapshot.connectionStateProvenance().map(SessionSemanticProvenance::source).orElse(""),
+                    snapshot.connectionStateProvenance().map(provenance -> provenance.confidence().name()).orElse(""),
+                    snapshot.connectionStateProvenance().map(SessionSemanticProvenance::observedAt).orElse(null),
                     snapshot.shellState().name(),
                     snapshot.shellStateProvenance().map(SessionSemanticProvenance::source).orElse(""),
                     snapshot.shellStateProvenance().map(provenance -> provenance.confidence().name()).orElse(""),

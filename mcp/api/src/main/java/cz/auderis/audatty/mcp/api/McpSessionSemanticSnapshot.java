@@ -4,6 +4,10 @@ import java.time.Instant;
 import java.util.List;
 
 public record McpSessionSemanticSnapshot(
+        String connectionState,
+        String connectionStateSource,
+        String connectionStateConfidence,
+        Instant connectionStateObservedAt,
         String shellState,
         String shellStateSource,
         String shellStateConfidence,
@@ -41,6 +45,15 @@ public record McpSessionSemanticSnapshot(
 ) {
 
     public McpSessionSemanticSnapshot {
+        if (connectionState == null) {
+            connectionState = "";
+        }
+        if (connectionStateSource == null) {
+            connectionStateSource = "";
+        }
+        if (connectionStateConfidence == null) {
+            connectionStateConfidence = "";
+        }
         if (shellState == null || shellState.isBlank()) {
             shellState = "UNKNOWN";
         }
@@ -100,6 +113,10 @@ public record McpSessionSemanticSnapshot(
 
     public static McpSessionSemanticSnapshot unknown(Instant updatedAt) {
         return new McpSessionSemanticSnapshot(
+                "",
+                "",
+                "",
+                null,
                 "UNKNOWN",
                 "",
                 "",
