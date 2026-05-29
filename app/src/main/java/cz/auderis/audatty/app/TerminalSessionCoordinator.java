@@ -571,6 +571,7 @@ public class TerminalSessionCoordinator {
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException exception) {
+            log.trace("Ignoring non-numeric terminal event attribute value={}", value, exception);
             return 0;
         }
     }
@@ -631,6 +632,7 @@ public class TerminalSessionCoordinator {
         try {
             return SshConnectionState.valueOf(message);
         } catch (IllegalArgumentException exception) {
+            log.debug("Mapping unknown SSH connection state to FAILED message={}", message, exception);
             return SshConnectionState.FAILED;
         }
     }

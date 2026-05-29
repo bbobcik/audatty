@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.SensitiveTextEntry;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.DefaultListCellRenderer;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+@Slf4j
 final class SensitiveTextDialog {
 
     private SensitiveTextDialog() {
@@ -30,6 +32,7 @@ final class SensitiveTextDialog {
     }
 
     static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
+        log.trace("Showing sensitive text prompt title={}", title);
         JPasswordField field = new JPasswordField(24);
         char echoChar = field.getEchoChar();
         JCheckBox show = new JCheckBox("Show");
@@ -43,9 +46,12 @@ final class SensitiveTextDialog {
 
         int result = JOptionPane.showConfirmDialog(owner, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result != JOptionPane.OK_OPTION) {
+            log.debug("Sensitive text prompt cancelled title={}", title);
             return Optional.empty();
         }
-        return Optional.of(field.getPassword());
+        char[] value = field.getPassword();
+        log.info("Sensitive text prompt accepted title={} characterCount={}", title, value.length);
+        return Optional.of(value);
     }
 
     static Optional<char[]> promptStoredSensitiveText(
@@ -55,6 +61,7 @@ final class SensitiveTextDialog {
             List<SensitiveTextEntry> entries,
             Consumer<List<SensitiveTextEntry>> saver
     ) {
+        log.trace("Showing stored sensitive text dialog title={}", title);
         DefaultListModel<SensitiveTextEntry> listModel = new DefaultListModel<>();
         (entries == null ? List.<SensitiveTextEntry>of() : entries).forEach(listModel::addElement);
         JList<SensitiveTextEntry> entryList = new JList<>(listModel);
@@ -81,6 +88,7 @@ final class SensitiveTextDialog {
             SensitiveTextEntry entry = new SensitiveTextEntry("", "New Sensitive Text", "");
             listModel.addElement(entry);
             entryList.setSelectedValue(entry, true);
+            log.debug("Sensitive text entry added entryCount={}", listModel.size());
             persist(listModel, saver);
         });
         saveButton.addActionListener(event -> {
@@ -92,12 +100,14 @@ final class SensitiveTextDialog {
             } else {
                 listModel.set(index, listModel.get(index).withNameAndText(nameField.getText().trim(), String.valueOf(valueField.getPassword())));
             }
+            log.debug("Sensitive text entry saved selectedIndex={} entryCount={}", entryList.getSelectedIndex(), listModel.size());
             persist(listModel, saver);
         });
         deleteButton.addActionListener(event -> {
             int index = entryList.getSelectedIndex();
             if (index >= 0) {
                 listModel.remove(index);
+                log.debug("Sensitive text entry deleted index={} entryCount={}", index, listModel.size());
                 persist(listModel, saver);
             }
         });
@@ -124,19 +134,24 @@ final class SensitiveTextDialog {
                 new Object[] { "Send", "Cancel" },
                 "Send");
         if (result != 0) {
+            log.debug("Stored sensitive text dialog cancelled title={}", title);
             return Optional.empty();
         }
-        return Optional.of(valueField.getPassword());
+        char[] value = valueField.getPassword();
+        log.info("Stored sensitive text selected for sending title={} characterCount={}", title, value.length);
+        return Optional.of(value);
     }
 
     private static void persist(DefaultListModel<SensitiveTextEntry> listModel, Consumer<List<SensitiveTextEntry>> saver) {
         if (saver == null) {
+            log.trace("Sensitive text entry persistence skipped; saver missing");
             return;
         }
         List<SensitiveTextEntry> values = new ArrayList<>(listModel.size());
         for (int index = 0; index < listModel.size(); index++) {
             values.add(listModel.get(index));
         }
+        log.trace("Persisting sensitive text entries entryCount={}", values.size());
         saver.accept(values);
     }
 

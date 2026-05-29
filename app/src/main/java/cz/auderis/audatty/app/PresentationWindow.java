@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.AbstractAction;
 import javax.swing.JComponent;
@@ -25,6 +26,7 @@ import java.awt.event.WindowEvent;
 import java.util.Optional;
 import java.util.function.Consumer;
 
+@Slf4j
 final class PresentationWindow extends JFrame {
 
     private static final long serialVersionUID = 1L;
@@ -60,6 +62,7 @@ final class PresentationWindow extends JFrame {
         addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent event) {
+                log.info("Presentation window closed");
                 refreshTimer.stop();
                 specialKeyOverlayTimer.stop();
                 detachSpecialKeyListener();
@@ -80,10 +83,15 @@ final class PresentationWindow extends JFrame {
             TerminalPanel source,
             Runnable closeListener
     ) {
+        log.info("Presentation mode requested sessionTitle={} hasPresentationTitle={} showSpecialKeys={}",
+                sessionTitle,
+                presentationTitle != null && !presentationTitle.isBlank(),
+                presentationSettings != null && presentationSettings.showSpecialKeys());
         PresentationWindow window = sharedWindow;
         if (window == null || !window.isDisplayable()) {
             window = new PresentationWindow();
             sharedWindow = window;
+            log.debug("Created shared presentation window");
         }
         window.closeListener = closeListener;
         window.showPresentation(sessionTitle, presentationTitle, presentationSettings, source);
@@ -91,6 +99,7 @@ final class PresentationWindow extends JFrame {
 
     static void stopPresenting() {
         if (sharedWindow != null) {
+            log.info("Presentation mode stop requested");
             sharedWindow.dispose();
         }
     }
@@ -136,6 +145,7 @@ final class PresentationWindow extends JFrame {
         refresh();
         setVisible(true);
         toFront();
+        log.info("Presentation window visible sessionTitle={}", sessionTitle);
     }
 
     private void configureTitleLabel() {
@@ -151,6 +161,7 @@ final class PresentationWindow extends JFrame {
     private void attachSpecialKeyListener(boolean enabled) {
         specialKeyOverlay.setVisible(false);
         if (!enabled || source == null) {
+            log.debug("Presentation special-key overlay disabled");
             return;
         }
         specialKeyOverlay.setForeground(source.preferences().theme().foreground());
@@ -161,11 +172,13 @@ final class PresentationWindow extends JFrame {
             specialKeyOverlayTimer.restart();
         };
         source.addSpecialKeyPresentationListener(specialKeyListener);
+        log.debug("Presentation special-key overlay enabled");
     }
 
     private void detachSpecialKeyListener() {
         if (source != null && specialKeyListener != null) {
             source.removeSpecialKeyPresentationListener(specialKeyListener);
+            log.trace("Presentation special-key listener detached");
         }
         specialKeyListener = null;
         source = null;

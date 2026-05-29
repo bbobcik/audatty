@@ -5,6 +5,7 @@ import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshPrivateKeyValidationResult;
 import cz.auderis.audatty.ssh.SshPrivateKeyValidator;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
@@ -19,6 +20,7 @@ import java.awt.Frame;
 import java.nio.file.Path;
 import java.util.Optional;
 
+@Slf4j
 public final class ConnectDialog {
 
     private final JTextField hostField = new JTextField(24);
@@ -30,6 +32,7 @@ public final class ConnectDialog {
     private final SshPrivateKeyValidator keyValidator = new SshPrivateKeyValidator();
 
     public Optional<SshConnectionParameters> show(Frame owner, ApplicationSettings settings) {
+        log.trace("Showing ad-hoc SSH connection dialog");
         hostField.setText(settings.lastHost());
         portField.setText(Integer.toString(settings.lastPort()));
         usernameField.setText(settings.lastUsername());
@@ -41,11 +44,20 @@ public final class ConnectDialog {
         while (true) {
             int result = JOptionPane.showConfirmDialog(owner, panel, "Connect", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             if (result != JOptionPane.OK_OPTION) {
+                log.debug("Ad-hoc SSH connection dialog cancelled");
                 return Optional.empty();
             }
             try {
-                return toParameters(owner);
+                Optional<SshConnectionParameters> parameters = toParameters(owner);
+                parameters.ifPresent(value -> log.info(
+                        "Ad-hoc SSH connection accepted host={} port={} username={} authentication={}",
+                        value.host(),
+                        value.port(),
+                        value.username(),
+                        value.authentication().getClass().getSimpleName()));
+                return parameters;
             } catch (IllegalArgumentException exception) {
+                log.warn("Ad-hoc SSH connection settings validation failed", exception);
                 JOptionPane.showMessageDialog(owner, exception.getMessage(), "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
             }
         }
@@ -81,6 +93,7 @@ public final class ConnectDialog {
         if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
             keyFileField.setText(chooser.getSelectedFile().toPath().toString());
             publicKeyAuthentication.setSelected(true);
+            log.debug("Private key file selected for ad-hoc SSH connection path={}", chooser.getSelectedFile().toPath());
             validateKeyFile(owner);
         }
     }
@@ -99,6 +112,7 @@ public final class ConnectDialog {
         if (passwordAuthentication.isSelected()) {
             Optional<char[]> password = SensitiveTextDialog.promptPassword(owner, "SSH Password", "Password for " + username + "@" + host);
             if (password.isEmpty()) {
+                log.debug("Ad-hoc SSH connection cancelled while requesting password host={} port={} username={}", host, port, username);
                 return Optional.empty();
             }
             authentication = new SshAuthentication.Password(password.get());
@@ -135,10 +149,12 @@ public final class ConnectDialog {
 
     private void validateKeyFile(Frame owner) {
         if (keyFileField.getText().isBlank()) {
+            log.warn("Private key validation requested without selected file");
             JOptionPane.showMessageDialog(owner, "Private key file is not selected", "Private Key", JOptionPane.WARNING_MESSAGE);
             return;
         }
         SshPrivateKeyValidationResult result = keyValidator.validate(Path.of(keyFileField.getText().trim()));
+        log.info("Private key validation completed valid={} message={}", result.valid(), result.message());
         int type = result.valid() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE;
         JOptionPane.showMessageDialog(owner, result.message(), "Private Key", type);
     }

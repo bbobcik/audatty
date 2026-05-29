@@ -1,16 +1,19 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
+@Slf4j
 public final class SwingMcpApprovalHandler implements McpApprovalHandler {
 
     @Override
     public boolean approve(String remoteAddress) {
+        log.info("MCP access approval requested remoteAddress={}", remoteAddress);
         if (SwingUtilities.isEventDispatchThread()) {
             return showApproval(remoteAddress);
         }
@@ -20,8 +23,10 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
             return approved.get();
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
+            log.warn("MCP access approval interrupted remoteAddress={}", remoteAddress, exception);
             return false;
         } catch (InvocationTargetException exception) {
+            log.warn("MCP access approval dialog failed remoteAddress={}", remoteAddress, exception);
             return false;
         }
     }
@@ -33,6 +38,8 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
                 "MCP Access Request",
                 JOptionPane.YES_NO_OPTION,
                 JOptionPane.WARNING_MESSAGE);
-        return result == JOptionPane.YES_OPTION;
+        boolean approved = result == JOptionPane.YES_OPTION;
+        log.info("MCP access approval completed remoteAddress={} approved={}", remoteAddress, approved);
+        return approved;
     }
 }

@@ -8,12 +8,14 @@ import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
 
+@Slf4j
 final class AppMcpConnectionProfileSource implements McpConnectionProfileSource {
 
     private final ApplicationSettingsStore settingsStore;
@@ -25,12 +27,15 @@ final class AppMcpConnectionProfileSource implements McpConnectionProfileSource 
 
     @Override
     public List<McpConnectionProfileSummary> listConnectionProfiles() {
+        log.trace("Listing MCP-visible connection profiles");
         try {
             ApplicationSettings settings = settingsStore.load();
             List<McpConnectionProfileSummary> summaries = new ArrayList<>();
             collect(settings.rootGroup(), SavedServerAuthentication.PASSWORD, summaries);
+            log.info("MCP-visible connection profiles listed count={}", summaries.size());
             return List.copyOf(summaries);
         } catch (IOException exception) {
+            log.warn("Cannot load settings for MCP connection profile summary", exception);
             throw new UncheckedIOException("Cannot load settings for MCP connection profile summary", exception);
         }
     }

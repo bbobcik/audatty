@@ -61,6 +61,12 @@ final class SftpTransferDialog {
 
     void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory) {
         SftpInitialDirectory startDirectory = initialDirectory == null ? SftpInitialDirectory.none() : initialDirectory;
+        log.info("Opening SFTP window host={} port={} username={} initialDirectoryAvailable={} initialDirectoryTrusted={}",
+                parameters.host(),
+                parameters.port(),
+                parameters.username(),
+                startDirectory.available(),
+                startDirectory.trusted());
         JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         JTextField remoteDirectory = new JTextField(".", 32);
@@ -124,6 +130,7 @@ final class SftpTransferDialog {
         Runnable loadLocal = () -> loadLocalDirectory(localDirectory.getText(), status);
         followCurrentDirectory.addActionListener(event -> {
             if (followCurrentDirectory.isSelected()) {
+                log.info("SFTP follow terminal current directory selected path={} trusted={}", startDirectory.path(), startDirectory.trusted());
                 remoteDirectory.setText(startDirectory.path());
                 load.run();
             }
@@ -172,6 +179,7 @@ final class SftpTransferDialog {
         });
         cancel.addActionListener(event -> {
             if (activeTransfer != null) {
+                log.info("SFTP transfer cancellation requested");
                 activeTransfer.cancel();
                 status.setText("Cancelling transfer...");
             }
@@ -179,12 +187,14 @@ final class SftpTransferDialog {
         dialog.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override
             public void windowOpened(java.awt.event.WindowEvent event) {
+                log.info("SFTP window opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
                 load.run();
                 loadLocal.run();
             }
 
             @Override
             public void windowClosed(java.awt.event.WindowEvent event) {
+                log.info("SFTP window closed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
                 worker.shutdownNow();
             }
         });
@@ -193,9 +203,11 @@ final class SftpTransferDialog {
 
     private void loadLocalDirectory(String directory, JLabel status) {
         File dir = Path.of(directory == null || directory.isBlank() ? "." : directory).toFile();
+        log.info("SFTP local directory load requested directory={}", dir);
         File[] files = dir.listFiles();
         localEntryModel.clear();
         if (files == null) {
+            log.warn("SFTP local directory cannot be read directory={}", dir);
             status.setText("Local directory cannot be read: " + dir);
             return;
         }
@@ -207,13 +219,20 @@ final class SftpTransferDialog {
                     return left.getName().compareToIgnoreCase(right.getName());
                 })
                 .forEach(localEntryModel::addElement);
+        log.debug("SFTP local directory loaded directory={} entryCount={}", dir, localEntryModel.size());
     }
 
     private void loadDirectory(JDialog dialog, SshConnectionParameters parameters, String directory, JLabel status) {
+        log.info("SFTP remote directory load requested host={} port={} username={} directory={}",
+                parameters.host(),
+                parameters.port(),
+                parameters.username(),
+                directory);
         status.setText("Loading " + directory + "...");
         worker.submit(() -> {
             try {
                 List<SftpFileEntry> entries = transferService.list(parameters, directory);
+                log.debug("SFTP remote directory loaded host={} directory={} entryCount={}", parameters.host(), directory, entries.size());
                 SwingUtilities.invokeLater(() -> {
                     entryModel.clear();
                     entries.forEach(entryModel::addElement);
@@ -230,6 +249,11 @@ final class SftpTransferDialog {
     }
 
     private void startDownload(SshConnectionParameters parameters, String remotePath, Path localPath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel) {
+        log.info("SFTP download requested host={} remotePath={} localPath={} overwrite={}",
+                parameters.host(),
+                remotePath,
+                localPath,
+                overwrite);
         prepareTransferUi(status, progress, cancel, "Downloading " + remotePath + "...");
         SftpTransferActivity activity = SftpTransferActivity.started("DOWNLOAD", overwrite);
         activityConsumer.accept(activity);
@@ -237,6 +261,11 @@ final class SftpTransferDialog {
     }
 
     private void startUpload(SshConnectionParameters parameters, Path localPath, String remotePath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel, Runnable reload) {
+        log.info("SFTP upload requested host={} localPath={} remotePath={} overwrite={}",
+                parameters.host(),
+                localPath,
+                remotePath,
+                overwrite);
         prepareTransferUi(status, progress, cancel, "Uploading " + localPath.getFileName() + "...");
         SftpTransferActivity activity = SftpTransferActivity.started("UPLOAD", overwrite);
         activityConsumer.accept(activity);
@@ -274,6 +303,7 @@ final class SftpTransferDialog {
 
             @Override
             public void onCompleted() {
+                log.info("SFTP transfer completed transferredBytes={} totalBytes={}", transferredBytes, totalBytes);
                 activityConsumer.accept(activity.completed(transferredBytes, totalBytes));
                 SwingUtilities.invokeLater(() -> {
                     cancel.setEnabled(false);
@@ -287,6 +317,7 @@ final class SftpTransferDialog {
 
             @Override
             public void onFailed(Exception exception) {
+                log.warn("SFTP transfer failed transferredBytes={} totalBytes={}", transferredBytes, totalBytes, exception);
                 activityConsumer.accept(activity.failed(transferredBytes, totalBytes));
                 SwingUtilities.invokeLater(() -> {
                     cancel.setEnabled(false);

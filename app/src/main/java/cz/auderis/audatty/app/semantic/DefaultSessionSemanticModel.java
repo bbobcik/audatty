@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.policy.SessionPolicyContextSource;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -12,6 +13,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
+@Slf4j
 public final class DefaultSessionSemanticModel implements SessionSemanticStateSource, SessionSemanticEventSink, SessionPolicyContextSource {
 
     private static final int DEFAULT_RECENT_EVENT_LIMIT = 100;
@@ -207,6 +209,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.HIGH,
                 now);
         touch(now);
+        log.debug("Session semantic connection state recorded state={}", connectionState);
     }
 
     public synchronized void recordConnectionStep(String step, String status, String source, String detail) {
@@ -219,6 +222,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             recentConnectionSteps.removeFirst();
         }
         touch(now);
+        log.info("Session semantic connection step recorded step={} status={} source={}", step, status, source);
     }
 
     public synchronized void recordBytesReceived(int byteCount) {
@@ -252,11 +256,13 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.MEDIUM,
                 now);
         touch(now);
+        log.debug("Session semantic shell state changed state={}", shellState);
     }
 
     public synchronized void recordReconnectRequested() {
         reconnectCount++;
         touch(clock.instant());
+        log.info("Session semantic reconnect requested reconnectCount={}", reconnectCount);
     }
 
     public synchronized void recordTerminalSize(TerminalSize terminalSize) {
@@ -270,6 +276,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.HIGH,
                 now);
         touch(now);
+        log.debug("Session semantic terminal size recorded size={}", terminalSize);
     }
 
     public synchronized void recordTerminalFocus(boolean focused) {
@@ -290,6 +297,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.HIGH,
                 now);
         touch(now);
+        log.debug("Session semantic alternate-screen state recorded alternateScreen={}", alternateScreen);
     }
 
     public synchronized void recordSpecialKeyMode(boolean specialKeysSentToServer) {
@@ -300,6 +308,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.HIGH,
                 now);
         touch(now);
+        log.info("Session semantic special-key mode recorded sentToServer={}", specialKeysSentToServer);
     }
 
     public synchronized void recordParserPlugin(String parserPluginId) {
@@ -313,6 +322,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.HIGH,
                 now);
         touch(now);
+        log.info("Session semantic parser plugin recorded parserPluginId={}", parserPluginId);
     }
 
     public synchronized void recordTerminalIdentity(String term, List<String> environmentVariableNames) {
@@ -328,6 +338,9 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                         SemanticObservationConfidence.HIGH,
                         now));
         touch(now);
+        log.info("Session semantic terminal identity recorded term={} environmentVariableCount={}",
+                term,
+                environmentVariableNames == null ? 0 : environmentVariableNames.size());
     }
 
     public synchronized void recordFeaturePolicy(SessionFeaturePolicyState featurePolicy) {
@@ -341,6 +354,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 SemanticObservationConfidence.HIGH,
                 now);
         touch(now);
+        log.info("Session semantic feature policy recorded pastePolicy={}", featurePolicy.pastePolicy());
     }
 
     public synchronized void recordLocalActivity(SessionLocalActivityType type, String source, java.util.Map<String, String> attributes) {
@@ -350,6 +364,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             recentLocalActivities.removeFirst();
         }
         touch(now);
+        log.debug("Session semantic local activity recorded type={} source={}", type, source);
     }
 
     public synchronized void recordHeuristicObservations(List<SemanticObservation> observations) {
@@ -364,6 +379,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             recentHeuristicObservations.removeFirst();
         }
         touch(now);
+        log.debug("Session semantic heuristic observations recorded count={}", observations.size());
     }
 
     @Override
@@ -555,6 +571,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         try {
             return Integer.parseInt(value);
         } catch (NumberFormatException exception) {
+            log.trace("Ignoring invalid semantic terminal position value={}", value, exception);
             return -1;
         }
     }
@@ -567,6 +584,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         try {
             return Integer.parseInt(firstParameter);
         } catch (NumberFormatException exception) {
+            log.debug("Ignoring invalid command exit status value={}", firstParameter, exception);
             return null;
         }
     }

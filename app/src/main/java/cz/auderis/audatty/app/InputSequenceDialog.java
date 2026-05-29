@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.InputSequence;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.DefaultListCellRenderer;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 
+@Slf4j
 final class InputSequenceDialog extends JDialog {
 
     private static final long serialVersionUID = 1L;
@@ -61,6 +63,7 @@ final class InputSequenceDialog extends JDialog {
     }
 
     void showDialog() {
+        log.info("Input sequence dialog opened sequenceCount={}", listModel.size());
         setVisible(true);
         toFront();
     }
@@ -105,6 +108,7 @@ final class InputSequenceDialog extends JDialog {
         InputSequence sequence = new InputSequence("", "New Sequence", "");
         listModel.addElement(sequence);
         sequenceList.setSelectedIndex(listModel.size() - 1);
+        log.debug("Input sequence added sequenceCount={}", listModel.size());
         saveAll();
     }
 
@@ -129,8 +133,10 @@ final class InputSequenceDialog extends JDialog {
             listModel.set(index, updated);
             sequenceList.setSelectedIndex(index);
             saveAll();
+            log.debug("Input sequence saved index={} characterCount={}", index, updated.text().length());
             return true;
         } catch (IllegalArgumentException exception) {
+            log.warn("Input sequence validation failed", exception);
             JOptionPane.showMessageDialog(this, exception.getMessage(), "Input Sequence", JOptionPane.ERROR_MESSAGE);
             return false;
         }
@@ -145,6 +151,7 @@ final class InputSequenceDialog extends JDialog {
         if (!listModel.isEmpty()) {
             sequenceList.setSelectedIndex(Math.min(index, listModel.size() - 1));
         }
+        log.debug("Input sequence deleted index={} sequenceCount={}", index, listModel.size());
         saveAll();
     }
 
@@ -152,6 +159,7 @@ final class InputSequenceDialog extends JDialog {
         if (saveSelectedSequence()) {
             InputSequence selected = sequenceList.getSelectedValue();
             if (selected != null && !selected.text().isEmpty()) {
+                log.info("Input sequence replay requested index={} characterCount={}", sequenceList.getSelectedIndex(), selected.text().length());
                 replayer.accept(selected.text());
             }
         }
@@ -162,6 +170,7 @@ final class InputSequenceDialog extends JDialog {
         for (int i = 0; i < listModel.size(); i++) {
             sequences.add(listModel.get(i));
         }
+        log.trace("Persisting input sequences sequenceCount={}", sequences.size());
         saver.accept(List.copyOf(sequences));
     }
 

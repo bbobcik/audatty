@@ -4,6 +4,7 @@ import org.apache.sshd.common.NamedResource;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.putty.PuttyKeyUtils;
+import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -16,18 +17,23 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 
+@Slf4j
 public final class SshPrivateKeyValidator {
 
     public SshPrivateKeyValidationResult validate(Path path) {
+        log.trace("Validating SSH private key path={}", path);
         try {
             List<KeyPair> loaded = loadKeyPairs(path);
+            log.info("SSH private key validation succeeded path={} identityCount={}", path, loaded.size());
             return SshPrivateKeyValidationResult.valid("Loaded " + loaded.size() + " private key identity from " + path);
         } catch (IOException exception) {
+            log.warn("SSH private key validation failed path={}", path, exception);
             return SshPrivateKeyValidationResult.invalid(exception.getMessage());
         }
     }
 
     public List<KeyPair> loadKeyPairs(Path path) throws IOException {
+        log.trace("Loading SSH private key identities path={}", path);
         if (path == null) {
             throw new IOException("Private key file is not selected");
         }
@@ -51,6 +57,7 @@ public final class SshPrivateKeyValidator {
             if (loaded.isEmpty()) {
                 throw new IOException("No private key identities found in " + path);
             }
+            log.debug("OpenSSH private key identities loaded path={} identityCount={}", path, loaded.size());
             return List.copyOf(loaded);
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
             throw new IOException("Unable to read private key " + path + ": " + exception.getMessage(), exception);
@@ -68,6 +75,7 @@ public final class SshPrivateKeyValidator {
             if (identities.isEmpty()) {
                 throw new IOException("No PuTTY private key identities found in " + path);
             }
+            log.debug("PuTTY private key identities loaded path={} identityCount={}", path, identities.size());
             return List.copyOf(identities);
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
             throw new IOException("Unable to read private key " + path + " as PuTTY PPK: " + exception.getMessage(), exception);

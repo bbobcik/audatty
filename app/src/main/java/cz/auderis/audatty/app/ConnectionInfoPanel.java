@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshConnectionParameters;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JComponent;
@@ -12,6 +13,7 @@ import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
+@Slf4j
 final class ConnectionInfoPanel extends JComponent {
 
     private static final long serialVersionUID = 1L;
@@ -20,6 +22,11 @@ final class ConnectionInfoPanel extends JComponent {
 
     ConnectionInfoPanel(SshConnectionParameters parameters) {
         this.parameters = parameters;
+        log.debug("Connection info panel created host={} port={} username={} authentication={}",
+                parameters.host(),
+                parameters.port(),
+                parameters.username(),
+                authenticationKind(parameters));
         setLayout(new MigLayout("insets 8, fillx", "[grow]", "[]"));
         JLabel summary = new JLabel(summary(parameters));
         summary.setFont(summary.getFont().deriveFont(Font.BOLD));
@@ -59,6 +66,10 @@ final class ConnectionInfoPanel extends JComponent {
     }
 
     private void showDetails() {
+        log.info("Connection details requested host={} port={} username={}",
+                parameters.host(),
+                parameters.port(),
+                parameters.username());
         JOptionPane.showMessageDialog(
                 this,
                 "Host: " + parameters.host()

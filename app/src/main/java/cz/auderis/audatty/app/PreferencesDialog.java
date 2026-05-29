@@ -9,6 +9,7 @@ import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.ButtonGroup;
@@ -34,6 +35,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 
+@Slf4j
 public final class PreferencesDialog {
 
     private static final String APPLICATION_NAME = "Audatty";
@@ -57,6 +59,7 @@ public final class PreferencesDialog {
     private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
 
     public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings) {
+        log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         apply(effective);
 
@@ -72,11 +75,19 @@ public final class PreferencesDialog {
                     new Object[] { "Save", "Cancel" },
                     "Save");
             if (result != 0) {
+                log.debug("Application preferences dialog cancelled");
                 return Optional.empty();
             }
             try {
-                return Optional.of(toApplicationSettings(effective));
+                ApplicationSettings updated = toApplicationSettings(effective);
+                log.info("Application preferences accepted mcpEnabled={} presentationSpecialKeys={} fontFamily={} fontSize={}",
+                        updated.mcpSettings().enabled(),
+                        updated.presentationSettings().showSpecialKeys(),
+                        updated.terminalPreferences().fontFamily(),
+                        updated.terminalPreferences().fontSize());
+                return Optional.of(updated);
             } catch (RuntimeException exception) {
+                log.warn("Application preferences validation failed", exception);
                 JOptionPane.showMessageDialog(owner, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         }
@@ -245,6 +256,7 @@ public final class PreferencesDialog {
         int result = JOptionPane.showConfirmDialog(null, fonts, "Choose Font", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result == JOptionPane.OK_OPTION) {
             target.setText(String.valueOf(fonts.getSelectedItem()));
+            log.debug("Application font selected fontFamily={}", target.getText());
         }
     }
 
