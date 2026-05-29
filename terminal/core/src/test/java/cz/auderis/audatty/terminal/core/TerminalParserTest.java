@@ -174,6 +174,26 @@ class TerminalParserTest {
 
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({
+            "'\u001B[?2026h', true",
+            "'\u001B[?2026l', false"
+    })
+    void shouldTrackSynchronizedOutputMode(String input, boolean expectedEnabled) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(10, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        if (!expectedEnabled) {
+            parser.accept("\u001B[?2026h".getBytes(StandardCharsets.UTF_8));
+        }
+
+        // When
+        parser.accept(input.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.synchronizedOutput()).isEqualTo(expectedEnabled);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
             "'\u001B[ q', DEFAULT",
             "'\u001B[1 q', BLOCK",
             "'\u001B[3 q', UNDERLINE",

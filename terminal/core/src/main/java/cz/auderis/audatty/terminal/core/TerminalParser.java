@@ -346,6 +346,8 @@ public final class TerminalParser implements TerminalStreamParser {
                 screen.setApplicationCursorKeys(enabled);
             } else if (value == 1004) {
                 screen.setFocusReporting(enabled);
+            } else if (value == 2026) {
+                screen.setSynchronizedOutput(enabled);
             } else if (value == 25) {
                 screen.setCursorVisible(enabled);
             } else if (value == 1000) {

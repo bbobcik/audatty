@@ -49,6 +49,7 @@ public final class TerminalPanel extends JComponent {
     private static final int DEFAULT_COLUMNS = 80;
     private static final int DEFAULT_ROWS = 24;
     private static final int DEFAULT_SCROLLBACK = 1_000;
+    private static final int SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS = 2_000;
 
     private final transient TerminalInputEncoder inputEncoder;
     private final transient List<TerminalInputListener> inputListeners;
@@ -67,6 +68,7 @@ public final class TerminalPanel extends JComponent {
     private transient boolean specialKeysSentToServer;
     private transient List<Consumer<Boolean>> specialKeyModeListeners;
     private transient Timer resizeNotificationTimer;
+    private transient Timer synchronizedOutputRepaintTimer;
 
     @Inject
     public TerminalPanel() {
@@ -93,6 +95,8 @@ public final class TerminalPanel extends JComponent {
         this.specialKeyModeListeners = new ArrayList<>();
         this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
         this.resizeNotificationTimer.setRepeats(false);
+        this.synchronizedOutputRepaintTimer = new Timer(SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS, event -> repaintImmediately());
+        this.synchronizedOutputRepaintTimer.setRepeats(false);
         setFocusable(true);
         setFocusTraversalKeysEnabled(false);
         setOpaque(true);
@@ -107,8 +111,16 @@ public final class TerminalPanel extends JComponent {
     }
 
     public void acceptOutput(byte[] bytes) {
+        boolean wasSynchronized = screen.synchronizedOutput();
         parser.accept(bytes);
-        repaint();
+        if (screen.synchronizedOutput()) {
+            synchronizedOutputRepaintTimer.restart();
+        } else {
+            if (wasSynchronized) {
+                synchronizedOutputRepaintTimer.stop();
+            }
+            repaint();
+        }
     }
 
     public void addInputListener(TerminalInputListener listener) {

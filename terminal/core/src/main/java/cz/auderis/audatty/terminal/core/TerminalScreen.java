@@ -22,6 +22,7 @@ public final class TerminalScreen {
     private TerminalMouseTrackingMode mouseTrackingMode;
     private boolean sgrMouseMode;
     private boolean focusReporting;
+    private boolean synchronizedOutput;
     private TerminalCursorShape cursorShape;
     private final int scrollbackLimit;
     private final List<List<TerminalCell>> scrollback;
@@ -120,6 +121,10 @@ public final class TerminalScreen {
 
     public TerminalCursorShape cursorShape() {
         return cursorShape;
+    }
+
+    public boolean synchronizedOutput() {
+        return synchronizedOutput;
     }
 
     public void put(char character) {
@@ -441,6 +446,10 @@ public final class TerminalScreen {
 
     public void setCursorShape(TerminalCursorShape cursorShape) {
         this.cursorShape = cursorShape == null ? TerminalCursorShape.DEFAULT : cursorShape;
+    }
+
+    public void setSynchronizedOutput(boolean enabled) {
+        synchronizedOutput = enabled;
     }
 
     public void resize(TerminalSize newSize) {
