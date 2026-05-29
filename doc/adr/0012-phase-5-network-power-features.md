@@ -1,0 +1,110 @@
+# ADR 0012: Phase 5 Network Power Features And File Transfer
+
+## Status
+
+Accepted
+
+## Date
+
+2026-05-29
+
+## Context
+
+ADR 0001 defines Phase 5 as network power features and file transfer.
+The planned scope includes port forwarding, SFTP transfer, anti-idle behavior, and keepalive options.
+These features touch SSH lifecycle, user-visible runtime state, saved-server configuration, and security-sensitive operational policy.
+
+Anti-idle is the smallest useful first slice because it can be explicitly configured per saved server and can reuse the existing shell input path.
+It is also risky enough to require deliberate UI and documentation because it may conflict with site policy.
+
+## Decision
+
+Implement Phase 5 in subphases.
+The first subphase adds explicit saved-server shell anti-idle.
+SSH transport keepalives, port forwarding, and SFTP are deferred to later subphases.
+
+Shell anti-idle is distinct from SSH keepalive.
+Shell anti-idle sends a configured byte sequence to the remote shell at a configured interval.
+It is disabled by default.
+It is saved-server-only for the first implementation.
+The default sequence is an empty string, so users must deliberately choose what to send before it can affect a remote shell.
+
+## Feature List
+
+- Add saved-server anti-idle settings.
+- Keep anti-idle disabled by default.
+- Configure anti-idle interval in seconds.
+- Configure anti-idle sequence as saved-server-only text.
+- Send the anti-idle sequence only while the session is connected.
+- Stop anti-idle when the session disconnects, fails, or closes.
+- Log anti-idle lifecycle and emitted byte counts without logging sequence contents.
+- Document that shell anti-idle is distinct from SSH keepalive and may violate site policy.
+- Add deterministic settings and policy tests.
+
+## Out Of Scope
+
+- SSH protocol keepalive.
+- Local port forwarding.
+- Remote port forwarding.
+- Dynamic SOCKS forwarding.
+- SFTP browser.
+- Upload and download operations.
+- Transfer progress and cancellation.
+- Inherited anti-idle settings.
+- Anti-idle sequences for ad hoc unsaved connections.
+- Automatic anti-idle recommendations.
+
+## Subphases
+
+### Phase 5A: Saved-Server Shell Anti-Idle
+
+Add saved-server anti-idle settings and runtime scheduling.
+This subphase should land as one commit.
+
+### Phase 5B: SSH Keepalive
+
+Add SSH-level keepalive options as a separate setting group.
+Keep them visually and semantically distinct from shell anti-idle.
+
+### Phase 5C: Port Forwarding
+
+Add local, remote, and dynamic forwarding models and lifecycle UI.
+Forwarding state must be visible and easy to stop.
+This subphase may require more than one commit.
+
+### Phase 5D: SFTP Transfer
+
+Add SFTP browsing, upload, download, progress, cancellation, overwrite handling, and basic recovery.
+This subphase may require an additional dependency and should update `gradle/libs.versions.toml`.
+
+## Implementation Notes
+
+Anti-idle settings belong to saved-server profiles.
+Anti-idle runtime scheduling belongs to the app session coordinator because it already owns selected session lifecycle and terminal input.
+The SSH module should define the transport-neutral anti-idle policy carried with connection parameters.
+
+Anti-idle logs must not include the configured sequence text.
+Only lifecycle, interval, and byte-count information may be logged.
+
+## Validation Plan
+
+Automated validation should cover:
+
+- Anti-idle settings defaults and validation.
+- Saved-server JSON round-trip for anti-idle settings.
+- Connection parameters preserve anti-idle policy.
+- Disabled or blank-sequence anti-idle does not schedule shell writes.
+
+Manual validation should cover:
+
+- Configure anti-idle on a saved server.
+- Connect and verify periodic sequence delivery on a disposable shell.
+- Disconnect and verify the anti-idle task stops.
+- Confirm ad hoc password connections do not retain anti-idle behavior.
+- Confirm logs do not include the anti-idle sequence contents.
+
+## Consequences
+
+The first Phase 5 slice gives users a controlled anti-idle mechanism without conflating it with SSH keepalive.
+The implementation deliberately avoids inherited anti-idle settings until there is more confidence in operational policy expectations.
+Port forwarding and SFTP remain explicit Phase 5 backlog items rather than being hidden behind this first commit.

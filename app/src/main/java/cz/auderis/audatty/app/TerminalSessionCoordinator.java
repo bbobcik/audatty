@@ -13,8 +13,11 @@ import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 
 @Slf4j
@@ -23,10 +26,12 @@ public class TerminalSessionCoordinator {
     private final TerminalPanel terminalPanel;
     private final SshShellSessionConnector connector;
     private final ExecutorService connectionExecutor;
+    private final ScheduledExecutorService antiIdleExecutor;
     private final UserDiagnosticMapper diagnosticMapper;
     private volatile SshShellSession activeSession;
     private volatile SshConnectionParameters pendingParameters;
     private volatile SshConnectionParameters reconnectParameters;
+    private volatile ScheduledFuture<?> antiIdleTask;
     private volatile Consumer<TerminalSessionStatus> statusConsumer = ignored -> {
     };
     private volatile Consumer<UserDiagnostic> diagnosticConsumer = ignored -> {
@@ -39,6 +44,7 @@ public class TerminalSessionCoordinator {
         this.connector = connector;
         this.diagnosticMapper = new UserDiagnosticMapper();
         this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-connector-", 0).factory());
+        this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
         terminalPanel.addInputListener(this::writeInput);
         terminalPanel.addSizeListener(size -> {
             SshShellSession session = activeSession;
@@ -97,6 +103,7 @@ public class TerminalSessionCoordinator {
             connect(parameters);
             return;
         }
+        stopAntiIdle();
         reportStatus(SshConnectionState.DISCONNECTING, "DISCONNECTING");
         connectionExecutor.submit(() -> {
             try {
@@ -133,6 +140,7 @@ public class TerminalSessionCoordinator {
             return;
         }
         log.info("SSH session disconnect requested");
+        stopAntiIdle();
         reportStatus(SshConnectionState.DISCONNECTING, "DISCONNECTING");
         connectionExecutor.submit(() -> {
             try {
@@ -175,24 +183,69 @@ public class TerminalSessionCoordinator {
             reportStatus(state, state.name());
             if (SshConnectionState.CONNECTED.name().equals(event.message())) {
                 reconnectParameters = reconnectableParameters(pendingParameters);
+                startAntiIdle(pendingParameters);
                 SwingUtilities.invokeLater(terminalPanel::requestFocusInWindow);
             }
         } else if (event.type() == SshShellSessionEventType.FAILURE) {
             log.warn("SSH session failure reported: {}", event.message());
+            stopAntiIdle();
             UserDiagnostic diagnostic = diagnosticMapper.mapMessage(event.message());
             reportDiagnostic(diagnostic);
             reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
         } else if (event.type() == SshShellSessionEventType.CLOSED) {
             log.info("SSH session channel closed");
+            stopAntiIdle();
             activeSession = null;
             reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
         }
     }
 
     private void reportFailure(Exception exception) {
+        stopAntiIdle();
         UserDiagnostic diagnostic = diagnosticMapper.map(exception);
         reportDiagnostic(diagnostic);
         reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
+    }
+
+    private void startAntiIdle(SshConnectionParameters parameters) {
+        stopAntiIdle();
+        if (parameters == null || !parameters.antiIdlePolicy().canEmit()) {
+            log.debug("SSH shell anti-idle disabled for current session");
+            return;
+        }
+        long intervalSeconds = parameters.antiIdlePolicy().interval().toSeconds();
+        byte[] bytes = parameters.antiIdlePolicy().encodedSequence();
+        log.info("SSH shell anti-idle started intervalSeconds={} bytes={}", intervalSeconds, bytes.length);
+        antiIdleTask = antiIdleExecutor.scheduleAtFixedRate(
+                () -> emitAntiIdle(bytes),
+                intervalSeconds,
+                intervalSeconds,
+                TimeUnit.SECONDS);
+    }
+
+    private void stopAntiIdle() {
+        ScheduledFuture<?> task = antiIdleTask;
+        if (task == null) {
+            return;
+        }
+        task.cancel(false);
+        antiIdleTask = null;
+        log.info("SSH shell anti-idle stopped");
+    }
+
+    private void emitAntiIdle(byte[] bytes) {
+        SshShellSession session = activeSession;
+        if (session == null || session.state() != SshConnectionState.CONNECTED) {
+            log.debug("Skipping SSH shell anti-idle because session is {}", session == null ? "absent" : session.state());
+            return;
+        }
+        try {
+            log.trace("Emitting SSH shell anti-idle bytes={}", bytes.length);
+            session.write(bytes.clone());
+        } catch (IOException exception) {
+            log.error("SSH shell anti-idle write failed", exception);
+            reportFailure(exception);
+        }
     }
 
     private void reportStatus(SshConnectionState state, String message) {

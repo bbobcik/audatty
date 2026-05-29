@@ -271,6 +271,48 @@ saved-server-only and should not be inherited.
 - Open question: Should startup command remain saved-server-only, become
   inheritable, or move into a separate launch section?
 
+### Anti-Idle Settings
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.antiIdleSettings`.
+- Inherited: No.
+- Validation: Null becomes disabled settings.
+- Current default: disabled, interval `300`, empty sequence.
+- UI section: Saved server / Network.
+- Notes:
+  - Shell anti-idle sends configured text to the remote shell.
+  - Shell anti-idle is distinct from SSH keepalive.
+  - Sequence contents are persisted in Audatty settings JSON.
+  - Sequence contents should not contain passwords, tokens, or other secrets.
+
+### Anti-Idle Enabled
+
+- Appears in: Saved server.
+- Code field: `AntiIdleSettings.enabled`.
+- Inherited: No.
+- Validation: Boolean.
+- Current default: `false`.
+- UI section: Saved server / Network.
+
+### Anti-Idle Interval Seconds
+
+- Appears in: Saved server.
+- Code field: `AntiIdleSettings.intervalSeconds`.
+- Inherited: No.
+- Validation: Non-positive values become `300`.
+- Current default: `300`.
+- UI section: Saved server / Network.
+
+### Anti-Idle Sequence
+
+- Appears in: Saved server.
+- Code field: `AntiIdleSettings.sequence`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- Current default: empty string.
+- UI section: Saved server / Network.
+- Notes: The sequence is not logged, but it is persisted in settings JSON.
+
 ### MCP Access Enabled
 
 - Appears in: Saved server.

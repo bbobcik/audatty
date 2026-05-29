@@ -12,7 +12,8 @@ public record SavedServerProfile(
         String privateKeyFile,
         String startupCommand,
         InheritableTerminalPreferences terminalPreferences,
-        boolean mcpAccessEnabled
+        boolean mcpAccessEnabled,
+        AntiIdleSettings antiIdleSettings
 ) {
 
     public SavedServerProfile {
@@ -40,6 +41,9 @@ public record SavedServerProfile(
         if (terminalPreferences == null) {
             terminalPreferences = InheritableTerminalPreferences.empty();
         }
+        if (antiIdleSettings == null) {
+            antiIdleSettings = AntiIdleSettings.disabled();
+        }
     }
 
     public static SavedServerProfile password(String name, String host, int port, String username) {
@@ -53,7 +57,8 @@ public record SavedServerProfile(
                 "",
                 "",
                 InheritableTerminalPreferences.empty(),
-                false);
+                false,
+                AntiIdleSettings.disabled());
     }
 
     public SavedServerProfile(
@@ -67,6 +72,21 @@ public record SavedServerProfile(
             String startupCommand,
             InheritableTerminalPreferences terminalPreferences
     ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, terminalPreferences, false);
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, terminalPreferences, false, null);
+    }
+
+    public SavedServerProfile(
+            String id,
+            String name,
+            String host,
+            int port,
+            String username,
+            SavedServerAuthentication authentication,
+            String privateKeyFile,
+            String startupCommand,
+            InheritableTerminalPreferences terminalPreferences,
+            boolean mcpAccessEnabled
+    ) {
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, terminalPreferences, mcpAccessEnabled, null);
     }
 }

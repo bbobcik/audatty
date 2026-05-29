@@ -1,6 +1,21 @@
 package cz.auderis.audatty.ssh;
 
-public record SshConnectionParameters(String host, int port, String username, SshAuthentication authentication) {
+/**
+ * Complete runtime parameters needed to open an SSH shell session.
+ *
+ * @param host remote host
+ * @param port remote SSH port
+ * @param username SSH username
+ * @param authentication authentication method and material
+ * @param antiIdlePolicy optional shell anti-idle policy
+ */
+public record SshConnectionParameters(
+        String host,
+        int port,
+        String username,
+        SshAuthentication authentication,
+        SshAntiIdlePolicy antiIdlePolicy
+) {
 
     public SshConnectionParameters {
         if (host == null || host.isBlank()) {
@@ -15,5 +30,12 @@ public record SshConnectionParameters(String host, int port, String username, Ss
         if (authentication == null) {
             throw new IllegalArgumentException("SSH authentication must be specified");
         }
+        if (antiIdlePolicy == null) {
+            antiIdlePolicy = SshAntiIdlePolicy.disabled();
+        }
+    }
+
+    public SshConnectionParameters(String host, int port, String username, SshAuthentication authentication) {
+        this(host, port, username, authentication, null);
     }
 }

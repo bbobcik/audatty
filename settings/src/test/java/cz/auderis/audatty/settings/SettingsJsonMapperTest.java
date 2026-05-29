@@ -15,6 +15,35 @@ class SettingsJsonMapperTest {
         ObjectMapper mapper = new SettingsJsonMapper().objectMapper();
         ApplicationSettings settings = ApplicationSettings.defaults()
                 .withInputSequences(List.of(new InputSequence("seq-1", "List files", "ls -la\n")));
+        SavedServerProfile profile = new SavedServerProfile(
+                "server-1",
+                "Prod",
+                "prod.example.test",
+                22,
+                "ops",
+                SavedServerAuthentication.PUBLIC_KEY,
+                "id_ed25519",
+                "",
+                InheritableTerminalPreferences.empty(),
+                true,
+                new AntiIdleSettings(true, 60, " \b"));
+        settings = new ApplicationSettings(
+                settings.applicationName(),
+                settings.lastHost(),
+                settings.lastPort(),
+                settings.lastUsername(),
+                settings.lastPrivateKeyFile(),
+                settings.scrollbackSize(),
+                settings.terminalPreferences(),
+                new ConnectionGroup(
+                        "root",
+                        "Connections",
+                        InheritableTerminalPreferences.empty(),
+                        InheritableAuthenticationSettings.empty(),
+                        List.of(),
+                        List.of(profile)),
+                settings.mcpSettings(),
+                settings.inputSequences());
 
         // When
         String json = mapper.writeValueAsString(settings);

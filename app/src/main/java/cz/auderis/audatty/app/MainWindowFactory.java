@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import com.google.inject.Inject;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
+import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConnectionGroup;
@@ -18,6 +19,7 @@ import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.ssh.SshAuthentication;
+import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
@@ -51,10 +53,12 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
 import javax.swing.JSplitPane;
+import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.JTree;
 import javax.swing.KeyStroke;
+import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.Icon;
@@ -76,6 +80,7 @@ import java.awt.RenderingHints;
 import java.awt.event.InputEvent;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -402,6 +407,7 @@ public final class MainWindowFactory {
         tabs.addTab("Main", serverMainPanel(frame, serverNode));
         tabs.addTab("Connection", serverConnectionPanel(frame, serverNode));
         tabs.addTab("Authentication", serverAuthenticationPanel(frame, serverNode));
+        tabs.addTab("Network", serverNetworkPanel(frame, serverNode));
         tabs.addTab("Visual", terminalVisualPanel(frame, serverNode));
         return tabs;
     }
@@ -431,7 +437,8 @@ public final class MainWindowFactory {
                     old.privateKeyFile(),
                     old.startupCommand(),
                     old.terminalPreferences(),
-                    mcpAccessEnabled.isSelected());
+                    mcpAccessEnabled.isSelected(),
+                    old.antiIdleSettings());
             saveSettings(frame);
         });
         panel.add(connectButton, "skip, split 2, right");
@@ -471,7 +478,8 @@ public final class MainWindowFactory {
                         profile.privateKeyFile(),
                         startupField.getText().trim(),
                         profile.terminalPreferences(),
-                        profile.mcpAccessEnabled());
+                        profile.mcpAccessEnabled(),
+                        profile.antiIdleSettings());
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
                 saveSettings(frame);
                 showSelectedNode(frame);
@@ -527,13 +535,51 @@ public final class MainWindowFactory {
                         keyField.getText().trim(),
                         old.startupCommand(),
                         old.terminalPreferences(),
-                        old.mcpAccessEnabled());
+                        old.mcpAccessEnabled(),
+                        old.antiIdleSettings());
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
                 saveSettings(frame);
                 showSelectedNode(frame);
             } catch (RuntimeException exception) {
                 JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
+        });
+        panel.add(saveButton, "skip, right");
+        return panel;
+    }
+
+    private JPanel serverNetworkPanel(JFrame frame, ServerNode serverNode) {
+        AntiIdleSettings antiIdle = serverNode.profile.antiIdleSettings();
+        JCheckBox enabledBox = new JCheckBox();
+        enabledBox.setSelected(antiIdle.enabled());
+        JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
+        JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
+
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        panel.add(new JLabel("Shell anti-idle"), "");
+        panel.add(enabledBox, "growx, wrap");
+        panel.add(new JLabel("Interval seconds"), "");
+        panel.add(intervalSpinner, "growx, wrap");
+        panel.add(new JLabel("Sequence"), "");
+        panel.add(sequenceField, "growx, wrap");
+        panel.add(new JLabel("Note"), "");
+        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "growx, wrap");
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            SavedServerProfile old = serverNode.profile;
+            serverNode.profile = new SavedServerProfile(
+                    old.id(),
+                    old.name(),
+                    old.host(),
+                    old.port(),
+                    old.username(),
+                    old.authentication(),
+                    old.privateKeyFile(),
+                    old.startupCommand(),
+                    old.terminalPreferences(),
+                    old.mcpAccessEnabled(),
+                    new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()));
+            saveSettings(frame);
         });
         panel.add(saveButton, "skip, right");
         return panel;
@@ -553,7 +599,8 @@ public final class MainWindowFactory {
                     old.privateKeyFile(),
                     old.startupCommand(),
                     updated,
-                    old.mcpAccessEnabled());
+                    old.mcpAccessEnabled(),
+                    old.antiIdleSettings());
         });
     }
 
@@ -751,7 +798,8 @@ public final class MainWindowFactory {
                     privateKeyFile(parameters),
                     "",
                     InheritableTerminalPreferences.empty(),
-                    false), false);
+                    false,
+                    AntiIdleSettings.disabled()), false);
                 DefaultMutableTreeNode treeNode = new DefaultMutableTreeNode(serverNode);
                 rootTreeNode.add(treeNode);
                 treeModel.nodesWereInserted(rootTreeNode, new int[] { rootTreeNode.getIndex(treeNode) });
@@ -834,7 +882,8 @@ public final class MainWindowFactory {
                     profile.privateKeyFile(),
                     profile.startupCommand(),
                     profile.terminalPreferences(),
-                    profile.mcpAccessEnabled()), true));
+                    profile.mcpAccessEnabled(),
+                    profile.antiIdleSettings()), true));
         }
         throw new IllegalArgumentException("Unsupported node type");
     }
@@ -985,7 +1034,20 @@ public final class MainWindowFactory {
             }
             authentication = new SshAuthentication.Password(password.get());
         }
-        return Optional.of(new SshConnectionParameters(profile.host(), profile.port(), profile.username(), authentication));
+        return Optional.of(new SshConnectionParameters(
+                profile.host(),
+                profile.port(),
+                profile.username(),
+                authentication,
+                toSshAntiIdlePolicy(profile.antiIdleSettings())));
+    }
+
+    private SshAntiIdlePolicy toSshAntiIdlePolicy(AntiIdleSettings settings) {
+        AntiIdleSettings antiIdle = settings == null ? AntiIdleSettings.disabled() : settings;
+        return new SshAntiIdlePolicy(
+                antiIdle.enabled(),
+                Duration.ofSeconds(antiIdle.intervalSeconds()),
+                antiIdle.sequence());
     }
 
     private void disconnectSelectedSession() {
@@ -1234,7 +1296,8 @@ public final class MainWindowFactory {
                 "",
                 profile.startupCommand(),
                 InheritableTerminalPreferences.empty(),
-                profile.mcpAccessEnabled());
+                profile.mcpAccessEnabled(),
+                profile.antiIdleSettings());
         return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), withoutLocalInheritedSettings);
     }
 
