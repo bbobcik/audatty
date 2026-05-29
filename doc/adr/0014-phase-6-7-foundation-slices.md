@@ -53,6 +53,8 @@ CAN and SUB cancel an active string control and discard the buffered payload wit
 
 Captured-stream fixtures should cover common TUI repaint patterns and unsupported string-control traffic that must not leak into the rendered screen.
 The initial fixture includes a Vim-style title update followed by help-buffer repaint text.
+Later captured fixtures cover terminal feature streams for focus reporting, bracketed paste, synchronized output, cursor shape, and mouse tracking.
+Each feature fixture must be verified through both direct parser mutation and normalized operation replay.
 
 ### Phase 6.5: Normalized Operation Stream Foundation
 
