@@ -479,10 +479,53 @@ Token copy and regeneration actions require confirmation.
 ## Logging And Diagnostics
 
 Log server lifecycle events: disabled, starting, started, failed, stopped.
+Log every MCP HTTP request at least once, including method, remote address, and final high-level outcome.
+Log every JSON-RPC request at least once, including method, id, completion, rejection, or internal failure.
 Redact tokens and sensitive values.
 Include bind address and port only if considered non-sensitive by policy.
 Record authorization failures without logging presented credentials.
 Add user-facing diagnostics for startup failure and port conflicts.
+Do not log MCP request parameters by default because future methods may carry terminal input, file paths, or other sensitive operational data.
+Internal MCP exceptions are logged with stack traces, while client responses keep the generic internal-error message.
+
+## MCP Coverage Expansion
+
+Manual testing showed that the initial MCP surface is too narrow for the intended DevOps-assistant use case.
+The current implemented surface covers application status, MCP-enabled saved-server summaries, and active-session summaries with redacted semantic snapshot counters.
+It does not yet cover most user-visible application capabilities.
+
+Coverage candidates that are suitable for near-term read-only MCP exposure:
+
+- Session semantic snapshot detail.
+  Expose structured current directory, shell state, terminal feature policy, hyperlink-policy state, clipboard-policy state, parser plugin, terminal size, and discrepancy summaries.
+- Connection diagnostics.
+  Expose the connection-step model from `SSH-WL-020`, including DNS, TCP, SSH banner, key exchange, authentication, session allocation, PTY allocation, and shell readiness outcomes.
+- Terminal health.
+  Expose parser warning counters, terminal feature state, alternate-screen state, bracketed-paste state, and recent sanitized terminal-event types.
+- SFTP activity.
+  Expose active SFTP transfers and recent transfer outcomes without file contents or private key paths.
+- Presentation status.
+  Expose whether a session is presenting, the configured presentation title, and presentation-safe rendering flags.
+- Saved profile policy.
+  Expose non-secret policy fields such as MCP access, paste policy, remote clipboard policy, hyperlink policy, parser plugin selection, and terminal identity settings.
+- Application capability registry.
+  Expose a static list of implemented Audatty capabilities and their MCP coverage status so clients can adapt instead of probing undocumented behavior.
+
+Coverage candidates that require a separate control-plane approval before implementation:
+
+- Starting, stopping, reconnecting, or closing sessions.
+- Sending terminal input.
+- Sending sensitive input or stored credentials.
+- Replaying input sequences.
+- Opening SFTP sessions or initiating transfers.
+- Running structured remote probes.
+- Starting or stopping tunnels.
+- Reading raw terminal screen content, scrollback, or command output.
+- Mutating saved profiles or application settings.
+
+The near-term read-only candidates should be implemented as dedicated DTOs derived from application services or the semantic session model.
+They should not serialize internal domain objects directly.
+Every new MCP capability must state its redaction rules, profile-level exposure gate, logging behavior, and tests before it is accepted.
 
 ## Validation Plan
 

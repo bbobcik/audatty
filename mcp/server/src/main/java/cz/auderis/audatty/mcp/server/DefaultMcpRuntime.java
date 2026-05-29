@@ -112,21 +112,33 @@ public final class DefaultMcpRuntime implements McpRuntime {
 
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
+            log.info("MCP HTTP request received method={} remote={}", exchange.getRequestMethod(), exchange.getRemoteAddress());
             if (!"POST".equals(exchange.getRequestMethod())) {
+                log.info("MCP HTTP request rejected method={} status=405", exchange.getRequestMethod());
                 send(exchange, 405, Map.of("error", "MCP endpoint accepts POST only"));
                 return;
             }
             if (!authorizationService.isAuthorized(exchange, activeSettings)) {
+                log.info("MCP HTTP request rejected method={} status=403", exchange.getRequestMethod());
                 send(exchange, 403, Map.of("error", "MCP request is not authorized"));
                 return;
             }
             Map<String, Object> request = objectMapper.readValue(exchange.getRequestBody(), REQUEST_TYPE);
             Object response = protocolService.handle(request);
             if (response == null) {
+                log.info("MCP HTTP request accepted notification status=202");
                 exchange.sendResponseHeaders(202, -1);
                 return;
             }
+            log.info("MCP HTTP request completed status=200");
             send(exchange, 200, response);
+        } catch (IOException | RuntimeException exception) {
+            log.warn(
+                    "MCP HTTP request failed method={} remote={}",
+                    exchange.getRequestMethod(),
+                    exchange.getRemoteAddress(),
+                    exception);
+            throw exception;
         }
     }
 

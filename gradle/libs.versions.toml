@@ -17,6 +17,7 @@ assertj-core = { module = "org.assertj:assertj-core", version.ref = "assertj" }
 flatlaf = { module = "com.formdev:flatlaf", version.ref = "flatlaf" }
 guice = { module = "com.google.inject:guice", version.ref = "guice" }
 jackson-databind = { module = "com.fasterxml.jackson.core:jackson-databind", version.ref = "jackson" }
+jackson-datatype-jsr310 = { module = "com.fasterxml.jackson.datatype:jackson-datatype-jsr310", version.ref = "jackson" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher", version.ref = "junit" }
 logback-classic = { module = "ch.qos.logback:logback-classic", version.ref = "logback" }
@@ -34,7 +35,7 @@ testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-jun
 desktopUi = [ "flatlaf", "miglayout-swing" ]
 commandLine = [ "picocli" ]
 dependencyInjection = [ "guice" ]
-jsonLibs = [ "jackson-databind" ]
+jsonLibs = [ "jackson-databind", "jackson-datatype-jsr310" ]
 loggingApi = [ "slf4j-api" ]
 loggingRuntime = [ "logback-classic" ]
 sshClient = [ "sshd-core", "sshd-mina", "sshd-sftp" ]

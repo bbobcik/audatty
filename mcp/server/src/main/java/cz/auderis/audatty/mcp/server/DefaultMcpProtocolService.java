@@ -8,11 +8,13 @@ import cz.auderis.audatty.mcp.api.McpProtocolService;
 import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
 import cz.auderis.audatty.mcp.api.McpToolAnnotations;
 import cz.auderis.audatty.mcp.api.McpToolDescriptor;
+import lombok.extern.slf4j.Slf4j;
 
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
+@Slf4j
 public final class DefaultMcpProtocolService implements McpProtocolService {
 
     static final String PROTOCOL_VERSION = "2025-11-25";
@@ -31,14 +33,19 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         Object id = request.get("id");
         String method = String.valueOf(request.get("method"));
         if (!request.containsKey("id")) {
+            log.info("MCP notification received method={}", method);
             return null;
         }
+        log.info("MCP request received method={} id={}", method, id);
         try {
             Object result = resultFor(method, request);
+            log.info("MCP request completed method={} id={}", method, id);
             return success(id, result);
         } catch (IllegalArgumentException exception) {
+            log.info("MCP request rejected method={} id={} reason={}", method, id, exception.getMessage());
             return error(id, -32_602, exception.getMessage());
         } catch (RuntimeException exception) {
+            log.warn("MCP request failed method={} id={}", method, id, exception);
             return error(id, -32_603, "Internal MCP error");
         }
     }
