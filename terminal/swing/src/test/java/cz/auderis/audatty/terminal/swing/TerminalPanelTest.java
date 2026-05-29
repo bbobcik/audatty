@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.event.KeyEvent;
+import java.awt.event.FocusEvent;
 import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -408,6 +409,25 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldEmitFocusEventsOnlyWhenRemoteRequestedFocusReporting() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+
+        // When
+        dispatchFocus(panel, FocusEvent.FOCUS_GAINED);
+        panel.acceptOutput("\u001B[?1004h".getBytes(StandardCharsets.UTF_8));
+        dispatchFocus(panel, FocusEvent.FOCUS_GAINED);
+        dispatchFocus(panel, FocusEvent.FOCUS_LOST);
+
+        // Then
+        assertThat(emitted).containsExactly(
+                "\u001B[I".getBytes(StandardCharsets.UTF_8),
+                "\u001B[O".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @Test
     void shouldReleaseSpecialKeysWhenApplicationModeIsSelected() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
@@ -436,6 +456,17 @@ class TerminalPanelTest {
                 } else if (id == MouseEvent.MOUSE_RELEASED) {
                     listener.mouseReleased(event);
                 }
+            }
+        }
+    }
+
+    private static void dispatchFocus(TerminalPanel panel, int id) {
+        FocusEvent event = new FocusEvent(panel, id);
+        for (java.awt.event.FocusListener listener : panel.getFocusListeners()) {
+            if (id == FocusEvent.FOCUS_GAINED) {
+                listener.focusGained(event);
+            } else if (id == FocusEvent.FOCUS_LOST) {
+                listener.focusLost(event);
             }
         }
     }

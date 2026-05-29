@@ -21,6 +21,8 @@ public final class TerminalScreen {
     private boolean applicationKeypad;
     private TerminalMouseTrackingMode mouseTrackingMode;
     private boolean sgrMouseMode;
+    private boolean focusReporting;
+    private TerminalCursorShape cursorShape;
     private final int scrollbackLimit;
     private final List<List<TerminalCell>> scrollback;
     private boolean pendingWrap;
@@ -37,6 +39,7 @@ public final class TerminalScreen {
         this.savedCursor = TerminalCursor.home();
         this.currentStyle = TerminalTextStyle.defaults();
         this.mouseTrackingMode = TerminalMouseTrackingMode.NONE;
+        this.cursorShape = TerminalCursorShape.DEFAULT;
         this.scrollbackLimit = scrollbackLimit;
         this.scrollback = new ArrayList<>();
         this.scrollTop = 0;
@@ -109,6 +112,14 @@ public final class TerminalScreen {
      */
     public boolean sgrMouseMode() {
         return sgrMouseMode;
+    }
+
+    public boolean focusReporting() {
+        return focusReporting;
+    }
+
+    public TerminalCursorShape cursorShape() {
+        return cursorShape;
     }
 
     public void put(char character) {
@@ -422,6 +433,14 @@ public final class TerminalScreen {
      */
     public void setSgrMouseMode(boolean enabled) {
         sgrMouseMode = enabled;
+    }
+
+    public void setFocusReporting(boolean enabled) {
+        focusReporting = enabled;
+    }
+
+    public void setCursorShape(TerminalCursorShape cursorShape) {
+        this.cursorShape = cursorShape == null ? TerminalCursorShape.DEFAULT : cursorShape;
     }
 
     public void resize(TerminalSize newSize) {

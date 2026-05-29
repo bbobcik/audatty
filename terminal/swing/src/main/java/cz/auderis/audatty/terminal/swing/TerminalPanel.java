@@ -29,6 +29,8 @@ import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.UnsupportedFlavorException;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
+import java.awt.event.FocusAdapter;
+import java.awt.event.FocusEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
@@ -96,6 +98,7 @@ public final class TerminalPanel extends JComponent {
         setOpaque(true);
         applyPreferences(preferences);
         installInputHandling();
+        installFocusHandling();
         installResizeHandling();
     }
 
@@ -419,6 +422,27 @@ public final class TerminalPanel extends JComponent {
                 repaintImmediately();
             }
         });
+    }
+
+    private void installFocusHandling() {
+        addFocusListener(new FocusAdapter() {
+            @Override
+            public void focusGained(FocusEvent event) {
+                emitFocusEvent(true);
+            }
+
+            @Override
+            public void focusLost(FocusEvent event) {
+                emitFocusEvent(false);
+            }
+        });
+    }
+
+    private void emitFocusEvent(boolean focused) {
+        if (!screen.focusReporting()) {
+            return;
+        }
+        emitInput((focused ? "\u001B[I" : "\u001B[O").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     private void refreshTerminalSize() {

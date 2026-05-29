@@ -3,6 +3,7 @@ package cz.auderis.audatty.terminal.swing;
 import cz.auderis.audatty.terminal.core.TerminalCell;
 import cz.auderis.audatty.terminal.core.TerminalColor;
 import cz.auderis.audatty.terminal.core.TerminalCursor;
+import cz.auderis.audatty.terminal.core.TerminalCursorShape;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalTextStyle;
 
@@ -38,12 +39,12 @@ final class TerminalScreenPainter {
         int border = outerBorderSize(preferences);
         for (int row = 0; row < screen.size().rows(); row++) {
             for (int column = 0; column < screen.size().columns(); column++) {
-                paintCell(graphics, screen, preferences, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
+                paintCell(graphics, screen, preferences, font, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
             }
         }
         paintTint(graphics, preferences, border, width, height);
         if (cursorVisible) {
-            paintCursor(graphics, preferences, screen.cursor(), cellWidth, cellHeight, border);
+            paintCursor(graphics, preferences, screen, cellWidth, cellHeight, border);
         }
         paintOuterBorder(graphics, preferences, border, width, height);
     }
@@ -91,6 +92,7 @@ final class TerminalScreenPainter {
             Graphics2D graphics,
             TerminalScreen screen,
             TerminalPanelPreferences preferences,
+            Font baseFont,
             FontMetrics metrics,
             int cellWidth,
             int cellHeight,
@@ -121,31 +123,60 @@ final class TerminalScreenPainter {
         graphics.setColor(background);
         graphics.fillRect(x, y, cellWidth * cell.width(), cellHeight);
         graphics.setColor(foreground);
+        Font previousFont = graphics.getFont();
+        Font cellFont = fontFor(baseFont, style);
+        graphics.setFont(cellFont);
         graphics.drawString(cell.text(), x, y + baselineOffset);
+        graphics.setFont(previousFont);
         if (style.underline()) {
             graphics.drawLine(x, y + baselineOffset + 1, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), y + baselineOffset + 1);
         }
+        if (style.strikethrough()) {
+            int strikeY = y + Math.max(1, baselineOffset / 2);
+            graphics.drawLine(x, strikeY, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), strikeY);
+        }
+    }
+
+    private static Font fontFor(Font baseFont, TerminalTextStyle style) {
+        int fontStyle = Font.PLAIN;
+        if (style.bold()) {
+            fontStyle |= Font.BOLD;
+        }
+        if (style.italic()) {
+            fontStyle |= Font.ITALIC;
+        }
+        return baseFont.deriveFont(fontStyle);
     }
 
     private static void paintCursor(
             Graphics2D graphics,
             TerminalPanelPreferences preferences,
-            TerminalCursor cursor,
+            TerminalScreen screen,
             int cellWidth,
             int cellHeight,
             int border
     ) {
+        TerminalCursor cursor = screen.cursor();
         if (!cursor.visible()) {
             return;
         }
         graphics.setColor(preferences.theme().cursor());
         int x = border + cursor.column() * cellWidth;
         int y = border + cursor.row() * cellHeight;
-        switch (preferences.cursorStyle()) {
+        switch (cursorStyle(preferences, screen.cursorShape())) {
             case BLOCK -> graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
             case UNDERLINE -> graphics.fillRect(x, y + cellHeight - 2, cellWidth, 2);
             case BAR -> graphics.fillRect(x, y, 2, cellHeight);
         }
+    }
+
+    private static TerminalCursorStyle cursorStyle(TerminalPanelPreferences preferences, TerminalCursorShape shape) {
+        return switch (shape) {
+            case DEFAULT -> preferences.cursorStyle();
+            case BLOCK -> TerminalCursorStyle.BLOCK;
+            case UNDERLINE -> TerminalCursorStyle.UNDERLINE;
+            case BAR -> TerminalCursorStyle.BAR;
+        };
     }
 
     private static Color colorOf(TerminalColor color, Color fallback) {

@@ -316,6 +316,7 @@ public final class TerminalParser implements TerminalStreamParser {
             case 'S' -> screen.scrollUp(oneBased(values, 0));
             case 'T' -> screen.scrollDown(oneBased(values, 0));
             case 'r' -> applyScrollRegion(values);
+            case 'q' -> applyCursorShape(rawParameters);
             case 's' -> screen.saveCursor();
             case 'u' -> screen.restoreCursor();
             case 'm' -> applySgr(values);
@@ -343,6 +344,8 @@ public final class TerminalParser implements TerminalStreamParser {
         for (int value : values) {
             if (value == 1) {
                 screen.setApplicationCursorKeys(enabled);
+            } else if (value == 1004) {
+                screen.setFocusReporting(enabled);
             } else if (value == 25) {
                 screen.setCursorVisible(enabled);
             } else if (value == 1000) {
@@ -372,14 +375,22 @@ public final class TerminalParser implements TerminalStreamParser {
                 style = style.withBold(true);
             } else if (code == 2) {
                 style = style.withFaint(true);
+            } else if (code == 3) {
+                style = style.withItalic(true);
             } else if (code == 4) {
                 style = style.withUnderline(true);
+            } else if (code == 9) {
+                style = style.withStrikethrough(true);
             } else if (code == 7) {
                 style = style.withInverse(true);
+            } else if (code == 23) {
+                style = style.withItalic(false);
             } else if (code == 22) {
                 style = style.withBold(false).withFaint(false);
             } else if (code == 24) {
                 style = style.withUnderline(false);
+            } else if (code == 29) {
+                style = style.withStrikethrough(false);
             } else if (code == 27) {
                 style = style.withInverse(false);
             } else if (code >= 30 && code <= 37) {
@@ -405,6 +416,18 @@ public final class TerminalParser implements TerminalStreamParser {
             }
         }
         screen.setCurrentStyle(style);
+    }
+
+    private void applyCursorShape(String rawParameters) {
+        String normalized = rawParameters.replace(" ", "");
+        List<Integer> values = parseParameters(normalized);
+        int shape = valueOrDefault(values, 0, 0);
+        screen.setCursorShape(switch (shape) {
+            case 1, 2 -> TerminalCursorShape.BLOCK;
+            case 3, 4 -> TerminalCursorShape.UNDERLINE;
+            case 5, 6 -> TerminalCursorShape.BAR;
+            default -> TerminalCursorShape.DEFAULT;
+        });
     }
 
     private static List<Integer> parseParameters(String rawParameters) {

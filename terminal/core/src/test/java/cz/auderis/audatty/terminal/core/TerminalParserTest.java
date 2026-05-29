@@ -73,6 +73,21 @@ class TerminalParserTest {
     }
 
     @Test
+    void shouldApplyModernSgrAttributes() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept("\u001B[3;9mX".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        TerminalTextStyle style = screen.cellAt(0, 0).style();
+        assertThat(style.italic()).isTrue();
+        assertThat(style.strikethrough()).isTrue();
+    }
+
+    @Test
     void shouldApplyTruecolorSgrAttributes() {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(3, 1), 10);
@@ -135,6 +150,45 @@ class TerminalParserTest {
 
         // Then
         assertThat(screen.bracketedPaste()).isEqualTo(expectedEnabled);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "'\u001B[?1004h', true",
+            "'\u001B[?1004l', false"
+    })
+    void shouldTrackFocusReportingMode(String input, boolean expectedEnabled) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(10, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        if (!expectedEnabled) {
+            parser.accept("\u001B[?1004h".getBytes(StandardCharsets.UTF_8));
+        }
+
+        // When
+        parser.accept(input.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.focusReporting()).isEqualTo(expectedEnabled);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "'\u001B[ q', DEFAULT",
+            "'\u001B[1 q', BLOCK",
+            "'\u001B[3 q', UNDERLINE",
+            "'\u001B[5 q', BAR"
+    })
+    void shouldTrackCursorShape(String input, TerminalCursorShape expectedShape) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(10, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(input.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.cursorShape()).isEqualTo(expectedShape);
     }
 
     @ParameterizedTest
