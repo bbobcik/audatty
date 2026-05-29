@@ -46,7 +46,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 
 @Slf4j
-public class TerminalSessionCoordinator {
+public class TerminalSessionCoordinator implements McpTerminalInputTarget {
 
     private final TerminalPanel terminalPanel;
     private final SshShellSessionConnector connector;
@@ -378,6 +378,95 @@ public class TerminalSessionCoordinator {
         } finally {
             Arrays.fill(bytes, (byte) 0);
         }
+    }
+
+    @Override
+    public boolean sendMcpText(String text) {
+        if (text == null || text.isEmpty()) {
+            log.debug("MCP terminal text input rejected because text is empty");
+            return false;
+        }
+        byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
+        boolean emitted = writeInput(bytes, true);
+        if (emitted) {
+            Map<String, String> attributes = new LinkedHashMap<>();
+            attributes.put("characters", Integer.toString(text.length()));
+            attributes.put("lines", Integer.toString(lineCount(text)));
+            attributes.put("encodedBytes", Integer.toString(bytes.length));
+            semanticModel.recordLocalActivity(SessionLocalActivityType.MCP_TERMINAL_INPUT, "mcp-text", attributes);
+        }
+        log.info("MCP terminal text input completed emitted={} characters={} bytes={}",
+                emitted,
+                text.length(),
+                bytes.length);
+        return emitted;
+    }
+
+    @Override
+    public boolean sendMcpKeys(List<String> keyNames) {
+        if (keyNames == null || keyNames.isEmpty()) {
+            log.debug("MCP terminal key input rejected because no keys were provided");
+            return false;
+        }
+        byte[] bytes = encodeMcpKeys(keyNames);
+        if (bytes.length == 0) {
+            log.debug("MCP terminal key input rejected because no supported keys were provided keyCount={}", keyNames.size());
+            return false;
+        }
+        boolean emitted = writeInput(bytes, true);
+        if (emitted) {
+            Map<String, String> attributes = new LinkedHashMap<>();
+            attributes.put("keys", Integer.toString(keyNames.size()));
+            attributes.put("encodedBytes", Integer.toString(bytes.length));
+            semanticModel.recordLocalActivity(SessionLocalActivityType.MCP_TERMINAL_INPUT, "mcp-keys", attributes);
+        }
+        log.info("MCP terminal key input completed emitted={} keyCount={} bytes={}",
+                emitted,
+                keyNames.size(),
+                bytes.length);
+        return emitted;
+    }
+
+    private byte[] encodeMcpKeys(List<String> keyNames) {
+        StringBuilder builder = new StringBuilder();
+        for (String keyName : keyNames) {
+            builder.append(encodedMcpKey(keyName));
+        }
+        return builder.toString().getBytes(StandardCharsets.UTF_8);
+    }
+
+    private String encodedMcpKey(String keyName) {
+        String rawKeyName = keyName == null ? "" : keyName.trim();
+        String normalized = rawKeyName.toUpperCase(java.util.Locale.ROOT);
+        if (normalized.startsWith("CTRL+") && normalized.length() == 6) {
+            char key = normalized.charAt(5);
+            if (key >= '@' && key <= '_') {
+                return Character.toString((char) (key & 0x1F));
+            }
+        }
+        if (normalized.startsWith("ALT+") && rawKeyName.length() == 5) {
+            return "\u001B" + rawKeyName.charAt(4);
+        }
+        if (rawKeyName.length() == 1) {
+            return rawKeyName;
+        }
+        return switch (normalized) {
+            case "ENTER", "RETURN" -> "\r";
+            case "TAB" -> "\t";
+            case "ESC", "ESCAPE" -> "\u001B";
+            case "BACKSPACE" -> "\u007F";
+            case "UP", "ARROWUP" -> "\u001B[A";
+            case "DOWN", "ARROWDOWN" -> "\u001B[B";
+            case "RIGHT", "ARROWRIGHT" -> "\u001B[C";
+            case "LEFT", "ARROWLEFT" -> "\u001B[D";
+            case "HOME" -> "\u001B[H";
+            case "END" -> "\u001B[F";
+            case "PAGEUP", "PGUP" -> "\u001B[5~";
+            case "PAGEDOWN", "PGDN" -> "\u001B[6~";
+            case "DELETE", "DEL" -> "\u001B[3~";
+            case "INSERT", "INS" -> "\u001B[2~";
+            default -> "";
+        };
     }
 
     private boolean writeUserInput(byte[] bytes) {

@@ -18,7 +18,8 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
                 planned("TERMINAL-HEALTH", "Terminal parser and render health", "diagnostics", "read-only candidate"),
                 planned("SFTP-ACTIVITY", "SFTP transfer activity", "file-transfer", "read-only candidate"),
                 planned("PRESENTATION-STATUS", "Presentation status", "presentation", "read-only candidate"),
-                deferred("TERMINAL-INPUT", "Send terminal input", "control", "requires separate MCP control-plane decision"),
+                covered("SESSION-CONTROL-GRANT", "Exclusive MCP session control grant", "control", "sessions.control_grant.request"),
+                partialControl("TERMINAL-INPUT", "Send terminal input", "control", "terminal.text.send and terminal.keys.send"),
                 deferred("SENSITIVE-INPUT", "Send sensitive input", "control", "requires credential and redaction policy approval"),
                 deferred("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "requires explicit control-plane approval"));
     }
@@ -29,6 +30,10 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
 
     private static McpCapabilityCoverage partial(String code, String name, String category, String notes) {
         return new McpCapabilityCoverage(code, name, category, "PARTIAL", "READ_ONLY", notes);
+    }
+
+    private static McpCapabilityCoverage partialControl(String code, String name, String category, String notes) {
+        return new McpCapabilityCoverage(code, name, category, "PARTIAL", "CONTROL_PLANE", notes);
     }
 
     private static McpCapabilityCoverage planned(String code, String name, String category, String notes) {

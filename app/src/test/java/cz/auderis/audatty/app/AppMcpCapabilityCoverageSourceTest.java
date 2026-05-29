@@ -22,7 +22,7 @@ class AppMcpCapabilityCoverageSourceTest {
                 .filteredOn(capability -> "TERMINAL-INPUT".equals(capability.code()))
                 .singleElement()
                 .satisfies(capability -> {
-                    assertThat(capability.mcpCoverage()).isEqualTo("DEFERRED");
+                    assertThat(capability.mcpCoverage()).isEqualTo("PARTIAL");
                     assertThat(capability.exposure()).isEqualTo("CONTROL_PLANE");
                 });
     }

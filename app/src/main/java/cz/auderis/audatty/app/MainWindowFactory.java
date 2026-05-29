@@ -1440,6 +1440,7 @@ public final class MainWindowFactory {
                 parameters.get().username(),
                 serverNode.profile.mcpAccessEnabled());
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
+        mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
             mcpSessionRegistry.updateStatus(
@@ -1862,6 +1863,7 @@ public final class MainWindowFactory {
     private void resetMcpAccess(JFrame frame) {
         log.info("Reset AI access requested from Help menu");
         mcpAccessControl.resetApprovals();
+        mcpSessionRegistry.resetControlGrants();
         JOptionPane.showMessageDialog(
                 frame,
                 "AI access approval has been reset. MCP clients must request access again.",

@@ -173,6 +173,11 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
     private void appendReadResource(StringBuilder source, List<ExecutableElement> methods) {
         source.append("    @Override\n");
         source.append("    public Object readResource(String uri) {\n");
+        if (methods.stream().noneMatch(method -> method.getAnnotation(McpResource.class) != null)) {
+            source.append("        throw new IllegalArgumentException(\"Unknown MCP resource URI: \" + uri);\n");
+            source.append("    }\n\n");
+            return;
+        }
         source.append("        return switch (uri) {\n");
         for (ExecutableElement method : methods) {
             McpResource resource = method.getAnnotation(McpResource.class);
@@ -189,6 +194,11 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
     private void appendCallTool(StringBuilder source, List<ExecutableElement> methods) {
         source.append("    @Override\n");
         source.append("    public Object callTool(String name, Map<String, Object> arguments) {\n");
+        if (methods.stream().noneMatch(method -> method.getAnnotation(McpTool.class) != null)) {
+            source.append("        throw new IllegalArgumentException(\"Unknown MCP tool name: \" + name);\n");
+            source.append("    }\n\n");
+            return;
+        }
         source.append("        return switch (name) {\n");
         for (ExecutableElement method : methods) {
             McpTool tool = method.getAnnotation(McpTool.class);

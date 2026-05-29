@@ -13,9 +13,13 @@ import cz.auderis.audatty.mcp.api.McpRuntimeState;
 import cz.auderis.audatty.mcp.server.ContributionMcpMethodRegistry;
 import cz.auderis.audatty.mcp.server.DefaultMcpProtocolService;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -61,6 +65,43 @@ class AppMcpResourceProtocolTest {
                             .asString()
                             .isNotBlank();
                 });
+    }
+
+    @Test
+    void shouldCallTerminalControlToolWithArguments() {
+        // Given
+        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
+        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", true);
+        DefaultMcpProtocolService service = new DefaultMcpProtocolService(
+                new ContributionMcpMethodRegistry(Set.of(new TerminalControlMcpOperations_McpContribution(
+                        new TerminalControlMcpOperations(sessionRegistry)))),
+                new SettingsJsonMapper().objectMapper());
+
+        // When
+        Object response = service.handle(Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "tools/call",
+                "params", Map.of(
+                        "name", "sessions.control_grant.request",
+                        "arguments", Map.of(
+                                "sessionId", "session-1",
+                                "clientId", "agent-a"))));
+
+        // Then
+        assertThat(response)
+                .asInstanceOf(MAP)
+                .extractingByKey("result")
+                .asInstanceOf(MAP)
+                .extractingByKey("content")
+                .asInstanceOf(LIST)
+                .singleElement()
+                .asInstanceOf(MAP)
+                .extractingByKey("text")
+                .asString()
+                .contains("\"granted\":true")
+                .contains("\"clientId\":\"agent-a\"");
     }
 
     private static Set<McpEndpointContribution> contributions() {

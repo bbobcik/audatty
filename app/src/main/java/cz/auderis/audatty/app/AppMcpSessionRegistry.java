@@ -6,8 +6,11 @@ import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
+import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpSessionSemanticSnapshot;
+import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import lombok.extern.slf4j.Slf4j;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -18,10 +21,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Singleton
+@Slf4j
 public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
+    private final Object controlLock = new Object();
     private final Clock clock;
+    private String controllingSessionId = "";
+    private String controllingClientId = "";
 
     public AppMcpSessionRegistry() {
         this(Clock.systemUTC());
@@ -56,6 +63,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 false,
                 false,
                 false,
+                null,
                 null));
     }
 
@@ -76,8 +84,125 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         sessions.computeIfPresent(sessionId, (ignored, state) -> state.withSemanticStateSource(semanticStateSource));
     }
 
+    public void updateTerminalInputTarget(String sessionId, McpTerminalInputTarget inputTarget) {
+        sessions.computeIfPresent(sessionId, (ignored, state) -> state.withTerminalInputTarget(inputTarget));
+    }
+
     public void remove(String sessionId) {
         sessions.remove(sessionId);
+        synchronized (controlLock) {
+            if (controllingSessionId.equals(sessionId)) {
+                log.info("MCP control grant released because session was removed sessionId={} clientId={}",
+                        controllingSessionId,
+                        controllingClientId);
+                controllingSessionId = "";
+                controllingClientId = "";
+            }
+        }
+    }
+
+    public McpControlGrantResult requestControl(String sessionId, String clientId) {
+        String safeSessionId = normalize(sessionId);
+        String safeClientId = clientId(clientId);
+        log.info("MCP control grant requested sessionId={} clientId={}", safeSessionId, safeClientId);
+        if (!sessions.containsKey(safeSessionId)) {
+            log.warn("MCP control grant rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND",
+                    safeSessionId,
+                    safeClientId);
+            return new McpControlGrantResult(false, "SESSION_NOT_FOUND", safeSessionId, safeClientId, controllingClientId);
+        }
+        synchronized (controlLock) {
+            if (controllingSessionId.isBlank()) {
+                controllingSessionId = safeSessionId;
+                controllingClientId = safeClientId;
+                log.info("MCP control grant accepted sessionId={} clientId={}", safeSessionId, safeClientId);
+                return new McpControlGrantResult(true, "GRANTED", safeSessionId, safeClientId, controllingClientId);
+            }
+            if (controllingSessionId.equals(safeSessionId) && controllingClientId.equals(safeClientId)) {
+                log.debug("MCP control grant reused sessionId={} clientId={}", safeSessionId, safeClientId);
+                return new McpControlGrantResult(true, "ALREADY_GRANTED", safeSessionId, safeClientId, controllingClientId);
+            }
+            log.warn("MCP control grant rejected sessionId={} clientId={} reason=CONTROL_GRANT_HELD_BY_OTHER_CLIENT controllingSessionId={} controllingClientId={}",
+                    safeSessionId,
+                    safeClientId,
+                    controllingSessionId,
+                    controllingClientId);
+            return new McpControlGrantResult(
+                    false,
+                    "CONTROL_GRANT_HELD_BY_OTHER_CLIENT",
+                    safeSessionId,
+                    safeClientId,
+                    controllingClientId);
+        }
+    }
+
+    public McpControlGrantResult releaseControl(String sessionId, String clientId) {
+        String safeSessionId = normalize(sessionId);
+        String safeClientId = clientId(clientId);
+        log.info("MCP control grant release requested sessionId={} clientId={}", safeSessionId, safeClientId);
+        synchronized (controlLock) {
+            if (controllingSessionId.equals(safeSessionId) && controllingClientId.equals(safeClientId)) {
+                controllingSessionId = "";
+                controllingClientId = "";
+                log.info("MCP control grant released sessionId={} clientId={}", safeSessionId, safeClientId);
+                return new McpControlGrantResult(false, "RELEASED", safeSessionId, safeClientId, "");
+            }
+            log.warn("MCP control grant release rejected sessionId={} clientId={} reason=CONTROL_GRANT_NOT_HELD",
+                    safeSessionId,
+                    safeClientId);
+            return new McpControlGrantResult(false, "CONTROL_GRANT_NOT_HELD", safeSessionId, safeClientId, controllingClientId);
+        }
+    }
+
+    public void resetControlGrants() {
+        synchronized (controlLock) {
+            log.info("MCP control grants reset previousSessionId={} previousClientId={}", controllingSessionId, controllingClientId);
+            controllingSessionId = "";
+            controllingClientId = "";
+        }
+    }
+
+    public McpTerminalInputResult sendText(String sessionId, String clientId, String text) {
+        String safeSessionId = normalize(sessionId);
+        String safeClientId = clientId(clientId);
+        SessionState state = sessions.get(safeSessionId);
+        if (state == null) {
+            log.warn("MCP terminal text rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND", safeSessionId, safeClientId);
+            return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
+        }
+        if (!hasControl(safeSessionId, safeClientId)) {
+            log.warn("MCP terminal text rejected sessionId={} clientId={} reason=CONTROL_GRANT_REQUIRED", safeSessionId, safeClientId);
+            return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
+        }
+        if (state.terminalInputTarget() == null) {
+            log.warn("MCP terminal text rejected sessionId={} clientId={} reason=TERMINAL_INPUT_UNAVAILABLE", safeSessionId, safeClientId);
+            return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
+        }
+        String safeText = text == null ? "" : text;
+        boolean emitted = state.terminalInputTarget().sendMcpText(safeText);
+        int byteCount = safeText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+        return new McpTerminalInputResult(emitted, emitted ? "SENT" : "NOT_CONNECTED", safeSessionId, safeText.length(), byteCount);
+    }
+
+    public McpTerminalInputResult sendKeys(String sessionId, String clientId, List<String> keyNames) {
+        String safeSessionId = normalize(sessionId);
+        String safeClientId = clientId(clientId);
+        SessionState state = sessions.get(safeSessionId);
+        if (state == null) {
+            log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND", safeSessionId, safeClientId);
+            return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
+        }
+        if (!hasControl(safeSessionId, safeClientId)) {
+            log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=CONTROL_GRANT_REQUIRED", safeSessionId, safeClientId);
+            return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
+        }
+        if (state.terminalInputTarget() == null) {
+            log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=TERMINAL_INPUT_UNAVAILABLE", safeSessionId, safeClientId);
+            return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
+        }
+        List<String> safeKeyNames = keyNames == null ? List.of() : List.copyOf(keyNames);
+        boolean emitted = state.terminalInputTarget().sendMcpKeys(safeKeyNames);
+        return new McpTerminalInputResult(emitted, emitted ? "SENT" : "UNSUPPORTED_KEY", safeSessionId, safeKeyNames.size(), 0);
     }
 
     @Override
@@ -101,7 +226,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             boolean selected,
             boolean alternateScreen,
             boolean specialKeyMode,
-            SessionSemanticStateSource semanticStateSource
+            SessionSemanticStateSource semanticStateSource,
+            McpTerminalInputTarget terminalInputTarget
     ) {
 
         SessionState withStatus(String state, boolean alternate, boolean specialKeys) {
@@ -117,7 +243,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     selected,
                     alternate,
                     specialKeys,
-                    semanticStateSource);
+                    semanticStateSource,
+                    terminalInputTarget);
         }
 
         SessionState withSelected(boolean selected) {
@@ -133,7 +260,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     selected,
                     alternateScreen,
                     specialKeyMode,
-                    semanticStateSource);
+                    semanticStateSource,
+                    terminalInputTarget);
         }
 
         SessionState withSemanticStateSource(SessionSemanticStateSource semanticStateSource) {
@@ -149,7 +277,25 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     selected,
                     alternateScreen,
                     specialKeyMode,
-                    semanticStateSource);
+                    semanticStateSource,
+                    terminalInputTarget);
+        }
+
+        SessionState withTerminalInputTarget(McpTerminalInputTarget terminalInputTarget) {
+            return new SessionState(
+                    sessionId,
+                    savedServerId,
+                    title,
+                    remoteHost,
+                    remotePort,
+                    username,
+                    sessionStartTimestamp,
+                    connectionState,
+                    selected,
+                    alternateScreen,
+                    specialKeyMode,
+                    semanticStateSource,
+                    terminalInputTarget);
         }
 
         McpActiveSessionSummary toSummary(Instant now) {
@@ -281,5 +427,20 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                             .distinct()
                             .toList());
         }
+    }
+
+    private boolean hasControl(String sessionId, String clientId) {
+        synchronized (controlLock) {
+            return controllingSessionId.equals(sessionId) && controllingClientId.equals(clientId);
+        }
+    }
+
+    private String clientId(String clientId) {
+        String value = normalize(clientId);
+        return value.isBlank() ? "mcp-client" : value;
+    }
+
+    private String normalize(String value) {
+        return value == null ? "" : value.trim();
     }
 }
