@@ -24,6 +24,7 @@ class SettingsJsonMapperTest {
                 SavedServerAuthentication.PUBLIC_KEY,
                 "id_ed25519",
                 "",
+                "Incident Bridge",
                 InheritableTerminalPreferences.empty(),
                 true,
                 new AntiIdleSettings(true, 60, " \b"),

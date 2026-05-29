@@ -224,7 +224,7 @@ public final class MainWindowFactory {
         JMenu view = new JMenu("View");
         view.add(new JMenuItem(action("Application Preferences", KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK), () -> showPreferencesDialog(frame))));
         view.add(new JMenuItem(action("Focus Connection Tree", KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK), () -> connectionTree.requestFocusInWindow())));
-        view.add(new JMenuItem(presentationModeAction));
+        view.add(new JCheckBoxMenuItem(presentationModeAction));
 
         JMenu help = new JMenu("Help");
         help.add(new JMenuItem(action("MCP Status", null, () -> showMcpStatus(frame))));
@@ -250,7 +250,7 @@ public final class MainWindowFactory {
         pasteAction = action("Paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", null, () -> showInputSequences(frame));
-        presentationModeAction = action("Presentation Mode", null, this::showPresentationMode);
+        presentationModeAction = action("Presentation Mode", null, this::togglePresentationMode);
         addGroupAction = action("Add Group", null, () -> addGroup(frame));
         addServerAction = action("Add Server", null, () -> addServer(frame));
         duplicateNodeAction = action("Duplicate", null, () -> duplicateSelectedNode(frame));
@@ -326,8 +326,16 @@ public final class MainWindowFactory {
         }
     }
 
-    private void showPresentationMode() {
-        selectedSession().ifPresent(session -> new PresentationWindow(session.title, session.terminalPanel).setVisible(true));
+    private void togglePresentationMode() {
+        if (PresentationWindow.isPresenting()) {
+            PresentationWindow.stopPresenting();
+            return;
+        }
+        selectedSession().ifPresent(session -> PresentationWindow.present(
+                session.title,
+                session.presentationTitle,
+                session.terminalPanel,
+                () -> presentationModeAction.putValue(Action.SELECTED_KEY, false)));
     }
 
     private void showSelectedNode(JFrame frame) {
@@ -416,6 +424,7 @@ public final class MainWindowFactory {
         tabs.addTab("Connection", serverConnectionPanel(frame, serverNode));
         tabs.addTab("Authentication", serverAuthenticationPanel(frame, serverNode));
         tabs.addTab("Network", serverNetworkPanel(frame, serverNode));
+        tabs.addTab("Presentation", serverPresentationPanel(frame, serverNode));
         tabs.addTab("Visual", terminalVisualPanel(frame, serverNode));
         return tabs;
     }
@@ -446,6 +455,7 @@ public final class MainWindowFactory {
                     old.authentication(),
                     old.privateKeyFile(),
                     old.startupCommand(),
+                    old.presentationTitle(),
                     old.terminalPreferences(),
                     mcpAccessEnabled.isSelected(),
                     old.antiIdleSettings(),
@@ -456,6 +466,35 @@ public final class MainWindowFactory {
         panel.add(connectButton, "skip, split 3, right");
         panel.add(sftpButton, "right");
         panel.add(saveButton, "right");
+        return panel;
+    }
+
+    private JPanel serverPresentationPanel(JFrame frame, ServerNode serverNode) {
+        JTextField presentationTitleField = new JTextField(serverNode.profile.presentationTitle(), 30);
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        panel.add(new JLabel("Presentation title"), "");
+        panel.add(presentationTitleField, "growx, wrap");
+        JButton saveButton = new JButton("Save");
+        saveButton.addActionListener(event -> {
+            SavedServerProfile old = serverNode.profile;
+            serverNode.profile = new SavedServerProfile(
+                    old.id(),
+                    old.name(),
+                    old.host(),
+                    old.port(),
+                    old.username(),
+                    old.authentication(),
+                    old.privateKeyFile(),
+                    old.startupCommand(),
+                    presentationTitleField.getText().trim(),
+                    old.terminalPreferences(),
+                    old.mcpAccessEnabled(),
+                    old.antiIdleSettings(),
+                    old.keepaliveSettings(),
+                    old.portForwardingRules());
+            saveSettings(frame);
+        });
+        panel.add(saveButton, "skip, right");
         return panel;
     }
 
@@ -490,6 +529,7 @@ public final class MainWindowFactory {
                         profile.authentication(),
                         profile.privateKeyFile(),
                         startupField.getText().trim(),
+                        profile.presentationTitle(),
                         profile.terminalPreferences(),
                         profile.mcpAccessEnabled(),
                         profile.antiIdleSettings(),
@@ -549,6 +589,7 @@ public final class MainWindowFactory {
                         selectedNullable(authenticationBox),
                         keyField.getText().trim(),
                         old.startupCommand(),
+                        old.presentationTitle(),
                         old.terminalPreferences(),
                         old.mcpAccessEnabled(),
                         old.antiIdleSettings(),
@@ -607,6 +648,7 @@ public final class MainWindowFactory {
                         old.authentication(),
                         old.privateKeyFile(),
                         old.startupCommand(),
+                        old.presentationTitle(),
                         old.terminalPreferences(),
                         old.mcpAccessEnabled(),
                         new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()),
@@ -634,6 +676,7 @@ public final class MainWindowFactory {
                     old.authentication(),
                     old.privateKeyFile(),
                     old.startupCommand(),
+                    old.presentationTitle(),
                     updated,
                     old.mcpAccessEnabled(),
                     old.antiIdleSettings(),
@@ -835,6 +878,7 @@ public final class MainWindowFactory {
                     authentication(parameters),
                     privateKeyFile(parameters),
                     "",
+                    "",
                     InheritableTerminalPreferences.empty(),
                     false,
                     AntiIdleSettings.disabled(),
@@ -921,6 +965,7 @@ public final class MainWindowFactory {
                     profile.authentication(),
                     profile.privateKeyFile(),
                     profile.startupCommand(),
+                    profile.presentationTitle(),
                     profile.terminalPreferences(),
                     profile.mcpAccessEnabled(),
                     profile.antiIdleSettings(),
@@ -1003,7 +1048,7 @@ public final class MainWindowFactory {
                 JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION);
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector);
-        ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), terminalPanel, coordinator);
+        ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         mcpSessionRegistry.register(
                 sessionNode.id,
                 serverNode.profile.id(),
@@ -1245,8 +1290,9 @@ public final class MainWindowFactory {
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
-        presentationModeAction.setEnabled(hasSelectedSession);
+        presentationModeAction.setEnabled(hasSelectedSession || PresentationWindow.isPresenting());
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer()).orElse(false));
+        presentationModeAction.putValue(Action.SELECTED_KEY, PresentationWindow.isPresenting());
         addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());
         addServerAction.setEnabled(selectedGroupTreeNode().isPresent());
         duplicateNodeAction.setEnabled(selectedTreeNode()
@@ -1375,6 +1421,7 @@ public final class MainWindowFactory {
                 null,
                 "",
                 profile.startupCommand(),
+                profile.presentationTitle(),
                 InheritableTerminalPreferences.empty(),
                 profile.mcpAccessEnabled(),
                 profile.antiIdleSettings(),
@@ -1618,13 +1665,21 @@ public final class MainWindowFactory {
     private static final class ActiveSessionNode {
         private final String id;
         private final String title;
+        private final String presentationTitle;
         private final TerminalPanel terminalPanel;
         private final TerminalSessionCoordinator coordinator;
         private TerminalSessionStatus status = TerminalSessionStatus.disconnected(false);
 
-        private ActiveSessionNode(String id, String title, TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
+        private ActiveSessionNode(
+                String id,
+                String title,
+                String presentationTitle,
+                TerminalPanel terminalPanel,
+                TerminalSessionCoordinator coordinator
+        ) {
             this.id = id;
             this.title = title;
+            this.presentationTitle = presentationTitle == null ? "" : presentationTitle;
             this.terminalPanel = terminalPanel;
             this.coordinator = coordinator;
         }

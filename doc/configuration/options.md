@@ -271,6 +271,19 @@ saved-server-only and should not be inherited.
 - Open question: Should startup command remain saved-server-only, become
   inheritable, or move into a separate launch section?
 
+### Presentation Title
+
+- Appears in: Saved server.
+- Code field: `SavedServerProfile.presentationTitle`.
+- Inherited: No.
+- Validation: Null becomes empty string.
+- Current default: empty.
+- UI section: Saved server / Presentation.
+- Notes:
+  - When non-empty, shown prominently above the mirrored terminal in presentation mode.
+  - The title is captured when an active session is opened.
+  - Changing the saved-server value does not rename already-open active sessions.
+
 ### Anti-Idle Settings
 
 - Appears in: Saved server.
@@ -627,6 +640,13 @@ manager tree. They are not persisted.
 - Code field: `TerminalPanel`.
 - Persisted: No.
 - Notes: Holds runtime terminal parser/model/rendering state.
+
+### Presentation Title
+
+- Appears in: Active session.
+- Code field: `ActiveSessionNode.presentationTitle`.
+- Persisted: No.
+- Notes: Runtime copy of the saved-server presentation title used by the shared presentation window.
 
 ### Session Coordinator
 

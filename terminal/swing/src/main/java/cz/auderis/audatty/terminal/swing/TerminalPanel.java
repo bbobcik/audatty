@@ -1,25 +1,20 @@
 package cz.auderis.audatty.terminal.swing;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.terminal.core.TerminalCell;
-import cz.auderis.audatty.terminal.core.TerminalColor;
 import cz.auderis.audatty.terminal.core.TerminalParser;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
-import cz.auderis.audatty.terminal.core.TerminalTextStyle;
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
-import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
@@ -250,142 +245,18 @@ public final class TerminalPanel extends JComponent {
     protected void paintComponent(Graphics graphics) {
         Graphics2D graphics2d = (Graphics2D) graphics.create();
         try {
-            graphics2d.setColor(getBackground());
-            graphics2d.fillRect(0, 0, getWidth(), getHeight());
-            applyFontRendering(graphics2d);
-            FontMetrics metrics = graphics2d.getFontMetrics(getFont());
-            int cellWidth = Math.max(1, metrics.charWidth('W'));
-            int cellHeight = Math.max(1, metrics.getHeight());
-            int baselineOffset = metrics.getAscent();
-            int border = outerBorderSize();
-            for (int row = 0; row < screen.size().rows(); row++) {
-                for (int column = 0; column < screen.size().columns(); column++) {
-                    paintCell(graphics2d, metrics, cellWidth, cellHeight, baselineOffset, border, column, row);
-                }
-            }
-            paintTint(graphics2d, border);
-            paintCursor(graphics2d, cellWidth, cellHeight, border);
-            paintOuterBorder(graphics2d);
+            TerminalScreenPainter.paint(
+                    graphics2d,
+                    screen,
+                    preferences,
+                    getFont(),
+                    getWidth(),
+                    getHeight(),
+                    this::isSelected,
+                    true);
         } finally {
             graphics2d.dispose();
         }
-    }
-
-    private void applyFontRendering(Graphics2D graphics) {
-        switch (preferences.fontRendering()) {
-            case NORMAL -> graphics.setRenderingHint(
-                    RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
-            case ANTIALIAS -> graphics.setRenderingHint(
-                    RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            case CLEAR_TYPE -> graphics.setRenderingHint(
-                    RenderingHints.KEY_TEXT_ANTIALIASING,
-                    RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
-        }
-    }
-
-    private void paintTint(Graphics2D graphics, int border) {
-        if (preferences.tintColor() == null || preferences.tintStrength() <= 0) {
-            return;
-        }
-        Color tint = preferences.tintColor();
-        int alpha = Math.clamp((int) Math.round(90.0 * preferences.tintStrength() / 100.0), 0, 90);
-        graphics.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
-        graphics.fillRect(border, border, Math.max(0, getWidth() - border * 2), Math.max(0, getHeight() - border * 2));
-    }
-
-    private void paintOuterBorder(Graphics2D graphics) {
-        int border = outerBorderSize();
-        if (border <= 0) {
-            return;
-        }
-        graphics.setColor(preferences.borderColor());
-        graphics.fillRect(0, 0, getWidth(), border);
-        graphics.fillRect(0, Math.max(0, getHeight() - border), getWidth(), border);
-        graphics.fillRect(0, 0, border, getHeight());
-        graphics.fillRect(Math.max(0, getWidth() - border), 0, border, getHeight());
-    }
-
-    private void paintCell(
-            Graphics2D graphics,
-            FontMetrics metrics,
-            int cellWidth,
-            int cellHeight,
-            int baselineOffset,
-            int border,
-            int column,
-            int row
-    ) {
-        TerminalCell cell = screen.cellAt(column, row);
-        if (cell.width() == 0) {
-            return;
-        }
-        TerminalTextStyle style = cell.style();
-        int x = border + column * cellWidth;
-        int y = border + row * cellHeight;
-        Color foreground = colorOf(style.foreground(), getForeground());
-        Color background = colorOf(style.background(), getBackground());
-        if (style.inverse()) {
-            Color swap = foreground;
-            foreground = background;
-            background = swap;
-        }
-        if (isSelected(column, row)) {
-            foreground = preferences.theme().selectionForeground();
-            background = preferences.theme().selectionBackground();
-        }
-        graphics.setColor(background);
-        graphics.fillRect(x, y, cellWidth * cell.width(), cellHeight);
-        graphics.setColor(foreground);
-        graphics.drawString(cell.text(), x, y + baselineOffset);
-        if (style.underline()) {
-            graphics.drawLine(x, y + baselineOffset + 1, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), y + baselineOffset + 1);
-        }
-    }
-
-    private void paintCursor(Graphics2D graphics, int cellWidth, int cellHeight, int border) {
-        if (!screen.cursor().visible()) {
-            return;
-        }
-        graphics.setColor(preferences.theme().cursor());
-        int x = border + screen.cursor().column() * cellWidth;
-        int y = border + screen.cursor().row() * cellHeight;
-        switch (preferences.cursorStyle()) {
-            case BLOCK -> graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
-            case UNDERLINE -> graphics.fillRect(x, y + cellHeight - 2, cellWidth, 2);
-            case BAR -> graphics.fillRect(x, y, 2, cellHeight);
-        }
-    }
-
-    private Color colorOf(TerminalColor color, Color fallback) {
-        return switch (color) {
-            case TerminalColor.Default ignored -> fallback;
-            case TerminalColor.Indexed indexed -> indexedColor(indexed.index(), fallback);
-            case TerminalColor.Rgb rgb -> new Color(rgb.red(), rgb.green(), rgb.blue());
-        };
-    }
-
-    private Color indexedColor(int index, Color fallback) {
-        Color[] colors = {
-                Color.BLACK,
-                new Color(205, 49, 49),
-                new Color(13, 188, 121),
-                new Color(229, 229, 16),
-                new Color(36, 114, 200),
-                new Color(188, 63, 188),
-                new Color(17, 168, 205),
-                new Color(229, 229, 229),
-                new Color(102, 102, 102),
-                new Color(241, 76, 76),
-                new Color(35, 209, 139),
-                new Color(245, 245, 67),
-                new Color(59, 142, 234),
-                new Color(214, 112, 214),
-                new Color(41, 184, 219),
-                Color.WHITE
-        };
-        return index >= 0 && index < colors.length ? colors[index] : fallback;
     }
 
     private void installInputHandling() {
@@ -644,7 +515,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private int outerBorderSize() {
-        return preferences.borderColor() == null ? 0 : preferences.borderSize();
+        return TerminalScreenPainter.outerBorderSize(preferences);
     }
 
     private void selectWord(SelectionPoint point) {
