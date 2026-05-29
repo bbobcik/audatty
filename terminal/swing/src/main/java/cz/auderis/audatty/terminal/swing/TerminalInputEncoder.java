@@ -7,23 +7,48 @@ import java.util.Optional;
 public final class TerminalInputEncoder {
 
     public Optional<byte[]> encode(KeyEvent event, boolean applicationCursorKeys) {
+        return encode(event, applicationCursorKeys, false);
+    }
+
+    public Optional<byte[]> encode(KeyEvent event, boolean applicationCursorKeys, boolean applicationKeypad) {
         if (event.getID() == KeyEvent.KEY_TYPED) {
             return encodeTyped(event);
         }
         if (event.getID() == KeyEvent.KEY_PRESSED) {
-            return encodePressedKey(event.getKeyCode(), event.getModifiersEx(), applicationCursorKeys);
+            return encodePressedKey(event.getKeyCode(), event.getModifiersEx(), applicationCursorKeys, applicationKeypad);
         }
         return Optional.empty();
     }
 
     public Optional<byte[]> encodePressedKey(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
+        return encodePressedKey(keyCode, modifiersEx, applicationCursorKeys, false);
+    }
+
+    public Optional<byte[]> encodePressedKey(
+            int keyCode,
+            int modifiersEx,
+            boolean applicationCursorKeys,
+            boolean applicationKeypad
+    ) {
         Optional<byte[]> controlSequence = controlSequence(keyCode, modifiersEx);
         if (controlSequence.isPresent()) {
             return controlSequence;
         }
+        Optional<String> modifiedFunctionSequence = modifiedFunctionSequence(keyCode, modifiersEx);
+        if (modifiedFunctionSequence.isPresent()) {
+            return bytes(modifiedFunctionSequence.orElseThrow());
+        }
+        Optional<String> modifiedEditingSequence = modifiedEditingSequence(keyCode, modifiersEx);
+        if (modifiedEditingSequence.isPresent()) {
+            return bytes(modifiedEditingSequence.orElseThrow());
+        }
         Optional<String> modifiedSequence = modifiedCursorSequence(keyCode, modifiersEx, applicationCursorKeys);
         if (modifiedSequence.isPresent()) {
             return bytes(modifiedSequence.orElseThrow());
+        }
+        Optional<String> keypadSequence = keypadSequence(keyCode, applicationKeypad);
+        if (keypadSequence.isPresent()) {
+            return bytes(keypadSequence.orElseThrow());
         }
         return switch (keyCode) {
             case KeyEvent.VK_ENTER -> bytes("\r");
@@ -56,7 +81,7 @@ public final class TerminalInputEncoder {
     }
 
     public Optional<byte[]> encode(KeyEvent event) {
-        return encode(event, false);
+        return encode(event, false, false);
     }
 
     public byte[] encodePaste(String text, boolean bracketedPaste) {
@@ -122,6 +147,79 @@ public final class TerminalInputEncoder {
         }
         int modifier = xtermModifier(modifiersEx);
         return modifier == 1 ? Optional.empty() : Optional.of("\u001B[1;" + modifier + finalByte);
+    }
+
+    private Optional<String> modifiedEditingSequence(int keyCode, int modifiersEx) {
+        String parameter = switch (keyCode) {
+            case KeyEvent.VK_INSERT -> "2";
+            case KeyEvent.VK_DELETE -> "3";
+            case KeyEvent.VK_PAGE_UP -> "5";
+            case KeyEvent.VK_PAGE_DOWN -> "6";
+            default -> null;
+        };
+        if (parameter == null) {
+            return Optional.empty();
+        }
+        int modifier = xtermModifier(modifiersEx);
+        return modifier == 1 ? Optional.empty() : Optional.of("\u001B[" + parameter + ';' + modifier + '~');
+    }
+
+    private Optional<String> modifiedFunctionSequence(int keyCode, int modifiersEx) {
+        int modifier = xtermModifier(modifiersEx);
+        if (modifier == 1) {
+            return Optional.empty();
+        }
+        String parameter = switch (keyCode) {
+            case KeyEvent.VK_F1 -> "1";
+            case KeyEvent.VK_F2 -> "1";
+            case KeyEvent.VK_F3 -> "1";
+            case KeyEvent.VK_F4 -> "1";
+            case KeyEvent.VK_F5 -> "15";
+            case KeyEvent.VK_F6 -> "17";
+            case KeyEvent.VK_F7 -> "18";
+            case KeyEvent.VK_F8 -> "19";
+            case KeyEvent.VK_F9 -> "20";
+            case KeyEvent.VK_F10 -> "21";
+            case KeyEvent.VK_F11 -> "23";
+            case KeyEvent.VK_F12 -> "24";
+            default -> null;
+        };
+        if (parameter == null) {
+            return Optional.empty();
+        }
+        String finalByte = switch (keyCode) {
+            case KeyEvent.VK_F1 -> "P";
+            case KeyEvent.VK_F2 -> "Q";
+            case KeyEvent.VK_F3 -> "R";
+            case KeyEvent.VK_F4 -> "S";
+            default -> "~";
+        };
+        return Optional.of("\u001B[" + parameter + ';' + modifier + finalByte);
+    }
+
+    private Optional<String> keypadSequence(int keyCode, boolean applicationKeypad) {
+        if (!applicationKeypad) {
+            return Optional.empty();
+        }
+        String suffix = switch (keyCode) {
+            case KeyEvent.VK_NUMPAD0 -> "p";
+            case KeyEvent.VK_NUMPAD1 -> "q";
+            case KeyEvent.VK_NUMPAD2 -> "r";
+            case KeyEvent.VK_NUMPAD3 -> "s";
+            case KeyEvent.VK_NUMPAD4 -> "t";
+            case KeyEvent.VK_NUMPAD5 -> "u";
+            case KeyEvent.VK_NUMPAD6 -> "v";
+            case KeyEvent.VK_NUMPAD7 -> "w";
+            case KeyEvent.VK_NUMPAD8 -> "x";
+            case KeyEvent.VK_NUMPAD9 -> "y";
+            case KeyEvent.VK_DECIMAL -> "n";
+            case KeyEvent.VK_DIVIDE -> "o";
+            case KeyEvent.VK_MULTIPLY -> "j";
+            case KeyEvent.VK_SUBTRACT -> "m";
+            case KeyEvent.VK_ADD -> "k";
+            default -> null;
+        };
+        return suffix == null ? Optional.empty() : Optional.of("\u001BO" + suffix);
     }
 
     private int xtermModifier(int modifiersEx) {

@@ -75,6 +75,7 @@ The initial fixture format is Java test data rather than external files so expec
 
 Fill remaining xterm keyboard sequence gaps for modified function keys, keypad behavior, and related protocol expectations.
 This subphase should land as one or more commits depending on surface area.
+The first Phase 4C slice adds xterm modified function and editing-key sequences and application keypad mode.
 
 ### Phase 4D: Unicode Width And Rendering
 

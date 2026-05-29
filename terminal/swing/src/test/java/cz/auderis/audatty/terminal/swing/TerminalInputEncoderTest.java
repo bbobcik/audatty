@@ -77,6 +77,28 @@ class TerminalInputEncoderTest {
     }
 
     @ParameterizedTest
+    @MethodSource("modifiedFunctionAndEditingCases")
+    void shouldEncodeModifiedFunctionAndEditingKeys(int keyCode, int modifiersEx, String expectedSequence) {
+        // Given
+        KeyEvent event = new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, 0, modifiersEx, keyCode, KeyEvent.CHAR_UNDEFINED);
+
+        // When / Then
+        assertThat(encoder.encode(event, false))
+                .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @ParameterizedTest
+    @MethodSource("applicationKeypadCases")
+    void shouldEncodeApplicationKeypadKeys(int keyCode, String expectedSequence) {
+        // Given
+        KeyEvent event = new KeyEvent(new JPanel(), KeyEvent.KEY_PRESSED, 0, 0, keyCode, KeyEvent.CHAR_UNDEFINED);
+
+        // When / Then
+        assertThat(encoder.encode(event, false, true))
+                .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
+    }
+
+    @ParameterizedTest
     @MethodSource("controlKeyCases")
     void shouldEncodeControlKeys(int keyCode, byte expectedByte) {
         // Given
@@ -113,6 +135,23 @@ class TerminalInputEncoderTest {
                 Arguments.of(KeyEvent.VK_UP, KeyEvent.SHIFT_DOWN_MASK, "\u001B[1;2A"),
                 Arguments.of(KeyEvent.VK_RIGHT, KeyEvent.ALT_DOWN_MASK, "\u001B[1;3C"),
                 Arguments.of(KeyEvent.VK_LEFT, KeyEvent.CTRL_DOWN_MASK, "\u001B[1;5D"));
+    }
+
+    private static Stream<Arguments> modifiedFunctionAndEditingCases() {
+        return Stream.of(
+                Arguments.of(KeyEvent.VK_F1, KeyEvent.SHIFT_DOWN_MASK, "\u001B[1;2P"),
+                Arguments.of(KeyEvent.VK_F4, KeyEvent.CTRL_DOWN_MASK, "\u001B[1;5S"),
+                Arguments.of(KeyEvent.VK_F12, KeyEvent.ALT_DOWN_MASK, "\u001B[24;3~"),
+                Arguments.of(KeyEvent.VK_DELETE, KeyEvent.CTRL_DOWN_MASK, "\u001B[3;5~"),
+                Arguments.of(KeyEvent.VK_PAGE_DOWN, KeyEvent.SHIFT_DOWN_MASK, "\u001B[6;2~"));
+    }
+
+    private static Stream<Arguments> applicationKeypadCases() {
+        return Stream.of(
+                Arguments.of(KeyEvent.VK_NUMPAD0, "\u001BOp"),
+                Arguments.of(KeyEvent.VK_NUMPAD5, "\u001BOu"),
+                Arguments.of(KeyEvent.VK_DECIMAL, "\u001BOn"),
+                Arguments.of(KeyEvent.VK_ADD, "\u001BOk"));
     }
 
     private static Stream<Arguments> pasteCases() {

@@ -98,6 +98,14 @@ public final class TerminalParser {
                 state = State.GROUND;
             }
             case '7', '8' -> state = State.GROUND;
+            case '=' -> {
+                screen.setApplicationKeypad(true);
+                state = State.GROUND;
+            }
+            case '>' -> {
+                screen.setApplicationKeypad(false);
+                state = State.GROUND;
+            }
             default -> state = State.GROUND;
         }
     }

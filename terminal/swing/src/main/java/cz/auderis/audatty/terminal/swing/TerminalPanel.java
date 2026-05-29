@@ -527,7 +527,7 @@ public final class TerminalPanel extends JComponent {
         if (event.getID() == KeyEvent.KEY_PRESSED && !specialKeysSentToServer && isTerminalControlKey(event)) {
             return;
         }
-        inputEncoder.encode(event, screen.applicationCursorKeys()).ifPresent(bytes -> {
+        inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad()).ifPresent(bytes -> {
             log.trace(
                     "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
                     inputKind(event),
@@ -553,7 +553,7 @@ public final class TerminalPanel extends JComponent {
         if (!specialKeysSentToServer || !isTerminalSpecialKey(keyCode)) {
             return false;
         }
-        inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys())
+        inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
                 .ifPresent(this::emitInput);
         return true;
     }

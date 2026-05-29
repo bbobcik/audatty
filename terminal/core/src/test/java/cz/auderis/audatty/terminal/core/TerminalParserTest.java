@@ -152,6 +152,20 @@ class TerminalParserTest {
         assertThat(screen.sgrMouseMode()).isEqualTo(expectedSgr);
     }
 
+    @ParameterizedTest
+    @MethodSource("applicationKeypadCases")
+    void shouldTrackApplicationKeypadMode(String sequence, boolean expectedEnabled) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(10, 2), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(sequence.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(screen.applicationKeypad()).isEqualTo(expectedEnabled);
+    }
+
     @Test
     void shouldConsumeCharacterSetDesignationsWithoutRenderingSelectors() {
         // Given
@@ -249,5 +263,11 @@ class TerminalParserTest {
                 Arguments.of("\u001B[?1002h", TerminalMouseTrackingMode.BUTTON_EVENT, false),
                 Arguments.of("\u001B[?1003h\u001B[?1006h", TerminalMouseTrackingMode.ANY_EVENT, true),
                 Arguments.of("\u001B[?1003h\u001B[?1003l", TerminalMouseTrackingMode.NONE, false));
+    }
+
+    private static Stream<Arguments> applicationKeypadCases() {
+        return Stream.of(
+                Arguments.of("\u001B=", true),
+                Arguments.of("\u001B=\u001B>", false));
     }
 }

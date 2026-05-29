@@ -17,6 +17,7 @@ public final class TerminalScreen {
     private boolean alternateScreen;
     private boolean bracketedPaste;
     private boolean applicationCursorKeys;
+    private boolean applicationKeypad;
     private TerminalMouseTrackingMode mouseTrackingMode;
     private boolean sgrMouseMode;
     private final int scrollbackLimit;
@@ -75,6 +76,15 @@ public final class TerminalScreen {
 
     public boolean applicationCursorKeys() {
         return applicationCursorKeys;
+    }
+
+    /**
+     * Indicates whether the remote application requested application keypad mode.
+     *
+     * @return {@code true} when keypad keys should emit application-keypad sequences
+     */
+    public boolean applicationKeypad() {
+        return applicationKeypad;
     }
 
     /**
@@ -307,6 +317,15 @@ public final class TerminalScreen {
 
     public void setApplicationCursorKeys(boolean enabled) {
         applicationCursorKeys = enabled;
+    }
+
+    /**
+     * Enables or disables application keypad mode.
+     *
+     * @param enabled {@code true} to emit application-keypad sequences
+     */
+    public void setApplicationKeypad(boolean enabled) {
+        applicationKeypad = enabled;
     }
 
     /**
