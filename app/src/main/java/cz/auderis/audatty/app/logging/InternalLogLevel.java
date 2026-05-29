@@ -13,11 +13,11 @@ public enum InternalLogLevel {
         this.severity = severity;
     }
 
-    int severity() {
+    public int severity() {
         return severity;
     }
 
-    boolean atLeast(InternalLogLevel other) {
+    public boolean atLeast(InternalLogLevel other) {
         return severity >= other.severity;
     }
 

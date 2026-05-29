@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
@@ -252,6 +253,7 @@ public final class MainWindowFactory {
         view.add(new JCheckBoxMenuItem(presentationModeAction));
 
         JMenu help = new JMenu("Help");
+        help.add(new JMenuItem(action("Diagnostics", null, () -> showDiagnostics(frame))));
         help.add(new JMenuItem(action("MCP Status", null, () -> showMcpStatus(frame))));
         help.add(new JMenuItem(action("About Audatty", null, () ->
                 JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE))));
@@ -1756,6 +1758,11 @@ public final class MainWindowFactory {
         if (mcpStatusLabel != null) {
             mcpStatusLabel.setText(mcpStatusText());
         }
+    }
+
+    private void showDiagnostics(JFrame frame) {
+        log.info("Diagnostics requested");
+        DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer());
     }
 
     private void showSessionDiagnostics(JFrame frame) {

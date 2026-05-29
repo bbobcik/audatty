@@ -38,6 +38,10 @@ The buffer exposes snapshots for future GUI and diagnostic surfaces.
 Snapshots include fresh all-message records, retained records, byte counters, and capacity counters.
 The buffer does not expose mutable internal lists.
 
+Audatty exposes the internal buffer through a modal diagnostics viewer under `Help -> Diagnostics`.
+The viewer displays records in a table, supports a log-level threshold filter, color-codes levels, and indicates records with stack traces in the level column.
+Stack traces are shown only in the record detail dialog so that the table stays readable.
+
 ## Consequences
 
 The programmatic bootstrap makes startup logging independent of an external Logback XML file.
@@ -45,8 +49,10 @@ The application can inspect recent diagnostics without reading log files from di
 Important warning and error context can survive longer than low-level trace noise.
 The compaction policy is approximate because it uses estimated record sizes rather than JVM object sizes.
 Future GUI log viewers should consume `InternalLogBufferSnapshot` rather than depending on Logback internals.
+The first GUI log viewer follows that boundary and does not read Logback files or appenders directly.
 
 ## Validation
 
 Unit tests cover group-level compaction for debug-only, info-level, warning-level, and retained-overflow scenarios.
+Unit tests cover diagnostics table filtering and stack-trace presence detection.
 The launch smoke test confirms the early bootstrap still emits console logs during command startup, Guice creation, module binding, and main-window creation.
