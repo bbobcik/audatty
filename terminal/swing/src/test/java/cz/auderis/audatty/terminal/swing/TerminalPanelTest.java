@@ -65,6 +65,7 @@ class TerminalPanelTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
         List<String> labels = new ArrayList<>();
         panel.addSpecialKeyPresentationListener(labels::add);
+        panel.setPresentationKeystrokeMode(PresentationKeystrokeMode.SPECIAL_ONLY);
 
         // When
         panel.handleTerminalSpecialKey(KeyEvent.VK_ENTER, 0);
@@ -496,6 +497,7 @@ class TerminalPanelTest {
         List<String> labels = new ArrayList<>();
         panel.addInputListener(emitted::add);
         panel.addSpecialKeyPresentationListener(labels::add);
+        panel.setPresentationKeystrokeMode(PresentationKeystrokeMode.SPECIAL_ONLY);
 
         // When
         boolean handled = panel.handleTerminalSpecialKey(KeyEvent.VK_LEFT, KeyEvent.CTRL_DOWN_MASK);
@@ -514,6 +516,7 @@ class TerminalPanelTest {
         List<String> labels = new ArrayList<>();
         panel.addInputListener(emitted::add);
         panel.addSpecialKeyPresentationListener(labels::add);
+        panel.setPresentationKeystrokeMode(PresentationKeystrokeMode.SPECIAL_ONLY);
         KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, KeyEvent.ALT_DOWN_MASK, KeyEvent.VK_1, KeyEvent.CHAR_UNDEFINED);
 
         // When
@@ -524,6 +527,40 @@ class TerminalPanelTest {
         // Then
         assertThat(emitted).containsExactly("\u001B1".getBytes(StandardCharsets.UTF_8));
         assertThat(labels).containsExactly("Alt+1");
+    }
+
+    @Test
+    void shouldHidePresentationKeystrokesWhenModeIsNone() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<String> labels = new ArrayList<>();
+        panel.addSpecialKeyPresentationListener(labels::add);
+
+        // When
+        panel.handleTerminalSpecialKey(KeyEvent.VK_ENTER, 0);
+
+        // Then
+        assertThat(labels).isEmpty();
+    }
+
+    @Test
+    void shouldShowPrintableKeyAfterSpecialKeyWhenFollowingModeIsActive() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<String> labels = new ArrayList<>();
+        panel.addSpecialKeyPresentationListener(labels::add);
+        panel.setPresentationKeystrokeMode(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
+        KeyEvent prefix = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_B, KeyEvent.CHAR_UNDEFINED);
+        KeyEvent typed = new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, 't');
+
+        // When
+        for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
+            listener.keyPressed(prefix);
+            listener.keyTyped(typed);
+        }
+
+        // Then
+        assertThat(labels).containsExactly("Ctrl+B", "t");
     }
 
     @Test

@@ -52,6 +52,7 @@ public final class TerminalPanel extends JComponent {
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_COLUMNS = 80;
     private static final int DEFAULT_ROWS = 24;
+    private static final int PRESENTATION_KEYSTROKE_FOLLOWING_MILLIS = 900;
     private static final int[] TERMINAL_SPECIAL_KEY_CODES = {
             KeyEvent.VK_ENTER,
             KeyEvent.VK_BACK_SPACE,
@@ -105,6 +106,9 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalHyperlinkRange pendingHyperlink;
     private transient boolean specialKeysSentToServer;
     private transient List<Consumer<Boolean>> specialKeyModeListeners;
+    private transient PresentationKeystrokeMode presentationKeystrokeMode;
+    private transient boolean presentationFollowingActive;
+    private transient Timer presentationFollowingTimer;
     private transient Timer resizeNotificationTimer;
     private transient Timer synchronizedOutputRepaintTimer;
 
@@ -143,6 +147,9 @@ public final class TerminalPanel extends JComponent {
         this.hyperlinkActivationHandler = TerminalHyperlinkActivationHandler.IGNORE;
         this.specialKeysSentToServer = true;
         this.specialKeyModeListeners = new ArrayList<>();
+        this.presentationKeystrokeMode = PresentationKeystrokeMode.NONE;
+        this.presentationFollowingTimer = new Timer(PRESENTATION_KEYSTROKE_FOLLOWING_MILLIS, event -> presentationFollowingActive = false);
+        this.presentationFollowingTimer.setRepeats(false);
         this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
         this.resizeNotificationTimer.setRepeats(false);
         this.synchronizedOutputRepaintTimer = new Timer(SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS, event -> repaintImmediately());
@@ -214,6 +221,23 @@ public final class TerminalPanel extends JComponent {
 
     public void removeSpecialKeyPresentationListener(Consumer<String> listener) {
         specialKeyPresentationListeners.remove(listener);
+    }
+
+    public PresentationKeystrokeMode presentationKeystrokeMode() {
+        return presentationKeystrokeMode;
+    }
+
+    public void setPresentationKeystrokeMode(PresentationKeystrokeMode presentationKeystrokeMode) {
+        PresentationKeystrokeMode mode = presentationKeystrokeMode == null
+                ? PresentationKeystrokeMode.NONE
+                : presentationKeystrokeMode;
+        if (this.presentationKeystrokeMode == mode) {
+            return;
+        }
+        this.presentationKeystrokeMode = mode;
+        this.presentationFollowingActive = false;
+        this.presentationFollowingTimer.stop();
+        log.info("Terminal presentation keystroke mode changed mode={}", mode);
     }
 
     public void addFocusStateListener(Consumer<Boolean> listener) {
@@ -653,9 +677,7 @@ public final class TerminalPanel extends JComponent {
             return;
         }
         inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad()).ifPresent(bytes -> {
-            if (event.getID() == KeyEvent.KEY_PRESSED && isPresentationSpecialKey(event)) {
-                emitSpecialKeyPresentation(inputKind(event));
-            }
+            emitPresentationKeyLabel(event);
             log.trace(
                     "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
                     inputKind(event),
@@ -664,6 +686,34 @@ public final class TerminalPanel extends JComponent {
                     bytes.length);
             emitInput(bytes);
         });
+    }
+
+    private void emitPresentationKeyLabel(KeyEvent event) {
+        if (presentationKeystrokeMode == PresentationKeystrokeMode.NONE) {
+            return;
+        }
+        if (event.getID() == KeyEvent.KEY_PRESSED && isPresentationSpecialKey(event)) {
+            emitSpecialKeyPresentation(inputKind(event));
+            activatePresentationFollowing();
+            return;
+        }
+        if (presentationKeystrokeMode != PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING || !presentationFollowingActive) {
+            return;
+        }
+        if (event.getID() == KeyEvent.KEY_TYPED) {
+            String label = printablePresentationLabel(event.getKeyChar());
+            if (!label.isBlank()) {
+                emitSpecialKeyPresentation(label);
+                activatePresentationFollowing();
+            }
+        }
+    }
+
+    private void activatePresentationFollowing() {
+        if (presentationKeystrokeMode == PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING) {
+            presentationFollowingActive = true;
+            presentationFollowingTimer.restart();
+        }
     }
 
     @Override
@@ -683,7 +733,10 @@ public final class TerminalPanel extends JComponent {
         }
         inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
                 .ifPresent(bytes -> {
-                    emitSpecialKeyPresentation(inputKind(keyCode, modifiersEx));
+                    if (presentationKeystrokeMode != PresentationKeystrokeMode.NONE) {
+                        emitSpecialKeyPresentation(inputKind(keyCode, modifiersEx));
+                        activatePresentationFollowing();
+                    }
                     emitInput(bytes);
                 });
         return true;
@@ -858,7 +911,7 @@ public final class TerminalPanel extends JComponent {
 
     private String inputKind(KeyEvent event) {
         if (event.getID() == KeyEvent.KEY_TYPED) {
-            return "printable";
+            return printablePresentationLabel(event.getKeyChar());
         }
         if (isTerminalControlKey(event)) {
             return inputKind(event.getKeyCode(), event.getModifiersEx());
@@ -907,6 +960,13 @@ public final class TerminalPanel extends JComponent {
             text.append("Meta+");
         }
         return text.toString();
+    }
+
+    private String printablePresentationLabel(char character) {
+        if (character == KeyEvent.CHAR_UNDEFINED || Character.isISOControl(character)) {
+            return "";
+        }
+        return Character.toString(character);
     }
 
     private int lineCount(String text) {

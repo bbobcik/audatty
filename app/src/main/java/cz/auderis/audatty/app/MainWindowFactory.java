@@ -43,6 +43,7 @@ import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
 import cz.auderis.audatty.terminal.swing.TerminalFontRendering;
 import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
+import cz.auderis.audatty.terminal.swing.PresentationKeystrokeMode;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;
@@ -54,6 +55,7 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
+import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JColorChooser;
 import javax.swing.JCheckBoxMenuItem;
@@ -76,6 +78,7 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.JTree;
+import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
 import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
@@ -147,12 +150,17 @@ public final class MainWindowFactory {
     private JLabel statusLabel;
     private JLabel mcpStatusLabel;
     private JPanel mainPanel;
+    private JPanel presentationPalette;
+    private JToggleButton presentationKeysOffButton;
+    private JToggleButton presentationKeysSpecialButton;
+    private JToggleButton presentationKeysFollowingButton;
     private JTree connectionTree;
     private DefaultTreeModel treeModel;
     private DefaultMutableTreeNode rootTreeNode;
     private ApplicationSettings settings;
     private CommandEditorDialog commandEditorDialog;
     private InputSequenceDialog inputSequenceDialog;
+    private ActiveSessionNode presentingSession;
 
     public JFrame create() {
         log.trace("Creating main application window");
@@ -183,6 +191,8 @@ public final class MainWindowFactory {
         JPanel managerPanel = new JPanel(new BorderLayout());
         managerPanel.add(new JScrollPane(connectionTree), BorderLayout.CENTER);
         managerPanel.add(managerButtons(), BorderLayout.SOUTH);
+        presentationPalette = presentationPalette();
+        managerPanel.add(presentationPalette, BorderLayout.EAST);
 
         JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, managerPanel, mainPanel);
         splitPane.setResizeWeight(0.0);
@@ -205,6 +215,39 @@ public final class MainWindowFactory {
         panel.add(new JButton(moveDownAction), "");
         panel.add(new JButton(deleteNodeAction), "");
         return panel;
+    }
+
+    private JPanel presentationPalette() {
+        JPanel panel = new JPanel(new MigLayout("insets 4, gap 0, flowy", "[32!]", "[][][]"));
+        panel.setVisible(false);
+        presentationKeysOffButton = presentationModeButton(
+                PresentationKeystrokeMode.NONE,
+                new PaletteIcon(PaletteIconKind.NONE),
+                "Hide presentation keystrokes");
+        presentationKeysSpecialButton = presentationModeButton(
+                PresentationKeystrokeMode.SPECIAL_ONLY,
+                new PaletteIcon(PaletteIconKind.SPECIAL),
+                "Show special keystrokes");
+        presentationKeysFollowingButton = presentationModeButton(
+                PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING,
+                new PaletteIcon(PaletteIconKind.FOLLOWING),
+                "Show special keystrokes and following printable keys");
+        ButtonGroup group = new ButtonGroup();
+        group.add(presentationKeysOffButton);
+        group.add(presentationKeysSpecialButton);
+        group.add(presentationKeysFollowingButton);
+        panel.add(presentationKeysOffButton, "w 28!, h 28!, wrap");
+        panel.add(presentationKeysSpecialButton, "w 28!, h 28!, wrap");
+        panel.add(presentationKeysFollowingButton, "w 28!, h 28!, wrap");
+        return panel;
+    }
+
+    private JToggleButton presentationModeButton(PresentationKeystrokeMode mode, Icon icon, String tooltip) {
+        JToggleButton button = new JToggleButton(icon);
+        button.setToolTipText(tooltip);
+        button.setFocusable(false);
+        button.addActionListener(event -> setPresentationKeystrokeMode(mode));
+        return button;
     }
 
     private JPanel statusBar() {
@@ -416,15 +459,63 @@ public final class MainWindowFactory {
         if (PresentationWindow.isPresenting()) {
             log.info("Presentation mode toggle requested: stop");
             PresentationWindow.stopPresenting();
+            stopPresentationControls();
             return;
         }
         log.info("Presentation mode toggle requested: start");
-        selectedSession().ifPresent(session -> PresentationWindow.present(
-                session.title,
-                session.presentationTitle,
-                settings.presentationSettings(),
-                session.terminalPanel,
-                () -> presentationModeAction.putValue(Action.SELECTED_KEY, false)));
+        selectedSession().ifPresent(session -> {
+            presentingSession = session;
+            PresentationKeystrokeMode initialMode = settings.presentationSettings().showSpecialKeys()
+                    ? PresentationKeystrokeMode.SPECIAL_ONLY
+                    : PresentationKeystrokeMode.NONE;
+            session.terminalPanel.setPresentationKeystrokeMode(initialMode);
+            updatePresentationPalette(initialMode);
+            PresentationWindow.present(
+                    session.title,
+                    session.presentationTitle,
+                    settings.presentationSettings(),
+                    session.terminalPanel,
+                    () -> {
+                        presentationModeAction.putValue(Action.SELECTED_KEY, false);
+                        stopPresentationControls();
+                    });
+            refreshActionState();
+        });
+    }
+
+    private void stopPresentationControls() {
+        if (presentingSession != null) {
+            presentingSession.terminalPanel.setPresentationKeystrokeMode(PresentationKeystrokeMode.NONE);
+        }
+        presentingSession = null;
+        if (presentationPalette != null) {
+            presentationPalette.setVisible(false);
+            presentationPalette.revalidate();
+            presentationPalette.repaint();
+        }
+        log.debug("Presentation controls hidden");
+    }
+
+    private void setPresentationKeystrokeMode(PresentationKeystrokeMode mode) {
+        ActiveSessionNode session = presentingSession;
+        if (session == null) {
+            return;
+        }
+        session.terminalPanel.setPresentationKeystrokeMode(mode);
+        updatePresentationPalette(mode);
+        log.info("Presentation keystroke mode selected sessionId={} title={} mode={}", session.id, session.title, mode);
+    }
+
+    private void updatePresentationPalette(PresentationKeystrokeMode mode) {
+        if (presentationPalette == null) {
+            return;
+        }
+        presentationPalette.setVisible(PresentationWindow.isPresenting() || presentingSession != null);
+        presentationKeysOffButton.setSelected(mode == PresentationKeystrokeMode.NONE);
+        presentationKeysSpecialButton.setSelected(mode == PresentationKeystrokeMode.SPECIAL_ONLY);
+        presentationKeysFollowingButton.setSelected(mode == PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
+        presentationPalette.revalidate();
+        presentationPalette.repaint();
     }
 
     private void showSelectedNode(JFrame frame) {
@@ -1831,6 +1922,11 @@ public final class MainWindowFactory {
         presentationModeAction.setEnabled(hasSelectedSession || PresentationWindow.isPresenting());
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer()).orElse(false));
         presentationModeAction.putValue(Action.SELECTED_KEY, PresentationWindow.isPresenting());
+        if (presentingSession != null) {
+            updatePresentationPalette(presentingSession.terminalPanel.presentationKeystrokeMode());
+        } else if (presentationPalette != null) {
+            presentationPalette.setVisible(false);
+        }
         addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());
         addServerAction.setEnabled(selectedGroupTreeNode().isPresent());
         duplicateNodeAction.setEnabled(selectedTreeNode()
@@ -2375,6 +2471,58 @@ public final class MainWindowFactory {
         @Override
         default void changedUpdate(DocumentEvent event) {
             update();
+        }
+    }
+
+    private enum PaletteIconKind {
+        NONE,
+        SPECIAL,
+        FOLLOWING
+    }
+
+    private static final class PaletteIcon implements Icon {
+
+        private static final int SIZE = 18;
+
+        private final PaletteIconKind kind;
+
+        private PaletteIcon(PaletteIconKind kind) {
+            this.kind = kind;
+        }
+
+        @Override
+        public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            Graphics2D graphics2d = (Graphics2D) graphics.create();
+            try {
+                graphics2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                graphics2d.setColor(component.isEnabled() ? new Color(40, 40, 40) : new Color(140, 140, 140));
+                graphics2d.drawRoundRect(x + 2, y + 3, 14, 11, 3, 3);
+                graphics2d.setFont(component.getFont().deriveFont(Font.BOLD, 9f));
+                switch (kind) {
+                    case NONE -> {
+                        graphics2d.drawLine(x + 3, y + 15, x + 16, y + 2);
+                    }
+                    case SPECIAL -> {
+                        graphics2d.drawString("*", x + 7, y + 12);
+                    }
+                    case FOLLOWING -> {
+                        graphics2d.drawString("*", x + 4, y + 12);
+                        graphics2d.drawString("+", x + 10, y + 12);
+                    }
+                }
+            } finally {
+                graphics2d.dispose();
+            }
+        }
+
+        @Override
+        public int getIconWidth() {
+            return SIZE;
+        }
+
+        @Override
+        public int getIconHeight() {
+            return SIZE;
         }
     }
 

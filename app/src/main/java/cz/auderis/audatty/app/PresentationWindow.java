@@ -145,7 +145,7 @@ final class PresentationWindow extends JFrame {
         contentPanel.add(presentationTitleLabel, BorderLayout.NORTH);
         mirrorLayer.setMirror(mirror);
         contentPanel.add(mirrorLayer, BorderLayout.CENTER);
-        attachSpecialKeyListener(effectiveSettings.showSpecialKeys());
+        attachSpecialKeyListener();
         contentPanel.revalidate();
         contentPanel.repaint();
         refreshTimer.start();
@@ -165,10 +165,9 @@ final class PresentationWindow extends JFrame {
         mirrorLayer.add(specialKeyOverlay, JLayeredPane.PALETTE_LAYER);
     }
 
-    private void attachSpecialKeyListener(boolean enabled) {
+    private void attachSpecialKeyListener() {
         specialKeyOverlay.setVisible(false);
-        if (!enabled || source == null) {
-            log.debug("Presentation special-key overlay disabled");
+        if (source == null) {
             return;
         }
         specialKeyOverlay.setForeground(Color.WHITE);
@@ -184,7 +183,7 @@ final class PresentationWindow extends JFrame {
             specialKeyOverlayTimer.restart();
         };
         source.addSpecialKeyPresentationListener(specialKeyListener);
-        log.debug("Presentation special-key overlay enabled");
+        log.debug("Presentation special-key overlay listener enabled");
     }
 
     private void detachSpecialKeyListener() {
