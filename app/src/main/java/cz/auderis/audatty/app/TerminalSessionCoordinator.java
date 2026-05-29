@@ -121,6 +121,14 @@ public class TerminalSessionCoordinator {
         semanticModel.recordIdentity(identity);
     }
 
+    public void recordSessionStarted(boolean selected) {
+        semanticModel.recordSessionStarted(selected);
+    }
+
+    public void recordSelected(boolean selected) {
+        semanticModel.recordSelected(selected);
+    }
+
     public void recordParserPlugin(String parserPluginId) {
         semanticModel.recordParserPlugin(parserPluginId);
     }

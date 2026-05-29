@@ -50,6 +50,26 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource({ "true", "false" })
+    void shouldTrackRuntimeSelectionAndActivityWithAppProvenance(boolean selected) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.recordSessionStarted(selected);
+
+        // Then
+        assertThat(model.snapshot().sessionStartedAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+        assertThat(model.snapshot().selected()).contains(selected);
+        assertThat(model.snapshot().lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+        assertThat(model.snapshot().runtimeProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("app-session");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource(textBlock = """
             file://prod.example/srv/app, prod.example, /srv/app
             file:///home/user,         '',           /home/user

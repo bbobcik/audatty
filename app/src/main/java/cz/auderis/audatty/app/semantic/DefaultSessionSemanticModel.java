@@ -20,6 +20,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final List<SessionLocalActivity> recentLocalActivities;
     private SessionIdentity identity;
     private SessionSemanticProvenance identityProvenance;
+    private Instant sessionStartedAt;
+    private Boolean selected;
+    private Instant lastActivityAt;
+    private SessionSemanticProvenance runtimeProvenance;
     private String connectionState;
     private SessionSemanticProvenance connectionStateProvenance;
     private SessionCurrentDirectory currentDirectory;
@@ -55,11 +59,12 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.terminalFeatures = SessionTerminalFeatures.defaults();
         this.remoteHost = "";
         this.updatedAt = this.clock.instant();
+        this.lastActivityAt = this.updatedAt;
     }
 
     public synchronized void setRemoteHost(String remoteHost) {
         this.remoteHost = remoteHost == null ? "" : remoteHost;
-        updatedAt = clock.instant();
+        touch(clock.instant());
     }
 
     @Override
@@ -67,6 +72,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         return new SessionSemanticSnapshot(
                 Optional.ofNullable(identity),
                 Optional.ofNullable(identityProvenance),
+                Optional.ofNullable(sessionStartedAt),
+                Optional.ofNullable(selected),
+                Optional.ofNullable(lastActivityAt),
+                Optional.ofNullable(runtimeProvenance),
                 Optional.ofNullable(connectionState),
                 Optional.ofNullable(connectionStateProvenance),
                 Optional.ofNullable(currentDirectory),
@@ -98,7 +107,30 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "saved-profile",
                 SemanticObservationConfidence.HIGH,
                 now);
-        updatedAt = now;
+        touch(now);
+    }
+
+    public synchronized void recordSessionStarted(boolean selected) {
+        Instant now = clock.instant();
+        if (sessionStartedAt == null) {
+            sessionStartedAt = now;
+        }
+        this.selected = selected;
+        this.runtimeProvenance = new SessionSemanticProvenance(
+                "app-session",
+                SemanticObservationConfidence.HIGH,
+                now);
+        touch(now);
+    }
+
+    public synchronized void recordSelected(boolean selected) {
+        Instant now = clock.instant();
+        this.selected = selected;
+        this.runtimeProvenance = new SessionSemanticProvenance(
+                "app-session",
+                SemanticObservationConfidence.HIGH,
+                now);
+        touch(now);
     }
 
     public synchronized void recordConnectionState(String connectionState) {
@@ -111,7 +143,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "ssh-session",
                 SemanticObservationConfidence.HIGH,
                 now);
-        updatedAt = now;
+        touch(now);
     }
 
     public synchronized void recordTerminalSize(TerminalSize terminalSize) {
@@ -124,7 +156,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "terminal-panel",
                 SemanticObservationConfidence.HIGH,
                 now);
-        updatedAt = now;
+        touch(now);
     }
 
     public synchronized void recordTerminalFocus(boolean focused) {
@@ -134,7 +166,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "terminal-panel",
                 SemanticObservationConfidence.HIGH,
                 now);
-        updatedAt = now;
+        touch(now);
     }
 
     public synchronized void recordParserPlugin(String parserPluginId) {
@@ -147,7 +179,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "saved-profile",
                 SemanticObservationConfidence.HIGH,
                 now);
-        updatedAt = now;
+        touch(now);
     }
 
     public synchronized void recordFeaturePolicy(SessionFeaturePolicyState featurePolicy) {
@@ -160,7 +192,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "saved-profile",
                 SemanticObservationConfidence.HIGH,
                 now);
-        updatedAt = now;
+        touch(now);
     }
 
     public synchronized void recordLocalActivity(SessionLocalActivityType type, String source, java.util.Map<String, String> attributes) {
@@ -169,7 +201,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         while (recentLocalActivities.size() > recentEventLimit) {
             recentLocalActivities.removeFirst();
         }
-        updatedAt = now;
+        touch(now);
     }
 
     @Override
@@ -198,7 +230,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         } else if (event.type() == TerminalSemanticEventType.CURSOR_SHAPE_CHANGED) {
             terminalFeatures = terminalFeatures.withCursorShape(event.attributes().getOrDefault("shape", "DEFAULT"));
         }
-        updatedAt = now;
+        touch(now);
     }
 
     private void addRecentEvent(TerminalSemanticEvent event) {
@@ -249,6 +281,11 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         return !announcedHost.isBlank()
                 && !expectedHost.isBlank()
                 && !announcedHost.equalsIgnoreCase(expectedHost);
+    }
+
+    private void touch(Instant now) {
+        updatedAt = now;
+        lastActivityAt = now;
     }
 
 }

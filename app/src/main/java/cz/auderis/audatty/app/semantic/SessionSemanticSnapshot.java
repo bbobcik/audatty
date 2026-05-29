@@ -10,6 +10,10 @@ import java.util.Optional;
 public record SessionSemanticSnapshot(
         Optional<SessionIdentity> identity,
         Optional<SessionSemanticProvenance> identityProvenance,
+        Optional<Instant> sessionStartedAt,
+        Optional<Boolean> selected,
+        Optional<Instant> lastActivityAt,
+        Optional<SessionSemanticProvenance> runtimeProvenance,
         Optional<String> connectionState,
         Optional<SessionSemanticProvenance> connectionStateProvenance,
         Optional<SessionCurrentDirectory> currentDirectory,
@@ -33,6 +37,10 @@ public record SessionSemanticSnapshot(
     public SessionSemanticSnapshot {
         identity = identity == null ? Optional.empty() : identity;
         identityProvenance = identityProvenance == null ? Optional.empty() : identityProvenance;
+        sessionStartedAt = sessionStartedAt == null ? Optional.empty() : sessionStartedAt;
+        selected = selected == null ? Optional.empty() : selected;
+        lastActivityAt = lastActivityAt == null ? Optional.empty() : lastActivityAt;
+        runtimeProvenance = runtimeProvenance == null ? Optional.empty() : runtimeProvenance;
         connectionState = connectionState == null ? Optional.empty() : connectionState;
         connectionStateProvenance = connectionStateProvenance == null ? Optional.empty() : connectionStateProvenance;
         currentDirectory = currentDirectory == null ? Optional.empty() : currentDirectory;
@@ -60,6 +68,10 @@ public record SessionSemanticSnapshot(
 
     public static SessionSemanticSnapshot empty(Instant updatedAt) {
         return new SessionSemanticSnapshot(
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),

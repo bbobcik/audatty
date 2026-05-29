@@ -53,6 +53,13 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "saved-profile",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of(Instant.parse("2026-05-29T12:00:00Z")),
+                                Optional.of(true),
+                                Optional.of(Instant.parse("2026-05-29T12:00:01Z")),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "app-session",
+                                        SemanticObservationConfidence.HIGH,
+                                        Instant.parse("2026-05-29T12:00:01Z"))),
                                 Optional.of("CONNECTED"),
                                 Optional.of(new SessionSemanticProvenance(
                                         "ssh-session",

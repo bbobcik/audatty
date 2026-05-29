@@ -13,6 +13,12 @@ public record McpSessionSemanticSnapshot(
         String identitySource,
         String identityConfidence,
         Instant identityObservedAt,
+        Instant sessionStartedAt,
+        Boolean selected,
+        Instant lastActivityAt,
+        String runtimeSource,
+        String runtimeConfidence,
+        Instant runtimeObservedAt,
         String connectionState,
         String connectionStateSource,
         String connectionStateConfidence,
@@ -85,6 +91,12 @@ public record McpSessionSemanticSnapshot(
         }
         if (identityConfidence == null) {
             identityConfidence = "";
+        }
+        if (runtimeSource == null) {
+            runtimeSource = "";
+        }
+        if (runtimeConfidence == null) {
+            runtimeConfidence = "";
         }
         if (connectionState == null) {
             connectionState = "";
@@ -187,6 +199,12 @@ public record McpSessionSemanticSnapshot(
                 "",
                 0,
                 "",
+                "",
+                "",
+                null,
+                null,
+                null,
+                null,
                 "",
                 "",
                 null,

@@ -57,6 +57,7 @@ class AppMcpSessionRegistryTest {
                 "prod.example.test",
                 22,
                 "ops"));
+        semanticModel.recordSessionStarted(true);
         semanticModel.recordConnectionState("CONNECTED");
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
                 25,
@@ -89,6 +90,12 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().identitySource()).isEqualTo("saved-profile");
                     assertThat(session.semanticSnapshot().identityConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().identityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().sessionStartedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().selected()).isTrue();
+                    assertThat(session.semanticSnapshot().lastActivityAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().runtimeSource()).isEqualTo("app-session");
+                    assertThat(session.semanticSnapshot().runtimeConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().runtimeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().connectionState()).isEqualTo("CONNECTED");
                     assertThat(session.semanticSnapshot().connectionStateSource()).isEqualTo("ssh-session");
                     assertThat(session.semanticSnapshot().connectionStateConfidence()).isEqualTo("HIGH");

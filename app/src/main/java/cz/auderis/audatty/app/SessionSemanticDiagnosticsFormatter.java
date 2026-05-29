@@ -16,6 +16,7 @@ final class SessionSemanticDiagnosticsFormatter {
     String format(SessionSemanticSnapshot snapshot) {
         StringBuilder text = new StringBuilder();
         appendIdentity(text, snapshot);
+        appendRuntime(text, snapshot);
         text.append("Connection state: ").append(snapshot.connectionState().orElse("unknown")).append(System.lineSeparator());
         text.append("Connection state source: ")
                 .append(snapshot.connectionStateProvenance()
@@ -83,6 +84,24 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Source: ").append(directory.provenance().source()).append(System.lineSeparator());
         text.append("  Confidence: ").append(directory.provenance().confidence()).append(System.lineSeparator());
         text.append("  Observed: ").append(TIMESTAMP_FORMAT.format(directory.observedAt())).append(System.lineSeparator());
+    }
+
+    private void appendRuntime(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Runtime").append(System.lineSeparator());
+        text.append("  Started: ")
+                .append(snapshot.sessionStartedAt().map(TIMESTAMP_FORMAT::format).orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Selected: ")
+                .append(snapshot.selected().map(Object::toString).orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Last activity: ")
+                .append(snapshot.lastActivityAt().map(TIMESTAMP_FORMAT::format).orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Source: ")
+                .append(snapshot.runtimeProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
     }
 
     private void appendRecentEvents(StringBuilder text, SessionSemanticSnapshot snapshot) {

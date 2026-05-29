@@ -399,10 +399,12 @@ public final class MainWindowFactory {
         mainPanel.removeAll();
         if (selected instanceof GroupNode groupNode) {
             mcpSessionRegistry.select("");
+            recordSelectedSession("");
             mainPanel.add(groupPanel(frame, groupNode), BorderLayout.CENTER);
             statusLabel.setText("GROUP: " + groupNode.name);
         } else if (selected instanceof ServerNode serverNode) {
             mcpSessionRegistry.select("");
+            recordSelectedSession("");
             mainPanel.add(serverPanel(frame, serverNode), BorderLayout.CENTER);
             statusLabel.setText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
@@ -410,6 +412,7 @@ public final class MainWindowFactory {
             sessionNode.terminalPanel.requestFocusInWindow();
             updateStatus(sessionNode);
             mcpSessionRegistry.select(sessionNode.id);
+            recordSelectedSession(sessionNode.id);
         }
         mainPanel.revalidate();
         mainPanel.repaint();
@@ -1112,6 +1115,7 @@ public final class MainWindowFactory {
                 parameters.get().host(),
                 parameters.get().port(),
                 parameters.get().username()));
+        coordinator.recordSessionStarted(true);
         coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
         coordinator.recordFeaturePolicy(SessionFeaturePolicyState.conservative(effective.terminalPreferences().pastePolicy().name()));
         mcpSessionRegistry.register(
@@ -1215,6 +1219,22 @@ public final class MainWindowFactory {
             if (child instanceof ActiveSessionNode sessionNode) {
                 sessionNode.coordinator.recordSftpTransferActivity(activity);
             }
+        }
+    }
+
+    private void recordSelectedSession(String selectedSessionId) {
+        for (int index = 0; index < rootTreeNode.getChildCount(); index++) {
+            recordSelectedSession((DefaultMutableTreeNode) rootTreeNode.getChildAt(index), selectedSessionId);
+        }
+    }
+
+    private void recordSelectedSession(DefaultMutableTreeNode node, String selectedSessionId) {
+        Object value = node.getUserObject();
+        if (value instanceof ActiveSessionNode sessionNode) {
+            sessionNode.coordinator.recordSelected(sessionNode.id.equals(selectedSessionId));
+        }
+        for (int index = 0; index < node.getChildCount(); index++) {
+            recordSelectedSession((DefaultMutableTreeNode) node.getChildAt(index), selectedSessionId);
         }
     }
 
