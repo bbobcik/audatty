@@ -39,7 +39,9 @@ class AppMcpResourceProtocolTest {
             "audatty://application/status",
             "audatty://capabilities/mcp-coverage",
             "audatty://connection-manager/profiles",
-            "audatty://sessions/active"
+            "audatty://sessions/active",
+            "audatty://logs/internal",
+            "audatty://presentation/status"
     })
     void shouldReturnTextContentForAdvertisedAppResources(String uri) {
         // When
@@ -104,12 +106,48 @@ class AppMcpResourceProtocolTest {
                 .contains("\"clientId\":\"agent-a\"");
     }
 
+    @Test
+    void shouldCallSessionDiagnosticsToolWithArguments() {
+        // Given
+        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
+        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", true);
+        DefaultMcpProtocolService service = new DefaultMcpProtocolService(
+                new ContributionMcpMethodRegistry(Set.of(new DiagnosticsMcpOperations_McpContribution(
+                        new DiagnosticsMcpOperations(sessionRegistry)))),
+                new SettingsJsonMapper().objectMapper());
+
+        // When
+        Object response = service.handle(Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "tools/call",
+                "params", Map.of(
+                        "name", "diagnostics.connection.read",
+                        "arguments", Map.of("sessionId", "session-1"))));
+
+        // Then
+        assertThat(response)
+                .asInstanceOf(MAP)
+                .extractingByKey("result")
+                .asInstanceOf(MAP)
+                .extractingByKey("content")
+                .asInstanceOf(LIST)
+                .singleElement()
+                .asInstanceOf(MAP)
+                .extractingByKey("text")
+                .asString()
+                .contains("\"sessionId\":\"session-1\"");
+    }
+
     private static Set<McpEndpointContribution> contributions() {
+        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry();
         return Set.of(
                 new ApplicationStatusMcpOperations_McpContribution(new ApplicationStatusMcpOperations(new FakeApplicationStatusSource())),
                 new CapabilityCoverageMcpOperations_McpContribution(new CapabilityCoverageMcpOperations(new FakeCapabilityCoverageSource())),
                 new ConnectionManagerMcpOperations_McpContribution(new ConnectionManagerMcpOperations(new FakeConnectionProfileSource())),
-                new ActiveSessionMcpOperations_McpContribution(new ActiveSessionMcpOperations(new FakeActiveSessionSource())));
+                new ActiveSessionMcpOperations_McpContribution(new ActiveSessionMcpOperations(new FakeActiveSessionSource())),
+                new DiagnosticsMcpOperations_McpContribution(new DiagnosticsMcpOperations(sessionRegistry)));
     }
 
     private static final class FakeApplicationStatusSource implements McpApplicationStatusSource {

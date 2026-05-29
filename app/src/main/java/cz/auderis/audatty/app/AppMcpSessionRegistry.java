@@ -8,6 +8,8 @@ import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpSessionSemanticSnapshot;
+import cz.auderis.audatty.mcp.api.McpSessionDiagnostics;
+import cz.auderis.audatty.mcp.api.McpTerminalHealth;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import lombok.extern.slf4j.Slf4j;
@@ -214,6 +216,41 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 .toList();
     }
 
+    public McpSessionSemanticSnapshot semanticSnapshot(String sessionId) {
+        SessionState state = sessions.get(normalize(sessionId));
+        if (state == null) {
+            log.warn("MCP semantic snapshot requested for unknown sessionId={}", sessionId);
+            return McpSessionSemanticSnapshot.unknown(Instant.now(clock));
+        }
+        return state.semanticSnapshot(Instant.now(clock));
+    }
+
+    public McpSessionDiagnostics connectionDiagnostics(String sessionId) {
+        McpSessionSemanticSnapshot snapshot = semanticSnapshot(sessionId);
+        return new McpSessionDiagnostics(
+                snapshot.sessionId(),
+                snapshot.connectionState(),
+                snapshot.shellState(),
+                snapshot.currentDirectoryPath(),
+                snapshot.semanticDiscrepancyCount(),
+                snapshot.recentTerminalEventCount(),
+                snapshot.recentLocalActivityCount());
+    }
+
+    public McpTerminalHealth terminalHealth(String sessionId) {
+        McpSessionSemanticSnapshot snapshot = semanticSnapshot(sessionId);
+        return new McpTerminalHealth(
+                snapshot.sessionId(),
+                snapshot.terminalColumns(),
+                snapshot.terminalRows(),
+                snapshot.alternateScreen(),
+                snapshot.bracketedPaste(),
+                snapshot.focusReporting(),
+                snapshot.mouseMode(),
+                snapshot.parserPluginId(),
+                snapshot.recentTerminalEventTypes());
+    }
+
     private record SessionState(
             String sessionId,
             String savedServerId,
@@ -317,7 +354,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
         private McpSessionSemanticSnapshot semanticSnapshot(Instant now) {
             if (semanticStateSource == null) {
-                return McpSessionSemanticSnapshot.unknown(now);
+                return summarySemanticSnapshot(now);
             }
             SessionSemanticSnapshot snapshot = semanticStateSource.snapshot();
             return new McpSessionSemanticSnapshot(
@@ -426,6 +463,95 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                             .map(activity -> activity.type().name())
                             .distinct()
                             .toList());
+        }
+
+        private McpSessionSemanticSnapshot summarySemanticSnapshot(Instant now) {
+            return new McpSessionSemanticSnapshot(
+                    sessionId,
+                    savedServerId,
+                    title,
+                    remoteHost,
+                    remotePort,
+                    username,
+                    "app-session",
+                    "HIGH",
+                    sessionStartTimestamp,
+                    sessionStartTimestamp,
+                    selected,
+                    sessionStartTimestamp,
+                    "app-session",
+                    "HIGH",
+                    now,
+                    connectionState,
+                    "app-session",
+                    "HIGH",
+                    now,
+                    "UNKNOWN",
+                    "",
+                    "",
+                    null,
+                    null,
+                    "",
+                    "",
+                    null,
+                    "",
+                    "",
+                    remoteHost,
+                    false,
+                    "",
+                    "",
+                    null,
+                    false,
+                    "DEFAULT",
+                    false,
+                    false,
+                    "NONE",
+                    null,
+                    null,
+                    "",
+                    "",
+                    null,
+                    null,
+                    "",
+                    "",
+                    null,
+                    alternateScreen,
+                    "app-session",
+                    "HIGH",
+                    now,
+                    specialKeyMode,
+                    "app-session",
+                    "HIGH",
+                    now,
+                    "",
+                    "",
+                    "",
+                    null,
+                    "",
+                    List.of(),
+                    "",
+                    "",
+                    null,
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    "",
+                    null,
+                    now,
+                    0,
+                    List.of(),
+                    0,
+                    List.of(),
+                    0,
+                    List.of(),
+                    0,
+                    0,
+                    0,
+                    List.of(),
+                    0,
+                    List.of());
         }
     }
 
