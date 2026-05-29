@@ -321,6 +321,30 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldPasteReviewedTextLineByLine() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        List<TerminalPasteActivity> activities = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.addPasteActivityListener(activities::add);
+        panel.setPasteReviewer(request -> java.util.Optional.of(PasteInspectionAction.PASTE_LINE_BY_LINE));
+
+        // When
+        boolean pasted = panel.emitPasteText("first\r\nsecond\nthird\r");
+
+        // Then
+        assertThat(pasted).isTrue();
+        assertThat(emitted).containsExactly("first\rsecond\rthird\r".getBytes(StandardCharsets.UTF_8));
+        assertThat(activities).singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.selectedAction()).contains(PasteInspectionAction.PASTE_LINE_BY_LINE);
+                    assertThat(activity.originalLineCount()).isEqualTo(4);
+                    assertThat(activity.emittedLineCount()).isEqualTo(4);
+                });
+    }
+
+    @Test
     void shouldEmitSanitizedPasteActivity() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));

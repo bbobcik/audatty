@@ -83,6 +83,13 @@ The first generic paste inspector detects multiline paste, trailing newline, con
 Destructive-command pattern detection remains deferred as decided in ADR 0013.
 The first semantic-heuristic types are infrastructure only; actual privilege, nested-context, and shell heuristics are later slices.
 
+### Phase 7.2: Paste Review UI
+
+Phase 7.2 connects normalized paste findings to the application paste-review dialog.
+The first dialog presents finding explanations and lets the user cancel, paste as-is, strip the final newline, paste line by line, or open the text in the command editor.
+The line-by-line action normalizes pasted line separators to terminal Enter events before emission.
+The review path still avoids logging raw paste text.
+
 ### Phase 7.3: Minimal Terminal Feature Policy Service
 
 Phase 7.3 introduces an app-level terminal feature policy service.

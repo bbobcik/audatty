@@ -336,6 +336,7 @@ public final class MainWindowFactory {
                 "Cancel",
                 "Paste",
                 "Strip final newline",
+                "Paste line by line",
                 "Open in editor"
         };
         int choice = JOptionPane.showOptionDialog(
@@ -350,7 +351,8 @@ public final class MainWindowFactory {
         return switch (choice) {
             case 1 -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
             case 2 -> Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE);
-            case 3 -> {
+            case 3 -> Optional.of(PasteInspectionAction.PASTE_LINE_BY_LINE);
+            case 4 -> {
                 showCommandEditor(frame, request.text());
                 yield Optional.of(PasteInspectionAction.OPEN_IN_COMMAND_EDITOR);
             }

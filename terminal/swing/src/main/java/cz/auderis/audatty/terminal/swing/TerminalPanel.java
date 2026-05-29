@@ -649,7 +649,19 @@ public final class TerminalPanel extends JComponent {
         if (text.isEmpty()) {
             return 0;
         }
-        return (int) text.chars().filter(character -> character == '\n').count() + 1;
+        int lines = 1;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character == '\r') {
+                lines++;
+                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
+                    index++;
+                }
+            } else if (character == '\n') {
+                lines++;
+            }
+        }
+        return lines;
     }
 
     private boolean containsFinding(PasteInspectionResult inspectionResult, String code) {
@@ -674,9 +686,28 @@ public final class TerminalPanel extends JComponent {
     private String applyPasteAction(String text, PasteInspectionAction action) {
         return switch (action) {
             case CANCEL, OPEN_IN_COMMAND_EDITOR -> null;
-            case PASTE_AS_IS, PASTE_LINE_BY_LINE -> text;
+            case PASTE_AS_IS -> text;
+            case PASTE_LINE_BY_LINE -> pasteLineByLine(text);
             case STRIP_FINAL_NEWLINE -> stripFinalLineBreak(text);
         };
+    }
+
+    private String pasteLineByLine(String text) {
+        StringBuilder result = new StringBuilder(text.length());
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character == '\r') {
+                result.append('\r');
+                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
+                    index++;
+                }
+            } else if (character == '\n') {
+                result.append('\r');
+            } else {
+                result.append(character);
+            }
+        }
+        return result.toString();
     }
 
     private String stripFinalLineBreak(String text) {
