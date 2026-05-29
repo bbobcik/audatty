@@ -342,7 +342,13 @@ public final class TerminalParser implements TerminalStreamParser {
         String parameters = delimiter < 0 ? value : value.substring(0, delimiter);
         String uri = delimiter < 0 ? "" : value.substring(delimiter + 1);
         semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.hyperlink(stringControlBytes, uri, hyperlinkId(parameters), !uri.isBlank()));
+                TerminalSemanticEvent.hyperlink(
+                        stringControlBytes,
+                        uri,
+                        hyperlinkId(parameters),
+                        !uri.isBlank(),
+                        screen.cursor().column(),
+                        screen.cursor().row()));
     }
 
     private String hyperlinkId(String parameters) {

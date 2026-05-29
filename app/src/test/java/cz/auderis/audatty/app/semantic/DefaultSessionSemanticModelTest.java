@@ -343,6 +343,36 @@ class DefaultSessionSemanticModelTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
+            https://example.test/ticket, issue-1, https
+            ssh://host.example,         '',      ssh
+            """)
+    void shouldTrackCompletedHyperlinkRangesWithOsc8Provenance(String uri, String id, String scheme) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.hyperlink(20, uri, id, true, 2, 3));
+        model.acceptTerminalEvent(TerminalSemanticEvent.hyperlink(8, "", "", false, 7, 3));
+
+        // Then
+        assertThat(model.snapshot().recentHyperlinkRanges())
+                .singleElement()
+                .satisfies(range -> {
+                    assertThat(range.uri()).isEqualTo(uri);
+                    assertThat(range.id()).isEqualTo(id);
+                    assertThat(range.startColumn()).isEqualTo(2);
+                    assertThat(range.startRow()).isEqualTo(3);
+                    assertThat(range.endColumn()).isEqualTo(7);
+                    assertThat(range.endRow()).isEqualTo(3);
+                    assertThat(range.uriScheme()).isEqualTo(scheme);
+                    assertThat(range.provenance().source()).isEqualTo("OSC8");
+                    assertThat(range.provenance().confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+                    assertThat(range.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+                });
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
             CONNECTED, true
             DISCONNECTED, false
             """)

@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
+import cz.auderis.audatty.app.semantic.SessionHyperlinkRange;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
@@ -36,6 +37,7 @@ class SessionSemanticDiagnosticsFormatterTest {
         // Then
         assertThat(diagnostics).contains(expectedText);
         assertThat(diagnostics).doesNotContain("file://");
+        assertThat(diagnostics).doesNotContain("https://example.test");
         assertThat(diagnostics).doesNotContain("parameters=");
         assertThat(diagnostics).doesNotContain("secret");
     }
@@ -123,6 +125,18 @@ class SessionSemanticDiagnosticsFormatterTest {
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
+                                List.of(new SessionHyperlinkRange(
+                                        "https://example.test/ticket",
+                                        "issue-1",
+                                        1,
+                                        2,
+                                        5,
+                                        2,
+                                        Instant.parse("2026-05-29T12:00:00Z"),
+                                        new SessionSemanticProvenance(
+                                                "OSC8",
+                                                SemanticObservationConfidence.MEDIUM,
+                                                Instant.parse("2026-05-29T12:00:00Z")))),
                                 List.of(new SemanticObservation(
                                         "shell.prompt",
                                         "idle",

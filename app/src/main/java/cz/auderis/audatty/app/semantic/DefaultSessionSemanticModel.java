@@ -19,8 +19,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final Clock clock;
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
+    private final List<SessionHyperlinkRange> recentHyperlinkRanges;
     private final List<SemanticObservation> recentHeuristicObservations;
     private final List<SessionLocalActivity> recentLocalActivities;
+    private PendingHyperlink pendingHyperlink;
     private SessionIdentity identity;
     private SessionSemanticProvenance identityProvenance;
     private Instant sessionStartedAt;
@@ -61,6 +63,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.recentEventLimit = recentEventLimit;
         this.recentTerminalEvents = new ArrayList<>();
+        this.recentHyperlinkRanges = new ArrayList<>();
         this.recentHeuristicObservations = new ArrayList<>();
         this.recentLocalActivities = new ArrayList<>();
         this.shellState = SessionShellState.UNKNOWN;
@@ -106,6 +109,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(featurePolicyProvenance),
                 updatedAt,
                 recentTerminalEvents,
+                recentHyperlinkRanges,
                 recentHeuristicObservations,
                 recentLocalActivities);
     }
@@ -300,6 +304,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     Boolean.parseBoolean(event.attributes().getOrDefault("enabled", "false")));
         } else if (event.type() == TerminalSemanticEventType.CURSOR_SHAPE_CHANGED) {
             terminalFeatures = terminalFeatures.withCursorShape(event.attributes().getOrDefault("shape", "DEFAULT"));
+        } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
+            applyHyperlink(event, now);
         }
         touch(now);
     }
@@ -336,6 +342,49 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         }
     }
 
+    private void applyHyperlink(TerminalSemanticEvent event, Instant now) {
+        boolean active = Boolean.parseBoolean(event.attributes().getOrDefault("active", "false"));
+        if (active) {
+            pendingHyperlink = new PendingHyperlink(
+                    event.attributes().getOrDefault("uri", ""),
+                    event.attributes().getOrDefault("id", ""),
+                    parsePosition(event.attributes().get("column")),
+                    parsePosition(event.attributes().get("row")));
+            return;
+        }
+        if (pendingHyperlink == null) {
+            return;
+        }
+        SessionSemanticProvenance provenance = new SessionSemanticProvenance(
+                "OSC8",
+                SemanticObservationConfidence.MEDIUM,
+                now);
+        recentHyperlinkRanges.add(new SessionHyperlinkRange(
+                pendingHyperlink.uri(),
+                pendingHyperlink.id(),
+                pendingHyperlink.startColumn(),
+                pendingHyperlink.startRow(),
+                parsePosition(event.attributes().get("column")),
+                parsePosition(event.attributes().get("row")),
+                now,
+                provenance));
+        while (recentHyperlinkRanges.size() > recentEventLimit) {
+            recentHyperlinkRanges.removeFirst();
+        }
+        pendingHyperlink = null;
+    }
+
+    private int parsePosition(String value) {
+        if (value == null || value.isBlank()) {
+            return -1;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            return -1;
+        }
+    }
+
     private Integer parseExitStatus(String parameters) {
         if (parameters == null || parameters.isBlank()) {
             return null;
@@ -357,6 +406,9 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private void touch(Instant now) {
         updatedAt = now;
         lastActivityAt = now;
+    }
+
+    private record PendingHyperlink(String uri, String id, int startColumn, int startRow) {
     }
 
 }

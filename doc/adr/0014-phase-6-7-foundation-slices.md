@@ -65,6 +65,7 @@ Effective terminal preferences include a parser plug-in identifier.
 Sessions select the parser through the registry when they are opened, with unknown identifiers falling back to the default VT/xterm-compatible parser.
 Style operations carry the full normalized text style so replay does not depend on parser-private SGR state.
 OSC 8 hyperlinks and OSC 52 clipboard requests are parsed into semantic events without enabling hyperlink activation or local clipboard writes.
+OSC 8 hyperlink events include the terminal cursor position at hyperlink start and end so later semantic consumers can preserve bounded hyperlink ranges.
 
 This keeps the first operation-stream slice low risk while creating a concrete contract for later renderer and parser-variant work.
 Future slices can replace direct screen mutation with operation application once the operation coverage is complete and tested against captured streams.
@@ -138,6 +139,8 @@ SFTP transfer dialogs emit redacted transfer activity for active sessions opened
 The activity records direction, lifecycle status, overwrite choice, and byte counts, but not local or remote paths.
 Stored input sequence replay uses the same paste inspection path and records a separate redacted replay activity when text is accepted for emission.
 The semantic model stores bounded normalized heuristic-observation metadata so future platform-specific heuristics have a common aggregation surface.
+It stores bounded OSC 8 hyperlink ranges internally for future transcript/export and policy work.
+Diagnostics expose only counts, URI schemes, positions, and provenance, not raw hyperlink URIs.
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
 It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
@@ -160,6 +163,7 @@ It exposes alternate-screen state and special-key routing mode as nullable local
 It exposes semantic connection state with source, confidence, and observation time even though the outer active-session summary also keeps a direct connection-state field.
 It exposes the selected parser plug-in identifier so MCP consumers can tell which normalized parser contract is active.
 It exposes the conservative terminal feature-policy posture so MCP consumers can reason about policy before future control-plane tools exist.
+It exposes hyperlink-range counts and URI schemes, but not raw hyperlink URIs.
 It exposes heuristic-observation counts and distinct normalized kinds, but not observation values or evidence maps.
 For remote-derived shell state, exit status, and current-directory values, the DTO also exposes source, confidence, and observation time so MCP consumers do not have to treat flattened values as facts.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.

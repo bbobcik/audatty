@@ -46,6 +46,8 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
+        appendHyperlinkRanges(text, snapshot);
+        text.append(System.lineSeparator());
         appendHeuristicObservations(text, snapshot);
         text.append(System.lineSeparator());
         appendLocalActivities(text, snapshot);
@@ -131,6 +133,27 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(observation.confidence())
                 .append(" observed=")
                 .append(TIMESTAMP_FORMAT.format(observation.observedAt()))
+                .append(System.lineSeparator()));
+    }
+
+    private void appendHyperlinkRanges(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Recent hyperlink ranges: ")
+                .append(snapshot.recentHyperlinkRanges().size())
+                .append(System.lineSeparator());
+        snapshot.recentHyperlinkRanges().forEach(range -> text.append("  ")
+                .append(blankToUnknown(range.uriScheme()))
+                .append(" start=")
+                .append(range.startColumn())
+                .append(",")
+                .append(range.startRow())
+                .append(" end=")
+                .append(range.endColumn())
+                .append(",")
+                .append(range.endRow())
+                .append(" source=")
+                .append(range.provenance().source())
+                .append(" ")
+                .append(range.provenance().confidence())
                 .append(System.lineSeparator()));
     }
 

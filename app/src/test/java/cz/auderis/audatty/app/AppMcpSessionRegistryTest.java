@@ -70,6 +70,8 @@ class AppMcpSessionRegistryTest {
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", true));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged("BAR"));
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.hyperlink(20, "https://example.test/ticket", "issue-1", true, 1, 2));
+        semanticModel.acceptTerminalEvent(TerminalSemanticEvent.hyperlink(8, "", "", false, 5, 2));
         semanticModel.recordTerminalSize(new TerminalSize(132, 43));
         semanticModel.recordTerminalFocus(true);
         semanticModel.recordAlternateScreen(true);
@@ -163,7 +165,10 @@ class AppMcpSessionRegistryTest {
                                     "CURRENT_DIRECTORY",
                                     "SHELL_INTEGRATION_MARKER",
                                     "TERMINAL_MODE_CHANGED",
-                                    "CURSOR_SHAPE_CHANGED");
+                                    "CURSOR_SHAPE_CHANGED",
+                                    "HYPERLINK");
+                    assertThat(session.semanticSnapshot().recentHyperlinkRangeCount()).isEqualTo(1);
+                    assertThat(session.semanticSnapshot().recentHyperlinkUriSchemes()).containsExactly("https");
                     assertThat(session.semanticSnapshot().recentHeuristicObservationCount()).isEqualTo(1);
                     assertThat(session.semanticSnapshot().recentHeuristicObservationKinds()).containsExactly("shell.prompt");
                     assertThat(session.semanticSnapshot().recentLocalActivityTypes()).containsExactly("PASTE");

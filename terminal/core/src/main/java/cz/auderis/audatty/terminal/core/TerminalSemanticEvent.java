@@ -72,6 +72,16 @@ public record TerminalSemanticEvent(
     }
 
     public static TerminalSemanticEvent hyperlink(int payloadBytes, String uri, String id, boolean active) {
+        return hyperlink(payloadBytes, uri, id, active, -1, -1);
+    }
+
+    public static TerminalSemanticEvent hyperlink(
+            int payloadBytes,
+            String uri,
+            String id,
+            boolean active,
+            int column,
+            int row) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.HYPERLINK,
                 TerminalStringControlKind.OSC,
@@ -80,7 +90,9 @@ public record TerminalSemanticEvent(
                 Map.of(
                         "uri", uri == null ? "" : uri,
                         "id", id == null ? "" : id,
-                        "active", Boolean.toString(active)));
+                        "active", Boolean.toString(active),
+                        "column", Integer.toString(column),
+                        "row", Integer.toString(row)));
     }
 
     public static TerminalSemanticEvent clipboardRequest(int payloadBytes, String selection, int encodedBytes) {

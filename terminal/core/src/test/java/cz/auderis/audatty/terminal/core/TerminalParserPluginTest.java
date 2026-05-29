@@ -184,10 +184,14 @@ class TerminalParserPluginTest {
         assertThat(events.getFirst().attributes())
                 .containsEntry("uri", "https://example.test/ticket")
                 .containsEntry("id", "issue-1")
-                .containsEntry("active", "true");
+                .containsEntry("active", "true")
+                .containsEntry("column", "0")
+                .containsEntry("row", "0");
         assertThat(events.get(1).attributes())
                 .containsEntry("uri", "")
-                .containsEntry("active", "false");
+                .containsEntry("active", "false")
+                .containsEntry("column", "4")
+                .containsEntry("row", "0");
     }
 
     @Test
