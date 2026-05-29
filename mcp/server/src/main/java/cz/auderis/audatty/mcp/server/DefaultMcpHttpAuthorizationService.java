@@ -2,6 +2,8 @@ package cz.auderis.audatty.mcp.server;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.google.inject.Inject;
+import com.google.inject.Singleton;
+import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
@@ -11,7 +13,8 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 @Slf4j
-final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationService {
+@Singleton
+final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationService, McpAccessControl {
 
     private final McpApprovalHandler approvalHandler;
     private final Set<String> approvedRemoteAddresses = ConcurrentHashMap.newKeySet();
@@ -19,6 +22,13 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
     @Inject
     DefaultMcpHttpAuthorizationService(McpApprovalHandler approvalHandler) {
         this.approvalHandler = approvalHandler;
+    }
+
+    @Override
+    public void resetApprovals() {
+        int count = approvedRemoteAddresses.size();
+        approvedRemoteAddresses.clear();
+        log.info("MCP access approvals reset revokedRemoteAddressCount={}", count);
     }
 
     @Override

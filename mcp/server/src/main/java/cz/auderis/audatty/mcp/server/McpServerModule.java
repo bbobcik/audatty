@@ -1,8 +1,10 @@
 package cz.auderis.audatty.mcp.server;
 
 import com.google.inject.AbstractModule;
+import com.google.inject.Singleton;
 import com.google.inject.multibindings.Multibinder;
 import com.google.inject.multibindings.OptionalBinder;
+import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
 import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import cz.auderis.audatty.mcp.api.McpMethodRegistry;
@@ -19,7 +21,9 @@ public final class McpServerModule extends AbstractModule {
         bind(McpRuntime.class).to(DefaultMcpRuntime.class).asEagerSingleton();
         bind(McpProtocolService.class).to(DefaultMcpProtocolService.class).asEagerSingleton();
         bind(McpMethodRegistry.class).to(ContributionMcpMethodRegistry.class).asEagerSingleton();
-        bind(McpHttpAuthorizationService.class).to(DefaultMcpHttpAuthorizationService.class).asEagerSingleton();
+        bind(DefaultMcpHttpAuthorizationService.class).in(Singleton.class);
+        bind(McpHttpAuthorizationService.class).to(DefaultMcpHttpAuthorizationService.class);
+        bind(McpAccessControl.class).to(DefaultMcpHttpAuthorizationService.class);
         OptionalBinder.newOptionalBinder(binder(), McpApprovalHandler.class)
                 .setDefault()
                 .to(DenyingMcpApprovalHandler.class);

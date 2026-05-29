@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
+import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.settings.AntiIdleSettings;
@@ -127,6 +128,7 @@ public final class MainWindowFactory {
     private final ApplicationSettingsStore settingsStore;
     private final AppMcpSessionRegistry mcpSessionRegistry;
     private final McpRuntime mcpRuntime;
+    private final McpAccessControl mcpAccessControl;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
 
     private Action connectAction;
@@ -298,6 +300,7 @@ public final class MainWindowFactory {
         JMenu help = new JMenu("Help");
         help.add(new JMenuItem(action("Diagnostics", null, () -> showDiagnostics(frame))));
         help.add(new JMenuItem(action("MCP Status", null, () -> showMcpStatus(frame))));
+        help.add(new JMenuItem(action("Reset AI access", null, () -> resetMcpAccess(frame))));
         help.add(new JMenuItem(action("About Audatty", null, () ->
                 JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE))));
 
@@ -1854,6 +1857,16 @@ public final class MainWindowFactory {
     private void showDiagnostics(JFrame frame) {
         log.info("Diagnostics requested");
         DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer());
+    }
+
+    private void resetMcpAccess(JFrame frame) {
+        log.info("Reset AI access requested from Help menu");
+        mcpAccessControl.resetApprovals();
+        JOptionPane.showMessageDialog(
+                frame,
+                "AI access approval has been reset. MCP clients must request access again.",
+                "Reset AI Access",
+                JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void showSessionDiagnostics(JFrame frame) {
