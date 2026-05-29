@@ -1217,7 +1217,51 @@ public final class MainWindowFactory {
                 .ifPresent(parameters -> new SftpTransferDialog(
                         sftpTransferService,
                         activity -> recordSftpTransferActivity(serverNode, activity))
-                        .show(frame, parameters));
+                        .show(frame, parameters, sftpInitialDirectory(serverNode)));
+    }
+
+    private SftpInitialDirectory sftpInitialDirectory(ServerNode serverNode) {
+        DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
+        if (serverTreeNode == null) {
+            return SftpInitialDirectory.none();
+        }
+        Optional<SftpInitialDirectory> selectedDirectory = selectedSession()
+                .filter(session -> isSessionUnderServer(session, serverTreeNode))
+                .flatMap(session -> session.coordinator.semanticStateSource().snapshot().currentDirectory())
+                .map(SftpInitialDirectory::from);
+        if (selectedDirectory.filter(SftpInitialDirectory::trusted).isPresent()) {
+            return selectedDirectory.get();
+        }
+        Optional<SftpInitialDirectory> firstTrustedDirectory = activeSessions(serverTreeNode).stream()
+                .map(session -> session.coordinator.semanticStateSource().snapshot().currentDirectory())
+                .flatMap(Optional::stream)
+                .map(SftpInitialDirectory::from)
+                .filter(SftpInitialDirectory::trusted)
+                .findFirst();
+        return firstTrustedDirectory
+                .or(() -> selectedDirectory)
+                .or(() -> activeSessions(serverTreeNode).stream()
+                        .map(session -> session.coordinator.semanticStateSource().snapshot().currentDirectory())
+                        .flatMap(Optional::stream)
+                        .map(SftpInitialDirectory::from)
+                        .findFirst())
+                .orElseGet(SftpInitialDirectory::none);
+    }
+
+    private boolean isSessionUnderServer(ActiveSessionNode session, DefaultMutableTreeNode serverTreeNode) {
+        DefaultMutableTreeNode sessionTreeNode = findNode(session);
+        return sessionTreeNode != null && sessionTreeNode.getParent() == serverTreeNode;
+    }
+
+    private List<ActiveSessionNode> activeSessions(DefaultMutableTreeNode serverTreeNode) {
+        List<ActiveSessionNode> sessions = new ArrayList<>();
+        for (int index = 0; index < serverTreeNode.getChildCount(); index++) {
+            Object child = ((DefaultMutableTreeNode) serverTreeNode.getChildAt(index)).getUserObject();
+            if (child instanceof ActiveSessionNode sessionNode) {
+                sessions.add(sessionNode);
+            }
+        }
+        return sessions;
     }
 
     private void recordSftpTransferActivity(ServerNode serverNode, SftpTransferActivity activity) {

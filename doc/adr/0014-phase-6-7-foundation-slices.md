@@ -142,6 +142,8 @@ The semantic model also records bounded local activity summaries, starting with 
 It records successful session port-forwarding activation as redacted local activity counts by forwarding kind.
 SFTP transfer dialogs emit redacted transfer activity for active sessions opened under the same saved-server node.
 The activity records direction, lifecycle status, overwrite choice, and byte counts, but not local or remote paths.
+SFTP transfer dialogs can also consume the trusted current-directory semantic state from active sessions under the same saved-server node.
+The use-current-directory choice remains explicit in the dialog, and host-mismatched OSC 7 paths are exposed as unavailable rather than silently trusted.
 Stored input sequence replay uses the same paste inspection path and records a separate redacted replay activity when text is accepted for emission.
 The semantic model stores bounded normalized heuristic-observation metadata so future platform-specific heuristics have a common aggregation surface.
 It stores bounded OSC 8 hyperlink ranges internally for future transcript/export and policy work.

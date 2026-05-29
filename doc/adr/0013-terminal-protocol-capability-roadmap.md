@@ -339,7 +339,10 @@ Future nested SSH, container, and Kubernetes features can refine this into a str
 
 Near-term UI exposure should be modest.
 The status area or diagnostics can show prompt state and current directory.
-SFTP follow-current-directory and semantic transcript are follow-up features.
+SFTP follow-current-directory is adopted as the first follow-up consumer of the current-directory semantic state.
+The SFTP dialog may offer an explicit use-terminal-current-directory option when an active session under the same saved server has a trusted OSC 7 path.
+The option must stay disabled when the OSC 7 host does not match the SSH target host, but the UI may explain the mismatch.
+Semantic transcript remains a follow-up feature.
 
 ## Defer
 

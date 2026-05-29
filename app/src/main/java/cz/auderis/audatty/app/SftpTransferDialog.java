@@ -52,6 +52,11 @@ final class SftpTransferDialog {
     }
 
     void show(JFrame owner, SshConnectionParameters parameters) {
+        show(owner, parameters, SftpInitialDirectory.none());
+    }
+
+    void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory) {
+        SftpInitialDirectory startDirectory = initialDirectory == null ? SftpInitialDirectory.none() : initialDirectory;
         JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         JTextField remoteDirectory = new JTextField(".", 32);
@@ -59,6 +64,9 @@ final class SftpTransferDialog {
         entries.setCellRenderer(new EntryRenderer());
         JLabel status = new JLabel(" ");
         JProgressBar progress = new JProgressBar(0, 100);
+        JCheckBox followCurrentDirectory = new JCheckBox("Use terminal current directory");
+        followCurrentDirectory.setEnabled(startDirectory.available() && startDirectory.trusted());
+        followCurrentDirectory.setToolTipText(startDirectory.detail());
         JCheckBox overwrite = new JCheckBox("Overwrite");
         JButton refresh = new JButton("Refresh");
         JButton up = new JButton("Up");
@@ -68,10 +76,12 @@ final class SftpTransferDialog {
         JButton cancel = new JButton("Cancel");
         cancel.setEnabled(false);
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[][grow][]", "[][grow][][]"));
+        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[][grow][]", "[][][grow][][]"));
         panel.add(new JLabel("Remote directory"), "");
         panel.add(remoteDirectory, "growx");
         panel.add(refresh, "wrap");
+        panel.add(new JLabel("Start directory"), "");
+        panel.add(followCurrentDirectory, "span 2, growx, wrap");
         panel.add(new JScrollPane(entries), "span 3, grow, wrap");
         panel.add(up, "split 6");
         panel.add(open);
@@ -86,6 +96,12 @@ final class SftpTransferDialog {
         dialog.setLocationRelativeTo(owner);
 
         Runnable load = () -> loadDirectory(dialog, parameters, remoteDirectory.getText(), status);
+        followCurrentDirectory.addActionListener(event -> {
+            if (followCurrentDirectory.isSelected()) {
+                remoteDirectory.setText(startDirectory.path());
+                load.run();
+            }
+        });
         refresh.addActionListener(event -> load.run());
         remoteDirectory.addActionListener(event -> load.run());
         up.addActionListener(event -> {
