@@ -53,6 +53,15 @@ CAN and SUB cancel an active string control and discard the buffered payload wit
 Captured-stream fixtures should cover common TUI repaint patterns and unsupported string-control traffic that must not leak into the rendered screen.
 The initial fixture includes a Vim-style title update followed by help-buffer repaint text.
 
+### Phase 6.5: Normalized Operation Stream Foundation
+
+Phase 6.5 starts the normalized terminal operation stream without moving rendering off the existing screen-mutating parser yet.
+The parser emits immutable operation carriers for printable text, controls, cursor movement, erasing, scrolling, modes, style changes, cursor shape, and cursor save or restore.
+The current parser still mutates `TerminalScreen` in the same pass.
+
+This keeps the first operation-stream slice low risk while creating a concrete contract for later renderer and parser-variant work.
+Future slices can replace direct screen mutation with operation application once the operation coverage is complete and tested against captured streams.
+
 ### Phase 7.1: Paste Inspector And Semantic Heuristic Plug-In Foundations
 
 Phase 7.1 introduces:

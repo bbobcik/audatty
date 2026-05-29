@@ -158,6 +158,39 @@ class TerminalParserPluginTest {
         });
     }
 
+    @Test
+    void shouldEmitNormalizedTerminalOperations() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 2), 10);
+        List<TerminalOperation> operations = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(
+                screen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE,
+                operations::add);
+
+        // When
+        parser.accept("A\r\n\u001B[2;3H\u001B[?2004h".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(operations)
+                .extracting(TerminalOperation::type)
+                .containsExactly(
+                        TerminalOperationType.PRINT_TEXT,
+                        TerminalOperationType.CONTROL,
+                        TerminalOperationType.CONTROL,
+                        TerminalOperationType.CURSOR_POSITION,
+                        TerminalOperationType.MODE);
+        assertThat(operations.getFirst().attributes()).containsEntry("text", "A");
+        assertThat(operations.get(3).attributes())
+                .containsEntry("column", "2")
+                .containsEntry("row", "1");
+        assertThat(operations.get(4).attributes())
+                .containsEntry("name", "bracketed-paste")
+                .containsEntry("enabled", "true");
+    }
+
+
     private static Stream<Arguments> unsupportedStringControlCases() {
         return Stream.of(
                 Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;title\u0007"),

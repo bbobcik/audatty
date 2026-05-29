@@ -27,6 +27,7 @@ public final class TerminalParser implements TerminalStreamParser {
     private final TerminalScreen screen;
     private final TerminalParserOptions options;
     private final TerminalSemanticEventListener semanticEventListener;
+    private final TerminalOperationListener operationListener;
     private State state;
     private final StringBuilder parameters;
     private final ByteArrayOutputStream printableBytes;
@@ -43,9 +44,18 @@ public final class TerminalParser implements TerminalStreamParser {
             TerminalScreen screen,
             TerminalParserOptions options,
             TerminalSemanticEventListener semanticEventListener) {
+        this(screen, options, semanticEventListener, TerminalOperationListener.IGNORE);
+    }
+
+    public TerminalParser(
+            TerminalScreen screen,
+            TerminalParserOptions options,
+            TerminalSemanticEventListener semanticEventListener,
+            TerminalOperationListener operationListener) {
         this.screen = screen;
         this.options = options == null ? TerminalParserOptions.defaults() : options;
         this.semanticEventListener = semanticEventListener == null ? TerminalSemanticEventListener.IGNORE : semanticEventListener;
+        this.operationListener = operationListener == null ? TerminalOperationListener.IGNORE : operationListener;
         this.state = State.GROUND;
         this.parameters = new StringBuilder();
         this.printableBytes = new ByteArrayOutputStream();
@@ -98,10 +108,22 @@ public final class TerminalParser implements TerminalStreamParser {
         switch (value) {
             case 0x00, 0x07 -> {
             }
-            case 0x08 -> screen.backspace();
-            case 0x09 -> screen.tab();
-            case 0x0A, 0x0B, 0x0C -> screen.lineFeed();
-            case 0x0D -> screen.carriageReturn();
+            case 0x08 -> {
+                emitOperation(TerminalOperation.control("backspace"));
+                screen.backspace();
+            }
+            case 0x09 -> {
+                emitOperation(TerminalOperation.control("tab"));
+                screen.tab();
+            }
+            case 0x0A, 0x0B, 0x0C -> {
+                emitOperation(TerminalOperation.control("line-feed"));
+                screen.lineFeed();
+            }
+            case 0x0D -> {
+                emitOperation(TerminalOperation.control("carriage-return"));
+                screen.carriageReturn();
+            }
             case 0x18, 0x1A -> state = State.GROUND;
             default -> {
             }
@@ -120,31 +142,38 @@ public final class TerminalParser implements TerminalStreamParser {
             case '^' -> enterStringControl(TerminalStringControlKind.PM, State.PM);
             case '(', ')', '*', '+', '-' -> state = State.CHARSET_DESIGNATION;
             case 'D' -> {
+                emitOperation(TerminalOperation.control("index"));
                 screen.lineFeed();
                 state = State.GROUND;
             }
             case 'E' -> {
+                emitOperation(TerminalOperation.control("next-line"));
                 screen.lineFeed();
                 screen.carriageReturn();
                 state = State.GROUND;
             }
             case 'M' -> {
+                emitOperation(TerminalOperation.control("reverse-index"));
                 screen.reverseIndex();
                 state = State.GROUND;
             }
             case '7' -> {
+                emitOperation(TerminalOperation.simple(TerminalOperationType.SAVE_CURSOR));
                 screen.saveCursor();
                 state = State.GROUND;
             }
             case '8' -> {
+                emitOperation(TerminalOperation.simple(TerminalOperationType.RESTORE_CURSOR));
                 screen.restoreCursor();
                 state = State.GROUND;
             }
             case '=' -> {
+                emitOperation(TerminalOperation.mode("application-keypad", true));
                 screen.setApplicationKeypad(true);
                 state = State.GROUND;
             }
             case '>' -> {
+                emitOperation(TerminalOperation.mode("application-keypad", false));
                 screen.setApplicationKeypad(false);
                 state = State.GROUND;
             }
@@ -313,32 +342,84 @@ public final class TerminalParser implements TerminalStreamParser {
         String parameterText = privateMode ? rawParameters.substring(1) : rawParameters;
         List<Integer> values = parseParameters(parameterText);
         switch (finalByte) {
-            case 'A' -> screen.moveCursorBy(0, -oneBased(values, 0));
-            case 'B' -> screen.moveCursorBy(0, oneBased(values, 0));
-            case 'C' -> screen.moveCursorBy(oneBased(values, 0), 0);
-            case 'D' -> screen.moveCursorBy(-oneBased(values, 0), 0);
+            case 'A' -> {
+                emitOperation(TerminalOperation.cursorMove(0, -oneBased(values, 0)));
+                screen.moveCursorBy(0, -oneBased(values, 0));
+            }
+            case 'B' -> {
+                emitOperation(TerminalOperation.cursorMove(0, oneBased(values, 0)));
+                screen.moveCursorBy(0, oneBased(values, 0));
+            }
+            case 'C' -> {
+                emitOperation(TerminalOperation.cursorMove(oneBased(values, 0), 0));
+                screen.moveCursorBy(oneBased(values, 0), 0);
+            }
+            case 'D' -> {
+                emitOperation(TerminalOperation.cursorMove(-oneBased(values, 0), 0));
+                screen.moveCursorBy(-oneBased(values, 0), 0);
+            }
             case 'E' -> {
+                emitOperation(TerminalOperation.cursorMove(0, oneBased(values, 0)));
+                emitOperation(TerminalOperation.control("carriage-return"));
                 screen.moveCursorBy(0, oneBased(values, 0));
                 screen.carriageReturn();
             }
             case 'F' -> {
+                emitOperation(TerminalOperation.cursorMove(0, -oneBased(values, 0)));
+                emitOperation(TerminalOperation.control("carriage-return"));
                 screen.moveCursorBy(0, -oneBased(values, 0));
                 screen.carriageReturn();
             }
-            case 'G' -> screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor().row());
-            case 'H', 'f' -> screen.moveCursorTo(oneBased(values, 1) - 1, oneBased(values, 0) - 1);
-            case 'd' -> screen.moveCursorTo(screen.cursor().column(), oneBased(values, 0) - 1);
-            case 'J' -> screen.eraseDisplay(valueOrDefault(values, 0, 0));
-            case 'K' -> screen.eraseLine(valueOrDefault(values, 0, 0));
-            case 'X' -> screen.eraseCharacters(oneBased(values, 0));
-            case 'L' -> screen.insertLines(oneBased(values, 0));
-            case 'M' -> screen.deleteLines(oneBased(values, 0));
-            case 'S' -> screen.scrollUp(oneBased(values, 0));
-            case 'T' -> screen.scrollDown(oneBased(values, 0));
+            case 'G' -> {
+                emitOperation(TerminalOperation.cursorPosition(oneBased(values, 0) - 1, screen.cursor().row()));
+                screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor().row());
+            }
+            case 'H', 'f' -> {
+                emitOperation(TerminalOperation.cursorPosition(oneBased(values, 1) - 1, oneBased(values, 0) - 1));
+                screen.moveCursorTo(oneBased(values, 1) - 1, oneBased(values, 0) - 1);
+            }
+            case 'd' -> {
+                emitOperation(TerminalOperation.cursorPosition(screen.cursor().column(), oneBased(values, 0) - 1));
+                screen.moveCursorTo(screen.cursor().column(), oneBased(values, 0) - 1);
+            }
+            case 'J' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_DISPLAY, valueOrDefault(values, 0, 0)));
+                screen.eraseDisplay(valueOrDefault(values, 0, 0));
+            }
+            case 'K' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_LINE, valueOrDefault(values, 0, 0)));
+                screen.eraseLine(valueOrDefault(values, 0, 0));
+            }
+            case 'X' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_CHARACTERS, oneBased(values, 0)));
+                screen.eraseCharacters(oneBased(values, 0));
+            }
+            case 'L' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_LINES, oneBased(values, 0)));
+                screen.insertLines(oneBased(values, 0));
+            }
+            case 'M' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_LINES, oneBased(values, 0)));
+                screen.deleteLines(oneBased(values, 0));
+            }
+            case 'S' -> {
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.SCROLL, oneBased(values, 0)));
+                screen.scrollUp(oneBased(values, 0));
+            }
+            case 'T' -> {
+                emitOperation(new TerminalOperation(TerminalOperationType.SCROLL, java.util.Map.of("count", Integer.toString(oneBased(values, 0)), "direction", "down")));
+                screen.scrollDown(oneBased(values, 0));
+            }
             case 'r' -> applyScrollRegion(values);
             case 'q' -> applyCursorShape(rawParameters);
-            case 's' -> screen.saveCursor();
-            case 'u' -> screen.restoreCursor();
+            case 's' -> {
+                emitOperation(TerminalOperation.simple(TerminalOperationType.SAVE_CURSOR));
+                screen.saveCursor();
+            }
+            case 'u' -> {
+                emitOperation(TerminalOperation.simple(TerminalOperationType.RESTORE_CURSOR));
+                screen.restoreCursor();
+            }
             case 'm' -> applySgr(values);
             case 'h' -> applyPrivateMode(privateMode, values, true);
             case 'l' -> applyPrivateMode(privateMode, values, false);
@@ -349,11 +430,15 @@ public final class TerminalParser implements TerminalStreamParser {
 
     private void applyScrollRegion(List<Integer> values) {
         if (values.isEmpty()) {
+            emitOperation(TerminalOperation.simple(TerminalOperationType.SCROLL_REGION));
             screen.resetScrollRegion();
             return;
         }
         int top = oneBased(values, 0) - 1;
         int bottom = valueOrDefault(values, 1, screen.size().rows()) - 1;
+        emitOperation(new TerminalOperation(TerminalOperationType.SCROLL_REGION, java.util.Map.of(
+                "top", Integer.toString(top),
+                "bottom", Integer.toString(bottom))));
         screen.setScrollRegion(top, bottom);
     }
 
@@ -363,24 +448,34 @@ public final class TerminalParser implements TerminalStreamParser {
         }
         for (int value : values) {
             if (value == 1) {
+                emitOperation(TerminalOperation.mode("application-cursor-keys", enabled));
                 screen.setApplicationCursorKeys(enabled);
             } else if (value == 1004) {
+                emitOperation(TerminalOperation.mode("focus-reporting", enabled));
                 screen.setFocusReporting(enabled);
             } else if (value == 2026) {
+                emitOperation(TerminalOperation.mode("synchronized-output", enabled));
                 screen.setSynchronizedOutput(enabled);
             } else if (value == 25) {
+                emitOperation(TerminalOperation.mode("cursor-visible", enabled));
                 screen.setCursorVisible(enabled);
             } else if (value == 1000) {
+                emitOperation(TerminalOperation.mode("mouse-normal", enabled));
                 screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.NORMAL : TerminalMouseTrackingMode.NONE);
             } else if (value == 1002) {
+                emitOperation(TerminalOperation.mode("mouse-button-event", enabled));
                 screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.BUTTON_EVENT : TerminalMouseTrackingMode.NONE);
             } else if (value == 1003) {
+                emitOperation(TerminalOperation.mode("mouse-any-event", enabled));
                 screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.ANY_EVENT : TerminalMouseTrackingMode.NONE);
             } else if (value == 1006) {
+                emitOperation(TerminalOperation.mode("sgr-mouse", enabled));
                 screen.setSgrMouseMode(enabled);
             } else if (value == 2004) {
+                emitOperation(TerminalOperation.mode("bracketed-paste", enabled));
                 screen.setBracketedPaste(enabled);
             } else if (value == 47 || value == 1047 || value == 1049) {
+                emitOperation(TerminalOperation.mode("alternate-screen", enabled));
                 screen.setAlternateScreen(enabled);
             }
         }
@@ -437,6 +532,7 @@ public final class TerminalParser implements TerminalStreamParser {
                 index += 4;
             }
         }
+        emitOperation(TerminalOperation.simple(TerminalOperationType.STYLE));
         screen.setCurrentStyle(style);
     }
 
@@ -444,6 +540,7 @@ public final class TerminalParser implements TerminalStreamParser {
         String normalized = rawParameters.replace(" ", "");
         List<Integer> values = parseParameters(normalized);
         int shape = valueOrDefault(values, 0, 0);
+        emitOperation(TerminalOperation.withCount(TerminalOperationType.CURSOR_SHAPE, shape));
         screen.setCursorShape(switch (shape) {
             case 1, 2 -> TerminalCursorShape.BLOCK;
             case 3, 4 -> TerminalCursorShape.UNDERLINE;
@@ -491,8 +588,9 @@ public final class TerminalParser implements TerminalStreamParser {
             return;
         }
         printableBytes.reset();
-        screenText(bytes).codePoints()
-                .forEach(screen::putCodePoint);
+        String text = screenText(bytes);
+        emitOperation(TerminalOperation.printText(text));
+        text.codePoints().forEach(screen::putCodePoint);
     }
 
     private void flushPrintableBytes() {
@@ -501,8 +599,13 @@ public final class TerminalParser implements TerminalStreamParser {
         }
         byte[] bytes = printableBytes.toByteArray();
         printableBytes.reset();
-        screenText(bytes).codePoints()
-                .forEach(screen::putCodePoint);
+        String text = screenText(bytes);
+        emitOperation(TerminalOperation.printText(text));
+        text.codePoints().forEach(screen::putCodePoint);
+    }
+
+    private void emitOperation(TerminalOperation operation) {
+        operationListener.onTerminalOperation(operation);
     }
 
     private static boolean isCompleteUtf8Prefix(byte[] bytes) {
