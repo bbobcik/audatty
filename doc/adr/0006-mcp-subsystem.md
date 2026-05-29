@@ -230,6 +230,8 @@ The first future control operation to consider is terminal input.
 The profile-level MCP access toggle remains a single flag rather than a set of permissions.
 Any future terminal input, terminal screen, scrollback, session lifecycle, or profile mutation capabilities require a
 separate review.
+ADR 0017 provides the draft control-plane review for session lifecycle, terminal input, terminal observation,
+diagnostics, SFTP, forwarding, presentation coordination, and sensitive-input request capabilities.
 
 ## Architecture
 
