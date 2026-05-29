@@ -347,7 +347,8 @@ The first transcript model stores command lifecycle metadata, cwd, host, exit st
 
 ## Defer
 
-Defer OSC 52 clipboard integration until the policy model and approval UI exist.
+Adopt basic OSC 52 clipboard writes behind the terminal feature policy and an explicit user approval UI.
+The parser may carry the encoded payload to the application event handler, but semantic snapshots, diagnostics, MCP DTOs, and logs must retain only redacted selection, size, and decision metadata.
 Adopt basic OSC 8 hyperlink click behavior for explicit user activation.
 The initial UI should require a modifier-click, validate the URI, limit opening to HTTP and HTTPS, and ask for confirmation before launching the system browser.
 Unsupported OSC 8 hyperlinks should still be stored as semantic ranges even when the clickable UI refuses to open them.

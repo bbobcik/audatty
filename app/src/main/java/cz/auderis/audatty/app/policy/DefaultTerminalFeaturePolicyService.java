@@ -28,9 +28,9 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
     @Override
     public TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event, SessionPolicyContext context) {
         SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;
-        TerminalFeaturePolicyDecision decision = TerminalFeaturePolicyDecision.deny(
+        TerminalFeaturePolicyDecision decision = TerminalFeaturePolicyDecision.allow(
                 "clipboard",
-                "clipboard.remote-write.denied");
+                "clipboard.remote-write.review");
         log.info(
                 "Terminal feature policy decision feature={} outcome={} reason={} sessionId={} savedServerId={} connectionState={} shellState={} selection={} encodedBytes={}",
                 decision.feature(),

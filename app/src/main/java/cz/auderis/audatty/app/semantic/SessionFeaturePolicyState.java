@@ -16,7 +16,7 @@ public record SessionFeaturePolicyState(
     public static SessionFeaturePolicyState conservative(String pastePolicy) {
         return new SessionFeaturePolicyState(
                 pastePolicy,
-                "DENY",
+                "ASK",
                 "IGNORE",
                 "DISABLED");
     }

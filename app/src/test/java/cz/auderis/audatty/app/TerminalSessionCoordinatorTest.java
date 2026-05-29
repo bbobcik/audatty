@@ -462,13 +462,13 @@ class TerminalSessionCoordinatorTest {
                         + "\u001B]8;id=issue;https://example.test\u001B\\link\u001B]8;;\u001B\\").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
 
         // Then
-        awaitCondition(() -> coordinator.semanticStateSource().snapshot().recentLocalActivities().size() >= 3);
+        awaitCondition(() -> coordinator.semanticStateSource().snapshot().recentLocalActivities().size() >= 4);
         assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
                 .extracting(activity -> activity.type().name())
-                .containsExactly("POLICY_DECISION", "POLICY_DECISION", "POLICY_DECISION");
+                .containsExactly("POLICY_DECISION", "POLICY_DECISION", "POLICY_DECISION", "POLICY_DECISION");
         assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().getFirst().attributes())
                 .containsEntry("feature", "clipboard")
-                .containsEntry("outcome", "DENY")
+                .containsEntry("outcome", "ALLOW")
                 .containsEntry("sessionId", "session-1")
                 .containsEntry("savedServerId", "profile-1")
                 .containsEntry("connectionState", "CONNECTED")
@@ -476,10 +476,19 @@ class TerminalSessionCoordinatorTest {
                 .containsEntry("encodedBytes", "8")
                 .doesNotContainValue("c2VjcmV0");
         assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().get(1).attributes())
+                .containsEntry("feature", "clipboard")
+                .containsEntry("outcome", "DENY")
+                .containsEntry("characters", "6")
+                .doesNotContainValue("secret")
+                .doesNotContainValue("c2VjcmV0");
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities().get(2).attributes())
                 .containsEntry("feature", "hyperlink")
                 .containsEntry("outcome", "IGNORE")
                 .containsEntry("active", "true")
                 .doesNotContainValue("https://example.test");
+        assertThat(coordinator.semanticStateSource().snapshot().recentTerminalEvents().getFirst().attributes())
+                .doesNotContainValue("c2VjcmV0")
+                .doesNotContainValue("secret");
     }
 
     @Test

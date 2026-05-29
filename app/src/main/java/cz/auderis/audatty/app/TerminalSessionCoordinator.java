@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
 import cz.auderis.audatty.app.policy.SessionPolicyContext;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyDecision;
+import cz.auderis.audatty.app.policy.TerminalFeaturePolicyOutcome;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
@@ -33,6 +34,7 @@ import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -61,6 +63,7 @@ public class TerminalSessionCoordinator {
     };
     private volatile Consumer<UserDiagnostic> diagnosticConsumer = ignored -> {
     };
+    private volatile TerminalClipboardRequestHandler clipboardRequestHandler = TerminalClipboardRequestHandler.DENY;
     private volatile SshConnectionState currentState = SshConnectionState.DISCONNECTED;
 
     @Inject
@@ -103,13 +106,21 @@ public class TerminalSessionCoordinator {
     }
 
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
-        semanticModel.acceptTerminalEvent(event);
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
+            TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
+            semanticModel.acceptTerminalEvent(sanitizedEvent);
             SessionPolicyContext context = semanticModel.policyContext();
-            recordPolicyDecision(terminalFeaturePolicyService.decideClipboardRequest(event, context), event, context);
+            TerminalFeaturePolicyDecision decision = terminalFeaturePolicyService.decideClipboardRequest(sanitizedEvent, context);
+            recordPolicyDecision(decision, sanitizedEvent, context);
+            if (decision.outcome() == TerminalFeaturePolicyOutcome.ALLOW) {
+                processClipboardRequest(event);
+            }
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
+            semanticModel.acceptTerminalEvent(event);
             SessionPolicyContext context = semanticModel.policyContext();
             recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event, context), event, context);
+        } else {
+            semanticModel.acceptTerminalEvent(event);
         }
     }
 
@@ -121,6 +132,12 @@ public class TerminalSessionCoordinator {
     public void setDiagnosticConsumer(Consumer<UserDiagnostic> diagnosticConsumer) {
         this.diagnosticConsumer = diagnosticConsumer == null ? ignored -> {
         } : diagnosticConsumer;
+    }
+
+    void setClipboardRequestHandler(TerminalClipboardRequestHandler clipboardRequestHandler) {
+        this.clipboardRequestHandler = clipboardRequestHandler == null
+                ? TerminalClipboardRequestHandler.DENY
+                : clipboardRequestHandler;
     }
 
     public SessionSemanticStateSource semanticStateSource() {
@@ -261,6 +278,49 @@ public class TerminalSessionCoordinator {
         attributes.put("column", activation == null ? "-1" : Integer.toString(activation.column()));
         attributes.put("row", activation == null ? "-1" : Integer.toString(activation.row()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "hyperlink-activation", attributes);
+    }
+
+    private void processClipboardRequest(TerminalSemanticEvent event) {
+        String encodedPayload = event.attributes().getOrDefault("encodedPayload", "");
+        try {
+            String text = new String(Base64.getDecoder().decode(encodedPayload), StandardCharsets.UTF_8);
+            TerminalClipboardRequest request = new TerminalClipboardRequest(
+                    event.attributes().getOrDefault("selection", ""),
+                    text,
+                    parseInteger(event.attributes().get("encodedBytes")));
+            boolean approved = clipboardRequestHandler.approve(request);
+            recordClipboardRequestActivity(
+                    approved ? "ALLOW" : "DENY",
+                    approved ? "clipboard.remote-write.approved" : "clipboard.remote-write.rejected",
+                    request);
+        } catch (IllegalArgumentException exception) {
+            recordClipboardRequestActivity(
+                    "DENY",
+                    "clipboard.remote-write.invalid-base64",
+                    new TerminalClipboardRequest(
+                            event.attributes().getOrDefault("selection", ""),
+                            "",
+                            parseInteger(event.attributes().get("encodedBytes"))));
+        }
+    }
+
+    private TerminalSemanticEvent sanitizedClipboardEvent(TerminalSemanticEvent event) {
+        return TerminalSemanticEvent.clipboardRequest(
+                event.payloadBytes(),
+                event.attributes().getOrDefault("selection", ""),
+                parseInteger(event.attributes().get("encodedBytes")));
+    }
+
+    private void recordClipboardRequestActivity(String outcome, String reason, TerminalClipboardRequest request) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("feature", "clipboard");
+        attributes.put("outcome", outcome);
+        attributes.put("reason", reason);
+        attributes.put("selection", request.selection());
+        attributes.put("encodedBytes", Integer.toString(request.encodedBytes()));
+        attributes.put("characters", Integer.toString(request.characterCount()));
+        attributes.put("lines", Integer.toString(request.lineCount()));
+        semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "clipboard-request", attributes);
     }
 
     public void disconnect() {
@@ -502,6 +562,17 @@ public class TerminalSessionCoordinator {
             return "";
         }
         return activation.uri().substring(0, delimiter).toLowerCase(java.util.Locale.ROOT);
+    }
+
+    private int parseInteger(String value) {
+        if (value == null || value.isBlank()) {
+            return 0;
+        }
+        try {
+            return Integer.parseInt(value);
+        } catch (NumberFormatException exception) {
+            return 0;
+        }
     }
 
     private int lineCount(String text) {

@@ -366,7 +366,7 @@ public final class TerminalParser implements TerminalStreamParser {
         String selection = delimiter < 0 ? value : value.substring(0, delimiter);
         String encodedPayload = delimiter < 0 ? "" : value.substring(delimiter + 1);
         semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection, encodedPayload.length()));
+                TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection, encodedPayload.length(), encodedPayload));
     }
 
     private void dispatchOsc133(String value) {

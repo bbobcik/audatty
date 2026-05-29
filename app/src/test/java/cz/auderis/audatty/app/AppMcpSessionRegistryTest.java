@@ -161,7 +161,7 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().terminalIdentityConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().terminalIdentityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().pastePolicy()).isEqualTo("CONFIRM_MULTILINE");
-                    assertThat(session.semanticSnapshot().remoteClipboardPolicy()).isEqualTo("DENY");
+                    assertThat(session.semanticSnapshot().remoteClipboardPolicy()).isEqualTo("ASK");
                     assertThat(session.semanticSnapshot().hyperlinkPolicy()).isEqualTo("IGNORE");
                     assertThat(session.semanticSnapshot().inlineGraphicsPolicy()).isEqualTo("DISABLED");
                     assertThat(session.semanticSnapshot().featurePolicySource()).isEqualTo("saved-profile");

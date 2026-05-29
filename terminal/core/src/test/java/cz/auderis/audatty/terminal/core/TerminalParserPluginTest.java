@@ -195,7 +195,7 @@ class TerminalParserPluginTest {
     }
 
     @Test
-    void shouldEmitRedactedClipboardRequestForOsc52() {
+    void shouldEmitClipboardRequestForOsc52() {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
         List<TerminalSemanticEvent> events = new ArrayList<>();
@@ -209,8 +209,8 @@ class TerminalParserPluginTest {
             assertThat(event.type()).isEqualTo(TerminalSemanticEventType.CLIPBOARD_REQUEST);
             assertThat(event.attributes())
                     .containsEntry("selection", "c")
-                    .containsEntry("encodedBytes", "8");
-            assertThat(event.attributes()).doesNotContainValue("c2VjcmV0");
+                    .containsEntry("encodedBytes", "8")
+                    .containsEntry("encodedPayload", "c2VjcmV0");
         });
     }
 

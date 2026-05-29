@@ -21,6 +21,10 @@ public record TerminalFeaturePolicyDecision(
         return new TerminalFeaturePolicyDecision(feature, TerminalFeaturePolicyOutcome.DENY, reason);
     }
 
+    public static TerminalFeaturePolicyDecision allow(String feature, String reason) {
+        return new TerminalFeaturePolicyDecision(feature, TerminalFeaturePolicyOutcome.ALLOW, reason);
+    }
+
     public static TerminalFeaturePolicyDecision ignore(String feature, String reason) {
         return new TerminalFeaturePolicyDecision(feature, TerminalFeaturePolicyOutcome.IGNORE, reason);
     }

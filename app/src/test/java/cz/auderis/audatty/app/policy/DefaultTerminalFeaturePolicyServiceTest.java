@@ -47,7 +47,7 @@ class DefaultTerminalFeaturePolicyServiceTest {
     }
 
     @Test
-    void shouldDenyRemoteClipboardRequestsByDefault() {
+    void shouldRequireReviewForRemoteClipboardRequestsByDefault() {
         // Given
         DefaultTerminalFeaturePolicyService service = new DefaultTerminalFeaturePolicyService();
 
@@ -58,8 +58,8 @@ class DefaultTerminalFeaturePolicyServiceTest {
 
         // Then
         assertThat(decision.feature()).isEqualTo("clipboard");
-        assertThat(decision.outcome()).isEqualTo(TerminalFeaturePolicyOutcome.DENY);
-        assertThat(decision.reason()).isEqualTo("clipboard.remote-write.denied");
+        assertThat(decision.outcome()).isEqualTo(TerminalFeaturePolicyOutcome.ALLOW);
+        assertThat(decision.reason()).isEqualTo("clipboard.remote-write.review");
     }
 
     @Test

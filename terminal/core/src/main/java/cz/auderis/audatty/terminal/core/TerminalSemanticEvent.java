@@ -96,14 +96,23 @@ public record TerminalSemanticEvent(
     }
 
     public static TerminalSemanticEvent clipboardRequest(int payloadBytes, String selection, int encodedBytes) {
+        return clipboardRequest(payloadBytes, selection, encodedBytes, "");
+    }
+
+    public static TerminalSemanticEvent clipboardRequest(
+            int payloadBytes,
+            String selection,
+            int encodedBytes,
+            String encodedPayload) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.CLIPBOARD_REQUEST,
                 TerminalStringControlKind.OSC,
                 payloadBytes,
-                "OSC 52 clipboard request ignored",
+                "OSC 52 clipboard request",
                 Map.of(
                         "selection", selection == null ? "" : selection,
-                        "encodedBytes", Integer.toString(Math.max(0, encodedBytes))));
+                        "encodedBytes", Integer.toString(Math.max(0, encodedBytes)),
+                        "encodedPayload", encodedPayload == null ? "" : encodedPayload));
     }
 
     public static TerminalSemanticEvent terminalModeChanged(String mode, boolean enabled) {

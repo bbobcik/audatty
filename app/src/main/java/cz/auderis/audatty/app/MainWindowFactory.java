@@ -94,6 +94,8 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.KeyboardFocusManager;
 import java.awt.RenderingHints;
+import java.awt.Toolkit;
+import java.awt.datatransfer.StringSelection;
 import java.awt.event.InputEvent;
 import java.io.IOException;
 import java.net.URI;
@@ -1117,6 +1119,7 @@ public final class MainWindowFactory {
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, coordinator, activation));
+        coordinator.setClipboardRequestHandler(request -> approveClipboardRequest(frame, request));
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         coordinator.recordIdentity(new SessionIdentity(
                 sessionNode.id,
@@ -1249,6 +1252,29 @@ public final class MainWindowFactory {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.failed", activation);
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Hyperlink Error", JOptionPane.ERROR_MESSAGE);
         }
+        return true;
+    }
+
+    private boolean approveClipboardRequest(JFrame frame, TerminalClipboardRequest request) {
+        String preview = request.text().length() > 500
+                ? request.text().substring(0, 500) + "\n..."
+                : request.text();
+        int result = JOptionPane.showConfirmDialog(
+                frame,
+                "Allow remote application to write the local clipboard?\n\n"
+                        + "Selection: " + (request.selection().isBlank() ? "default" : request.selection()) + "\n"
+                        + "Characters: " + request.characterCount() + "\n"
+                        + "Lines: " + request.lineCount() + "\n\n"
+                        + preview,
+                "Remote Clipboard Request",
+                JOptionPane.YES_NO_OPTION,
+                JOptionPane.WARNING_MESSAGE);
+        if (result != JOptionPane.YES_OPTION) {
+            return false;
+        }
+        Toolkit.getDefaultToolkit()
+                .getSystemClipboard()
+                .setContents(new StringSelection(request.text()), null);
         return true;
     }
 

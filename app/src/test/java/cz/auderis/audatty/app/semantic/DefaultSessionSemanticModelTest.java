@@ -532,7 +532,7 @@ class DefaultSessionSemanticModelTest {
         // Then
         assertThat(model.snapshot().featurePolicy()).hasValueSatisfying(featurePolicy -> {
             assertThat(featurePolicy.pastePolicy()).isEqualTo(pastePolicy);
-            assertThat(featurePolicy.remoteClipboardPolicy()).isEqualTo("DENY");
+            assertThat(featurePolicy.remoteClipboardPolicy()).isEqualTo("ASK");
             assertThat(featurePolicy.hyperlinkPolicy()).isEqualTo("IGNORE");
             assertThat(featurePolicy.inlineGraphicsPolicy()).isEqualTo("DISABLED");
         });
