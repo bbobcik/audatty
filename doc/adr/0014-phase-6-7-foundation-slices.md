@@ -113,6 +113,7 @@ It is recorded so later UI, SFTP follow-current-directory, policy, and MCP snaps
 Phase 7.5 adds a selected-session diagnostics action backed by the bounded semantic session snapshot.
 The first UI is a read-only diagnostics dialog available from the Terminal menu.
 It shows shell state, last exit status, update time, current-directory path and host provenance, host mismatch, and recent terminal semantic event type summaries.
+The semantic model also records bounded local activity summaries, starting with paste outcomes and policy decision metadata.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
 It is a troubleshooting surface, not a transcript view.

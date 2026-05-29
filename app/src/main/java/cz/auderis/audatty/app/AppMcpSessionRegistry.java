@@ -185,6 +185,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     snapshot.recentTerminalEvents().stream()
                             .map(event -> event.type().name())
                             .distinct()
+                            .toList(),
+                    snapshot.recentLocalActivities().size(),
+                    snapshot.recentLocalActivities().stream()
+                            .map(activity -> activity.type().name())
+                            .distinct()
                             .toList());
         }
     }

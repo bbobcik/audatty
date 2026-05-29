@@ -56,6 +56,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
+    private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
     private final transient TerminalStreamParser parser;
     private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
@@ -80,6 +81,7 @@ public final class TerminalPanel extends JComponent {
     public TerminalPanel(TerminalScreen screen) {
         this.screen = screen;
         this.semanticEventListeners = new ArrayList<>();
+        this.pasteActivityListeners = new ArrayList<>();
         this.parser = new DefaultTerminalParserPlugin().createParser(
                 screen,
                 TerminalParserOptions.defaults(),
@@ -137,6 +139,10 @@ public final class TerminalPanel extends JComponent {
 
     public void addSemanticEventListener(TerminalSemanticEventListener listener) {
         semanticEventListeners.add(listener);
+    }
+
+    public void addPasteActivityListener(TerminalPasteActivityListener listener) {
+        pasteActivityListeners.add(listener);
     }
 
     public TerminalSize estimateTerminalSize() {
@@ -274,6 +280,10 @@ public final class TerminalPanel extends JComponent {
         TerminalPastePolicyDecision policyDecision = Optional.ofNullable(pastePolicyEvaluator.decidePaste(policyContext))
                 .orElseGet(() -> defaultPastePolicyDecision(policyContext));
         if (policyDecision.outcome() == TerminalPastePolicyOutcome.DENY) {
+            emitPasteActivity(policyDecision, Optional.empty(), text, "", inspectionResult.findings().stream()
+                    .map(finding -> finding.code())
+                    .distinct()
+                    .toList());
             log.info(
                     "Terminal paste denied by policy reason={} characters={} lines={}",
                     policyDecision.reason(),
@@ -282,9 +292,11 @@ public final class TerminalPanel extends JComponent {
             return false;
         }
         String textToPaste = text;
+        Optional<PasteInspectionAction> selectedPasteAction = Optional.of(PasteInspectionAction.PASTE_AS_IS);
         if (policyDecision.outcome() == TerminalPastePolicyOutcome.REVIEW) {
             Optional<PasteInspectionAction> action = pasteReviewer.reviewPaste(new TerminalPasteReviewRequest(text, inspectionResult));
             if (action.isEmpty() || action.get() == PasteInspectionAction.CANCEL) {
+                emitPasteActivity(policyDecision, Optional.of(PasteInspectionAction.CANCEL), text, "", policyDecision.findingCodes());
                 log.info(
                         "Terminal paste cancelled characters={} lines={} findings={}",
                         text.length(),
@@ -292,11 +304,14 @@ public final class TerminalPanel extends JComponent {
                         inspectionResult.findings().size());
                 return false;
             }
+            selectedPasteAction = action;
             textToPaste = applyPasteAction(text, action.get());
             if (textToPaste == null || textToPaste.isEmpty()) {
+                emitPasteActivity(policyDecision, action, text, "", policyDecision.findingCodes());
                 return false;
             }
         }
+        emitPasteActivity(policyDecision, selectedPasteAction, text, textToPaste, policyDecision.findingCodes());
         log.info(
                 "Terminal paste requested characters={} lines={} bracketed={} findings={}",
                 textToPaste.length(),
@@ -587,6 +602,25 @@ public final class TerminalPanel extends JComponent {
 
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
+    }
+
+    private void emitPasteActivity(
+            TerminalPastePolicyDecision policyDecision,
+            Optional<PasteInspectionAction> selectedAction,
+            String originalText,
+            String emittedText,
+            List<String> findingCodes) {
+        TerminalPasteActivity activity = new TerminalPasteActivity(
+                policyDecision.outcome(),
+                selectedAction,
+                policyDecision.reason(),
+                originalText.length(),
+                emittedText.length(),
+                lineCount(originalText),
+                lineCount(emittedText),
+                screen.bracketedPaste(),
+                findingCodes);
+        pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity));
     }
 
     private String inputKind(KeyEvent event) {

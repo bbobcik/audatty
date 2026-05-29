@@ -176,6 +176,27 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().shellState()).isEqualTo(SessionShellState.COMMAND_RUNNING);
     }
 
+    @Test
+    void shouldAggregatePasteActivityIntoSemanticSnapshot() {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+
+        // When
+        panel.emitPasteText("line\n");
+
+        // Then
+        assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities())
+                .singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.type().name()).isEqualTo("PASTE");
+                    assertThat(activity.attributes())
+                            .containsEntry("outcome", "REVIEW");
+                    assertThat(activity.attributes().get("findings")).contains("paste.trailing-newline");
+                });
+    }
+
     private static SshConnectionParameters parameters() {
         return new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
     }

@@ -48,7 +48,8 @@ class SessionSemanticDiagnosticsFormatterTest {
                                 Instant.parse("2026-05-29T12:00:01Z"),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
-                                        TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"))),
+                                        TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),
+                                List.of()),
                         "Host mismatch: true"),
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),

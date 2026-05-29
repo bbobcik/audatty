@@ -21,6 +21,8 @@ final class SessionSemanticDiagnosticsFormatter {
         appendCurrentDirectory(text, snapshot.currentDirectory());
         text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
+        text.append(System.lineSeparator());
+        appendLocalActivities(text, snapshot);
         return text.toString();
     }
 
@@ -49,6 +51,17 @@ final class SessionSemanticDiagnosticsFormatter {
                     .append(event.payloadBytes())
                     .append(System.lineSeparator());
         }
+    }
+
+    private void appendLocalActivities(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Recent local activities: ").append(snapshot.recentLocalActivities().size()).append(System.lineSeparator());
+        snapshot.recentLocalActivities().forEach(activity -> text.append("  ")
+                .append(activity.type())
+                .append(" source=")
+                .append(activity.source())
+                .append(" observed=")
+                .append(TIMESTAMP_FORMAT.format(activity.observedAt()))
+                .append(System.lineSeparator()));
     }
 
     private String blankToUnknown(String value) {

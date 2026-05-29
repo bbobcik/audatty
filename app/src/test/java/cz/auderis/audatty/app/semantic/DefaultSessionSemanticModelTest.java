@@ -7,6 +7,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -102,6 +103,23 @@ class DefaultSessionSemanticModelTest {
 
         // Then
         assertThat(model.snapshot().recentTerminalEvents()).hasSize(limit);
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2,3", "1,2" })
+    void shouldKeepBoundedRecentLocalActivityHistory(int limit, int activityCount) {
+        // Given
+        DefaultSessionSemanticModel model = new DefaultSessionSemanticModel(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),
+                limit);
+
+        // When
+        for (int index = 0; index < activityCount; index++) {
+            model.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("index", Integer.toString(index)));
+        }
+
+        // Then
+        assertThat(model.snapshot().recentLocalActivities()).hasSize(limit);
     }
 
     private static DefaultSessionSemanticModel model() {

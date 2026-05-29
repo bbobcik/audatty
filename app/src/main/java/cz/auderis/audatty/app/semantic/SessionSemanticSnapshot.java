@@ -11,7 +11,8 @@ public record SessionSemanticSnapshot(
         SessionShellState shellState,
         Optional<Integer> lastExitStatus,
         Instant updatedAt,
-        List<TerminalSemanticEvent> recentTerminalEvents) {
+        List<TerminalSemanticEvent> recentTerminalEvents,
+        List<SessionLocalActivity> recentLocalActivities) {
 
     public SessionSemanticSnapshot {
         currentDirectory = currentDirectory == null ? Optional.empty() : currentDirectory;
@@ -23,6 +24,7 @@ public record SessionSemanticSnapshot(
             throw new IllegalArgumentException("Update time must be specified");
         }
         recentTerminalEvents = recentTerminalEvents == null ? List.of() : List.copyOf(recentTerminalEvents);
+        recentLocalActivities = recentLocalActivities == null ? List.of() : List.copyOf(recentLocalActivities);
     }
 
     public static SessionSemanticSnapshot empty(Instant updatedAt) {
@@ -31,6 +33,7 @@ public record SessionSemanticSnapshot(
                 SessionShellState.UNKNOWN,
                 Optional.empty(),
                 updatedAt,
+                List.of(),
                 List.of());
     }
 

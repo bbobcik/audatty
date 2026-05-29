@@ -16,6 +16,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final Clock clock;
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
+    private final List<SessionLocalActivity> recentLocalActivities;
     private SessionCurrentDirectory currentDirectory;
     private SessionShellState shellState;
     private Integer lastExitStatus;
@@ -33,6 +34,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.clock = clock == null ? Clock.systemUTC() : clock;
         this.recentEventLimit = recentEventLimit;
         this.recentTerminalEvents = new ArrayList<>();
+        this.recentLocalActivities = new ArrayList<>();
         this.shellState = SessionShellState.UNKNOWN;
         this.remoteHost = "";
         this.updatedAt = this.clock.instant();
@@ -50,7 +52,17 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 shellState,
                 Optional.ofNullable(lastExitStatus),
                 updatedAt,
-                recentTerminalEvents);
+                recentTerminalEvents,
+                recentLocalActivities);
+    }
+
+    public synchronized void recordLocalActivity(SessionLocalActivityType type, String source, java.util.Map<String, String> attributes) {
+        Instant now = clock.instant();
+        recentLocalActivities.add(new SessionLocalActivity(type, source, now, attributes));
+        while (recentLocalActivities.size() > recentEventLimit) {
+            recentLocalActivities.removeFirst();
+        }
+        updatedAt = now;
     }
 
     @Override

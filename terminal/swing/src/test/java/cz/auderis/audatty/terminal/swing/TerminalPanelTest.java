@@ -321,6 +321,29 @@ class TerminalPanelTest {
     }
 
     @Test
+    void shouldEmitSanitizedPasteActivity() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<TerminalPasteActivity> activities = new ArrayList<>();
+        panel.addPasteActivityListener(activities::add);
+        panel.setPasteReviewer(request -> java.util.Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE));
+
+        // When
+        boolean pasted = panel.emitPasteText("secret\n");
+
+        // Then
+        assertThat(pasted).isTrue();
+        assertThat(activities).singleElement()
+                .satisfies(activity -> {
+                    assertThat(activity.outcome()).isEqualTo(TerminalPastePolicyOutcome.REVIEW);
+                    assertThat(activity.selectedAction()).contains(PasteInspectionAction.STRIP_FINAL_NEWLINE);
+                    assertThat(activity.originalCharacterCount()).isEqualTo(7);
+                    assertThat(activity.emittedCharacterCount()).isEqualTo(6);
+                    assertThat(activity.findingCodes()).contains("paste.trailing-newline");
+                });
+    }
+
+    @Test
     void shouldWrapPasteWhenBracketedPasteModeIsEnabled() {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));

@@ -12,7 +12,9 @@ public record McpSessionSemanticSnapshot(
         boolean currentDirectoryHostMismatch,
         Instant updatedAt,
         int recentTerminalEventCount,
-        List<String> recentTerminalEventTypes
+        List<String> recentTerminalEventTypes,
+        int recentLocalActivityCount,
+        List<String> recentLocalActivityTypes
 ) {
 
     public McpSessionSemanticSnapshot {
@@ -33,6 +35,8 @@ public record McpSessionSemanticSnapshot(
         }
         recentTerminalEventCount = Math.max(0, recentTerminalEventCount);
         recentTerminalEventTypes = recentTerminalEventTypes == null ? List.of() : List.copyOf(recentTerminalEventTypes);
+        recentLocalActivityCount = Math.max(0, recentLocalActivityCount);
+        recentLocalActivityTypes = recentLocalActivityTypes == null ? List.of() : List.copyOf(recentLocalActivityTypes);
     }
 
     public static McpSessionSemanticSnapshot unknown(Instant updatedAt) {
@@ -44,6 +48,8 @@ public record McpSessionSemanticSnapshot(
                 "",
                 false,
                 updatedAt,
+                0,
+                List.of(),
                 0,
                 List.of());
     }

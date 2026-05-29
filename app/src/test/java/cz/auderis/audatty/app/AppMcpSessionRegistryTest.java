@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
+import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import org.junit.jupiter.api.Test;
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -51,6 +53,7 @@ class AppMcpSessionRegistryTest {
                 "other.example.test",
                 "/srv/app"));
         semanticModel.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17"));
+        semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
         registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
         registry.updateSemanticStateSource("session", semanticModel);
 
@@ -68,6 +71,7 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().currentDirectoryHostMismatch()).isTrue();
                     assertThat(session.semanticSnapshot().recentTerminalEventTypes())
                             .containsExactly("CURRENT_DIRECTORY", "SHELL_INTEGRATION_MARKER");
+                    assertThat(session.semanticSnapshot().recentLocalActivityTypes()).containsExactly("PASTE");
                 });
     }
 }

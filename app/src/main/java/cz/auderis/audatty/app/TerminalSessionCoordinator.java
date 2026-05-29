@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
+import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -21,6 +22,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
+import java.util.LinkedHashMap;
+import java.util.Map;
 
 @Slf4j
 public class TerminalSessionCoordinator {
@@ -51,6 +54,10 @@ public class TerminalSessionCoordinator {
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
         terminalPanel.addInputListener(this::writeInput);
         terminalPanel.addSemanticEventListener(semanticModel::acceptTerminalEvent);
+        terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
+                SessionLocalActivityType.PASTE,
+                "terminal-panel",
+                pasteActivityAttributes(activity)));
         terminalPanel.addSizeListener(size -> {
             SshShellSession session = activeSession;
             if (session != null) {
@@ -266,6 +273,20 @@ public class TerminalSessionCoordinator {
 
     private void reportDiagnostic(UserDiagnostic diagnostic) {
         SwingUtilities.invokeLater(() -> diagnosticConsumer.accept(diagnostic));
+    }
+
+    private Map<String, String> pasteActivityAttributes(cz.auderis.audatty.terminal.swing.TerminalPasteActivity activity) {
+        Map<String, String> attributes = new LinkedHashMap<>();
+        attributes.put("outcome", activity.outcome().name());
+        attributes.put("action", activity.selectedAction().map(Enum::name).orElse(""));
+        attributes.put("reason", activity.reason());
+        attributes.put("originalCharacters", Integer.toString(activity.originalCharacterCount()));
+        attributes.put("emittedCharacters", Integer.toString(activity.emittedCharacterCount()));
+        attributes.put("originalLines", Integer.toString(activity.originalLineCount()));
+        attributes.put("emittedLines", Integer.toString(activity.emittedLineCount()));
+        attributes.put("bracketedPaste", Boolean.toString(activity.bracketedPaste()));
+        attributes.put("findings", String.join(",", activity.findingCodes()));
+        return attributes;
     }
 
     private String authenticationKind(SshConnectionParameters parameters) {
