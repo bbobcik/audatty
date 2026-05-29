@@ -8,6 +8,7 @@ import cz.auderis.audatty.app.semantic.SessionSemanticDiscrepancy;
 import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionShellState;
+import cz.auderis.audatty.app.semantic.SessionTerminalIdentity;
 import cz.auderis.audatty.app.semantic.SessionTerminalFeatures;
 import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SemanticObservationConfidence;
@@ -117,6 +118,13 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "saved-profile",
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
+                                Optional.of(new SessionTerminalIdentity(
+                                        "xterm-256color",
+                                        List.of(),
+                                        new SessionSemanticProvenance(
+                                                "ssh-terminal-identity",
+                                                SemanticObservationConfidence.HIGH,
+                                                Instant.parse("2026-05-29T12:00:00Z")))),
                                 Optional.of(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE")),
                                 Optional.of(new SessionSemanticProvenance(
                                         "saved-profile",

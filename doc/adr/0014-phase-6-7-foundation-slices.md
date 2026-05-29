@@ -155,6 +155,7 @@ It also includes local terminal focus state with provenance, separate from the r
 Runtime context records alternate-screen state and special-key routing mode with terminal-panel provenance.
 SSH lifecycle state is stored in the semantic snapshot with local provenance so diagnostics and MCP consumers can use the semantic model as the common session-context surface.
 Capability state includes the selected terminal parser plug-in identifier with saved-profile provenance.
+It also records the conservative terminal identity advertised by the SSH shell channel, starting with `TERM=xterm-256color` and no additional environment variables.
 Capability state also includes the active terminal feature-policy posture: paste policy, remote clipboard policy, hyperlink policy, and inline graphics policy.
 
 The diagnostics formatter intentionally omits raw OSC URIs, raw terminal output, input text, paste text, and semantic event attribute maps.
@@ -170,6 +171,7 @@ It exposes local terminal focus state as nullable runtime context.
 It exposes alternate-screen state and special-key routing mode as nullable local runtime context.
 It exposes semantic connection state with source, confidence, and observation time even though the outer active-session summary also keeps a direct connection-state field.
 It exposes the selected parser plug-in identifier so MCP consumers can tell which normalized parser contract is active.
+It exposes the advertised terminal `TERM` and the names of explicitly requested terminal environment variables, but not arbitrary environment values.
 It exposes the conservative terminal feature-policy posture so MCP consumers can reason about policy before future control-plane tools exist.
 It exposes hyperlink-range counts and URI schemes, but not raw hyperlink URIs.
 It exposes heuristic-observation counts and distinct normalized kinds, but not observation values or evidence maps.

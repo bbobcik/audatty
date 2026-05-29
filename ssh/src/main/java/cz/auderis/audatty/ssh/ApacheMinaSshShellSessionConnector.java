@@ -19,7 +19,6 @@ import java.io.OutputStream;
 import java.security.KeyPair;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -35,14 +34,29 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     private final SshClientFactory clientFactory;
     private final HostKeyPolicy hostKeyPolicy;
     private final SshPrivateKeyValidator privateKeyValidator;
+    private final SshTerminalIdentity terminalIdentity;
     private final ExecutorService readerExecutor;
 
     @Inject
     public ApacheMinaSshShellSessionConnector(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
+        this(clientFactory, hostKeyPolicy, SshTerminalIdentity.conservativeDefault());
+    }
+
+    ApacheMinaSshShellSessionConnector(
+            SshClientFactory clientFactory,
+            HostKeyPolicy hostKeyPolicy,
+            SshTerminalIdentity terminalIdentity
+    ) {
         this.clientFactory = clientFactory;
         this.hostKeyPolicy = hostKeyPolicy;
         this.privateKeyValidator = new SshPrivateKeyValidator();
+        this.terminalIdentity = terminalIdentity == null ? SshTerminalIdentity.conservativeDefault() : terminalIdentity;
         this.readerExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("audatty-ssh-reader-", 0).factory());
+    }
+
+    @Override
+    public SshTerminalIdentity terminalIdentity() {
+        return terminalIdentity;
     }
 
     @Override
@@ -70,7 +84,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             List<AutoCloseable> forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules());
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
-            ChannelShell channel = session.createShellChannel(pty(initialSize), Map.of());
+            ChannelShell channel = session.createShellChannel(pty(initialSize), terminalIdentity.environment());
             channel.setRedirectErrorStream(true);
             channel.open().verify(OPEN_TIMEOUT);
             ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener, forwardingTrackers);
@@ -168,7 +182,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
     private PtyChannelConfiguration pty(TerminalSize size) {
         PtyChannelConfiguration pty = new PtyChannelConfiguration();
-        pty.setPtyType("xterm-256color");
+        pty.setPtyType(terminalIdentity.term());
         pty.setPtyColumns(size.columns());
         pty.setPtyLines(size.rows());
         return pty;

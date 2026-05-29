@@ -31,6 +31,7 @@ import cz.auderis.audatty.ssh.SshKeepalivePolicy;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
+import cz.auderis.audatty.ssh.SshTerminalIdentity;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -1117,6 +1118,10 @@ public final class MainWindowFactory {
                 parameters.get().username()));
         coordinator.recordSessionStarted(true);
         coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
+        SshTerminalIdentity terminalIdentity = connector.terminalIdentity();
+        coordinator.recordTerminalIdentity(
+                terminalIdentity.term(),
+                terminalIdentity.environment().keySet().stream().sorted().toList());
         coordinator.recordFeaturePolicy(SessionFeaturePolicyState.conservative(effective.terminalPreferences().pastePolicy().name()));
         coordinator.recordSpecialKeyMode(terminalPanel.specialKeysSentToServer());
         mcpSessionRegistry.register(

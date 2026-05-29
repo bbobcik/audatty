@@ -335,6 +335,29 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            xterm-256color, COLORTERM
+            vt100,          ''
+            """)
+    void shouldTrackAdvertisedTerminalIdentityWithSshProvenance(String term, String environmentName) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+        List<String> environmentNames = environmentName.isBlank() ? List.of() : List.of(environmentName);
+
+        // When
+        model.recordTerminalIdentity(term, environmentNames);
+
+        // Then
+        assertThat(model.snapshot().terminalIdentity()).hasValueSatisfying(identity -> {
+            assertThat(identity.term()).isEqualTo(term);
+            assertThat(identity.environmentVariableNames()).containsExactlyElementsOf(environmentNames);
+            assertThat(identity.provenance().source()).isEqualTo("ssh-terminal-identity");
+            assertThat(identity.provenance().confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(identity.provenance().observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "CONFIRM_MULTILINE", "REJECT_MULTILINE" })
     void shouldTrackFeaturePolicyWithProfileProvenance(String pastePolicy) {
         // Given

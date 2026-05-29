@@ -78,6 +78,7 @@ class AppMcpSessionRegistryTest {
         semanticModel.recordAlternateScreen(true);
         semanticModel.recordSpecialKeyMode(false);
         semanticModel.recordParserPlugin("vt-xterm");
+        semanticModel.recordTerminalIdentity("xterm-256color", List.of());
         semanticModel.recordFeaturePolicy(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
         semanticModel.recordHeuristicObservations(List.of(new SemanticObservation(
                 "shell.prompt",
@@ -154,6 +155,11 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().parserPluginSource()).isEqualTo("saved-profile");
                     assertThat(session.semanticSnapshot().parserPluginConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().parserPluginObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().terminalTerm()).isEqualTo("xterm-256color");
+                    assertThat(session.semanticSnapshot().terminalEnvironmentVariableNames()).isEmpty();
+                    assertThat(session.semanticSnapshot().terminalIdentitySource()).isEqualTo("ssh-terminal-identity");
+                    assertThat(session.semanticSnapshot().terminalIdentityConfidence()).isEqualTo("HIGH");
+                    assertThat(session.semanticSnapshot().terminalIdentityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().pastePolicy()).isEqualTo("CONFIRM_MULTILINE");
                     assertThat(session.semanticSnapshot().remoteClipboardPolicy()).isEqualTo("DENY");
                     assertThat(session.semanticSnapshot().hyperlinkPolicy()).isEqualTo("IGNORE");

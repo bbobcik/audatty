@@ -42,6 +42,7 @@ final class SessionSemanticDiagnosticsFormatter {
         appendTerminalFeatures(text, snapshot.terminalFeatures());
         appendTerminalSize(text, snapshot);
         appendParserPolicy(text, snapshot);
+        appendTerminalIdentity(text, snapshot);
         appendFeaturePolicy(text, snapshot);
         text.append(System.lineSeparator());
         appendDiscrepancies(text, snapshot);
@@ -233,6 +234,26 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Parser plug-in source: ")
                 .append(snapshot.parserPluginProvenance()
                         .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+    }
+
+    private void appendTerminalIdentity(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("  Advertised TERM: ")
+                .append(snapshot.terminalIdentity()
+                        .map(identity -> identity.term())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Advertised environment names: ")
+                .append(snapshot.terminalIdentity()
+                        .map(identity -> identity.environmentVariableNames().isEmpty()
+                                ? "none"
+                                : String.join(",", identity.environmentVariableNames()))
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
+        text.append("  Terminal identity source: ")
+                .append(snapshot.terminalIdentity()
+                        .map(identity -> identity.provenance().source() + " " + identity.provenance().confidence())
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }

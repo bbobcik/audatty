@@ -64,6 +64,11 @@ public record McpSessionSemanticSnapshot(
         String parserPluginSource,
         String parserPluginConfidence,
         Instant parserPluginObservedAt,
+        String terminalTerm,
+        List<String> terminalEnvironmentVariableNames,
+        String terminalIdentitySource,
+        String terminalIdentityConfidence,
+        Instant terminalIdentityObservedAt,
         String pastePolicy,
         String remoteClipboardPolicy,
         String hyperlinkPolicy,
@@ -190,6 +195,18 @@ public record McpSessionSemanticSnapshot(
         if (parserPluginConfidence == null) {
             parserPluginConfidence = "";
         }
+        if (terminalTerm == null) {
+            terminalTerm = "";
+        }
+        terminalEnvironmentVariableNames = terminalEnvironmentVariableNames == null
+                ? List.of()
+                : List.copyOf(terminalEnvironmentVariableNames);
+        if (terminalIdentitySource == null) {
+            terminalIdentitySource = "";
+        }
+        if (terminalIdentityConfidence == null) {
+            terminalIdentityConfidence = "";
+        }
         if (pastePolicy == null) {
             pastePolicy = "";
         }
@@ -282,6 +299,11 @@ public record McpSessionSemanticSnapshot(
                 "",
                 null,
                 "",
+                "",
+                "",
+                null,
+                "",
+                List.of(),
                 "",
                 "",
                 null,

@@ -47,6 +47,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private SessionSemanticProvenance specialKeyModeProvenance;
     private String parserPluginId;
     private SessionSemanticProvenance parserPluginProvenance;
+    private SessionTerminalIdentity terminalIdentity;
     private SessionFeaturePolicyState featurePolicy;
     private SessionSemanticProvenance featurePolicyProvenance;
     private String remoteHost;
@@ -105,6 +106,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(specialKeyModeProvenance),
                 Optional.ofNullable(parserPluginId),
                 Optional.ofNullable(parserPluginProvenance),
+                Optional.ofNullable(terminalIdentity),
                 Optional.ofNullable(featurePolicy),
                 Optional.ofNullable(featurePolicyProvenance),
                 updatedAt,
@@ -241,6 +243,21 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 "saved-profile",
                 SemanticObservationConfidence.HIGH,
                 now);
+        touch(now);
+    }
+
+    public synchronized void recordTerminalIdentity(String term, List<String> environmentVariableNames) {
+        if (term == null || term.isBlank()) {
+            return;
+        }
+        Instant now = clock.instant();
+        this.terminalIdentity = new SessionTerminalIdentity(
+                term,
+                environmentVariableNames,
+                new SessionSemanticProvenance(
+                        "ssh-terminal-identity",
+                        SemanticObservationConfidence.HIGH,
+                        now));
         touch(now);
     }
 

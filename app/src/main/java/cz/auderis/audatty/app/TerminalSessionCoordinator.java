@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
+import java.util.List;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ExecutorService;
@@ -136,6 +137,10 @@ public class TerminalSessionCoordinator {
 
     public void recordParserPlugin(String parserPluginId) {
         semanticModel.recordParserPlugin(parserPluginId);
+    }
+
+    public void recordTerminalIdentity(String term, List<String> environmentVariableNames) {
+        semanticModel.recordTerminalIdentity(term, environmentVariableNames);
     }
 
     public void recordFeaturePolicy(SessionFeaturePolicyState featurePolicy) {

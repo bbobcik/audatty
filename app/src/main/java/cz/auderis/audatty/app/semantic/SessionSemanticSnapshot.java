@@ -32,6 +32,7 @@ public record SessionSemanticSnapshot(
         Optional<SessionSemanticProvenance> specialKeyModeProvenance,
         Optional<String> parserPluginId,
         Optional<SessionSemanticProvenance> parserPluginProvenance,
+        Optional<SessionTerminalIdentity> terminalIdentity,
         Optional<SessionFeaturePolicyState> featurePolicy,
         Optional<SessionSemanticProvenance> featurePolicyProvenance,
         Instant updatedAt,
@@ -68,6 +69,7 @@ public record SessionSemanticSnapshot(
         specialKeyModeProvenance = specialKeyModeProvenance == null ? Optional.empty() : specialKeyModeProvenance;
         parserPluginId = parserPluginId == null ? Optional.empty() : parserPluginId;
         parserPluginProvenance = parserPluginProvenance == null ? Optional.empty() : parserPluginProvenance;
+        terminalIdentity = terminalIdentity == null ? Optional.empty() : terminalIdentity;
         featurePolicy = featurePolicy == null ? Optional.empty() : featurePolicy;
         featurePolicyProvenance = featurePolicyProvenance == null ? Optional.empty() : featurePolicyProvenance;
         if (updatedAt == null) {
@@ -96,6 +98,7 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 SessionTerminalFeatures.defaults(),
+                Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
                 Optional.empty(),
