@@ -66,11 +66,20 @@ class AppMcpSessionRegistryTest {
         assertThat(sessions).singleElement()
                 .satisfies(session -> {
                     assertThat(session.semanticSnapshot().shellState()).isEqualTo("COMMAND_FINISHED");
+                    assertThat(session.semanticSnapshot().shellStateSource()).isEqualTo("OSC133");
+                    assertThat(session.semanticSnapshot().shellStateConfidence()).isEqualTo("MEDIUM");
+                    assertThat(session.semanticSnapshot().shellStateObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().lastExitStatus()).isEqualTo(17);
+                    assertThat(session.semanticSnapshot().lastExitStatusSource()).isEqualTo("OSC133");
+                    assertThat(session.semanticSnapshot().lastExitStatusConfidence()).isEqualTo("MEDIUM");
+                    assertThat(session.semanticSnapshot().lastExitStatusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().currentDirectoryPath()).isEqualTo("/srv/app");
                     assertThat(session.semanticSnapshot().currentDirectoryHost()).isEqualTo("other.example.test");
                     assertThat(session.semanticSnapshot().expectedHost()).isEqualTo("prod.example.test");
                     assertThat(session.semanticSnapshot().currentDirectoryHostMismatch()).isTrue();
+                    assertThat(session.semanticSnapshot().currentDirectorySource()).isEqualTo("OSC7");
+                    assertThat(session.semanticSnapshot().currentDirectoryConfidence()).isEqualTo("MEDIUM");
+                    assertThat(session.semanticSnapshot().currentDirectoryObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
                     assertThat(session.semanticSnapshot().bracketedPaste()).isTrue();
                     assertThat(session.semanticSnapshot().cursorShape()).isEqualTo("BAR");
                     assertThat(session.semanticSnapshot().mouseMode()).isEqualTo("NONE");

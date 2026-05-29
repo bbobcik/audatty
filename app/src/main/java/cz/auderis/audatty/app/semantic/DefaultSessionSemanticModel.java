@@ -19,7 +19,9 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final List<SessionLocalActivity> recentLocalActivities;
     private SessionCurrentDirectory currentDirectory;
     private SessionShellState shellState;
+    private SessionSemanticProvenance shellStateProvenance;
     private Integer lastExitStatus;
+    private SessionSemanticProvenance lastExitStatusProvenance;
     private SessionTerminalFeatures terminalFeatures;
     private String remoteHost;
     private Instant updatedAt;
@@ -52,7 +54,9 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         return new SessionSemanticSnapshot(
                 Optional.ofNullable(currentDirectory),
                 shellState,
+                Optional.ofNullable(shellStateProvenance),
                 Optional.ofNullable(lastExitStatus),
+                Optional.ofNullable(lastExitStatusProvenance),
                 terminalFeatures,
                 updatedAt,
                 recentTerminalEvents,
@@ -83,9 +87,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     event.attributes().getOrDefault("path", ""),
                     remoteHost,
                     hostMismatch(announcedHost, remoteHost),
-                    now);
+                    now,
+                    new SessionSemanticProvenance("OSC7", SemanticObservationConfidence.MEDIUM, now));
         } else if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
-            applyShellMarker(event);
+            applyShellMarker(event, now);
         } else if (event.type() == TerminalSemanticEventType.TERMINAL_MODE_CHANGED) {
             terminalFeatures = terminalFeatures.withMode(
                     event.attributes().getOrDefault("mode", ""),
@@ -103,18 +108,28 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         }
     }
 
-    private void applyShellMarker(TerminalSemanticEvent event) {
+    private void applyShellMarker(TerminalSemanticEvent event, Instant now) {
         String marker = event.attributes().getOrDefault("marker", "");
+        SessionSemanticProvenance provenance = new SessionSemanticProvenance(
+                "OSC133",
+                SemanticObservationConfidence.MEDIUM,
+                now);
         if ("A".equals(marker)) {
             shellState = SessionShellState.PROMPT_RENDERING;
+            shellStateProvenance = provenance;
         } else if ("B".equals(marker)) {
             shellState = SessionShellState.PROMPT_IDLE;
+            shellStateProvenance = provenance;
         } else if ("C".equals(marker)) {
             shellState = SessionShellState.COMMAND_RUNNING;
+            shellStateProvenance = provenance;
             lastExitStatus = null;
+            lastExitStatusProvenance = null;
         } else if ("D".equals(marker)) {
             shellState = SessionShellState.COMMAND_FINISHED;
+            shellStateProvenance = provenance;
             lastExitStatus = parseExitStatus(event.attributes().get("parameters"));
+            lastExitStatusProvenance = lastExitStatus == null ? null : provenance;
         }
     }
 

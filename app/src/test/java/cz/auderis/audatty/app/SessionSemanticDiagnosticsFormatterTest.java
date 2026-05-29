@@ -1,9 +1,11 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.app.semantic.SessionTerminalFeatures;
+import cz.auderis.audatty.app.semantic.SemanticObservationConfidence;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
@@ -43,9 +45,21 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         "/srv/app",
                                         "prod.example.test",
                                         true,
-                                        Instant.parse("2026-05-29T12:00:00Z"))),
+                                        Instant.parse("2026-05-29T12:00:00Z"),
+                                        new SessionSemanticProvenance(
+                                                "OSC7",
+                                                SemanticObservationConfidence.MEDIUM,
+                                                Instant.parse("2026-05-29T12:00:00Z")))),
                                 SessionShellState.COMMAND_FINISHED,
+                                Optional.of(new SessionSemanticProvenance(
+                                        "OSC133",
+                                        SemanticObservationConfidence.MEDIUM,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 Optional.of(17),
+                                Optional.of(new SessionSemanticProvenance(
+                                        "OSC133",
+                                        SemanticObservationConfidence.MEDIUM,
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 new SessionTerminalFeatures(true, "BAR", true, false, "ANY_EVENT"),
                                 Instant.parse("2026-05-29T12:00:01Z"),
                                 List.of(

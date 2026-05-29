@@ -33,8 +33,18 @@ class DefaultSessionSemanticModelTest {
         // Then
         SessionSemanticSnapshot snapshot = model.snapshot();
         assertThat(snapshot.shellState()).isEqualTo(expectedState);
+        assertThat(snapshot.shellStateProvenance()).hasValueSatisfying(provenance -> {
+            assertThat(provenance.source()).isEqualTo("OSC133");
+            assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+            assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
         if ("D".equals(marker)) {
             assertThat(snapshot.lastExitStatus()).contains(3);
+            assertThat(snapshot.lastExitStatusProvenance()).hasValueSatisfying(provenance -> {
+                assertThat(provenance.source()).isEqualTo("OSC133");
+                assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+                assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+            });
         }
     }
 
@@ -58,6 +68,9 @@ class DefaultSessionSemanticModelTest {
             assertThat(currentDirectory.expectedHost()).isEmpty();
             assertThat(currentDirectory.hostMismatch()).isFalse();
             assertThat(currentDirectory.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(currentDirectory.provenance().source()).isEqualTo("OSC7");
+            assertThat(currentDirectory.provenance().confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+            assertThat(currentDirectory.provenance().observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
 

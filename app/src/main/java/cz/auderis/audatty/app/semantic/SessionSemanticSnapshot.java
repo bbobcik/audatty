@@ -9,7 +9,9 @@ import java.util.Optional;
 public record SessionSemanticSnapshot(
         Optional<SessionCurrentDirectory> currentDirectory,
         SessionShellState shellState,
+        Optional<SessionSemanticProvenance> shellStateProvenance,
         Optional<Integer> lastExitStatus,
+        Optional<SessionSemanticProvenance> lastExitStatusProvenance,
         SessionTerminalFeatures terminalFeatures,
         Instant updatedAt,
         List<TerminalSemanticEvent> recentTerminalEvents,
@@ -20,7 +22,9 @@ public record SessionSemanticSnapshot(
         if (shellState == null) {
             throw new IllegalArgumentException("Shell state must be specified");
         }
+        shellStateProvenance = shellStateProvenance == null ? Optional.empty() : shellStateProvenance;
         lastExitStatus = lastExitStatus == null ? Optional.empty() : lastExitStatus;
+        lastExitStatusProvenance = lastExitStatusProvenance == null ? Optional.empty() : lastExitStatusProvenance;
         terminalFeatures = terminalFeatures == null ? SessionTerminalFeatures.defaults() : terminalFeatures;
         if (updatedAt == null) {
             throw new IllegalArgumentException("Update time must be specified");
@@ -33,6 +37,8 @@ public record SessionSemanticSnapshot(
         return new SessionSemanticSnapshot(
                 Optional.empty(),
                 SessionShellState.UNKNOWN,
+                Optional.empty(),
+                Optional.empty(),
                 Optional.empty(),
                 SessionTerminalFeatures.defaults(),
                 updatedAt,

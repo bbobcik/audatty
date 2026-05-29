@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Singleton;
+import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
@@ -175,11 +176,20 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             SessionSemanticSnapshot snapshot = semanticStateSource.snapshot();
             return new McpSessionSemanticSnapshot(
                     snapshot.shellState().name(),
+                    snapshot.shellStateProvenance().map(SessionSemanticProvenance::source).orElse(""),
+                    snapshot.shellStateProvenance().map(provenance -> provenance.confidence().name()).orElse(""),
+                    snapshot.shellStateProvenance().map(SessionSemanticProvenance::observedAt).orElse(null),
                     snapshot.lastExitStatus().orElse(null),
+                    snapshot.lastExitStatusProvenance().map(SessionSemanticProvenance::source).orElse(""),
+                    snapshot.lastExitStatusProvenance().map(provenance -> provenance.confidence().name()).orElse(""),
+                    snapshot.lastExitStatusProvenance().map(SessionSemanticProvenance::observedAt).orElse(null),
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.path()).orElse(""),
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.host()).orElse(""),
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.expectedHost()).orElse(""),
                     snapshot.currentDirectory().map(currentDirectory -> currentDirectory.hostMismatch()).orElse(false),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.provenance().source()).orElse(""),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.provenance().confidence().name()).orElse(""),
+                    snapshot.currentDirectory().map(currentDirectory -> currentDirectory.provenance().observedAt()).orElse(null),
                     snapshot.terminalFeatures().focusReporting(),
                     snapshot.terminalFeatures().cursorShape(),
                     snapshot.terminalFeatures().bracketedPaste(),

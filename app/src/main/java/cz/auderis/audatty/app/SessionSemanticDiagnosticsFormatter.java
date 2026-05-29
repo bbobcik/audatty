@@ -16,7 +16,17 @@ final class SessionSemanticDiagnosticsFormatter {
     String format(SessionSemanticSnapshot snapshot) {
         StringBuilder text = new StringBuilder();
         text.append("Shell state: ").append(snapshot.shellState()).append(System.lineSeparator());
+        text.append("Shell state source: ")
+                .append(snapshot.shellStateProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
         text.append("Last exit status: ").append(snapshot.lastExitStatus().map(Object::toString).orElse("unknown")).append(System.lineSeparator());
+        text.append("Last exit status source: ")
+                .append(snapshot.lastExitStatusProvenance()
+                        .map(provenance -> provenance.source() + " " + provenance.confidence())
+                        .orElse("unknown"))
+                .append(System.lineSeparator());
         text.append("Updated: ").append(TIMESTAMP_FORMAT.format(snapshot.updatedAt())).append(System.lineSeparator());
         text.append(System.lineSeparator());
         appendCurrentDirectory(text, snapshot.currentDirectory());
@@ -40,6 +50,8 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Announced host: ").append(blankToUnknown(directory.host())).append(System.lineSeparator());
         text.append("  Expected host: ").append(blankToUnknown(directory.expectedHost())).append(System.lineSeparator());
         text.append("  Host mismatch: ").append(directory.hostMismatch()).append(System.lineSeparator());
+        text.append("  Source: ").append(directory.provenance().source()).append(System.lineSeparator());
+        text.append("  Confidence: ").append(directory.provenance().confidence()).append(System.lineSeparator());
         text.append("  Observed: ").append(TIMESTAMP_FORMAT.format(directory.observedAt())).append(System.lineSeparator());
     }
 

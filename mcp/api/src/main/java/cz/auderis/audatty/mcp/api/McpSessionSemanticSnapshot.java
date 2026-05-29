@@ -5,11 +5,20 @@ import java.util.List;
 
 public record McpSessionSemanticSnapshot(
         String shellState,
+        String shellStateSource,
+        String shellStateConfidence,
+        Instant shellStateObservedAt,
         Integer lastExitStatus,
+        String lastExitStatusSource,
+        String lastExitStatusConfidence,
+        Instant lastExitStatusObservedAt,
         String currentDirectoryPath,
         String currentDirectoryHost,
         String expectedHost,
         boolean currentDirectoryHostMismatch,
+        String currentDirectorySource,
+        String currentDirectoryConfidence,
+        Instant currentDirectoryObservedAt,
         boolean focusReporting,
         String cursorShape,
         boolean bracketedPaste,
@@ -26,6 +35,18 @@ public record McpSessionSemanticSnapshot(
         if (shellState == null || shellState.isBlank()) {
             shellState = "UNKNOWN";
         }
+        if (shellStateSource == null) {
+            shellStateSource = "";
+        }
+        if (shellStateConfidence == null) {
+            shellStateConfidence = "";
+        }
+        if (lastExitStatusSource == null) {
+            lastExitStatusSource = "";
+        }
+        if (lastExitStatusConfidence == null) {
+            lastExitStatusConfidence = "";
+        }
         if (currentDirectoryPath == null) {
             currentDirectoryPath = "";
         }
@@ -34,6 +55,12 @@ public record McpSessionSemanticSnapshot(
         }
         if (expectedHost == null) {
             expectedHost = "";
+        }
+        if (currentDirectorySource == null) {
+            currentDirectorySource = "";
+        }
+        if (currentDirectoryConfidence == null) {
+            currentDirectoryConfidence = "";
         }
         if (cursorShape == null || cursorShape.isBlank()) {
             cursorShape = "DEFAULT";
@@ -53,11 +80,20 @@ public record McpSessionSemanticSnapshot(
     public static McpSessionSemanticSnapshot unknown(Instant updatedAt) {
         return new McpSessionSemanticSnapshot(
                 "UNKNOWN",
+                "",
+                "",
+                null,
+                null,
+                "",
+                "",
                 null,
                 "",
                 "",
                 "",
                 false,
+                "",
+                "",
+                null,
                 false,
                 "DEFAULT",
                 false,
