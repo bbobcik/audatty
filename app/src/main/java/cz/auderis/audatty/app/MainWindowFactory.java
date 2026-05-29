@@ -1440,7 +1440,10 @@ public final class MainWindowFactory {
 
     private void updateStatus(ActiveSessionNode session) {
         String keyMode = session.terminalPanel.specialKeysSentToServer() ? "SPECIAL KEYS: SERVER" : "SPECIAL KEYS: APP";
-        statusLabel.setText(session.status.displayText() + " | " + keyMode);
+        String semanticStatus = session.coordinator.semanticStateSource().snapshot().discrepancies().isEmpty()
+                ? ""
+                : " | SEMANTIC: CHECK";
+        statusLabel.setText(session.status.displayText() + " | " + keyMode + semanticStatus);
     }
 
     private Optional<Object> selectedUserObject() {

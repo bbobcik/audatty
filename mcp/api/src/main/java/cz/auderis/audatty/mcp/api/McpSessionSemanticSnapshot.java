@@ -72,6 +72,8 @@ public record McpSessionSemanticSnapshot(
         String featurePolicyConfidence,
         Instant featurePolicyObservedAt,
         Instant updatedAt,
+        int semanticDiscrepancyCount,
+        List<String> semanticDiscrepancyTypes,
         int recentTerminalEventCount,
         List<String> recentTerminalEventTypes,
         int recentHyperlinkRangeCount,
@@ -209,6 +211,8 @@ public record McpSessionSemanticSnapshot(
         if (updatedAt == null) {
             throw new IllegalArgumentException("Snapshot update time must be specified");
         }
+        semanticDiscrepancyCount = Math.max(0, semanticDiscrepancyCount);
+        semanticDiscrepancyTypes = semanticDiscrepancyTypes == null ? List.of() : List.copyOf(semanticDiscrepancyTypes);
         recentTerminalEventCount = Math.max(0, recentTerminalEventCount);
         recentTerminalEventTypes = recentTerminalEventTypes == null ? List.of() : List.copyOf(recentTerminalEventTypes);
         recentHyperlinkRangeCount = Math.max(0, recentHyperlinkRangeCount);
@@ -289,6 +293,8 @@ public record McpSessionSemanticSnapshot(
                 "",
                 null,
                 updatedAt,
+                0,
+                List.of(),
                 0,
                 List.of(),
                 0,

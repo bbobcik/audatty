@@ -161,6 +161,9 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.semanticSnapshot().featurePolicySource()).isEqualTo("saved-profile");
                     assertThat(session.semanticSnapshot().featurePolicyConfidence()).isEqualTo("HIGH");
                     assertThat(session.semanticSnapshot().featurePolicyObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                    assertThat(session.semanticSnapshot().semanticDiscrepancyCount()).isEqualTo(1);
+                    assertThat(session.semanticSnapshot().semanticDiscrepancyTypes())
+                            .containsExactly("CURRENT_DIRECTORY_HOST_MISMATCH");
                     assertThat(session.semanticSnapshot().recentTerminalEventTypes())
                             .containsExactly(
                                     "CURRENT_DIRECTORY",

@@ -4,6 +4,7 @@ import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionHyperlinkRange;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
+import cz.auderis.audatty.app.semantic.SessionSemanticDiscrepancy;
 import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionShellState;
@@ -122,6 +123,11 @@ class SessionSemanticDiagnosticsFormatterTest {
                                         SemanticObservationConfidence.HIGH,
                                         Instant.parse("2026-05-29T12:00:00Z"))),
                                 Instant.parse("2026-05-29T12:00:01Z"),
+                                List.of(new SessionSemanticDiscrepancy(
+                                        "CURRENT_DIRECTORY_HOST_MISMATCH",
+                                        "WARNING",
+                                        "OSC7",
+                                        Instant.parse("2026-05-29T12:00:00Z"))),
                                 List.of(
                                         TerminalSemanticEvent.currentDirectory(30, "file://other.example.test/srv/app", "other.example.test", "/srv/app"),
                                         TerminalSemanticEvent.shellIntegrationMarker(8, "D", "17")),

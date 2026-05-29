@@ -35,6 +35,7 @@ public record SessionSemanticSnapshot(
         Optional<SessionFeaturePolicyState> featurePolicy,
         Optional<SessionSemanticProvenance> featurePolicyProvenance,
         Instant updatedAt,
+        List<SessionSemanticDiscrepancy> discrepancies,
         List<TerminalSemanticEvent> recentTerminalEvents,
         List<SessionHyperlinkRange> recentHyperlinkRanges,
         List<SemanticObservation> recentHeuristicObservations,
@@ -72,6 +73,7 @@ public record SessionSemanticSnapshot(
         if (updatedAt == null) {
             throw new IllegalArgumentException("Update time must be specified");
         }
+        discrepancies = discrepancies == null ? List.of() : List.copyOf(discrepancies);
         recentTerminalEvents = recentTerminalEvents == null ? List.of() : List.copyOf(recentTerminalEvents);
         recentHyperlinkRanges = recentHyperlinkRanges == null ? List.of() : List.copyOf(recentHyperlinkRanges);
         recentHeuristicObservations = recentHeuristicObservations == null ? List.of() : List.copyOf(recentHeuristicObservations);
@@ -107,6 +109,7 @@ public record SessionSemanticSnapshot(
                 Optional.empty(),
                 Optional.empty(),
                 updatedAt,
+                List.of(),
                 List.of(),
                 List.of(),
                 List.of(),

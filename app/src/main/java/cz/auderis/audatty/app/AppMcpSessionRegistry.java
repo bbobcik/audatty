@@ -243,6 +243,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     snapshot.featurePolicyProvenance().map(provenance -> provenance.confidence().name()).orElse(""),
                     snapshot.featurePolicyProvenance().map(SessionSemanticProvenance::observedAt).orElse(null),
                     snapshot.updatedAt(),
+                    snapshot.discrepancies().size(),
+                    snapshot.discrepancies().stream()
+                            .map(discrepancy -> discrepancy.type())
+                            .distinct()
+                            .toList(),
                     snapshot.recentTerminalEvents().size(),
                     snapshot.recentTerminalEvents().stream()
                             .map(event -> event.type().name())

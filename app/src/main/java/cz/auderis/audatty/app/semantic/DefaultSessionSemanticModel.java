@@ -108,6 +108,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Optional.ofNullable(featurePolicy),
                 Optional.ofNullable(featurePolicyProvenance),
                 updatedAt,
+                discrepancies(),
                 recentTerminalEvents,
                 recentHyperlinkRanges,
                 recentHeuristicObservations,
@@ -436,6 +437,32 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         return !announcedHost.isBlank()
                 && !expectedHost.isBlank()
                 && !announcedHost.equalsIgnoreCase(expectedHost);
+    }
+
+    private List<SessionSemanticDiscrepancy> discrepancies() {
+        List<SessionSemanticDiscrepancy> discrepancies = new ArrayList<>();
+        if (currentDirectory != null && currentDirectory.hostMismatch()) {
+            discrepancies.add(new SessionSemanticDiscrepancy(
+                    "CURRENT_DIRECTORY_HOST_MISMATCH",
+                    "WARNING",
+                    currentDirectory.provenance().source(),
+                    currentDirectory.provenance().observedAt()));
+        }
+        if (shellStateProvenance != null && shellStateProvenance.confidence() == SemanticObservationConfidence.LOW) {
+            discrepancies.add(new SessionSemanticDiscrepancy(
+                    "LOW_CONFIDENCE_SHELL_STATE",
+                    "INFO",
+                    shellStateProvenance.source(),
+                    shellStateProvenance.observedAt()));
+        }
+        if (lastExitStatusProvenance != null && lastExitStatusProvenance.confidence() == SemanticObservationConfidence.LOW) {
+            discrepancies.add(new SessionSemanticDiscrepancy(
+                    "LOW_CONFIDENCE_EXIT_STATUS",
+                    "INFO",
+                    lastExitStatusProvenance.source(),
+                    lastExitStatusProvenance.observedAt()));
+        }
+        return List.copyOf(discrepancies);
     }
 
     private void touch(Instant now) {

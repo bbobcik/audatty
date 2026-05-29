@@ -144,6 +144,9 @@ Stored input sequence replay uses the same paste inspection path and records a s
 The semantic model stores bounded normalized heuristic-observation metadata so future platform-specific heuristics have a common aggregation surface.
 It stores bounded OSC 8 hyperlink ranges internally for future transcript/export and policy work.
 Diagnostics expose only counts, URI schemes, positions, and provenance, not raw hyperlink URIs.
+The snapshot derives normalized discrepancy summaries from contradictory or low-confidence semantic state.
+The first discrepancies cover OSC 7 host mismatch, low-confidence OSC 133 shell state, and low-confidence OSC 133 exit status.
+The selected-session status bar shows a compact semantic-check indicator when discrepancies are present, and the diagnostics dialog lists type, severity, source, and observation time.
 It also keeps normalized terminal feature state derived from parser semantic events, starting with focus reporting, cursor shape, bracketed paste, synchronized output, and mouse mode.
 Runtime context includes the last observed terminal size with local source, confidence, and observation-time provenance.
 It also includes local terminal focus state with provenance, separate from the remote focus-reporting protocol mode.
@@ -168,6 +171,7 @@ It exposes the selected parser plug-in identifier so MCP consumers can tell whic
 It exposes the conservative terminal feature-policy posture so MCP consumers can reason about policy before future control-plane tools exist.
 It exposes hyperlink-range counts and URI schemes, but not raw hyperlink URIs.
 It exposes heuristic-observation counts and distinct normalized kinds, but not observation values or evidence maps.
+It exposes semantic-discrepancy counts and distinct normalized types, but not raw paths, URIs, command text, or evidence payloads.
 For remote-derived shell state, exit status, and current-directory values, the DTO also exposes source, confidence, and observation time so MCP consumers do not have to treat flattened values as facts.
 It does not expose raw scrollback, terminal output, raw OSC payloads, raw input, paste text, or terminal event attribute maps.
 

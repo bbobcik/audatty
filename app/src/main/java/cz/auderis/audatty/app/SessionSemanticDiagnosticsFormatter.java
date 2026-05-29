@@ -44,6 +44,8 @@ final class SessionSemanticDiagnosticsFormatter {
         appendParserPolicy(text, snapshot);
         appendFeaturePolicy(text, snapshot);
         text.append(System.lineSeparator());
+        appendDiscrepancies(text, snapshot);
+        text.append(System.lineSeparator());
         appendRecentEvents(text, snapshot);
         text.append(System.lineSeparator());
         appendHyperlinkRanges(text, snapshot);
@@ -119,6 +121,21 @@ final class SessionSemanticDiagnosticsFormatter {
                     .append(event.payloadBytes())
                     .append(System.lineSeparator());
         }
+    }
+
+    private void appendDiscrepancies(StringBuilder text, SessionSemanticSnapshot snapshot) {
+        text.append("Semantic discrepancies: ")
+                .append(snapshot.discrepancies().size())
+                .append(System.lineSeparator());
+        snapshot.discrepancies().forEach(discrepancy -> text.append("  ")
+                .append(discrepancy.type())
+                .append(" severity=")
+                .append(discrepancy.severity())
+                .append(" source=")
+                .append(blankToUnknown(discrepancy.source()))
+                .append(" observed=")
+                .append(TIMESTAMP_FORMAT.format(discrepancy.observedAt()))
+                .append(System.lineSeparator()));
     }
 
     private void appendHeuristicObservations(StringBuilder text, SessionSemanticSnapshot snapshot) {

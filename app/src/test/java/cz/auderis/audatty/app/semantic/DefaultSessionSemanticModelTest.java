@@ -149,6 +149,38 @@ class DefaultSessionSemanticModelTest {
     }
 
     @ParameterizedTest
+    @CsvSource(textBlock = """
+            host-mismatch,  CURRENT_DIRECTORY_HOST_MISMATCH
+            shell-marker,   LOW_CONFIDENCE_SHELL_STATE
+            exit-status,    LOW_CONFIDENCE_EXIT_STATUS
+            """)
+    void shouldExposeSemanticDiscrepancies(String trigger, String expectedType) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        if ("host-mismatch".equals(trigger)) {
+            model.setRemoteHost("prod.example.test");
+            model.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
+                    12,
+                    "file://other.example.test/srv/app",
+                    "other.example.test",
+                    "/srv/app"));
+        } else if ("shell-marker".equals(trigger)) {
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, "B", ""));
+        } else {
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, "D", "17"));
+        }
+
+        // Then
+        assertThat(model.snapshot().discrepancies())
+                .anySatisfy(discrepancy -> {
+                    assertThat(discrepancy.type()).isEqualTo(expectedType);
+                    assertThat(discrepancy.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+                });
+    }
+
+    @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentEventHistory(int limit, int eventCount) {
         // Given
