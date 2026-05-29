@@ -100,7 +100,10 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
                 var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
                 return result.accepted();
             } catch (IOException exception) {
-                log.error("SSH probe host-key verification failed", exception);
+                log.error("SSH probe host-key verification failed host={} port={}",
+                        parameters.host(),
+                        parameters.port(),
+                        exception);
                 return false;
             }
         });

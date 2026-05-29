@@ -197,7 +197,11 @@ public class TerminalSessionCoordinator {
                 semanticModel.recordTerminalSize(initialSize);
                 activeSession = connector.connect(parameters, initialSize, this::handleEvent);
             } catch (Exception exception) {
-                log.error("SSH connection failed", exception);
+                log.error("SSH connection failed host={} port={} username={}",
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        exception);
                 reportFailure(exception);
             }
         });
@@ -223,7 +227,11 @@ public class TerminalSessionCoordinator {
                 activeSession = null;
                 SwingUtilities.invokeLater(() -> connect(parameters));
             } catch (Exception exception) {
-                log.error("SSH reconnect disconnect step failed", exception);
+                log.error("SSH reconnect disconnect step failed host={} port={} username={}",
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        exception);
                 reportFailure(exception);
             }
         });
@@ -329,7 +337,10 @@ public class TerminalSessionCoordinator {
             log.debug("SSH session disconnect requested with no active session");
             return;
         }
-        log.info("SSH session disconnect requested");
+        log.info("SSH session disconnect requested host={} port={} username={}",
+                reconnectParameters == null ? "" : reconnectParameters.host(),
+                reconnectParameters == null ? -1 : reconnectParameters.port(),
+                reconnectParameters == null ? "" : reconnectParameters.username());
         stopAntiIdle();
         reportStatus(SshConnectionState.DISCONNECTING, "DISCONNECTING");
         connectionExecutor.submit(() -> {
@@ -338,7 +349,12 @@ public class TerminalSessionCoordinator {
                 activeSession = null;
                 reportStatus(SshConnectionState.DISCONNECTED, "DISCONNECTED");
             } catch (Exception exception) {
-                log.error("SSH disconnect failed", exception);
+                SshConnectionParameters parameters = reconnectParameters;
+                log.error("SSH disconnect failed host={} port={} username={}",
+                        parameters == null ? "" : parameters.host(),
+                        parameters == null ? -1 : parameters.port(),
+                        parameters == null ? "" : parameters.username(),
+                        exception);
                 reportFailure(exception);
             }
         });
@@ -385,7 +401,13 @@ public class TerminalSessionCoordinator {
             }
             return true;
         } catch (IOException exception) {
-            log.error("Writing terminal input to SSH failed", exception);
+            SshConnectionParameters parameters = reconnectParameters;
+            log.error("Writing terminal input to SSH failed host={} port={} username={} bytes={}",
+                    parameters == null ? "" : parameters.host(),
+                    parameters == null ? -1 : parameters.port(),
+                    parameters == null ? "" : parameters.username(),
+                    bytes.length,
+                    exception);
             reportFailure(exception);
             return false;
         }
@@ -472,7 +494,13 @@ public class TerminalSessionCoordinator {
             log.trace("Emitting SSH shell anti-idle bytes={}", bytes.length);
             session.write(bytes.clone());
         } catch (IOException exception) {
-            log.error("SSH shell anti-idle write failed", exception);
+            SshConnectionParameters parameters = reconnectParameters;
+            log.error("SSH shell anti-idle write failed host={} port={} username={} bytes={}",
+                    parameters == null ? "" : parameters.host(),
+                    parameters == null ? -1 : parameters.port(),
+                    parameters == null ? "" : parameters.username(),
+                    bytes.length,
+                    exception);
             reportFailure(exception);
         }
     }

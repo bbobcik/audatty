@@ -100,7 +100,11 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.trace("SSH shell channel connected");
             return shellSession;
         } catch (IOException | RuntimeException exception) {
-            log.error("SSH shell connection failed", exception);
+            log.error("SSH shell connection failed host={} port={} username={}",
+                    parameters.host(),
+                    parameters.port(),
+                    parameters.username(),
+                    exception);
             listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass().getSimpleName()));
             client.stop();
             throw exception;
@@ -114,7 +118,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 log.trace("SSH host-key verification result for {}:{}: {}", parameters.host(), parameters.port(), result.status());
                 return result.accepted();
             } catch (IOException exception) {
-                log.error("SSH host-key verification failed", exception);
+                log.error("SSH host-key verification failed host={} port={}", parameters.host(), parameters.port(), exception);
                 return false;
             }
         });

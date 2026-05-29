@@ -150,7 +150,7 @@ final class SftpTransferDialog {
         open.addActionListener(event -> {
             SftpFileEntry selected = entries.getSelectedValue();
             if (selected != null && selected.directory()) {
-                remoteDirectory.setText(selected.path());
+                remoteDirectory.setText(child(remoteDirectory.getText(), selected.name()));
                 load.run();
             }
         });
@@ -232,14 +232,24 @@ final class SftpTransferDialog {
         worker.submit(() -> {
             try {
                 List<SftpFileEntry> entries = transferService.list(parameters, directory);
-                log.debug("SFTP remote directory loaded host={} directory={} entryCount={}", parameters.host(), directory, entries.size());
+                log.debug("SFTP remote directory loaded host={} port={} username={} directory={} entryCount={}",
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        directory,
+                        entries.size());
                 SwingUtilities.invokeLater(() -> {
                     entryModel.clear();
                     entries.forEach(entryModel::addElement);
                     status.setText("Loaded " + entries.size() + " entr" + (entries.size() == 1 ? "y" : "ies"));
                 });
             } catch (Exception exception) {
-                log.warn("SFTP directory load failed", exception);
+                log.warn("SFTP directory load failed host={} port={} username={} directory={}",
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        directory,
+                        exception);
                 SwingUtilities.invokeLater(() -> {
                     status.setText("Load failed: " + exception.getMessage());
                     JOptionPane.showMessageDialog(dialog, exception.getMessage(), "SFTP Error", JOptionPane.ERROR_MESSAGE);
@@ -257,7 +267,15 @@ final class SftpTransferDialog {
         prepareTransferUi(status, progress, cancel, "Downloading " + remotePath + "...");
         SftpTransferActivity activity = SftpTransferActivity.started("DOWNLOAD", overwrite);
         activityConsumer.accept(activity);
-        activeTransfer = transferService.download(parameters, remotePath, localPath, overwrite, listener(status, progress, cancel, null, activity));
+        activeTransfer = transferService.download(parameters, remotePath, localPath, overwrite, listener(
+                status,
+                progress,
+                cancel,
+                null,
+                activity,
+                parameters,
+                remotePath,
+                localPath.toString()));
     }
 
     private void startUpload(SshConnectionParameters parameters, Path localPath, String remotePath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel, Runnable reload) {
@@ -269,7 +287,15 @@ final class SftpTransferDialog {
         prepareTransferUi(status, progress, cancel, "Uploading " + localPath.getFileName() + "...");
         SftpTransferActivity activity = SftpTransferActivity.started("UPLOAD", overwrite);
         activityConsumer.accept(activity);
-        activeTransfer = transferService.upload(parameters, localPath, remotePath, overwrite, listener(status, progress, cancel, reload, activity));
+        activeTransfer = transferService.upload(parameters, localPath, remotePath, overwrite, listener(
+                status,
+                progress,
+                cancel,
+                reload,
+                activity,
+                parameters,
+                remotePath,
+                localPath.toString()));
     }
 
     private void prepareTransferUi(JLabel status, JProgressBar progress, JButton cancel, String message) {
@@ -283,7 +309,10 @@ final class SftpTransferDialog {
             JProgressBar progress,
             JButton cancel,
             Runnable completed,
-            SftpTransferActivity activity
+            SftpTransferActivity activity,
+            SshConnectionParameters parameters,
+            String remotePath,
+            String localPath
     ) {
         return new SftpTransferListener() {
             private long transferredBytes;
@@ -303,7 +332,14 @@ final class SftpTransferDialog {
 
             @Override
             public void onCompleted() {
-                log.info("SFTP transfer completed transferredBytes={} totalBytes={}", transferredBytes, totalBytes);
+                log.info("SFTP transfer completed host={} port={} username={} remotePath={} localPath={} transferredBytes={} totalBytes={}",
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        remotePath,
+                        localPath,
+                        transferredBytes,
+                        totalBytes);
                 activityConsumer.accept(activity.completed(transferredBytes, totalBytes));
                 SwingUtilities.invokeLater(() -> {
                     cancel.setEnabled(false);
@@ -317,7 +353,15 @@ final class SftpTransferDialog {
 
             @Override
             public void onFailed(Exception exception) {
-                log.warn("SFTP transfer failed transferredBytes={} totalBytes={}", transferredBytes, totalBytes, exception);
+                log.warn("SFTP transfer failed host={} port={} username={} remotePath={} localPath={} transferredBytes={} totalBytes={}",
+                        parameters.host(),
+                        parameters.port(),
+                        parameters.username(),
+                        remotePath,
+                        localPath,
+                        transferredBytes,
+                        totalBytes,
+                        exception);
                 activityConsumer.accept(activity.failed(transferredBytes, totalBytes));
                 SwingUtilities.invokeLater(() -> {
                     cancel.setEnabled(false);
@@ -336,9 +380,12 @@ final class SftpTransferDialog {
         return value.substring(0, slash);
     }
 
-    private static String child(String directory, String name) {
+    static String child(String directory, String name) {
         String value = directory == null || directory.isBlank() ? "." : directory;
-        return ".".equals(value) || value.endsWith("/") ? value + name : value + '/' + name;
+        if (".".equals(value)) {
+            return name;
+        }
+        return value.endsWith("/") ? value + name : value + '/' + name;
     }
 
     private static String parentPath(String path) {

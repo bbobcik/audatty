@@ -68,7 +68,12 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                         modifiedTime(attributes)));
             }
             entries.sort(Comparator.comparing(SftpFileEntry::directory).reversed().thenComparing(SftpFileEntry::name, String.CASE_INSENSITIVE_ORDER));
-            log.info("SFTP list completed directory={} entries={}", directory, entries.size());
+            log.info("SFTP list completed host={} port={} username={} directory={} entries={}",
+                    parameters.host(),
+                    parameters.port(),
+                    parameters.username(),
+                    directory,
+                    entries.size());
             return List.copyOf(entries);
         }
     }
@@ -82,7 +87,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             SftpTransferListener listener
     ) {
         TransferHandle handle = new TransferHandle();
-        transferExecutor.submit(() -> runTransfer(handle, listener, () -> {
+        transferExecutor.submit(() -> runTransfer(handle, listener, transferContext(parameters, "DOWNLOAD", remotePath, localPath.toString()), () -> {
             log.info("SFTP download started host={} remote={} local={} overwrite={}", parameters.host(), remotePath, localPath, overwrite);
             try (ConnectedSftp connected = connect(parameters)) {
                 transferEngine.download(new MinaRemoteFiles(connected.sftp), remotePath, localPath, overwrite, handle.cancelled, listener);
@@ -101,7 +106,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             SftpTransferListener listener
     ) {
         TransferHandle handle = new TransferHandle();
-        transferExecutor.submit(() -> runTransfer(handle, listener, () -> {
+        transferExecutor.submit(() -> runTransfer(handle, listener, transferContext(parameters, "UPLOAD", remotePath, localPath.toString()), () -> {
             log.info("SFTP upload started host={} local={} remote={} overwrite={}", parameters.host(), localPath, remotePath, overwrite);
             try (ConnectedSftp connected = connect(parameters)) {
                 transferEngine.upload(new MinaRemoteFiles(connected.sftp), localPath, remotePath, overwrite, handle.cancelled, listener);
@@ -111,16 +116,29 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         return handle;
     }
 
-    private void runTransfer(TransferHandle handle, SftpTransferListener listener, TransferWork work) {
+    private void runTransfer(TransferHandle handle, SftpTransferListener listener, TransferContext context, TransferWork work) {
         try {
             work.run();
             if (handle.cancelled()) {
-                log.info("SFTP transfer cancelled");
+                log.info("SFTP transfer cancelled host={} port={} username={} direction={} remote={} local={}",
+                        context.host(),
+                        context.port(),
+                        context.username(),
+                        context.direction(),
+                        context.remotePath(),
+                        context.localPath());
             } else {
                 listener.onCompleted();
             }
         } catch (Exception exception) {
-            log.warn("SFTP transfer failed", exception);
+            log.warn("SFTP transfer failed host={} port={} username={} direction={} remote={} local={}",
+                    context.host(),
+                    context.port(),
+                    context.username(),
+                    context.direction(),
+                    context.remotePath(),
+                    context.localPath(),
+                    exception);
             listener.onFailed(exception);
         }
     }
@@ -138,7 +156,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                             result.status());
                     return result.accepted();
                 } catch (IOException exception) {
-                    log.error("SFTP host-key verification failed", exception);
+                    log.error("SFTP host-key verification failed host={} port={}", parameters.host(), parameters.port(), exception);
                     return false;
                 }
             });
@@ -187,10 +205,23 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     }
 
     private static String childPath(String directory, String name) {
-        if (".".equals(directory) || directory.endsWith("/")) {
+        if (".".equals(directory)) {
+            return name;
+        }
+        if (directory.endsWith("/")) {
             return directory + name;
         }
         return directory + '/' + name;
+    }
+
+    private static TransferContext transferContext(SshConnectionParameters parameters, String direction, String remotePath, String localPath) {
+        return new TransferContext(
+                parameters.host(),
+                parameters.port(),
+                parameters.username(),
+                direction,
+                remotePath,
+                localPath);
     }
 
     private static Instant modifiedTime(SftpClient.Attributes attributes) {
@@ -199,6 +230,15 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     private interface TransferWork {
         void run() throws IOException;
+    }
+
+    private record TransferContext(
+            String host,
+            int port,
+            String username,
+            String direction,
+            String remotePath,
+            String localPath) {
     }
 
     private static final class TransferHandle implements SftpTransferHandle {
