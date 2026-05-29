@@ -1,0 +1,84 @@
+package cz.auderis.audatty.app.semantic;
+
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class DefaultSessionSemanticModelTest {
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            A,,  PROMPT_RENDERING,
+            B,,  PROMPT_IDLE,
+            C,,  COMMAND_RUNNING,
+            D,3, COMMAND_FINISHED
+            """)
+    void shouldUpdateShellStateFromOsc133Markers(
+            String marker,
+            String parameters,
+            SessionShellState expectedState) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, marker, parameters));
+
+        // Then
+        SessionSemanticSnapshot snapshot = model.snapshot();
+        assertThat(snapshot.shellState()).isEqualTo(expectedState);
+        if ("D".equals(marker)) {
+            assertThat(snapshot.lastExitStatus()).contains(3);
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            file://prod.example/srv/app, prod.example, /srv/app
+            file:///home/user,         '',           /home/user
+            """)
+    void shouldUpdateCurrentDirectoryFromOsc7(String uri, String host, String path) {
+        // Given
+        DefaultSessionSemanticModel model = model();
+
+        // When
+        model.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(12, uri, host, path));
+
+        // Then
+        assertThat(model.snapshot().currentDirectory()).hasValueSatisfying(currentDirectory -> {
+            assertThat(currentDirectory.uri()).isEqualTo(uri);
+            assertThat(currentDirectory.host()).isEqualTo(host);
+            assertThat(currentDirectory.path()).isEqualTo(path);
+            assertThat(currentDirectory.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+        });
+    }
+
+    @ParameterizedTest
+    @CsvSource({ "2,3", "1,2" })
+    void shouldKeepBoundedRecentEventHistory(int limit, int eventCount) {
+        // Given
+        DefaultSessionSemanticModel model = new DefaultSessionSemanticModel(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),
+                limit);
+
+        // When
+        for (int index = 0; index < eventCount; index++) {
+            model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(1, "A", Integer.toString(index)));
+        }
+
+        // Then
+        assertThat(model.snapshot().recentTerminalEvents()).hasSize(limit);
+    }
+
+    private static DefaultSessionSemanticModel model() {
+        return new DefaultSessionSemanticModel(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),
+                10);
+    }
+
+}

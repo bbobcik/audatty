@@ -7,6 +7,7 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionListener;
+import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -147,6 +148,27 @@ class TerminalSessionCoordinatorTest {
         // Then
         awaitCondition(() -> statuses.stream().anyMatch(TerminalSessionStatus::alternateScreen));
         assertThat(statuses).anyMatch(TerminalSessionStatus::alternateScreen);
+    }
+
+    @Test
+    void shouldAggregateTerminalSemanticEventsFromOutput() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector);
+
+        // When
+        connector.listener.onEvent(SshShellSessionEvent.output((
+                "\u001B]7;file://host/srv/app\u0007"
+                        + "\u001B]133;C\u0007").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+
+        // Then
+        awaitCondition(() -> coordinator.semanticStateSource().snapshot().currentDirectory().isPresent());
+        assertThat(coordinator.semanticStateSource().snapshot().currentDirectory())
+                .hasValueSatisfying(currentDirectory -> assertThat(currentDirectory.path()).isEqualTo("/srv/app"));
+        assertThat(coordinator.semanticStateSource().snapshot().shellState()).isEqualTo(SessionShellState.COMMAND_RUNNING);
     }
 
     private static SshConnectionParameters parameters() {

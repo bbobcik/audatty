@@ -6,6 +6,7 @@ import cz.auderis.audatty.terminal.core.TerminalParserOptions;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
 import cz.auderis.audatty.terminal.core.TerminalStreamParser;
 import lombok.extern.slf4j.Slf4j;
@@ -46,6 +47,7 @@ public final class TerminalPanel extends JComponent {
     private final transient TerminalInputEncoder inputEncoder;
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
+    private final transient List<TerminalSemanticEventListener> semanticEventListeners;
     private final transient TerminalStreamParser parser;
     private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
@@ -65,10 +67,11 @@ public final class TerminalPanel extends JComponent {
 
     public TerminalPanel(TerminalScreen screen) {
         this.screen = screen;
+        this.semanticEventListeners = new ArrayList<>();
         this.parser = new DefaultTerminalParserPlugin().createParser(
                 screen,
                 TerminalParserOptions.defaults(),
-                TerminalSemanticEventListener.IGNORE);
+                this::emitTerminalSemanticEvent);
         this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();
@@ -103,6 +106,10 @@ public final class TerminalPanel extends JComponent {
 
     public void addSizeListener(TerminalSizeListener listener) {
         sizeListeners.add(listener);
+    }
+
+    public void addSemanticEventListener(TerminalSemanticEventListener listener) {
+        semanticEventListeners.add(listener);
     }
 
     public TerminalSize estimateTerminalSize() {
@@ -476,6 +483,10 @@ public final class TerminalPanel extends JComponent {
     private void emitInput(byte[] bytes) {
         byte[] copy = bytes.clone();
         inputListeners.forEach(listener -> listener.onInput(copy.clone()));
+    }
+
+    private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
+        semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
     }
 
     private String inputKind(KeyEvent event) {

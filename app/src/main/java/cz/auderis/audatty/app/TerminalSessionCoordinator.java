@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
+import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
@@ -28,6 +30,7 @@ public class TerminalSessionCoordinator {
     private final ExecutorService connectionExecutor;
     private final ScheduledExecutorService antiIdleExecutor;
     private final UserDiagnosticMapper diagnosticMapper;
+    private final DefaultSessionSemanticModel semanticModel;
     private volatile SshShellSession activeSession;
     private volatile SshConnectionParameters pendingParameters;
     private volatile SshConnectionParameters reconnectParameters;
@@ -43,9 +46,11 @@ public class TerminalSessionCoordinator {
         this.terminalPanel = terminalPanel;
         this.connector = connector;
         this.diagnosticMapper = new UserDiagnosticMapper();
+        this.semanticModel = new DefaultSessionSemanticModel();
         this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-connector-", 0).factory());
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
         terminalPanel.addInputListener(this::writeInput);
+        terminalPanel.addSemanticEventListener(semanticModel::acceptTerminalEvent);
         terminalPanel.addSizeListener(size -> {
             SshShellSession session = activeSession;
             if (session != null) {
@@ -66,6 +71,10 @@ public class TerminalSessionCoordinator {
     public void setDiagnosticConsumer(Consumer<UserDiagnostic> diagnosticConsumer) {
         this.diagnosticConsumer = diagnosticConsumer == null ? ignored -> {
         } : diagnosticConsumer;
+    }
+
+    public SessionSemanticStateSource semanticStateSource() {
+        return semanticModel;
     }
 
     public void connect(SshConnectionParameters parameters) {
