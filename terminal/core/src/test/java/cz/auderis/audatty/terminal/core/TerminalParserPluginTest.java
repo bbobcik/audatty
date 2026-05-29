@@ -84,6 +84,45 @@ class TerminalParserPluginTest {
         });
     }
 
+    @Test
+    void shouldEmitCurrentDirectoryEventForOsc7() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept("\u001B]7;file://prod.example/srv/app\u0007".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.type()).isEqualTo(TerminalSemanticEventType.CURRENT_DIRECTORY);
+            assertThat(event.attributes())
+                    .containsEntry("uri", "file://prod.example/srv/app")
+                    .containsEntry("host", "prod.example")
+                    .containsEntry("path", "/srv/app");
+        });
+    }
+
+    @Test
+    void shouldEmitShellIntegrationMarkerForOsc133() {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        // When
+        parser.accept("\u001B]133;D;3\u001B\\".getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(events).singleElement().satisfies(event -> {
+            assertThat(event.type()).isEqualTo(TerminalSemanticEventType.SHELL_INTEGRATION_MARKER);
+            assertThat(event.attributes())
+                    .containsEntry("marker", "D")
+                    .containsEntry("parameters", "3");
+        });
+    }
+
     private static Stream<Arguments> unsupportedStringControlCases() {
         return Stream.of(
                 Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;title\u0007"),

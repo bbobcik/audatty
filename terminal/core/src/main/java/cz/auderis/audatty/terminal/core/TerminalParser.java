@@ -1,6 +1,8 @@
 package cz.auderis.audatty.terminal.core;
 
 import java.io.ByteArrayOutputStream;
+import java.net.URI;
+import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +30,7 @@ public final class TerminalParser implements TerminalStreamParser {
     private State state;
     private final StringBuilder parameters;
     private final ByteArrayOutputStream printableBytes;
+    private final ByteArrayOutputStream stringControlPayload;
     private TerminalStringControlKind stringControlKind;
     private int stringControlBytes;
     private boolean stringControlLimitExceeded;
@@ -46,6 +49,7 @@ public final class TerminalParser implements TerminalStreamParser {
         this.state = State.GROUND;
         this.parameters = new StringBuilder();
         this.printableBytes = new ByteArrayOutputStream();
+        this.stringControlPayload = new ByteArrayOutputStream();
     }
 
     @Override
@@ -164,7 +168,7 @@ public final class TerminalParser implements TerminalStreamParser {
         } else if (value == 0x1B) {
             state = State.OSC_ESC;
         } else {
-            countStringControlByte();
+            countStringControlByte(value);
         }
     }
 
@@ -172,7 +176,8 @@ public final class TerminalParser implements TerminalStreamParser {
         if (value == '\\') {
             finishStringControl();
         } else {
-            countStringControlByte();
+            countStringControlByte(0x1B);
+            countStringControlByte(value);
             state = State.OSC;
         }
     }
@@ -181,7 +186,7 @@ public final class TerminalParser implements TerminalStreamParser {
         if (value == 0x1B) {
             state = escapeState;
         } else {
-            countStringControlByte();
+            countStringControlByte(value);
         }
     }
 
@@ -189,7 +194,8 @@ public final class TerminalParser implements TerminalStreamParser {
         if (value == '\\') {
             finishStringControl();
         } else {
-            countStringControlByte();
+            countStringControlByte(0x1B);
+            countStringControlByte(value);
             state = stringState;
         }
     }
@@ -198,13 +204,18 @@ public final class TerminalParser implements TerminalStreamParser {
         stringControlKind = kind;
         stringControlBytes = 0;
         stringControlLimitExceeded = false;
+        stringControlPayload.reset();
         state = stringState;
     }
 
-    private void countStringControlByte() {
+    private void countStringControlByte(int value) {
         stringControlBytes++;
+        if (!stringControlLimitExceeded) {
+            stringControlPayload.write(value);
+        }
         if (!stringControlLimitExceeded && stringControlBytes > options.maxStringControlBytes()) {
             stringControlLimitExceeded = true;
+            stringControlPayload.reset();
             semanticEventListener.onTerminalSemanticEvent(
                     TerminalSemanticEvent.parserLimitExceeded(stringControlKind, stringControlBytes));
         }
@@ -212,13 +223,69 @@ public final class TerminalParser implements TerminalStreamParser {
 
     private void finishStringControl() {
         if (!stringControlLimitExceeded && stringControlKind != null) {
-            semanticEventListener.onTerminalSemanticEvent(
-                    TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
+            dispatchStringControl();
         }
         stringControlKind = null;
         stringControlBytes = 0;
         stringControlLimitExceeded = false;
+        stringControlPayload.reset();
         state = State.GROUND;
+    }
+
+    private void dispatchStringControl() {
+        if (stringControlKind != TerminalStringControlKind.OSC) {
+            semanticEventListener.onTerminalSemanticEvent(
+                    TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
+            return;
+        }
+        String payload = stringControlPayload.toString(StandardCharsets.UTF_8);
+        if (!dispatchOscPayload(payload)) {
+            semanticEventListener.onTerminalSemanticEvent(
+                    TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
+        }
+    }
+
+    private boolean dispatchOscPayload(String payload) {
+        int delimiter = payload.indexOf(';');
+        if (delimiter < 0) {
+            return false;
+        }
+        String command = payload.substring(0, delimiter);
+        String value = payload.substring(delimiter + 1);
+        if ("7".equals(command)) {
+            return dispatchOsc7(value);
+        }
+        if ("133".equals(command)) {
+            dispatchOsc133(value);
+            return true;
+        }
+        return false;
+    }
+
+    private boolean dispatchOsc7(String value) {
+        try {
+            URI uri = new URI(value);
+            if (!"file".equalsIgnoreCase(uri.getScheme())) {
+                return false;
+            }
+            semanticEventListener.onTerminalSemanticEvent(
+                    TerminalSemanticEvent.currentDirectory(
+                            stringControlBytes,
+                            value,
+                            uri.getHost(),
+                            uri.getPath()));
+            return true;
+        } catch (URISyntaxException exception) {
+            return false;
+        }
+    }
+
+    private void dispatchOsc133(String value) {
+        int delimiter = value.indexOf(';');
+        String marker = delimiter < 0 ? value : value.substring(0, delimiter);
+        String markerParameters = delimiter < 0 ? "" : value.substring(delimiter + 1);
+        semanticEventListener.onTerminalSemanticEvent(
+                TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, markerParameters));
     }
 
     private void dispatchCsi(char finalByte, String rawParameters) {
