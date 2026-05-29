@@ -2,6 +2,7 @@ package cz.auderis.audatty.mcp.processor;
 
 import cz.auderis.audatty.mcp.api.McpResource;
 import cz.auderis.audatty.mcp.api.McpTool;
+import cz.auderis.audatty.mcp.api.McpArgument;
 
 import javax.annotation.processing.AbstractProcessor;
 import javax.annotation.processing.Filer;
@@ -158,7 +159,7 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
             source.append("new McpToolDescriptor(")
                     .append(quoted(tool.name())).append(", ")
                     .append(quoted(tool.description())).append(", ")
-                    .append("Map.of(\"type\", \"object\", \"properties\", Map.of(), \"additionalProperties\", false), ")
+                    .append(inputSchema(tool)).append(", ")
                     .append("new McpToolAnnotations(")
                     .append(quoted(tool.title())).append(", ")
                     .append(tool.readOnlyHint()).append(", ")
@@ -221,6 +222,71 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         return typeName.equals("java.util.Map<java.lang.String,java.lang.Object>")
                 || typeName.equals("java.util.Map<java.lang.String, java.lang.Object>")
                 || typeName.equals("java.util.Map");
+    }
+
+    private String inputSchema(McpTool tool) {
+        McpArgument[] arguments = tool.arguments();
+        StringBuilder schema = new StringBuilder();
+        schema.append("Map.of(\"type\", \"object\", \"properties\", ");
+        schema.append(argumentProperties(arguments));
+        if (requiredArguments(arguments).isEmpty()) {
+            schema.append(", \"additionalProperties\", false)");
+        } else {
+            schema.append(", \"required\", ").append(requiredArguments(arguments));
+            schema.append(", \"additionalProperties\", false)");
+        }
+        return schema.toString();
+    }
+
+    private String argumentProperties(McpArgument[] arguments) {
+        if (arguments.length == 0) {
+            return "Map.of()";
+        }
+        StringBuilder properties = new StringBuilder("Map.ofEntries(");
+        for (int index = 0; index < arguments.length; index++) {
+            if (index > 0) {
+                properties.append(", ");
+            }
+            McpArgument argument = arguments[index];
+            properties.append("Map.entry(")
+                    .append(quoted(argument.name()))
+                    .append(", ")
+                    .append(argumentProperty(argument))
+                    .append(")");
+        }
+        properties.append(")");
+        return properties.toString();
+    }
+
+    private String argumentProperty(McpArgument argument) {
+        StringBuilder property = new StringBuilder();
+        property.append("Map.of(\"type\", ").append(quoted(argument.type()));
+        if (!argument.description().isBlank()) {
+            property.append(", \"description\", ").append(quoted(argument.description()));
+        }
+        property.append(")");
+        return property.toString();
+    }
+
+    private String requiredArguments(McpArgument[] arguments) {
+        List<String> required = new ArrayList<>();
+        for (McpArgument argument : arguments) {
+            if (argument.required()) {
+                required.add(argument.name());
+            }
+        }
+        if (required.isEmpty()) {
+            return "";
+        }
+        StringBuilder result = new StringBuilder("List.of(");
+        for (int index = 0; index < required.size(); index++) {
+            if (index > 0) {
+                result.append(", ");
+            }
+            result.append(quoted(required.get(index)));
+        }
+        result.append(")");
+        return result.toString();
     }
 
     private String quoted(String value) {

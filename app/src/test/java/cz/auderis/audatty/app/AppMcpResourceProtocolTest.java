@@ -107,6 +107,73 @@ class AppMcpResourceProtocolTest {
     }
 
     @Test
+    void shouldAdvertiseArgumentSchemaForTerminalControlTools() {
+        // Given
+        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
+        DefaultMcpProtocolService service = new DefaultMcpProtocolService(
+                new ContributionMcpMethodRegistry(Set.of(new TerminalControlMcpOperations_McpContribution(
+                        new TerminalControlMcpOperations(sessionRegistry)))),
+                new SettingsJsonMapper().objectMapper());
+
+        // When
+        Object response = service.handle(Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "tools/list"));
+
+        // Then
+        assertThat(toolList(response))
+                .filteredOn(tool -> tool.get("name").equals("sessions.control_grant.request"))
+                .singleElement()
+                .asInstanceOf(MAP)
+                .extractingByKey("inputSchema")
+                .asInstanceOf(MAP)
+                .satisfies(schema -> {
+                    assertThat(schema).containsEntry("type", "object");
+                    assertThat(schema).extractingByKey("required")
+                            .asInstanceOf(LIST)
+                            .containsExactly("sessionId");
+                    assertThat(schema).extractingByKey("properties")
+                            .asInstanceOf(MAP)
+                            .containsKeys("sessionId", "clientId");
+                });
+    }
+
+    @Test
+    void shouldAdvertiseArgumentSchemaForSemanticTools() {
+        // Given
+        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
+        DefaultMcpProtocolService service = new DefaultMcpProtocolService(
+                new ContributionMcpMethodRegistry(Set.of(new DiagnosticsMcpOperations_McpContribution(
+                        new DiagnosticsMcpOperations(sessionRegistry)))),
+                new SettingsJsonMapper().objectMapper());
+
+        // When
+        Object response = service.handle(Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "tools/list"));
+
+        // Then
+        assertThat(toolList(response))
+                .filteredOn(tool -> tool.get("name").equals("sessions.semantic.get"))
+                .singleElement()
+                .asInstanceOf(MAP)
+                .extractingByKey("inputSchema")
+                .asInstanceOf(MAP)
+                .satisfies(schema -> {
+                    assertThat(schema).extractingByKey("required")
+                            .asInstanceOf(LIST)
+                            .containsExactly("sessionId");
+                    assertThat(schema).extractingByKey("properties")
+                            .asInstanceOf(MAP)
+                            .containsKeys("sessionId");
+                });
+    }
+
+    @Test
     void shouldCallSessionDiagnosticsToolWithArguments() {
         // Given
         AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
@@ -148,6 +215,13 @@ class AppMcpResourceProtocolTest {
                 new ConnectionManagerMcpOperations_McpContribution(new ConnectionManagerMcpOperations(new FakeConnectionProfileSource())),
                 new ActiveSessionMcpOperations_McpContribution(new ActiveSessionMcpOperations(new FakeActiveSessionSource())),
                 new DiagnosticsMcpOperations_McpContribution(new DiagnosticsMcpOperations(sessionRegistry)));
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> toolList(Object response) {
+        Map<String, Object> root = (Map<String, Object>) response;
+        Map<String, Object> result = (Map<String, Object>) root.get("result");
+        return (List<Map<String, Object>>) result.get("tools");
     }
 
     private static final class FakeApplicationStatusSource implements McpApplicationStatusSource {

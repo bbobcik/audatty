@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
+import cz.auderis.audatty.mcp.api.McpArgument;
 import cz.auderis.audatty.mcp.api.McpInternalLogEntry;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpPresentationStatus;
@@ -65,7 +66,8 @@ final class DiagnosticsMcpOperations implements McpOperations {
             readOnlyHint = true,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false)
+            openWorldHint = false,
+            arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
     McpSessionSemanticSnapshot readSessionSemanticSnapshot(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         log.info("MCP session semantic snapshot tool invoked sessionId={}", sessionId);
@@ -79,7 +81,8 @@ final class DiagnosticsMcpOperations implements McpOperations {
             readOnlyHint = true,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false)
+            openWorldHint = false,
+            arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
     McpSessionDiagnostics readConnectionDiagnostics(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         log.info("MCP connection diagnostics tool invoked sessionId={}", sessionId);
@@ -93,7 +96,8 @@ final class DiagnosticsMcpOperations implements McpOperations {
             readOnlyHint = true,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false)
+            openWorldHint = false,
+            arguments = @McpArgument(name = "sessionId", description = "Active session identifier."))
     McpTerminalHealth readTerminalHealth(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         log.info("MCP terminal health tool invoked sessionId={}", sessionId);

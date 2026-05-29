@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.mcp.api.McpArgument;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
@@ -33,7 +34,11 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false)
+            openWorldHint = false,
+            arguments = {
+                    @McpArgument(name = "sessionId", description = "Active session identifier."),
+                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false)
+            })
     McpControlGrantResult requestControlGrant(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         String clientId = textArgument(arguments, "clientId");
@@ -48,7 +53,11 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = false,
             idempotentHint = true,
-            openWorldHint = false)
+            openWorldHint = false,
+            arguments = {
+                    @McpArgument(name = "sessionId", description = "Active session identifier."),
+                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false)
+            })
     McpControlGrantResult releaseControlGrant(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         String clientId = textArgument(arguments, "clientId");
@@ -63,7 +72,12 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = true,
             idempotentHint = false,
-            openWorldHint = true)
+            openWorldHint = true,
+            arguments = {
+                    @McpArgument(name = "sessionId", description = "Active session identifier."),
+                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false),
+                    @McpArgument(name = "text", description = "Text to send to the terminal session.")
+            })
     McpTerminalInputResult sendTerminalText(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         String clientId = textArgument(arguments, "clientId");
@@ -79,7 +93,12 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = true,
             idempotentHint = false,
-            openWorldHint = true)
+            openWorldHint = true,
+            arguments = {
+                    @McpArgument(name = "sessionId", description = "Active session identifier."),
+                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false),
+                    @McpArgument(name = "command", description = "Command text to submit. A trailing line break is added when missing.")
+            })
     McpTerminalInputResult runTerminalCommand(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         String clientId = textArgument(arguments, "clientId");
@@ -98,7 +117,12 @@ final class TerminalControlMcpOperations implements McpOperations {
             readOnlyHint = false,
             destructiveHint = true,
             idempotentHint = false,
-            openWorldHint = true)
+            openWorldHint = true,
+            arguments = {
+                    @McpArgument(name = "sessionId", description = "Active session identifier."),
+                    @McpArgument(name = "clientId", description = "Stable MCP client label.", required = false),
+                    @McpArgument(name = "keys", type = "array", description = "Normalized key names such as ENTER, Ctrl+B, or LEFT.")
+            })
     McpTerminalInputResult sendTerminalKeys(Map<String, Object> arguments) {
         String sessionId = textArgument(arguments, "sessionId");
         String clientId = textArgument(arguments, "clientId");
