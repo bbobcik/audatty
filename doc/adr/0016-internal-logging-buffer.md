@@ -1,0 +1,52 @@
+# ADR 0016: Internal Logging Buffer
+
+## Status
+
+Accepted.
+
+## Date
+
+2026-05-29
+
+## Context
+
+Audatty needs diagnostics that are available inside the running application, not only in the external console or file log.
+The GUI log viewer will need a bounded source of recent log records.
+The buffer must preserve useful problem context without becoming an unbounded transcript or leaking sensitive values.
+
+## Decision
+
+Audatty configures Logback programmatically during application startup.
+The application entry point bootstraps logging before normal startup logs, Guice injector creation, or module provisioning.
+The bootstrap installs console, per-run file, and internal-memory appenders.
+The existing redaction converters remain part of console and file formatting.
+The internal-memory appender redacts formatted messages and throwable text before storing records.
+
+The internal memory store is a bounded ring-style buffer with a default total capacity of 4 MiB.
+The capacity is split into two logical areas.
+The all-message area receives fresh records and owns 75 percent of the capacity.
+The retained area owns 25 percent of the capacity.
+
+When the all-message area exceeds its capacity, old records are compacted by time-adjacent groups.
+The representative level of a group is the highest log level present in that group.
+Groups whose representative level is `DEBUG` or lower are discarded.
+Groups whose representative level is `INFO` drop `TRACE` and `DEBUG` records, then move the remaining records to retained storage.
+Groups whose representative level is `WARN` or `ERROR` drop `TRACE` records, then move the remaining records to retained storage.
+When retained storage exceeds its capacity, the oldest retained groups are dropped.
+
+The buffer exposes snapshots for future GUI and diagnostic surfaces.
+Snapshots include fresh all-message records, retained records, byte counters, and capacity counters.
+The buffer does not expose mutable internal lists.
+
+## Consequences
+
+The programmatic bootstrap makes startup logging independent of an external Logback XML file.
+The application can inspect recent diagnostics without reading log files from disk.
+Important warning and error context can survive longer than low-level trace noise.
+The compaction policy is approximate because it uses estimated record sizes rather than JVM object sizes.
+Future GUI log viewers should consume `InternalLogBufferSnapshot` rather than depending on Logback internals.
+
+## Validation
+
+Unit tests cover group-level compaction for debug-only, info-level, warning-level, and retained-overflow scenarios.
+The launch smoke test confirms the early bootstrap still emits console logs during command startup, Guice creation, module binding, and main-window creation.

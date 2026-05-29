@@ -1,0 +1,117 @@
+package cz.auderis.audatty.app.logging;
+
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.LoggerContext;
+import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
+import ch.qos.logback.core.ConsoleAppender;
+import ch.qos.logback.core.CoreConstants;
+import ch.qos.logback.core.FileAppender;
+import org.slf4j.LoggerFactory;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
+import java.util.Map;
+
+public final class AudattyLogging {
+
+    private static final String CONSOLE_PATTERN = "%d{HH:mm:ss.SSS} %-5level [%thread] %logger - %redactedMsg%n%redactedEx";
+    private static final String FILE_PATTERN = "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger - %redactedMsg%n%redactedEx";
+    private static final DateTimeFormatter RUN_TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
+
+    private static final InternalLogBuffer INTERNAL_LOG_BUFFER = new InternalLogBuffer();
+    private static volatile boolean bootstrapped;
+
+    private AudattyLogging() {
+    }
+
+    public static synchronized void bootstrap() {
+        if (bootstrapped) {
+            return;
+        }
+        if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) {
+            bootstrapped = true;
+            return;
+        }
+        context.reset();
+        registerRedactionConverters(context);
+
+        ConsoleAppender<ch.qos.logback.classic.spi.ILoggingEvent> consoleAppender = consoleAppender(context);
+        FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender = fileAppender(context);
+        InternalLogAppender internalLogAppender = internalLogAppender(context);
+
+        ch.qos.logback.classic.Logger rootLogger = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
+        rootLogger.setLevel(Level.TRACE);
+        rootLogger.addAppender(consoleAppender);
+        rootLogger.addAppender(fileAppender);
+        rootLogger.addAppender(internalLogAppender);
+        context.getLogger("cz.auderis.audatty").setLevel(Level.TRACE);
+        context.getLogger("org.apache.sshd").setLevel(Level.TRACE);
+        bootstrapped = true;
+    }
+
+    public static InternalLogBuffer internalLogBuffer() {
+        return INTERNAL_LOG_BUFFER;
+    }
+
+    private static void registerRedactionConverters(LoggerContext context) {
+        @SuppressWarnings("unchecked")
+        Map<String, String> ruleRegistry = (Map<String, String>) context.getObject(CoreConstants.PATTERN_RULE_REGISTRY);
+        if (ruleRegistry == null) {
+            ruleRegistry = new HashMap<>();
+            context.putObject(CoreConstants.PATTERN_RULE_REGISTRY, ruleRegistry);
+        }
+        ruleRegistry.put("redactedMsg", RedactedMessageConverter.class.getName());
+        ruleRegistry.put("redactedEx", RedactedThrowableConverter.class.getName());
+    }
+
+    private static ConsoleAppender<ch.qos.logback.classic.spi.ILoggingEvent> consoleAppender(LoggerContext context) {
+        ConsoleAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new ConsoleAppender<>();
+        appender.setName("CONSOLE");
+        appender.setContext(context);
+        appender.setEncoder(encoder(context, CONSOLE_PATTERN));
+        appender.start();
+        return appender;
+    }
+
+    private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context) {
+        Path logPath = audattyHome()
+                .resolve("logs")
+                .resolve("audatty-" + RUN_TIMESTAMP.format(LocalDateTime.now()) + ".log");
+        try {
+            Files.createDirectories(logPath.getParent());
+        } catch (java.io.IOException exception) {
+            throw new IllegalStateException("Cannot create Audatty log directory " + logPath.getParent(), exception);
+        }
+        FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new FileAppender<>();
+        appender.setName("RUN_FILE");
+        appender.setContext(context);
+        appender.setFile(logPath.toString());
+        appender.setAppend(false);
+        appender.setEncoder(encoder(context, FILE_PATTERN));
+        appender.start();
+        return appender;
+    }
+
+    private static InternalLogAppender internalLogAppender(LoggerContext context) {
+        InternalLogAppender appender = new InternalLogAppender(INTERNAL_LOG_BUFFER);
+        appender.setName("INTERNAL_RING_BUFFER");
+        appender.setContext(context);
+        appender.start();
+        return appender;
+    }
+
+    private static PatternLayoutEncoder encoder(LoggerContext context, String pattern) {
+        PatternLayoutEncoder encoder = new PatternLayoutEncoder();
+        encoder.setContext(context);
+        encoder.setPattern(pattern);
+        encoder.start();
+        return encoder;
+    }
+
+    private static Path audattyHome() {
+        return Path.of(System.getProperty("user.home"), ".audatty");
+    }
+}

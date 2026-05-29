@@ -4,13 +4,20 @@ import com.google.inject.Guice;
 import com.google.inject.Injector;
 import com.google.inject.CreationException;
 import com.google.inject.ProvisionException;
-import lombok.extern.slf4j.Slf4j;
+import cz.auderis.audatty.app.logging.AudattyLogging;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import picocli.CommandLine;
 
 import java.util.Arrays;
 
-@Slf4j
 public final class AudattyApplication {
+
+    static {
+        AudattyLogging.bootstrap();
+    }
+
+    private static final Logger log = LoggerFactory.getLogger(AudattyApplication.class);
 
     private AudattyApplication() {
     }
