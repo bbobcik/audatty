@@ -31,11 +31,14 @@ import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
+import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
 import cz.auderis.audatty.terminal.swing.TerminalFontRendering;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;
+import cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest;
 import cz.auderis.audatty.terminal.swing.TerminalTheme;
 import lombok.RequiredArgsConstructor;
 import net.miginfocom.swing.MigLayout;
@@ -304,6 +307,49 @@ public final class MainWindowFactory {
                     selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
         }
         commandEditorDialog.showEditor();
+    }
+
+    private void showCommandEditor(JFrame frame, String text) {
+        if (commandEditorDialog == null) {
+            commandEditorDialog = new CommandEditorDialog(frame, commandText ->
+                    selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(commandText)));
+        }
+        commandEditorDialog.showEditor(text);
+    }
+
+    private Optional<PasteInspectionAction> reviewPaste(JFrame frame, TerminalPasteReviewRequest request) {
+        List<String> findingLines = request.inspectionResult().findings().stream()
+                .map(PasteInspectionFinding::explanation)
+                .distinct()
+                .toList();
+        String message = "Review paste before sending it to the terminal."
+                + System.lineSeparator()
+                + System.lineSeparator()
+                + String.join(System.lineSeparator(), findingLines);
+        Object[] options = {
+                "Cancel",
+                "Paste",
+                "Strip final newline",
+                "Open in editor"
+        };
+        int choice = JOptionPane.showOptionDialog(
+                frame,
+                message,
+                "Review Paste",
+                JOptionPane.DEFAULT_OPTION,
+                JOptionPane.WARNING_MESSAGE,
+                null,
+                options,
+                options[0]);
+        return switch (choice) {
+            case 1 -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
+            case 2 -> Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE);
+            case 3 -> {
+                showCommandEditor(frame, request.text());
+                yield Optional.of(PasteInspectionAction.OPEN_IN_COMMAND_EDITOR);
+            }
+            default -> Optional.of(PasteInspectionAction.CANCEL);
+        };
     }
 
     private void showInputSequences(JFrame frame) {
@@ -1040,12 +1086,7 @@ public final class MainWindowFactory {
         }
         TerminalPanel terminalPanel = new TerminalPanel(new TerminalScreen(DEFAULT_TERMINAL_SIZE, DEFAULT_SCROLLBACK));
         terminalPanel.applyPreferences(toTerminalPanelPreferences(effectiveSettings(serverNode).terminalPreferences()));
-        terminalPanel.setPasteConfirmation(text -> JOptionPane.showConfirmDialog(
-                frame,
-                "Paste " + lineCount(text) + " lines into the terminal?",
-                "Confirm Multiline Paste",
-                JOptionPane.YES_NO_OPTION,
-                JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION);
+        terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector);
         ActiveSessionNode sessionNode = new ActiveSessionNode(UUID.randomUUID().toString(), serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);

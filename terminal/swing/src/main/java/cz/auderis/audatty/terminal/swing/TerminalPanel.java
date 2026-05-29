@@ -9,6 +9,10 @@ import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
 import cz.auderis.audatty.terminal.core.TerminalStreamParser;
+import cz.auderis.audatty.terminal.core.paste.GenericTerminalPasteInspector;
+import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
+import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
+import cz.auderis.audatty.terminal.core.paste.TerminalPasteInspector;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
@@ -54,6 +58,8 @@ public final class TerminalPanel extends JComponent {
     private transient volatile TerminalSize lastReportedSize;
     private transient TerminalPanelPreferences preferences;
     private transient TerminalPasteConfirmation pasteConfirmation;
+    private transient TerminalPasteInspector pasteInspector;
+    private transient TerminalPasteReviewer pasteReviewer;
     private transient SelectionPoint selectionAnchor;
     private transient SelectionPoint selectionEnd;
     private transient boolean specialKeysSentToServer;
@@ -79,6 +85,8 @@ public final class TerminalPanel extends JComponent {
         this.lastReportedSize = screen.size();
         this.preferences = TerminalPanelPreferences.defaults();
         this.pasteConfirmation = ignored -> true;
+        this.pasteInspector = new GenericTerminalPasteInspector();
+        this.pasteReviewer = request -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
         this.specialKeysSentToServer = true;
         this.specialKeyModeListeners = new ArrayList<>();
         this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
@@ -156,6 +164,24 @@ public final class TerminalPanel extends JComponent {
 
     public void setPasteConfirmation(TerminalPasteConfirmation pasteConfirmation) {
         this.pasteConfirmation = pasteConfirmation == null ? ignored -> true : pasteConfirmation;
+        this.pasteReviewer = request -> {
+            if (!containsFinding(request.inspectionResult(), "paste.multiline")) {
+                return Optional.of(PasteInspectionAction.PASTE_AS_IS);
+            }
+            return this.pasteConfirmation.confirmMultilinePaste(request.text())
+                    ? Optional.of(PasteInspectionAction.PASTE_AS_IS)
+                    : Optional.of(PasteInspectionAction.CANCEL);
+        };
+    }
+
+    public void setPasteInspector(TerminalPasteInspector pasteInspector) {
+        this.pasteInspector = pasteInspector == null ? new GenericTerminalPasteInspector() : pasteInspector;
+    }
+
+    public void setPasteReviewer(TerminalPasteReviewer pasteReviewer) {
+        this.pasteReviewer = pasteReviewer == null
+                ? request -> Optional.of(PasteInspectionAction.PASTE_AS_IS)
+                : pasteReviewer;
     }
 
     public boolean specialKeysSentToServer() {
@@ -213,18 +239,35 @@ public final class TerminalPanel extends JComponent {
         if (text == null || text.isEmpty()) {
             return false;
         }
-        if (isMultiline(text)) {
-            if (preferences.pastePolicy() == TerminalPastePolicy.REJECT_MULTILINE) {
-                log.info("Terminal multiline paste rejected by policy characters={} lines={}", text.length(), lineCount(text));
+        PasteInspectionResult inspectionResult = pasteInspector.inspect(text);
+        if (containsFinding(inspectionResult, "paste.multiline")
+                && preferences.pastePolicy() == TerminalPastePolicy.REJECT_MULTILINE) {
+            log.info("Terminal multiline paste rejected by policy characters={} lines={}", text.length(), lineCount(text));
+            return false;
+        }
+        String textToPaste = text;
+        if (inspectionResult.hasFindings() && preferences.pastePolicy() == TerminalPastePolicy.CONFIRM_MULTILINE) {
+            Optional<PasteInspectionAction> action = pasteReviewer.reviewPaste(new TerminalPasteReviewRequest(text, inspectionResult));
+            if (action.isEmpty() || action.get() == PasteInspectionAction.CANCEL) {
+                log.info(
+                        "Terminal paste cancelled characters={} lines={} findings={}",
+                        text.length(),
+                        lineCount(text),
+                        inspectionResult.findings().size());
                 return false;
             }
-            if (preferences.pastePolicy() == TerminalPastePolicy.CONFIRM_MULTILINE && !pasteConfirmation.confirmMultilinePaste(text)) {
-                log.info("Terminal multiline paste cancelled characters={} lines={}", text.length(), lineCount(text));
+            textToPaste = applyPasteAction(text, action.get());
+            if (textToPaste == null || textToPaste.isEmpty()) {
                 return false;
             }
         }
-        log.info("Terminal paste requested characters={} lines={} bracketed={}", text.length(), lineCount(text), screen.bracketedPaste());
-        emitInput(inputEncoder.encodePaste(text, screen.bracketedPaste()));
+        log.info(
+                "Terminal paste requested characters={} lines={} bracketed={} findings={}",
+                textToPaste.length(),
+                lineCount(textToPaste),
+                screen.bracketedPaste(),
+                inspectionResult.findings().size());
+        emitInput(inputEncoder.encodePaste(textToPaste, screen.bracketedPaste()));
         return true;
     }
 
@@ -512,8 +555,27 @@ public final class TerminalPanel extends JComponent {
         return (int) text.chars().filter(character -> character == '\n').count() + 1;
     }
 
-    private boolean isMultiline(String text) {
-        return text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0;
+    private boolean containsFinding(PasteInspectionResult inspectionResult, String code) {
+        return inspectionResult.findings().stream()
+                .anyMatch(finding -> code.equals(finding.code()));
+    }
+
+    private String applyPasteAction(String text, PasteInspectionAction action) {
+        return switch (action) {
+            case CANCEL, OPEN_IN_COMMAND_EDITOR -> null;
+            case PASTE_AS_IS, PASTE_LINE_BY_LINE -> text;
+            case STRIP_FINAL_NEWLINE -> stripFinalLineBreak(text);
+        };
+    }
+
+    private String stripFinalLineBreak(String text) {
+        if (text.endsWith("\r\n")) {
+            return text.substring(0, text.length() - 2);
+        }
+        if (text.endsWith("\n") || text.endsWith("\r")) {
+            return text.substring(0, text.length() - 1);
+        }
+        return text;
     }
 
     private SelectionPoint selectionPoint(MouseEvent event) {

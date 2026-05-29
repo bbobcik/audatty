@@ -2,6 +2,7 @@ package cz.auderis.audatty.terminal.swing;
 
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
@@ -251,6 +252,46 @@ class TerminalPanelTest {
         // Then
         assertThat(pasted).isFalse();
         assertThat(emitted).isEmpty();
+    }
+
+    @Test
+    void shouldReviewTrailingNewlinePasteBeforeEmittingInput() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        List<TerminalPasteReviewRequest> requests = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.setPasteReviewer(request -> {
+            requests.add(request);
+            return java.util.Optional.of(PasteInspectionAction.CANCEL);
+        });
+
+        // When
+        boolean pasted = panel.emitPasteText("danger\n");
+
+        // Then
+        assertThat(pasted).isFalse();
+        assertThat(emitted).isEmpty();
+        assertThat(requests).singleElement()
+                .satisfies(request -> assertThat(request.inspectionResult().findings())
+                        .extracting(finding -> finding.code())
+                        .contains("paste.trailing-newline"));
+    }
+
+    @Test
+    void shouldApplyPasteReviewerActionBeforeEmittingInput() {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        List<byte[]> emitted = new ArrayList<>();
+        panel.addInputListener(emitted::add);
+        panel.setPasteReviewer(request -> java.util.Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE));
+
+        // When
+        boolean pasted = panel.emitPasteText("danger\n");
+
+        // Then
+        assertThat(pasted).isTrue();
+        assertThat(emitted).containsExactly("danger".getBytes(StandardCharsets.UTF_8));
     }
 
     @Test

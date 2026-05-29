@@ -43,6 +43,11 @@ final class CommandEditorDialog extends JDialog {
         editor.requestFocusInWindow();
     }
 
+    void showEditor(String text) {
+        editor.setText(text == null ? "" : text);
+        showEditor();
+    }
+
     private JPanel contentPane() {
         editor.setLineWrap(false);
         editor.getDocument().addDocumentListener((SimpleDocumentListener) event -> updateButtons());
