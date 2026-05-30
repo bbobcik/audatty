@@ -15,7 +15,7 @@ public interface ServerConfigurationModel {
     /**
      * Replaces the current server profile snapshot after validation.
      */
-    void setProfile(SavedServerProfile profile);
+    void profile(SavedServerProfile profile);
 
     /**
      * Returns true when the server is owned by Audatty settings.

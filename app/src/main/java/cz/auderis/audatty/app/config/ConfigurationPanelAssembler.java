@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import cz.auderis.audatty.settings.ConfigurationScope;
 
 import javax.swing.JTabbedPane;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Set;
@@ -43,6 +44,31 @@ public final class ConfigurationPanelAssembler {
                         .filter(contribution -> contribution.appliesTo(context.target()))
                         .forEach(contribution -> tabs.addTab(contribution.title(), contribution.create(context)));
         return tabs;
+    }
+
+    /**
+     * Builds a modeless editor with one central save/revert button row.
+     */
+    public ConfigurationEditorPanel assembleEditor(ConfigurationEditorContext context) {
+        return assembleEditor(context, List.copyOf(contributions));
+    }
+
+    /**
+     * Builds a modeless editor for explicit tab contributions.
+     */
+    public ConfigurationEditorPanel assembleEditor(ConfigurationEditorContext context, List<ConfigurationTabContribution> tabContributions) {
+        JTabbedPane tabs = new JTabbedPane();
+        List<String> tabIds = new ArrayList<>();
+        tabContributions.stream()
+                        .sorted(Comparator.comparingInt(ConfigurationTabContribution::order)
+                                          .thenComparing(ConfigurationTabContribution::id))
+                        .peek(this::validate)
+                        .filter(contribution -> contribution.appliesTo(context.target()))
+                        .forEach(contribution -> {
+                            tabs.addTab(contribution.title(), contribution.create(context));
+                            tabIds.add(contribution.id());
+                        });
+        return new ConfigurationEditorPanel(context, tabs, tabIds);
     }
 
     private void validate(ConfigurationTabContribution contribution) {

@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,7 @@ public final class AudattyLauncher {
     public JFrame createMainWindow() {
         log.info("Creating Audatty main window");
         lookAndFeelInstaller.install();
+        GuiDefaults.install();
         JFrame frame = mainWindowFactory.create();
         log.info("Audatty main window created");
         return frame;

@@ -6,6 +6,7 @@ import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.CoreConstants;
 import ch.qos.logback.core.FileAppender;
+import cz.auderis.audatty.app.ApplicationPaths;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
@@ -88,9 +89,9 @@ public final class AudattyLogging {
      * Coordinates the file appender helper behavior for the surrounding workflow.
      */
     private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context) {
-        Path logPath = audattyHome()
-                .resolve("logs")
-                .resolve("audatty-" + RUN_TIMESTAMP.format(LocalDateTime.now()) + ".log");
+        Path logPath = ApplicationPaths.audattyHome()
+                                       .resolve("logs")
+                                       .resolve("audatty-" + RUN_TIMESTAMP.format(LocalDateTime.now()) + ".log");
         try {
             Files.createDirectories(logPath.getParent());
         } catch (java.io.IOException exception) {
@@ -126,11 +127,6 @@ public final class AudattyLogging {
         encoder.setPattern(pattern);
         encoder.start();
         return encoder;
-    }
-
-    private static Path audattyHome() {
-        final String userHome = System.getProperty("user.home");
-        return Path.of(userHome, ".audatty");
     }
 
     /**

@@ -51,6 +51,10 @@ Parent dialogs and modeless panels provide the target-specific data model used b
 content.
 Each tab declares the settings groups it contains, and all groups in one tab must have identical scope.
 The tab assembler validates this rule before creating Swing components.
+Configuration tabs do not own Save buttons.
+The containing dialog or modeless panel owns central Save and Revert actions.
+Tab models expose pending edits through save and revert operations so a tab set can be committed or discarded as one
+unit.
 
 ## Consequences
 

@@ -65,19 +65,16 @@ public final class AudattyModule extends AbstractModule {
 
     @Provides
     ApplicationSettingsStore applicationSettingsStore(SettingsJsonMapper mapper) {
-        Path path = audattyHome().resolve("settings.json");
+        Path path = ApplicationPaths.audattyHome()
+                                    .resolve("settings.json");
         log.debug("Providing ApplicationSettingsStore path={}", path);
         return new ApplicationSettingsStore(path, mapper);
     }
 
-    private Path audattyHome() {
-        final String userHome = System.getProperty("user.home");
-        return Path.of(userHome, ".audatty");
-    }
-
     @Provides
     KnownHostsStore knownHostsStore() {
-        Path path = audattyHome().resolve("known_hosts");
+        Path path = ApplicationPaths.audattyHome()
+                                    .resolve("known_hosts");
         log.debug("Providing KnownHostsStore path={}", path);
         return new FileKnownHostsStore(path);
     }

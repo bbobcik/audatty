@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
@@ -9,7 +10,6 @@ import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
-import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 
@@ -34,9 +34,7 @@ final class ConnectionInfoPanel extends JComponent {
         setLayout(new MigLayout("insets 8, fillx", "[grow]", "[]"));
         final String summaryText = summary(parameters);
         JLabel summary = new JLabel(summaryText);
-        final Font summaryFont = summary.getFont()
-                                        .deriveFont(Font.BOLD);
-        summary.setFont(summaryFont);
+        GuiDefaults.applySummaryFont(summary);
         add(summary, "growx");
         installDetailsGestures();
     }

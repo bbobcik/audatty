@@ -4,6 +4,7 @@ import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationTabModel;
 
 import javax.swing.JComponent;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -12,10 +13,36 @@ import java.util.function.Function;
  */
 public final class SwitchingConfigurationTabModel implements ConfigurationTabModel {
 
-    private final Map<String, Function<ConfigurationEditorContext, JComponent>> factories;
+    private final Map<String, Function<ConfigurationEditorContext, JComponent>> factories = new HashMap<>();
+    private final Map<String, Runnable> saveActions = new HashMap<>();
+    private final Map<String, Runnable> revertActions = new HashMap<>();
 
     public SwitchingConfigurationTabModel(Map<String, Function<ConfigurationEditorContext, JComponent>> factories) {
-        this.factories = Map.copyOf(factories);
+        this.factories.putAll(factories);
+    }
+
+    public SwitchingConfigurationTabModel() {
+    }
+
+    /**
+     * Registers the content factory for a tab id.
+     */
+    public void registerTab(String tabId, Function<ConfigurationEditorContext, JComponent> factory) {
+        factories.put(tabId, factory);
+    }
+
+    /**
+     * Registers the central save action for a tab id.
+     */
+    public void registerSaveAction(String tabId, Runnable action) {
+        saveActions.put(tabId, action);
+    }
+
+    /**
+     * Registers the central revert action for a tab id.
+     */
+    public void registerRevertAction(String tabId, Runnable action) {
+        revertActions.put(tabId, action);
     }
 
     @Override
@@ -25,5 +52,21 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
             throw new IllegalArgumentException("Unsupported configuration tab id: " + tabId);
         }
         return factory.apply(context);
+    }
+
+    @Override
+    public void save(String tabId, ConfigurationEditorContext context) {
+        Runnable action = saveActions.get(tabId);
+        if (action != null) {
+            action.run();
+        }
+    }
+
+    @Override
+    public void revert(String tabId, ConfigurationEditorContext context) {
+        Runnable action = revertActions.get(tabId);
+        if (action != null) {
+            action.run();
+        }
     }
 }

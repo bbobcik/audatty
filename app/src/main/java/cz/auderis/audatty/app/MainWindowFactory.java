@@ -15,6 +15,7 @@ import cz.auderis.audatty.app.gui.shell.ConnectionManagerPanel;
 import cz.auderis.audatty.app.gui.shell.ConnectionManagerToolbarPanel;
 import cz.auderis.audatty.app.gui.shell.MainMenuFactory;
 import cz.auderis.audatty.app.gui.shell.MainWindowActionSet;
+import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
 import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
@@ -25,7 +26,6 @@ import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
-import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
@@ -56,7 +56,6 @@ import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshKeepalivePolicy;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
-import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshTerminalIdentity;
 import cz.auderis.audatty.ssh.SftpTransferService;
@@ -87,24 +86,19 @@ import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTree;
-import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
-import javax.swing.Icon;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
-import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreePath;
 import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
-import java.awt.Graphics;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
-import java.awt.event.InputEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -132,7 +126,7 @@ public final class MainWindowFactory {
     private final SshShellSessionConnector connector;
     private final SftpTransferService sftpTransferService;
     private final ApplicationSettingsStore settingsStore;
-    private final AppMcpSessionRegistry mcpSessionRegistry;
+    final AppMcpSessionRegistry mcpSessionRegistry;
     private final AppMcpSessionLifecycleService mcpSessionLifecycleService;
     private final McpRuntime mcpRuntime;
     private final McpAccessControl mcpAccessControl;
@@ -166,8 +160,8 @@ public final class MainWindowFactory {
     private WorkspacePanel workspacePanel;
     private MainWindowShellPanel shellPanel;
     private PresentationPalettePanel presentationPalettePanel;
-    private JTree connectionTree;
-    private DefaultTreeModel treeModel;
+    JTree connectionTree;
+    DefaultTreeModel treeModel;
     private ConnectionManagerModel connectionManagerModel;
     private DefaultMutableTreeNode rootTreeNode;
     private DefaultMutableTreeNode internalRootTreeNode;
@@ -184,7 +178,7 @@ public final class MainWindowFactory {
         JFrame frame = new JFrame("Audatty");
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         settings = loadSettings(frame);
-        mcpSessionLifecycleService.install(new SwingSessionLifecycleDelegate(frame));
+        mcpSessionLifecycleService.install(new SwingSessionLifecycleDelegate(this, frame));
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
         frame.setMinimumSize(new Dimension(920, 560));
@@ -265,16 +259,14 @@ public final class MainWindowFactory {
      */
     private JMenuBar menuBar(JFrame frame) {
         ensureActions(frame);
-        final KeyStroke preferencesAccelerator = KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke focusTreeAccelerator = KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke exitAccelerator = KeyStroke.getKeyStroke('Q', InputEvent.CTRL_DOWN_MASK);
-        final Action preferencesAction = action("Application Preferences", preferencesAccelerator, () -> showPreferencesDialog(frame));
-        final Action focusTreeAction = action("Focus Connection Tree", focusTreeAccelerator, () -> connectionTree.requestFocusInWindow());
-        final Action diagnosticsAction = action("Diagnostics", null, () -> showDiagnostics(frame));
-        final Action mcpStatusAction = action("MCP Status", null, () -> showMcpStatus(frame));
-        final Action resetAccessAction = action("Reset AI access", null, () -> resetMcpAccess(frame));
-        final Action aboutAction = action("About Audatty", null, () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
-        final Action exitAction = action("Exit", exitAccelerator, () -> frame.dispose());
+        final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
+        final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
+        final Action diagnosticsAction = action("Diagnostics", () -> showDiagnostics(frame));
+        final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
+        final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
+        final Action aboutAction = action("About Audatty", () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
+        final Action exitAction = action("Exit", frame::dispose);
+        MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
         return mainMenuFactory.create(
                 actionSet,
                 preferencesAction,
@@ -287,37 +279,30 @@ public final class MainWindowFactory {
     }
 
     /**
-     * Ensures the ensure actions state exists before it is used.
+     * Ensures the actions exist before it is used.
      */
     private void ensureActions(JFrame frame) {
         if (connectAction != null) {
             return;
         }
-        final KeyStroke connectAccelerator = KeyStroke.getKeyStroke('N', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke disconnectAccelerator = KeyStroke.getKeyStroke('D', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke reconnectAccelerator = KeyStroke.getKeyStroke('R', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke closeSessionAccelerator = KeyStroke.getKeyStroke('W', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke copyAccelerator = KeyStroke.getKeyStroke('C', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke pasteAccelerator = KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK);
-        final KeyStroke specialKeyModeAccelerator = KeyStroke.getKeyStroke('K', InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK);
-        connectAction = action("New Connection", connectAccelerator, () -> showConnectFlow(frame));
-        disconnectAction = action("Disconnect Selected Session", disconnectAccelerator, this::disconnectSelectedSession);
-        reconnectAction = action("Reconnect Selected Session", reconnectAccelerator, this::reconnectSelectedSession);
-        closeSessionAction = action("Close Selected Session", closeSessionAccelerator, () -> closeSelectedSession(frame));
-        copyAction = action("Copy", copyAccelerator, () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
-        pasteAction = action("Paste", pasteAccelerator, () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
-        commandEditorAction = action("Command Editor", null, () -> showCommandEditor(frame));
-        inputSequencesAction = action("Input Sequences", null, () -> showInputSequences(frame));
-        sensitiveInputAction = action("Send Sensitive Text", null, () -> sendSensitiveText(frame));
-        sessionDiagnosticsAction = action("Session Diagnostics", null, () -> showSessionDiagnostics(frame));
-        presentationModeAction = action("Presentation Mode", null, this::togglePresentationMode);
-        addGroupAction = action("Add Group", null, () -> addGroup(frame));
-        addServerAction = action("Add Server", null, () -> addServer(frame));
-        duplicateNodeAction = action("Duplicate", null, () -> duplicateSelectedNode(frame));
-        moveUpAction = action("Move Up", null, () -> moveSelectedNode(frame, -1));
-        moveDownAction = action("Move Down", null, () -> moveSelectedNode(frame, 1));
-        deleteNodeAction = action("Delete", null, () -> deleteSelectedNode(frame));
-        specialKeyModeAction = action("Send Special Keys To Server", specialKeyModeAccelerator, () -> selectedSession().ifPresent(session -> {
+        connectAction = action("New Connection", () -> showConnectFlow(frame));
+        disconnectAction = action("Disconnect Selected Session", this::disconnectSelectedSession);
+        reconnectAction = action("Reconnect Selected Session", this::reconnectSelectedSession);
+        closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
+        copyAction = action("Copy", () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
+        pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
+        commandEditorAction = action("Command Editor", () -> showCommandEditor(frame));
+        inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
+        sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
+        sessionDiagnosticsAction = action("Session Diagnostics", () -> showSessionDiagnostics(frame));
+        presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
+        addGroupAction = action("Add Group", () -> addGroup(frame));
+        addServerAction = action("Add Server", () -> addServer(frame));
+        duplicateNodeAction = action("Duplicate", () -> duplicateSelectedNode(frame));
+        moveUpAction = action("Move Up", () -> moveSelectedNode(frame, -1));
+        moveDownAction = action("Move Down", () -> moveSelectedNode(frame, 1));
+        deleteNodeAction = action("Delete", () -> deleteSelectedNode(frame));
+        specialKeyModeAction = action("Send Special Keys To Server", () -> selectedSession().ifPresent(session -> {
             session.terminalPanel.setSpecialKeysSentToServer(!session.terminalPanel.specialKeysSentToServer());
             specialKeyModeAction.putValue(Action.SELECTED_KEY, session.terminalPanel.specialKeysSentToServer());
             updateStatus(session);
@@ -346,7 +331,7 @@ public final class MainWindowFactory {
     /**
      * Coordinates the action helper behavior for the surrounding workflow.
      */
-    private Action action(String name, KeyStroke accelerator, Runnable runnable) {
+    private Action action(String name, Runnable runnable) {
         AbstractAction action = new AbstractAction(name) {
 
             /**
@@ -360,9 +345,6 @@ public final class MainWindowFactory {
                 runnable.run();
             }
         };
-        if (accelerator != null) {
-            action.putValue(Action.ACCELERATOR_KEY, accelerator);
-        }
         return action;
     }
 
@@ -392,7 +374,7 @@ public final class MainWindowFactory {
         if (commandEditorDialog == null) {
             commandEditorDialog = new CommandEditorDialog(frame, text -> selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
         }
-        commandEditorDialog.showEditor();
+        commandEditorDialog.showDialog();
     }
 
     /**
@@ -403,7 +385,7 @@ public final class MainWindowFactory {
         if (commandEditorDialog == null) {
             commandEditorDialog = new CommandEditorDialog(frame, commandText -> selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(commandText)));
         }
-        commandEditorDialog.showEditor(text);
+        commandEditorDialog.replaceTextAndShow(text);
     }
 
     /**
@@ -536,24 +518,24 @@ public final class MainWindowFactory {
     private void showSelectedNode(JFrame frame) {
         Object selected = selectedUserObject().orElse(null);
         if (selected instanceof GroupNode groupNode) {
-            log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name, groupNode.id);
+            log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
             mcpSessionRegistry.select("");
             recordSelectedSession("");
             workspacePanel.showContent(groupNode.persisted
                     ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController())
                     : configurationPanelFactory.virtualGroupPanel(groupNode));
-            statusBarPanel.setStatusText("GROUP: " + groupNode.name);
+            statusBarPanel.setStatusText("GROUP: " + groupNode.name());
         } else if (selected instanceof ApplicationNode applicationNode) {
-            log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name);
+            log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name());
             mcpSessionRegistry.select("");
             recordSelectedSession("");
             workspacePanel.showContent(applicationPanel(frame, applicationNode));
-            statusBarPanel.setStatusText("APPLICATION: " + applicationNode.name);
+            statusBarPanel.setStatusText("APPLICATION: " + applicationNode.name());
         } else if (selected instanceof ServerNode serverNode) {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port());
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            workspacePanel.showContent(serverNode.persisted
+            workspacePanel.showContent(serverNode.persisted()
                     ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController())
                     : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController()));
             statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
@@ -569,7 +551,7 @@ public final class MainWindowFactory {
     }
 
     private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
-        return new ApplicationOverviewPanel(applicationNode.name, rootTreeNode.getChildCount(), () -> showPreferencesDialog(frame));
+        return new ApplicationOverviewPanel(applicationNode.name(), rootTreeNode.getChildCount(), () -> showPreferencesDialog(frame));
     }
 
     private MainWindowConfigurationController configurationController() {
@@ -666,7 +648,7 @@ public final class MainWindowFactory {
             parent.add(child);
             treeModel.nodesWereInserted(parent, new int[] { parent.getIndex(child) });
             connectionTree.setSelectionPath(new TreePath(child.getPath()));
-            log.info("Connection group added groupId={} name={}", group.id, group.name);
+            log.info("Connection group added groupId={} name={}", group.id, group.name());
             saveSettings(frame);
         });
     }
@@ -717,7 +699,7 @@ public final class MainWindowFactory {
         if (userObject instanceof GroupNode groupNode) {
             final String groupId = UUID.randomUUID()
                                        .toString();
-            GroupNode copy = new GroupNode(groupId, groupNode.name + " Copy", groupNode.terminalPreferences, groupNode.authenticationSettings);
+            GroupNode copy = new GroupNode(groupId, groupNode.name() + " Copy", groupNode.terminalPreferences(), groupNode.authenticationSettings());
             DefaultMutableTreeNode duplicate = new DefaultMutableTreeNode(copy);
             for (int i = 0; i < node.getChildCount(); i++) {
                 DefaultMutableTreeNode child = (DefaultMutableTreeNode) node.getChildAt(i);
@@ -797,7 +779,7 @@ public final class MainWindowFactory {
         });
     }
 
-    private void openSession(JFrame frame, ServerNode serverNode) {
+    void openSession(JFrame frame, ServerNode serverNode) {
         openSession(frame, serverNode, Optional.empty());
     }
 
@@ -1333,7 +1315,7 @@ public final class MainWindowFactory {
     /**
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
-    private void refreshActionState() {
+    void refreshActionState() {
         if (connectAction == null) {
             return;
         }
@@ -1366,13 +1348,13 @@ public final class MainWindowFactory {
         duplicateNodeAction.setEnabled(selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                                          .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
                                                          .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
-                                                         .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
+                                                         .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
                                                          .isPresent());
         moveUpAction.setEnabled(canMoveSelectedNode(-1));
         moveDownAction.setEnabled(canMoveSelectedNode(1));
         deleteNodeAction.setEnabled(selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                                       .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
-                                                      .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
+                                                      .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
                                                       .isPresent());
     }
 
@@ -1383,7 +1365,7 @@ public final class MainWindowFactory {
         return selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                  .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
                                  .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
-                                 .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
+                                 .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
                                  .map(node -> {
                                      DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
                                      if (parent == null) {
@@ -1419,7 +1401,7 @@ public final class MainWindowFactory {
             return ConnectionNodeKey.group(groupNode.persisted ? "internal" : groupNode.id, groupNode.id);
         }
         if (userObject instanceof ServerNode serverNode) {
-            return ConnectionNodeKey.server(serverNode.sourceId, serverNode.profile.id());
+            return ConnectionNodeKey.server(serverNode.sourceId(), serverNode.profile.id());
         }
         if (userObject instanceof ActiveSessionNode sessionNode) {
             return ConnectionNodeKey.session(sessionNode.id);
@@ -1478,7 +1460,7 @@ public final class MainWindowFactory {
                                    .map(ActiveSessionNode.class::cast);
     }
 
-    private DefaultMutableTreeNode findNode(Object userObject) {
+    DefaultMutableTreeNode findNode(Object userObject) {
         return findNode(rootTreeNode, userObject);
     }
 
@@ -1498,7 +1480,7 @@ public final class MainWindowFactory {
         return null;
     }
 
-    private Optional<ServerNode> findServerById(String profileId) {
+    Optional<ServerNode> findServerById(String profileId) {
         return findServerById(rootTreeNode, profileId == null ? "" : profileId.trim());
     }
 
@@ -1520,7 +1502,7 @@ public final class MainWindowFactory {
         return Optional.empty();
     }
 
-    private Optional<ActiveSessionNode> findSessionById(String sessionId) {
+    Optional<ActiveSessionNode> findSessionById(String sessionId) {
         return findSessionById(rootTreeNode, sessionId == null ? "" : sessionId.trim());
     }
 
@@ -1577,7 +1559,7 @@ public final class MainWindowFactory {
                 break;
             }
             if (treeNode.getUserObject() instanceof GroupNode ancestor) {
-                resolved = ancestor.terminalPreferences.applyTo(resolved);
+                resolved = ancestor.terminalPreferences().applyTo(resolved);
             }
         }
         return resolved;
@@ -1662,11 +1644,11 @@ public final class MainWindowFactory {
             Object userObject = child.getUserObject();
             if (userObject instanceof GroupNode childGroup && childGroup.persisted) {
                 groups.add(toConnectionGroup(childGroup, child));
-            } else if (userObject instanceof ServerNode serverNode && serverNode.persisted) {
+            } else if (userObject instanceof ServerNode serverNode && serverNode.persisted()) {
                 servers.add(serverNode.profile);
             }
         }
-        return new ConnectionGroup(groupNode.id, groupNode.name, groupNode.terminalPreferences, groupNode.authenticationSettings, groups, servers, groupNode.sourceType);
+        return new ConnectionGroup(groupNode.id, groupNode.name(), groupNode.terminalPreferences(), groupNode.authenticationSettings(), groups, servers, groupNode.sourceType);
     }
 
     private List<VirtualServerOverlay> virtualServerOverlays() {
@@ -1677,9 +1659,9 @@ public final class MainWindowFactory {
 
     private void collectVirtualServerOverlays(DefaultMutableTreeNode treeNode, List<VirtualServerOverlay> overlays) {
         Object userObject = treeNode.getUserObject();
-        if (userObject instanceof ServerNode serverNode && !serverNode.persisted) {
+        if (userObject instanceof ServerNode serverNode && !serverNode.persisted()) {
             SavedServerProfile profile = serverNode.profile;
-            overlays.add(new VirtualServerOverlay(serverNode.sourceId, profile.name(), profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessEnabled(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules()));
+            overlays.add(new VirtualServerOverlay(serverNode.sourceId(), profile.name(), profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessEnabled(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules()));
         }
         for (int i = 0; i < treeNode.getChildCount(); i++) {
             collectVirtualServerOverlays((DefaultMutableTreeNode) treeNode.getChildAt(i), overlays);
@@ -1841,374 +1823,6 @@ public final class MainWindowFactory {
             return Optional.empty();
         }
         return Optional.of(Color.decode(text));
-    }
-
-    /**
-     * Enumerates node icon kind values used by desktop application behavior.
-     */
-    private enum NodeIconKind {
-        APPLICATION, GROUP, SERVER, SESSION_ACTIVE, SESSION_DISCONNECTED, SESSION_RECONNECT_FAILED
-    }
-
-    /**
-     * Provides application root node behavior for desktop application code.
-     */
-    private record ApplicationNode(String name) {
-        private ApplicationNode(String name) {
-            this.name = name == null || name.isBlank() ? "Audatty" : name;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public String toString() {
-            return name;
-        }
-    }
-
-    /**
-     * Provides group node behavior for desktop application code.
-     */
-    private static final class GroupNode implements GroupConfigurationModel {
-        private final String id;
-        private final ConfigurationSourceType sourceType;
-        private final boolean persisted;
-        private String name;
-        private InheritableTerminalPreferences terminalPreferences;
-        private InheritableAuthenticationSettings authenticationSettings;
-
-        private GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings) {
-            this(id, name, terminalPreferences, authenticationSettings, ConfigurationSourceType.INTERNAL, true);
-        }
-
-        private GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings, ConfigurationSourceType sourceType, boolean persisted) {
-            this.id = id;
-            this.name = name;
-            this.terminalPreferences = terminalPreferences;
-            this.authenticationSettings = authenticationSettings;
-            this.sourceType = sourceType == null ? ConfigurationSourceType.INTERNAL : sourceType;
-            this.persisted = persisted;
-        }
-
-        @Override
-        public String id() {
-            return id;
-        }
-
-        @Override
-        public String name() {
-            return name;
-        }
-
-        @Override
-        public void setName(String name) {
-            this.name = name;
-        }
-
-        @Override
-        public InheritableTerminalPreferences terminalPreferences() {
-            return terminalPreferences;
-        }
-
-        @Override
-        public void setTerminalPreferences(InheritableTerminalPreferences terminalPreferences) {
-            this.terminalPreferences = terminalPreferences;
-        }
-
-        @Override
-        public InheritableAuthenticationSettings authenticationSettings() {
-            return authenticationSettings;
-        }
-
-        @Override
-        public void setAuthenticationSettings(InheritableAuthenticationSettings authenticationSettings) {
-            this.authenticationSettings = authenticationSettings;
-        }
-
-        @Override
-        public ConfigurationSourceType sourceType() {
-            return sourceType;
-        }
-
-        @Override
-        public boolean persisted() {
-            return persisted;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public String toString() {
-            return name;
-        }
-    }
-
-    /**
-     * Provides server node behavior for the surrounding package.
-     */
-    private static final class ServerNode implements ServerConfigurationModel {
-        private final boolean persisted;
-        private final String sourceId;
-        private SavedServerProfile profile;
-
-        private ServerNode(SavedServerProfile profile) {
-            this(profile, true);
-        }
-
-        private ServerNode(SavedServerProfile profile, boolean persisted) {
-            this(profile, persisted, "internal");
-        }
-
-        private ServerNode(SavedServerProfile profile, boolean persisted, String sourceId) {
-            this.profile = profile;
-            this.persisted = persisted;
-            this.sourceId = sourceId == null ? "" : sourceId;
-        }
-
-        @Override
-        public SavedServerProfile profile() {
-            return profile;
-        }
-
-        @Override
-        public void setProfile(SavedServerProfile profile) {
-            this.profile = profile;
-        }
-
-        @Override
-        public boolean persisted() {
-            return persisted;
-        }
-
-        @Override
-        public String sourceId() {
-            return sourceId;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public String toString() {
-            return profile.name();
-        }
-    }
-
-    /**
-     * Provides active session node behavior for desktop application code.
-     */
-    private static final class ActiveSessionNode {
-        private final String id;
-        private final String title;
-        private final String presentationTitle;
-        private final TerminalPanel terminalPanel;
-        private final TerminalSessionCoordinator coordinator;
-        private TerminalSessionStatus status = TerminalSessionStatus.disconnected(false);
-
-        private ActiveSessionNode(String id, String title, String presentationTitle, TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
-            this.id = id;
-            this.title = title;
-            this.presentationTitle = presentationTitle == null ? "" : presentationTitle;
-            this.terminalPanel = terminalPanel;
-            this.coordinator = coordinator;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public String toString() {
-            return title + " [" + status.connectionState() + "]";
-        }
-    }
-
-    /**
-     * Provides connection tree cell renderer behavior for the surrounding package.
-     */
-    private static final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded, boolean leaf, int row, boolean hasFocus) {
-            Component component = super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
-            Object userObject = ((DefaultMutableTreeNode) value).getUserObject();
-            if (userObject instanceof ApplicationNode) {
-                setIcon(new NodeIcon(new Color(89, 101, 120), NodeIconKind.APPLICATION));
-            } else if (userObject instanceof GroupNode) {
-                setIcon(new NodeIcon(new Color(212, 154, 42), NodeIconKind.GROUP));
-            } else if (userObject instanceof ServerNode) {
-                setIcon(new NodeIcon(new Color(74, 128, 191), NodeIconKind.SERVER));
-            } else if (userObject instanceof ActiveSessionNode session) {
-                setIcon(sessionIcon(session));
-            }
-            return component;
-        }
-
-        private Icon sessionIcon(ActiveSessionNode session) {
-            if (session.status.connectionState() == SshConnectionState.FAILED && session.coordinator.canReconnect()) {
-                return new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_RECONNECT_FAILED);
-            }
-            if (session.status.connectionState() == SshConnectionState.DISCONNECTED) {
-                return new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
-            }
-            return new NodeIcon(new Color(68, 157, 99), NodeIconKind.SESSION_ACTIVE);
-        }
-    }
-
-    /**
-     * Provides node icon behavior for desktop application code.
-     */
-    private record NodeIcon(Color color, NodeIconKind kind) implements Icon {
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            graphics.setColor(color);
-            switch (kind) {
-                case APPLICATION -> {
-                    graphics.fillRoundRect(x + 2, y + 2, 12, 12, 3, 3);
-                    graphics.setColor(Color.WHITE);
-                    graphics.fillRect(x + 5, y + 5, 6, 1);
-                    graphics.fillRect(x + 5, y + 8, 6, 1);
-                    graphics.fillRect(x + 5, y + 11, 6, 1);
-                }
-                case GROUP -> {
-                    graphics.fillRoundRect(x + 1, y + 5, 14, 10, 3, 3);
-                    graphics.fillRoundRect(x + 3, y + 2, 7, 5, 2, 2);
-                }
-                case SERVER -> {
-                    graphics.fillRoundRect(x + 3, y + 1, 10, 14, 3, 3);
-                    graphics.setColor(Color.WHITE);
-                    graphics.fillRect(x + 5, y + 4, 6, 1);
-                    graphics.fillRect(x + 5, y + 8, 6, 1);
-                    graphics.fillRect(x + 5, y + 12, 6, 1);
-                }
-                case SESSION_ACTIVE -> {
-                    graphics.fillOval(x + 2, y + 2, 12, 12);
-                    graphics.setColor(Color.WHITE);
-                    graphics.fillOval(x + 6, y + 6, 4, 4);
-                }
-                case SESSION_DISCONNECTED -> {
-                    graphics.drawOval(x + 2, y + 2, 12, 12);
-                    graphics.drawLine(x + 5, y + 8, x + 11, y + 8);
-                }
-                case SESSION_RECONNECT_FAILED -> {
-                    graphics.fillOval(x + 2, y + 2, 12, 12);
-                    graphics.setColor(Color.WHITE);
-                    graphics.drawLine(x + 5, y + 5, x + 11, y + 11);
-                    graphics.drawLine(x + 11, y + 5, x + 5, y + 11);
-                }
-            }
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public int getIconWidth() {
-            return 16;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public int getIconHeight() {
-            return 16;
-        }
-    }
-
-    /**
-     * Provides swing session lifecycle delegate behavior for the surrounding package.
-     */
-    private final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleService.Delegate {
-
-        private final JFrame frame;
-
-        private SwingSessionLifecycleDelegate(JFrame frame) {
-            this.frame = frame;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public McpSessionOperationResult open(String profileId, String clientId) {
-            Optional<ServerNode> server = findServerById(profileId);
-            if (server.isEmpty()) {
-                return new McpSessionOperationResult(false, "PROFILE_NOT_FOUND", "", "", profileId, "");
-            }
-            if (!server.get().profile.mcpAccessPreset()
-                                     .allowsControl()) {
-                return new McpSessionOperationResult(false, "CAPABILITY_DENIED", "", "", profileId, "");
-            }
-            SwingUtilities.invokeLater(() -> openSession(frame, server.get()));
-            return new McpSessionOperationResult(true, "OPEN_REQUESTED", operationId("open", profileId), "", profileId, "");
-        }
-
-        private String operationId(String action, String id) {
-            return action + "-" + id + "-" + System.currentTimeMillis();
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public McpSessionOperationResult close(String sessionId, String clientId) {
-            Optional<ActiveSessionNode> session = findSessionById(sessionId);
-            if (session.isEmpty()) {
-                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
-            }
-            SwingUtilities.invokeLater(() -> {
-                session.get().coordinator.disconnect();
-                mcpSessionRegistry.remove(session.get().id);
-                DefaultMutableTreeNode node = findNode(session.get());
-                if (node != null) {
-                    treeModel.removeNodeFromParent(node);
-                    refreshActionState();
-                }
-            });
-            return new McpSessionOperationResult(true, "CLOSE_REQUESTED", operationId("close", sessionId), sessionId, "", session.get().status.connectionState()
-                                                                                                                                              .name());
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public McpSessionOperationResult reconnect(String sessionId, String clientId) {
-            Optional<ActiveSessionNode> session = findSessionById(sessionId);
-            if (session.isEmpty()) {
-                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
-            }
-            if (!session.get().coordinator.canReconnect()) {
-                return new McpSessionOperationResult(false, "RECONNECT_UNAVAILABLE", "", sessionId, "", session.get().status.connectionState()
-                                                                                                                            .name());
-            }
-            SwingUtilities.invokeLater(() -> session.get().coordinator.reconnect());
-            return new McpSessionOperationResult(true, "RECONNECT_REQUESTED", operationId("reconnect", sessionId), sessionId, "", session.get().status.connectionState()
-                                                                                                                                                      .name());
-        }
-
-        @Override
-        public McpSessionOperationResult select(String sessionId, String clientId) {
-            Optional<ActiveSessionNode> session = findSessionById(sessionId);
-            if (session.isEmpty()) {
-                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
-            }
-            SwingUtilities.invokeLater(() -> {
-                DefaultMutableTreeNode node = findNode(session.get());
-                if (node != null) {
-                    connectionTree.setSelectionPath(new TreePath(node.getPath()));
-                }
-            });
-            return new McpSessionOperationResult(true, "SELECT_REQUESTED", operationId("select", sessionId), sessionId, "", session.get().status.connectionState()
-                                                                                                                                                .name());
-        }
     }
 
 }

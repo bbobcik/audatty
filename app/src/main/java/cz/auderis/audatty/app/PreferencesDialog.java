@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.config.AppConfigurationTabModule;
 import cz.auderis.audatty.app.config.ConfigurationTabModel;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
+import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
@@ -291,7 +292,7 @@ public final class PreferencesDialog {
     }
 
     private JPanel sectionPanel() {
-        return new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
+        return new JPanel(GuiLayouts.settingsForm());
     }
 
     /**
@@ -328,7 +329,7 @@ public final class PreferencesDialog {
      */
     private JPanel fontTextFieldPanel(JTextField field) {
         field.setEditable(false);
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
+        JPanel panel = new JPanel(GuiLayouts.inlineField());
         JButton chooseButton = new JButton("Choose");
         chooseButton.addActionListener(event -> chooseFont(field));
         panel.add(field, "growx");
@@ -384,7 +385,7 @@ public final class PreferencesDialog {
      * Coordinates the color field panel helper behavior for the surrounding workflow.
      */
     private JPanel colorFieldPanel(JTextField field) {
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
+        JPanel panel = new JPanel(GuiLayouts.inlineField());
         JButton chooseButton = new JButton("Choose");
         chooseButton.addActionListener(event -> {
             final String colorText = field.getText();

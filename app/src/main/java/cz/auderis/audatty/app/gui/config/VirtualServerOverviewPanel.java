@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.settings.SavedServerProfile;
-import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
@@ -15,7 +15,7 @@ public final class VirtualServerOverviewPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     public VirtualServerOverviewPanel(SavedServerProfile profile, String sourceId, Runnable openSessionAction) {
-        super(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
+        super(GuiLayouts.settingsForm());
         add(new JLabel("Virtual server"), "");
         add(new JLabel(profile.name()), "growx, wrap");
         add(new JLabel("Endpoint"), "");

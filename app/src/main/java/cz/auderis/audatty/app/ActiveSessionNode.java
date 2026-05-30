@@ -1,0 +1,37 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.Setter;
+
+/**
+ * Provides active session node behavior for desktop application code.
+ */
+@Getter
+@Setter(value = AccessLevel.PACKAGE)
+final class ActiveSessionNode {
+    final String id;
+    final String title;
+    final String presentationTitle;
+    final TerminalPanel terminalPanel;
+    final TerminalSessionCoordinator coordinator;
+    TerminalSessionStatus status;
+
+    ActiveSessionNode(String id, String title, String presentationTitle, TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
+        this.id = id;
+        this.title = title;
+        this.presentationTitle = presentationTitle == null ? "" : presentationTitle;
+        this.terminalPanel = terminalPanel;
+        this.coordinator = coordinator;
+        this.status = TerminalSessionStatus.disconnected(false);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public String toString() {
+        return title + " [" + status.connectionState() + "]";
+    }
+}

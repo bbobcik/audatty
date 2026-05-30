@@ -22,7 +22,7 @@ public interface GroupConfigurationModel {
     /**
      * Updates the display name after validation.
      */
-    void setName(String name);
+    void name(String name);
 
     /**
      * Returns terminal preferences inherited by descendant groups and servers.
@@ -32,7 +32,7 @@ public interface GroupConfigurationModel {
     /**
      * Stores terminal preferences inherited by descendant groups and servers.
      */
-    void setTerminalPreferences(InheritableTerminalPreferences terminalPreferences);
+    void terminalPreferences(InheritableTerminalPreferences terminalPreferences);
 
     /**
      * Returns authentication inheritance settings.
@@ -42,7 +42,7 @@ public interface GroupConfigurationModel {
     /**
      * Stores authentication inheritance settings.
      */
-    void setAuthenticationSettings(InheritableAuthenticationSettings authenticationSettings);
+    void authenticationSettings(InheritableAuthenticationSettings authenticationSettings);
 
     /**
      * Returns the owning configuration source type.

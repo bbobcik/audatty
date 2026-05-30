@@ -90,12 +90,12 @@ final class CommandEditorDialog extends JDialog {
         sender.accept(text);
     }
 
-    void showEditor(String text) {
+    void replaceTextAndShow(String text) {
         editor.setText(text == null ? "" : text);
-        showEditor();
+        showDialog();
     }
 
-    void showEditor() {
+    void showDialog() {
         updateButtons();
         setVisible(true);
         editor.requestFocusInWindow();
