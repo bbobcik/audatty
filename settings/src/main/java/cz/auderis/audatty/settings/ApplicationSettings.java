@@ -24,7 +24,8 @@ public record ApplicationSettings(
         McpSettings mcpSettings,
         List<InputSequence> inputSequences,
         PresentationSettings presentationSettings,
-        List<SensitiveTextEntry> sensitiveTextEntries
+        List<SensitiveTextEntry> sensitiveTextEntries,
+        UiLayoutSettings uiLayoutSettings
 ) {
 
     public ApplicationSettings(
@@ -36,7 +37,7 @@ public record ApplicationSettings(
             int scrollbackSize,
             TerminalPreferences terminalPreferences
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null, null, null);
     }
 
     public ApplicationSettings {
@@ -85,6 +86,9 @@ public record ApplicationSettings(
         } else {
             sensitiveTextEntries = List.copyOf(sensitiveTextEntries);
         }
+        if (uiLayoutSettings == null) {
+            uiLayoutSettings = UiLayoutSettings.defaults();
+        }
         scrollbackSize = terminalPreferences.scrollbackSize();
     }
 
@@ -98,7 +102,7 @@ public record ApplicationSettings(
             TerminalPreferences terminalPreferences,
             ConnectionGroup rootGroup
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, rootGroup, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, rootGroup, null, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -112,7 +116,7 @@ public record ApplicationSettings(
             ConnectionGroup rootGroup,
             McpSettings mcpSettings
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, rootGroup, mcpSettings, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, rootGroup, mcpSettings, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -130,7 +134,7 @@ public record ApplicationSettings(
             List<SensitiveTextEntry> sensitiveTextEntries
     ) {
         this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences,
-                null, rootGroup, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries);
+                null, rootGroup, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries, null);
     }
 
     public ApplicationSettings(
@@ -141,7 +145,7 @@ public record ApplicationSettings(
             String lastPrivateKeyFile,
             int scrollbackSize
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -159,7 +163,7 @@ public record ApplicationSettings(
             List<SensitiveTextEntry> sensitiveTextEntries
     ) {
         this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences,
-                configurationTree, null, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries);
+                configurationTree, null, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries, null);
     }
 
     /**
@@ -179,7 +183,8 @@ public record ApplicationSettings(
                 McpSettings.defaults(),
                 List.of(),
                 PresentationSettings.defaults(),
-                List.of());
+                List.of(),
+                UiLayoutSettings.defaults());
     }
 
     /**
@@ -199,7 +204,8 @@ public record ApplicationSettings(
                 mcpSettings,
                 newInputSequences,
                 presentationSettings,
-                sensitiveTextEntries);
+                sensitiveTextEntries,
+                uiLayoutSettings);
     }
 
     /**
@@ -219,6 +225,28 @@ public record ApplicationSettings(
                 mcpSettings,
                 inputSequences,
                 presentationSettings,
-                newSensitiveTextEntries);
+                newSensitiveTextEntries,
+                uiLayoutSettings);
+    }
+
+    /**
+     * Returns a copy with updated implicit GUI layout settings.
+     */
+    public ApplicationSettings withUiLayoutSettings(UiLayoutSettings newUiLayoutSettings) {
+        return new ApplicationSettings(
+                applicationName,
+                lastHost,
+                lastPort,
+                lastUsername,
+                lastPrivateKeyFile,
+                scrollbackSize,
+                terminalPreferences,
+                configurationTree,
+                rootGroup,
+                mcpSettings,
+                inputSequences,
+                presentationSettings,
+                sensitiveTextEntries,
+                newUiLayoutSettings);
     }
 }

@@ -10,7 +10,7 @@ import java.util.List;
  * Converts saved-server port-forwarding rules to and from the compact line
  * syntax used by the initial configuration UI.
  */
-final class PortForwardingRuleLineCodec {
+public final class PortForwardingRuleLineCodec {
 
     private PortForwardingRuleLineCodec() {
     }
@@ -18,7 +18,7 @@ final class PortForwardingRuleLineCodec {
     /**
      * Coordinates the format helper behavior for the surrounding workflow.
      */
-    static String format(List<PortForwardingRule> rules) {
+    public static String format(List<PortForwardingRule> rules) {
         if (rules == null || rules.isEmpty()) {
             return "";
         }
@@ -53,7 +53,7 @@ final class PortForwardingRuleLineCodec {
     /**
      * Parses the parse value from user or protocol input.
      */
-    static List<PortForwardingRule> parse(String text) {
+    public static List<PortForwardingRule> parse(String text) {
         if (text == null || text.isBlank()) {
             return List.of();
         }

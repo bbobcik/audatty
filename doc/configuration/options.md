@@ -101,6 +101,20 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Notes: Modular settings groups use these sets to describe applicability without embedding source-type checks in Swing
   panels.
 
+### UI Layout Settings
+
+- Appears in: Application.
+- Code field: `ApplicationSettings.uiLayoutSettings`.
+- Inherited: No.
+- Validation: Missing or invalid dimensions use default main-window size and divider values.
+- Current default: main window `1100x720`, connection manager divider `280`, no remembered expansion state, and
+  selected node `application`.
+- UI section: Implicit main-window layout state.
+- Notes:
+    - The application persists this automatically and does not expose dedicated preference controls.
+    - Remembered expansion and selection use stable connection node keys rather than Swing row numbers.
+    - Runtime active-session keys are not restored as durable selected nodes.
+
 ### MCP Settings
 
 - Appears in: Application.

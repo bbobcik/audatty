@@ -1,0 +1,76 @@
+package cz.auderis.audatty.app.gui.shell;
+
+import com.google.inject.Inject;
+
+import javax.swing.Action;
+import javax.swing.JCheckBoxMenuItem;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+import javax.swing.JMenuItem;
+
+/**
+ * Builds the main application menu from shared actions.
+ */
+public final class MainMenuFactory {
+
+    @Inject
+    public MainMenuFactory() {
+    }
+
+    /**
+     * Creates the main menu bar.
+     */
+    public JMenuBar create(
+            MainWindowActionSet actions,
+            Action preferencesAction,
+            Action focusConnectionTreeAction,
+            Action diagnosticsAction,
+            Action mcpStatusAction,
+            Action resetMcpAccessAction,
+            Action aboutAction,
+            Action exitAction
+    ) {
+        JMenuBar menuBar = new JMenuBar();
+
+        JMenu connection = new JMenu("Connection");
+        connection.add(new JMenuItem(actions.connect()));
+        connection.add(new JMenuItem(actions.disconnect()));
+        connection.add(new JMenuItem(actions.reconnect()));
+        connection.add(new JMenuItem(actions.closeSession()));
+        connection.addSeparator();
+        connection.add(new JMenuItem(actions.addGroup()));
+        connection.add(new JMenuItem(actions.addServer()));
+        connection.add(new JMenuItem(actions.duplicateNode()));
+        connection.add(new JMenuItem(actions.moveUp()));
+        connection.add(new JMenuItem(actions.moveDown()));
+        connection.addSeparator();
+        connection.add(new JMenuItem(exitAction));
+
+        JMenu terminal = new JMenu("Terminal");
+        terminal.add(new JMenuItem(actions.copy()));
+        terminal.add(new JMenuItem(actions.paste()));
+        terminal.add(new JMenuItem(actions.commandEditor()));
+        terminal.add(new JMenuItem(actions.inputSequences()));
+        terminal.add(new JMenuItem(actions.sensitiveInput()));
+        terminal.add(new JMenuItem(actions.sessionDiagnostics()));
+        terminal.addSeparator();
+        terminal.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
+
+        JMenu view = new JMenu("View");
+        view.add(new JMenuItem(preferencesAction));
+        view.add(new JMenuItem(focusConnectionTreeAction));
+        view.add(new JCheckBoxMenuItem(actions.presentationMode()));
+
+        JMenu help = new JMenu("Help");
+        help.add(new JMenuItem(diagnosticsAction));
+        help.add(new JMenuItem(mcpStatusAction));
+        help.add(new JMenuItem(resetMcpAccessAction));
+        help.add(new JMenuItem(aboutAction));
+
+        menuBar.add(connection);
+        menuBar.add(terminal);
+        menuBar.add(view);
+        menuBar.add(help);
+        return menuBar;
+    }
+}

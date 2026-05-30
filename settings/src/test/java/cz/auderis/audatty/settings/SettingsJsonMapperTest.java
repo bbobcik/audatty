@@ -53,6 +53,7 @@ class SettingsJsonMapperTest {
                 settings.lastPrivateKeyFile(),
                 settings.scrollbackSize(),
                 settings.terminalPreferences(),
+                null,
                 new ConnectionGroup(
                         "root",
                         "Connections",
@@ -63,7 +64,8 @@ class SettingsJsonMapperTest {
                 settings.mcpSettings(),
                 settings.inputSequences(),
                 settings.presentationSettings(),
-                List.of(new SensitiveTextEntry("secret-1", "Root password", "correct horse battery staple")));
+                List.of(new SensitiveTextEntry("secret-1", "Root password", "correct horse battery staple")),
+                new UiLayoutSettings(1280, 800, 340, true, List.of("application", "group:internal:root"), "server:internal:server-1"));
 
         // When
         String json = mapper.writeValueAsString(settings);
@@ -71,5 +73,30 @@ class SettingsJsonMapperTest {
 
         // Then
         assertThat(restored).isEqualTo(settings);
+    }
+
+    /**
+     * Verifies that old settings files without GUI layout state still load.
+     */
+    @Test
+    void shouldDefaultMissingUiLayoutSettings() throws Exception {
+        // Given
+        ObjectMapper mapper = new SettingsJsonMapper().objectMapper();
+        String json = """
+                {
+                  "applicationName": "Audatty",
+                  "lastHost": "",
+                  "lastPort": 22,
+                  "lastUsername": "",
+                  "lastPrivateKeyFile": "",
+                  "scrollbackSize": 1000
+                }
+                """;
+
+        // When
+        ApplicationSettings restored = mapper.readValue(json, ApplicationSettings.class);
+
+        // Then
+        assertThat(restored.uiLayoutSettings()).isEqualTo(UiLayoutSettings.defaults());
     }
 }

@@ -1,10 +1,23 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.app.config.ConfigurationEditorContext;
+import com.google.inject.Provider;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
-import cz.auderis.audatty.app.config.ConfigurationTabModel;
-import cz.auderis.audatty.app.config.ConfigurationTarget;
+import cz.auderis.audatty.app.gui.config.GroupConfigurationModel;
+import cz.auderis.audatty.app.gui.config.MainWindowConfigurationController;
+import cz.auderis.audatty.app.gui.config.MainWindowConfigurationPanelFactory;
+import cz.auderis.audatty.app.gui.config.ServerConfigurationModel;
+import cz.auderis.audatty.app.gui.connection.ConnectionManagerModel;
+import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
+import cz.auderis.audatty.app.gui.shell.ApplicationOverviewPanel;
+import cz.auderis.audatty.app.gui.shell.ConnectionManagerPanel;
+import cz.auderis.audatty.app.gui.shell.ConnectionManagerToolbarPanel;
+import cz.auderis.audatty.app.gui.shell.MainMenuFactory;
+import cz.auderis.audatty.app.gui.shell.MainWindowActionSet;
+import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
+import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
+import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
@@ -16,8 +29,6 @@ import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
-import cz.auderis.audatty.settings.ConfigurationEditCapability;
-import cz.auderis.audatty.settings.ConfigurationScope;
 import cz.auderis.audatty.settings.ConfigurationSourceType;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.CursorStyle;
@@ -38,6 +49,7 @@ import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
+import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
@@ -64,36 +76,17 @@ import cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest;
 import cz.auderis.audatty.terminal.swing.TerminalTheme;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.miginfocom.swing.MigLayout;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
-import javax.swing.ButtonGroup;
-import javax.swing.JButton;
-import javax.swing.JColorChooser;
-import javax.swing.JCheckBoxMenuItem;
-import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JFileChooser;
 import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JMenu;
 import javax.swing.JMenuBar;
-import javax.swing.JMenuItem;
 import javax.swing.JOptionPane;
-import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.JSlider;
-import javax.swing.JSplitPane;
-import javax.swing.JSpinner;
-import javax.swing.JTabbedPane;
 import javax.swing.JTextArea;
-import javax.swing.JTextField;
 import javax.swing.JTree;
-import javax.swing.JToggleButton;
 import javax.swing.KeyStroke;
-import javax.swing.SpinnerNumberModel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.Icon;
@@ -101,21 +94,18 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.TreePath;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
-import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
-import java.awt.Graphics2D;
 import java.awt.KeyboardFocusManager;
-import java.awt.RenderingHints;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.InputEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URISyntaxException;
@@ -125,9 +115,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
-import java.util.function.Consumer;
 
 /**
  * Provides main window factory behavior for desktop application code.
@@ -149,6 +137,10 @@ public final class MainWindowFactory {
     private final McpAccessControl mcpAccessControl;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final ConfigurationPanelAssembler configurationPanelAssembler;
+    private final MainWindowConfigurationPanelFactory configurationPanelFactory;
+    private final MainMenuFactory mainMenuFactory;
+    private final Provider<WorkspacePanel> workspacePanelProvider;
+    private final Provider<StatusBarPanel> statusBarPanelProvider;
 
     private Action connectAction;
     private Action disconnectAction;
@@ -168,15 +160,14 @@ public final class MainWindowFactory {
     private Action moveUpAction;
     private Action moveDownAction;
     private Action deleteNodeAction;
-    private JLabel statusLabel;
-    private JLabel mcpStatusLabel;
-    private JPanel mainPanel;
-    private JPanel presentationPalette;
-    private JToggleButton presentationKeysOffButton;
-    private JToggleButton presentationKeysSpecialButton;
-    private JToggleButton presentationKeysFollowingButton;
+    private MainWindowActionSet actionSet;
+    private StatusBarPanel statusBarPanel;
+    private WorkspacePanel workspacePanel;
+    private MainWindowShellPanel shellPanel;
+    private PresentationPalettePanel presentationPalettePanel;
     private JTree connectionTree;
     private DefaultTreeModel treeModel;
+    private ConnectionManagerModel connectionManagerModel;
     private DefaultMutableTreeNode rootTreeNode;
     private DefaultMutableTreeNode internalRootTreeNode;
     private ApplicationSettings settings;
@@ -196,8 +187,32 @@ public final class MainWindowFactory {
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
         frame.setMinimumSize(new Dimension(920, 560));
+        frame.addWindowListener(new WindowAdapter() {
+            private boolean saved;
+
+            @Override
+            public void windowClosing(WindowEvent event) {
+                saveOnce();
+            }
+
+            @Override
+            public void windowClosed(WindowEvent event) {
+                saveOnce();
+            }
+
+            private void saveOnce() {
+                if (saved) {
+                    return;
+                }
+                saved = true;
+                persistMainWindowLayout(frame);
+            }
+        });
         frame.setLocationByPlatform(true);
         frame.pack();
+        frame.setSize(settings.uiLayoutSettings()
+                              .mainWindowWidth(), settings.uiLayoutSettings()
+                                                          .mainWindowHeight());
         log.info("Main application window created");
         return frame;
     }
@@ -206,91 +221,38 @@ public final class MainWindowFactory {
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
     private JComponent contentPane(JFrame frame) {
-        statusLabel = new JLabel("DISCONNECTED");
-        mainPanel = new JPanel(new BorderLayout());
+        statusBarPanel = statusBarPanelProvider.get();
+        statusBarPanel.setMcpStatusText(mcpStatusText());
+        workspacePanel = workspacePanelProvider.get();
         rootTreeNode = new DefaultMutableTreeNode(new ApplicationNode(settings.applicationName()));
         internalRootTreeNode = toTree(settings.rootGroup());
         rootTreeNode.add(internalRootTreeNode);
         addSshConfigVirtualGroup(rootTreeNode);
-        treeModel = new DefaultTreeModel(rootTreeNode);
+        connectionManagerModel = new ConnectionManagerModel(rootTreeNode, this::connectionNodeKey);
+        treeModel = connectionManagerModel.treeModel();
         connectionTree = new JTree(treeModel);
         connectionTree.setRootVisible(true);
         connectionTree.setShowsRootHandles(true);
         connectionTree.setCellRenderer(new ConnectionTreeCellRenderer());
-        connectionTree.addTreeSelectionListener(event -> showSelectedNode(frame));
-        expandAllRows();
+        connectionManagerModel.addListener(selection -> showSelectedNode(frame));
+        connectionTree.addTreeSelectionListener(event -> selectedTreeNode().ifPresent(connectionManagerModel::publishSelection));
 
-        JPanel managerPanel = new JPanel(new BorderLayout());
-        managerPanel.add(new JScrollPane(connectionTree), BorderLayout.CENTER);
-        managerPanel.add(managerButtons(), BorderLayout.SOUTH);
-        presentationPalette = presentationPalette();
-        managerPanel.add(presentationPalette, BorderLayout.EAST);
-
-        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, managerPanel, mainPanel);
-        splitPane.setResizeWeight(0.0);
-        splitPane.setDividerLocation(280);
-
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(splitPane, BorderLayout.CENTER);
-        panel.add(statusBar(), BorderLayout.SOUTH);
-        connectionTree.setSelectionPath(new TreePath(rootTreeNode.getPath()));
+        presentationPalettePanel = new PresentationPalettePanel(this::setPresentationKeystrokeMode);
+        ConnectionManagerPanel managerPanel = new ConnectionManagerPanel(
+                connectionTree,
+                new ConnectionManagerToolbarPanel(actionSet),
+                presentationPalettePanel);
+        shellPanel = new MainWindowShellPanel(managerPanel, workspacePanel, statusBarPanel, settings.uiLayoutSettings());
+        connectionManagerModel.restoreExpansion(
+                connectionTree,
+                settings.uiLayoutSettings()
+                        .rememberConnectionTreeExpansion(),
+                settings.uiLayoutSettings()
+                        .expandedConnectionNodeKeys());
+        connectionManagerModel.restoreSelection(connectionTree, settings.uiLayoutSettings()
+                                                                        .selectedConnectionNodeKey());
         refreshActionState();
-        return panel;
-    }
-
-    /**
-     * Coordinates the manager buttons helper behavior for the surrounding workflow.
-     */
-    private JPanel managerButtons() {
-        JPanel panel = new JPanel(new MigLayout("insets 4, fillx", "[][][grow][][][]", ""));
-        panel.add(new JButton(addGroupAction), "");
-        panel.add(new JButton(addServerAction), "");
-        panel.add(new JButton(duplicateNodeAction), "growx");
-        panel.add(new JButton(moveUpAction), "");
-        panel.add(new JButton(moveDownAction), "");
-        panel.add(new JButton(deleteNodeAction), "");
-        return panel;
-    }
-
-    /**
-     * Coordinates the presentation palette helper behavior for the surrounding workflow.
-     */
-    private JPanel presentationPalette() {
-        JPanel panel = new JPanel(new MigLayout("insets 4, gap 0, flowy", "[32!]", "[][][]"));
-        panel.setVisible(false);
-        presentationKeysOffButton = presentationModeButton(PresentationKeystrokeMode.NONE, new PaletteIcon(PaletteIconKind.NONE), "Hide presentation keystrokes");
-        presentationKeysSpecialButton = presentationModeButton(PresentationKeystrokeMode.SPECIAL_ONLY, new PaletteIcon(PaletteIconKind.SPECIAL), "Show special keystrokes");
-        presentationKeysFollowingButton = presentationModeButton(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING, new PaletteIcon(PaletteIconKind.FOLLOWING), "Show special keystrokes and following printable keys");
-        ButtonGroup group = new ButtonGroup();
-        group.add(presentationKeysOffButton);
-        group.add(presentationKeysSpecialButton);
-        group.add(presentationKeysFollowingButton);
-        panel.add(presentationKeysOffButton, "w 28!, h 28!, wrap");
-        panel.add(presentationKeysSpecialButton, "w 28!, h 28!, wrap");
-        panel.add(presentationKeysFollowingButton, "w 28!, h 28!, wrap");
-        return panel;
-    }
-
-    /**
-     * Coordinates the presentation mode button helper behavior for the surrounding workflow.
-     */
-    private JToggleButton presentationModeButton(PresentationKeystrokeMode mode, Icon icon, String tooltip) {
-        JToggleButton button = new JToggleButton(icon);
-        button.setToolTipText(tooltip);
-        button.setFocusable(false);
-        button.addActionListener(event -> setPresentationKeystrokeMode(mode));
-        return button;
-    }
-
-    /**
-     * Coordinates the status bar helper behavior for the surrounding workflow.
-     */
-    private JPanel statusBar() {
-        mcpStatusLabel = new JLabel(mcpStatusText());
-        JPanel statusBar = new JPanel(new MigLayout("fillx, insets 4 8 4 8", "[grow][]", ""));
-        statusBar.add(statusLabel, "growx");
-        statusBar.add(mcpStatusLabel);
-        return statusBar;
+        return shellPanel;
     }
 
     private String mcpStatusText() {
@@ -303,48 +265,15 @@ public final class MainWindowFactory {
      */
     private JMenuBar menuBar(JFrame frame) {
         ensureActions(frame);
-        JMenuBar menuBar = new JMenuBar();
-
-        JMenu connection = new JMenu("Connection");
-        connection.add(new JMenuItem(connectAction));
-        connection.add(new JMenuItem(disconnectAction));
-        connection.add(new JMenuItem(reconnectAction));
-        connection.add(new JMenuItem(closeSessionAction));
-        connection.addSeparator();
-        connection.add(new JMenuItem(addGroupAction));
-        connection.add(new JMenuItem(addServerAction));
-        connection.add(new JMenuItem(duplicateNodeAction));
-        connection.add(new JMenuItem(moveUpAction));
-        connection.add(new JMenuItem(moveDownAction));
-        connection.addSeparator();
-        connection.add(new JMenuItem(action("Exit", KeyStroke.getKeyStroke('Q', InputEvent.CTRL_DOWN_MASK), () -> frame.dispose())));
-
-        JMenu terminal = new JMenu("Terminal");
-        terminal.add(new JMenuItem(copyAction));
-        terminal.add(new JMenuItem(pasteAction));
-        terminal.add(new JMenuItem(commandEditorAction));
-        terminal.add(new JMenuItem(inputSequencesAction));
-        terminal.add(new JMenuItem(sensitiveInputAction));
-        terminal.add(new JMenuItem(sessionDiagnosticsAction));
-        terminal.addSeparator();
-        terminal.add(new JCheckBoxMenuItem(specialKeyModeAction));
-
-        JMenu view = new JMenu("View");
-        view.add(new JMenuItem(action("Application Preferences", KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK), () -> showPreferencesDialog(frame))));
-        view.add(new JMenuItem(action("Focus Connection Tree", KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK), () -> connectionTree.requestFocusInWindow())));
-        view.add(new JCheckBoxMenuItem(presentationModeAction));
-
-        JMenu help = new JMenu("Help");
-        help.add(new JMenuItem(action("Diagnostics", null, () -> showDiagnostics(frame))));
-        help.add(new JMenuItem(action("MCP Status", null, () -> showMcpStatus(frame))));
-        help.add(new JMenuItem(action("Reset AI access", null, () -> resetMcpAccess(frame))));
-        help.add(new JMenuItem(action("About Audatty", null, () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE))));
-
-        menuBar.add(connection);
-        menuBar.add(terminal);
-        menuBar.add(view);
-        menuBar.add(help);
-        return menuBar;
+        return mainMenuFactory.create(
+                actionSet,
+                action("Application Preferences", KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK), () -> showPreferencesDialog(frame)),
+                action("Focus Connection Tree", KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK), () -> connectionTree.requestFocusInWindow()),
+                action("Diagnostics", null, () -> showDiagnostics(frame)),
+                action("MCP Status", null, () -> showMcpStatus(frame)),
+                action("Reset AI access", null, () -> resetMcpAccess(frame)),
+                action("About Audatty", null, () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE)),
+                action("Exit", KeyStroke.getKeyStroke('Q', InputEvent.CTRL_DOWN_MASK), () -> frame.dispose()));
     }
 
     /**
@@ -376,6 +305,25 @@ public final class MainWindowFactory {
             specialKeyModeAction.putValue(Action.SELECTED_KEY, session.terminalPanel.specialKeysSentToServer());
             updateStatus(session);
         }));
+        actionSet = new MainWindowActionSet(
+                connectAction,
+                disconnectAction,
+                reconnectAction,
+                closeSessionAction,
+                copyAction,
+                pasteAction,
+                commandEditorAction,
+                inputSequencesAction,
+                sensitiveInputAction,
+                sessionDiagnosticsAction,
+                specialKeyModeAction,
+                presentationModeAction,
+                addGroupAction,
+                addServerAction,
+                duplicateNodeAction,
+                moveUpAction,
+                moveDownAction,
+                deleteNodeAction);
     }
 
     /**
@@ -530,10 +478,10 @@ public final class MainWindowFactory {
             presentingSession.terminalPanel.setPresentationKeystrokeMode(PresentationKeystrokeMode.NONE);
         }
         presentingSession = null;
-        if (presentationPalette != null) {
-            presentationPalette.setVisible(false);
-            presentationPalette.revalidate();
-            presentationPalette.repaint();
+        if (presentationPalettePanel != null) {
+            presentationPalettePanel.setVisible(false);
+            presentationPalettePanel.revalidate();
+            presentationPalettePanel.repaint();
         }
         log.debug("Presentation controls hidden");
     }
@@ -555,15 +503,13 @@ public final class MainWindowFactory {
      * Updates the update presentation palette state from the latest inputs.
      */
     private void updatePresentationPalette(PresentationKeystrokeMode mode) {
-        if (presentationPalette == null) {
+        if (presentationPalettePanel == null) {
             return;
         }
-        presentationPalette.setVisible(PresentationWindow.isPresenting() || presentingSession != null);
-        presentationKeysOffButton.setSelected(mode == PresentationKeystrokeMode.NONE);
-        presentationKeysSpecialButton.setSelected(mode == PresentationKeystrokeMode.SPECIAL_ONLY);
-        presentationKeysFollowingButton.setSelected(mode == PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
-        presentationPalette.revalidate();
-        presentationPalette.repaint();
+        presentationPalettePanel.setVisible(PresentationWindow.isPresenting() || presentingSession != null);
+        presentationPalettePanel.selectMode(mode);
+        presentationPalettePanel.revalidate();
+        presentationPalettePanel.repaint();
     }
 
     /**
@@ -571,553 +517,85 @@ public final class MainWindowFactory {
      */
     private void showSelectedNode(JFrame frame) {
         Object selected = selectedUserObject().orElse(null);
-        mainPanel.removeAll();
         if (selected instanceof GroupNode groupNode) {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name, groupNode.id);
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            mainPanel.add(groupNode.persisted ? groupPanel(frame, groupNode) : virtualGroupPanel(groupNode), BorderLayout.CENTER);
-            statusLabel.setText("GROUP: " + groupNode.name);
+            workspacePanel.showContent(groupNode.persisted
+                    ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController())
+                    : configurationPanelFactory.virtualGroupPanel(groupNode));
+            statusBarPanel.setStatusText("GROUP: " + groupNode.name);
         } else if (selected instanceof ApplicationNode applicationNode) {
             log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name);
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            mainPanel.add(applicationPanel(frame, applicationNode), BorderLayout.CENTER);
-            statusLabel.setText("APPLICATION: " + applicationNode.name);
+            workspacePanel.showContent(applicationPanel(frame, applicationNode));
+            statusBarPanel.setStatusText("APPLICATION: " + applicationNode.name);
         } else if (selected instanceof ServerNode serverNode) {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port());
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            mainPanel.add(serverNode.persisted ? serverPanel(frame, serverNode) : virtualServerPanel(frame, serverNode), BorderLayout.CENTER);
-            statusLabel.setText("SERVER: " + serverNode.profile.name());
+            workspacePanel.showContent(serverNode.persisted
+                    ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController())
+                    : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController()));
+            statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
             log.debug("Connection tree selection changed nodeType=session title={} sessionId={}", sessionNode.title, sessionNode.id);
-            mainPanel.add(sessionNode.terminalPanel, BorderLayout.CENTER);
+            workspacePanel.showContent(sessionNode.terminalPanel);
             sessionNode.terminalPanel.requestFocusInWindow();
             updateStatus(sessionNode);
             mcpSessionRegistry.select(sessionNode.id);
             recordSelectedSession(sessionNode.id);
         }
-        mainPanel.revalidate();
-        mainPanel.repaint();
         refreshActionState();
     }
 
     private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        panel.add(new JLabel("Application"), "");
-        panel.add(new JLabel(applicationNode.name), "growx, wrap");
-        panel.add(new JLabel("Sources"), "");
-        panel.add(new JLabel(Integer.toString(rootTreeNode.getChildCount())), "growx, wrap");
-        JButton preferencesButton = new JButton("Application Preferences");
-        preferencesButton.addActionListener(event -> showPreferencesDialog(frame));
-        panel.add(preferencesButton, "skip, right");
-        return panel;
+        return new ApplicationOverviewPanel(applicationNode.name, rootTreeNode.getChildCount(), () -> showPreferencesDialog(frame));
     }
 
-    /**
-     * Coordinates the group panel helper behavior for the surrounding workflow.
-     */
-    private JComponent groupPanel(JFrame frame, GroupNode groupNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(groupNode), new MainWindowConfigurationTabModel(frame, groupNode, null));
-        return configurationPanelAssembler.assemble(context);
-    }
-
-    private JComponent virtualGroupPanel(GroupNode groupNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(null, virtualGroupTarget(groupNode), new MainWindowConfigurationTabModel(null, groupNode, null));
-        return configurationPanelAssembler.assemble(context);
-    }
-
-    /**
-     * Coordinates the group main panel helper behavior for the surrounding workflow.
-     */
-    private JPanel groupMainPanel(JFrame frame, GroupNode groupNode) {
-        JTextField nameField = new JTextField(groupNode.name, 30);
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        panel.add(new JLabel("Group name"), "");
-        panel.add(nameField, "growx, wrap");
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            String name = nameField.getText()
-                                   .trim();
-            if (name.isEmpty()) {
-                log.warn("Connection group save rejected: name is blank groupId={}", groupNode.id);
-                JOptionPane.showMessageDialog(frame, "Group name is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
-                return;
+    private MainWindowConfigurationController configurationController() {
+        return new MainWindowConfigurationController() {
+            @Override
+            public void saveSettings(JFrame frame) {
+                MainWindowFactory.this.saveSettings(frame);
             }
-            groupNode.name = name;
-            selectedTreeNode().ifPresent(treeModel::nodeChanged);
-            log.info("Connection group saved groupId={} name={}", groupNode.id, groupNode.name);
-            saveSettings(frame);
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
 
-    /**
-     * Coordinates the group authentication panel helper behavior for the surrounding workflow.
-     */
-    private JPanel groupAuthenticationPanel(JFrame frame, GroupNode groupNode) {
-        JComboBox<SavedServerAuthentication> authenticationBox = nullableCombo(SavedServerAuthentication.values(), groupNode.authenticationSettings.authentication());
-        JTextField keyField = new JTextField(groupNode.authenticationSettings.privateKeyFile(), 18);
-        JPanel keyPanel = fileFieldPanel(frame, keyField);
-        authenticationBox.addActionListener(event -> keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY));
-        keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY);
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
-        addInheritedRow(panel, "Authentication", authenticationBox, "Application default: PASSWORD", () -> authenticationBox.setSelectedItem(null));
-        addInheritedRow(panel, "Private key file", keyPanel, "Application default: none", () -> keyField.setText(""));
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            groupNode.authenticationSettings = new InheritableAuthenticationSettings(selectedNullable(authenticationBox), keyField.getText()
-                                                                                                                                  .trim());
-            log.info("Connection group authentication settings saved groupId={} authentication={}", groupNode.id, groupNode.authenticationSettings.authentication());
-            saveSettings(frame);
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
+            @Override
+            public void refreshCurrentWorkspace(JFrame frame) {
+                showSelectedNode(frame);
+            }
 
-    /**
-     * Coordinates the group visual panel helper behavior for the surrounding workflow.
-     */
-    private JPanel groupVisualPanel(JFrame frame, GroupNode groupNode) {
-        return terminalVisualPanel(frame, groupNode.terminalPreferences, ancestorTerminalPreferences(groupNode), preferences -> groupNode.terminalPreferences = preferences);
-    }
-
-    /**
-     * Coordinates the group shell integration panel helper behavior for the surrounding workflow.
-     */
-    private JPanel groupShellIntegrationPanel(JFrame frame, GroupNode groupNode) {
-        return terminalShellIntegrationPanel(frame, groupNode.terminalPreferences, ancestorTerminalPreferences(groupNode), preferences -> groupNode.terminalPreferences = preferences);
-    }
-
-    /**
-     * Coordinates the server panel helper behavior for the surrounding workflow.
-     */
-    private JTabbedPane serverPanel(JFrame frame, ServerNode serverNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode), new MainWindowConfigurationTabModel(frame, null, serverNode));
-        return configurationPanelAssembler.assemble(context);
-    }
-
-    private JTabbedPane virtualServerPanel(JFrame frame, ServerNode serverNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode), new MainWindowConfigurationTabModel(frame, null, serverNode));
-        return configurationPanelAssembler.assemble(context);
-    }
-
-    private ConfigurationTarget groupTarget(GroupNode groupNode) {
-        return new ConfigurationTarget(ConfigurationScope.INTERNAL_GROUP, "internal", groupNode.id, groupNode.name, Set.of(ConfigurationEditCapability.GROUP_SETTINGS, ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS));
-    }
-
-    private ConfigurationTarget virtualGroupTarget(GroupNode groupNode) {
-        return new ConfigurationTarget(ConfigurationScope.VIRTUAL_GROUP, groupNode.id, groupNode.id, groupNode.name, Set.of());
-    }
-
-    private ConfigurationTarget serverTarget(ServerNode serverNode) {
-        return new ConfigurationTarget(serverNode.persisted ? ConfigurationScope.INTERNAL_SERVER : ConfigurationScope.VIRTUAL_SERVER, serverNode.sourceId, serverNode.profile.id(), serverNode.profile.name(), serverNode.persisted ? Set.of(ConfigurationEditCapability.SERVER_CONNECTION_FIELDS, ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS) : Set.of(ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS));
-    }
-
-    /**
-     * Coordinates the server main panel helper behavior for the surrounding workflow.
-     */
-    private JPanel serverMainPanel(JFrame frame, ServerNode serverNode) {
-        JComboBox<McpAccessPreset> mcpAccessPreset = new JComboBox<>(McpAccessPreset.values());
-        mcpAccessPreset.setSelectedItem(serverNode.profile.mcpAccessPreset());
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        panel.add(new JLabel("Saved server"), "");
-        panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
-        panel.add(new JLabel("Endpoint"), "");
-        panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
-        panel.add(new JLabel("MCP access"), "");
-        panel.add(mcpAccessPreset, "growx, wrap");
-        JButton connectButton = new JButton("Open Session");
-        connectButton.addActionListener(event -> openSession(frame, serverNode));
-        JButton sftpButton = new JButton("SFTP Transfer");
-        sftpButton.addActionListener(event -> openSftpTransfer(frame, serverNode));
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            SavedServerProfile old = serverNode.profile;
-            serverNode.profile = new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), (McpAccessPreset) mcpAccessPreset.getSelectedItem(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules());
-            log.info("Saved server main settings saved serverId={} name={} mcpAccessPreset={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.mcpAccessPreset());
-            saveSettings(frame);
-        });
-        panel.add(connectButton, "skip, split 3, right");
-        panel.add(sftpButton, "right");
-        panel.add(saveButton, "right");
-        return panel;
-    }
-
-    /**
-     * Coordinates the server presentation panel helper behavior for the surrounding workflow.
-     */
-    private JPanel serverPresentationPanel(JFrame frame, ServerNode serverNode) {
-        JTextField presentationTitleField = new JTextField(serverNode.profile.presentationTitle(), 30);
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        panel.add(new JLabel("Presentation title"), "");
-        panel.add(presentationTitleField, "growx, wrap");
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            SavedServerProfile old = serverNode.profile;
-            serverNode.profile = new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), presentationTitleField.getText()
-                                                                                                                                                                                                              .trim(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules());
-            log.info("Saved server presentation settings saved serverId={} name={} hasTitle={}", serverNode.profile.id(), serverNode.profile.name(), !serverNode.profile.presentationTitle()
-                                                                                                                                                                        .isBlank());
-            saveSettings(frame);
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
-
-    /**
-     * Coordinates the server connection panel helper behavior for the surrounding workflow.
-     */
-    private JPanel serverConnectionPanel(JFrame frame, ServerNode serverNode) {
-        SavedServerProfile profile = serverNode.profile;
-        JTextField nameField = new JTextField(profile.name(), 24);
-        JTextField hostField = new JTextField(profile.host(), 24);
-        JTextField portField = new JTextField(Integer.toString(profile.port()), 8);
-        JTextField userField = new JTextField(profile.username(), 24);
-        JTextField startupField = new JTextField(profile.startupCommand(), 24);
-
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        panel.add(new JLabel("Name"), "");
-        panel.add(nameField, "growx, wrap");
-        panel.add(new JLabel("Host"), "");
-        panel.add(hostField, "growx, wrap");
-        panel.add(new JLabel("Port"), "");
-        panel.add(portField, "growx, wrap");
-        panel.add(new JLabel("Username"), "");
-        panel.add(userField, "growx, wrap");
-        panel.add(new JLabel("Startup command"), "");
-        panel.add(startupField, "growx, wrap");
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            try {
-                serverNode.profile = new SavedServerProfile(profile.id(), nameField.getText()
-                                                                                   .trim(), hostField.getText()
-                                                                                                     .trim(), Integer.parseInt(portField.getText()
-                                                                                                                                        .trim()), userField.getText()
-                                                                                                                                                           .trim(), profile.authentication(), profile.privateKeyFile(), startupField.getText()
-                                                                                                                                                                                                                                    .trim(), profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules());
+            @Override
+            public void selectedNodeChanged() {
                 selectedTreeNode().ifPresent(treeModel::nodeChanged);
-                log.info("Saved server connection settings saved serverId={} name={} host={} port={} username={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port(), serverNode.profile.username());
-                saveSettings(frame);
-                showSelectedNode(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Saved server connection settings validation failed serverId={}", profile.id(), exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
 
-    /**
-     * Coordinates the server authentication panel helper behavior for the surrounding workflow.
-     */
-    private JPanel serverAuthenticationPanel(JFrame frame, ServerNode serverNode) {
-        SavedServerProfile profile = serverNode.profile;
-        EffectiveConnectionSettings ancestor = ancestorEffectiveSettings(serverNode);
-        JComboBox<SavedServerAuthentication> authenticationBox = nullableCombo(SavedServerAuthentication.values(), profile.authentication());
-        JTextField keyField = new JTextField(profile.privateKeyFile(), 24);
-        JPanel keyPanel = fileFieldPanel(frame, keyField);
-        Runnable updateVisibility = () -> keyPanel.setVisible(selectedAuthentication(authenticationBox, ancestor) == SavedServerAuthentication.PUBLIC_KEY);
-        authenticationBox.addActionListener(event -> {
-            updateVisibility.run();
-            keyPanel.getParent()
-                    .revalidate();
-            keyPanel.getParent()
-                    .repaint();
-        });
-        updateVisibility.run();
-
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
-        addInheritedRow(panel, "Authentication", authenticationBox, "Ancestor value: " + ancestor.authentication(), () -> {
-            authenticationBox.setSelectedItem(null);
-            updateVisibility.run();
-        });
-        addInheritedRow(panel, "Private key file", keyPanel, ancestor.privateKeyFile()
-                                                                     .isBlank() ? "Ancestor value: none" : "Ancestor value: " + ancestor.privateKeyFile(), () -> keyField.setText(""));
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            try {
-                SavedServerProfile old = serverNode.profile;
-                serverNode.profile = new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), selectedNullable(authenticationBox), keyField.getText()
-                                                                                                                                                                       .trim(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules());
-                selectedTreeNode().ifPresent(treeModel::nodeChanged);
-                log.info("Saved server authentication settings saved serverId={} name={} authentication={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.authentication());
-                saveSettings(frame);
-                showSelectedNode(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Saved server authentication settings validation failed serverId={}", profile.id(), exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+            @Override
+            public TerminalPreferences ancestorTerminalPreferences(GroupConfigurationModel group) {
+                return MainWindowFactory.this.ancestorTerminalPreferences((GroupNode) group);
             }
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
 
-    /**
-     * Coordinates the server network panel helper behavior for the surrounding workflow.
-     */
-    private JPanel serverNetworkPanel(JFrame frame, ServerNode serverNode) {
-        SshKeepaliveSettings keepalive = serverNode.profile.keepaliveSettings();
-        JCheckBox keepaliveEnabledBox = new JCheckBox();
-        keepaliveEnabledBox.setSelected(keepalive.enabled());
-        JSpinner keepaliveIntervalSpinner = new JSpinner(new SpinnerNumberModel(keepalive.intervalSeconds(), 1, 86_400, 30));
-        JTextArea forwardingRules = new JTextArea(6, 48);
-        forwardingRules.setText(PortForwardingRuleLineCodec.format(serverNode.profile.portForwardingRules()));
-
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        panel.add(new JLabel("SSH keepalive"), "");
-        panel.add(keepaliveEnabledBox, "growx, wrap");
-        panel.add(new JLabel("Keepalive interval seconds"), "");
-        panel.add(keepaliveIntervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Forwarding rules"), "top");
-        panel.add(new JScrollPane(forwardingRules), "growx, wrap");
-        panel.add(new JLabel("Note"), "");
-        panel.add(new JLabel("Forwarding syntax: LOCAL ENABLED name bindHost bindPort targetHost targetPort; DYNAMIC ENABLED name bindHost bindPort."), "growx, wrap");
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            try {
-                SavedServerProfile old = serverNode.profile;
-                serverNode.profile = new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(), ((Number) keepaliveIntervalSpinner.getValue()).intValue()), PortForwardingRuleLineCodec.parse(forwardingRules.getText()));
-                log.info("Saved server network settings saved serverId={} name={} keepaliveEnabled={} forwardingRuleCount={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.keepaliveSettings()
-                                                                                                                                                                                                     .enabled(), serverNode.profile.portForwardingRules()
-                                                                                                                                                                                                                                   .size());
-                saveSettings(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Saved server network settings validation failed serverId={}", serverNode.profile.id(), exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+            @Override
+            public TerminalPreferences ancestorTerminalPreferences(ServerConfigurationModel server) {
+                return MainWindowFactory.this.ancestorTerminalPreferences((ServerNode) server);
             }
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
 
-    /**
-     * Coordinates the server shell integration panel helper behavior for the surrounding workflow.
-     */
-    private JPanel serverShellIntegrationPanel(JFrame frame, ServerNode serverNode) {
-        AntiIdleSettings antiIdle = serverNode.profile.antiIdleSettings();
-        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), serverNode.profile.terminalPreferences()
-                                                                                                .pastePolicy());
-        TerminalPreferences ancestor = ancestorTerminalPreferences(serverNode);
-        JCheckBox enabledBox = new JCheckBox();
-        enabledBox.setSelected(antiIdle.enabled());
-        JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
-        JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
-
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
-        panel.add(new JLabel("Shell anti-idle"), "");
-        panel.add(enabledBox, "growx, wrap");
-        panel.add(new JLabel("Interval seconds"), "");
-        panel.add(intervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Sequence"), "");
-        panel.add(sequenceField, "growx, wrap");
-        panel.add(new JLabel("Note"), "");
-        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "growx, wrap");
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            SavedServerProfile old = serverNode.profile;
-            InheritableTerminalPreferences oldPreferences = old.terminalPreferences();
-            InheritableTerminalPreferences updatedPreferences = new InheritableTerminalPreferences(oldPreferences.fontFamily(), oldPreferences.fontSize(), oldPreferences.theme(), oldPreferences.cursorStyle(), oldPreferences.fontRenderingMode(), oldPreferences.scrollbackSize(), selectedNullable(pasteBox), oldPreferences.borderColor(), oldPreferences.borderSize(), oldPreferences.tintColor(), oldPreferences.tintStrength(), oldPreferences.parserPluginId());
-            serverNode.profile = new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), updatedPreferences, old.mcpAccessPreset(), new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()), old.keepaliveSettings(), old.portForwardingRules());
-            log.info("Saved server shell integration settings saved serverId={} name={} antiIdleEnabled={} pastePolicy={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.antiIdleSettings()
-                                                                                                                                                                                                  .enabled(), serverNode.profile.terminalPreferences()
-                                                                                                                                                                                                                                .pastePolicy());
-            saveSettings(frame);
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
-
-    /**
-     * Coordinates the terminal visual panel helper behavior for the surrounding workflow.
-     */
-    private JPanel terminalVisualPanel(JFrame frame, ServerNode serverNode) {
-        SavedServerProfile profile = serverNode.profile;
-        return terminalVisualPanel(frame, profile.terminalPreferences(), ancestorTerminalPreferences(serverNode), updated -> {
-            SavedServerProfile old = serverNode.profile;
-            serverNode.profile = new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), updated, old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules());
-        });
-    }
-
-    private JPanel terminalVisualPanel(JFrame frame, InheritableTerminalPreferences preferences, TerminalPreferences ancestor, Consumer<InheritableTerminalPreferences> saveConsumer) {
-        JTextField fontField = new JTextField(nullToEmpty(preferences.fontFamily()), 18);
-        JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize()
-                                                                                                   .toString(), 8);
-        JComboBox<TerminalThemeName> themeBox = nullableCombo(TerminalThemeName.values(), preferences.theme());
-        JComboBox<CursorStyle> cursorBox = nullableCombo(CursorStyle.values(), preferences.cursorStyle());
-        JComboBox<FontRenderingMode> fontRenderingBox = nullableCombo(FontRenderingMode.values(), preferences.fontRenderingMode());
-        JTextField scrollbackField = new JTextField(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize()
-                                                                                                           .toString(), 8);
-        JTextField borderColorField = new JTextField(nullToEmpty(preferences.borderColor()), 8);
-        JTextField borderSizeField = new JTextField(preferences.borderSize() == null ? "" : preferences.borderSize()
-                                                                                                       .toString(), 8);
-        JTextField tintColorField = new JTextField(nullToEmpty(preferences.tintColor()), 8);
-        JTextField tintStrengthField = new JTextField(preferences.tintStrength() == null ? "" : preferences.tintStrength()
-                                                                                                           .toString(), 8);
-        JSlider tintStrengthSlider = new JSlider(0, 100, preferences.tintStrength() == null ? 0 : preferences.tintStrength());
-        tintStrengthSlider.setMajorTickSpacing(50);
-        tintStrengthSlider.setPaintTicks(true);
-        tintStrengthSlider.setPaintLabels(true);
-        VisualPreview visualPreview = new VisualPreview(ancestor, fontField, fontSizeField, themeBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField);
-        tintStrengthSlider.addChangeListener(event -> {
-            tintStrengthField.setText(Integer.toString(tintStrengthSlider.getValue()));
-            visualPreview.repaint();
-        });
-        List<JTextField> previewFields = List.of(fontField, fontSizeField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
-        previewFields.forEach(field -> field.getDocument()
-                                            .addDocumentListener((SimpleDocumentListener) visualPreview::repaint));
-        themeBox.addActionListener(event -> visualPreview.repaint());
-        cursorBox.addActionListener(event -> visualPreview.repaint());
-        fontRenderingBox.addActionListener(event -> visualPreview.repaint());
-        tintStrengthField.getDocument()
-                         .addDocumentListener((SimpleDocumentListener) () -> {
-                             Integer value = optionalIntegerOrNull(tintStrengthField.getText());
-                             if (value != null && value >= 0 && value <= 100 && tintStrengthSlider.getValue() != value) {
-                                 tintStrengthSlider.setValue(value);
-                             }
-                             visualPreview.repaint();
-                         });
-
-        TerminalPreferences effective = preferences.applyTo(ancestor);
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
-        panel.add(new JLabel("Effective font"), "");
-        panel.add(new JLabel(effective.fontFamily() + " " + effective.fontSize()), "growx, wrap 2");
-        addInheritedRow(panel, "Font family", fontField, "Ancestor value: " + ancestor.fontFamily(), () -> fontField.setText(""));
-        addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
-        addInheritedRow(panel, "Theme", themeBox, "Ancestor value: " + ancestor.theme(), () -> themeBox.setSelectedItem(null));
-        addInheritedRow(panel, "Cursor", cursorBox, "Ancestor value: " + ancestor.cursorStyle(), () -> cursorBox.setSelectedItem(null));
-        addInheritedRow(panel, "Font rendering", fontRenderingBox, "Ancestor value: " + ancestor.fontRenderingMode(), () -> fontRenderingBox.setSelectedItem(null));
-        addInheritedRow(panel, "Scrollback", scrollbackField, "Ancestor value: " + ancestor.scrollbackSize(), () -> scrollbackField.setText(""));
-        addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), "Ancestor value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
-        addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
-        addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), "Ancestor value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
-        addInheritedRow(panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), "Ancestor value: " + valueLabel(ancestor.tintStrength()), () -> {
-            tintStrengthField.setText("");
-            tintStrengthSlider.setValue(0);
-        });
-        panel.add(new JLabel("Preview"), "");
-        panel.add(visualPreview, "growx, h 96!, wrap 2");
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            try {
-                InheritableTerminalPreferences updated = new InheritableTerminalPreferences(blankToNull(fontField.getText()), optionalInteger(fontSizeField.getText()), selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox), optionalInteger(scrollbackField.getText()), preferences.pastePolicy(), blankToNull(borderColorField.getText()), optionalInteger(borderSizeField.getText()), blankToNull(tintColorField.getText()), optionalInteger(tintStrengthField.getText()), preferences.parserPluginId());
-                saveConsumer.accept(updated);
-                log.info("Terminal visual settings saved fontFamily={} fontSize={} cursor={} rendering={}", updated.fontFamily(), updated.fontSize(), updated.cursorStyle(), updated.fontRenderingMode());
-                saveSettings(frame);
-                showSelectedNode(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Terminal visual settings validation failed", exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+            @Override
+            public EffectiveConnectionSettings ancestorEffectiveSettings(ServerConfigurationModel server) {
+                return MainWindowFactory.this.ancestorEffectiveSettings((ServerNode) server);
             }
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
 
-    private JPanel terminalShellIntegrationPanel(JFrame frame, InheritableTerminalPreferences preferences, TerminalPreferences ancestor, Consumer<InheritableTerminalPreferences> saveConsumer) {
-        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), preferences.pastePolicy());
-        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
-        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> {
-            InheritableTerminalPreferences updated = new InheritableTerminalPreferences(preferences.fontFamily(), preferences.fontSize(), preferences.theme(), preferences.cursorStyle(), preferences.fontRenderingMode(), preferences.scrollbackSize(), selectedNullable(pasteBox), preferences.borderColor(), preferences.borderSize(), preferences.tintColor(), preferences.tintStrength(), preferences.parserPluginId());
-            saveConsumer.accept(updated);
-            log.info("Terminal shell integration settings saved pastePolicy={}", updated.pastePolicy());
-            saveSettings(frame);
-            showSelectedNode(frame);
-        });
-        panel.add(saveButton, "skip, right");
-        return panel;
-    }
-
-    /**
-     * Coordinates the nullable combo helper behavior for the surrounding workflow.
-     */
-    private <T> JComboBox<T> nullableCombo(T[] values, T selected) {
-        JComboBox<T> comboBox = new JComboBox<>();
-        comboBox.addItem(null);
-        for (T value : values) {
-            comboBox.addItem(value);
-        }
-        comboBox.setSelectedItem(selected);
-        return comboBox;
-    }
-
-    /**
-     * Coordinates the add inherited row helper behavior for the surrounding workflow.
-     */
-    @SuppressWarnings("unchecked")
-    private <T> T selectedNullable(JComboBox<T> comboBox) {
-        return (T) comboBox.getSelectedItem();
-    }
-
-    private void addInheritedRow(JPanel panel, String label, JComponent component, String tooltip, Runnable clearAction) {
-        JButton inheritButton = new JButton(new InheritIcon());
-        inheritButton.setToolTipText(tooltip);
-        inheritButton.setPreferredSize(new Dimension(24, 24));
-        inheritButton.addActionListener(event -> clearAction.run());
-        panel.add(new JLabel(label), "");
-        panel.add(component, "growx");
-        panel.add(inheritButton, "wrap");
-    }
-
-    /**
-     * Coordinates the file field panel helper behavior for the surrounding workflow.
-     */
-    private JPanel fileFieldPanel(JFrame frame, JTextField field) {
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
-        JButton browseButton = new JButton("Browse");
-        browseButton.addActionListener(event -> {
-            JFileChooser chooser = new JFileChooser();
-            if (!field.getText()
-                      .isBlank()) {
-                chooser.setSelectedFile(Path.of(field.getText())
-                                            .toFile());
+            @Override
+            public void openSession(JFrame frame, ServerConfigurationModel server) {
+                MainWindowFactory.this.openSession(frame, (ServerNode) server);
             }
-            if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
-                field.setText(chooser.getSelectedFile()
-                                     .toString());
-                log.debug("File selected from configuration chooser path={}", chooser.getSelectedFile()
-                                                                                     .toPath());
-            }
-        });
-        panel.add(field, "growx");
-        panel.add(browseButton);
-        return panel;
-    }
 
-    /**
-     * Coordinates the color field panel helper behavior for the surrounding workflow.
-     */
-    private JPanel colorFieldPanel(JFrame frame, JTextField field) {
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
-        JButton chooseButton = new JButton("Choose");
-        chooseButton.addActionListener(event -> {
-            Color initial = parseColor(field.getText()).orElse(Color.BLACK);
-            Color selected = JColorChooser.showDialog(frame, "Terminal Color", initial);
-            if (selected != null) {
-                field.setText(toHex(selected));
-                log.debug("Color selected value={}", field.getText());
+            @Override
+            public void openSftpTransfer(JFrame frame, ServerConfigurationModel server) {
+                MainWindowFactory.this.openSftpTransfer(frame, (ServerNode) server);
             }
-        });
-        panel.add(field, "growx");
-        panel.add(chooseButton);
-        return panel;
-    }
-
-    /**
-     * Coordinates the tint strength panel helper behavior for the surrounding workflow.
-     */
-    private JPanel tintStrengthPanel(JTextField field, JSlider slider) {
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[][grow]", ""));
-        field.setColumns(4);
-        panel.add(field, "");
-        panel.add(slider, "growx");
-        return panel;
+        };
     }
 
     /**
@@ -1132,7 +610,8 @@ public final class MainWindowFactory {
                                    try {
                                        settings = new ApplicationSettings(current.applicationName(), parameters.host(), parameters.port(), parameters.username(), privateKeyFile(parameters), current.scrollbackSize(), current.terminalPreferences(), current.configurationTree()
                                                                                                                                                                                                                                                               .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
-                                                                                                                                                                                                                                                              .withVirtualServerOverlays(virtualServerOverlays()), current.mcpSettings(), current.inputSequences(), current.presentationSettings(), current.sensitiveTextEntries());
+                                                                                                                                                                                                                                                              .withVirtualServerOverlays(virtualServerOverlays()), current.mcpSettings(), current.inputSequences(), current.presentationSettings(), current.sensitiveTextEntries())
+                                               .withUiLayoutSettings(current.uiLayoutSettings());
                                        settingsStore.save(settings);
                                        log.debug("Remembered last ad-hoc connection target host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
                                    } catch (IOException exception) {
@@ -1732,7 +1211,8 @@ public final class MainWindowFactory {
                                                                   try {
                                                                       settings = new ApplicationSettings(updatedSettings.applicationName(), updatedSettings.lastHost(), updatedSettings.lastPort(), updatedSettings.lastUsername(), updatedSettings.lastPrivateKeyFile(), updatedSettings.scrollbackSize(), updatedSettings.terminalPreferences(), updatedSettings.configurationTree()
                                                                                                                                                                                                                                                                                                                                                                   .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
-                                                                                                                                                                                                                                                                                                                                                                  .withVirtualServerOverlays(virtualServerOverlays()), updatedSettings.mcpSettings(), updatedSettings.inputSequences(), updatedSettings.presentationSettings(), updatedSettings.sensitiveTextEntries());
+                                                                                                                                                                                                                                                                                                                                                                  .withVirtualServerOverlays(virtualServerOverlays()), updatedSettings.mcpSettings(), updatedSettings.inputSequences(), updatedSettings.presentationSettings(), updatedSettings.sensitiveTextEntries())
+                                                                              .withUiLayoutSettings(currentUiLayoutSettings(frame));
                                                                       settingsStore.save(settings);
                                                                       log.info("Application preferences saved mcpEnabled={} showSpecialKeys={}", settings.mcpSettings()
                                                                                                                                                          .enabled(), settings.presentationSettings()
@@ -1761,8 +1241,8 @@ public final class MainWindowFactory {
                         State: %s
                         Endpoint: %s%s""".formatted(status.state(), endpoint, status.message()
                                                                                     .isBlank() ? "" : "\nMessage: " + status.message()), "MCP Status", JOptionPane.INFORMATION_MESSAGE);
-        if (mcpStatusLabel != null) {
-            mcpStatusLabel.setText(mcpStatusText());
+        if (statusBarPanel != null) {
+            statusBarPanel.setMcpStatusText(mcpStatusText());
         }
     }
 
@@ -1853,8 +1333,8 @@ public final class MainWindowFactory {
         presentationModeAction.putValue(Action.SELECTED_KEY, PresentationWindow.isPresenting());
         if (presentingSession != null) {
             updatePresentationPalette(presentingSession.terminalPanel.presentationKeystrokeMode());
-        } else if (presentationPalette != null) {
-            presentationPalette.setVisible(false);
+        } else if (presentationPalettePanel != null) {
+            presentationPalettePanel.setVisible(false);
         }
         addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());
         addServerAction.setEnabled(selectedGroupTreeNode().isPresent());
@@ -1899,11 +1379,38 @@ public final class MainWindowFactory {
                                                    .snapshot()
                                                    .discrepancies()
                                                    .isEmpty() ? "" : " | SEMANTIC: CHECK";
-        statusLabel.setText(session.status.displayText() + " | " + keyMode + semanticStatus);
+        statusBarPanel.setStatusText(session.status.displayText() + " | " + keyMode + semanticStatus);
     }
 
     private Optional<Object> selectedUserObject() {
         return selectedTreeNode().map(DefaultMutableTreeNode::getUserObject);
+    }
+
+    private ConnectionNodeKey connectionNodeKey(Object userObject) {
+        if (userObject instanceof ApplicationNode) {
+            return ConnectionNodeKey.application();
+        }
+        if (userObject instanceof GroupNode groupNode) {
+            return ConnectionNodeKey.group(groupNode.persisted ? "internal" : groupNode.id, groupNode.id);
+        }
+        if (userObject instanceof ServerNode serverNode) {
+            return ConnectionNodeKey.server(serverNode.sourceId, serverNode.profile.id());
+        }
+        if (userObject instanceof ActiveSessionNode sessionNode) {
+            return ConnectionNodeKey.session(sessionNode.id);
+        }
+        throw new IllegalArgumentException("Unsupported connection tree node: " + userObject);
+    }
+
+    private String selectedConnectionNodeKey() {
+        if (connectionManagerModel == null) {
+            return UiLayoutSettings.APPLICATION_NODE_KEY;
+        }
+        return selectedTreeNode()
+                .map(connectionManagerModel::key)
+                .filter(key -> !key.runtimeOnly())
+                .map(ConnectionNodeKey::externalForm)
+                .orElse(UiLayoutSettings.APPLICATION_NODE_KEY);
     }
 
     /**
@@ -2076,11 +1583,6 @@ public final class MainWindowFactory {
         return groups;
     }
 
-    private SavedServerAuthentication selectedAuthentication(JComboBox<SavedServerAuthentication> authenticationBox, EffectiveConnectionSettings effective) {
-        SavedServerAuthentication selected = selectedNullable(authenticationBox);
-        return selected == null ? effective.authentication() : selected;
-    }
-
     /**
      * Converts the current state into the to tree representation.
      */
@@ -2166,7 +1668,8 @@ public final class MainWindowFactory {
         try {
             settings = new ApplicationSettings(settings.applicationName(), settings.lastHost(), settings.lastPort(), settings.lastUsername(), settings.lastPrivateKeyFile(), settings.scrollbackSize(), settings.terminalPreferences(), settings.configurationTree()
                                                                                                                                                                                                                                                 .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
-                                                                                                                                                                                                                                                .withVirtualServerOverlays(virtualServerOverlays()), settings.mcpSettings(), settings.inputSequences(), settings.presentationSettings(), settings.sensitiveTextEntries());
+                                                                                                                                                                                                                                                .withVirtualServerOverlays(virtualServerOverlays()), settings.mcpSettings(), settings.inputSequences(), settings.presentationSettings(), settings.sensitiveTextEntries())
+                    .withUiLayoutSettings(currentUiLayoutSettings(frame));
             settingsStore.save(settings);
             log.info("Connection profile settings saved groupCount={} serverCount={}", settings.rootGroup()
                                                                                                .groups()
@@ -2177,6 +1680,41 @@ public final class MainWindowFactory {
             log.warn("Unable to save connection profile settings", exception);
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private void persistMainWindowLayout(JFrame frame) {
+        try {
+            settings = settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
+            settingsStore.save(settings);
+            log.info("Main window layout saved width={} height={} dividerLocation={}",
+                    settings.uiLayoutSettings()
+                            .mainWindowWidth(),
+                    settings.uiLayoutSettings()
+                            .mainWindowHeight(),
+                    settings.uiLayoutSettings()
+                            .connectionManagerDividerLocation());
+        } catch (IOException exception) {
+            log.warn("Unable to save main window layout", exception);
+        }
+    }
+
+    private UiLayoutSettings currentUiLayoutSettings(JFrame frame) {
+        UiLayoutSettings fallback = settings.uiLayoutSettings();
+        int width = frame == null || frame.getWidth() <= 0 ? fallback.mainWindowWidth() : frame.getWidth();
+        int height = frame == null || frame.getHeight() <= 0 ? fallback.mainWindowHeight() : frame.getHeight();
+        int dividerLocation = shellPanel == null || shellPanel.dividerLocation() <= 0
+                ? fallback.connectionManagerDividerLocation()
+                : shellPanel.dividerLocation();
+        List<String> expandedKeys = connectionManagerModel == null || connectionTree == null
+                ? fallback.expandedConnectionNodeKeys()
+                : connectionManagerModel.expandedKeys(connectionTree);
+        return new UiLayoutSettings(
+                width,
+                height,
+                dividerLocation,
+                true,
+                expandedKeys,
+                selectedConnectionNodeKey());
     }
 
     /**
@@ -2268,32 +1806,6 @@ public final class MainWindowFactory {
         };
     }
 
-    private Integer optionalInteger(String text) {
-        String value = text == null ? "" : text.trim();
-        return value.isEmpty() ? null : Integer.parseInt(value);
-    }
-
-    /**
-     * Coordinates the optional integer or null helper behavior for the surrounding workflow.
-     */
-    private Integer optionalIntegerOrNull(String text) {
-        try {
-            return optionalInteger(text);
-        } catch (NumberFormatException exception) {
-            log.trace("Ignoring non-numeric optional integer while updating live preview value={}", text, exception);
-            return null;
-        }
-    }
-
-    private String blankToNull(String text) {
-        String value = text == null ? "" : text.trim();
-        return value.isEmpty() ? null : value;
-    }
-
-    private String nullToEmpty(String text) {
-        return text == null ? "" : text;
-    }
-
     /**
      * Parses the parse color value from user or protocol input.
      */
@@ -2304,50 +1816,11 @@ public final class MainWindowFactory {
         return Optional.of(Color.decode(text));
     }
 
-    private String toHex(Color color) {
-        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
-    }
-
-    private String colorLabel(String color) {
-        return color == null ? "none" : color;
-    }
-
-    private String valueLabel(Integer value) {
-        return value == null ? "none" : value.toString();
-    }
-
     /**
      * Enumerates node icon kind values used by desktop application behavior.
      */
     private enum NodeIconKind {
         APPLICATION, GROUP, SERVER, SESSION_ACTIVE, SESSION_DISCONNECTED, SESSION_RECONNECT_FAILED
-    }
-
-    /**
-     * Enumerates palette icon kind values used by desktop application behavior.
-     */
-    private enum PaletteIconKind {
-        NONE, SPECIAL, FOLLOWING
-    }
-
-    @FunctionalInterface
-    private interface SimpleDocumentListener extends DocumentListener {
-        @Override
-        default void insertUpdate(DocumentEvent event) {
-            update();
-        }
-
-        void update();
-
-        @Override
-        default void removeUpdate(DocumentEvent event) {
-            update();
-        }
-
-        @Override
-        default void changedUpdate(DocumentEvent event) {
-            update();
-        }
     }
 
     /**
@@ -2370,7 +1843,7 @@ public final class MainWindowFactory {
     /**
      * Provides group node behavior for desktop application code.
      */
-    private static final class GroupNode {
+    private static final class GroupNode implements GroupConfigurationModel {
         private final String id;
         private final ConfigurationSourceType sourceType;
         private final boolean persisted;
@@ -2391,6 +1864,51 @@ public final class MainWindowFactory {
             this.persisted = persisted;
         }
 
+        @Override
+        public String id() {
+            return id;
+        }
+
+        @Override
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public void setName(String name) {
+            this.name = name;
+        }
+
+        @Override
+        public InheritableTerminalPreferences terminalPreferences() {
+            return terminalPreferences;
+        }
+
+        @Override
+        public void setTerminalPreferences(InheritableTerminalPreferences terminalPreferences) {
+            this.terminalPreferences = terminalPreferences;
+        }
+
+        @Override
+        public InheritableAuthenticationSettings authenticationSettings() {
+            return authenticationSettings;
+        }
+
+        @Override
+        public void setAuthenticationSettings(InheritableAuthenticationSettings authenticationSettings) {
+            this.authenticationSettings = authenticationSettings;
+        }
+
+        @Override
+        public ConfigurationSourceType sourceType() {
+            return sourceType;
+        }
+
+        @Override
+        public boolean persisted() {
+            return persisted;
+        }
+
         /**
          * {@inheritDoc}
          */
@@ -2403,7 +1921,7 @@ public final class MainWindowFactory {
     /**
      * Provides server node behavior for the surrounding package.
      */
-    private static final class ServerNode {
+    private static final class ServerNode implements ServerConfigurationModel {
         private final boolean persisted;
         private final String sourceId;
         private SavedServerProfile profile;
@@ -2420,6 +1938,26 @@ public final class MainWindowFactory {
             this.profile = profile;
             this.persisted = persisted;
             this.sourceId = sourceId == null ? "" : sourceId;
+        }
+
+        @Override
+        public SavedServerProfile profile() {
+            return profile;
+        }
+
+        @Override
+        public void setProfile(SavedServerProfile profile) {
+            this.profile = profile;
+        }
+
+        @Override
+        public boolean persisted() {
+            return persisted;
+        }
+
+        @Override
+        public String sourceId() {
+            return sourceId;
         }
 
         /**
@@ -2558,151 +2096,6 @@ public final class MainWindowFactory {
     }
 
     /**
-     * Provides inherit icon behavior for the surrounding package.
-     */
-    private static final class InheritIcon implements Icon {
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            graphics.setColor(new Color(75, 85, 99));
-            graphics.drawArc(x + 3, y + 3, 10, 10, 45, 270);
-            graphics.drawLine(x + 4, y + 8, x + 2, y + 12);
-            graphics.drawLine(x + 4, y + 8, x + 8, y + 10);
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public int getIconWidth() {
-            return 16;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public int getIconHeight() {
-            return 16;
-        }
-    }
-
-    /**
-     * Provides palette icon behavior for desktop application code.
-     */
-    private record PaletteIcon(PaletteIconKind kind) implements Icon {
-
-        private static final int SIZE = 18;
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            Graphics2D graphics2d = (Graphics2D) graphics.create();
-            try {
-                graphics2d.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                graphics2d.setColor(component.isEnabled() ? new Color(40, 40, 40) : new Color(140, 140, 140));
-                graphics2d.drawRoundRect(x + 2, y + 3, 14, 11, 3, 3);
-                graphics2d.setFont(component.getFont()
-                                            .deriveFont(Font.BOLD, 9f));
-                switch (kind) {
-                    case NONE -> {
-                        graphics2d.drawLine(x + 3, y + 15, x + 16, y + 2);
-                    }
-                    case SPECIAL -> {
-                        graphics2d.drawString("*", x + 7, y + 12);
-                    }
-                    case FOLLOWING -> {
-                        graphics2d.drawString("*", x + 4, y + 12);
-                        graphics2d.drawString("+", x + 10, y + 12);
-                    }
-                }
-            } finally {
-                graphics2d.dispose();
-            }
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public int getIconWidth() {
-            return SIZE;
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public int getIconHeight() {
-            return SIZE;
-        }
-    }
-
-    private final class MainWindowConfigurationTabModel implements ConfigurationTabModel {
-        private final JFrame frame;
-        private final GroupNode groupNode;
-        private final ServerNode serverNode;
-
-        private MainWindowConfigurationTabModel(JFrame frame, GroupNode groupNode, ServerNode serverNode) {
-            this.frame = frame;
-            this.groupNode = groupNode;
-            this.serverNode = serverNode;
-        }
-
-        @Override
-        public JComponent createTabContent(String tabId, ConfigurationEditorContext context) {
-            return switch (tabId) {
-                case "group.main" -> groupMainPanel(frame, groupNode);
-                case "group.authentication" -> groupAuthenticationPanel(frame, groupNode);
-                case "group.visual" -> groupVisualPanel(frame, groupNode);
-                case "group.shell" -> groupShellIntegrationPanel(frame, groupNode);
-                case "virtual-group.overview" -> virtualGroupOverviewPanel(groupNode);
-                case "server.main" -> serverMainPanel(frame, serverNode);
-                case "server.connection" -> serverConnectionPanel(frame, serverNode);
-                case "server.authentication" -> serverAuthenticationPanel(frame, serverNode);
-                case "server.network" -> serverNetworkPanel(frame, serverNode);
-                case "server.shell" -> serverShellIntegrationPanel(frame, serverNode);
-                case "server.presentation", "virtual-server.presentation" -> serverPresentationPanel(frame, serverNode);
-                case "server.visual", "virtual-server.visual" -> terminalVisualPanel(frame, serverNode);
-                case "virtual-server.main" -> virtualServerMainPanel(frame, serverNode);
-                default -> throw new IllegalArgumentException("Unsupported configuration tab id: " + tabId);
-            };
-        }
-
-        private JPanel virtualGroupOverviewPanel(GroupNode groupNode) {
-            JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-            panel.add(new JLabel("Virtual group"), "");
-            panel.add(new JLabel(groupNode.name), "growx, wrap");
-            panel.add(new JLabel("Source"), "");
-            panel.add(new JLabel(groupNode.sourceType.toString()), "growx, wrap");
-            panel.add(new JLabel("Editability"), "");
-            panel.add(new JLabel("Connection fields are owned by the external source."), "growx, wrap");
-            return panel;
-        }
-
-        private JPanel virtualServerMainPanel(JFrame frame, ServerNode serverNode) {
-            JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-            panel.add(new JLabel("Virtual server"), "");
-            panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
-            panel.add(new JLabel("Endpoint"), "");
-            panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
-            panel.add(new JLabel("Source"), "");
-            panel.add(new JLabel(serverNode.sourceId), "growx, wrap");
-            panel.add(new JLabel("Editability"), "");
-            panel.add(new JLabel("Host, port, user, and key path are owned by OpenSSH config."), "growx, wrap");
-            JButton connectButton = new JButton("Open Session");
-            connectButton.addActionListener(event -> openSession(frame, serverNode));
-            panel.add(connectButton, "skip, right");
-            return panel;
-        }
-    }
-
-    /**
      * Provides swing session lifecycle delegate behavior for the surrounding package.
      */
     private final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleService.Delegate {
@@ -2791,133 +2184,4 @@ public final class MainWindowFactory {
         }
     }
 
-    /**
-     * Provides visual preview behavior for the surrounding package.
-     */
-    private final class VisualPreview extends JComponent {
-        private static final long serialVersionUID = 1L;
-        private final transient TerminalPreferences ancestor;
-        private final transient JTextField fontField;
-        private final transient JTextField fontSizeField;
-        private final transient JComboBox<TerminalThemeName> themeBox;
-        private final transient JComboBox<FontRenderingMode> fontRenderingBox;
-        private final transient JTextField borderColorField;
-        private final transient JTextField borderSizeField;
-        private final transient JTextField tintColorField;
-        private final transient JTextField tintStrengthField;
-        private final Color[] sampleColors = { Color.WHITE, Color.BLACK, new Color(25, 80, 180), new Color(180, 40, 40), new Color(40, 140, 80), new Color(230, 190, 50), new Color(130, 80, 170), new Color(50, 160, 170), new Color(130, 130, 130) };
-
-        private VisualPreview(
-                TerminalPreferences ancestor, JTextField fontField, JTextField fontSizeField, JComboBox<TerminalThemeName> themeBox, JComboBox<FontRenderingMode> fontRenderingBox, JTextField borderColorField, JTextField borderSizeField,
-                JTextField tintColorField, JTextField tintStrengthField
-        ) {
-            this.ancestor = ancestor;
-            this.fontField = fontField;
-            this.fontSizeField = fontSizeField;
-            this.themeBox = themeBox;
-            this.fontRenderingBox = fontRenderingBox;
-            this.borderColorField = borderColorField;
-            this.borderSizeField = borderSizeField;
-            this.tintColorField = tintColorField;
-            this.tintStrengthField = tintStrengthField;
-            setPreferredSize(new Dimension(240, 96));
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        protected void paintComponent(Graphics graphics) {
-            Graphics2D graphics2d = (Graphics2D) graphics.create();
-            try {
-                TerminalThemeName themeName = selectedNullable(themeBox);
-                if (themeName == null) {
-                    themeName = ancestor.theme();
-                }
-                TerminalTheme theme = themeName == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
-                String fontFamily = blankToNull(fontField.getText());
-                if (fontFamily == null) {
-                    fontFamily = ancestor.fontFamily();
-                }
-                FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
-                if (fontRenderingMode == null) {
-                    fontRenderingMode = ancestor.fontRenderingMode();
-                }
-                int fontSize = Optional.ofNullable(optionalIntegerOrNull(fontSizeField.getText()))
-                                       .orElse(ancestor.fontSize());
-                Color borderColor = parseColor(borderColorField.getText()).or(() -> parseColor(ancestor.borderColor()))
-                                                                          .orElse(null);
-                int borderSize = Optional.ofNullable(optionalIntegerOrNull(borderSizeField.getText()))
-                                         .orElse(Optional.ofNullable(ancestor.borderSize())
-                                                         .orElse(0));
-                if (borderColor == null) {
-                    borderSize = 0;
-                }
-                Color tint = parseColor(tintColorField.getText()).or(() -> parseColor(ancestor.tintColor()))
-                                                                 .orElse(null);
-                int strength = Optional.ofNullable(optionalIntegerOrNull(tintStrengthField.getText()))
-                                       .orElse(Optional.ofNullable(ancestor.tintStrength())
-                                                       .orElse(0));
-                int alpha = Math.clamp((int) Math.round(90.0 * Math.clamp(strength, 0, 100) / 100.0), 0, 90);
-
-                graphics2d.setColor(theme.background());
-                graphics2d.fillRect(0, 0, getWidth(), getHeight());
-                if (borderSize > 0) {
-                    graphics2d.setColor(borderColor);
-                    graphics2d.fillRect(0, 0, getWidth(), borderSize);
-                    graphics2d.fillRect(0, Math.max(0, getHeight() - borderSize), getWidth(), borderSize);
-                    graphics2d.fillRect(0, 0, borderSize, getHeight());
-                    graphics2d.fillRect(Math.max(0, getWidth() - borderSize), 0, borderSize, getHeight());
-                }
-
-                int innerX = borderSize + 6;
-                int innerY = borderSize + 6;
-                int innerWidth = Math.max(1, getWidth() - borderSize * 2 - 12);
-                int innerHeight = Math.max(1, getHeight() - borderSize * 2 - 12);
-                int gap = 3;
-                int gridWidth = Math.min(78, Math.max(42, innerWidth / 3));
-                int cellWidth = Math.max(1, (gridWidth - gap * 4) / 3);
-                int cellHeight = Math.max(1, (innerHeight - gap * 4) / 3);
-                for (int index = 0; index < sampleColors.length; index++) {
-                    int column = index % 3;
-                    int row = index / 3;
-                    int x = innerX + gap + column * (cellWidth + gap);
-                    int y = innerY + gap + row * (cellHeight + gap);
-                    graphics2d.setColor(sampleColors[index]);
-                    graphics2d.fillRect(x, y, cellWidth, cellHeight);
-                    if (tint != null && alpha > 0) {
-                        graphics2d.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
-                        graphics2d.fillRect(x, y, cellWidth, cellHeight);
-                    }
-                    graphics2d.setColor(new Color(80, 80, 80));
-                    graphics2d.drawRect(x, y, cellWidth, cellHeight);
-                }
-
-                int textX = innerX + gridWidth + 12;
-                graphics2d.setFont(new Font(fontFamily, Font.PLAIN, Math.clamp(fontSize, 9, 22)));
-                applyFontRendering(graphics2d, fontRenderingMode);
-                graphics2d.setColor(theme.foreground());
-                graphics2d.drawString("user@prod:~$ tail -f app.log", textX, innerY + 22);
-                graphics2d.drawString("WARN deploy window active", textX, innerY + 44);
-                graphics2d.drawString("OK   service healthy", textX, innerY + 66);
-                if (tint != null && alpha > 0) {
-                    graphics2d.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
-                    graphics2d.fillRect(borderSize, borderSize, Math.max(0, getWidth() - borderSize * 2), Math.max(0, getHeight() - borderSize * 2));
-                }
-            } finally {
-                graphics2d.dispose();
-            }
-        }
-
-        /**
-         * Applies the apply font rendering operation to the current state.
-         */
-        private void applyFontRendering(Graphics2D graphics, FontRenderingMode fontRenderingMode) {
-            switch (fontRenderingMode) {
-                case NORMAL -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
-                case ANTIALIAS -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                case CLEAR_TYPE -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
-            }
-        }
-    }
 }

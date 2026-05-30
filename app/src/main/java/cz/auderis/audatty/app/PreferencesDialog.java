@@ -248,7 +248,8 @@ public final class PreferencesDialog {
                 mcpSettings,
                 current.inputSequences(),
                 presentationSettings,
-                current.sensitiveTextEntries());
+                current.sensitiveTextEntries())
+                .withUiLayoutSettings(current.uiLayoutSettings());
     }
 
     private static <E extends Enum<E>> void selectRadio(Map<E, JRadioButton> buttons, E value) {
