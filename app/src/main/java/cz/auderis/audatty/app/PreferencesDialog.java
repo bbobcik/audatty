@@ -9,6 +9,7 @@ import cz.auderis.audatty.app.config.SimpleConfigurationTabContribution;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
+import cz.auderis.audatty.settings.ConfigurationScopes;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
@@ -213,7 +214,7 @@ public final class PreferencesDialog {
         SettingsGroupDescriptor group = new SettingsGroupDescriptor(
                 id + "-settings",
                 title,
-                Set.of(ConfigurationScope.APPLICATION),
+                ConfigurationScopes.applicationOnly(),
                 null);
         return new SimpleConfigurationTabContribution(id, title, List.of(group), context -> supplier.get());
     }

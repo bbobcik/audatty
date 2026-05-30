@@ -20,6 +20,7 @@ import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
+import cz.auderis.audatty.settings.ConfigurationScopes;
 import cz.auderis.audatty.settings.ConfigurationSourceType;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.CursorStyle;
@@ -664,10 +665,10 @@ public final class MainWindowFactory {
     private JComponent groupPanel(JFrame frame, GroupNode groupNode) {
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(groupNode));
         return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-main", "Main", ConfigurationScope.INTERNAL_GROUP, editor -> groupMainPanel(frame, groupNode)),
-                tab("02-authentication", "Authentication", ConfigurationScope.INTERNAL_GROUP, editor -> groupAuthenticationPanel(frame, groupNode)),
-                tab("03-visual", "Visual", ConfigurationScope.INTERNAL_GROUP, editor -> groupVisualPanel(frame, groupNode)),
-                tab("04-shell-integration", "Shell integration", ConfigurationScope.INTERNAL_GROUP, editor -> groupShellIntegrationPanel(frame, groupNode))));
+                tab("01-main", "Main", ConfigurationScopes.internalGroupsOnly(), editor -> groupMainPanel(frame, groupNode)),
+                tab("02-authentication", "Authentication", ConfigurationScopes.internalGroupsOnly(), editor -> groupAuthenticationPanel(frame, groupNode)),
+                tab("03-visual", "Visual", ConfigurationScopes.internalGroupsOnly(), editor -> groupVisualPanel(frame, groupNode)),
+                tab("04-shell-integration", "Shell integration", ConfigurationScopes.internalGroupsOnly(), editor -> groupShellIntegrationPanel(frame, groupNode))));
     }
 
     private JComponent virtualGroupPanel(GroupNode groupNode) {
@@ -762,21 +763,21 @@ public final class MainWindowFactory {
     private JTabbedPane serverPanel(JFrame frame, ServerNode serverNode) {
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode));
         return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-main", "Main", ConfigurationScope.INTERNAL_SERVER, editor -> serverMainPanel(frame, serverNode)),
-                tab("02-connection", "Connection", ConfigurationScope.INTERNAL_SERVER, editor -> serverConnectionPanel(frame, serverNode)),
-                tab("03-authentication", "Authentication", ConfigurationScope.INTERNAL_SERVER, editor -> serverAuthenticationPanel(frame, serverNode)),
-                tab("04-network", "Network", ConfigurationScope.INTERNAL_SERVER, editor -> serverNetworkPanel(frame, serverNode)),
-                tab("05-shell-integration", "Shell integration", ConfigurationScope.INTERNAL_SERVER, editor -> serverShellIntegrationPanel(frame, serverNode)),
-                tab("06-presentation", "Presentation", ConfigurationScope.INTERNAL_SERVER, editor -> serverPresentationPanel(frame, serverNode)),
-                tab("07-visual", "Visual", ConfigurationScope.INTERNAL_SERVER, editor -> terminalVisualPanel(frame, serverNode))));
+                tab("01-main", "Main", ConfigurationScopes.internalServersOnly(), editor -> serverMainPanel(frame, serverNode)),
+                tab("02-connection", "Connection", ConfigurationScopes.internalServersOnly(), editor -> serverConnectionPanel(frame, serverNode)),
+                tab("03-authentication", "Authentication", ConfigurationScopes.internalServersOnly(), editor -> serverAuthenticationPanel(frame, serverNode)),
+                tab("04-network", "Network", ConfigurationScopes.internalServersOnly(), editor -> serverNetworkPanel(frame, serverNode)),
+                tab("05-shell-integration", "Shell integration", ConfigurationScopes.internalServersOnly(), editor -> serverShellIntegrationPanel(frame, serverNode)),
+                tab("06-presentation", "Presentation", ConfigurationScopes.internalServersOnly(), editor -> serverPresentationPanel(frame, serverNode)),
+                tab("07-visual", "Visual", ConfigurationScopes.internalServersOnly(), editor -> terminalVisualPanel(frame, serverNode))));
     }
 
     private JTabbedPane virtualServerPanel(JFrame frame, ServerNode serverNode) {
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode));
         return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-main", "Main", ConfigurationScope.VIRTUAL_SERVER, editor -> virtualServerMainPanel(frame, serverNode)),
-                tab("02-presentation", "Presentation", ConfigurationScope.VIRTUAL_SERVER, editor -> serverPresentationPanel(frame, serverNode)),
-                tab("03-visual", "Visual", ConfigurationScope.VIRTUAL_SERVER, editor -> terminalVisualPanel(frame, serverNode))));
+                tab("01-main", "Main", ConfigurationScopes.virtualServersOnly(), editor -> virtualServerMainPanel(frame, serverNode)),
+                tab("02-presentation", "Presentation", ConfigurationScopes.virtualServersOnly(), editor -> serverPresentationPanel(frame, serverNode)),
+                tab("03-visual", "Visual", ConfigurationScopes.virtualServersOnly(), editor -> terminalVisualPanel(frame, serverNode))));
     }
 
     private JPanel virtualServerMainPanel(JFrame frame, ServerNode serverNode) {
@@ -798,10 +799,10 @@ public final class MainWindowFactory {
     private ConfigurationTabContribution tab(
             String id,
             String title,
-            ConfigurationScope scope,
+            Set<ConfigurationScope> scopes,
             java.util.function.Function<ConfigurationEditorContext, JComponent> factory
     ) {
-        SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, Set.of(scope), null);
+        SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, scopes, null);
         return new SimpleConfigurationTabContribution(id, title, List.of(group), factory);
     }
 

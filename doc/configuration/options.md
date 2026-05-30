@@ -89,6 +89,15 @@ Audatty-owned overlays may still inherit or override settings when the settings 
   - Overlays do not mutate `~/.ssh/config`.
   - Overlay settings include presentation title, terminal preferences, MCP access preset, anti-idle, SSH keepalive, and port forwarding rules.
 
+### Configuration Scope Sets
+
+- Appears in: Application, Group, Saved server, Active session.
+- Code field: `ConfigurationScopes`.
+- Inherited: No.
+- Validation: Scope-set helpers return immutable sets.
+- Current sets: application only, session only, groups, internal groups only, servers, internal servers only, virtual servers only, all scopes, and all scopes excluding virtual servers.
+- Notes: Modular settings groups use these sets to describe applicability without embedding source-type checks in Swing panels.
+
 ### MCP Settings
 
 - Appears in: Application.
