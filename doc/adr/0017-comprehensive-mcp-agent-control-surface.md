@@ -25,6 +25,7 @@ MCP must consume semantic snapshots and policy decisions.
 It must not scrape Swing components or serialize terminal internals.
 ADR 0015 established sensitive-input, connection-health, terminal-health, and probe foundations.
 Those foundations are the right inputs for an agent-facing control plane.
+ADR 0018 defers native TMUX integration so MCP control completion through probes can proceed without pane-aware session semantics.
 
 Terminal control is security-sensitive.
 An MCP client can cause remote side effects, reveal terminal contents, and request sensitive input.

@@ -3,10 +3,10 @@
 Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.
 It contains a custom terminal model/parser/renderer, Apache MINA SSHD shell-session wiring, Audatty-managed host-key storage, and a left-docked tree connection manager for saved servers and active sessions.
 
-The first implementation target is a secure, maintainable multi-session SSH terminal client.
-Later phases may add richer terminal fidelity, file transfer, port forwarding, presentation tools, automation helpers, and TMUX-aware capabilities.
+The current implementation target is a secure, maintainable multi-session SSH terminal client with bounded automation support.
+TMUX-aware capabilities remain deliberately deferred until after stabilization, packaging, and operational maturity work.
 
-## Current Phase 3 Behavior
+## Current Behavior
 
 - The left-docked connection manager contains groups, saved servers, and active sessions.
 - Selecting a group or saved server replaces the main panel with non-modal configuration.
@@ -20,6 +20,7 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
 - Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
+- Saved servers expose MCP through coarse access presets: off, read-only, or control and probes.
 - Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
 - Active session close asks for confirmation when the session can still disconnect.
 - `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active session.
@@ -32,6 +33,9 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 - Truecolor SGR and xterm SGR mouse reporting are supported for mouse-aware TUI applications.
 - Xterm-style modified function/editing keys and application keypad mode are supported.
 - `Terminal > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
+- Terminal semantic snapshots track advisory shell state, current directory, terminal modes, selected status, local actions, and redacted diagnostics.
+- OSC 52 clipboard requests require explicit local approval and are logged without clipboard payloads.
+- OSC 8 HTTP/HTTPS hyperlinks require explicit Ctrl-click activation and confirmation.
 - Common connection failures are mapped to user-facing diagnostics.
 
 ## Build And Run
@@ -43,15 +47,16 @@ Later phases may add richer terminal fidelity, file transfer, port forwarding, p
 
 ## MCP Endpoint
 
-Audatty includes an optional local MCP endpoint for read-only integration.
+Audatty includes an optional local MCP endpoint for read and bounded control integration.
 It is disabled by default.
 Enable it in Application Preferences, then restart the application.
 
 The default streamable HTTP endpoint is `http://127.0.0.1:37701/mcp`.
 
-The initial MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, and active-session summaries.
+The MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, active-session summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, internal redacted logs, terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
 Saved servers are hidden from MCP unless their Saved server / Main configuration has MCP access enabled.
-Credentials, private key paths, terminal input, terminal contents, and scrollback are not exposed.
+Saved servers must use the control-and-probes preset before MCP clients can request terminal control or run probes.
+Credentials, private key paths, raw terminal contents, raw probe output, and scrollback are not exposed.
 
 ## Project Layout
 

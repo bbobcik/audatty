@@ -33,14 +33,14 @@ The near-term work will focus on correctness, safety, and foundations that reduc
 
 This ADR amends the roadmap from ADR 0001 by inserting new terminal-protocol phases after Phase 5.
 The original Phase 6, TMUX-aware features, remains in the plan but moves later.
-The original Phase 7, stabilization, packaging, and operational maturity, also remains in the plan but moves after TMUX-aware features.
+ADR 0018 further defers TMUX-aware features so stabilization, packaging, diagnostics review, MCP control completion, and terminal polish can proceed first.
 
 The inserted phases are:
 
 1. Phase 6: Terminal protocol foundation.
 2. Phase 7: Terminal safety and semantic integration.
-3. Phase 8: TMUX-aware features, formerly ADR 0001 Phase 6.
-4. Phase 9: Stabilization, packaging, and operational maturity, formerly ADR 0001 Phase 7.
+3. Phase 8: MCP control completion, terminal polish, and operational maturity.
+4. Later dedicated phase: TMUX-aware features, formerly ADR 0001 Phase 6.
 
 Phase 6 covers terminal parser hardening, parser limits, terminal semantic events, selected TUI compatibility gaps, and renderer polish needed for common applications.
 Phase 7 covers paste inspection, a minimal terminal feature policy model, OSC 7 and OSC 133 consumers, and the first user-visible semantic integrations.
@@ -68,11 +68,11 @@ The amended roadmap is:
 6. Phase 5: Network power features and file transfer.
 7. Phase 6: Terminal protocol foundation.
 8. Phase 7: Terminal safety and semantic integration.
-9. Phase 8: TMUX-aware features.
-10. Phase 9: Stabilization, packaging, and operational maturity.
+9. Phase 8: MCP control completion, terminal polish, and operational maturity.
+10. Later dedicated phase: TMUX-aware features.
 
 ADR 0001 remains the source for the original TMUX and stabilization phase intent.
-This ADR only changes their relative position so terminal protocol foundations are available before native or semi-native TMUX work starts.
+ADR 0018 changes the relative position again so stabilization and maturity work are no longer blocked by native or semi-native TMUX work.
 
 The dependency is deliberate.
 TMUX-aware features need a more reliable parser, semantic events, focus and mouse behavior, synchronized update handling, and a clear policy boundary before Audatty can decide between lightweight TMUX assistance and deeper native integration.
@@ -436,10 +436,10 @@ Prefer parameterized tests for protocol matrix behavior.
 The terminal fidelity ADR should be extended or followed by implementation ADRs when a slice materially changes architecture.
 User-facing docs should clearly separate local paste inspection, remote bracketed paste, remote clipboard requests, hyperlinks, and shell integration trust.
 
-### Phase 8 TMUX-Aware Features
+### Later TMUX-Aware Features
 
-Phase 8 inherits the original ADR 0001 Phase 6 purpose and scope.
-It should start only after Phase 6 has stabilized core parser behavior and after Phase 7 has established semantic event and policy boundaries.
+The later TMUX-aware phase inherits the original ADR 0001 Phase 6 purpose and scope.
+It should start only after Phase 6 has stabilized core parser behavior, after Phase 7 has established semantic event and policy boundaries, and after ADR 0018 maturity work has landed.
 
 The TMUX decision should explicitly reuse the inserted phase outcomes:
 
@@ -448,9 +448,9 @@ The TMUX decision should explicitly reuse the inserted phase outcomes:
 - Keep control-mode exploration separate from ordinary terminal parsing.
 - Preserve a lightweight fallback path for users who only want automatic attach or session discovery.
 
-### Phase 9 Stabilization
+### Phase 8 Stabilization And Maturity
 
-Phase 9 inherits the original ADR 0001 Phase 7 purpose and scope.
+Phase 8 inherits the original ADR 0001 Phase 7 purpose and scope.
 The packaging and maturity work should include a terminal-protocol security review.
 That review must cover parser limits, paste policy, semantic event trust, clipboard handling if implemented by then, hyperlink handling if implemented by then, and diagnostics redaction.
 

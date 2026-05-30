@@ -18,3 +18,7 @@
   Break a sentence across multiple lines only when a line would become too long, for example over
   roughly 120 characters.
 - Keep machine-local notes under `.machine_env/`; this directory is intentionally ignored by version control.
+- Follow the existing commit discipline when preparing changes:
+  use one logical change per commit, prefix the subject with the current ticket such as `ATY-8`,
+  write a concise imperative subject such as `Add`, `Fix`, `Improve`, `Align`, or `Cover`,
+  and omit a body unless the change genuinely needs extra context.

@@ -441,18 +441,21 @@ saved-server-only and should not be inherited.
 - UI section: Saved server / Network.
 - Notes: The sequence is not logged, but it is persisted in settings JSON.
 
-### MCP Access Enabled
+### MCP Access Preset
 
 - Appears in: Saved server.
-- Code field: `SavedServerProfile.mcpAccessEnabled`.
+- Code fields:
+  - `SavedServerProfile.mcpAccessPreset`.
+  - `SavedServerProfile.mcpAccessEnabled` remains as a compatibility flag derived from the preset.
 - Inherited: No.
-- Validation: Boolean.
-- Current default: `false`.
+- Validation: One of `OFF`, `READ_ONLY`, or `CONTROL_AND_PROBES`.
+- Current default: `OFF`.
 - UI section: Saved server / Main.
 - Notes:
-  - Gates MCP exposure for the saved server.
-  - Active sessions are exposed through MCP only when their saved server has this enabled.
-  - The setting does not expose credentials, key paths, terminal contents, or terminal input.
+  - `OFF` hides the saved server and its sessions from MCP.
+  - `READ_ONLY` exposes redacted profile and session context.
+  - `CONTROL_AND_PROBES` allows read context, terminal control grants, bounded terminal input, session lifecycle tools, and read-only no-PTY probes.
+  - The preset does not expose credentials, key paths, raw terminal contents, raw probe output, or scrollback.
 
 ## Authentication
 
