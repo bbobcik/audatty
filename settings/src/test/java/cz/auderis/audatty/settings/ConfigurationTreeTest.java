@@ -57,4 +57,33 @@ class ConfigurationTreeTest {
         assertThat(tree.overlay(sourceId, serverKey)).contains(overlay);
         assertThat(tree.overlay(sourceId, "missing")).isEmpty();
     }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            prod, Incident
+            staging, Maintenance
+            """)
+    void shouldReplaceVirtualServerOverlays(String serverKey, String title) {
+        // Given
+        ConfigurationTree tree = ConfigurationTree.defaults();
+        VirtualServerOverlay overlay = new VirtualServerOverlay(
+                "ssh-config",
+                serverKey,
+                title,
+                InheritableTerminalPreferences.empty(),
+                false,
+                McpAccessPreset.OFF,
+                AntiIdleSettings.disabled(),
+                SshKeepaliveSettings.disabled(),
+                List.of());
+
+        // When
+        ConfigurationTree updated = tree.withVirtualServerOverlays(List.of(overlay));
+
+        // Then
+        assertThat(updated.overlay("ssh-config", serverKey))
+                .get()
+                .extracting(VirtualServerOverlay::presentationTitle)
+                .isEqualTo(title);
+    }
 }

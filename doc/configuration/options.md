@@ -762,8 +762,7 @@ manager tree. They are not persisted.
 
 ## Current Gaps And Review Questions
 
-- Group and saved-server panels now assemble tabs through the modular contribution contract.
-- Application preferences still use their existing modal dialog implementation and should move to the same tab assembler in a later cleanup slice.
+- Application, group, saved-server, and virtual-server panels now assemble tabs through the modular contribution contract.
 - Saved-server duplicate-name handling is basic; copied nodes receive ` Copy`
   suffixes but uniqueness is not enforced comprehensively.
 - Group move currently means ordering within the same parent. Cross-parent move

@@ -1,6 +1,14 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.config.ConfigurationEditorContext;
+import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
+import cz.auderis.audatty.app.config.ConfigurationTabContribution;
+import cz.auderis.audatty.app.config.ConfigurationTarget;
+import cz.auderis.audatty.app.config.SettingsGroupDescriptor;
+import cz.auderis.audatty.app.config.SimpleConfigurationTabContribution;
 import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.settings.ConfigurationEditCapability;
+import cz.auderis.audatty.settings.ConfigurationScope;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
@@ -32,8 +40,10 @@ import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
 import java.util.EnumMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 /**
  * Provides preferences dialog behavior for desktop application code.
  */
@@ -43,6 +53,7 @@ public final class PreferencesDialog {
 
     private static final String APPLICATION_NAME = "Audatty";
 
+    private final ConfigurationPanelAssembler configurationPanelAssembler;
     private final JTextField fontFamily = new JTextField(18);
     private final JSpinner fontSize = new JSpinner(new SpinnerNumberModel(14, 6, 72, 1));
     private final Map<CursorStyle, JRadioButton> cursorStyle = radioButtons(CursorStyle.values());
@@ -60,6 +71,14 @@ public final class PreferencesDialog {
     private final Map<McpAuthorizationMode, JRadioButton> mcpAuthorizationMode = radioButtons(McpAuthorizationMode.values());
     private final JPasswordField mcpAccessToken = new JPasswordField(24);
     private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
+
+    public PreferencesDialog() {
+        this(new ConfigurationPanelAssembler());
+    }
+
+    public PreferencesDialog(ConfigurationPanelAssembler configurationPanelAssembler) {
+        this.configurationPanelAssembler = configurationPanelAssembler;
+    }
     /**
      * Handles the show operation.
      */
@@ -174,14 +193,29 @@ public final class PreferencesDialog {
      * Coordinates the content panel helper behavior for the surrounding workflow.
      */
 
-    private JTabbedPane contentPanel() {
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Application", mainPanel());
-        tabs.addTab("Visual", visualPanel());
-        tabs.addTab("Shell integration", shellIntegrationPanel());
-        tabs.addTab("Presentation", presentationPanel());
-        tabs.addTab("AI integration", mcpPanel());
-        return tabs;
+    JTabbedPane contentPanel() {
+        ConfigurationTarget target = new ConfigurationTarget(
+                ConfigurationScope.APPLICATION,
+                "",
+                "application",
+                APPLICATION_NAME,
+                Set.of(ConfigurationEditCapability.APPLICATION_SETTINGS));
+        ConfigurationEditorContext context = new ConfigurationEditorContext(null, target);
+        return configurationPanelAssembler.assemble(context, List.of(
+                tab("01-application", "Application", this::mainPanel),
+                tab("02-visual", "Visual", this::visualPanel),
+                tab("03-shell-integration", "Shell integration", this::shellIntegrationPanel),
+                tab("04-presentation", "Presentation", this::presentationPanel),
+                tab("05-ai-integration", "AI integration", this::mcpPanel)));
+    }
+
+    private ConfigurationTabContribution tab(String id, String title, java.util.function.Supplier<JPanel> supplier) {
+        SettingsGroupDescriptor group = new SettingsGroupDescriptor(
+                id + "-settings",
+                title,
+                Set.of(ConfigurationScope.APPLICATION),
+                null);
+        return new SimpleConfigurationTabContribution(id, title, List.of(group), context -> supplier.get());
     }
     /**
      * Coordinates the main panel helper behavior for the surrounding workflow.

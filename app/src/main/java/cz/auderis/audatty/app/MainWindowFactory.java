@@ -2104,7 +2104,7 @@ public final class MainWindowFactory {
         log.info("Application preferences requested");
         try {
             ApplicationSettings current = settingsStore.load();
-            new PreferencesDialog().show(frame, current).ifPresent(updatedSettings -> {
+            new PreferencesDialog(configurationPanelAssembler).show(frame, current).ifPresent(updatedSettings -> {
                 try {
                     settings = new ApplicationSettings(
                             updatedSettings.applicationName(),
