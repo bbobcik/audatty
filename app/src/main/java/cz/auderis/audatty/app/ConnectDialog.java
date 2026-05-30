@@ -19,6 +19,9 @@ import javax.swing.ButtonGroup;
 import java.awt.Frame;
 import java.nio.file.Path;
 import java.util.Optional;
+/**
+ * Provides connect dialog behavior for desktop application code.
+ */
 
 @Slf4j
 public final class ConnectDialog {
@@ -30,6 +33,9 @@ public final class ConnectDialog {
     private final JRadioButton passwordAuthentication = new JRadioButton("Password", true);
     private final JRadioButton publicKeyAuthentication = new JRadioButton("Public key");
     private final SshPrivateKeyValidator keyValidator = new SshPrivateKeyValidator();
+    /**
+     * Handles the show operation.
+     */
 
     public Optional<SshConnectionParameters> show(Frame owner, ApplicationSettings settings) {
         log.trace("Showing ad-hoc SSH connection dialog");
@@ -62,6 +68,9 @@ public final class ConnectDialog {
             }
         }
     }
+    /**
+     * Coordinates the content panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel contentPanel(Frame owner) {
         ButtonGroup authenticationGroup = new ButtonGroup();
@@ -87,6 +96,9 @@ public final class ConnectDialog {
         panel.add(validate, "wrap");
         return panel;
     }
+    /**
+     * Lets the user choose the choose key file value.
+     */
 
     private void chooseKeyFile(Frame owner) {
         JFileChooser chooser = new JFileChooser();
@@ -97,6 +109,9 @@ public final class ConnectDialog {
             validateKeyFile(owner);
         }
     }
+    /**
+     * Converts the current state into the to parameters representation.
+     */
 
     private Optional<SshConnectionParameters> toParameters(Frame owner) {
         String host = hostField.getText().trim();
@@ -125,6 +140,9 @@ public final class ConnectDialog {
                 username,
                 authentication));
     }
+    /**
+     * Parses the parse port value from user or protocol input.
+     */
 
     private int parsePort() {
         try {
@@ -137,6 +155,9 @@ public final class ConnectDialog {
             throw new IllegalArgumentException("Port must be a number between 1 and 65535", exception);
         }
     }
+    /**
+     * Validates the validated public key authentication input before it is used.
+     */
 
     private SshAuthentication validatedPublicKeyAuthentication() {
         Path path = Path.of(keyFileField.getText().trim());
@@ -146,6 +167,9 @@ public final class ConnectDialog {
         }
         return new SshAuthentication.PublicKeyFile(path);
     }
+    /**
+     * Validates the validate key file input before it is used.
+     */
 
     private void validateKeyFile(Frame owner) {
         if (keyFileField.getText().isBlank()) {

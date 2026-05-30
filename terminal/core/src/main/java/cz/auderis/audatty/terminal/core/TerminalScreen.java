@@ -5,6 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+/**
+ * Provides terminal screen behavior for terminal core code.
+ */
 
 @Slf4j
 public final class TerminalScreen {
@@ -32,6 +35,9 @@ public final class TerminalScreen {
     private boolean pendingWrap;
     private int scrollTop;
     private int scrollBottom;
+    /**
+     * Coordinates the terminal screen helper behavior for the surrounding workflow.
+     */
 
     public TerminalScreen(TerminalSize size, int scrollbackLimit) {
         if (scrollbackLimit < 0) {
@@ -53,18 +59,30 @@ public final class TerminalScreen {
                 size.rows(),
                 scrollbackLimit);
     }
+    /**
+     * Handles the size operation.
+     */
 
     public TerminalSize size() {
         return size;
     }
+    /**
+     * Handles the cursor operation.
+     */
 
     public TerminalCursor cursor() {
         return cursor;
     }
+    /**
+     * Handles the current style operation.
+     */
 
     public TerminalTextStyle currentStyle() {
         return currentStyle;
     }
+    /**
+     * Updates the set current style value.
+     */
 
     public void setCurrentStyle(TerminalTextStyle currentStyle) {
         if (currentStyle == null) {
@@ -72,24 +90,39 @@ public final class TerminalScreen {
         }
         this.currentStyle = currentStyle;
     }
+    /**
+     * Handles the cell at operation.
+     */
 
     public TerminalCell cellAt(int column, int row) {
         return buffer.cellAt(column, row);
     }
+    /**
+     * Handles the scrollback operation.
+     */
 
     public List<List<TerminalCell>> scrollback() {
         return scrollback.stream()
                 .map(List::copyOf)
                 .toList();
     }
+    /**
+     * Returns whether alternate screen is true for the current state.
+     */
 
     public boolean alternateScreen() {
         return alternateScreen;
     }
+    /**
+     * Returns whether bracketed paste is true for the current state.
+     */
 
     public boolean bracketedPaste() {
         return bracketedPaste;
     }
+    /**
+     * Returns whether application cursor keys is true for the current state.
+     */
 
     public boolean applicationCursorKeys() {
         return applicationCursorKeys;
@@ -121,18 +154,30 @@ public final class TerminalScreen {
     public boolean sgrMouseMode() {
         return sgrMouseMode;
     }
+    /**
+     * Returns whether focus reporting is true for the current state.
+     */
 
     public boolean focusReporting() {
         return focusReporting;
     }
+    /**
+     * Handles the cursor shape operation.
+     */
 
     public TerminalCursorShape cursorShape() {
         return cursorShape;
     }
+    /**
+     * Returns whether synchronized output is true for the current state.
+     */
 
     public boolean synchronizedOutput() {
         return synchronizedOutput;
     }
+    /**
+     * Handles the put operation.
+     */
 
     public void put(char character) {
         if (Character.isISOControl(character)) {
@@ -172,11 +217,17 @@ public final class TerminalScreen {
             cursor = new TerminalCursor(cursor.column() + width, cursor.row(), cursor.visible());
         }
     }
+    /**
+     * Handles the carriage return operation.
+     */
 
     public void carriageReturn() {
         cursor = new TerminalCursor(0, cursor.row(), cursor.visible());
         pendingWrap = false;
     }
+    /**
+     * Handles the line feed operation.
+     */
 
     public void lineFeed() {
         if (cursor.row() == scrollBottom) {
@@ -186,6 +237,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the reverse index operation.
+     */
 
     public void reverseIndex() {
         if (cursor.row() == scrollTop) {
@@ -195,6 +249,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the backspace operation.
+     */
 
     public void backspace() {
         if (cursor.column() > 0) {
@@ -202,14 +259,23 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the tab operation.
+     */
 
     public void tab() {
         moveCursorTo(Math.min(nextTabStop(cursor.column()), size.columns() - 1), cursor.row());
     }
+    /**
+     * Handles the move cursor by operation.
+     */
 
     public void moveCursorBy(int columnDelta, int rowDelta) {
         moveCursorTo(cursor.column() + columnDelta, cursor.row() + rowDelta);
     }
+    /**
+     * Handles the move cursor to operation.
+     */
 
     public void moveCursorTo(int column, int row) {
         int clampedColumn = Math.clamp(column, 0, size.columns() - 1);
@@ -217,14 +283,23 @@ public final class TerminalScreen {
         cursor = new TerminalCursor(clampedColumn, clampedRow, cursor.visible());
         pendingWrap = false;
     }
+    /**
+     * Updates the set cursor visible value.
+     */
 
     public void setCursorVisible(boolean visible) {
         cursor = new TerminalCursor(cursor.column(), cursor.row(), visible);
     }
+    /**
+     * Handles the save cursor operation.
+     */
 
     public void saveCursor() {
         savedCursor = cursor;
     }
+    /**
+     * Handles the restore cursor operation.
+     */
 
     public void restoreCursor() {
         if (savedCursor == null) {
@@ -233,10 +308,16 @@ public final class TerminalScreen {
         moveCursorTo(savedCursor.column(), savedCursor.row());
         cursor = new TerminalCursor(cursor.column(), cursor.row(), savedCursor.visible());
     }
+    /**
+     * Handles the clear line from cursor operation.
+     */
 
     public void clearLineFromCursor() {
         eraseLine(0);
     }
+    /**
+     * Handles the erase line operation.
+     */
 
     public void eraseLine(int mode) {
         switch (mode) {
@@ -259,6 +340,9 @@ public final class TerminalScreen {
             }
         }
     }
+    /**
+     * Handles the erase characters operation.
+     */
 
     public void eraseCharacters(int count) {
         int endColumn = Math.min(size.columns(), cursor.column() + Math.max(0, count));
@@ -267,6 +351,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the insert characters operation.
+     */
 
     public void insertCharacters(int count) {
         int cells = Math.clamp(count, 0, size.columns() - cursor.column());
@@ -281,6 +368,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the delete characters operation.
+     */
 
     public void deleteCharacters(int count) {
         int cells = Math.clamp(count, 0, size.columns() - cursor.column());
@@ -295,6 +385,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the insert lines operation.
+     */
 
     public void insertLines(int count) {
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
@@ -317,6 +410,9 @@ public final class TerminalScreen {
         buffer = shifted;
         pendingWrap = false;
     }
+    /**
+     * Handles the delete lines operation.
+     */
 
     public void deleteLines(int count) {
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
@@ -339,6 +435,9 @@ public final class TerminalScreen {
         buffer = shifted;
         pendingWrap = false;
     }
+    /**
+     * Handles the scroll up operation.
+     */
 
     public void scrollUp(int count) {
         int lines = Math.clamp(count, 0, size.rows());
@@ -347,6 +446,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Handles the scroll down operation.
+     */
 
     public void scrollDown(int count) {
         int lines = Math.clamp(count, 0, size.rows());
@@ -355,6 +457,9 @@ public final class TerminalScreen {
         }
         pendingWrap = false;
     }
+    /**
+     * Updates the set scroll region value.
+     */
 
     public void setScrollRegion(int topRow, int bottomRow) {
         int top = Math.clamp(topRow, 0, size.rows() - 1);
@@ -367,12 +472,18 @@ public final class TerminalScreen {
         scrollBottom = bottom;
         moveCursorTo(0, 0);
     }
+    /**
+     * Resets reset scroll region state to its baseline behavior.
+     */
 
     public void resetScrollRegion() {
         scrollTop = 0;
         scrollBottom = size.rows() - 1;
         moveCursorTo(0, 0);
     }
+    /**
+     * Handles the erase display operation.
+     */
 
     public void eraseDisplay(int mode) {
         switch (mode) {
@@ -407,12 +518,18 @@ public final class TerminalScreen {
             target.put(column, row, TerminalCell.blank(currentStyle));
         }
     }
+    /**
+     * Handles the clear screen operation.
+     */
 
     public void clearScreen() {
         buffer = new TerminalBuffer(size, currentStyle);
         cursor = TerminalCursor.home();
         pendingWrap = false;
     }
+    /**
+     * Updates the set alternate screen value.
+     */
 
     public void setAlternateScreen(boolean enabled) {
         if (enabled == alternateScreen) {
@@ -440,6 +557,9 @@ public final class TerminalScreen {
             alternateScreen = false;
         }
     }
+    /**
+     * Updates the set bracketed paste value.
+     */
 
     public void setBracketedPaste(boolean enabled) {
         if (bracketedPaste != enabled) {
@@ -447,6 +567,9 @@ public final class TerminalScreen {
         }
         bracketedPaste = enabled;
     }
+    /**
+     * Updates the set application cursor keys value.
+     */
 
     public void setApplicationCursorKeys(boolean enabled) {
         if (applicationCursorKeys != enabled) {
@@ -491,6 +614,9 @@ public final class TerminalScreen {
         }
         sgrMouseMode = enabled;
     }
+    /**
+     * Updates the set focus reporting value.
+     */
 
     public void setFocusReporting(boolean enabled) {
         if (focusReporting != enabled) {
@@ -498,6 +624,9 @@ public final class TerminalScreen {
         }
         focusReporting = enabled;
     }
+    /**
+     * Updates the set cursor shape value.
+     */
 
     public void setCursorShape(TerminalCursorShape cursorShape) {
         TerminalCursorShape updatedShape = cursorShape == null ? TerminalCursorShape.DEFAULT : cursorShape;
@@ -506,6 +635,9 @@ public final class TerminalScreen {
         }
         this.cursorShape = updatedShape;
     }
+    /**
+     * Updates the set synchronized output value.
+     */
 
     public void setSynchronizedOutput(boolean enabled) {
         if (synchronizedOutput != enabled) {
@@ -513,6 +645,9 @@ public final class TerminalScreen {
         }
         synchronizedOutput = enabled;
     }
+    /**
+     * Handles the resize operation.
+     */
 
     public void resize(TerminalSize newSize) {
         if (!size.equals(newSize)) {
@@ -542,6 +677,9 @@ public final class TerminalScreen {
                 cursor.visible());
         pendingWrap = false;
     }
+    /**
+     * Coordinates the resize buffer helper behavior for the surrounding workflow.
+     */
 
     private TerminalBuffer resizeBuffer(TerminalBuffer source, TerminalSize oldSize, TerminalSize newSize, TerminalTextStyle style) {
         TerminalBuffer resized = new TerminalBuffer(newSize, style);
@@ -554,11 +692,17 @@ public final class TerminalScreen {
         }
         return resized;
     }
+    /**
+     * Handles the line text operation.
+     */
 
     public String lineText(int row) {
         validateRow(row);
         return lineText(row, 0, size.columns() - 1);
     }
+    /**
+     * Handles the line text operation.
+     */
 
     public String lineText(int row, int fromColumn, int toColumn) {
         validateRow(row);
@@ -576,6 +720,9 @@ public final class TerminalScreen {
         }
         return result.toString();
     }
+    /**
+     * Appends the append combining code point data to the current result.
+     */
 
     private void appendCombiningCodePoint(int codePoint) {
         int column = pendingWrap ? size.columns() - 1 : cursor.column() - 1;
@@ -599,6 +746,9 @@ public final class TerminalScreen {
         }
         buffer.put(column, row, cell.appendCodePoint(codePoint));
     }
+    /**
+     * Coordinates the clear cell for write helper behavior for the surrounding workflow.
+     */
 
     private void clearCellForWrite(int column, int row) {
         TerminalCell cell = buffer.cellAt(column, row);
@@ -617,6 +767,9 @@ public final class TerminalScreen {
         clearCellForWrite(column, row);
         buffer.put(column, row, TerminalCell.blank(currentStyle));
     }
+    /**
+     * Applies the apply pending wrap operation to the current state.
+     */
 
     private void applyPendingWrap() {
         if (pendingWrap) {
@@ -625,6 +778,9 @@ public final class TerminalScreen {
             pendingWrap = false;
         }
     }
+    /**
+     * Coordinates the scroll up within margins helper behavior for the surrounding workflow.
+     */
 
     private void scrollUpWithinMargins() {
         if (!alternateScreen && scrollTop == 0 && scrollBottom == size.rows() - 1) {
@@ -640,6 +796,9 @@ public final class TerminalScreen {
         clearRow(scrolled, scrollBottom);
         buffer = scrolled;
     }
+    /**
+     * Coordinates the scroll down within margins helper behavior for the surrounding workflow.
+     */
 
     private void scrollDownWithinMargins() {
         TerminalBuffer scrolled = new TerminalBuffer(size, currentStyle);
@@ -658,6 +817,9 @@ public final class TerminalScreen {
             target.put(column, targetRow, source.cellAt(column, sourceRow));
         }
     }
+    /**
+     * Coordinates the row cells helper behavior for the surrounding workflow.
+     */
 
     private List<TerminalCell> rowCells(int row) {
         validateRow(row);
@@ -667,6 +829,9 @@ public final class TerminalScreen {
         }
         return Collections.unmodifiableList(cells);
     }
+    /**
+     * Coordinates the add scrollback line helper behavior for the surrounding workflow.
+     */
 
     private void addScrollbackLine(List<TerminalCell> line) {
         if (scrollbackLimit == 0) {

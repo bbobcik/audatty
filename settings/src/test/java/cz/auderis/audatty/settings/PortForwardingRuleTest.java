@@ -6,9 +6,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides port forwarding rule test behavior for persisted settings code.
+ */
 
 class PortForwardingRuleTest {
 
+    /**
+     * Coordinates the should require target for explicit forwarding helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             LOCAL,      target.example.test, 443
@@ -20,6 +26,9 @@ class PortForwardingRuleTest {
         assertThat(rule.bindHost()).isEqualTo("127.0.0.1");
         assertThat(rule.id()).isNotBlank();
     }
+    /**
+     * Coordinates the should ignore target for dynamic forwarding helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldIgnoreTargetForDynamicForwarding() {

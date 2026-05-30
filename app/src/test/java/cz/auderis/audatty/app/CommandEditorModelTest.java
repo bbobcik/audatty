@@ -8,6 +8,9 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides command editor model test behavior for desktop application code.
+ */
 
 class CommandEditorModelTest {
 
@@ -23,6 +26,9 @@ class CommandEditorModelTest {
         assertThat(CommandEditorModel.withEnter(input)).isEqualTo(expected);
     }
 
+    /**
+     * Coordinates the exact cases helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             command,     true
@@ -39,6 +45,9 @@ class CommandEditorModelTest {
                 Arguments.of("a\nb", "a\nb"),
                 Arguments.of("", ""));
     }
+    /**
+     * Coordinates the enter cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> enterCases() {
         return Stream.of(

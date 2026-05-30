@@ -6,8 +6,14 @@ import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.file.InvalidPathException;
+/**
+ * Provides user diagnostic mapper behavior for desktop application code.
+ */
 
 public final class UserDiagnosticMapper {
+    /**
+     * Maps the input into a map result.
+     */
 
     public UserDiagnostic map(Throwable failure) {
         Throwable root = rootCause(failure);
@@ -31,6 +37,9 @@ public final class UserDiagnosticMapper {
         }
         return new UserDiagnostic("Connection Failure", root.getClass().getSimpleName() + ": " + detail);
     }
+    /**
+     * Maps the input into a map message result.
+     */
 
     public UserDiagnostic mapMessage(String message) {
         if (message == null || message.isBlank()) {
@@ -51,6 +60,9 @@ public final class UserDiagnosticMapper {
         }
         return new UserDiagnostic("Connection Failure", message);
     }
+    /**
+     * Coordinates the root cause helper behavior for the surrounding workflow.
+     */
 
     private Throwable rootCause(Throwable failure) {
         Throwable result = failure;

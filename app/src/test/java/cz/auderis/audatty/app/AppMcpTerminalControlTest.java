@@ -1,7 +1,9 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
+import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;
@@ -11,8 +13,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides app mcp terminal control test behavior for desktop application code.
+ */
 
 class AppMcpTerminalControlTest {
+    /**
+     * Coordinates the should require exclusive control grant before sending terminal text helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRequireExclusiveControlGrantBeforeSendingTerminalText() {
@@ -38,6 +46,9 @@ class AppMcpTerminalControlTest {
         assertThat(refused.reasonCode()).isEqualTo("CONTROL_GRANT_HELD_BY_OTHER_CLIENT");
         assertThat(refused.controllingClientId()).isEqualTo("agent-a");
     }
+    /**
+     * Coordinates the should allow next client after control grant release helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAllowNextClientAfterControlGrantRelease() {
@@ -54,6 +65,45 @@ class AppMcpTerminalControlTest {
         assertThat(granted.granted()).isTrue();
         assertThat(granted.clientId()).isEqualTo("agent-b");
     }
+    /**
+     * Coordinates the should deny control grant for read only preset helper behavior for the surrounding workflow.
+     */
+
+    @Test
+    void shouldDenyControlGrantForReadOnlyPreset() {
+        // Given
+        AppMcpSessionRegistry registry = new AppMcpSessionRegistry(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
+        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", McpAccessPreset.READ_ONLY);
+
+        // When
+        McpControlGrantResult result = registry.requestControl("session-1", "agent-a");
+
+        // Then
+        assertThat(result.granted()).isFalse();
+        assertThat(result.reasonCode()).isEqualTo("CAPABILITY_DENIED");
+    }
+    /**
+     * Coordinates the should wait for current session state helper behavior for the surrounding workflow.
+     */
+
+    @Test
+    void shouldWaitForCurrentSessionState() {
+        // Given
+        AppMcpSessionRegistry registry = registryWithSession();
+        registry.updateStatus("session-1", cz.auderis.audatty.ssh.SshConnectionState.CONNECTED, false, false);
+
+        // When
+        McpSessionOperationResult result = registry.waitForState("session-1", "CONNECTED", 100);
+
+        // Then
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.reasonCode()).isEqualTo("STATE_REACHED");
+        assertThat(result.state()).isEqualTo("CONNECTED");
+    }
+    /**
+     * Coordinates the should send normalized keys through controlled session helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldSendNormalizedKeysThroughControlledSession() {
@@ -71,6 +121,9 @@ class AppMcpTerminalControlTest {
         assertThat(result.reasonCode()).isEqualTo("SENT");
         assertThat(inputTarget.keyInputs).containsExactly(List.of("Ctrl+B", "t"));
     }
+    /**
+     * Coordinates the should submit command with trailing carriage return helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldSubmitCommandWithTrailingCarriageReturn() {
@@ -89,6 +142,9 @@ class AppMcpTerminalControlTest {
         assertThat(result.characterCount()).isEqualTo(6);
         assertThat(inputTarget.textInputs).containsExactly("uptime\r");
     }
+    /**
+     * Coordinates the should not append carriage return when command already ends with line break helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldNotAppendCarriageReturnWhenCommandAlreadyEndsWithLineBreak() {
@@ -105,19 +161,28 @@ class AppMcpTerminalControlTest {
         assertThat(result.accepted()).isTrue();
         assertThat(inputTarget.textInputs).containsExactly("pwd\n");
     }
+    /**
+     * Coordinates the registry with session helper behavior for the surrounding workflow.
+     */
 
     private AppMcpSessionRegistry registryWithSession() {
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
-        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", true);
+        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", McpAccessPreset.CONTROL_AND_PROBES);
         return registry;
     }
+    /**
+     * Provides fake terminal input target behavior for desktop application code.
+     */
 
     private static final class FakeTerminalInputTarget implements McpTerminalInputTarget {
 
         private final List<String> textInputs = new ArrayList<>();
         private final List<List<String>> keyInputs = new ArrayList<>();
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public boolean sendMcpText(String text) {
             textInputs.add(text);

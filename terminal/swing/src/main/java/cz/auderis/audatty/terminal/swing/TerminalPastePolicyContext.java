@@ -1,6 +1,9 @@
 package cz.auderis.audatty.terminal.swing;
 
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
+/**
+ * Carries terminal paste policy context data across Swing terminal boundaries.
+ */
 
 public record TerminalPastePolicyContext(
         TerminalPastePolicy policy,
@@ -17,6 +20,9 @@ public record TerminalPastePolicyContext(
         characterCount = Math.max(0, characterCount);
         lineCount = Math.max(0, lineCount);
     }
+    /**
+     * Returns whether has finding is true for the current state.
+     */
 
     public boolean hasFinding(String code) {
         return inspectionResult.findings().stream()

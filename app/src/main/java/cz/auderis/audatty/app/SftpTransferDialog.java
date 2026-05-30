@@ -33,6 +33,9 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+/**
+ * Provides sftp transfer dialog behavior for desktop application code.
+ */
 
 @Slf4j
 final class SftpTransferDialog {
@@ -58,6 +61,9 @@ final class SftpTransferDialog {
     void show(JFrame owner, SshConnectionParameters parameters) {
         show(owner, parameters, SftpInitialDirectory.none());
     }
+    /**
+     * Shows the show UI or diagnostic view.
+     */
 
     void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory) {
         SftpInitialDirectory startDirectory = initialDirectory == null ? SftpInitialDirectory.none() : initialDirectory;
@@ -185,6 +191,9 @@ final class SftpTransferDialog {
             }
         });
         dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void windowOpened(java.awt.event.WindowEvent event) {
                 log.info("SFTP window opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -192,6 +201,9 @@ final class SftpTransferDialog {
                 loadLocal.run();
             }
 
+    /**
+     * {@inheritDoc}
+     */
             @Override
             public void windowClosed(java.awt.event.WindowEvent event) {
                 log.info("SFTP window closed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -221,6 +233,9 @@ final class SftpTransferDialog {
                 .forEach(localEntryModel::addElement);
         log.debug("SFTP local directory loaded directory={} entryCount={}", dir, localEntryModel.size());
     }
+    /**
+     * Loads the load directory state into the current view.
+     */
 
     private void loadDirectory(JDialog dialog, SshConnectionParameters parameters, String directory, JLabel status) {
         log.info("SFTP remote directory load requested host={} port={} username={} directory={}",
@@ -257,6 +272,9 @@ final class SftpTransferDialog {
             }
         });
     }
+    /**
+     * Coordinates the start download helper behavior for the surrounding workflow.
+     */
 
     private void startDownload(SshConnectionParameters parameters, String remotePath, Path localPath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel) {
         log.info("SFTP download requested host={} remotePath={} localPath={} overwrite={}",
@@ -277,6 +295,9 @@ final class SftpTransferDialog {
                 remotePath,
                 localPath.toString()));
     }
+    /**
+     * Coordinates the start upload helper behavior for the surrounding workflow.
+     */
 
     private void startUpload(SshConnectionParameters parameters, Path localPath, String remotePath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel, Runnable reload) {
         log.info("SFTP upload requested host={} localPath={} remotePath={} overwrite={}",
@@ -318,6 +339,9 @@ final class SftpTransferDialog {
             private long transferredBytes;
             private long totalBytes = -1;
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void onProgress(SftpTransferProgress transferProgress) {
                 transferredBytes = transferProgress.transferredBytes();
@@ -330,6 +354,9 @@ final class SftpTransferDialog {
                 });
             }
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void onCompleted() {
                 log.info("SFTP transfer completed host={} port={} username={} remotePath={} localPath={} transferredBytes={} totalBytes={}",
@@ -351,6 +378,9 @@ final class SftpTransferDialog {
                 });
             }
 
+    /**
+     * {@inheritDoc}
+     */
             @Override
             public void onFailed(Exception exception) {
                 log.warn("SFTP transfer failed host={} port={} username={} remotePath={} localPath={} transferredBytes={} totalBytes={}",
@@ -379,6 +409,9 @@ final class SftpTransferDialog {
         }
         return value.substring(0, slash);
     }
+    /**
+     * Coordinates the child helper behavior for the surrounding workflow.
+     */
 
     static String child(String directory, String name) {
         String value = directory == null || directory.isBlank() ? "." : directory;
@@ -393,11 +426,17 @@ final class SftpTransferDialog {
         Path parent = value.getParent();
         return parent == null ? value.toString() : parent.toString();
     }
+    /**
+     * Provides entry renderer behavior for desktop application code.
+     */
 
     private static final class EntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
@@ -408,9 +447,15 @@ final class SftpTransferDialog {
         }
     }
 
+    /**
+     * Provides local entry renderer behavior for the surrounding package.
+     */
     private static final class LocalEntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
+        /**
+         * {@inheritDoc}
+         */
 
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {

@@ -34,6 +34,9 @@ import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
+/**
+ * Provides preferences dialog behavior for desktop application code.
+ */
 
 @Slf4j
 public final class PreferencesDialog {
@@ -57,6 +60,9 @@ public final class PreferencesDialog {
     private final Map<McpAuthorizationMode, JRadioButton> mcpAuthorizationMode = radioButtons(McpAuthorizationMode.values());
     private final JPasswordField mcpAccessToken = new JPasswordField(24);
     private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
+    /**
+     * Handles the show operation.
+     */
 
     public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings) {
         log.trace("Showing application preferences dialog");
@@ -92,6 +98,9 @@ public final class PreferencesDialog {
             }
         }
     }
+    /**
+     * Applies the apply operation to the current state.
+     */
 
     private void apply(ApplicationSettings settings) {
         TerminalPreferences preferences = settings.terminalPreferences();
@@ -115,6 +124,9 @@ public final class PreferencesDialog {
         mcpAccessToken.setText(mcpSettings.accessToken());
         mcpAccessTokenHttpHeader.setText(mcpSettings.accessTokenHttpHeader());
     }
+    /**
+     * Converts the current state into the to application settings representation.
+     */
 
     private ApplicationSettings toApplicationSettings(ApplicationSettings current) {
         TerminalPreferences currentPreferences = current.terminalPreferences();
@@ -158,6 +170,9 @@ public final class PreferencesDialog {
                 presentationSettings,
                 current.sensitiveTextEntries());
     }
+    /**
+     * Coordinates the content panel helper behavior for the surrounding workflow.
+     */
 
     private JTabbedPane contentPanel() {
         JTabbedPane tabs = new JTabbedPane();
@@ -168,6 +183,9 @@ public final class PreferencesDialog {
         tabs.addTab("AI integration", mcpPanel());
         return tabs;
     }
+    /**
+     * Coordinates the main panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel mainPanel() {
         JPanel panel = sectionPanel();
@@ -175,6 +193,9 @@ public final class PreferencesDialog {
         panel.add(new JLabel(APPLICATION_NAME), "growx, wrap");
         return panel;
     }
+    /**
+     * Coordinates the visual panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel visualPanel() {
         JPanel panel = sectionPanel();
@@ -190,6 +211,9 @@ public final class PreferencesDialog {
         panel.add(scrollbackSize, "growx, wrap");
         return panel;
     }
+    /**
+     * Coordinates the shell integration panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel shellIntegrationPanel() {
         JPanel panel = sectionPanel();
@@ -197,6 +221,9 @@ public final class PreferencesDialog {
         panel.add(radioPanel(pastePolicy), "growx, wrap");
         return panel;
     }
+    /**
+     * Coordinates the presentation panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel presentationPanel() {
         JPanel panel = sectionPanel();
@@ -212,6 +239,9 @@ public final class PreferencesDialog {
         panel.add(presentationShowSpecialKeys, "growx, wrap");
         return panel;
     }
+    /**
+     * Coordinates the mcp panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel mcpPanel() {
         JPanel panel = sectionPanel();
@@ -239,6 +269,9 @@ public final class PreferencesDialog {
     private JPanel fontSelectionPanel() {
         return fontTextFieldPanel(fontFamily);
     }
+    /**
+     * Coordinates the font text field panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel fontTextFieldPanel(JTextField field) {
         field.setEditable(false);
@@ -249,6 +282,9 @@ public final class PreferencesDialog {
         panel.add(chooseButton);
         return panel;
     }
+    /**
+     * Lets the user choose the choose font value.
+     */
 
     private void chooseFont(JTextField target) {
         JComboBox<String> fonts = new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
@@ -259,6 +295,9 @@ public final class PreferencesDialog {
             log.debug("Application font selected fontFamily={}", target.getText());
         }
     }
+    /**
+     * Coordinates the color field panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel colorFieldPanel(JTextField field) {
         JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
@@ -274,6 +313,9 @@ public final class PreferencesDialog {
         panel.add(chooseButton);
         return panel;
     }
+    /**
+     * Parses the parse color value from user or protocol input.
+     */
 
     private Optional<Color> parseColor(String text) {
         if (text == null || text.isBlank() || !text.matches("#[0-9a-fA-F]{6}")) {
@@ -281,6 +323,9 @@ public final class PreferencesDialog {
         }
         return Optional.of(Color.decode(text));
     }
+    /**
+     * Coordinates the radio buttons helper behavior for the surrounding workflow.
+     */
 
     private static <E extends Enum<E>> Map<E, JRadioButton> radioButtons(E[] values) {
         Map<E, JRadioButton> result = new EnumMap<>(values[0].getDeclaringClass());
@@ -302,6 +347,9 @@ public final class PreferencesDialog {
     private static <E extends Enum<E>> void selectRadio(Map<E, JRadioButton> buttons, E value) {
         buttons.get(value).setSelected(true);
     }
+    /**
+     * Coordinates the selected radio helper behavior for the surrounding workflow.
+     */
 
     private static <E extends Enum<E>> E selectedRadio(Map<E, JRadioButton> buttons) {
         return buttons.entrySet().stream()
@@ -319,6 +367,9 @@ public final class PreferencesDialog {
         String value = text == null ? "" : text.trim();
         return value.isEmpty() ? null : value;
     }
+    /**
+     * Coordinates the monospaced font families helper behavior for the surrounding workflow.
+     */
 
     private static String[] monospacedFontFamilies() {
         String[] families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
@@ -328,6 +379,9 @@ public final class PreferencesDialog {
                 .toArray(String[]::new);
         return monospaced.length == 0 ? new String[] { Font.MONOSPACED } : monospaced;
     }
+    /**
+     * Returns whether is likely monospaced is true for the current state.
+     */
 
     private static boolean isLikelyMonospaced(String family) {
         String lower = family.toLowerCase(java.util.Locale.ROOT);

@@ -28,6 +28,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
+/**
+ * Provides mcp annotation processor behavior for MCP annotation processing code.
+ */
 @SupportedAnnotationTypes({
         "cz.auderis.audatty.mcp.api.McpResource",
         "cz.auderis.audatty.mcp.api.McpTool"
@@ -35,6 +38,9 @@ import java.util.Set;
 @SupportedSourceVersion(SourceVersion.RELEASE_25)
 public final class McpAnnotationProcessor extends AbstractProcessor {
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean process(Set<? extends TypeElement> annotations, RoundEnvironment roundEnv) {
         Map<TypeElement, List<ExecutableElement>> methodsByOwner = new LinkedHashMap<>();
@@ -79,6 +85,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
             methodsByOwner.computeIfAbsent(owner, ignored -> new ArrayList<>()).add(method);
         }
     }
+    /**
+     * Coordinates the generate contribution helper behavior for the surrounding workflow.
+     */
 
     private void generateContribution(TypeElement owner, List<ExecutableElement> methods) {
         Elements elements = processingEnv.getElementUtils();
@@ -97,6 +106,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
             error(owner, "Cannot generate MCP contribution: " + exception.getMessage());
         }
     }
+    /**
+     * Coordinates the source helper behavior for the surrounding workflow.
+     */
 
     private String source(String packageName, String ownerName, String generatedName, List<ExecutableElement> methods) {
         StringBuilder source = new StringBuilder();
@@ -142,9 +154,15 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 """);
         return source.toString();
     }
+    /**
+     * Appends the append resources data to the current result.
+     */
 
     private void appendResources(StringBuilder source, List<ExecutableElement> methods) {
         source.append(/* language=java */ """
+                /**
+                 * {@inheritDoc}
+                 */
                 @Override
                 public List<McpResourceDescriptor> resources() {
                     return List.of(""".indent(4));
@@ -173,9 +191,15 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
                 """.indent(4));
     }
+    /**
+     * Appends the append tools data to the current result.
+     */
 
     private void appendTools(StringBuilder source, List<ExecutableElement> methods) {
         source.append(/* language=java */ """
+                /**
+                 * {@inheritDoc}
+                 */
                 @Override
                 public List<McpToolDescriptor> tools() {
                     return List.of(""".indent(4));
@@ -209,9 +233,15 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
                 """.indent(4));
     }
+    /**
+     * Appends the append read resource data to the current result.
+     */
 
     private void appendReadResource(StringBuilder source, List<ExecutableElement> methods) {
         source.append(/* language=java */ """
+                /**
+                 * {@inheritDoc}
+                 */
                 @Override
                 public Object readResource(String uri) {
                 """.indent(4));
@@ -241,9 +271,15 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
                 """.indent(4));
     }
+    /**
+     * Appends the append call tool data to the current result.
+     */
 
     private void appendCallTool(StringBuilder source, List<ExecutableElement> methods) {
         source.append(/* language=java */ """
+                /**
+                 * {@inheritDoc}
+                 */
                 @Override
                 public Object callTool(String name, Map<String, Object> arguments) {
                 """.indent(4));
@@ -277,6 +313,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
                 """.indent(4));
     }
+    /**
+     * Appends the append argument reader data to the current result.
+     */
 
     private void appendArgumentReader(StringBuilder source, List<ExecutableElement> methods) {
         boolean hasArguments = methods.stream().anyMatch(method -> method.getParameters().size() == 1);
@@ -291,6 +330,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
 
                 """.indent(4));
     }
+    /**
+     * Returns whether is argument map is true for the current state.
+     */
 
     private boolean isArgumentMap(ExecutableElement method) {
         String typeName = method.getParameters().get(0).asType().toString();
@@ -298,6 +340,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
                 || typeName.equals("java.util.Map<java.lang.String, java.lang.Object>")
                 || typeName.equals("java.util.Map");
     }
+    /**
+     * Validates the validate argument dto input before it is used.
+     */
 
     private boolean validateArgumentDto(ExecutableElement method) {
         Element dtoElement = processingEnv.getTypeUtils().asElement(method.getParameters().get(0).asType());
@@ -321,6 +366,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         }
         return true;
     }
+    /**
+     * Coordinates the input schema helper behavior for the surrounding workflow.
+     */
 
     private String inputSchema(ExecutableElement method) {
         List<? extends RecordComponentElement> arguments = recordComponents(method);
@@ -335,6 +383,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         }
         return schema.toString();
     }
+    /**
+     * Records the record components observation for diagnostics and semantic state.
+     */
 
     private List<? extends RecordComponentElement> recordComponents(ExecutableElement method) {
         if (method.getParameters().isEmpty()) {
@@ -346,6 +397,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         }
         return List.of();
     }
+    /**
+     * Coordinates the argument properties helper behavior for the surrounding workflow.
+     */
 
     private String argumentProperties(List<? extends RecordComponentElement> arguments) {
         if (arguments.isEmpty()) {
@@ -367,6 +421,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         properties.append(")");
         return properties.toString();
     }
+    /**
+     * Coordinates the argument property helper behavior for the surrounding workflow.
+     */
 
     private String argumentProperty(McpArgument argument) {
         StringBuilder property = new StringBuilder();
@@ -377,6 +434,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
         property.append(")");
         return property.toString();
     }
+    /**
+     * Coordinates the required arguments helper behavior for the surrounding workflow.
+     */
 
     private String requiredArguments(List<? extends RecordComponentElement> arguments) {
         List<String> required = new ArrayList<>();
@@ -403,6 +463,9 @@ public final class McpAnnotationProcessor extends AbstractProcessor {
     private String argumentName(RecordComponentElement component, McpArgument argument) {
         return argument.name().isBlank() ? component.getSimpleName().toString() : argument.name();
     }
+    /**
+     * Coordinates the quoted helper behavior for the surrounding workflow.
+     */
 
     private String quoted(String value) {
         return "\"" + value

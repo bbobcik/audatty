@@ -10,6 +10,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides default mcp runtime test behavior for MCP server code.
+ */
 
 class DefaultMcpRuntimeTest {
 

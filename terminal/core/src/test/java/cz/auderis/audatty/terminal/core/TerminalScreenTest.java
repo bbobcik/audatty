@@ -5,8 +5,14 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal screen test behavior for terminal core code.
+ */
 
 class TerminalScreenTest {
+    /**
+     * Coordinates the should write printable characters at cursor helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldWritePrintableCharactersAtCursor() {
@@ -21,6 +27,9 @@ class TerminalScreenTest {
         assertThat(screen.lineText(0)).isEqualTo("AB  ");
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(2, 0, true));
     }
+    /**
+     * Coordinates the should delay wrap until next printable character helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldDelayWrapUntilNextPrintableCharacter() {
@@ -39,6 +48,9 @@ class TerminalScreenTest {
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 1, true));
     }
 
+    /**
+     * Coordinates the should move cursor for control operations helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             CR, 0, 0
@@ -64,6 +76,9 @@ class TerminalScreenTest {
         // Then
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(expectedColumn, expectedRow, true));
     }
+    /**
+     * Coordinates the should scroll at bottom row and retain scrollback helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldScrollAtBottomRowAndRetainScrollback() {
@@ -81,6 +96,9 @@ class TerminalScreenTest {
         assertThat(textOf(screen.scrollback().getLast())).isEqualTo("def");
         assertThat(screen.lineText(0)).isEqualTo("ghi");
     }
+    /**
+     * Coordinates the should resize by preserving visible cells and clamping cursor helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldResizeByPreservingVisibleCellsAndClampingCursor() {
@@ -98,6 +116,9 @@ class TerminalScreenTest {
         assertThat(screen.lineText(0)).isEqualTo("A ");
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 0, true));
     }
+    /**
+     * Coordinates the should use current style for written and cleared cells helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldUseCurrentStyleForWrittenAndClearedCells() {
@@ -114,6 +135,9 @@ class TerminalScreenTest {
         assertThat(screen.cellAt(0, 0)).isEqualTo(new TerminalCell('A', style));
         assertThat(screen.cellAt(1, 0)).isEqualTo(TerminalCell.blank(style));
     }
+    /**
+     * Coordinates the should combine marks with previous cell helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCombineMarksWithPreviousCell() {
@@ -128,6 +152,9 @@ class TerminalScreenTest {
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(2, 0, true));
         assertThat(screen.cellAt(0, 0).width()).isOne();
     }
+    /**
+     * Coordinates the should reserve continuation cell for wide characters helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReserveContinuationCellForWideCharacters() {
@@ -143,6 +170,9 @@ class TerminalScreenTest {
         assertThat(screen.cellAt(2, 0).width()).isZero();
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(3, 0, true));
     }
+    /**
+     * Coordinates the should erase characters from cursor without moving cursor helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEraseCharactersFromCursorWithoutMovingCursor() {
@@ -160,6 +190,9 @@ class TerminalScreenTest {
         assertThat(screen.lineText(0)).isEqualTo("a   e");
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(1, 0, true));
     }
+    /**
+     * Writes the write line data to the current target.
+     */
 
     private static void writeLine(TerminalScreen screen, String text) {
         text.chars()
@@ -168,6 +201,9 @@ class TerminalScreenTest {
         screen.lineFeed();
         screen.carriageReturn();
     }
+    /**
+     * Coordinates the text of helper behavior for the surrounding workflow.
+     */
 
     private static String textOf(Iterable<TerminalCell> cells) {
         StringBuilder result = new StringBuilder();

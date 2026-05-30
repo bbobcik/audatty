@@ -9,6 +9,9 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal mirror panel test behavior for Swing terminal code.
+ */
 
 class TerminalMirrorPanelTest {
 

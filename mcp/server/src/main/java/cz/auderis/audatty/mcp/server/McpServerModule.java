@@ -11,9 +11,15 @@ import cz.auderis.audatty.mcp.api.McpMethodRegistry;
 import cz.auderis.audatty.mcp.api.McpProtocolService;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import lombok.extern.slf4j.Slf4j;
+/**
+ * Provides mcp server module behavior for MCP server code.
+ */
 
 @Slf4j
 public final class McpServerModule extends AbstractModule {
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     protected void configure() {

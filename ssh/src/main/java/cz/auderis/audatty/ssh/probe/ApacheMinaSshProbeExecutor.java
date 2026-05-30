@@ -21,6 +21,9 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+/**
+ * Provides apache mina ssh probe executor behavior for SSH probe code.
+ */
 
 @Slf4j
 public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
@@ -39,6 +42,9 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
         this.privateKeyValidator = new SshPrivateKeyValidator();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition) throws IOException {
         long startedAt = System.nanoTime();
@@ -93,6 +99,9 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
     private Duration elapsedSince(long startedAt) {
         return Duration.ofNanos(Math.max(0, System.nanoTime() - startedAt));
     }
+    /**
+     * Coordinates the configure host key policy helper behavior for the surrounding workflow.
+     */
 
     private void configureHostKeyPolicy(SshClient client, SshConnectionParameters parameters) {
         client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
@@ -108,6 +117,9 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
             }
         });
     }
+    /**
+     * Coordinates the configure authentication helper behavior for the surrounding workflow.
+     */
 
     private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
@@ -115,6 +127,9 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
             client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
         }
     }
+    /**
+     * Coordinates the authenticate helper behavior for the surrounding workflow.
+     */
 
     private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.Password password) {

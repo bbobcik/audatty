@@ -1,6 +1,9 @@
 package cz.auderis.audatty.terminal.swing;
 
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
+/**
+ * Carries terminal paste review request data across Swing terminal boundaries.
+ */
 
 public record TerminalPasteReviewRequest(String text, PasteInspectionResult inspectionResult) {
 

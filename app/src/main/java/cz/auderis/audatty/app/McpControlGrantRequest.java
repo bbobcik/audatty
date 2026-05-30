@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpArgument;
+/**
+ * Carries mcp control grant request data across desktop application boundaries.
+ */
 
 record McpControlGrantRequest(
         @McpArgument(description = "Active session identifier.")

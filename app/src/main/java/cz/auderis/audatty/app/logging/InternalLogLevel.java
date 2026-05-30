@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app.logging;
+/**
+ * Enumerates internal log level values used by application logging behavior.
+ */
 
 public enum InternalLogLevel {
     TRACE(0),
@@ -12,14 +15,23 @@ public enum InternalLogLevel {
     InternalLogLevel(int severity) {
         this.severity = severity;
     }
+    /**
+     * Handles the severity operation.
+     */
 
     public int severity() {
         return severity;
     }
+    /**
+     * Returns whether at least is true for the current state.
+     */
 
     public boolean atLeast(InternalLogLevel other) {
         return severity >= other.severity;
     }
+    /**
+     * Creates state from the from logback level representation.
+     */
 
     static InternalLogLevel fromLogbackLevel(ch.qos.logback.classic.Level level) {
         if (level == null) {

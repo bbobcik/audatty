@@ -12,6 +12,9 @@ import javax.swing.JPopupMenu;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+/**
+ * Provides connection info panel behavior for desktop application code.
+ */
 
 @Slf4j
 final class ConnectionInfoPanel extends JComponent {
@@ -33,13 +36,18 @@ final class ConnectionInfoPanel extends JComponent {
         add(summary, "growx");
         installDetailsGestures();
     }
-
+    /**
+     * Coordinates the install details gestures helper behavior for the surrounding workflow.
+     */
     private void installDetailsGestures() {
         JPopupMenu menu = new JPopupMenu();
         JMenuItem details = new JMenuItem("Connection Details");
         details.addActionListener(event -> showDetails());
         menu.add(details);
         addMouseListener(new MouseAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mouseClicked(MouseEvent event) {
                 if (event.getClickCount() == 2) {
@@ -47,6 +55,9 @@ final class ConnectionInfoPanel extends JComponent {
                 }
             }
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mousePressed(MouseEvent event) {
                 maybeShowPopup(event);
@@ -64,6 +75,9 @@ final class ConnectionInfoPanel extends JComponent {
             }
         });
     }
+    /**
+     * Shows the show details UI or diagnostic view.
+     */
 
     private void showDetails() {
         log.info("Connection details requested host={} port={} username={}",

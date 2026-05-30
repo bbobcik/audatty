@@ -2,6 +2,9 @@ package cz.auderis.audatty.ssh.hostkey;
 
 import java.security.PublicKey;
 import java.util.Arrays;
+/**
+ * Provides fake public key behavior for host-key verification code.
+ */
 
 final class FakePublicKey implements PublicKey {
 
@@ -15,11 +18,17 @@ final class FakePublicKey implements PublicKey {
         this.encoded = encoded.clone();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String getAlgorithm() {
         return algorithm;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String getFormat() {
         return "RAW";

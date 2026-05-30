@@ -6,20 +6,21 @@ import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpResource;
 import cz.auderis.audatty.mcp.api.McpTool;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 import java.util.List;
+/**
+ * Provides capability coverage mcp operations behavior for desktop application code.
+ */
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class CapabilityCoverageMcpOperations implements McpOperations {
 
     static final String CAPABILITIES_RESOURCE_URI = "audatty://capabilities/mcp-coverage";
     static final String CAPABILITIES_TOOL_NAME = "capabilities.mcp_coverage.list";
 
     private final McpCapabilityCoverageSource coverageSource;
-
-    @Inject
-    CapabilityCoverageMcpOperations(McpCapabilityCoverageSource coverageSource) {
-        this.coverageSource = coverageSource;
-    }
 
     @McpResource(
             uri = CAPABILITIES_RESOURCE_URI,

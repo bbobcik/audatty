@@ -18,8 +18,14 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides app mcp session registry test behavior for desktop application code.
+ */
 
 class AppMcpSessionRegistryTest {
+    /**
+     * Coordinates the should expose only sessions whose profile allows mcp access helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldExposeOnlySessionsWhoseProfileAllowsMcpAccess() {
@@ -45,6 +51,9 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.remoteHost()).isEqualTo("prod.example.test");
                 });
     }
+    /**
+     * Coordinates the should expose redacted semantic snapshot for mcp sessions helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldExposeRedactedSemanticSnapshotForMcpSessions() {

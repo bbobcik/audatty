@@ -1,4 +1,7 @@
 package cz.auderis.audatty.terminal.swing;
+/**
+ * Carries terminal hyperlink range data across Swing terminal boundaries.
+ */
 
 record TerminalHyperlinkRange(
         String uri,
@@ -16,6 +19,9 @@ record TerminalHyperlinkRange(
         endColumn = Math.max(-1, endColumn);
         endRow = Math.max(-1, endRow);
     }
+    /**
+     * Returns whether contains is true for the current state.
+     */
 
     boolean contains(TerminalPoint point) {
         if (point == null || uri.isBlank() || startRow < 0 || endRow < 0 || startColumn < 0 || endColumn < 0) {

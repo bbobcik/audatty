@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app.logging;
 
 import java.time.Instant;
+/**
+ * Carries internal log record data across application logging boundaries.
+ */
 
 public record InternalLogRecord(
         Instant timestamp,
@@ -23,6 +26,9 @@ public record InternalLogRecord(
                 ? estimate(threadName, loggerName, message, throwableText)
                 : estimatedBytes;
     }
+    /**
+     * Coordinates the retained copy helper behavior for the surrounding workflow.
+     */
 
     InternalLogRecord retainedCopy() {
         return new InternalLogRecord(
@@ -35,6 +41,9 @@ public record InternalLogRecord(
                 true,
                 estimatedBytes);
     }
+    /**
+     * Coordinates the estimate helper behavior for the surrounding workflow.
+     */
 
     static long estimate(String threadName, String loggerName, String message, String throwableText) {
         return 96L

@@ -9,6 +9,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
 import java.util.List;
 import java.util.Optional;
+/**
+ * Provides file known hosts store behavior for host-key verification code.
+ */
 
 @Slf4j
 public final class FileKnownHostsStore implements KnownHostsStore {
@@ -19,6 +22,9 @@ public final class FileKnownHostsStore implements KnownHostsStore {
         this.path = path;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Optional<HostKeyIdentity> find(String host, int port) throws IOException {
         log.trace("Looking up SSH known-host key host={} port={} path={}", host, port, path);
@@ -37,6 +43,9 @@ public final class FileKnownHostsStore implements KnownHostsStore {
         return Optional.empty();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void store(HostKeyIdentity identity) throws IOException {
         log.info("Storing SSH known-host key host={} algorithm={} path={}", identity.hostAndPort(), identity.algorithm(), path);

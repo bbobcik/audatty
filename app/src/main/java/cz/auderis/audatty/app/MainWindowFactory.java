@@ -8,6 +8,7 @@ import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
+import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
@@ -18,6 +19,7 @@ import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.InputSequence;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.PortForwardingKind;
 import cz.auderis.audatty.settings.PortForwardingRule;
@@ -115,6 +117,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Consumer;
+/**
+ * Provides main window factory behavior for desktop application code.
+ */
 
 @Slf4j
 @RequiredArgsConstructor(onConstructor_ = @Inject)
@@ -127,6 +132,7 @@ public final class MainWindowFactory {
     private final SftpTransferService sftpTransferService;
     private final ApplicationSettingsStore settingsStore;
     private final AppMcpSessionRegistry mcpSessionRegistry;
+    private final AppMcpSessionLifecycleService mcpSessionLifecycleService;
     private final McpRuntime mcpRuntime;
     private final McpAccessControl mcpAccessControl;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
@@ -163,12 +169,16 @@ public final class MainWindowFactory {
     private CommandEditorDialog commandEditorDialog;
     private InputSequenceDialog inputSequenceDialog;
     private ActiveSessionNode presentingSession;
+    /**
+     * Creates the create result.
+     */
 
     public JFrame create() {
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
         frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
         settings = loadSettings(frame);
+        mcpSessionLifecycleService.install(new SwingSessionLifecycleDelegate(frame));
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
         frame.setMinimumSize(new Dimension(920, 560));
@@ -177,6 +187,9 @@ public final class MainWindowFactory {
         log.info("Main application window created");
         return frame;
     }
+    /**
+     * Coordinates the content pane helper behavior for the surrounding workflow.
+     */
 
     private JComponent contentPane(JFrame frame) {
         statusLabel = new JLabel("DISCONNECTED");
@@ -207,6 +220,9 @@ public final class MainWindowFactory {
         refreshActionState();
         return panel;
     }
+    /**
+     * Coordinates the manager buttons helper behavior for the surrounding workflow.
+     */
 
     private JPanel managerButtons() {
         JPanel panel = new JPanel(new MigLayout("insets 4, fillx", "[][][grow][][][]", ""));
@@ -218,6 +234,9 @@ public final class MainWindowFactory {
         panel.add(new JButton(deleteNodeAction), "");
         return panel;
     }
+    /**
+     * Coordinates the presentation palette helper behavior for the surrounding workflow.
+     */
 
     private JPanel presentationPalette() {
         JPanel panel = new JPanel(new MigLayout("insets 4, gap 0, flowy", "[32!]", "[][][]"));
@@ -243,6 +262,9 @@ public final class MainWindowFactory {
         panel.add(presentationKeysFollowingButton, "w 28!, h 28!, wrap");
         return panel;
     }
+    /**
+     * Coordinates the presentation mode button helper behavior for the surrounding workflow.
+     */
 
     private JToggleButton presentationModeButton(PresentationKeystrokeMode mode, Icon icon, String tooltip) {
         JToggleButton button = new JToggleButton(icon);
@@ -251,6 +273,9 @@ public final class MainWindowFactory {
         button.addActionListener(event -> setPresentationKeystrokeMode(mode));
         return button;
     }
+    /**
+     * Coordinates the status bar helper behavior for the surrounding workflow.
+     */
 
     private JPanel statusBar() {
         mcpStatusLabel = new JLabel(mcpStatusText());
@@ -263,6 +288,9 @@ public final class MainWindowFactory {
     private String mcpStatusText() {
         return "MCP: " + mcpRuntime.status().state();
     }
+    /**
+     * Coordinates the menu bar helper behavior for the surrounding workflow.
+     */
 
     private JMenuBar menuBar(JFrame frame) {
         ensureActions(frame);
@@ -310,6 +338,9 @@ public final class MainWindowFactory {
         menuBar.add(help);
         return menuBar;
     }
+    /**
+     * Ensures the ensure actions state exists before it is used.
+     */
 
     private void ensureActions(JFrame frame) {
         if (connectAction != null) {
@@ -341,9 +372,15 @@ public final class MainWindowFactory {
                     updateStatus(session);
                 }));
     }
+    /**
+     * Coordinates the action helper behavior for the surrounding workflow.
+     */
 
     private Action action(String name, KeyStroke accelerator, Runnable runnable) {
         AbstractAction action = new AbstractAction(name) {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
                 if (isAcceleratorEvent(event) && shouldReserveAcceleratorForTerminal()) {
@@ -361,6 +398,9 @@ public final class MainWindowFactory {
     private boolean isAcceleratorEvent(java.awt.event.ActionEvent event) {
         return event.getModifiers() != 0;
     }
+    /**
+     * Returns whether should reserve accelerator for terminal is true for the current state.
+     */
 
     private boolean shouldReserveAcceleratorForTerminal() {
         Component focusOwner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
@@ -372,6 +412,9 @@ public final class MainWindowFactory {
                 .filter(session -> SwingUtilities.isDescendingFrom(focusOwner, session.terminalPanel) || focusOwner == session.terminalPanel)
                 .isPresent();
     }
+    /**
+     * Shows the show command editor UI or diagnostic view.
+     */
 
     private void showCommandEditor(JFrame frame) {
         log.info("Command editor requested");
@@ -381,6 +424,9 @@ public final class MainWindowFactory {
         }
         commandEditorDialog.showEditor();
     }
+    /**
+     * Shows the show command editor UI or diagnostic view.
+     */
 
     private void showCommandEditor(JFrame frame, String text) {
         log.info("Command editor requested with initial text lineCount={} characterCount={}",
@@ -392,6 +438,9 @@ public final class MainWindowFactory {
         }
         commandEditorDialog.showEditor(text);
     }
+    /**
+     * Coordinates the review paste helper behavior for the surrounding workflow.
+     */
 
     private Optional<PasteInspectionAction> reviewPaste(JFrame frame, TerminalPasteReviewRequest request) {
         log.info("Paste inspection review requested findingCount={} characterCount={}",
@@ -434,6 +483,9 @@ public final class MainWindowFactory {
         log.info("Paste inspection review completed action={}", action.orElse(PasteInspectionAction.CANCEL));
         return action;
     }
+    /**
+     * Shows the show input sequences UI or diagnostic view.
+     */
 
     private void showInputSequences(JFrame frame) {
         log.info("Input sequences requested");
@@ -446,6 +498,9 @@ public final class MainWindowFactory {
         }
         inputSequenceDialog.showDialog();
     }
+    /**
+     * Persists the save input sequences state from the current view.
+     */
 
     private void saveInputSequences(JFrame frame, List<InputSequence> sequences) {
         try {
@@ -457,6 +512,9 @@ public final class MainWindowFactory {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
+    /**
+     * Converts the current state into the toggle presentation mode representation.
+     */
 
     private void togglePresentationMode() {
         if (PresentationWindow.isPresenting()) {
@@ -485,6 +543,9 @@ public final class MainWindowFactory {
             refreshActionState();
         });
     }
+    /**
+     * Coordinates the stop presentation controls helper behavior for the surrounding workflow.
+     */
 
     private void stopPresentationControls() {
         if (presentingSession != null) {
@@ -498,6 +559,9 @@ public final class MainWindowFactory {
         }
         log.debug("Presentation controls hidden");
     }
+    /**
+     * Coordinates the set presentation keystroke mode helper behavior for the surrounding workflow.
+     */
 
     private void setPresentationKeystrokeMode(PresentationKeystrokeMode mode) {
         ActiveSessionNode session = presentingSession;
@@ -508,6 +572,9 @@ public final class MainWindowFactory {
         updatePresentationPalette(mode);
         log.info("Presentation keystroke mode selected sessionId={} title={} mode={}", session.id, session.title, mode);
     }
+    /**
+     * Updates the update presentation palette state from the latest inputs.
+     */
 
     private void updatePresentationPalette(PresentationKeystrokeMode mode) {
         if (presentationPalette == null) {
@@ -520,6 +587,9 @@ public final class MainWindowFactory {
         presentationPalette.revalidate();
         presentationPalette.repaint();
     }
+    /**
+     * Shows the show selected node UI or diagnostic view.
+     */
 
     private void showSelectedNode(JFrame frame) {
         Object selected = selectedUserObject().orElse(null);
@@ -551,6 +621,9 @@ public final class MainWindowFactory {
         mainPanel.repaint();
         refreshActionState();
     }
+    /**
+     * Coordinates the group panel helper behavior for the surrounding workflow.
+     */
 
     private JComponent groupPanel(JFrame frame, GroupNode groupNode) {
         JTabbedPane tabs = new JTabbedPane();
@@ -560,6 +633,9 @@ public final class MainWindowFactory {
         tabs.addTab("Shell integration", groupShellIntegrationPanel(frame, groupNode));
         return tabs;
     }
+    /**
+     * Coordinates the group main panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel groupMainPanel(JFrame frame, GroupNode groupNode) {
         JTextField nameField = new JTextField(groupNode.name, 30);
@@ -582,6 +658,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the group authentication panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel groupAuthenticationPanel(JFrame frame, GroupNode groupNode) {
         JComboBox<SavedServerAuthentication> authenticationBox = nullableCombo(
@@ -607,6 +686,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the group visual panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel groupVisualPanel(JFrame frame, GroupNode groupNode) {
         return terminalVisualPanel(
@@ -615,6 +697,9 @@ public final class MainWindowFactory {
                 ancestorTerminalPreferences(groupNode),
                 preferences -> groupNode.terminalPreferences = preferences);
     }
+    /**
+     * Coordinates the group shell integration panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel groupShellIntegrationPanel(JFrame frame, GroupNode groupNode) {
         return terminalShellIntegrationPanel(
@@ -623,6 +708,9 @@ public final class MainWindowFactory {
                 ancestorTerminalPreferences(groupNode),
                 preferences -> groupNode.terminalPreferences = preferences);
     }
+    /**
+     * Coordinates the server panel helper behavior for the surrounding workflow.
+     */
 
     private JTabbedPane serverPanel(JFrame frame, ServerNode serverNode) {
         JTabbedPane tabs = new JTabbedPane();
@@ -635,17 +723,20 @@ public final class MainWindowFactory {
         tabs.addTab("Visual", terminalVisualPanel(frame, serverNode));
         return tabs;
     }
+    /**
+     * Coordinates the server main panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel serverMainPanel(JFrame frame, ServerNode serverNode) {
-        JCheckBox mcpAccessEnabled = new JCheckBox();
-        mcpAccessEnabled.setSelected(serverNode.profile.mcpAccessEnabled());
+        JComboBox<McpAccessPreset> mcpAccessPreset = new JComboBox<>(McpAccessPreset.values());
+        mcpAccessPreset.setSelectedItem(serverNode.profile.mcpAccessPreset());
         JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
         panel.add(new JLabel("Saved server"), "");
         panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
         panel.add(new JLabel("Endpoint"), "");
         panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
         panel.add(new JLabel("MCP access"), "");
-        panel.add(mcpAccessEnabled, "growx, wrap");
+        panel.add(mcpAccessPreset, "growx, wrap");
         JButton connectButton = new JButton("Open Session");
         connectButton.addActionListener(event -> openSession(frame, serverNode));
         JButton sftpButton = new JButton("SFTP Transfer");
@@ -664,14 +755,14 @@ public final class MainWindowFactory {
                     old.startupCommand(),
                     old.presentationTitle(),
                     old.terminalPreferences(),
-                    mcpAccessEnabled.isSelected(),
+                    (McpAccessPreset) mcpAccessPreset.getSelectedItem(),
                     old.antiIdleSettings(),
                     old.keepaliveSettings(),
                     old.portForwardingRules());
-            log.info("Saved server main settings saved serverId={} name={} mcpAccessEnabled={}",
+            log.info("Saved server main settings saved serverId={} name={} mcpAccessPreset={}",
                     serverNode.profile.id(),
                     serverNode.profile.name(),
-                    serverNode.profile.mcpAccessEnabled());
+                    serverNode.profile.mcpAccessPreset());
             saveSettings(frame);
         });
         panel.add(connectButton, "skip, split 3, right");
@@ -679,6 +770,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "right");
         return panel;
     }
+    /**
+     * Coordinates the server presentation panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel serverPresentationPanel(JFrame frame, ServerNode serverNode) {
         JTextField presentationTitleField = new JTextField(serverNode.profile.presentationTitle(), 30);
@@ -699,7 +793,7 @@ public final class MainWindowFactory {
                     old.startupCommand(),
                     presentationTitleField.getText().trim(),
                     old.terminalPreferences(),
-                    old.mcpAccessEnabled(),
+                    old.mcpAccessPreset(),
                     old.antiIdleSettings(),
                     old.keepaliveSettings(),
                     old.portForwardingRules());
@@ -712,6 +806,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the server connection panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel serverConnectionPanel(JFrame frame, ServerNode serverNode) {
         SavedServerProfile profile = serverNode.profile;
@@ -746,7 +843,7 @@ public final class MainWindowFactory {
                         startupField.getText().trim(),
                         profile.presentationTitle(),
                         profile.terminalPreferences(),
-                        profile.mcpAccessEnabled(),
+                        profile.mcpAccessPreset(),
                         profile.antiIdleSettings(),
                         profile.keepaliveSettings(),
                         profile.portForwardingRules());
@@ -767,6 +864,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the server authentication panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel serverAuthenticationPanel(JFrame frame, ServerNode serverNode) {
         SavedServerProfile profile = serverNode.profile;
@@ -813,7 +913,7 @@ public final class MainWindowFactory {
                         old.startupCommand(),
                         old.presentationTitle(),
                         old.terminalPreferences(),
-                        old.mcpAccessEnabled(),
+                        old.mcpAccessPreset(),
                         old.antiIdleSettings(),
                         old.keepaliveSettings(),
                         old.portForwardingRules());
@@ -832,6 +932,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the server network panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel serverNetworkPanel(JFrame frame, ServerNode serverNode) {
         SshKeepaliveSettings keepalive = serverNode.profile.keepaliveSettings();
@@ -865,7 +968,7 @@ public final class MainWindowFactory {
                         old.startupCommand(),
                         old.presentationTitle(),
                         old.terminalPreferences(),
-                        old.mcpAccessEnabled(),
+                        old.mcpAccessPreset(),
                         old.antiIdleSettings(),
                         new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(), ((Number) keepaliveIntervalSpinner.getValue()).intValue()),
                         PortForwardingRuleLineCodec.parse(forwardingRules.getText()));
@@ -883,6 +986,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the server shell integration panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel serverShellIntegrationPanel(JFrame frame, ServerNode serverNode) {
         AntiIdleSettings antiIdle = serverNode.profile.antiIdleSettings();
@@ -931,7 +1037,7 @@ public final class MainWindowFactory {
                     old.startupCommand(),
                     old.presentationTitle(),
                     updatedPreferences,
-                    old.mcpAccessEnabled(),
+                    old.mcpAccessPreset(),
                     new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()),
                     old.keepaliveSettings(),
                     old.portForwardingRules());
@@ -945,6 +1051,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the terminal visual panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel terminalVisualPanel(JFrame frame, ServerNode serverNode) {
         SavedServerProfile profile = serverNode.profile;
@@ -961,7 +1070,7 @@ public final class MainWindowFactory {
                     old.startupCommand(),
                     old.presentationTitle(),
                     updated,
-                    old.mcpAccessEnabled(),
+                    old.mcpAccessPreset(),
                     old.antiIdleSettings(),
                     old.keepaliveSettings(),
                     old.portForwardingRules());
@@ -1105,6 +1214,9 @@ public final class MainWindowFactory {
         panel.add(saveButton, "skip, right");
         return panel;
     }
+    /**
+     * Coordinates the nullable combo helper behavior for the surrounding workflow.
+     */
 
     private <T> JComboBox<T> nullableCombo(T[] values, T selected) {
         JComboBox<T> comboBox = new JComboBox<>();
@@ -1116,6 +1228,9 @@ public final class MainWindowFactory {
         return comboBox;
     }
 
+    /**
+     * Coordinates the add inherited row helper behavior for the surrounding workflow.
+     */
     @SuppressWarnings("unchecked")
     private <T> T selectedNullable(JComboBox<T> comboBox) {
         return (T) comboBox.getSelectedItem();
@@ -1130,6 +1245,9 @@ public final class MainWindowFactory {
         panel.add(component, "growx");
         panel.add(inheritButton, "wrap");
     }
+    /**
+     * Coordinates the file field panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel fileFieldPanel(JFrame frame, JTextField field) {
         JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
@@ -1148,6 +1266,9 @@ public final class MainWindowFactory {
         panel.add(browseButton);
         return panel;
     }
+    /**
+     * Coordinates the color field panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel colorFieldPanel(JFrame frame, JTextField field) {
         JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
@@ -1164,6 +1285,9 @@ public final class MainWindowFactory {
         panel.add(chooseButton);
         return panel;
     }
+    /**
+     * Coordinates the tint strength panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel tintStrengthPanel(JTextField field, JSlider slider) {
         JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[][grow]", ""));
@@ -1172,6 +1296,9 @@ public final class MainWindowFactory {
         panel.add(slider, "growx");
         return panel;
     }
+    /**
+     * Shows the show connect flow UI or diagnostic view.
+     */
 
     private void showConnectFlow(JFrame frame) {
         log.info("Ad-hoc connect flow requested");
@@ -1215,7 +1342,7 @@ public final class MainWindowFactory {
                         "",
                         "",
                         InheritableTerminalPreferences.empty(),
-                        false,
+                        McpAccessPreset.OFF,
                         AntiIdleSettings.disabled(),
                         SshKeepaliveSettings.disabled(),
                         List.of()), false);
@@ -1229,6 +1356,9 @@ public final class MainWindowFactory {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
+    /**
+     * Coordinates the add group helper behavior for the surrounding workflow.
+     */
 
     private void addGroup(JFrame frame) {
         selectedGroupTreeNode().ifPresent(parent -> {
@@ -1245,6 +1375,9 @@ public final class MainWindowFactory {
             saveSettings(frame);
         });
     }
+    /**
+     * Coordinates the add server helper behavior for the surrounding workflow.
+     */
 
     private void addServer(JFrame frame) {
         selectedGroupTreeNode().ifPresent(parent -> {
@@ -1261,6 +1394,9 @@ public final class MainWindowFactory {
             saveSettings(frame);
         });
     }
+    /**
+     * Coordinates the duplicate selected node helper behavior for the surrounding workflow.
+     */
 
     private void duplicateSelectedNode(JFrame frame) {
         selectedTreeNode().ifPresent(node -> {
@@ -1281,6 +1417,9 @@ public final class MainWindowFactory {
             saveSettings(frame);
         });
     }
+    /**
+     * Coordinates the duplicate persisted node helper behavior for the surrounding workflow.
+     */
 
     private DefaultMutableTreeNode duplicatePersistedNode(DefaultMutableTreeNode node) {
         Object userObject = node.getUserObject();
@@ -1312,13 +1451,16 @@ public final class MainWindowFactory {
                     profile.startupCommand(),
                     profile.presentationTitle(),
                     profile.terminalPreferences(),
-                    profile.mcpAccessEnabled(),
+                    profile.mcpAccessPreset(),
                     profile.antiIdleSettings(),
                     profile.keepaliveSettings(),
                     profile.portForwardingRules()), true));
         }
         throw new IllegalArgumentException("Unsupported node type");
     }
+    /**
+     * Coordinates the move selected node helper behavior for the surrounding workflow.
+     */
 
     private void moveSelectedNode(JFrame frame, int direction) {
         selectedTreeNode().ifPresent(node -> {
@@ -1345,6 +1487,9 @@ public final class MainWindowFactory {
             saveSettings(frame);
         });
     }
+    /**
+     * Deletes the selected delete selected node state after validation.
+     */
 
     private void deleteSelectedNode(JFrame frame) {
         selectedTreeNode().ifPresent(node -> {
@@ -1383,6 +1528,9 @@ public final class MainWindowFactory {
     private void openSession(JFrame frame, ServerNode serverNode) {
         openSession(frame, serverNode, Optional.empty());
     }
+    /**
+     * Opens the open session flow after validating prerequisites.
+     */
 
     private void openSession(JFrame frame, ServerNode serverNode, Optional<SshConnectionParameters> explicitParameters) {
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}",
@@ -1438,7 +1586,7 @@ public final class MainWindowFactory {
                 parameters.get().host(),
                 parameters.get().port(),
                 parameters.get().username(),
-                serverNode.profile.mcpAccessEnabled());
+                serverNode.profile.mcpAccessPreset());
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
         coordinator.setStatusConsumer(status -> {
@@ -1494,6 +1642,9 @@ public final class MainWindowFactory {
             coordinator.connect(parameters.get());
         });
     }
+    /**
+     * Coordinates the connection parameters helper behavior for the surrounding workflow.
+     */
 
     private Optional<SshConnectionParameters> connectionParameters(JFrame frame, ServerNode serverNode) {
         SavedServerProfile profile = serverNode.profile;
@@ -1532,6 +1683,9 @@ public final class MainWindowFactory {
                 toSshKeepalivePolicy(profile.keepaliveSettings()),
                 toSshPortForwardingRules(profile.portForwardingRules())));
     }
+    /**
+     * Opens the open sftp transfer flow after validating prerequisites.
+     */
 
     private void openSftpTransfer(JFrame frame, ServerNode serverNode) {
         log.info("Open SFTP transfer requested serverId={} name={} host={}",
@@ -1544,6 +1698,9 @@ public final class MainWindowFactory {
                         activity -> recordSftpTransferActivity(serverNode, activity))
                         .show(frame, parameters, sftpInitialDirectory(serverNode)));
     }
+    /**
+     * Returns whether activate hyperlink is true for the current state.
+     */
 
     private boolean activateHyperlink(JFrame frame, TerminalSessionCoordinator coordinator, TerminalHyperlinkActivation activation) {
         Optional<URI> uri = hyperlinkUri(activation.uri());
@@ -1576,6 +1733,9 @@ public final class MainWindowFactory {
         }
         return true;
     }
+    /**
+     * Returns whether approve clipboard request is true for the current state.
+     */
 
     private boolean approveClipboardRequest(JFrame frame, TerminalClipboardRequest request) {
         String preview = request.text().length() > 500
@@ -1608,6 +1768,9 @@ public final class MainWindowFactory {
         log.info("OSC 52 clipboard request accepted selection={} characterCount={}", request.selection(), request.characterCount());
         return true;
     }
+    /**
+     * Coordinates the hyperlink uri helper behavior for the surrounding workflow.
+     */
 
     private Optional<URI> hyperlinkUri(String rawUri) {
         if (rawUri == null || rawUri.isBlank()) {
@@ -1625,6 +1788,9 @@ public final class MainWindowFactory {
             return Optional.empty();
         }
     }
+    /**
+     * Coordinates the sftp initial directory helper behavior for the surrounding workflow.
+     */
 
     private SftpInitialDirectory sftpInitialDirectory(ServerNode serverNode) {
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
@@ -1659,6 +1825,9 @@ public final class MainWindowFactory {
         DefaultMutableTreeNode sessionTreeNode = findNode(session);
         return sessionTreeNode != null && sessionTreeNode.getParent() == serverTreeNode;
     }
+    /**
+     * Coordinates the active sessions helper behavior for the surrounding workflow.
+     */
 
     private List<ActiveSessionNode> activeSessions(DefaultMutableTreeNode serverTreeNode) {
         List<ActiveSessionNode> sessions = new ArrayList<>();
@@ -1670,6 +1839,9 @@ public final class MainWindowFactory {
         }
         return sessions;
     }
+    /**
+     * Records the record sftp transfer activity observation for diagnostics and semantic state.
+     */
 
     private void recordSftpTransferActivity(ServerNode serverNode, SftpTransferActivity activity) {
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
@@ -1691,6 +1863,9 @@ public final class MainWindowFactory {
             recordSelectedSession((DefaultMutableTreeNode) rootTreeNode.getChildAt(index), selectedSessionId);
         }
     }
+    /**
+     * Records the record selected session observation for diagnostics and semantic state.
+     */
 
     private void recordSelectedSession(DefaultMutableTreeNode node, String selectedSessionId) {
         Object value = node.getUserObject();
@@ -1701,6 +1876,9 @@ public final class MainWindowFactory {
             recordSelectedSession((DefaultMutableTreeNode) node.getChildAt(index), selectedSessionId);
         }
     }
+    /**
+     * Converts the current state into the to ssh anti idle policy representation.
+     */
 
     private SshAntiIdlePolicy toSshAntiIdlePolicy(AntiIdleSettings settings) {
         AntiIdleSettings antiIdle = settings == null ? AntiIdleSettings.disabled() : settings;
@@ -1709,6 +1887,9 @@ public final class MainWindowFactory {
                 Duration.ofSeconds(antiIdle.intervalSeconds()),
                 antiIdle.sequence());
     }
+    /**
+     * Converts the current state into the to ssh keepalive policy representation.
+     */
 
     private SshKeepalivePolicy toSshKeepalivePolicy(SshKeepaliveSettings settings) {
         SshKeepaliveSettings keepalive = settings == null ? SshKeepaliveSettings.disabled() : settings;
@@ -1716,6 +1897,9 @@ public final class MainWindowFactory {
                 keepalive.enabled(),
                 Duration.ofSeconds(keepalive.intervalSeconds()));
     }
+    /**
+     * Converts the current state into the to ssh port forwarding rules representation.
+     */
 
     private List<cz.auderis.audatty.ssh.SshPortForwardingRule> toSshPortForwardingRules(List<PortForwardingRule> rules) {
         if (rules == null || rules.isEmpty()) {
@@ -1732,6 +1916,9 @@ public final class MainWindowFactory {
                         rule.targetPort()))
                 .toList();
     }
+    /**
+     * Converts the current state into the to ssh port forwarding kind representation.
+     */
 
     private SshPortForwardingKind toSshPortForwardingKind(PortForwardingKind kind) {
         return switch (kind) {
@@ -1740,6 +1927,9 @@ public final class MainWindowFactory {
             case DYNAMIC -> SshPortForwardingKind.DYNAMIC;
         };
     }
+    /**
+     * Coordinates the disconnect selected session helper behavior for the surrounding workflow.
+     */
 
     private void disconnectSelectedSession() {
         selectedSession().ifPresent(session -> {
@@ -1747,6 +1937,9 @@ public final class MainWindowFactory {
             session.coordinator.disconnect();
         });
     }
+    /**
+     * Coordinates the reconnect selected session helper behavior for the surrounding workflow.
+     */
 
     private void reconnectSelectedSession() {
         selectedSession().ifPresent(session -> {
@@ -1754,6 +1947,9 @@ public final class MainWindowFactory {
             session.coordinator.reconnect();
         });
     }
+    /**
+     * Closes the close selected session flow and updates related state.
+     */
 
     private void closeSelectedSession(JFrame frame) {
         selectedSession().ifPresent(session -> {
@@ -1767,6 +1963,9 @@ public final class MainWindowFactory {
             refreshActionState();
         });
     }
+    /**
+     * Returns whether confirm close is true for the current state.
+     */
 
     private boolean confirmClose(JFrame frame, ActiveSessionNode session) {
         if (session.coordinator.canDisconnect()) {
@@ -1785,6 +1984,9 @@ public final class MainWindowFactory {
         }
         return true;
     }
+    /**
+     * Returns whether has active session descendant is true for the current state.
+     */
 
     private boolean hasActiveSessionDescendant(DefaultMutableTreeNode node) {
         for (int i = 0; i < node.getChildCount(); i++) {
@@ -1795,6 +1997,9 @@ public final class MainWindowFactory {
         }
         return false;
     }
+    /**
+     * Closes the close active session descendants flow and updates related state.
+     */
 
     private void closeActiveSessionDescendants(DefaultMutableTreeNode node) {
         for (int i = 0; i < node.getChildCount(); i++) {
@@ -1809,6 +2014,9 @@ public final class MainWindowFactory {
             closeActiveSessionDescendants(child);
         }
     }
+    /**
+     * Shows the show preferences dialog UI or diagnostic view.
+     */
 
     private void showPreferencesDialog(JFrame frame) {
         log.info("Application preferences requested");
@@ -1843,6 +2051,9 @@ public final class MainWindowFactory {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
+    /**
+     * Shows the show mcp status UI or diagnostic view.
+     */
 
     private void showMcpStatus(JFrame frame) {
         McpRuntimeStatus status = mcpRuntime.status();
@@ -1869,6 +2080,9 @@ public final class MainWindowFactory {
         log.info("Diagnostics requested");
         DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer());
     }
+    /**
+     * Resets the reset mcp access state to its baseline behavior.
+     */
 
     private void resetMcpAccess(JFrame frame) {
         log.info("Reset AI access requested from Help menu");
@@ -1880,6 +2094,9 @@ public final class MainWindowFactory {
                 "Reset AI Access",
                 JOptionPane.INFORMATION_MESSAGE);
     }
+    /**
+     * Shows the show session diagnostics UI or diagnostic view.
+     */
 
     private void showSessionDiagnostics(JFrame frame) {
         log.info("Session diagnostics requested");
@@ -1895,6 +2112,9 @@ public final class MainWindowFactory {
                     JOptionPane.INFORMATION_MESSAGE);
         });
     }
+    /**
+     * Coordinates the send sensitive text helper behavior for the surrounding workflow.
+     */
 
     private void sendSensitiveText(JFrame frame) {
         selectedSession().ifPresent(session ->
@@ -1916,6 +2136,9 @@ public final class MainWindowFactory {
                             }
                         }));
     }
+    /**
+     * Persists the save sensitive text entries state from the current view.
+     */
 
     private void saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
         try {
@@ -1927,6 +2150,9 @@ public final class MainWindowFactory {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
+    /**
+     * Coordinates the refresh action state helper behavior for the surrounding workflow.
+     */
 
     private void refreshActionState() {
         if (connectAction == null) {
@@ -1962,6 +2188,9 @@ public final class MainWindowFactory {
         moveDownAction.setEnabled(canMoveSelectedNode(1));
         deleteNodeAction.setEnabled(selectedTreeNode().filter(node -> node != rootTreeNode).isPresent());
     }
+    /**
+     * Returns whether can move selected node is true for the current state.
+     */
 
     private boolean canMoveSelectedNode(int direction) {
         return selectedTreeNode()
@@ -1977,6 +2206,9 @@ public final class MainWindowFactory {
                 })
                 .orElse(false);
     }
+    /**
+     * Updates the update status state from the latest inputs.
+     */
 
     private void updateStatus(ActiveSessionNode session) {
         String keyMode = session.terminalPanel.specialKeysSentToServer() ? "SPECIAL KEYS: SERVER" : "SPECIAL KEYS: APP";
@@ -1989,6 +2221,9 @@ public final class MainWindowFactory {
     private Optional<Object> selectedUserObject() {
         return selectedTreeNode().map(DefaultMutableTreeNode::getUserObject);
     }
+    /**
+     * Coordinates the selected tree node helper behavior for the surrounding workflow.
+     */
 
     private Optional<DefaultMutableTreeNode> selectedTreeNode() {
         TreePath path = connectionTree == null ? null : connectionTree.getSelectionPath();
@@ -1997,6 +2232,9 @@ public final class MainWindowFactory {
         }
         return Optional.of((DefaultMutableTreeNode) path.getLastPathComponent());
     }
+    /**
+     * Coordinates the selected group tree node helper behavior for the surrounding workflow.
+     */
 
     private Optional<DefaultMutableTreeNode> selectedGroupTreeNode() {
         return selectedTreeNode().flatMap(node -> {
@@ -2022,6 +2260,9 @@ public final class MainWindowFactory {
     private DefaultMutableTreeNode findNode(Object userObject) {
         return findNode(rootTreeNode, userObject);
     }
+    /**
+     * Finds the find node entry in the current model.
+     */
 
     private DefaultMutableTreeNode findNode(DefaultMutableTreeNode node, Object userObject) {
         if (node.getUserObject() == userObject) {
@@ -2035,6 +2276,51 @@ public final class MainWindowFactory {
         }
         return null;
     }
+
+    private Optional<ServerNode> findServerById(String profileId) {
+        return findServerById(rootTreeNode, profileId == null ? "" : profileId.trim());
+    }
+    /**
+     * Finds the find server by id entry in the current model.
+     */
+
+    private Optional<ServerNode> findServerById(DefaultMutableTreeNode node, String profileId) {
+        Object userObject = node.getUserObject();
+        if (userObject instanceof ServerNode serverNode && serverNode.profile.id().equals(profileId)) {
+            return Optional.of(serverNode);
+        }
+        for (int index = 0; index < node.getChildCount(); index++) {
+            Optional<ServerNode> found = findServerById((DefaultMutableTreeNode) node.getChildAt(index), profileId);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+
+    private Optional<ActiveSessionNode> findSessionById(String sessionId) {
+        return findSessionById(rootTreeNode, sessionId == null ? "" : sessionId.trim());
+    }
+    /**
+     * Finds the find session by id entry in the current model.
+     */
+
+    private Optional<ActiveSessionNode> findSessionById(DefaultMutableTreeNode node, String sessionId) {
+        Object userObject = node.getUserObject();
+        if (userObject instanceof ActiveSessionNode sessionNode && sessionNode.id.equals(sessionId)) {
+            return Optional.of(sessionNode);
+        }
+        for (int index = 0; index < node.getChildCount(); index++) {
+            Optional<ActiveSessionNode> found = findSessionById((DefaultMutableTreeNode) node.getChildAt(index), sessionId);
+            if (found.isPresent()) {
+                return found;
+            }
+        }
+        return Optional.empty();
+    }
+    /**
+     * Coordinates the effective settings helper behavior for the surrounding workflow.
+     */
 
     private EffectiveConnectionSettings effectiveSettings(ServerNode serverNode) {
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
@@ -2052,6 +2338,9 @@ public final class MainWindowFactory {
     private TerminalPreferences ancestorTerminalPreferences(ServerNode serverNode) {
         return ancestorEffectiveSettings(serverNode).terminalPreferences();
     }
+    /**
+     * Coordinates the ancestor terminal preferences helper behavior for the surrounding workflow.
+     */
 
     private TerminalPreferences ancestorTerminalPreferences(GroupNode groupNode) {
         TerminalPreferences resolved = settings.terminalPreferences();
@@ -2071,6 +2360,9 @@ public final class MainWindowFactory {
         }
         return resolved;
     }
+    /**
+     * Coordinates the ancestor effective settings helper behavior for the surrounding workflow.
+     */
 
     private EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode serverNode) {
         SavedServerProfile profile = serverNode.profile;
@@ -2085,12 +2377,15 @@ public final class MainWindowFactory {
                 profile.startupCommand(),
                 profile.presentationTitle(),
                 InheritableTerminalPreferences.empty(),
-                profile.mcpAccessEnabled(),
+                profile.mcpAccessPreset(),
                 profile.antiIdleSettings(),
                 profile.keepaliveSettings(),
                 profile.portForwardingRules());
         return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), withoutLocalInheritedSettings);
     }
+    /**
+     * Coordinates the ancestor groups helper behavior for the surrounding workflow.
+     */
 
     private List<ConnectionGroup> ancestorGroups(ServerNode serverNode) {
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
@@ -2112,6 +2407,9 @@ public final class MainWindowFactory {
         SavedServerAuthentication selected = selectedNullable(authenticationBox);
         return selected == null ? effective.authentication() : selected;
     }
+    /**
+     * Converts the current state into the to tree representation.
+     */
 
     private DefaultMutableTreeNode toTree(ConnectionGroup group) {
         DefaultMutableTreeNode node = new DefaultMutableTreeNode(new GroupNode(
@@ -2127,6 +2425,9 @@ public final class MainWindowFactory {
         }
         return node;
     }
+    /**
+     * Converts the current state into the to connection group representation.
+     */
 
     private ConnectionGroup toConnectionGroup(GroupNode groupNode, DefaultMutableTreeNode treeNode) {
         List<ConnectionGroup> groups = new ArrayList<>();
@@ -2148,6 +2449,9 @@ public final class MainWindowFactory {
                 groups,
                 servers);
     }
+    /**
+     * Persists the save settings state from the current view.
+     */
 
     private void saveSettings(JFrame frame) {
         try {
@@ -2173,6 +2477,9 @@ public final class MainWindowFactory {
             JOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
+    /**
+     * Loads the load settings state into the current view.
+     */
 
     private ApplicationSettings loadSettings(JFrame frame) {
         try {
@@ -2191,6 +2498,9 @@ public final class MainWindowFactory {
             connectionTree.expandRow(row);
         }
     }
+    /**
+     * Converts the current state into the to terminal panel preferences representation.
+     */
 
     private TerminalPanelPreferences toTerminalPanelPreferences(TerminalPreferences preferences) {
         TerminalTheme theme = preferences.theme() == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
@@ -2206,6 +2516,9 @@ public final class MainWindowFactory {
                 parseColor(preferences.tintColor()).orElse(null),
                 preferences.tintStrength() == null ? 0 : preferences.tintStrength());
     }
+    /**
+     * Converts the current state into the to terminal cursor style representation.
+     */
 
     private TerminalCursorStyle toTerminalCursorStyle(CursorStyle cursorStyle) {
         return switch (cursorStyle) {
@@ -2214,6 +2527,9 @@ public final class MainWindowFactory {
             case BAR -> TerminalCursorStyle.BAR;
         };
     }
+    /**
+     * Converts the current state into the to terminal font rendering representation.
+     */
 
     private TerminalFontRendering toTerminalFontRendering(FontRenderingMode fontRenderingMode) {
         return switch (fontRenderingMode) {
@@ -2222,6 +2538,9 @@ public final class MainWindowFactory {
             case CLEAR_TYPE -> TerminalFontRendering.CLEAR_TYPE;
         };
     }
+    /**
+     * Converts the current state into the to terminal paste policy representation.
+     */
 
     private TerminalPastePolicy toTerminalPastePolicy(PastePolicy pastePolicy) {
         return switch (pastePolicy) {
@@ -2234,6 +2553,9 @@ public final class MainWindowFactory {
     private int lineCount(String text) {
         return text == null || text.isEmpty() ? 0 : (int) text.chars().filter(character -> character == '\n').count() + 1;
     }
+    /**
+     * Coordinates the private key file helper behavior for the surrounding workflow.
+     */
 
     private String privateKeyFile(SshConnectionParameters parameters) {
         return switch (parameters.authentication()) {
@@ -2241,6 +2563,9 @@ public final class MainWindowFactory {
             case SshAuthentication.PublicKeyFile publicKey -> publicKey.privateKeyFile().toString();
         };
     }
+    /**
+     * Coordinates the authentication helper behavior for the surrounding workflow.
+     */
 
     private SavedServerAuthentication authentication(SshConnectionParameters parameters) {
         return switch (parameters.authentication()) {
@@ -2253,6 +2578,9 @@ public final class MainWindowFactory {
         String value = text == null ? "" : text.trim();
         return value.isEmpty() ? null : Integer.parseInt(value);
     }
+    /**
+     * Coordinates the optional integer or null helper behavior for the surrounding workflow.
+     */
 
     private Integer optionalIntegerOrNull(String text) {
         try {
@@ -2271,6 +2599,9 @@ public final class MainWindowFactory {
     private String nullToEmpty(String text) {
         return text == null ? "" : text;
     }
+    /**
+     * Parses the parse color value from user or protocol input.
+     */
 
     private Optional<Color> parseColor(String text) {
         if (text == null || text.isBlank()) {
@@ -2290,6 +2621,9 @@ public final class MainWindowFactory {
     private String valueLabel(Integer value) {
         return value == null ? "none" : value.toString();
     }
+    /**
+     * Provides group node behavior for desktop application code.
+     */
 
     private static final class GroupNode {
         private final String id;
@@ -2309,12 +2643,18 @@ public final class MainWindowFactory {
             this.authenticationSettings = authenticationSettings;
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public String toString() {
             return name;
         }
     }
 
+    /**
+     * Provides server node behavior for the surrounding package.
+     */
     private static final class ServerNode {
         private SavedServerProfile profile;
         private final boolean persisted;
@@ -2328,11 +2668,101 @@ public final class MainWindowFactory {
             this.persisted = persisted;
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public String toString() {
             return profile.name();
         }
     }
+
+    /**
+     * Provides swing session lifecycle delegate behavior for the surrounding package.
+     */
+    private final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleService.Delegate {
+
+        private final JFrame frame;
+
+        private SwingSessionLifecycleDelegate(JFrame frame) {
+            this.frame = frame;
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public McpSessionOperationResult open(String profileId, String clientId) {
+            Optional<ServerNode> server = findServerById(profileId);
+            if (server.isEmpty()) {
+                return new McpSessionOperationResult(false, "PROFILE_NOT_FOUND", "", "", profileId, "");
+            }
+            if (!server.get().profile.mcpAccessPreset().allowsControl()) {
+                return new McpSessionOperationResult(false, "CAPABILITY_DENIED", "", "", profileId, "");
+            }
+            SwingUtilities.invokeLater(() -> openSession(frame, server.get()));
+            return new McpSessionOperationResult(true, "OPEN_REQUESTED", operationId("open", profileId), "", profileId, "");
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public McpSessionOperationResult close(String sessionId, String clientId) {
+            Optional<ActiveSessionNode> session = findSessionById(sessionId);
+            if (session.isEmpty()) {
+                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
+            }
+            SwingUtilities.invokeLater(() -> {
+                session.get().coordinator.disconnect();
+                mcpSessionRegistry.remove(session.get().id);
+                DefaultMutableTreeNode node = findNode(session.get());
+                if (node != null) {
+                    treeModel.removeNodeFromParent(node);
+                    refreshActionState();
+                }
+            });
+            return new McpSessionOperationResult(true, "CLOSE_REQUESTED", operationId("close", sessionId), sessionId, "", session.get().status.connectionState().name());
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public McpSessionOperationResult reconnect(String sessionId, String clientId) {
+            Optional<ActiveSessionNode> session = findSessionById(sessionId);
+            if (session.isEmpty()) {
+                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
+            }
+            if (!session.get().coordinator.canReconnect()) {
+                return new McpSessionOperationResult(false, "RECONNECT_UNAVAILABLE", "", sessionId, "", session.get().status.connectionState().name());
+            }
+            SwingUtilities.invokeLater(() -> session.get().coordinator.reconnect());
+            return new McpSessionOperationResult(true, "RECONNECT_REQUESTED", operationId("reconnect", sessionId), sessionId, "", session.get().status.connectionState().name());
+        }
+
+        @Override
+        public McpSessionOperationResult select(String sessionId, String clientId) {
+            Optional<ActiveSessionNode> session = findSessionById(sessionId);
+            if (session.isEmpty()) {
+                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
+            }
+            SwingUtilities.invokeLater(() -> {
+                DefaultMutableTreeNode node = findNode(session.get());
+                if (node != null) {
+                    connectionTree.setSelectionPath(new TreePath(node.getPath()));
+                }
+            });
+            return new McpSessionOperationResult(true, "SELECT_REQUESTED", operationId("select", sessionId), sessionId, "", session.get().status.connectionState().name());
+        }
+
+        private String operationId(String action, String id) {
+            return action + "-" + id + "-" + System.currentTimeMillis();
+        }
+    }
+    /**
+     * Provides active session node behavior for desktop application code.
+     */
 
     private static final class ActiveSessionNode {
         private final String id;
@@ -2356,12 +2786,18 @@ public final class MainWindowFactory {
             this.coordinator = coordinator;
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public String toString() {
             return title + " [" + status.connectionState() + "]";
         }
     }
 
+    /**
+     * Provides connection tree cell renderer behavior for the surrounding package.
+     */
     private static final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         private static final long serialVersionUID = 1L;
 
@@ -2397,6 +2833,9 @@ public final class MainWindowFactory {
             return new NodeIcon(new Color(68, 157, 99), NodeIconKind.SESSION_ACTIVE);
         }
     }
+    /**
+     * Enumerates node icon kind values used by desktop application behavior.
+     */
 
     private enum NodeIconKind {
         GROUP,
@@ -2405,6 +2844,9 @@ public final class MainWindowFactory {
         SESSION_DISCONNECTED,
         SESSION_RECONNECT_FAILED
     }
+    /**
+     * Provides node icon behavior for desktop application code.
+     */
 
     private static final class NodeIcon implements Icon {
         private final Color color;
@@ -2415,6 +2857,9 @@ public final class MainWindowFactory {
             this.kind = kind;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             graphics.setColor(color);
@@ -2448,18 +2893,30 @@ public final class MainWindowFactory {
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int getIconWidth() {
             return 16;
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public int getIconHeight() {
             return 16;
         }
     }
 
+    /**
+     * Provides inherit icon behavior for the surrounding package.
+     */
     private static final class InheritIcon implements Icon {
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             graphics.setColor(new Color(75, 85, 99));
@@ -2468,11 +2925,17 @@ public final class MainWindowFactory {
             graphics.drawLine(x + 4, y + 8, x + 8, y + 10);
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int getIconWidth() {
             return 16;
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public int getIconHeight() {
             return 16;
@@ -2499,11 +2962,17 @@ public final class MainWindowFactory {
         }
     }
 
+    /**
+     * Enumerates palette icon kind values used by desktop application behavior.
+     */
     private enum PaletteIconKind {
         NONE,
         SPECIAL,
         FOLLOWING
     }
+    /**
+     * Provides palette icon behavior for desktop application code.
+     */
 
     private static final class PaletteIcon implements Icon {
 
@@ -2515,6 +2984,9 @@ public final class MainWindowFactory {
             this.kind = kind;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             Graphics2D graphics2d = (Graphics2D) graphics.create();
@@ -2540,17 +3012,26 @@ public final class MainWindowFactory {
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public int getIconWidth() {
             return SIZE;
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public int getIconHeight() {
             return SIZE;
         }
     }
 
+    /**
+     * Provides visual preview behavior for the surrounding package.
+     */
     private final class VisualPreview extends JComponent {
         private static final long serialVersionUID = 1L;
         private final transient TerminalPreferences ancestor;
@@ -2596,6 +3077,9 @@ public final class MainWindowFactory {
             this.tintStrengthField = tintStrengthField;
             setPreferredSize(new Dimension(240, 96));
         }
+        /**
+         * {@inheritDoc}
+         */
 
         @Override
         protected void paintComponent(Graphics graphics) {
@@ -2678,6 +3162,9 @@ public final class MainWindowFactory {
                 graphics2d.dispose();
             }
         }
+        /**
+         * Applies the apply font rendering operation to the current state.
+         */
 
         private void applyFontRendering(Graphics2D graphics, FontRenderingMode fontRenderingMode) {
             switch (fontRenderingMode) {

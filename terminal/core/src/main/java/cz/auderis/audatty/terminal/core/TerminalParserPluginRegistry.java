@@ -2,6 +2,9 @@ package cz.auderis.audatty.terminal.core;
 
 import java.util.List;
 import java.util.Optional;
+/**
+ * Provides terminal parser plugin registry behavior for terminal core code.
+ */
 
 public final class TerminalParserPluginRegistry {
 
@@ -12,18 +15,30 @@ public final class TerminalParserPluginRegistry {
                 ? List.of(new DefaultTerminalParserPlugin())
                 : List.copyOf(plugins);
     }
+    /**
+     * Handles the defaults operation.
+     */
 
     public static TerminalParserPluginRegistry defaults() {
         return new TerminalParserPluginRegistry(List.of(new DefaultTerminalParserPlugin()));
     }
+    /**
+     * Handles the plugins operation.
+     */
 
     public List<TerminalParserPlugin> plugins() {
         return plugins;
     }
+    /**
+     * Handles the default plugin operation.
+     */
 
     public TerminalParserPlugin defaultPlugin() {
         return plugins.getFirst();
     }
+    /**
+     * Handles the find by id operation.
+     */
 
     public Optional<TerminalParserPlugin> findById(String id) {
         if (id == null || id.isBlank()) {
@@ -33,6 +48,9 @@ public final class TerminalParserPluginRegistry {
                 .filter(plugin -> id.equals(plugin.id()))
                 .findFirst();
     }
+    /**
+     * Selects the select target.
+     */
 
     public TerminalParserPlugin select(String preferredId) {
         return findById(preferredId).orElseGet(this::defaultPlugin);

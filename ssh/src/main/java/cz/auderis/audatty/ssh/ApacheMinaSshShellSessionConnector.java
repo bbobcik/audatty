@@ -23,6 +23,9 @@ import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+/**
+ * Provides apache mina ssh shell session connector behavior for SSH transport code.
+ */
 
 @Slf4j
 public final class ApacheMinaSshShellSessionConnector implements SshShellSessionConnector {
@@ -53,6 +56,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         this.terminalIdentity = terminalIdentity == null ? SshTerminalIdentity.conservativeDefault() : terminalIdentity;
         this.readerExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("audatty-ssh-reader-", 0).factory());
     }
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     public SshTerminalIdentity terminalIdentity() {
@@ -123,6 +129,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             }
         });
     }
+    /**
+     * Coordinates the configure authentication helper behavior for the surrounding workflow.
+     */
 
     private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
@@ -132,6 +141,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.trace("Loaded {} SSH private key identity/identities from {}", keyPairs.size(), publicKeyFile.privateKeyFile());
         }
     }
+    /**
+     * Coordinates the authenticate helper behavior for the surrounding workflow.
+     */
 
     private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.Password password) {
@@ -142,6 +154,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         }
         session.auth().verify(AUTH_TIMEOUT);
     }
+    /**
+     * Coordinates the configure keepalive helper behavior for the surrounding workflow.
+     */
 
     private void configureKeepalive(ClientSession session, SshKeepalivePolicy keepalivePolicy) {
         SshKeepalivePolicy policy = keepalivePolicy == null ? SshKeepalivePolicy.disabled() : keepalivePolicy;
@@ -152,6 +167,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         session.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE, policy.interval());
         log.info("SSH keepalive enabled intervalSeconds={}", policy.interval().toSeconds());
     }
+    /**
+     * Coordinates the start port forwarding helper behavior for the surrounding workflow.
+     */
 
     private List<AutoCloseable> startPortForwarding(ClientSession session, List<SshPortForwardingRule> rules) throws IOException {
         if (rules == null || rules.isEmpty()) {
@@ -177,6 +195,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         log.info("Started {} SSH port forwarding rule(s)", trackers.size());
         return List.copyOf(trackers);
     }
+    /**
+     * Coordinates the start port forwarding rule helper behavior for the surrounding workflow.
+     */
 
     private AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
         SshdSocketAddress bindAddress = new SshdSocketAddress(rule.bindHost(), rule.bindPort());
@@ -190,6 +211,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             case DYNAMIC -> session.createDynamicPortForwardingTracker(bindAddress);
         };
     }
+    /**
+     * Coordinates the pty helper behavior for the surrounding workflow.
+     */
 
     private PtyChannelConfiguration pty(TerminalSize size) {
         PtyChannelConfiguration pty = new PtyChannelConfiguration();
@@ -198,6 +222,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         pty.setPtyLines(size.rows());
         return pty;
     }
+    /**
+     * Provides apache mina ssh shell session behavior for SSH transport code.
+     */
 
     private static final class ApacheMinaSshShellSession implements SshShellSession {
 
@@ -225,11 +252,17 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             this.state = SshConnectionState.CONNECTED;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public SshConnectionState state() {
             return state;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void write(byte[] bytes) throws IOException {
             log.trace("Writing {} byte(s) to SSH shell channel", bytes.length);
@@ -238,12 +271,18 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             input.flush();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void resize(TerminalSize size) throws IOException {
             log.trace("Sending SSH window-change {}x{}", size.columns(), size.rows());
             channel.sendWindowChange(size.columns(), size.rows());
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void close() throws IOException {
             if (!closed.compareAndSet(false, true)) {
@@ -283,6 +322,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 }
             });
         }
+        /**
+         * Handles the handle remote channel closed event for the current state.
+         */
 
         private void handleRemoteChannelClosed() {
             log.info("SSH shell channel closed by remote");
@@ -303,6 +345,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));
             }
         }
+        /**
+         * Closes the close port forwarding flow and updates related state.
+         */
 
         private void closePortForwarding() {
             for (AutoCloseable tracker : forwardingTrackers) {

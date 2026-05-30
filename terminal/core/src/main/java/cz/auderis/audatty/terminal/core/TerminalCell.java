@@ -21,6 +21,9 @@ public final class TerminalCell {
     public TerminalCell(char character) {
         this(character, TerminalTextStyle.defaults());
     }
+    /**
+     * Coordinates the terminal cell helper behavior for the surrounding workflow.
+     */
 
     public TerminalCell(String text, int width, TerminalTextStyle style) {
         if (text == null) {
@@ -45,18 +48,30 @@ public final class TerminalCell {
         this.width = width;
         this.style = style;
     }
+    /**
+     * Handles the blank operation.
+     */
 
     public static TerminalCell blank() {
         return blank(TerminalTextStyle.defaults());
     }
+    /**
+     * Handles the blank operation.
+     */
 
     public static TerminalCell blank(TerminalTextStyle style) {
         return new TerminalCell(" ", 1, style);
     }
+    /**
+     * Handles the continuation operation.
+     */
 
     public static TerminalCell continuation(TerminalTextStyle style) {
         return new TerminalCell("", 0, style);
     }
+    /**
+     * Handles the append code point operation.
+     */
 
     public TerminalCell appendCodePoint(int codePoint) {
         if (width == 0) {
@@ -64,18 +79,30 @@ public final class TerminalCell {
         }
         return new TerminalCell(text + new String(Character.toChars(codePoint)), width, style);
     }
+    /**
+     * Handles the text operation.
+     */
 
     public String text() {
         return text;
     }
+    /**
+     * Handles the width operation.
+     */
 
     public int width() {
         return width;
     }
+    /**
+     * Handles the style operation.
+     */
 
     public TerminalTextStyle style() {
         return style;
     }
+    /**
+     * Handles the character operation.
+     */
 
     public char character() {
         return text.isEmpty() ? ' ' : text.charAt(0);

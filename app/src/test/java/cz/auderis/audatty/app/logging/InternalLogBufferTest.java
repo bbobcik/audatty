@@ -6,8 +6,14 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides internal log buffer test behavior for application logging code.
+ */
 
 class InternalLogBufferTest {
+    /**
+     * Coordinates the should discard old debug groups when all message capacity is exceeded helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldDiscardOldDebugGroupsWhenAllMessageCapacityIsExceeded() {
@@ -31,6 +37,9 @@ class InternalLogBufferTest {
                         InternalLogLevel.INFO,
                         InternalLogLevel.INFO);
     }
+    /**
+     * Coordinates the should retain info groups without trace and debug details helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRetainInfoGroupsWithoutTraceAndDebugDetails() {
@@ -50,6 +59,9 @@ class InternalLogBufferTest {
         assertThat(snapshot.retainedMessages())
                 .allSatisfy(record -> assertThat(record.retained()).isTrue());
     }
+    /**
+     * Coordinates the should retain warning groups without trace records helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRetainWarningGroupsWithoutTraceRecords() {
@@ -76,6 +88,9 @@ class InternalLogBufferTest {
                 .extracting(InternalLogRecord::level)
                 .containsExactly(InternalLogLevel.DEBUG, InternalLogLevel.WARN, InternalLogLevel.ERROR, InternalLogLevel.INFO);
     }
+    /**
+     * Coordinates the should drop oldest retained groups when retained capacity is exceeded helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldDropOldestRetainedGroupsWhenRetainedCapacityIsExceeded() {
@@ -107,6 +122,9 @@ class InternalLogBufferTest {
             buffer.append(record(timestamp, level));
         }
     }
+    /**
+     * Records the record observation for diagnostics and semantic state.
+     */
 
     private static InternalLogRecord record(Instant timestamp, InternalLogLevel level) {
         return new InternalLogRecord(

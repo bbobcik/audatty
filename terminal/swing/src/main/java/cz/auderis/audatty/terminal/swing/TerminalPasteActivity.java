@@ -4,6 +4,9 @@ import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 
 import java.util.List;
 import java.util.Optional;
+/**
+ * Carries terminal paste activity data across Swing terminal boundaries.
+ */
 
 public record TerminalPasteActivity(
         TerminalPastePolicyOutcome outcome,

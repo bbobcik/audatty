@@ -6,17 +6,26 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+/**
+ * Provides generic terminal paste inspector behavior for terminal paste inspection code.
+ */
 
 @Slf4j
 public final class GenericTerminalPasteInspector implements TerminalPasteInspector {
 
     public static final String ID = "generic";
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String id() {
         return ID;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public PasteInspectionResult inspect(String text) {
         if (text == null || text.isEmpty()) {
@@ -68,6 +77,9 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
             }
         }
     }
+    /**
+     * Coordinates the add bidi control findings helper behavior for the surrounding workflow.
+     */
 
     private static void addBidiControlFindings(String text, List<PasteInspectionFinding> findings) {
         for (int index = 0; index < text.length();) {
@@ -90,6 +102,9 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
     private static boolean endsWithLineBreak(String text) {
         return text.endsWith("\n") || text.endsWith("\r");
     }
+    /**
+     * Returns whether is bidi control is true for the current state.
+     */
 
     private static boolean isBidiControl(int codePoint) {
         return switch (codePoint) {

@@ -7,6 +7,9 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides application settings store test behavior for persisted settings code.
+ */
 
 class ApplicationSettingsStoreTest {
 
@@ -21,6 +24,9 @@ class ApplicationSettingsStoreTest {
         // When / Then
         assertThat(store.load()).isEqualTo(ApplicationSettings.defaults());
     }
+    /**
+     * Coordinates the should save and load settings helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldSaveAndLoadSettings() throws Exception {
@@ -41,6 +47,9 @@ class ApplicationSettingsStoreTest {
         // Then
         assertThat(store.load()).isEqualTo(settings);
     }
+    /**
+     * Coordinates the should load phase one settings with default terminal preferences helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldLoadPhaseOneSettingsWithDefaultTerminalPreferences() throws Exception {
@@ -68,6 +77,9 @@ class ApplicationSettingsStoreTest {
         assertThat(settings.mcpSettings()).isEqualTo(McpSettings.defaults());
         assertThat(settings.inputSequences()).isEmpty();
     }
+    /**
+     * Coordinates the should default missing saved server mcp access to disabled helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldDefaultMissingSavedServerMcpAccessToDisabled() throws Exception {
@@ -101,5 +113,47 @@ class ApplicationSettingsStoreTest {
                 .singleElement()
                 .extracting(SavedServerProfile::mcpAccessEnabled)
                 .isEqualTo(false);
+        assertThat(settings.rootGroup().servers())
+                .singleElement()
+                .extracting(SavedServerProfile::mcpAccessPreset)
+                .isEqualTo(McpAccessPreset.OFF);
+    }
+    /**
+     * Coordinates the should map legacy saved server mcp access flag to read only preset helper behavior for the surrounding workflow.
+     */
+
+    @Test
+    void shouldMapLegacySavedServerMcpAccessFlagToReadOnlyPreset() throws Exception {
+        // Given
+        Path settingsFile = tempDir.resolve("settings.json");
+        Files.writeString(settingsFile, """
+                {
+                  "applicationName": "Audatty",
+                  "lastPort": 22,
+                  "rootGroup": {
+                    "id": "root",
+                    "name": "Connections",
+                    "servers": [
+                      {
+                        "id": "server-1",
+                        "name": "Server",
+                        "host": "example.test",
+                        "port": 22,
+                        "mcpAccessEnabled": true
+                      }
+                    ]
+                  }
+                }
+                """);
+        ApplicationSettingsStore store = new ApplicationSettingsStore(settingsFile, new SettingsJsonMapper());
+
+        // When
+        ApplicationSettings settings = store.load();
+
+        // Then
+        assertThat(settings.rootGroup().servers())
+                .singleElement()
+                .extracting(SavedServerProfile::mcpAccessPreset)
+                .isEqualTo(McpAccessPreset.READ_ONLY);
     }
 }

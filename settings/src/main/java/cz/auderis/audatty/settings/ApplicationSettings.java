@@ -2,6 +2,12 @@ package cz.auderis.audatty.settings;
 
 import java.util.List;
 
+/**
+ * Root persisted application settings document.
+ *
+ * <p>The record preserves compatibility with older settings files by supplying
+ * defaults for fields introduced after the first implementation phases.</p>
+ */
 public record ApplicationSettings(
         String applicationName,
         String lastHost,
@@ -63,6 +69,9 @@ public record ApplicationSettings(
         }
         scrollbackSize = terminalPreferences.scrollbackSize();
     }
+    /**
+     * Handles the defaults operation.
+     */
 
     public static ApplicationSettings defaults() {
         return new ApplicationSettings(
@@ -129,6 +138,9 @@ public record ApplicationSettings(
     ) {
         this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null, null, null);
     }
+    /**
+     * Handles the with input sequences operation.
+     */
 
     public ApplicationSettings withInputSequences(List<InputSequence> newInputSequences) {
         return new ApplicationSettings(
@@ -145,6 +157,9 @@ public record ApplicationSettings(
                 presentationSettings,
                 sensitiveTextEntries);
     }
+    /**
+     * Handles the with sensitive text entries operation.
+     */
 
     public ApplicationSettings withSensitiveTextEntries(List<SensitiveTextEntry> newSensitiveTextEntries) {
         return new ApplicationSettings(

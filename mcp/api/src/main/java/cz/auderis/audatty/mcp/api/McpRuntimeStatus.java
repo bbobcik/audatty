@@ -1,4 +1,7 @@
 package cz.auderis.audatty.mcp.api;
+/**
+ * Carries mcp runtime status data across MCP API boundaries.
+ */
 
 public record McpRuntimeStatus(
         McpRuntimeState state,

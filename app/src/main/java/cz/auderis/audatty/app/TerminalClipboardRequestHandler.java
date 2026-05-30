@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app;
+/**
+ * Defines the contract for terminal clipboard request handler integrations in desktop application code.
+ */
 
 @FunctionalInterface
 interface TerminalClipboardRequestHandler {

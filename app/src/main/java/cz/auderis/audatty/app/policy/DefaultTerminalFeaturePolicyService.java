@@ -7,10 +7,16 @@ import cz.auderis.audatty.terminal.swing.TerminalPastePolicyDecision;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+/**
+ * Provides default terminal feature policy service behavior for terminal policy code.
+ */
 
 @Slf4j
 public final class DefaultTerminalFeaturePolicyService implements TerminalFeaturePolicyService {
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TerminalPastePolicyDecision decidePaste(TerminalPastePolicyContext context) {
         TerminalPastePolicyDecision decision = decide(context);
@@ -25,6 +31,9 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
         return decision;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TerminalFeaturePolicyDecision decideClipboardRequest(TerminalSemanticEvent event, SessionPolicyContext context) {
         SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;
@@ -45,6 +54,9 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
         return decision;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public TerminalFeaturePolicyDecision decideHyperlink(TerminalSemanticEvent event, SessionPolicyContext context) {
         SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;

@@ -6,6 +6,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+/**
+ * Provides application settings store behavior for persisted settings code.
+ */
 
 @Slf4j
 public final class ApplicationSettingsStore {
@@ -17,6 +20,9 @@ public final class ApplicationSettingsStore {
         this.path = path;
         this.objectMapper = mapper.objectMapper();
     }
+    /**
+     * Handles the load operation.
+     */
 
     public ApplicationSettings load() throws IOException {
         log.trace("Loading application settings path={}", path);
@@ -28,6 +34,9 @@ public final class ApplicationSettingsStore {
         log.debug("Application settings loaded path={}", path);
         return settings;
     }
+    /**
+     * Handles the save operation.
+     */
 
     public void save(ApplicationSettings settings) throws IOException {
         log.trace("Saving application settings path={}", path);

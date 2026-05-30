@@ -9,11 +9,17 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicBoolean;
+/**
+ * Provides sftp transfer engine behavior for SSH transport code.
+ */
 
 @Slf4j
 final class SftpTransferEngine {
 
     private static final int BUFFER_SIZE = 64 * 1024;
+    /**
+     * Coordinates the download helper behavior for the surrounding workflow.
+     */
 
     void download(RemoteFiles remote, String remotePath, Path localPath, boolean overwrite, AtomicBoolean cancelled, SftpTransferListener listener) throws IOException {
         log.debug("SFTP transfer engine download preparing remotePath={} localPath={} overwrite={}", remotePath, localPath, overwrite);
@@ -28,6 +34,9 @@ final class SftpTransferEngine {
             copy(input, output, totalBytes, cancelled, listener);
         }
     }
+    /**
+     * Coordinates the upload helper behavior for the surrounding workflow.
+     */
 
     void upload(RemoteFiles remote, Path localPath, String remotePath, boolean overwrite, AtomicBoolean cancelled, SftpTransferListener listener) throws IOException {
         log.debug("SFTP transfer engine upload preparing localPath={} remotePath={} overwrite={}", localPath, remotePath, overwrite);
@@ -41,6 +50,9 @@ final class SftpTransferEngine {
             copy(input, output, totalBytes, cancelled, listener);
         }
     }
+    /**
+     * Coordinates the copy helper behavior for the surrounding workflow.
+     */
 
     private void copy(InputStream input, OutputStream output, long totalBytes, AtomicBoolean cancelled, SftpTransferListener listener) throws IOException {
         byte[] buffer = new byte[BUFFER_SIZE];
@@ -60,6 +72,9 @@ final class SftpTransferEngine {
         output.flush();
         log.debug("SFTP transfer engine copy completed transferredBytes={} totalBytes={}", transferred, totalBytes);
     }
+    /**
+     * Defines the contract for remote files integrations in SSH transport code.
+     */
 
     interface RemoteFiles {
 

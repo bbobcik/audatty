@@ -11,11 +11,17 @@ import cz.auderis.audatty.mcp.api.McpSessionDiagnostics;
 import cz.auderis.audatty.mcp.api.McpSessionSemanticSnapshot;
 import cz.auderis.audatty.mcp.api.McpTerminalHealth;
 import cz.auderis.audatty.mcp.api.McpTool;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+/**
+ * Provides diagnostics mcp operations behavior for desktop application code.
+ */
 
 @Slf4j
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class DiagnosticsMcpOperations implements McpOperations {
 
     static final String LOGS_RESOURCE_URI = "audatty://logs/internal";
@@ -25,11 +31,9 @@ final class DiagnosticsMcpOperations implements McpOperations {
 
     private final AppMcpSessionRegistry sessionRegistry;
 
-    @Inject
-    DiagnosticsMcpOperations(AppMcpSessionRegistry sessionRegistry) {
-        this.sessionRegistry = sessionRegistry;
-    }
-
+    /**
+     * Reads the read internal logs data from the current source.
+     */
     @McpResource(
             uri = LOGS_RESOURCE_URI,
             name = "Internal diagnostics log",

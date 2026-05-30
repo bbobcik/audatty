@@ -5,9 +5,15 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides presentation settings test behavior for persisted settings code.
+ */
 
 class PresentationSettingsTest {
 
+    /**
+     * Coordinates the should normalize missing font settings helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             ,   0,  Monospaced, 28

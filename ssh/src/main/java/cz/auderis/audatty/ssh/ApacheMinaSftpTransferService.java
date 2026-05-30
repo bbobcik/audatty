@@ -39,6 +39,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     private final SftpTransferEngine transferEngine;
     private final ExecutorService transferExecutor;
 
+    /**
+     * Creates an SFTP service that preserves normal SSH authentication and host-key policy.
+     */
     @Inject
     public ApacheMinaSftpTransferService(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
         this.clientFactory = clientFactory;
@@ -142,6 +145,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             listener.onFailed(exception);
         }
     }
+    /**
+     * Coordinates the connect helper behavior for the surrounding workflow.
+     */
 
     private ConnectedSftp connect(SshConnectionParameters parameters) throws IOException {
         log.info("SFTP connection started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -178,6 +184,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             throw exception;
         }
     }
+    /**
+     * Coordinates the configure authentication helper behavior for the surrounding workflow.
+     */
 
     private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
@@ -186,6 +195,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             log.debug("SFTP public-key authentication configured keyIdentityCount={}", keyPairs.size());
         }
     }
+    /**
+     * Coordinates the authenticate helper behavior for the surrounding workflow.
+     */
 
     private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
         if (authentication instanceof SshAuthentication.Password password) {
@@ -196,6 +208,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         }
         session.auth().verify(AUTH_TIMEOUT);
     }
+    /**
+     * Coordinates the normalize directory helper behavior for the surrounding workflow.
+     */
 
     private static String normalizeDirectory(String remoteDirectory) {
         if (remoteDirectory == null || remoteDirectory.isBlank()) {
@@ -203,6 +218,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         }
         return remoteDirectory.trim();
     }
+    /**
+     * Coordinates the child path helper behavior for the surrounding workflow.
+     */
 
     private static String childPath(String directory, String name) {
         if (".".equals(directory)) {
@@ -213,6 +231,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         }
         return directory + '/' + name;
     }
+    /**
+     * Coordinates the transfer context helper behavior for the surrounding workflow.
+     */
 
     private static TransferContext transferContext(SshConnectionParameters parameters, String direction, String remotePath, String localPath) {
         return new TransferContext(
@@ -227,10 +248,16 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     private static Instant modifiedTime(SftpClient.Attributes attributes) {
         return attributes.getModifyTime() == null ? Instant.EPOCH : attributes.getModifyTime().toInstant();
     }
+    /**
+     * Defines the contract for transfer work integrations in SSH transport code.
+     */
 
     private interface TransferWork {
         void run() throws IOException;
     }
+    /**
+     * Carries transfer context data across SSH transport boundaries.
+     */
 
     private record TransferContext(
             String host,
@@ -240,25 +267,40 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             String remotePath,
             String localPath) {
     }
+    /**
+     * Provides transfer handle behavior for SSH transport code.
+     */
 
     private static final class TransferHandle implements SftpTransferHandle {
 
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void cancel() {
             cancelled.set(true);
             log.info("SFTP transfer handle cancelled");
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public boolean cancelled() {
             return cancelled.get();
         }
     }
 
+    /**
+     * Provides connected sftp behavior for the surrounding package.
+     */
     private record ConnectedSftp(SshClient client, ClientSession session, SftpClient sftp) implements AutoCloseable {
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public void close() throws IOException {
             try {
@@ -271,8 +313,14 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         }
     }
 
+    /**
+     * Provides mina remote files behavior for the surrounding package.
+     */
     private record MinaRemoteFiles(SftpClient client) implements SftpTransferEngine.RemoteFiles {
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public boolean exists(String remotePath) throws IOException {
             try {
@@ -285,11 +333,17 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             }
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public long size(String remotePath) throws IOException {
             return client.stat(remotePath).getSize();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public InputStream read(String remotePath) throws IOException {
             return client.read(remotePath);

@@ -6,8 +6,14 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides settings json mapper test behavior for persisted settings code.
+ */
 
 class SettingsJsonMapperTest {
+    /**
+     * Coordinates the should round trip application settings helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRoundTripApplicationSettings() throws Exception {
@@ -26,7 +32,7 @@ class SettingsJsonMapperTest {
                 "",
                 "Incident Bridge",
                 InheritableTerminalPreferences.empty(),
-                true,
+                McpAccessPreset.CONTROL_AND_PROBES,
                 new AntiIdleSettings(true, 60, " \b"),
                 new SshKeepaliveSettings(true, 30),
                 List.of(new PortForwardingRule(

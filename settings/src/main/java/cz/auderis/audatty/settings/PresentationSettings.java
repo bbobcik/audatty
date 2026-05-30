@@ -1,4 +1,7 @@
 package cz.auderis.audatty.settings;
+/**
+ * Carries presentation settings data across persisted settings boundaries.
+ */
 
 public record PresentationSettings(
         String titleFontFamily,
@@ -18,10 +21,16 @@ public record PresentationSettings(
         titleForegroundColor = normalizedColor(titleForegroundColor, "Presentation title foreground color");
         titleBackgroundColor = normalizedColor(titleBackgroundColor, "Presentation title background color");
     }
+    /**
+     * Handles the defaults operation.
+     */
 
     public static PresentationSettings defaults() {
         return new PresentationSettings("Monospaced", 28, null, null, false);
     }
+    /**
+     * Coordinates the normalized color helper behavior for the surrounding workflow.
+     */
 
     private static String normalizedColor(String value, String label) {
         if (value != null && value.isBlank()) {

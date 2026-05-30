@@ -3,12 +3,18 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 
 import java.util.Optional;
+/**
+ * Carries sftp initial directory data across desktop application boundaries.
+ */
 
 record SftpInitialDirectory(String path, boolean trusted, String detail) {
 
     static SftpInitialDirectory none() {
         return new SftpInitialDirectory("", false, "No terminal current directory is available.");
     }
+    /**
+     * Creates state from the from representation.
+     */
 
     static SftpInitialDirectory from(Optional<SessionCurrentDirectory> currentDirectory) {
         if (currentDirectory.isEmpty()) {
@@ -16,6 +22,9 @@ record SftpInitialDirectory(String path, boolean trusted, String detail) {
         }
         return from(currentDirectory.get());
     }
+    /**
+     * Creates state from the from representation.
+     */
 
     static SftpInitialDirectory from(SessionCurrentDirectory currentDirectory) {
         if (currentDirectory.path().isBlank()) {

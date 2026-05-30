@@ -28,8 +28,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal session coordinator test behavior for desktop application code.
+ */
 
 class TerminalSessionCoordinatorTest {
+    /**
+     * Coordinates the should write terminal input to connected session helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldWriteTerminalInputToConnectedSession() throws InterruptedException {
@@ -51,6 +57,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().bytesSent()).isEqualTo(1);
         assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().lastSentAt()).isPresent();
     }
+    /**
+     * Coordinates the should mark prompt idle session as command editing when user input is sent helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldMarkPromptIdleSessionAsCommandEditingWhenUserInputIsSent() throws InterruptedException {
@@ -74,6 +83,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().shellStateProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-input"));
     }
+    /**
+     * Coordinates the should connect with last reported terminal size helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldConnectWithLastReportedTerminalSize() throws InterruptedException {
@@ -91,6 +103,9 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(connector.initialSize).isEqualTo(panel.currentTerminalSize());
     }
+    /**
+     * Coordinates the should refresh terminal size before connecting helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRefreshTerminalSizeBeforeConnecting() throws InterruptedException {
@@ -113,6 +128,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().terminalSizeProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
+    /**
+     * Coordinates the should ignore input after remote channel close helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldIgnoreInputAfterRemoteChannelClose() throws InterruptedException {
@@ -133,6 +151,9 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(connector.session.writes).isEmpty();
     }
+    /**
+     * Coordinates the should enable reconnect for successful public key connection helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEnableReconnectForSuccessfulPublicKeyConnection() throws InterruptedException {
@@ -152,6 +173,9 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(coordinator.canReconnect()).isTrue();
     }
+    /**
+     * Coordinates the should not enable reconnect for password connection helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldNotEnableReconnectForPasswordConnection() throws InterruptedException {
@@ -167,6 +191,9 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(coordinator.canReconnect()).isFalse();
     }
+    /**
+     * Coordinates the should report alternate screen status after output changes screen buffer helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReportAlternateScreenStatusAfterOutputChangesScreenBuffer() throws InterruptedException {
@@ -189,6 +216,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().alternateScreenProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
+    /**
+     * Coordinates the should aggregate terminal semantic events from output helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAggregateTerminalSemanticEventsFromOutput() throws InterruptedException {
@@ -217,6 +247,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().bytesReceived()).isGreaterThan(0);
         assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().lastReceivedAt()).isPresent();
     }
+    /**
+     * Coordinates the should aggregate connection steps into semantic snapshot helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAggregateConnectionStepsIntoSemanticSnapshot() throws InterruptedException {
@@ -239,6 +272,9 @@ class TerminalSessionCoordinatorTest {
                     assertThat(step.source()).isEqualTo("ssh-session");
                 });
     }
+    /**
+     * Coordinates the should track reconnect requests in connection health helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldTrackReconnectRequestsInConnectionHealth() throws InterruptedException {
@@ -259,6 +295,9 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().reconnectCount()).isEqualTo(1);
     }
+    /**
+     * Coordinates the should aggregate paste activity into semantic snapshot helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAggregatePasteActivityIntoSemanticSnapshot() {
@@ -280,6 +319,9 @@ class TerminalSessionCoordinatorTest {
                     assertThat(activity.attributes().get("findings")).contains("paste.trailing-newline");
                 });
     }
+    /**
+     * Coordinates the should aggregate terminal focus into semantic snapshot helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAggregateTerminalFocusIntoSemanticSnapshot() {
@@ -298,6 +340,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().terminalFocusProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
+    /**
+     * Coordinates the should record special key mode into semantic snapshot helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRecordSpecialKeyModeIntoSemanticSnapshot() {
@@ -315,6 +360,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource().snapshot().specialKeyModeProvenance())
                 .hasValueSatisfying(provenance -> assertThat(provenance.source()).isEqualTo("terminal-panel"));
     }
+    /**
+     * Coordinates the should replay input sequence through paste inspection and record activity helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReplayInputSequenceThroughPasteInspectionAndRecordActivity() throws InterruptedException {
@@ -340,6 +388,9 @@ class TerminalSessionCoordinatorTest {
                 .doesNotContainValue("first\r\nsecond");
     }
 
+    /**
+     * Coordinates the should send sensitive text through redacted path helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             true,  true
@@ -377,6 +428,9 @@ class TerminalSessionCoordinatorTest {
             assertThat(coordinator.semanticStateSource().snapshot().recentLocalActivities()).isEmpty();
         }
     }
+    /**
+     * Coordinates the should aggregate port forwarding activity after connection helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAggregatePortForwardingActivityAfterConnection() throws InterruptedException {
@@ -413,6 +467,9 @@ class TerminalSessionCoordinatorTest {
                     assertThat(activity.attributes()).doesNotContainValue("target");
                 });
     }
+    /**
+     * Coordinates the should record redacted sftp transfer activity helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRecordRedactedSftpTransferActivity() {
@@ -439,6 +496,9 @@ class TerminalSessionCoordinatorTest {
                     assertThat(activity.attributes()).doesNotContainValue("/srv/secret.txt");
                 });
     }
+    /**
+     * Coordinates the should record policy decisions for clipboard and hyperlink events helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRecordPolicyDecisionsForClipboardAndHyperlinkEvents() throws InterruptedException {
@@ -490,6 +550,9 @@ class TerminalSessionCoordinatorTest {
                 .doesNotContainValue("c2VjcmV0")
                 .doesNotContainValue("secret");
     }
+    /**
+     * Coordinates the should record redacted hyperlink activation activity helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRecordRedactedHyperlinkActivationActivity() {
@@ -523,6 +586,9 @@ class TerminalSessionCoordinatorTest {
         assertThat(connector.connected.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(connector.session).isNotNull();
     }
+    /**
+     * Coordinates the await condition helper behavior for the surrounding workflow.
+     */
 
     private static void awaitCondition(BooleanSupplier condition) throws InterruptedException {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
@@ -530,6 +596,9 @@ class TerminalSessionCoordinatorTest {
             Thread.sleep(10);
         }
     }
+    /**
+     * Provides fake connector behavior for desktop application code.
+     */
 
     private static final class FakeConnector implements SshShellSessionConnector {
         private final CountDownLatch connected = new CountDownLatch(1);
@@ -552,19 +621,31 @@ class TerminalSessionCoordinatorTest {
         }
     }
 
+    /**
+     * Provides fake session behavior for desktop application code.
+     */
     private static final class FakeSession implements SshShellSession {
         private final List<byte[]> writes = new ArrayList<>();
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public SshConnectionState state() {
             return SshConnectionState.CONNECTED;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void write(byte[] bytes) {
             writes.add(bytes.clone());
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void resize(TerminalSize size) {
         }

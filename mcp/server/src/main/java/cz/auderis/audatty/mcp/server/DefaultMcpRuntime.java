@@ -19,6 +19,9 @@ import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+/**
+ * Provides default mcp runtime behavior for MCP server code.
+ */
 
 @Slf4j
 public final class DefaultMcpRuntime implements McpRuntime {
@@ -49,6 +52,9 @@ public final class DefaultMcpRuntime implements McpRuntime {
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public synchronized void start() {
         if (server != null) {
@@ -89,6 +95,9 @@ public final class DefaultMcpRuntime implements McpRuntime {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public synchronized void stop() {
         if (server != null) {
@@ -105,6 +114,9 @@ public final class DefaultMcpRuntime implements McpRuntime {
         log.info("MCP server stopped");
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public synchronized McpRuntimeStatus status() {
         return status;
@@ -141,6 +153,9 @@ public final class DefaultMcpRuntime implements McpRuntime {
             throw exception;
         }
     }
+    /**
+     * Coordinates the send helper behavior for the surrounding workflow.
+     */
 
     private void send(HttpExchange exchange, int statusCode, Object response) throws IOException {
         byte[] bytes = objectMapper.writeValueAsBytes(response);

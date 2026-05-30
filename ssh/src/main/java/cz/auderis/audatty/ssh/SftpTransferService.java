@@ -6,6 +6,9 @@ import java.util.List;
 
 /**
  * SFTP browsing and transfer entry point.
+ *
+ * <p>Implementations open transport resources independently from the shell
+ * session so file-transfer lifecycle does not control terminal lifecycle.</p>
  */
 public interface SftpTransferService {
 

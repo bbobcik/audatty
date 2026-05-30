@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app.semantic;
 
 import java.time.Instant;
+/**
+ * Carries session semantic provenance data across semantic session boundaries.
+ */
 
 public record SessionSemanticProvenance(
         String source,

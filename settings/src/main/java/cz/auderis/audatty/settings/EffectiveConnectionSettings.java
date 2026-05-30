@@ -1,6 +1,9 @@
 package cz.auderis.audatty.settings;
 
 import java.util.List;
+/**
+ * Carries effective connection settings data across persisted settings boundaries.
+ */
 
 public record EffectiveConnectionSettings(
         TerminalPreferences terminalPreferences,

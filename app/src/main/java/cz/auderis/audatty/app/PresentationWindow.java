@@ -30,6 +30,9 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.Optional;
 import java.util.function.Consumer;
+/**
+ * Provides presentation window behavior for desktop application code.
+ */
 
 @Slf4j
 final class PresentationWindow extends JFrame {
@@ -48,6 +51,9 @@ final class PresentationWindow extends JFrame {
     private transient Runnable closeListener;
     private transient TerminalPanel source;
     private transient Consumer<String> specialKeyListener;
+    /**
+     * Coordinates the presentation window helper behavior for the surrounding workflow.
+     */
 
     private PresentationWindow() {
         super("Presentation");
@@ -67,6 +73,9 @@ final class PresentationWindow extends JFrame {
         configureTitleLabel();
         installCloseShortcut();
         addWindowListener(new WindowAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void windowClosed(WindowEvent event) {
                 log.info("Presentation window closed");
@@ -103,6 +112,9 @@ final class PresentationWindow extends JFrame {
         window.closeListener = closeListener;
         window.showPresentation(sessionTitle, presentationTitle, presentationSettings, source);
     }
+    /**
+     * Coordinates the stop presenting helper behavior for the surrounding workflow.
+     */
 
     static void stopPresenting() {
         if (sharedWindow != null) {
@@ -154,6 +166,9 @@ final class PresentationWindow extends JFrame {
         toFront();
         log.info("Presentation window visible sessionTitle={}", sessionTitle);
     }
+    /**
+     * Coordinates the configure title label helper behavior for the surrounding workflow.
+     */
 
     private void configureTitleLabel() {
         presentationTitleLabel.setOpaque(true);
@@ -164,6 +179,9 @@ final class PresentationWindow extends JFrame {
         specialKeyOverlay.setFont(specialKeyOverlay.getFont().deriveFont(Font.BOLD, 22f));
         mirrorLayer.add(specialKeyOverlay, JLayeredPane.PALETTE_LAYER);
     }
+    /**
+     * Coordinates the attach special key listener helper behavior for the surrounding workflow.
+     */
 
     private void attachSpecialKeyListener() {
         specialKeyOverlay.setVisible(false);
@@ -185,6 +203,9 @@ final class PresentationWindow extends JFrame {
         source.addSpecialKeyPresentationListener(specialKeyListener);
         log.debug("Presentation special-key overlay listener enabled");
     }
+    /**
+     * Coordinates the detach special key listener helper behavior for the surrounding workflow.
+     */
 
     private void detachSpecialKeyListener() {
         if (source != null && specialKeyListener != null) {
@@ -194,6 +215,9 @@ final class PresentationWindow extends JFrame {
         specialKeyListener = null;
         source = null;
     }
+    /**
+     * Parses the parse color value from user or protocol input.
+     */
 
     private Optional<Color> parseColor(String text) {
         if (text == null || text.isBlank() || !text.matches("#[0-9a-fA-F]{6}")) {
@@ -201,10 +225,16 @@ final class PresentationWindow extends JFrame {
         }
         return Optional.of(Color.decode(text));
     }
+    /**
+     * Coordinates the install close shortcut helper behavior for the surrounding workflow.
+     */
 
     private void installCloseShortcut() {
         contentPanel.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "close");
         contentPanel.getActionMap().put("close", new AbstractAction() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void actionPerformed(ActionEvent event) {
                 dispose();
@@ -217,11 +247,17 @@ final class PresentationWindow extends JFrame {
             mirror.repaint();
         }
     }
+    /**
+     * Provides mirror layered pane behavior for desktop application code.
+     */
 
     private static final class MirrorLayeredPane extends JLayeredPane {
 
         private static final long serialVersionUID = 1L;
         private transient TerminalMirrorPanel mirror;
+        /**
+         * Coordinates the set mirror helper behavior for the surrounding workflow.
+         */
 
         void setMirror(TerminalMirrorPanel mirror) {
             if (this.mirror != null) {
@@ -233,8 +269,14 @@ final class PresentationWindow extends JFrame {
             repaint();
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public void doLayout() {
+    /**
+     * Provides overlay label behavior for desktop application code.
+     */
             if (mirror != null) {
                 mirror.setBounds(0, 0, getWidth(), getHeight());
             }
@@ -250,6 +292,9 @@ final class PresentationWindow extends JFrame {
         }
     }
 
+    /**
+     * Provides overlay label behavior for the surrounding package.
+     */
     private static final class OverlayLabel extends JLabel {
 
         private static final long serialVersionUID = 1L;
@@ -258,6 +303,9 @@ final class PresentationWindow extends JFrame {
             super("", SwingConstants.CENTER);
             setOpaque(false);
         }
+        /**
+         * {@inheritDoc}
+         */
 
         @Override
         protected void paintComponent(Graphics graphics) {

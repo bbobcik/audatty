@@ -12,6 +12,9 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides default session semantic model test behavior for semantic session code.
+ */
 
 class DefaultSessionSemanticModelTest {
 
@@ -52,6 +55,9 @@ class DefaultSessionSemanticModelTest {
         }
     }
 
+    /**
+     * Coordinates the should keep medium confidence for ordered osc133 markers helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             A, PROMPT_RENDERING
@@ -104,6 +110,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should record bounded command transcript from osc133 markers helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             0,  false
@@ -143,6 +152,9 @@ class DefaultSessionSemanticModelTest {
                 });
     }
 
+    /**
+     * Coordinates the should keep low confidence transcript entries for broken osc133 command boundaries helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             D, false
@@ -170,6 +182,9 @@ class DefaultSessionSemanticModelTest {
                     assertThat(entry.provenance().confidence()).isEqualTo(SemanticObservationConfidence.LOW);
                 });
     }
+    /**
+     * Coordinates the should track runtime selection and activity with app provenance helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "true", "false" })
@@ -191,6 +206,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should update current directory from osc7 helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             file://prod.example/srv/app, prod.example, /srv/app
@@ -217,6 +235,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should compare osc7 host with remote host helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             prod.example, prod.example, false
@@ -244,6 +265,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should expose semantic discrepancies helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             host-mismatch,  CURRENT_DIRECTORY_HOST_MISMATCH
@@ -275,6 +299,9 @@ class DefaultSessionSemanticModelTest {
                     assertThat(discrepancy.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
                 });
     }
+    /**
+     * Coordinates the should keep bounded recent event history helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
@@ -292,6 +319,9 @@ class DefaultSessionSemanticModelTest {
         // Then
         assertThat(model.snapshot().recentTerminalEvents()).hasSize(limit);
     }
+    /**
+     * Coordinates the should track terminal size with local provenance helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "80,24", "132,43" })
@@ -338,6 +368,9 @@ class DefaultSessionSemanticModelTest {
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
+    /**
+     * Coordinates the should track terminal focus with local provenance helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "true", "false" })
@@ -357,6 +390,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should track terminal runtime modes with local provenance helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             alternate-screen, true
@@ -393,6 +429,9 @@ class DefaultSessionSemanticModelTest {
             });
         }
     }
+    /**
+     * Coordinates the should track connection state with ssh provenance helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "CONNECTING", "CONNECTED", "FAILED" })
@@ -412,6 +451,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should track connection steps helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             AUTHENTICATED, SUCCEEDED
@@ -436,6 +478,9 @@ class DefaultSessionSemanticModelTest {
                 });
     }
 
+    /**
+     * Coordinates the should track connection byte counters helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             received, 12, 0
@@ -463,6 +508,9 @@ class DefaultSessionSemanticModelTest {
             assertThat(model.snapshot().connectionHealth().lastReceivedAt()).isEmpty();
         }
     }
+    /**
+     * Coordinates the should track reconnect count helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "1", "2" })
@@ -478,6 +526,9 @@ class DefaultSessionSemanticModelTest {
         // Then
         assertThat(model.snapshot().connectionHealth().reconnectCount()).isEqualTo(reconnects);
     }
+    /**
+     * Coordinates the should track parser plugin with profile provenance helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "vt-xterm", "custom-parser" })
@@ -497,6 +548,9 @@ class DefaultSessionSemanticModelTest {
         });
     }
 
+    /**
+     * Coordinates the should track advertised terminal identity with ssh provenance helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             xterm-256color, COLORTERM
@@ -519,6 +573,9 @@ class DefaultSessionSemanticModelTest {
             assertThat(identity.provenance().observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
+    /**
+     * Coordinates the should track feature policy with profile provenance helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "CONFIRM_MULTILINE", "REJECT_MULTILINE" })
@@ -542,6 +599,9 @@ class DefaultSessionSemanticModelTest {
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
+    /**
+     * Coordinates the should keep bounded recent local activity history helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
@@ -559,6 +619,9 @@ class DefaultSessionSemanticModelTest {
         // Then
         assertThat(model.snapshot().recentLocalActivities()).hasSize(limit);
     }
+    /**
+     * Coordinates the should keep bounded recent heuristic observation history helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
@@ -584,6 +647,9 @@ class DefaultSessionSemanticModelTest {
         assertThat(model.snapshot().lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
     }
 
+    /**
+     * Coordinates the should track completed hyperlink ranges with osc8 provenance helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             https://example.test/ticket, issue-1, https
@@ -614,6 +680,9 @@ class DefaultSessionSemanticModelTest {
                 });
     }
 
+    /**
+     * Coordinates the should expose redacted session policy context helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             CONNECTED, true
@@ -684,6 +753,9 @@ class DefaultSessionSemanticModelTest {
             assertThat(terminalFeatures.mouseMode()).isEqualTo(mouseMode);
         });
     }
+    /**
+     * Coordinates the should track terminal cursor shape state helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "BAR", "UNDERLINE", "STEADY_BLOCK" })

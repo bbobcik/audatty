@@ -4,6 +4,11 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.OptionalInt;
 
+/**
+ * Redaction-aware result summary for a no-PTY SSH probe.
+ *
+ * <p>Raw stdout and stderr are measured but not retained in this carrier.</p>
+ */
 public record SshProbeResult(
         String probeId,
         SshProbeStatus status,
@@ -49,6 +54,9 @@ public record SshProbeResult(
                 true,
                 parsedFields);
     }
+    /**
+     * Handles the timed out operation.
+     */
 
     public static SshProbeResult timedOut(SshProbeDefinition definition, Duration duration) {
         return new SshProbeResult(

@@ -27,8 +27,14 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides session semantic diagnostics formatter test behavior for desktop application code.
+ */
 
 class SessionSemanticDiagnosticsFormatterTest {
+    /**
+     * Coordinates the should format session semantic snapshot helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("snapshotCases")
@@ -46,6 +52,9 @@ class SessionSemanticDiagnosticsFormatterTest {
         assertThat(diagnostics).doesNotContain("parameters=");
         assertThat(diagnostics).doesNotContain("secret");
     }
+    /**
+     * Coordinates the snapshot cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> snapshotCases() {
         return Stream.of(

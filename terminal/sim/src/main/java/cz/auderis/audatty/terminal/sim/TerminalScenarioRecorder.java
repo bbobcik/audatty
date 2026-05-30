@@ -7,18 +7,30 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+/**
+ * Provides terminal scenario recorder behavior for terminal simulation code.
+ */
 
 public final class TerminalScenarioRecorder {
 
     private final List<TerminalScenarioEvent> events = new ArrayList<>();
+    /**
+     * Records the record server output observation for diagnostics and semantic state.
+     */
 
     public void recordServerOutput(byte[] bytes, String detail) {
         events.add(new TerminalScenarioEvent(TerminalScenarioEventType.SERVER_OUTPUT, bytes, detail));
     }
+    /**
+     * Records the record client input observation for diagnostics and semantic state.
+     */
 
     public void recordClientInput(byte[] bytes) {
         events.add(new TerminalScenarioEvent(TerminalScenarioEventType.CLIENT_INPUT, bytes, ""));
     }
+    /**
+     * Records the record resize observation for diagnostics and semantic state.
+     */
 
     public void recordResize(TerminalSize size) {
         events.add(new TerminalScenarioEvent(
@@ -26,14 +38,23 @@ public final class TerminalScenarioRecorder {
                 new byte[0],
                 size.columns() + "x" + size.rows()));
     }
+    /**
+     * Records the record note observation for diagnostics and semantic state.
+     */
 
     public void recordNote(String note) {
         events.add(new TerminalScenarioEvent(TerminalScenarioEventType.NOTE, new byte[0], note));
     }
+    /**
+     * Handles the events operation.
+     */
 
     public List<TerminalScenarioEvent> events() {
         return List.copyOf(events);
     }
+    /**
+     * Handles the export operation.
+     */
 
     public String export(TerminalScreen screen) {
         StringBuilder result = new StringBuilder();
@@ -64,6 +85,9 @@ public final class TerminalScenarioRecorder {
         }
         return result.toString();
     }
+    /**
+     * Coordinates the escape helper behavior for the surrounding workflow.
+     */
 
     private String escape(String value) {
         return value
@@ -72,6 +96,9 @@ public final class TerminalScenarioRecorder {
                 .replace("\n", "\\n")
                 .replace("\t", "\\t");
     }
+    /**
+     * Handles the export bytes operation.
+     */
 
     public byte[] exportBytes(TerminalScreen screen) {
         return export(screen).getBytes(StandardCharsets.UTF_8);

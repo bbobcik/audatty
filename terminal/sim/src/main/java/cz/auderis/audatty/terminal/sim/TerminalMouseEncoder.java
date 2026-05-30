@@ -6,21 +6,36 @@ import java.awt.Component;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.nio.charset.StandardCharsets;
+/**
+ * Provides terminal mouse encoder behavior for terminal simulation code.
+ */
 
 public final class TerminalMouseEncoder {
+    /**
+     * Handles the encode press operation.
+     */
 
     public byte[] encodePress(Component source, MouseEvent event, TerminalSize size) {
         return sgrMouse(buttonCode(event), column(source, event, size), row(source, event, size), true);
     }
+    /**
+     * Handles the encode release operation.
+     */
 
     public byte[] encodeRelease(Component source, MouseEvent event, TerminalSize size) {
         return sgrMouse(buttonCode(event), column(source, event, size), row(source, event, size), false);
     }
+    /**
+     * Handles the encode wheel operation.
+     */
 
     public byte[] encodeWheel(Component source, MouseWheelEvent event, TerminalSize size) {
         int code = event.getWheelRotation() < 0 ? 64 : 65;
         return sgrMouse(code, column(source, event, size), row(source, event, size), true);
     }
+    /**
+     * Coordinates the button code helper behavior for the surrounding workflow.
+     */
 
     private int buttonCode(MouseEvent event) {
         return switch (event.getButton()) {

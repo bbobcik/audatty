@@ -7,10 +7,16 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicBoolean;
+/**
+ * Provides swing mcp approval handler behavior for desktop application code.
+ */
 
 @Slf4j
 public final class SwingMcpApprovalHandler implements McpApprovalHandler {
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean approve(String remoteAddress) {
         log.info("MCP access approval requested remoteAddress={}", remoteAddress);

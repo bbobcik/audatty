@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app.logging;
 
 import java.util.regex.Pattern;
+/**
+ * Provides log redactor behavior for application logging code.
+ */
 
 final class LogRedactor {
 
@@ -28,6 +31,9 @@ final class LogRedactor {
 
     private LogRedactor() {
     }
+    /**
+     * Coordinates the redact message helper behavior for the surrounding workflow.
+     */
 
     static String redactMessage(String loggerName, String message) {
         if (message == null || message.isEmpty()) {
@@ -39,6 +45,9 @@ final class LogRedactor {
         }
         return redacted;
     }
+    /**
+     * Coordinates the redact throwable helper behavior for the surrounding workflow.
+     */
 
     static String redactThrowable(String throwableText) {
         if (throwableText == null || throwableText.isEmpty()) {
@@ -46,6 +55,9 @@ final class LogRedactor {
         }
         return redactSensitivePaths(redactGenericSecrets(throwableText));
     }
+    /**
+     * Coordinates the redact generic secrets helper behavior for the surrounding workflow.
+     */
 
     private static String redactGenericSecrets(String message) {
         String redacted = PASSWORD_VALUE.matcher(message).replaceAll("$1" + REDACTED);
@@ -54,6 +66,9 @@ final class LogRedactor {
         }
         return redacted;
     }
+    /**
+     * Coordinates the redact apache sshd trace helper behavior for the surrounding workflow.
+     */
 
     private static String redactApacheSshdTrace(String message) {
         String redacted = KEY_RESOURCE_METHOD.matcher(message).replaceAll("$1(" + REDACTED_PATH + ")");
@@ -70,6 +85,9 @@ final class LogRedactor {
         String redacted = WINDOWS_PATH.matcher(message).replaceAll(REDACTED_PATH);
         return UNIX_PATH.matcher(redacted).replaceAll(REDACTED_PATH);
     }
+    /**
+     * Returns whether contains sensitive path context is true for the current state.
+     */
 
     private static boolean containsSensitivePathContext(String message) {
         String lower = message.toLowerCase(java.util.Locale.ROOT);

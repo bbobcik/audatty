@@ -3,6 +3,12 @@ package cz.auderis.audatty.ssh.probe;
 import java.time.Duration;
 import java.util.List;
 
+/**
+ * Definition of a bounded no-PTY SSH diagnostic probe.
+ *
+ * <p>Probe commands are explicit operational actions and are not injected into
+ * the user's interactive shell.</p>
+ */
 public record SshProbeDefinition(
         String id,
         String name,

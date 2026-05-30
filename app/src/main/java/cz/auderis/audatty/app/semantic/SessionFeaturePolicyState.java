@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app.semantic;
+/**
+ * Carries session feature policy state data across semantic session boundaries.
+ */
 
 public record SessionFeaturePolicyState(
         String pastePolicy,
@@ -12,6 +15,9 @@ public record SessionFeaturePolicyState(
         hyperlinkPolicy = normalize(hyperlinkPolicy, "UNKNOWN");
         inlineGraphicsPolicy = normalize(inlineGraphicsPolicy, "UNKNOWN");
     }
+    /**
+     * Handles the conservative operation.
+     */
 
     public static SessionFeaturePolicyState conservative(String pastePolicy) {
         return new SessionFeaturePolicyState(

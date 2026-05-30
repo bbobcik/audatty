@@ -1,9 +1,18 @@
 package cz.auderis.audatty.terminal.core;
+/**
+ * Defines the contract for terminal color integrations in terminal core code.
+ */
 
 public sealed interface TerminalColor permits TerminalColor.Default, TerminalColor.Indexed, TerminalColor.Rgb {
+    /**
+     * Carries default data across terminal core boundaries.
+     */
 
     record Default() implements TerminalColor {
     }
+    /**
+     * Carries indexed data across terminal core boundaries.
+     */
 
     record Indexed(int index) implements TerminalColor {
         public Indexed {
@@ -12,6 +21,9 @@ public sealed interface TerminalColor permits TerminalColor.Default, TerminalCol
             }
         }
     }
+    /**
+     * Carries rgb data across terminal core boundaries.
+     */
 
     record Rgb(int red, int green, int blue) implements TerminalColor {
         public Rgb {

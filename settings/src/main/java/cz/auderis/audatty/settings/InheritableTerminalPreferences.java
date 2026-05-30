@@ -1,4 +1,7 @@
 package cz.auderis.audatty.settings;
+/**
+ * Carries inheritable terminal preferences data across persisted settings boundaries.
+ */
 
 public record InheritableTerminalPreferences(
         String fontFamily,
@@ -37,6 +40,9 @@ public record InheritableTerminalPreferences(
         borderColor = normalizedColor(borderColor, "Terminal border color");
         tintColor = normalizedColor(tintColor, "Terminal tint color");
     }
+    /**
+     * Handles the empty operation.
+     */
 
     public static InheritableTerminalPreferences empty() {
         return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null, null);
@@ -72,6 +78,9 @@ public record InheritableTerminalPreferences(
     ) {
         this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
     }
+    /**
+     * Handles the apply to operation.
+     */
 
     public TerminalPreferences applyTo(TerminalPreferences base) {
         TerminalPreferences fallback = base == null ? TerminalPreferences.defaults() : base;
@@ -89,6 +98,9 @@ public record InheritableTerminalPreferences(
                 tintStrength == null ? fallback.tintStrength() : tintStrength,
                 parserPluginId == null ? fallback.parserPluginId() : parserPluginId);
     }
+    /**
+     * Coordinates the normalized color helper behavior for the surrounding workflow.
+     */
 
     private static String normalizedColor(String value, String label) {
         if (value != null && value.isBlank()) {

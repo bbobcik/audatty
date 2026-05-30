@@ -2,6 +2,9 @@ package cz.auderis.audatty.terminal.swing;
 
 import java.awt.Font;
 import java.awt.Color;
+/**
+ * Carries terminal panel preferences data across Swing terminal boundaries.
+ */
 
 public record TerminalPanelPreferences(
         String fontFamily,
@@ -48,6 +51,9 @@ public record TerminalPanelPreferences(
             tintStrength = 0;
         }
     }
+    /**
+     * Handles the defaults operation.
+     */
 
     public static TerminalPanelPreferences defaults() {
         return new TerminalPanelPreferences(Font.MONOSPACED, 14, TerminalTheme.dark(), TerminalCursorStyle.BLOCK, TerminalFontRendering.ANTIALIAS, TerminalPastePolicy.CONFIRM_MULTILINE);

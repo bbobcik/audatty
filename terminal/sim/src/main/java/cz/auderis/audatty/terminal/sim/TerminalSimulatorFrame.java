@@ -24,6 +24,9 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.nio.charset.StandardCharsets;
+/**
+ * Provides terminal simulator frame behavior for terminal simulation code.
+ */
 
 public final class TerminalSimulatorFrame extends JFrame {
 
@@ -39,6 +42,9 @@ public final class TerminalSimulatorFrame extends JFrame {
     private final JTextArea clientOutputArea;
     private final JTextArea diagnosticsArea;
     private final JCheckBox captureMouse;
+    /**
+     * Coordinates the terminal simulator frame helper behavior for the surrounding workflow.
+     */
 
     public TerminalSimulatorFrame() {
         super("Audatty Terminal Simulator");
@@ -69,6 +75,9 @@ public final class TerminalSimulatorFrame extends JFrame {
         refreshDiagnostics();
         pack();
     }
+    /**
+     * Coordinates the content pane helper behavior for the surrounding workflow.
+     */
 
     private JPanel contentPane() {
         JPanel panel = new JPanel(new MigLayout("fill, insets 12", "[grow][420!]", "[][grow]"));
@@ -77,6 +86,9 @@ public final class TerminalSimulatorFrame extends JFrame {
         panel.add(controlPanel(), "grow, push, wrap");
         return panel;
     }
+    /**
+     * Coordinates the control panel helper behavior for the surrounding workflow.
+     */
 
     private JPanel controlPanel() {
         JPanel panel = new JPanel(new MigLayout("fill, insets 0", "[grow]", "[][grow][][grow][][grow]"));
@@ -94,6 +106,9 @@ public final class TerminalSimulatorFrame extends JFrame {
         panel.add(new JScrollPane(diagnosticsArea), "grow, pushy");
         return panel;
     }
+    /**
+     * Coordinates the wrap helper behavior for the surrounding workflow.
+     */
 
     private JPanel wrap(String title, java.awt.Component component) {
         JPanel panel = new JPanel(new BorderLayout());
@@ -119,6 +134,9 @@ public final class TerminalSimulatorFrame extends JFrame {
         button.addActionListener(event -> diagnosticsArea.setText(recorder.export(terminalPanel.screen())));
         return button;
     }
+    /**
+     * Coordinates the send escaped input helper behavior for the surrounding workflow.
+     */
 
     private void sendEscapedInput() {
         byte[] bytes = decoder.decode(serverOutputArea.getText());
@@ -126,6 +144,9 @@ public final class TerminalSimulatorFrame extends JFrame {
         recorder.recordServerOutput(bytes, "escaped");
         refreshDiagnostics();
     }
+    /**
+     * Coordinates the send raw input helper behavior for the surrounding workflow.
+     */
 
     private void sendRawInput() {
         byte[] bytes = serverOutputArea.getText().getBytes(StandardCharsets.UTF_8);
@@ -136,6 +157,9 @@ public final class TerminalSimulatorFrame extends JFrame {
 
     private void installDirectKeyboardEntry() {
         directKeyboardEntry.addKeyListener(new KeyAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void keyPressed(KeyEvent event) {
                 inputEncoder.encode(event).ifPresent(bytes -> {
@@ -144,6 +168,9 @@ public final class TerminalSimulatorFrame extends JFrame {
                 });
             }
 
+    /**
+     * {@inheritDoc}
+     */
             @Override
             public void keyTyped(KeyEvent event) {
                 inputEncoder.encode(event).ifPresent(bytes -> {
@@ -156,6 +183,9 @@ public final class TerminalSimulatorFrame extends JFrame {
 
     private void installMouseCapture() {
         MouseAdapter adapter = new MouseAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mousePressed(MouseEvent event) {
                 if (captureMouse.isSelected()) {
@@ -163,6 +193,9 @@ public final class TerminalSimulatorFrame extends JFrame {
                 }
             }
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mouseReleased(MouseEvent event) {
                 if (captureMouse.isSelected()) {
@@ -170,6 +203,9 @@ public final class TerminalSimulatorFrame extends JFrame {
                 }
             }
 
+    /**
+     * {@inheritDoc}
+     */
             @Override
             public void mouseWheelMoved(MouseWheelEvent event) {
                 if (captureMouse.isSelected()) {

@@ -45,6 +45,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+/**
+ * Provides terminal panel behavior for Swing terminal code.
+ */
 
 @Slf4j
 public final class TerminalPanel extends JComponent {
@@ -120,6 +123,9 @@ public final class TerminalPanel extends JComponent {
     public TerminalPanel(TerminalScreen screen) {
         this(screen, new DefaultTerminalParserPlugin());
     }
+    /**
+     * Coordinates the terminal panel helper behavior for the surrounding workflow.
+     */
 
     public TerminalPanel(TerminalScreen screen, TerminalParserPlugin parserPlugin) {
         this.screen = screen;
@@ -166,10 +172,16 @@ public final class TerminalPanel extends JComponent {
                 screen.size().columns(),
                 screen.size().rows());
     }
+    /**
+     * Handles the screen operation.
+     */
 
     public TerminalScreen screen() {
         return screen;
     }
+    /**
+     * Handles the accept output operation.
+     */
 
     public void acceptOutput(byte[] bytes) {
         log.trace("Terminal output accepted bytes={}", bytes.length);
@@ -184,21 +196,33 @@ public final class TerminalPanel extends JComponent {
             repaint();
         }
     }
+    /**
+     * Handles the add input listener operation.
+     */
 
     public void addInputListener(TerminalInputListener listener) {
         inputListeners.add(listener);
         log.trace("Terminal input listener added listenerCount={}", inputListeners.size());
     }
+    /**
+     * Handles the add size listener operation.
+     */
 
     public void addSizeListener(TerminalSizeListener listener) {
         sizeListeners.add(listener);
         log.trace("Terminal size listener added listenerCount={}", sizeListeners.size());
     }
+    /**
+     * Handles the add semantic event listener operation.
+     */
 
     public void addSemanticEventListener(TerminalSemanticEventListener listener) {
         semanticEventListeners.add(listener);
         log.trace("Terminal semantic event listener added listenerCount={}", semanticEventListeners.size());
     }
+    /**
+     * Updates the set hyperlink activation handler value.
+     */
 
     public void setHyperlinkActivationHandler(TerminalHyperlinkActivationHandler hyperlinkActivationHandler) {
         this.hyperlinkActivationHandler = hyperlinkActivationHandler == null
@@ -207,25 +231,40 @@ public final class TerminalPanel extends JComponent {
         log.debug("Terminal hyperlink activation handler configured handler={}",
                 this.hyperlinkActivationHandler.getClass().getName());
     }
+    /**
+     * Handles the add paste activity listener operation.
+     */
 
     public void addPasteActivityListener(TerminalPasteActivityListener listener) {
         pasteActivityListeners.add(listener);
         log.trace("Terminal paste activity listener added listenerCount={}", pasteActivityListeners.size());
     }
+    /**
+     * Handles the add special key presentation listener operation.
+     */
 
     public void addSpecialKeyPresentationListener(Consumer<String> listener) {
         if (listener != null) {
             specialKeyPresentationListeners.add(listener);
         }
     }
+    /**
+     * Handles the remove special key presentation listener operation.
+     */
 
     public void removeSpecialKeyPresentationListener(Consumer<String> listener) {
         specialKeyPresentationListeners.remove(listener);
     }
+    /**
+     * Handles the presentation keystroke mode operation.
+     */
 
     public PresentationKeystrokeMode presentationKeystrokeMode() {
         return presentationKeystrokeMode;
     }
+    /**
+     * Updates the set presentation keystroke mode value.
+     */
 
     public void setPresentationKeystrokeMode(PresentationKeystrokeMode presentationKeystrokeMode) {
         PresentationKeystrokeMode mode = presentationKeystrokeMode == null
@@ -239,10 +278,16 @@ public final class TerminalPanel extends JComponent {
         this.presentationFollowingTimer.stop();
         log.info("Terminal presentation keystroke mode changed mode={}", mode);
     }
+    /**
+     * Handles the add focus state listener operation.
+     */
 
     public void addFocusStateListener(Consumer<Boolean> listener) {
         focusStateListeners.add(listener);
     }
+    /**
+     * Handles the estimate terminal size operation.
+     */
 
     public TerminalSize estimateTerminalSize() {
         if (getWidth() <= 0 || getHeight() <= 0) {
@@ -256,19 +301,31 @@ public final class TerminalPanel extends JComponent {
         int rows = Math.max(1, contentHeight / Math.max(1, metrics.getHeight()));
         return new TerminalSize(columns, rows);
     }
+    /**
+     * Handles the current terminal size operation.
+     */
 
     public TerminalSize currentTerminalSize() {
         refreshTerminalSize();
         return lastReportedSize;
     }
+    /**
+     * Returns whether alternate screen is true for the current state.
+     */
 
     public boolean alternateScreen() {
         return screen.alternateScreen();
     }
+    /**
+     * Returns whether bracketed paste is true for the current state.
+     */
 
     public boolean bracketedPaste() {
         return screen.bracketedPaste();
     }
+    /**
+     * Handles the apply preferences operation.
+     */
 
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
@@ -285,10 +342,16 @@ public final class TerminalPanel extends JComponent {
                 this.preferences.fontSize(),
                 this.preferences.pastePolicy());
     }
+    /**
+     * Handles the preferences operation.
+     */
 
     public TerminalPanelPreferences preferences() {
         return preferences;
     }
+    /**
+     * Updates the set paste confirmation value.
+     */
 
     public void setPasteConfirmation(TerminalPasteConfirmation pasteConfirmation) {
         this.pasteConfirmation = pasteConfirmation == null ? ignored -> true : pasteConfirmation;
@@ -302,11 +365,17 @@ public final class TerminalPanel extends JComponent {
         };
         log.debug("Terminal paste confirmation configured");
     }
+    /**
+     * Updates the set paste inspector value.
+     */
 
     public void setPasteInspector(TerminalPasteInspector pasteInspector) {
         this.pasteInspector = pasteInspector == null ? new GenericTerminalPasteInspector() : pasteInspector;
         log.debug("Terminal paste inspector configured inspectorId={}", this.pasteInspector.id());
     }
+    /**
+     * Updates the set paste reviewer value.
+     */
 
     public void setPasteReviewer(TerminalPasteReviewer pasteReviewer) {
         this.pasteReviewer = pasteReviewer == null
@@ -314,6 +383,9 @@ public final class TerminalPanel extends JComponent {
                 : pasteReviewer;
         log.debug("Terminal paste reviewer configured reviewer={}", this.pasteReviewer.getClass().getName());
     }
+    /**
+     * Updates the set paste policy evaluator value.
+     */
 
     public void setPastePolicyEvaluator(TerminalPastePolicyEvaluator pastePolicyEvaluator) {
         this.pastePolicyEvaluator = pastePolicyEvaluator == null
@@ -321,10 +393,16 @@ public final class TerminalPanel extends JComponent {
                 : pastePolicyEvaluator;
         log.debug("Terminal paste policy evaluator configured evaluator={}", this.pastePolicyEvaluator.getClass().getName());
     }
+    /**
+     * Returns whether special keys sent to server is true for the current state.
+     */
 
     public boolean specialKeysSentToServer() {
         return specialKeysSentToServer;
     }
+    /**
+     * Updates the set special keys sent to server value.
+     */
 
     public void setSpecialKeysSentToServer(boolean specialKeysSentToServer) {
         if (this.specialKeysSentToServer == specialKeysSentToServer) {
@@ -334,10 +412,16 @@ public final class TerminalPanel extends JComponent {
         log.info("Terminal special-key routing changed sentToServer={}", specialKeysSentToServer);
         specialKeyModeListeners.forEach(listener -> listener.accept(specialKeysSentToServer));
     }
+    /**
+     * Handles the add special key mode listener operation.
+     */
 
     public void addSpecialKeyModeListener(Consumer<Boolean> listener) {
         specialKeyModeListeners.add(listener);
     }
+    /**
+     * Handles the visible text operation.
+     */
 
     public String visibleText() {
         StringBuilder result = new StringBuilder();
@@ -349,6 +433,9 @@ public final class TerminalPanel extends JComponent {
         }
         return result.toString();
     }
+    /**
+     * Handles the copy visible text to clipboard operation.
+     */
 
     public void copyVisibleTextToClipboard() {
         String text = selectedText();
@@ -360,6 +447,9 @@ public final class TerminalPanel extends JComponent {
                 .getSystemClipboard()
                 .setContents(new StringSelection(text), null);
     }
+    /**
+     * Handles the paste clipboard text operation.
+     */
 
     public void pasteClipboardText() {
         try {
@@ -373,6 +463,9 @@ public final class TerminalPanel extends JComponent {
             log.warn("Terminal paste failed", exception);
         }
     }
+    /**
+     * Returns whether emit paste text is true for the current state.
+     */
 
     public boolean emitPasteText(String text) {
         if (text == null || text.isEmpty()) {
@@ -430,6 +523,9 @@ public final class TerminalPanel extends JComponent {
         emitInput(inputEncoder.encodePaste(textToPaste, screen.bracketedPaste()));
         return true;
     }
+    /**
+     * Selects the selected text target.
+     */
 
     public String selectedText() {
         if (selectionAnchor == null || selectionEnd == null) {
@@ -450,6 +546,9 @@ public final class TerminalPanel extends JComponent {
         }
         return result.toString().stripTrailing();
     }
+    /**
+     * Handles the clear selection operation.
+     */
 
     public void clearSelection() {
         selectionAnchor = null;
@@ -457,6 +556,9 @@ public final class TerminalPanel extends JComponent {
         repaint();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     protected void paintComponent(Graphics graphics) {
         Graphics2D graphics2d = (Graphics2D) graphics.create();
@@ -477,6 +579,9 @@ public final class TerminalPanel extends JComponent {
 
     private void installInputHandling() {
         addMouseListener(new MouseAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mousePressed(MouseEvent event) {
                 requestFocusInWindow();
@@ -499,8 +604,14 @@ public final class TerminalPanel extends JComponent {
                 repaint();
             }
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mouseReleased(MouseEvent event) {
+            /**
+             * {@inheritDoc}
+             */
                 if (emitMouseEvent(event)) {
                     return;
                 }
@@ -518,8 +629,14 @@ public final class TerminalPanel extends JComponent {
                 repaint();
             }
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mouseMoved(MouseEvent event) {
+            /**
+             * {@inheritDoc}
+             */
                 if (!emitMouseEvent(event)) {
                     setCursor(hyperlinkAt(terminalPoint(event)).isPresent()
                             ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
@@ -534,6 +651,9 @@ public final class TerminalPanel extends JComponent {
                 encodeAndEmit(event);
             }
 
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void keyPressed(KeyEvent event) {
                 encodeAndEmit(event);
@@ -556,6 +676,9 @@ public final class TerminalPanel extends JComponent {
         installTerminalSpecialKeyBindings();
     }
 
+    /**
+     * Emits the emit mouse event event after applying bounds and policy rules.
+     */
     private void installTerminalSpecialKeyBindings() {
         int[] modifiers = {
                 0,
@@ -572,6 +695,9 @@ public final class TerminalPanel extends JComponent {
                 String actionName = "terminal-special-" + keyCode + '-' + modifier;
                 getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(keyCode, modifier), actionName);
                 getActionMap().put(actionName, new javax.swing.AbstractAction() {
+                    /**
+                     * {@inheritDoc}
+                     */
                     @Override
                     public void actionPerformed(java.awt.event.ActionEvent event) {
                         handleTerminalSpecialKey(keyCode, modifier);
@@ -604,8 +730,14 @@ public final class TerminalPanel extends JComponent {
         return encoded.isPresent();
     }
 
+    /**
+     * Coordinates the install focus handling helper behavior for the surrounding workflow.
+     */
     private void installResizeHandling() {
         addComponentListener(new ComponentAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void componentResized(ComponentEvent event) {
                 refreshTerminalSize();
@@ -616,11 +748,17 @@ public final class TerminalPanel extends JComponent {
 
     private void installFocusHandling() {
         addFocusListener(new FocusAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void focusGained(FocusEvent event) {
                 emitFocusEvent(true);
             }
 
+    /**
+     * {@inheritDoc}
+     */
             @Override
             public void focusLost(FocusEvent event) {
                 emitFocusEvent(false);
@@ -636,6 +774,9 @@ public final class TerminalPanel extends JComponent {
         }
         emitInput((focused ? "\u001B[I" : "\u001B[O").getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the refresh terminal size helper behavior for the surrounding workflow.
+     */
 
     private void refreshTerminalSize() {
         TerminalSize size = estimateTerminalSize();
@@ -647,6 +788,9 @@ public final class TerminalPanel extends JComponent {
             resizeNotificationTimer.restart();
         }
     }
+    /**
+     * Coordinates the notify terminal size listeners helper behavior for the surrounding workflow.
+     */
 
     private void notifyTerminalSizeListeners() {
         TerminalSize size = lastReportedSize;
@@ -656,6 +800,9 @@ public final class TerminalPanel extends JComponent {
                 sizeListeners.size());
         sizeListeners.forEach(listener -> listener.onTerminalSizeChanged(size));
     }
+    /**
+     * Updates the update preferred terminal size state from the latest inputs.
+     */
 
     private void updatePreferredTerminalSize() {
         FontMetrics metrics = getFontMetrics(getFont());
@@ -668,6 +815,9 @@ public final class TerminalPanel extends JComponent {
     private void repaintImmediately() {
         repaint(0, 0, getWidth(), getHeight());
     }
+    /**
+     * Coordinates the encode and emit helper behavior for the surrounding workflow.
+     */
 
     private void encodeAndEmit(KeyEvent event) {
         if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalSpecialKey(event.getKeyCode())) {
@@ -687,6 +837,9 @@ public final class TerminalPanel extends JComponent {
             emitInput(bytes);
         });
     }
+    /**
+     * Emits the emit presentation key label event after applying bounds and policy rules.
+     */
 
     private void emitPresentationKeyLabel(KeyEvent event) {
         if (presentationKeystrokeMode == PresentationKeystrokeMode.NONE) {
@@ -708,6 +861,9 @@ public final class TerminalPanel extends JComponent {
             }
         }
     }
+    /**
+     * Coordinates the activate presentation following helper behavior for the surrounding workflow.
+     */
 
     private void activatePresentationFollowing() {
         if (presentationKeystrokeMode == PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING) {
@@ -716,6 +872,9 @@ public final class TerminalPanel extends JComponent {
         }
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     protected boolean processKeyBinding(KeyStroke keyStroke, KeyEvent event, int condition, boolean pressed) {
         if (pressed
@@ -741,6 +900,9 @@ public final class TerminalPanel extends JComponent {
                 });
         return true;
     }
+    /**
+     * Returns whether is terminal special key is true for the current state.
+     */
 
     private boolean isTerminalSpecialKey(int keyCode) {
         for (int specialKeyCode : TERMINAL_SPECIAL_KEY_CODES) {
@@ -754,6 +916,9 @@ public final class TerminalPanel extends JComponent {
     private boolean isPresentationSpecialKey(KeyEvent event) {
         return isTerminalControlKey(event) || isAltPrintableKey(event);
     }
+    /**
+     * Returns whether is alt printable key is true for the current state.
+     */
 
     private boolean isAltPrintableKey(KeyEvent event) {
         if ((event.getModifiersEx() & KeyEvent.ALT_DOWN_MASK) == 0) {
@@ -766,6 +931,9 @@ public final class TerminalPanel extends JComponent {
         return (keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z)
                 || (keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9);
     }
+    /**
+     * Returns whether is terminal control key is true for the current state.
+     */
 
     private boolean isTerminalControlKey(KeyEvent event) {
         if ((event.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) == 0) {
@@ -798,6 +966,9 @@ public final class TerminalPanel extends JComponent {
         recordHyperlinkEvent(event);
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
     }
+    /**
+     * Records the record hyperlink event observation for diagnostics and semantic state.
+     */
 
     private void recordHyperlinkEvent(TerminalSemanticEvent event) {
         if (event.type() != TerminalSemanticEventType.HYPERLINK) {
@@ -838,6 +1009,9 @@ public final class TerminalPanel extends JComponent {
                 parsePosition(event.attributes().get("row")));
         pendingHyperlink = null;
     }
+    /**
+     * Returns whether activate hyperlink is true for the current state.
+     */
 
     private boolean activateHyperlink(MouseEvent event) {
         if (event.getID() != MouseEvent.MOUSE_PRESSED
@@ -861,6 +1035,9 @@ public final class TerminalPanel extends JComponent {
                 point.column(),
                 point.row()));
     }
+    /**
+     * Coordinates the hyperlink at helper behavior for the surrounding workflow.
+     */
 
     Optional<TerminalHyperlinkRange> hyperlinkAt(TerminalPoint point) {
         for (int index = hyperlinkRanges.size() - 1; index >= 0; index--) {
@@ -871,6 +1048,9 @@ public final class TerminalPanel extends JComponent {
         }
         return Optional.empty();
     }
+    /**
+     * Parses the parse position value from user or protocol input.
+     */
 
     private int parsePosition(String value) {
         if (value == null || value.isBlank()) {
@@ -908,6 +1088,9 @@ public final class TerminalPanel extends JComponent {
                 findingCodes.size());
         pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity));
     }
+    /**
+     * Coordinates the input kind helper behavior for the surrounding workflow.
+     */
 
     private String inputKind(KeyEvent event) {
         if (event.getID() == KeyEvent.KEY_TYPED) {
@@ -921,6 +1104,9 @@ public final class TerminalPanel extends JComponent {
         }
         return inputKind(event.getKeyCode(), event.getModifiersEx());
     }
+    /**
+     * Coordinates the input kind helper behavior for the surrounding workflow.
+     */
 
     private String inputKind(int keyCode, int modifiersEx) {
         String keyName = switch (keyCode) {
@@ -944,6 +1130,9 @@ public final class TerminalPanel extends JComponent {
         String modifiers = modifierText(modifiersEx);
         return modifiers.isEmpty() ? keyName : modifiers + keyName;
     }
+    /**
+     * Coordinates the modifier text helper behavior for the surrounding workflow.
+     */
 
     private String modifierText(int modifiersEx) {
         StringBuilder text = new StringBuilder();
@@ -961,6 +1150,9 @@ public final class TerminalPanel extends JComponent {
         }
         return text.toString();
     }
+    /**
+     * Coordinates the printable presentation label helper behavior for the surrounding workflow.
+     */
 
     private String printablePresentationLabel(char character) {
         if (character == KeyEvent.CHAR_UNDEFINED || Character.isISOControl(character)) {
@@ -968,6 +1160,9 @@ public final class TerminalPanel extends JComponent {
         }
         return Character.toString(character);
     }
+    /**
+     * Coordinates the line count helper behavior for the surrounding workflow.
+     */
 
     private int lineCount(String text) {
         if (text.isEmpty()) {
@@ -992,6 +1187,9 @@ public final class TerminalPanel extends JComponent {
         return inspectionResult.findings().stream()
                 .anyMatch(finding -> code.equals(finding.code()));
     }
+    /**
+     * Coordinates the default paste policy decision helper behavior for the surrounding workflow.
+     */
 
     private static TerminalPastePolicyDecision defaultPastePolicyDecision(TerminalPastePolicyContext context) {
         List<String> findingCodes = context.inspectionResult().findings().stream()
@@ -1006,6 +1204,9 @@ public final class TerminalPanel extends JComponent {
         }
         return TerminalPastePolicyDecision.allow("paste.allowed", findingCodes);
     }
+    /**
+     * Applies the apply paste action operation to the current state.
+     */
 
     private String applyPasteAction(String text, PasteInspectionAction action) {
         return switch (action) {
@@ -1015,6 +1216,9 @@ public final class TerminalPanel extends JComponent {
             case STRIP_FINAL_NEWLINE -> stripFinalLineBreak(text);
         };
     }
+    /**
+     * Coordinates the paste line by line helper behavior for the surrounding workflow.
+     */
 
     private String pasteLineByLine(String text) {
         StringBuilder result = new StringBuilder(text.length());
@@ -1033,6 +1237,9 @@ public final class TerminalPanel extends JComponent {
         }
         return result.toString();
     }
+    /**
+     * Coordinates the strip final line break helper behavior for the surrounding workflow.
+     */
 
     private String stripFinalLineBreak(String text) {
         if (text.endsWith("\r\n")) {
@@ -1048,6 +1255,9 @@ public final class TerminalPanel extends JComponent {
         TerminalPoint point = terminalPoint(event);
         return new SelectionPoint(point.column(), point.row());
     }
+    /**
+     * Coordinates the terminal point helper behavior for the surrounding workflow.
+     */
 
     private TerminalPoint terminalPoint(MouseEvent event) {
         FontMetrics metrics = getFontMetrics(getFont());
@@ -1062,6 +1272,9 @@ public final class TerminalPanel extends JComponent {
     private int outerBorderSize() {
         return TerminalScreenPainter.outerBorderSize(preferences);
     }
+    /**
+     * Coordinates the select word helper behavior for the surrounding workflow.
+     */
 
     private void selectWord(SelectionPoint point) {
         String line = screen.lineText(point.row());
@@ -1081,6 +1294,9 @@ public final class TerminalPanel extends JComponent {
         selectionAnchor = new SelectionPoint(start, point.row());
         selectionEnd = new SelectionPoint(end, point.row());
     }
+    /**
+     * Returns whether is selected is true for the current state.
+     */
 
     private boolean isSelected(int column, int row) {
         if (selectionAnchor == null || selectionEnd == null) {
@@ -1097,6 +1313,9 @@ public final class TerminalPanel extends JComponent {
         int to = row == end.row() ? end.column() : screen.size().columns() - 1;
         return column >= from && column <= to;
     }
+    /**
+     * Carries selection point data across Swing terminal boundaries.
+     */
 
     private record SelectionPoint(int column, int row) {
     }

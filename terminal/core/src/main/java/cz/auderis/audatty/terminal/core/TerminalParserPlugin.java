@@ -1,5 +1,11 @@
 package cz.auderis.audatty.terminal.core;
 
+/**
+ * Factory and descriptor for a terminal protocol parser variant.
+ *
+ * <p>Plug-ins normalize remote byte streams into Audatty terminal state,
+ * semantic events, and operation events without depending on Swing or SSH.</p>
+ */
 public interface TerminalParserPlugin {
 
     String id();

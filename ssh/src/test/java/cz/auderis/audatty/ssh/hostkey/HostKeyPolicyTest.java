@@ -6,6 +6,9 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides host key policy test behavior for host-key verification code.
+ */
 
 class HostKeyPolicyTest {
 
@@ -27,6 +30,9 @@ class HostKeyPolicyTest {
         assertThat(result.accepted()).isTrue();
         assertThat(result.status()).isEqualTo(HostKeyVerificationStatus.KNOWN_MATCH);
     }
+    /**
+     * Coordinates the should store trusted unknown host key helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldStoreTrustedUnknownHostKey() throws Exception {
@@ -43,6 +49,9 @@ class HostKeyPolicyTest {
         assertThat(result.status()).isEqualTo(HostKeyVerificationStatus.TRUSTED_NEW_KEY);
         assertThat(store.find("new.example", 2222)).hasValue(HostKeyIdentity.fromPublicKey("new.example", 2222, key));
     }
+    /**
+     * Coordinates the should reject unknown host key when prompt rejects helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRejectUnknownHostKeyWhenPromptRejects() throws Exception {
@@ -58,6 +67,9 @@ class HostKeyPolicyTest {
         assertThat(result.status()).isEqualTo(HostKeyVerificationStatus.UNKNOWN_REJECTED);
         assertThat(store.find("new.example", 22)).isEmpty();
     }
+    /**
+     * Coordinates the should reject changed host key helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRejectChangedHostKey() throws Exception {

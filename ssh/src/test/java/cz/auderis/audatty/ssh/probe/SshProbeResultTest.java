@@ -7,9 +7,15 @@ import java.time.Duration;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides ssh probe result test behavior for SSH probe code.
+ */
 
 class SshProbeResultTest {
 
+    /**
+     * Coordinates the should create completed probe result helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             0, SUCCEEDED
@@ -38,6 +44,9 @@ class SshProbeResultTest {
         assertThat(result.rawOutputAvailable()).isTrue();
         assertThat(result.parsedFields()).containsEntry("key", "value");
     }
+    /**
+     * Coordinates the should create timed out probe result helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @CsvSource({ "1", "5" })
@@ -51,6 +60,9 @@ class SshProbeResultTest {
         assertThat(result.exitCode()).isEmpty();
         assertThat(result.rawOutputAvailable()).isFalse();
     }
+    /**
+     * Coordinates the definition helper behavior for the surrounding workflow.
+     */
 
     private static SshProbeDefinition definition() {
         return SshProbeDefinition.readOnly(

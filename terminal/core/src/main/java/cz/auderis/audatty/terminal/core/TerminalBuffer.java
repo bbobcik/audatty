@@ -3,6 +3,9 @@ package cz.auderis.audatty.terminal.core;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+/**
+ * Provides terminal buffer behavior for terminal core code.
+ */
 
 public final class TerminalBuffer {
 
@@ -17,15 +20,24 @@ public final class TerminalBuffer {
         this.size = size;
         this.cells = new ArrayList<>(Collections.nCopies(size.columns() * size.rows(), TerminalCell.blank(blankStyle)));
     }
+    /**
+     * Handles the size operation.
+     */
 
     public TerminalSize size() {
         return size;
     }
+    /**
+     * Handles the cell at operation.
+     */
 
     public TerminalCell cellAt(int column, int row) {
         validatePosition(column, row);
         return cells.get(indexOf(column, row));
     }
+    /**
+     * Handles the put operation.
+     */
 
     public void put(int column, int row, TerminalCell cell) {
         validatePosition(column, row);
@@ -35,6 +47,9 @@ public final class TerminalBuffer {
     private int indexOf(int column, int row) {
         return row * size.columns() + column;
     }
+    /**
+     * Validates the validate position input before it is used.
+     */
 
     private void validatePosition(int column, int row) {
         if (column < 0 || column >= size.columns()) {

@@ -12,15 +12,6 @@ import java.util.Optional;
  */
 public final class TerminalMouseEncoder {
 
-    /**
-     * Encodes a mouse event when the active tracking mode wants that event.
-     *
-     * @param event Swing mouse event
-     * @param point terminal cell position
-     * @param mode active mouse tracking mode
-     * @param sgrMouseMode whether SGR mouse encoding is active
-     * @return encoded report bytes when the event should be sent
-     */
     public Optional<byte[]> encode(
             MouseEvent event,
             TerminalPoint point,
@@ -49,6 +40,9 @@ public final class TerminalMouseEncoder {
         int button = buttonCode(event);
         return button < 0 ? Optional.empty() : sgr(button + modifierCode(event), point, false);
     }
+    /**
+     * Coordinates the button motion helper behavior for the surrounding workflow.
+     */
 
     private Optional<byte[]> buttonMotion(MouseEvent event, TerminalPoint point, TerminalMouseTrackingMode mode) {
         if (mode == TerminalMouseTrackingMode.NORMAL) {
@@ -57,6 +51,9 @@ public final class TerminalMouseEncoder {
         int button = buttonCodeFromModifiers(event);
         return button < 0 ? Optional.empty() : sgr(32 + button + modifierCode(event), point, true);
     }
+    /**
+     * Coordinates the any motion helper behavior for the surrounding workflow.
+     */
 
     private Optional<byte[]> anyMotion(MouseEvent event, TerminalPoint point, TerminalMouseTrackingMode mode) {
         if (mode != TerminalMouseTrackingMode.ANY_EVENT) {
@@ -74,6 +71,9 @@ public final class TerminalMouseEncoder {
         String sequence = "\u001B[<" + code + ';' + (point.column() + 1) + ';' + (point.row() + 1) + (press ? 'M' : 'm');
         return Optional.of(sequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the button code helper behavior for the surrounding workflow.
+     */
 
     private int buttonCode(MouseEvent event) {
         return switch (event.getButton()) {
@@ -83,6 +83,9 @@ public final class TerminalMouseEncoder {
             default -> -1;
         };
     }
+    /**
+     * Coordinates the button code from modifiers helper behavior for the surrounding workflow.
+     */
 
     private int buttonCodeFromModifiers(MouseEvent event) {
         int modifiers = event.getModifiersEx();
@@ -97,6 +100,9 @@ public final class TerminalMouseEncoder {
         }
         return -1;
     }
+    /**
+     * Coordinates the modifier code helper behavior for the surrounding workflow.
+     */
 
     private int modifierCode(MouseEvent event) {
         int result = 0;

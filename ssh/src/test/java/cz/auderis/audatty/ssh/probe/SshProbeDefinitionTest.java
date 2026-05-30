@@ -8,9 +8,15 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides ssh probe definition test behavior for SSH probe code.
+ */
 
 class SshProbeDefinitionTest {
 
+    /**
+     * Coordinates the should create probe definition helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             os.identity,   OS identity,   cat /etc/os-release,  raw-summary
@@ -38,6 +44,9 @@ class SshProbeDefinitionTest {
         assertThat(definition.requiredCommands()).containsExactly("cat");
     }
 
+    /**
+     * Coordinates the should validate required fields helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             id,      Name, command, true

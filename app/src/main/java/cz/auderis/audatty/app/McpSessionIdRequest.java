@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpArgument;
+/**
+ * Carries mcp session id request data across desktop application boundaries.
+ */
 
 record McpSessionIdRequest(
         @McpArgument(description = "Active session identifier.")

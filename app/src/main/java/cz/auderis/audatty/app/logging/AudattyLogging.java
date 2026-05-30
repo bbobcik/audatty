@@ -14,6 +14,9 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
+/**
+ * Provides audatty logging behavior for application logging code.
+ */
 
 public final class AudattyLogging {
 
@@ -26,6 +29,9 @@ public final class AudattyLogging {
 
     private AudattyLogging() {
     }
+    /**
+     * Handles the bootstrap operation.
+     */
 
     public static synchronized void bootstrap() {
         if (bootstrapped) {
@@ -51,11 +57,17 @@ public final class AudattyLogging {
         context.getLogger("org.apache.sshd").setLevel(Level.TRACE);
         bootstrapped = true;
     }
+    /**
+     * Handles the internal log buffer operation.
+     */
 
     public static InternalLogBuffer internalLogBuffer() {
         return INTERNAL_LOG_BUFFER;
     }
 
+    /**
+     * Coordinates the console appender helper behavior for the surrounding workflow.
+     */
     private static void registerRedactionConverters(LoggerContext context) {
         @SuppressWarnings("unchecked")
         Map<String, String> ruleRegistry = (Map<String, String>) context.getObject(CoreConstants.PATTERN_RULE_REGISTRY);
@@ -75,6 +87,9 @@ public final class AudattyLogging {
         appender.start();
         return appender;
     }
+    /**
+     * Coordinates the file appender helper behavior for the surrounding workflow.
+     */
 
     private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context) {
         Path logPath = audattyHome()
@@ -94,6 +109,9 @@ public final class AudattyLogging {
         appender.start();
         return appender;
     }
+    /**
+     * Coordinates the internal log appender helper behavior for the surrounding workflow.
+     */
 
     private static InternalLogAppender internalLogAppender(LoggerContext context) {
         InternalLogAppender appender = new InternalLogAppender(INTERNAL_LOG_BUFFER);
@@ -102,6 +120,9 @@ public final class AudattyLogging {
         appender.start();
         return appender;
     }
+    /**
+     * Coordinates the encoder helper behavior for the surrounding workflow.
+     */
 
     private static PatternLayoutEncoder encoder(LoggerContext context, String pattern) {
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();

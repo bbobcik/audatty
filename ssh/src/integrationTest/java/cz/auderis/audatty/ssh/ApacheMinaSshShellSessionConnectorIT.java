@@ -26,6 +26,9 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides apache mina ssh shell session connector it behavior for SSH transport code.
+ */
 
 @Testcontainers(disabledWithoutDocker = true)
 final class ApacheMinaSshShellSessionConnectorIT {
@@ -79,6 +82,9 @@ final class ApacheMinaSshShellSessionConnectorIT {
             }
         }
     }
+    /**
+     * Coordinates the ssh cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> sshCases() {
         return Stream.of(
@@ -88,6 +94,9 @@ final class ApacheMinaSshShellSessionConnectorIT {
                 Arguments.of(new SshCase("zsh with public-key authentication", "audatty_zsh", AuthenticationKind.PUBLIC_KEY, "/bin/zsh"))
         );
     }
+    /**
+     * Coordinates the ssh server image helper behavior for the surrounding workflow.
+     */
 
     private static ImageFromDockerfile sshServerImage() {
         return new ImageFromDockerfile("audatty-ssh-integration-test", false)
@@ -119,6 +128,9 @@ final class ApacheMinaSshShellSessionConnectorIT {
                         .cmd("/usr/sbin/sshd", "-D", "-e")
                         .build());
     }
+    /**
+     * Coordinates the copy private key helper behavior for the surrounding workflow.
+     */
 
     private static Path copyPrivateKey(Path tempDir) throws IOException {
         Path privateKey = tempDir.resolve("id_rsa_test");
@@ -132,6 +144,9 @@ final class ApacheMinaSshShellSessionConnectorIT {
         }
         return privateKey;
     }
+    /**
+     * Carries ssh case data across SSH transport boundaries.
+     */
 
     private record SshCase(
             String label,
@@ -139,6 +154,9 @@ final class ApacheMinaSshShellSessionConnectorIT {
             AuthenticationKind authenticationKind,
             String expectedShell
     ) {
+        /**
+         * Coordinates the authentication helper behavior for the surrounding workflow.
+         */
 
         private SshAuthentication authentication(Path tempDir) throws IOException {
             return switch (authenticationKind) {
@@ -147,16 +165,25 @@ final class ApacheMinaSshShellSessionConnectorIT {
             };
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public String toString() {
             return label;
         }
     }
 
+    /**
+     * Provides authentication kind behavior for the surrounding package.
+     */
     private enum AuthenticationKind {
         PASSWORD,
         PUBLIC_KEY
     }
+    /**
+     * Provides output probe behavior for SSH transport code.
+     */
 
     private static final class OutputProbe implements SshShellSessionListener {
 
@@ -168,6 +195,9 @@ final class ApacheMinaSshShellSessionConnectorIT {
         private OutputProbe(String token) {
             this.token = token;
         }
+        /**
+         * {@inheritDoc}
+         */
 
         @Override
         public void onEvent(SshShellSessionEvent event) {

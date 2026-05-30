@@ -6,6 +6,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides effective connection settings test behavior for persisted settings code.
+ */
 
 class EffectiveConnectionSettingsTest {
 
@@ -202,6 +205,9 @@ class EffectiveConnectionSettingsTest {
         // Then
         assertThat(effective.terminalPreferences().parserPluginId()).isEqualTo(expectedParser);
     }
+    /**
+     * Coordinates the group helper behavior for the surrounding workflow.
+     */
 
     private static ConnectionGroup group(String id, String fontFamily) {
         return new ConnectionGroup(

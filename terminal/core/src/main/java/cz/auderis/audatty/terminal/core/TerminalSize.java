@@ -1,4 +1,7 @@
 package cz.auderis.audatty.terminal.core;
+/**
+ * Carries terminal size data across terminal core boundaries.
+ */
 
 public record TerminalSize(int columns, int rows) {
 

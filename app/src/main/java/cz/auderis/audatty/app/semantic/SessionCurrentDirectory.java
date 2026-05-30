@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app.semantic;
 
 import java.time.Instant;
+/**
+ * Carries session current directory data across semantic session boundaries.
+ */
 
 public record SessionCurrentDirectory(
         String uri,

@@ -5,6 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.security.PublicKey;
 import java.util.Optional;
+/**
+ * Provides host key policy behavior for host-key verification code.
+ */
 
 @Slf4j
 public final class HostKeyPolicy {
@@ -16,6 +19,9 @@ public final class HostKeyPolicy {
         this.knownHostsStore = knownHostsStore;
         this.prompt = prompt;
     }
+    /**
+     * Handles the verify operation.
+     */
 
     public HostKeyVerificationResult verify(String host, int port, PublicKey key) throws IOException {
         log.trace("Verifying SSH host key host={} port={}", host, port);
@@ -37,6 +43,9 @@ public final class HostKeyPolicy {
                 identity.algorithm());
         return HostKeyVerificationResult.rejected(identity, HostKeyVerificationStatus.CHANGED_KEY);
     }
+    /**
+     * Handles the handle unknown event for the current state.
+     */
 
     private HostKeyVerificationResult handleUnknown(HostKeyIdentity identity) throws IOException {
         HostKeyDecision decision = prompt.decide(identity);

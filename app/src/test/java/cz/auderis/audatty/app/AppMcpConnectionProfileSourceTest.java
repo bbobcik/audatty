@@ -15,6 +15,9 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides app mcp connection profile source test behavior for desktop application code.
+ */
 
 class AppMcpConnectionProfileSourceTest {
 

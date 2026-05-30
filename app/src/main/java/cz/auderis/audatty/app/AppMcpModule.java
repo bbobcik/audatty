@@ -8,9 +8,15 @@ import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
 import cz.auderis.audatty.mcp.api.McpConnectionProfileSource;
 import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import lombok.extern.slf4j.Slf4j;
+/**
+ * Provides app mcp module behavior for desktop application code.
+ */
 
 @Slf4j
 public final class AppMcpModule extends AbstractModule {
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     protected void configure() {
@@ -26,6 +32,7 @@ public final class AppMcpModule extends AbstractModule {
         contributions.addBinding().to(ActiveSessionMcpOperations_McpContribution.class);
         contributions.addBinding().to(TerminalControlMcpOperations_McpContribution.class);
         contributions.addBinding().to(DiagnosticsMcpOperations_McpContribution.class);
-        log.info("Application MCP Guice bindings configured contributionCount=6");
+        contributions.addBinding().to(ProbeMcpOperations_McpContribution.class);
+        log.info("Application MCP Guice bindings configured contributionCount=7");
     }
 }

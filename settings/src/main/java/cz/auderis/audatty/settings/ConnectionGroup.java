@@ -2,6 +2,9 @@ package cz.auderis.audatty.settings;
 
 import java.util.List;
 
+/**
+ * Persisted connection-tree group with inheritable child settings.
+ */
 public record ConnectionGroup(
         String id,
         String name,
@@ -37,6 +40,9 @@ public record ConnectionGroup(
     ) {
         this(id, name, terminalPreferences, null, groups, servers);
     }
+    /**
+     * Handles the root operation.
+     */
 
     public static ConnectionGroup root() {
         return new ConnectionGroup(

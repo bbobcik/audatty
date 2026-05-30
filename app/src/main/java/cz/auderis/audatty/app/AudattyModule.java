@@ -25,9 +25,15 @@ import cz.auderis.audatty.terminal.swing.TerminalSwingModule;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
+/**
+ * Provides audatty module behavior for desktop application code.
+ */
 
 @Slf4j
 public final class AudattyModule extends AbstractModule {
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     protected void configure() {

@@ -1,5 +1,11 @@
 package cz.auderis.audatty.settings;
 
+/**
+ * Application-level MCP server settings.
+ *
+ * <p>These settings control the local endpoint itself; saved-profile exposure
+ * is controlled separately by {@link McpAccessPreset}.</p>
+ */
 public record McpSettings(
         boolean enabled,
         String bindAddress,
@@ -33,6 +39,9 @@ public record McpSettings(
             accessTokenHttpHeader = DEFAULT_ACCESS_TOKEN_HTTP_HEADER;
         }
     }
+    /**
+     * Handles the defaults operation.
+     */
 
     public static McpSettings defaults() {
         return new McpSettings(

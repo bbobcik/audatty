@@ -10,6 +10,7 @@ import cz.auderis.audatty.mcp.api.McpConnectionProfileSource;
 import cz.auderis.audatty.mcp.api.McpConnectionProfileSummary;
 import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import cz.auderis.audatty.mcp.api.McpRuntimeState;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.mcp.server.ContributionMcpMethodRegistry;
 import cz.auderis.audatty.mcp.server.DefaultMcpProtocolService;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
@@ -27,6 +28,9 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
+/**
+ * Provides app mcp resource protocol test behavior for desktop application code.
+ */
 
 class AppMcpResourceProtocolTest {
 
@@ -34,6 +38,9 @@ class AppMcpResourceProtocolTest {
             new ContributionMcpMethodRegistry(contributions()),
             new SettingsJsonMapper().objectMapper());
 
+    /**
+     * Coordinates the should return text content for advertised app resources helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @ValueSource(strings = {
             "audatty://application/status",
@@ -68,13 +75,16 @@ class AppMcpResourceProtocolTest {
                             .isNotBlank();
                 });
     }
+    /**
+     * Coordinates the should call terminal control tool with arguments helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCallTerminalControlToolWithArguments() {
         // Given
         AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
-        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", true);
+        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", McpAccessPreset.CONTROL_AND_PROBES);
         DefaultMcpProtocolService service = new DefaultMcpProtocolService(
                 new ContributionMcpMethodRegistry(Set.of(new TerminalControlMcpOperations_McpContribution(
                         new TerminalControlMcpOperations(sessionRegistry)))),
@@ -105,6 +115,9 @@ class AppMcpResourceProtocolTest {
                 .contains("\"granted\":true")
                 .contains("\"clientId\":\"agent-a\"");
     }
+    /**
+     * Coordinates the should advertise argument schema for terminal control tools helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAdvertiseArgumentSchemaForTerminalControlTools() {
@@ -139,6 +152,9 @@ class AppMcpResourceProtocolTest {
                             .containsKeys("sessionId", "clientId");
                 });
     }
+    /**
+     * Coordinates the should advertise argument schema for semantic tools helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldAdvertiseArgumentSchemaForSemanticTools() {
@@ -172,6 +188,9 @@ class AppMcpResourceProtocolTest {
                             .containsKeys("sessionId");
                 });
     }
+    /**
+     * Coordinates the should call session diagnostics tool with arguments helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCallSessionDiagnosticsToolWithArguments() {
@@ -206,6 +225,9 @@ class AppMcpResourceProtocolTest {
                 .asString()
                 .contains("\"sessionId\":\"session-1\"");
     }
+    /**
+     * Coordinates the contributions helper behavior for the surrounding workflow.
+     */
 
     private static Set<McpEndpointContribution> contributions() {
         AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry();
@@ -217,6 +239,9 @@ class AppMcpResourceProtocolTest {
                 new DiagnosticsMcpOperations_McpContribution(new DiagnosticsMcpOperations(sessionRegistry)));
     }
 
+    /**
+     * Provides fake application status source behavior for desktop application code.
+     */
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> toolList(Object response) {
         Map<String, Object> root = (Map<String, Object>) response;
@@ -224,31 +249,58 @@ class AppMcpResourceProtocolTest {
         return (List<Map<String, Object>>) result.get("tools");
     }
 
+    /**
+     * Provides fake application status source behavior for the surrounding package.
+     */
     private static final class FakeApplicationStatusSource implements McpApplicationStatusSource {
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public McpApplicationStatus applicationStatus() {
+    /**
+     * Provides fake capability coverage source behavior for desktop application code.
+     */
             return new McpApplicationStatus("Audatty", "test", McpRuntimeState.RUNNING);
         }
     }
 
+    /**
+     * Provides fake capability coverage source behavior for the surrounding package.
+     */
     private static final class FakeCapabilityCoverageSource implements McpCapabilityCoverageSource {
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public List<McpCapabilityCoverage> listCapabilities() {
             return List.of(new McpCapabilityCoverage("APP-STATUS", "Application status", "application", "COVERED", "READ_ONLY", "test"));
         }
     }
 
+    /**
+     * Provides fake connection profile source behavior for the surrounding package.
+     */
     private static final class FakeConnectionProfileSource implements McpConnectionProfileSource {
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public List<McpConnectionProfileSummary> listConnectionProfiles() {
             return List.of(new McpConnectionProfileSummary("server-1", "prod", "prod.example.test", 22, "ops", "PUBLIC_KEY_FILE"));
         }
     }
 
+    /**
+     * Provides fake active session source behavior for the surrounding package.
+     */
     private static final class FakeActiveSessionSource implements McpActiveSessionSource {
+        /**
+         * {@inheritDoc}
+         */
 
         @Override
         public List<McpActiveSessionSummary> listActiveSessions() {

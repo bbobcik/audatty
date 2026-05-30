@@ -2,6 +2,12 @@ package cz.auderis.audatty.terminal.core;
 
 import java.util.Map;
 
+/**
+ * Structured semantic signal extracted from the terminal byte stream.
+ *
+ * <p>Events are advisory and bounded; sensitive payloads must be sanitized
+ * before they are exposed through diagnostics, policy state, or MCP DTOs.</p>
+ */
 public record TerminalSemanticEvent(
         TerminalSemanticEventType type,
         TerminalStringControlKind stringControlKind,
@@ -26,6 +32,9 @@ public record TerminalSemanticEvent(
             String message) {
         this(type, stringControlKind, payloadBytes, message, Map.of());
     }
+    /**
+     * Handles the parser limit exceeded operation.
+     */
 
     public static TerminalSemanticEvent parserLimitExceeded(TerminalStringControlKind kind, int payloadBytes) {
         return new TerminalSemanticEvent(
@@ -35,6 +44,9 @@ public record TerminalSemanticEvent(
                 "String-control payload exceeded parser limit",
                 Map.of());
     }
+    /**
+     * Handles the unsupported string control operation.
+     */
 
     public static TerminalSemanticEvent unsupportedStringControl(TerminalStringControlKind kind, int payloadBytes) {
         return new TerminalSemanticEvent(
@@ -44,6 +56,9 @@ public record TerminalSemanticEvent(
                 "Unsupported string-control payload ignored",
                 Map.of());
     }
+    /**
+     * Handles the current directory operation.
+     */
 
     public static TerminalSemanticEvent currentDirectory(int payloadBytes, String uri, String host, String path) {
         return new TerminalSemanticEvent(
@@ -70,6 +85,9 @@ public record TerminalSemanticEvent(
                         "marker", marker,
                         "parameters", parameters == null ? "" : parameters));
     }
+    /**
+     * Handles the hyperlink operation.
+     */
 
     public static TerminalSemanticEvent hyperlink(int payloadBytes, String uri, String id, boolean active) {
         return hyperlink(payloadBytes, uri, id, active, -1, -1);
@@ -94,6 +112,9 @@ public record TerminalSemanticEvent(
                         "column", Integer.toString(column),
                         "row", Integer.toString(row)));
     }
+    /**
+     * Handles the clipboard request operation.
+     */
 
     public static TerminalSemanticEvent clipboardRequest(int payloadBytes, String selection, int encodedBytes) {
         return clipboardRequest(payloadBytes, selection, encodedBytes, "");
@@ -114,6 +135,9 @@ public record TerminalSemanticEvent(
                         "encodedBytes", Integer.toString(Math.max(0, encodedBytes)),
                         "encodedPayload", encodedPayload == null ? "" : encodedPayload));
     }
+    /**
+     * Handles the terminal mode changed operation.
+     */
 
     public static TerminalSemanticEvent terminalModeChanged(String mode, boolean enabled) {
         return new TerminalSemanticEvent(
@@ -125,6 +149,9 @@ public record TerminalSemanticEvent(
                         "mode", mode == null ? "" : mode,
                         "enabled", Boolean.toString(enabled)));
     }
+    /**
+     * Handles the cursor shape changed operation.
+     */
 
     public static TerminalSemanticEvent cursorShapeChanged(String shape) {
         return new TerminalSemanticEvent(

@@ -13,12 +13,18 @@ import java.util.Map;
 
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides default mcp protocol service test behavior for MCP server code.
+ */
 
 class DefaultMcpProtocolServiceTest {
 
     private final DefaultMcpProtocolService service = new DefaultMcpProtocolService(
             new FakeRegistry(),
             new SettingsJsonMapper().objectMapper());
+    /**
+     * Coordinates the should return initialize capabilities helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReturnInitializeCapabilities() {
@@ -35,6 +41,9 @@ class DefaultMcpProtocolServiceTest {
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("protocolVersion", "2025-11-25");
     }
+    /**
+     * Coordinates the should return application status resource helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReturnApplicationStatusResource() {
@@ -56,6 +65,9 @@ class DefaultMcpProtocolServiceTest {
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("text", "{\"appName\":\"Audatty\"}");
     }
+    /**
+     * Coordinates the should return application status tool metadata helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReturnApplicationStatusToolMetadata() {
@@ -76,6 +88,9 @@ class DefaultMcpProtocolServiceTest {
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("name", "application.status");
     }
+    /**
+     * Coordinates the should serialize java time values in tool response helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldSerializeJavaTimeValuesInToolResponse() {
@@ -103,6 +118,9 @@ class DefaultMcpProtocolServiceTest {
                 .extractingByKey("text")
                 .isEqualTo("[{\"sessionStartTimestamp\":\"2026-05-28T12:00:00Z\"}]");
     }
+    /**
+     * Coordinates the should pass tool arguments to registry helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldPassToolArgumentsToRegistry() {
@@ -127,9 +145,15 @@ class DefaultMcpProtocolServiceTest {
                 .extractingByKey("text")
                 .isEqualTo("{\"sessionId\":\"session-1\"}");
     }
+    /**
+     * Provides fake registry behavior for MCP server code.
+     */
 
     private static final class FakeRegistry implements McpMethodRegistry {
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpResourceDescriptor> listResources() {
             return List.of(new McpResourceDescriptor(
@@ -139,11 +163,17 @@ class DefaultMcpProtocolServiceTest {
                     "application/json"));
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Object readResource(String uri) {
             return Map.of("appName", "Audatty");
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpToolDescriptor> listTools() {
             return List.of(new McpToolDescriptor(
@@ -153,8 +183,14 @@ class DefaultMcpProtocolServiceTest {
                     new McpToolAnnotations("Application status", true, false, true, false)));
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public Object callTool(String name, Map<String, Object> arguments) {
+    /**
+     * Provides java time registry behavior for MCP server code.
+     */
             if (arguments.isEmpty()) {
                 return Map.of("appName", "Audatty");
             }
@@ -162,18 +198,30 @@ class DefaultMcpProtocolServiceTest {
         }
     }
 
+    /**
+     * Provides java time registry behavior for the surrounding package.
+     */
     private static final class JavaTimeRegistry implements McpMethodRegistry {
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpResourceDescriptor> listResources() {
             return List.of();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Object readResource(String uri) {
             return List.of();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpToolDescriptor> listTools() {
             return List.of();

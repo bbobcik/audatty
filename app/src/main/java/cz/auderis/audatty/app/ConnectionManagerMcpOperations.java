@@ -6,20 +6,21 @@ import cz.auderis.audatty.mcp.api.McpConnectionProfileSummary;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpResource;
 import cz.auderis.audatty.mcp.api.McpTool;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 import java.util.List;
+/**
+ * Provides connection manager mcp operations behavior for desktop application code.
+ */
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class ConnectionManagerMcpOperations implements McpOperations {
 
     static final String CONNECTIONS_RESOURCE_URI = "audatty://connection-manager/profiles";
     static final String CONNECTIONS_TOOL_NAME = "connectionManager.profiles.list";
 
     private final McpConnectionProfileSource profileSource;
-
-    @Inject
-    ConnectionManagerMcpOperations(McpConnectionProfileSource profileSource) {
-        this.profileSource = profileSource;
-    }
 
     @McpResource(
             uri = CONNECTIONS_RESOURCE_URI,

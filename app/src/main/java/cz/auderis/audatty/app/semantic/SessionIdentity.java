@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app.semantic;
+/**
+ * Carries session identity data across semantic session boundaries.
+ */
 
 public record SessionIdentity(
         String sessionId,

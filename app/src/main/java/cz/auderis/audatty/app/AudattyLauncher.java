@@ -9,6 +9,9 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+/**
+ * Provides audatty launcher behavior for desktop application code.
+ */
 
 @Slf4j
 @RequiredArgsConstructor(onConstructor_ = @Inject)
@@ -17,6 +20,9 @@ public final class AudattyLauncher {
     private final LookAndFeelInstaller lookAndFeelInstaller;
     private final MainWindowFactory mainWindowFactory;
     private final McpRuntime mcpRuntime;
+    /**
+     * Creates the create main window result.
+     */
 
     public JFrame createMainWindow() {
         log.info("Creating Audatty main window");
@@ -25,6 +31,9 @@ public final class AudattyLauncher {
         log.info("Audatty main window created");
         return frame;
     }
+    /**
+     * Handles the launch operation.
+     */
 
     public void launch() {
         if (!SwingUtilities.isEventDispatchThread()) {
@@ -34,6 +43,9 @@ public final class AudattyLauncher {
         mcpRuntime.start();
         JFrame frame = createMainWindow();
         frame.addWindowListener(new WindowAdapter() {
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void windowClosed(WindowEvent event) {
                 log.info("Audatty main window closed; stopping runtime services");

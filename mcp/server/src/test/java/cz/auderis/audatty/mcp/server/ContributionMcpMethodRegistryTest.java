@@ -12,8 +12,14 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides contribution mcp method registry test behavior for MCP server code.
+ */
 
 class ContributionMcpMethodRegistryTest {
+    /**
+     * Coordinates the should register resources and read them helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRegisterResourcesAndReadThem() {
@@ -30,6 +36,9 @@ class ContributionMcpMethodRegistryTest {
                 });
         assertThat(registry.readResource("audatty://application/status")).isEqualTo(Map.of("state", "running"));
     }
+    /**
+     * Coordinates the should register tool annotation metadata helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRegisterToolAnnotationMetadata() {
@@ -50,6 +59,9 @@ class ContributionMcpMethodRegistryTest {
         assertThat(registry.callTool("application.status", Map.of("client", "test"))).isEqualTo(Map.of("client", "test"));
     }
 
+    /**
+     * Provides status contribution behavior for MCP server code.
+     */
     @Test
     void shouldRejectContradictoryReadOnlyAndDestructiveToolMetadata() {
         assertThatThrownBy(() -> new ContributionMcpMethodRegistry(Set.of(new ContradictoryContribution())))
@@ -57,8 +69,14 @@ class ContributionMcpMethodRegistryTest {
                 .hasMessage("MCP tool cannot be both read-only and destructive: bad.tool");
     }
 
+    /**
+     * Provides status contribution behavior for the surrounding package.
+     */
     private static final class StatusContribution implements McpEndpointContribution {
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpResourceDescriptor> resources() {
             return List.of(new McpResourceDescriptor(
@@ -68,6 +86,9 @@ class ContributionMcpMethodRegistryTest {
                     "application/json"));
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpToolDescriptor> tools() {
             return List.of(new McpToolDescriptor(
@@ -77,24 +98,39 @@ class ContributionMcpMethodRegistryTest {
                     new McpToolAnnotations("Application status", true, false, true, false)));
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Object readResource(String uri) {
             return Map.of("state", "running");
         }
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public Object callTool(String name, Map<String, Object> arguments) {
             return arguments;
         }
     }
 
+    /**
+     * Provides contradictory contribution behavior for the surrounding package.
+     */
     private static final class ContradictoryContribution implements McpEndpointContribution {
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpResourceDescriptor> resources() {
             return List.of();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpToolDescriptor> tools() {
             return List.of(new McpToolDescriptor(
@@ -104,6 +140,9 @@ class ContributionMcpMethodRegistryTest {
                     new McpToolAnnotations("", true, true, false, true)));
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Object readResource(String uri) {
             throw new IllegalArgumentException(uri);

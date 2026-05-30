@@ -6,6 +6,9 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal scenario text decoder test behavior for terminal simulation code.
+ */
 
 class TerminalScenarioTextDecoderTest {
 

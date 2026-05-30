@@ -2,6 +2,9 @@ package cz.auderis.audatty.app.semantic;
 
 import java.time.Instant;
 import java.util.Map;
+/**
+ * Carries semantic observation data across semantic session boundaries.
+ */
 
 public record SemanticObservation(
         String kind,

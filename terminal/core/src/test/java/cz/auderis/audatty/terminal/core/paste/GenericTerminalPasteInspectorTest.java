@@ -7,8 +7,14 @@ import org.junit.jupiter.params.provider.MethodSource;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides generic terminal paste inspector test behavior for terminal paste inspection code.
+ */
 
 class GenericTerminalPasteInspectorTest {
+    /**
+     * Coordinates the should report only platform neutral paste findings helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("pasteFindingPresenceCases")
@@ -22,6 +28,9 @@ class GenericTerminalPasteInspectorTest {
         // Then
         assertThat(result.hasFindings()).isEqualTo(expectedFindings);
     }
+    /**
+     * Coordinates the should select default inspector when preferred inspector is unknown helper behavior for the surrounding workflow.
+     */
 
     @org.junit.jupiter.api.Test
     void shouldSelectDefaultInspectorWhenPreferredInspectorIsUnknown() {
@@ -34,6 +43,9 @@ class GenericTerminalPasteInspectorTest {
         // Then
         assertThat(selected.id()).isEqualTo(GenericTerminalPasteInspector.ID);
     }
+    /**
+     * Coordinates the should use stable finding codes helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("pasteFindingCodeCases")
@@ -49,6 +61,9 @@ class GenericTerminalPasteInspectorTest {
                 .extracting(PasteInspectionFinding::code)
                 .contains(expectedCode);
     }
+    /**
+     * Coordinates the paste finding presence cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> pasteFindingPresenceCases() {
         return Stream.of(
@@ -58,6 +73,9 @@ class GenericTerminalPasteInspectorTest {
                 Arguments.of("echo \u0001 hidden", true),
                 Arguments.of("echo \u202Etxt", true));
     }
+    /**
+     * Coordinates the paste finding code cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> pasteFindingCodeCases() {
         return Stream.of(

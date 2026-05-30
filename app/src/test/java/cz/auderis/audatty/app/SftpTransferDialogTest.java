@@ -4,6 +4,9 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides sftp transfer dialog test behavior for desktop application code.
+ */
 
 class SftpTransferDialogTest {
 

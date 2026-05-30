@@ -4,9 +4,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides log redactor test behavior for application logging code.
+ */
 
 class LogRedactorTest {
 
+    /**
+     * Coordinates the should redact sensitive log message parts helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             org.apache.sshd.common.config.keys.loader.openssh.OpenSSHKeyPairResourceParser | extractKeyPairs(Z:\\fixture_keys\\demo_operator_20250101.openssh_priv.txt) read public key #1: ecdsa-sha2-nistp521 SHA256:L5chKqZMGesOhI2ZSqNyeTKW0BtA6XnswkPlk2Hqrg0 | extractKeyPairs(<redacted-path>) read public key #1: ecdsa-sha2-nistp521 SHA256:L5chKqZMGesOhI2ZSqNyeTKW0BtA6XnswkPlk2Hqrg0
@@ -27,6 +33,9 @@ class LogRedactorTest {
         assertThat(redacted).isEqualTo(expected.strip());
     }
 
+    /**
+     * Coordinates the should preserve reviewable trace metadata helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             org.apache.sshd.common.session.helpers.AbstractSession | encode(session) packet #4 command=SSH_MSG_CHANNEL_DATA[94] len=32, pad=8, mac=16 | encode(session) packet #4 command=SSH_MSG_CHANNEL_DATA[94] len=32, pad=8, mac=16
@@ -40,6 +49,9 @@ class LogRedactorTest {
         assertThat(redacted).isEqualTo(expected.strip());
     }
 
+    /**
+     * Coordinates the should redact sensitive throwable text helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             java.lang.IllegalArgumentException: Not a directory: Z:\\fixture_keys\\demo_operator_20250101.openssh_priv.txt | java.lang.IllegalArgumentException: Not a directory: <redacted-path>

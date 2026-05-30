@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app.semantic;
 
 import java.util.List;
+/**
+ * Carries session terminal identity data across semantic session boundaries.
+ */
 
 public record SessionTerminalIdentity(
         String term,

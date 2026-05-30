@@ -8,6 +8,9 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides terminal preferences test behavior for persisted settings code.
+ */
 
 class TerminalPreferencesTest {
 
@@ -28,6 +31,9 @@ class TerminalPreferencesTest {
         assertThat(preferences).isEqualTo(expected);
     }
 
+    /**
+     * Coordinates the defaulting cases helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @MethodSource("invalidScrollbackSizes")
     void shouldRejectNegativeScrollback(int scrollbackSize) {

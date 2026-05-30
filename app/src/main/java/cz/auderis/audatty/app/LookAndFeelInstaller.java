@@ -4,9 +4,15 @@ import com.formdev.flatlaf.FlatLightLaf;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.UIManager;
+/**
+ * Provides look and feel installer behavior for desktop application code.
+ */
 
 @Slf4j
 public final class LookAndFeelInstaller {
+    /**
+     * Handles the install operation.
+     */
 
     public void install() {
         log.info("Installing FlatLaf look and feel");

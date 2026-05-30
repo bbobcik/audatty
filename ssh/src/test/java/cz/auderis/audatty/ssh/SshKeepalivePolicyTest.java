@@ -7,8 +7,14 @@ import org.junit.jupiter.params.provider.ValueSource;
 import java.time.Duration;
 
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides ssh keepalive policy test behavior for SSH transport code.
+ */
 
 class SshKeepalivePolicyTest {
+    /**
+     * Coordinates the should reject missing or non positive interval helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @NullSource

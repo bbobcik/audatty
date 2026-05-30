@@ -3,6 +3,9 @@ package cz.auderis.audatty.terminal.core.paste;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.Set;
+/**
+ * Carries paste inspection finding data across terminal paste inspection boundaries.
+ */
 
 public record PasteInspectionFinding(
         String code,

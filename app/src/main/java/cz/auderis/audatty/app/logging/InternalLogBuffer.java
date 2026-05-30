@@ -4,6 +4,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+/**
+ * Provides internal log buffer behavior for application logging code.
+ */
 
 public final class InternalLogBuffer {
 
@@ -37,6 +40,9 @@ public final class InternalLogBuffer {
         this.retainedGroups = new ArrayList<>();
     }
 
+    /**
+     * Handles the append operation.
+     */
     public synchronized void append(InternalLogRecord record) {
         if (record == null) {
             return;
@@ -45,6 +51,9 @@ public final class InternalLogBuffer {
         allMessageBytes += record.estimatedBytes();
         compactIfNeeded();
     }
+    /**
+     * Handles the snapshot operation.
+     */
 
     public synchronized InternalLogBufferSnapshot snapshot() {
         List<InternalLogRecord> retained = retainedGroups.stream()
@@ -58,6 +67,9 @@ public final class InternalLogBuffer {
                 maxAllMessageBytes,
                 maxRetainedMessageBytes);
     }
+    /**
+     * Coordinates the compact if needed helper behavior for the surrounding workflow.
+     */
 
     private void compactIfNeeded() {
         while (allMessageBytes > maxAllMessageBytes && !allMessages.isEmpty()) {
@@ -65,6 +77,9 @@ public final class InternalLogBuffer {
         }
         trimRetainedMessages();
     }
+    /**
+     * Coordinates the compact oldest all message group helper behavior for the surrounding workflow.
+     */
 
     private void compactOldestAllMessageGroup() {
         List<InternalLogRecord> group = removeOldestAllMessageGroup();
@@ -84,6 +99,9 @@ public final class InternalLogBuffer {
             retainedMessageBytes += bytes(retainedGroup);
         }
     }
+    /**
+     * Coordinates the remove oldest all message group helper behavior for the surrounding workflow.
+     */
 
     private List<InternalLogRecord> removeOldestAllMessageGroup() {
         List<InternalLogRecord> group = new ArrayList<>();
@@ -103,6 +121,9 @@ public final class InternalLogBuffer {
     private boolean timeAdjacent(Instant previous, Instant current) {
         return Duration.between(previous, current).abs().compareTo(groupGap) <= 0;
     }
+    /**
+     * Coordinates the representative level helper behavior for the surrounding workflow.
+     */
 
     private InternalLogLevel representativeLevel(List<InternalLogRecord> group) {
         return group.stream()
@@ -110,6 +131,9 @@ public final class InternalLogBuffer {
                 .max(java.util.Comparator.comparingInt(InternalLogLevel::severity))
                 .orElse(InternalLogLevel.INFO);
     }
+    /**
+     * Coordinates the trim retained messages helper behavior for the surrounding workflow.
+     */
 
     private void trimRetainedMessages() {
         while (retainedMessageBytes > maxRetainedMessageBytes && !retainedGroups.isEmpty()) {

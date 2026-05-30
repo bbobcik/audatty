@@ -18,6 +18,9 @@ public record SshTerminalIdentity(String term, Map<String, String> environment) 
         }
         environment = environment == null ? Map.of() : Map.copyOf(environment);
     }
+    /**
+     * Handles the conservative default operation.
+     */
 
     public static SshTerminalIdentity conservativeDefault() {
         return new SshTerminalIdentity(DEFAULT_TERM, Map.of());

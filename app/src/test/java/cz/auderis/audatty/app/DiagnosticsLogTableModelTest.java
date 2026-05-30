@@ -10,9 +10,15 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides diagnostics log table model test behavior for desktop application code.
+ */
 
 class DiagnosticsLogTableModelTest {
 
+    /**
+     * Coordinates the should filter records by level threshold helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             TRACE, trace-message|debug-message|info-message|warn-message|error-message
@@ -37,6 +43,9 @@ class DiagnosticsLogTableModelTest {
         assertThat(messages(model)).containsExactly(expectedMessages.split("\\|"));
     }
 
+    /**
+     * Coordinates the should expose stack trace presence helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             plain-message, '', false
@@ -60,6 +69,9 @@ class DiagnosticsLogTableModelTest {
     private static InternalLogBufferSnapshot snapshot(InternalLogRecord... records) {
         return new InternalLogBufferSnapshot(List.of(records), List.of(), 0, 0, 1_000, 1_000);
     }
+    /**
+     * Records the record observation for diagnostics and semantic state.
+     */
 
     private static InternalLogRecord record(String message, InternalLogLevel level, String throwableText) {
         return new InternalLogRecord(

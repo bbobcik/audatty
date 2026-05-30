@@ -6,6 +6,9 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
+/**
+ * Carries session semantic snapshot data across semantic session boundaries.
+ */
 
 public record SessionSemanticSnapshot(
         Optional<SessionIdentity> identity,
@@ -87,6 +90,9 @@ public record SessionSemanticSnapshot(
         recentHeuristicObservations = recentHeuristicObservations == null ? List.of() : List.copyOf(recentHeuristicObservations);
         recentLocalActivities = recentLocalActivities == null ? List.of() : List.copyOf(recentLocalActivities);
     }
+    /**
+     * Handles the empty operation.
+     */
 
     public static SessionSemanticSnapshot empty(Instant updatedAt) {
         return new SessionSemanticSnapshot(

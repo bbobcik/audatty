@@ -6,11 +6,14 @@ import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
+import cz.auderis.audatty.mcp.api.McpCommandWaitResult;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpSessionSemanticSnapshot;
 import cz.auderis.audatty.mcp.api.McpSessionDiagnostics;
+import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.mcp.api.McpTerminalHealth;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import lombok.extern.slf4j.Slf4j;
 
@@ -21,6 +24,9 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+/**
+ * Provides app mcp session registry behavior for desktop application code.
+ */
 
 @Singleton
 @Slf4j
@@ -62,6 +68,38 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 username,
                 Instant.now(clock),
                 SshConnectionState.DISCONNECTED.name(),
+                McpAccessPreset.fromLegacyFlag(mcpAccessEnabled),
+                false,
+                false,
+                false,
+                null,
+                null));
+    }
+
+    public void register(
+            String sessionId,
+            String savedServerId,
+            String title,
+            String remoteHost,
+            int remotePort,
+            String username,
+            McpAccessPreset mcpAccessPreset
+    ) {
+        McpAccessPreset preset = mcpAccessPreset == null ? McpAccessPreset.OFF : mcpAccessPreset;
+        if (!preset.exposesProfile()) {
+            sessions.remove(sessionId);
+            return;
+        }
+        sessions.put(sessionId, new SessionState(
+                sessionId,
+                savedServerId,
+                title,
+                remoteHost,
+                remotePort,
+                username,
+                Instant.now(clock),
+                SshConnectionState.DISCONNECTED.name(),
+                preset,
                 false,
                 false,
                 false,
@@ -77,18 +115,30 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     ) {
         sessions.computeIfPresent(sessionId, (ignored, state) -> state.withStatus(connectionState.name(), alternateScreen, specialKeyMode));
     }
+    /**
+     * Selects the select target.
+     */
 
     public void select(String sessionId) {
         sessions.replaceAll((ignored, state) -> state.withSelected(state.sessionId().equals(sessionId)));
     }
+    /**
+     * Handles the update semantic state source operation.
+     */
 
     public void updateSemanticStateSource(String sessionId, SessionSemanticStateSource semanticStateSource) {
         sessions.computeIfPresent(sessionId, (ignored, state) -> state.withSemanticStateSource(semanticStateSource));
     }
+    /**
+     * Handles the update terminal input target operation.
+     */
 
     public void updateTerminalInputTarget(String sessionId, McpTerminalInputTarget inputTarget) {
         sessions.computeIfPresent(sessionId, (ignored, state) -> state.withTerminalInputTarget(inputTarget));
     }
+    /**
+     * Handles the remove operation.
+     */
 
     public void remove(String sessionId) {
         sessions.remove(sessionId);
@@ -102,6 +152,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             }
         }
     }
+    /**
+     * Requests the request control result from the owning component.
+     */
 
     public McpControlGrantResult requestControl(String sessionId, String clientId) {
         String safeSessionId = normalize(sessionId);
@@ -112,6 +165,12 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     safeSessionId,
                     safeClientId);
             return new McpControlGrantResult(false, "SESSION_NOT_FOUND", safeSessionId, safeClientId, controllingClientId);
+        }
+        if (!sessions.get(safeSessionId).mcpAccessPreset().allowsControl()) {
+            log.warn("MCP control grant rejected sessionId={} clientId={} reason=CAPABILITY_DENIED",
+                    safeSessionId,
+                    safeClientId);
+            return new McpControlGrantResult(false, "CAPABILITY_DENIED", safeSessionId, safeClientId, controllingClientId);
         }
         synchronized (controlLock) {
             if (controllingSessionId.isBlank()) {
@@ -137,6 +196,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     controllingClientId);
         }
     }
+    /**
+     * Releases the release control resource or grant.
+     */
 
     public McpControlGrantResult releaseControl(String sessionId, String clientId) {
         String safeSessionId = normalize(sessionId);
@@ -155,6 +217,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             return new McpControlGrantResult(false, "CONTROL_GRANT_NOT_HELD", safeSessionId, safeClientId, controllingClientId);
         }
     }
+    /**
+     * Resets reset control grants state to its baseline behavior.
+     */
 
     public void resetControlGrants() {
         synchronized (controlLock) {
@@ -163,6 +228,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             controllingClientId = "";
         }
     }
+    /**
+     * Sends the send text payload through the configured path.
+     */
 
     public McpTerminalInputResult sendText(String sessionId, String clientId, String text) {
         String safeSessionId = normalize(sessionId);
@@ -185,6 +253,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         int byteCount = safeText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
         return new McpTerminalInputResult(emitted, emitted ? "SENT" : "NOT_CONNECTED", safeSessionId, safeText.length(), byteCount);
     }
+    /**
+     * Runs the run command operation and returns its result.
+     */
 
     public McpTerminalInputResult runCommand(String sessionId, String clientId, String command) {
         String safeCommand = command == null ? "" : command;
@@ -199,6 +270,88 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 safeCommand.length(),
                 result.byteCount());
     }
+    /**
+     * Sends the send paste payload through the configured path.
+     */
+
+    public McpTerminalInputResult sendPaste(String sessionId, String clientId, String text) {
+        return sendText(sessionId, clientId, text);
+    }
+    /**
+     * Waits for wait for command state and returns a bounded result.
+     */
+
+    public McpCommandWaitResult waitForCommand(String sessionId, int timeoutMillis) {
+        String safeSessionId = normalize(sessionId);
+        long deadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMillis));
+        McpSessionSemanticSnapshot lastSnapshot = semanticSnapshot(safeSessionId);
+        while (System.nanoTime() < deadlineNanos) {
+            McpSessionSemanticSnapshot snapshot = semanticSnapshot(safeSessionId);
+            if ("COMMAND_FINISHED".equals(snapshot.shellState()) || snapshot.lastExitStatus() != null) {
+                return new McpCommandWaitResult(
+                        true,
+                        "COMMAND_COMPLETED",
+                        safeSessionId,
+                        confidence(snapshot.lastExitStatusConfidence()),
+                        snapshot.lastExitStatus(),
+                        snapshot.lastExitStatusObservedAt());
+            }
+            lastSnapshot = snapshot;
+            sleepBriefly();
+        }
+        return new McpCommandWaitResult(
+                false,
+                "TIMEOUT",
+                safeSessionId,
+                confidence(lastSnapshot.shellStateConfidence()),
+                lastSnapshot.lastExitStatus(),
+                lastSnapshot.updatedAt());
+    }
+    /**
+     * Waits for wait for state state and returns a bounded result.
+     */
+
+    public McpSessionOperationResult waitForState(String sessionId, String desiredState, int timeoutMillis) {
+        String safeSessionId = normalize(sessionId);
+        String expected = normalize(desiredState).toUpperCase(java.util.Locale.ROOT);
+        long deadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMillis));
+        while (System.nanoTime() < deadlineNanos) {
+            SessionState state = sessions.get(safeSessionId);
+            if (state == null) {
+                return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", safeSessionId, "", "");
+            }
+            if (state.connectionState().equals(expected)) {
+                return new McpSessionOperationResult(true, "STATE_REACHED", operationId("wait", safeSessionId), safeSessionId, state.savedServerId(), state.connectionState());
+            }
+            sleepBriefly();
+        }
+        SessionState state = sessions.get(safeSessionId);
+        return new McpSessionOperationResult(
+                false,
+                "TIMEOUT",
+                operationId("wait", safeSessionId),
+                safeSessionId,
+                state == null ? "" : state.savedServerId(),
+                state == null ? "" : state.connectionState());
+    }
+    /**
+     * Selects the selected target.
+     */
+
+    public McpSessionOperationResult selected(String sessionId) {
+        String safeSessionId = normalize(sessionId);
+        SessionState state = sessions.get(safeSessionId);
+        return new McpSessionOperationResult(
+                state != null,
+                state == null ? "SESSION_NOT_FOUND" : "SELECTED",
+                operationId("select", safeSessionId),
+                safeSessionId,
+                state == null ? "" : state.savedServerId(),
+                state == null ? "" : state.connectionState());
+    }
+    /**
+     * Sends the send keys payload through the configured path.
+     */
 
     public McpTerminalInputResult sendKeys(String sessionId, String clientId, List<String> keyNames) {
         String safeSessionId = normalize(sessionId);
@@ -221,6 +374,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return new McpTerminalInputResult(emitted, emitted ? "SENT" : "UNSUPPORTED_KEY", safeSessionId, safeKeyNames.size(), 0);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<McpActiveSessionSummary> listActiveSessions() {
         Instant now = Instant.now(clock);
@@ -230,6 +386,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 .toList();
     }
 
+    /**
+     * Handles the semantic snapshot operation.
+     */
     public McpSessionSemanticSnapshot semanticSnapshot(String sessionId) {
         SessionState state = sessions.get(normalize(sessionId));
         if (state == null) {
@@ -238,6 +397,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         }
         return state.semanticSnapshot(Instant.now(clock));
     }
+    /**
+     * Handles the connection diagnostics operation.
+     */
 
     public McpSessionDiagnostics connectionDiagnostics(String sessionId) {
         McpSessionSemanticSnapshot snapshot = semanticSnapshot(sessionId);
@@ -250,6 +412,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 snapshot.recentTerminalEventCount(),
                 snapshot.recentLocalActivityCount());
     }
+    /**
+     * Handles the terminal health operation.
+     */
 
     public McpTerminalHealth terminalHealth(String sessionId) {
         McpSessionSemanticSnapshot snapshot = semanticSnapshot(sessionId);
@@ -264,6 +429,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 snapshot.parserPluginId(),
                 snapshot.recentTerminalEventTypes());
     }
+    /**
+     * Carries session state data across desktop application boundaries.
+     */
 
     private record SessionState(
             String sessionId,
@@ -274,12 +442,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             String username,
             Instant sessionStartTimestamp,
             String connectionState,
+            McpAccessPreset mcpAccessPreset,
             boolean selected,
             boolean alternateScreen,
             boolean specialKeyMode,
             SessionSemanticStateSource semanticStateSource,
             McpTerminalInputTarget terminalInputTarget
     ) {
+        /**
+         * Coordinates the with status helper behavior for the surrounding workflow.
+         */
 
         SessionState withStatus(String state, boolean alternate, boolean specialKeys) {
             return new SessionState(
@@ -291,12 +463,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     username,
                     sessionStartTimestamp,
                     state,
+                    mcpAccessPreset,
                     selected,
                     alternate,
                     specialKeys,
                     semanticStateSource,
                     terminalInputTarget);
         }
+        /**
+         * Coordinates the with selected helper behavior for the surrounding workflow.
+         */
 
         SessionState withSelected(boolean selected) {
             return new SessionState(
@@ -308,12 +484,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     username,
                     sessionStartTimestamp,
                     connectionState,
+                    mcpAccessPreset,
                     selected,
                     alternateScreen,
                     specialKeyMode,
                     semanticStateSource,
                     terminalInputTarget);
         }
+        /**
+         * Coordinates the with semantic state source helper behavior for the surrounding workflow.
+         */
 
         SessionState withSemanticStateSource(SessionSemanticStateSource semanticStateSource) {
             return new SessionState(
@@ -325,12 +505,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     username,
                     sessionStartTimestamp,
                     connectionState,
+                    mcpAccessPreset,
                     selected,
                     alternateScreen,
                     specialKeyMode,
                     semanticStateSource,
                     terminalInputTarget);
         }
+        /**
+         * Coordinates the with terminal input target helper behavior for the surrounding workflow.
+         */
 
         SessionState withTerminalInputTarget(McpTerminalInputTarget terminalInputTarget) {
             return new SessionState(
@@ -342,12 +526,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     username,
                     sessionStartTimestamp,
                     connectionState,
+                    mcpAccessPreset,
                     selected,
                     alternateScreen,
                     specialKeyMode,
                     semanticStateSource,
                     terminalInputTarget);
         }
+        /**
+         * Converts the current state into the to summary representation.
+         */
 
         McpActiveSessionSummary toSummary(Instant now) {
             return new McpActiveSessionSummary(
@@ -365,6 +553,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     username,
                     semanticSnapshot(now));
         }
+        /**
+         * Coordinates the semantic snapshot helper behavior for the surrounding workflow.
+         */
 
         private McpSessionSemanticSnapshot semanticSnapshot(Instant now) {
             if (semanticStateSource == null) {
@@ -478,6 +669,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                             .distinct()
                             .toList());
         }
+        /**
+         * Coordinates the summary semantic snapshot helper behavior for the surrounding workflow.
+         */
 
         private McpSessionSemanticSnapshot summarySemanticSnapshot(Instant now) {
             return new McpSessionSemanticSnapshot(
@@ -582,5 +776,24 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     private String normalize(String value) {
         return value == null ? "" : value.trim();
+    }
+
+    private String confidence(String value) {
+        return value == null || value.isBlank() ? "LOW" : value;
+    }
+    /**
+     * Coordinates the sleep briefly helper behavior for the surrounding workflow.
+     */
+
+    private void sleepBriefly() {
+        try {
+            Thread.sleep(50);
+        } catch (InterruptedException exception) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private String operationId(String action, String id) {
+        return action + "-" + id + "-" + Instant.now(clock).toEpochMilli();
     }
 }

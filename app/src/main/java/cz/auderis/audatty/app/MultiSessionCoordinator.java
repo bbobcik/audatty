@@ -9,6 +9,9 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.BiFunction;
+/**
+ * Provides multi session coordinator behavior for desktop application code.
+ */
 
 public final class MultiSessionCoordinator {
 
@@ -20,6 +23,9 @@ public final class MultiSessionCoordinator {
         this.coordinatorFactory = coordinatorFactory;
         this.sessions = new LinkedHashMap<>();
     }
+    /**
+     * Creates the create session result.
+     */
 
     public ManagedSession createSession(String title, TerminalPanel terminalPanel, SshConnectionParameters parameters) {
         if (title == null || title.isBlank()) {
@@ -39,10 +45,16 @@ public final class MultiSessionCoordinator {
         coordinator.connect(parameters);
         return session;
     }
+    /**
+     * Selects the selected session target.
+     */
 
     public Optional<ManagedSession> selectedSession() {
         return selectedSessionId == null ? Optional.empty() : Optional.ofNullable(sessions.get(selectedSessionId));
     }
+    /**
+     * Selects the select session target.
+     */
 
     public Optional<ManagedSession> selectSession(String sessionId) {
         if (!sessions.containsKey(sessionId)) {
@@ -51,18 +63,30 @@ public final class MultiSessionCoordinator {
         selectedSessionId = sessionId;
         return selectedSession();
     }
+    /**
+     * Handles the sessions operation.
+     */
 
     public List<ManagedSession> sessions() {
         return List.copyOf(sessions.values());
     }
+    /**
+     * Handles the disconnect selected session operation.
+     */
 
     public void disconnectSelectedSession() {
         selectedSession().ifPresent(session -> session.coordinator().disconnect());
     }
+    /**
+     * Handles the reconnect selected session operation.
+     */
 
     public void reconnectSelectedSession() {
         selectedSession().ifPresent(session -> session.coordinator().reconnect());
     }
+    /**
+     * Returns whether close session is true for the current state.
+     */
 
     public boolean closeSession(String sessionId) {
         ManagedSession removed = sessions.remove(sessionId);
@@ -75,6 +99,9 @@ public final class MultiSessionCoordinator {
         }
         return true;
     }
+    /**
+     * Carries managed session data across desktop application boundaries.
+     */
 
     public record ManagedSession(
             String id,

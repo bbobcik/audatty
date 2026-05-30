@@ -18,6 +18,9 @@ import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides default terminal feature policy service test behavior for terminal policy code.
+ */
 
 class DefaultTerminalFeaturePolicyServiceTest {
 
@@ -45,6 +48,9 @@ class DefaultTerminalFeaturePolicyServiceTest {
                         .distinct()
                         .toList());
     }
+    /**
+     * Coordinates the should require review for remote clipboard requests by default helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRequireReviewForRemoteClipboardRequestsByDefault() {
@@ -61,6 +67,9 @@ class DefaultTerminalFeaturePolicyServiceTest {
         assertThat(decision.outcome()).isEqualTo(TerminalFeaturePolicyOutcome.ALLOW);
         assertThat(decision.reason()).isEqualTo("clipboard.remote-write.review");
     }
+    /**
+     * Coordinates the should ignore hyperlink activation by default helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldIgnoreHyperlinkActivationByDefault() {
@@ -77,6 +86,9 @@ class DefaultTerminalFeaturePolicyServiceTest {
         assertThat(decision.outcome()).isEqualTo(TerminalFeaturePolicyOutcome.IGNORE);
         assertThat(decision.reason()).isEqualTo("hyperlink.activation.deferred");
     }
+    /**
+     * Coordinates the paste policy cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> pastePolicyCases() {
         return Stream.of(
@@ -101,6 +113,9 @@ class DefaultTerminalFeaturePolicyServiceTest {
                         TerminalPastePolicyOutcome.ALLOW,
                         "paste.allowed"));
     }
+    /**
+     * Finds the findings entry in the current model.
+     */
 
     private static PasteInspectionResult findings(String code) {
         return new PasteInspectionResult(java.util.List.of(PasteInspectionFinding.warning(

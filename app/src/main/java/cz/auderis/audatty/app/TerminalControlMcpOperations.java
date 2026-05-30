@@ -2,10 +2,15 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
+import cz.auderis.audatty.mcp.api.McpCommandWaitResult;
 import cz.auderis.audatty.mcp.api.McpOperations;
+import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
 import cz.auderis.audatty.mcp.api.McpTool;
 import lombok.extern.slf4j.Slf4j;
+/**
+ * Provides terminal control mcp operations behavior for desktop application code.
+ */
 
 @Slf4j
 final class TerminalControlMcpOperations implements McpOperations {
@@ -14,13 +19,100 @@ final class TerminalControlMcpOperations implements McpOperations {
     static final String CONTROL_GRANT_RELEASE_TOOL_NAME = "sessions.control_grant.release";
     static final String TERMINAL_TEXT_SEND_TOOL_NAME = "terminal.text.send";
     static final String TERMINAL_KEYS_SEND_TOOL_NAME = "terminal.keys.send";
+    static final String TERMINAL_PASTE_SEND_TOOL_NAME = "terminal.paste.send";
     static final String TERMINAL_COMMAND_RUN_TOOL_NAME = "terminal.command.run";
+    static final String TERMINAL_COMMAND_WAIT_TOOL_NAME = "terminal.command.wait";
+    static final String TERMINAL_COMMAND_CANCEL_TOOL_NAME = "terminal.command.cancel";
 
     private final AppMcpSessionRegistry sessionRegistry;
+    private final AppMcpSessionLifecycleService lifecycleService;
 
     @Inject
-    TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry) {
+    TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry, AppMcpSessionLifecycleService lifecycleService) {
         this.sessionRegistry = sessionRegistry;
+        this.lifecycleService = lifecycleService;
+    }
+
+    TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry) {
+        this(sessionRegistry, new AppMcpSessionLifecycleService());
+    }
+
+    @McpTool(
+            name = "sessions.open",
+            description = "Open an MCP-enabled saved profile through the normal application session path.",
+            title = "Open session",
+            readOnlyHint = false,
+            destructiveHint = false,
+            idempotentHint = false,
+            openWorldHint = true)
+    McpSessionOperationResult openSession(McpProfileIdRequest request) {
+        log.info("MCP session open tool invoked profileId={} clientId={}", request.profileId(), request.clientId());
+        return lifecycleService.open(request.profileId(), request.clientId());
+    }
+
+    @McpTool(
+            name = "sessions.close",
+            description = "Close one active session through the normal application path.",
+            title = "Close session",
+            readOnlyHint = false,
+            destructiveHint = true,
+            idempotentHint = true,
+            openWorldHint = true)
+    McpSessionOperationResult closeSession(McpSessionLifecycleRequest request) {
+        log.info("MCP session close tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
+        return lifecycleService.close(request.sessionId(), request.clientId());
+    }
+
+    @McpTool(
+            name = "sessions.reconnect",
+            description = "Reconnect one active session through the normal application path.",
+            title = "Reconnect session",
+            readOnlyHint = false,
+            destructiveHint = true,
+            idempotentHint = false,
+            openWorldHint = true)
+    McpSessionOperationResult reconnectSession(McpSessionLifecycleRequest request) {
+        log.info("MCP session reconnect tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
+        return lifecycleService.reconnect(request.sessionId(), request.clientId());
+    }
+
+    /**
+     * Coordinates the select session helper behavior for the surrounding workflow.
+     */
+    @McpTool(
+            name = "sessions.select",
+            description = "Select one active session in the application.",
+            title = "Select session",
+            readOnlyHint = false,
+            destructiveHint = false,
+            idempotentHint = true,
+            openWorldHint = false)
+    McpSessionOperationResult selectSession(McpSessionLifecycleRequest request) {
+        log.info("MCP session select tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
+        McpSessionOperationResult result = lifecycleService.select(request.sessionId(), request.clientId());
+        if (result.accepted()) {
+            sessionRegistry.select(request.sessionId());
+        }
+        return result;
+    }
+
+    /**
+     * Coordinates the wait for session state helper behavior for the surrounding workflow.
+     */
+    @McpTool(
+            name = "sessions.wait_for_state",
+            description = "Wait for one active session to reach a connection state.",
+            title = "Wait for session state",
+            readOnlyHint = true,
+            destructiveHint = false,
+            idempotentHint = true,
+            openWorldHint = false)
+    McpSessionOperationResult waitForSessionState(McpSessionWaitRequest request) {
+        log.info("MCP session wait tool invoked sessionId={} state={} timeoutMillis={}",
+                request.sessionId(),
+                request.state(),
+                request.timeoutMillis());
+        return sessionRegistry.waitForState(request.sessionId(), request.state(), timeoutMillis(request.timeoutMillis()));
     }
 
     @McpTool(
@@ -49,6 +141,9 @@ final class TerminalControlMcpOperations implements McpOperations {
         return sessionRegistry.releaseControl(request.sessionId(), request.clientId());
     }
 
+    /**
+     * Coordinates the send terminal text helper behavior for the surrounding workflow.
+     */
     @McpTool(
             name = TERMINAL_TEXT_SEND_TOOL_NAME,
             description = "Send text to a controlled terminal session.",
@@ -61,10 +156,13 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal text tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
                 request.clientId(),
-                request.text().length());
+                request.text() == null ? 0 : request.text().length());
         return sessionRegistry.sendText(request.sessionId(), request.clientId(), request.text());
     }
 
+    /**
+     * Coordinates the run terminal command helper behavior for the surrounding workflow.
+     */
     @McpTool(
             name = TERMINAL_COMMAND_RUN_TOOL_NAME,
             description = "Submit a command to a controlled interactive terminal session.",
@@ -77,10 +175,63 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal command tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
                 request.clientId(),
-                request.command().length());
+                request.command() == null ? 0 : request.command().length());
         return sessionRegistry.runCommand(request.sessionId(), request.clientId(), request.command());
     }
 
+    /**
+     * Coordinates the send terminal paste helper behavior for the surrounding workflow.
+     */
+    @McpTool(
+            name = TERMINAL_PASTE_SEND_TOOL_NAME,
+            description = "Send text through the terminal paste path for a controlled session.",
+            title = "Send terminal paste",
+            readOnlyHint = false,
+            destructiveHint = true,
+            idempotentHint = false,
+            openWorldHint = true)
+    McpTerminalInputResult sendTerminalPaste(McpTerminalPasteRequest request) {
+        log.info("MCP terminal paste tool invoked sessionId={} clientId={} characters={}",
+                request.sessionId(),
+                request.clientId(),
+                request.text().length());
+        return sessionRegistry.sendPaste(request.sessionId(), request.clientId(), request.text());
+    }
+
+    /**
+     * Coordinates the wait for terminal command helper behavior for the surrounding workflow.
+     */
+    @McpTool(
+            name = TERMINAL_COMMAND_WAIT_TOOL_NAME,
+            description = "Wait for best-effort interactive command completion in one session.",
+            title = "Wait for command",
+            readOnlyHint = true,
+            destructiveHint = false,
+            idempotentHint = true,
+            openWorldHint = false)
+    McpCommandWaitResult waitForTerminalCommand(McpCommandWaitRequest request) {
+        log.info("MCP terminal command wait tool invoked sessionId={} timeoutMillis={}",
+                request.sessionId(),
+                request.timeoutMillis());
+        return sessionRegistry.waitForCommand(request.sessionId(), timeoutMillis(request.timeoutMillis()));
+    }
+
+    @McpTool(
+            name = TERMINAL_COMMAND_CANCEL_TOOL_NAME,
+            description = "Cancel a command wait operation. Interactive remote process cancellation remains explicit terminal input.",
+            title = "Cancel command wait",
+            readOnlyHint = false,
+            destructiveHint = false,
+            idempotentHint = true,
+            openWorldHint = false)
+    McpSessionOperationResult cancelTerminalCommand(McpSessionLifecycleRequest request) {
+        log.info("MCP terminal command cancel tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
+        return new McpSessionOperationResult(true, "NO_ACTIVE_WAIT", "", request.sessionId(), "", "");
+    }
+
+    /**
+     * Coordinates the send terminal keys helper behavior for the surrounding workflow.
+     */
     @McpTool(
             name = TERMINAL_KEYS_SEND_TOOL_NAME,
             description = "Send normalized key names to a controlled terminal session.",
@@ -95,5 +246,12 @@ final class TerminalControlMcpOperations implements McpOperations {
                 request.clientId(),
                 request.keys().size());
         return sessionRegistry.sendKeys(request.sessionId(), request.clientId(), request.keys());
+    }
+
+    private int timeoutMillis(Integer timeoutMillis) {
+        if (timeoutMillis == null || timeoutMillis <= 0) {
+            return 5_000;
+        }
+        return Math.min(timeoutMillis, 60_000);
     }
 }

@@ -9,6 +9,9 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+/**
+ * Provides diagnostics log table model behavior for desktop application code.
+ */
 
 final class DiagnosticsLogTableModel extends AbstractTableModel {
 
@@ -16,6 +19,9 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
             .withZone(ZoneId.systemDefault());
+    /**
+     * Enumerates column values used by desktop application behavior.
+     */
 
     private enum Column {
         TIMESTAMP("Time", String.class),
@@ -32,6 +38,9 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
     }
 
     private transient List<InternalLogRecord> records = List.of();
+    /**
+     * Coordinates the set snapshot helper behavior for the surrounding workflow.
+     */
 
     void setSnapshot(InternalLogBufferSnapshot snapshot, InternalLogLevel threshold) {
         InternalLogLevel effectiveThreshold = threshold == null ? InternalLogLevel.TRACE : threshold;
@@ -53,21 +62,33 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
         return !records.get(rowIndex).throwableText().isBlank();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public int getRowCount() {
         return records.size();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public int getColumnCount() {
         return Column.values().length;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public String getColumnName(int columnIndex) {
         return column(columnIndex).title;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Class<?> getColumnClass(int columnIndex) {
         return column(columnIndex).valueClass;

@@ -16,9 +16,15 @@ import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+/**
+ * Provides ssh private key validator behavior for SSH transport code.
+ */
 
 @Slf4j
 public final class SshPrivateKeyValidator {
+    /**
+     * Validates the validate input before it is used.
+     */
 
     public SshPrivateKeyValidationResult validate(Path path) {
         log.trace("Validating SSH private key path={}", path);
@@ -31,6 +37,9 @@ public final class SshPrivateKeyValidator {
             return SshPrivateKeyValidationResult.invalid(exception.getMessage());
         }
     }
+    /**
+     * Handles the load key pairs operation.
+     */
 
     public List<KeyPair> loadKeyPairs(Path path) throws IOException {
         log.trace("Loading SSH private key identities path={}", path);
@@ -63,6 +72,9 @@ public final class SshPrivateKeyValidator {
             throw new IOException("Unable to read private key " + path + ": " + exception.getMessage(), exception);
         }
     }
+    /**
+     * Loads the load putty key pairs state into the current view.
+     */
 
     private List<KeyPair> loadPuttyKeyPairs(Path path) throws IOException {
         try {
@@ -81,6 +93,9 @@ public final class SshPrivateKeyValidator {
             throw new IOException("Unable to read private key " + path + " as PuTTY PPK: " + exception.getMessage(), exception);
         }
     }
+    /**
+     * Handles the require valid operation.
+     */
 
     public void requireValid(Path path) throws IOException {
         loadKeyPairs(path);

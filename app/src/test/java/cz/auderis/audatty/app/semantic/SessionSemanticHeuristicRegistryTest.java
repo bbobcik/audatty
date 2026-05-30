@@ -10,8 +10,14 @@ import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides session semantic heuristic registry test behavior for semantic session code.
+ */
 
 class SessionSemanticHeuristicRegistryTest {
+    /**
+     * Coordinates the should collect normalized observations from registered heuristics helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCollectNormalizedObservationsFromRegisteredHeuristics() {
@@ -37,9 +43,15 @@ class SessionSemanticHeuristicRegistryTest {
             assertThat(observation.evidence()).containsEntry("profileId", "profile-1");
         });
     }
+    /**
+     * Provides fixed heuristic behavior for semantic session code.
+     */
 
     private static final class FixedHeuristic implements SessionSemanticHeuristic {
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public String id() {
             return "fixed-test";

@@ -6,20 +6,21 @@ import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpResource;
 import cz.auderis.audatty.mcp.api.McpTool;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 
 import java.util.List;
+/**
+ * Provides active session mcp operations behavior for desktop application code.
+ */
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class ActiveSessionMcpOperations implements McpOperations {
 
     static final String ACTIVE_SESSIONS_RESOURCE_URI = "audatty://sessions/active";
     static final String ACTIVE_SESSIONS_TOOL_NAME = "sessions.active.list";
 
     private final McpActiveSessionSource sessionSource;
-
-    @Inject
-    ActiveSessionMcpOperations(McpActiveSessionSource sessionSource) {
-        this.sessionSource = sessionSource;
-    }
 
     @McpResource(
             uri = ACTIVE_SESSIONS_RESOURCE_URI,

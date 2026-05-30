@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app;
+/**
+ * Carries user diagnostic data across desktop application boundaries.
+ */
 
 public record UserDiagnostic(String title, String message) {
 

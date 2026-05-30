@@ -12,6 +12,9 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+/**
+ * Provides terminal screen painter behavior for Swing terminal code.
+ */
 
 final class TerminalScreenPainter {
 
@@ -52,6 +55,9 @@ final class TerminalScreenPainter {
     static int outerBorderSize(TerminalPanelPreferences preferences) {
         return preferences.borderColor() == null ? 0 : preferences.borderSize();
     }
+    /**
+     * Applies the apply font rendering operation to the current state.
+     */
 
     static void applyFontRendering(Graphics2D graphics, TerminalFontRendering fontRendering) {
         switch (fontRendering) {
@@ -66,6 +72,9 @@ final class TerminalScreenPainter {
                     RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
         }
     }
+    /**
+     * Paints the paint tint state into the provided graphics context.
+     */
 
     private static void paintTint(Graphics2D graphics, TerminalPanelPreferences preferences, int border, int width, int height) {
         if (preferences.tintColor() == null || preferences.tintStrength() <= 0) {
@@ -76,6 +85,9 @@ final class TerminalScreenPainter {
         graphics.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
         graphics.fillRect(border, border, Math.max(0, width - border * 2), Math.max(0, height - border * 2));
     }
+    /**
+     * Paints the paint outer border state into the provided graphics context.
+     */
 
     private static void paintOuterBorder(Graphics2D graphics, TerminalPanelPreferences preferences, int border, int width, int height) {
         if (border <= 0) {
@@ -136,6 +148,9 @@ final class TerminalScreenPainter {
             graphics.drawLine(x, strikeY, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), strikeY);
         }
     }
+    /**
+     * Coordinates the font for helper behavior for the surrounding workflow.
+     */
 
     private static Font fontFor(Font baseFont, TerminalTextStyle style) {
         int fontStyle = Font.PLAIN;
@@ -169,6 +184,9 @@ final class TerminalScreenPainter {
             case BAR -> graphics.fillRect(x, y, 2, cellHeight);
         }
     }
+    /**
+     * Coordinates the cursor style helper behavior for the surrounding workflow.
+     */
 
     private static TerminalCursorStyle cursorStyle(TerminalPanelPreferences preferences, TerminalCursorShape shape) {
         return switch (shape) {
@@ -178,6 +196,9 @@ final class TerminalScreenPainter {
             case BAR -> TerminalCursorStyle.BAR;
         };
     }
+    /**
+     * Coordinates the color of helper behavior for the surrounding workflow.
+     */
 
     private static Color colorOf(TerminalColor color, Color fallback) {
         return switch (color) {
@@ -186,6 +207,9 @@ final class TerminalScreenPainter {
             case TerminalColor.Rgb rgb -> new Color(rgb.red(), rgb.green(), rgb.blue());
         };
     }
+    /**
+     * Coordinates the indexed color helper behavior for the surrounding workflow.
+     */
 
     private static Color indexedColor(int index, Color fallback) {
         Color[] colors = {
@@ -208,6 +232,9 @@ final class TerminalScreenPainter {
         };
         return index >= 0 && index < colors.length ? colors[index] : fallback;
     }
+    /**
+     * Defines the contract for selection integrations in Swing terminal code.
+     */
 
     @FunctionalInterface
     interface Selection {

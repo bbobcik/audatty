@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app.semantic;
 
 import java.time.Instant;
+/**
+ * Carries session semantic discrepancy data across semantic session boundaries.
+ */
 
 public record SessionSemanticDiscrepancy(
         String type,

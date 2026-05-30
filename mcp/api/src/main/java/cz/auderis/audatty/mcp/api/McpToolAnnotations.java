@@ -1,4 +1,7 @@
 package cz.auderis.audatty.mcp.api;
+/**
+ * Carries mcp tool annotations data across MCP API boundaries.
+ */
 
 public record McpToolAnnotations(
         String title,

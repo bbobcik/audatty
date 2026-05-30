@@ -13,6 +13,9 @@ import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.function.Consumer;
+/**
+ * Provides command editor dialog behavior for desktop application code.
+ */
 
 final class CommandEditorDialog extends JDialog {
 
@@ -47,6 +50,9 @@ final class CommandEditorDialog extends JDialog {
         editor.setText(text == null ? "" : text);
         showEditor();
     }
+    /**
+     * Coordinates the content pane helper behavior for the surrounding workflow.
+     */
 
     private JPanel contentPane() {
         editor.setLineWrap(false);
@@ -67,6 +73,9 @@ final class CommandEditorDialog extends JDialog {
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
     }
+    /**
+     * Coordinates the send helper behavior for the surrounding workflow.
+     */
 
     private void send(String text) {
         if (!CommandEditorModel.canSend(text)) {
@@ -80,6 +89,9 @@ final class CommandEditorDialog extends JDialog {
         sendButton.setEnabled(canSend);
         sendEnterButton.setEnabled(canSend);
     }
+    /**
+     * Defines the contract for simple document listener integrations in desktop application code.
+     */
 
     private interface SimpleDocumentListener extends DocumentListener {
 

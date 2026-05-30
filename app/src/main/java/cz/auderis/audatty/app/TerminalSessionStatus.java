@@ -1,6 +1,9 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshConnectionState;
+/**
+ * Carries terminal session status data across desktop application boundaries.
+ */
 
 public record TerminalSessionStatus(
         SshConnectionState connectionState,
@@ -14,10 +17,16 @@ public record TerminalSessionStatus(
         }
         message = message == null || message.isBlank() ? connectionState.name() : message;
     }
+    /**
+     * Handles the disconnected operation.
+     */
 
     public static TerminalSessionStatus disconnected(boolean alternateScreen) {
         return new TerminalSessionStatus(SshConnectionState.DISCONNECTED, "DISCONNECTED", alternateScreen);
     }
+    /**
+     * Handles the display text operation.
+     */
 
     public String displayText() {
         return message + (alternateScreen ? " | ALT SCREEN" : " | MAIN SCREEN");

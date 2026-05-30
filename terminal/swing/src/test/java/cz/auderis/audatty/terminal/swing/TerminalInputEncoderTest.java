@@ -10,10 +10,16 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal input encoder test behavior for Swing terminal code.
+ */
 
 class TerminalInputEncoderTest {
 
     private final TerminalInputEncoder encoder = new TerminalInputEncoder();
+    /**
+     * Coordinates the should encode pressed keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("pressedKeyCases")
@@ -25,6 +31,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode typed keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("typedKeyCases")
@@ -36,6 +45,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the pressed key cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> pressedKeyCases() {
         return Stream.of(
@@ -53,6 +65,9 @@ class TerminalInputEncoderTest {
                 Arguments.of('a', "a"),
                 Arguments.of('ž', "ž"));
     }
+    /**
+     * Coordinates the should encode application cursor keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("applicationCursorCases")
@@ -64,6 +79,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event, true))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode modified cursor keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("modifiedCursorCases")
@@ -75,6 +93,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event, false))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode modified cursor keys when application cursor mode is active helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("modifiedCursorCases")
@@ -86,6 +107,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event, true))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode modified function and editing keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("modifiedFunctionAndEditingCases")
@@ -97,6 +121,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event, false))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode alt printable keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("altPrintableCases")
@@ -108,6 +135,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event, false))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode application keypad keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("applicationKeypadCases")
@@ -119,6 +149,9 @@ class TerminalInputEncoderTest {
         assertThat(encoder.encode(event, false, true))
                 .hasValue(expectedSequence.getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should encode control keys helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("controlKeyCases")
@@ -137,6 +170,9 @@ class TerminalInputEncoderTest {
                 .hasValue(new byte[] { expectedByte });
     }
 
+    /**
+     * Coordinates the application cursor cases helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @MethodSource("pasteCases")
     void shouldEncodePaste(String text, boolean bracketed, String expectedSequence) {
@@ -151,6 +187,9 @@ class TerminalInputEncoderTest {
                 Arguments.of(KeyEvent.VK_RIGHT, "\u001BOC"),
                 Arguments.of(KeyEvent.VK_LEFT, "\u001BOD"));
     }
+    /**
+     * Coordinates the modified cursor cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> modifiedCursorCases() {
         return Stream.of(
@@ -158,6 +197,9 @@ class TerminalInputEncoderTest {
                 Arguments.of(KeyEvent.VK_RIGHT, KeyEvent.ALT_DOWN_MASK, "\u001B[1;3C"),
                 Arguments.of(KeyEvent.VK_LEFT, KeyEvent.CTRL_DOWN_MASK, "\u001B[1;5D"));
     }
+    /**
+     * Coordinates the modified function and editing cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> modifiedFunctionAndEditingCases() {
         return Stream.of(
@@ -167,6 +209,9 @@ class TerminalInputEncoderTest {
                 Arguments.of(KeyEvent.VK_DELETE, KeyEvent.CTRL_DOWN_MASK, "\u001B[3;5~"),
                 Arguments.of(KeyEvent.VK_PAGE_DOWN, KeyEvent.SHIFT_DOWN_MASK, "\u001B[6;2~"));
     }
+    /**
+     * Coordinates the alt printable cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> altPrintableCases() {
         return Stream.of(
@@ -174,6 +219,9 @@ class TerminalInputEncoderTest {
                 Arguments.of(KeyEvent.VK_A, "\u001Ba"),
                 Arguments.of(KeyEvent.VK_Z, "\u001Bz"));
     }
+    /**
+     * Coordinates the application keypad cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> applicationKeypadCases() {
         return Stream.of(
@@ -188,6 +236,9 @@ class TerminalInputEncoderTest {
                 Arguments.of("abc", false, "abc"),
                 Arguments.of("abc", true, "\u001B[200~abc\u001B[201~"));
     }
+    /**
+     * Coordinates the control key cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> controlKeyCases() {
         return Stream.of(

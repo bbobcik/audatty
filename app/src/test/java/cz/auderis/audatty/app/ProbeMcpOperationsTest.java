@@ -1,0 +1,135 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.mcp.api.McpProbeRunResult;
+import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.ConnectionGroup;
+import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
+import cz.auderis.audatty.settings.InheritableTerminalPreferences;
+import cz.auderis.audatty.settings.McpAccessPreset;
+import cz.auderis.audatty.settings.SavedServerAuthentication;
+import cz.auderis.audatty.settings.SavedServerProfile;
+import cz.auderis.audatty.settings.SettingsJsonMapper;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
+import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
+import cz.auderis.audatty.ssh.probe.SshProbeResult;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import java.io.IOException;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides probe mcp operations test behavior for desktop application code.
+ */
+
+class ProbeMcpOperationsTest {
+
+    @TempDir
+    Path tempDir;
+
+    @Test
+    void shouldRunProbeOnlyForControlAndProbesPreset() throws Exception {
+        // Given
+        ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);
+        RecordingProbeExecutor executor = new RecordingProbeExecutor();
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, executor);
+
+        // When
+        McpProbeRunResult result = operations.runProbe(new McpProbeRunRequest("server-1", "whoami", "agent-a"));
+
+        // Then
+        assertThat(result.accepted()).isTrue();
+        assertThat(result.reasonCode()).isEqualTo("COMPLETED");
+        assertThat(result.status()).isEqualTo("SUCCEEDED");
+        assertThat(result.stdoutBytes()).isEqualTo(12);
+        assertThat(result.parsedFields()).containsEntry("summary", "ok");
+        assertThat(executor.lastDefinition.id()).isEqualTo("whoami");
+        assertThat(executor.lastParameters.host()).isEqualTo("prod.example.test");
+    }
+    /**
+     * Coordinates the should deny probe for read only preset helper behavior for the surrounding workflow.
+     */
+
+    @Test
+    void shouldDenyProbeForReadOnlyPreset() throws Exception {
+        // Given
+        ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.READ_ONLY);
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor());
+
+        // When
+        McpProbeRunResult result = operations.runProbe(new McpProbeRunRequest("server-1", "whoami", "agent-a"));
+
+        // Then
+        assertThat(result.accepted()).isFalse();
+        assertThat(result.reasonCode()).isEqualTo("CAPABILITY_DENIED");
+        assertThat(result.stdoutBytes()).isZero();
+        assertThat(result.stderrBytes()).isZero();
+    }
+    /**
+     * Coordinates the store with profile helper behavior for the surrounding workflow.
+     */
+
+    private ApplicationSettingsStore storeWithProfile(McpAccessPreset preset) throws Exception {
+        ApplicationSettingsStore store = new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper());
+        SavedServerProfile profile = new SavedServerProfile(
+                "server-1",
+                "Prod",
+                "prod.example.test",
+                22,
+                "ops",
+                SavedServerAuthentication.PUBLIC_KEY,
+                "id_ed25519",
+                "",
+                "",
+                InheritableTerminalPreferences.empty(),
+                preset,
+                null,
+                null,
+                List.of());
+        store.save(new ApplicationSettings(
+                "Audatty",
+                "",
+                22,
+                "",
+                "",
+                1_000,
+                null,
+                new ConnectionGroup(
+                        "root",
+                        "Connections",
+                        InheritableTerminalPreferences.empty(),
+                        InheritableAuthenticationSettings.empty(),
+                        List.of(),
+                        List.of(profile)),
+                null,
+                null,
+                null,
+                null));
+        return store;
+    }
+    /**
+     * Provides recording probe executor behavior for desktop application code.
+     */
+
+    private static final class RecordingProbeExecutor implements SshProbeExecutor {
+
+        private SshConnectionParameters lastParameters;
+        private SshProbeDefinition lastDefinition;
+        /**
+         * {@inheritDoc}
+         */
+
+        @Override
+        public SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition) throws IOException {
+            lastParameters = parameters;
+            lastDefinition = definition;
+            return SshProbeResult.completed(definition, 0, Duration.ofMillis(25), 12, 0, Map.of("summary", "ok"));
+        }
+    }
+}

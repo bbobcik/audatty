@@ -15,6 +15,9 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+/**
+ * Provides sftp transfer engine test behavior for SSH transport code.
+ */
 
 class SftpTransferEngineTest {
 
@@ -38,6 +41,9 @@ class SftpTransferEngineTest {
                 .extracting(SftpTransferProgress::transferredBytes)
                 .containsExactly(0L, 3L);
     }
+    /**
+     * Coordinates the should upload local file with progress helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldUploadLocalFileWithProgress() throws Exception {
@@ -55,6 +61,9 @@ class SftpTransferEngineTest {
         assertThat(remote.written.toString()).isEqualTo("payload");
         assertThat(listener.progress.getLast().transferredBytes()).isEqualTo(7L);
     }
+    /**
+     * Coordinates the should reject overwrite when target exists helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRejectOverwriteWhenTargetExists() {
@@ -66,17 +75,26 @@ class SftpTransferEngineTest {
         assertThatThrownBy(() -> engine.upload(remote, tempDir.resolve("missing.txt"), "/remote/upload.txt", false, new AtomicBoolean(false), new RecordingListener()))
                 .isInstanceOf(java.nio.file.FileAlreadyExistsException.class);
     }
+    /**
+     * Provides recording listener behavior for SSH transport code.
+     */
 
     private static final class RecordingListener implements SftpTransferListener {
 
         private final List<SftpTransferProgress> progress = new ArrayList<>();
 
+    /**
+     * {@inheritDoc}
+     */
         @Override
         public void onProgress(SftpTransferProgress progress) {
             this.progress.add(progress);
         }
     }
 
+    /**
+     * Provides fake remote files behavior for the surrounding package.
+     */
     private static final class FakeRemoteFiles implements SftpTransferEngine.RemoteFiles {
 
         private final byte[] content;
@@ -86,16 +104,25 @@ class SftpTransferEngineTest {
             this.content = content;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public boolean exists(String remotePath) {
             return true;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public long size(String remotePath) {
             return content.length;
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public InputStream read(String remotePath) {
             return new ByteArrayInputStream(content);

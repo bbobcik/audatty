@@ -6,18 +6,19 @@ import cz.auderis.audatty.mcp.api.McpApplicationStatusSource;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpResource;
 import cz.auderis.audatty.mcp.api.McpTool;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
+/**
+ * Provides application status mcp operations behavior for desktop application code.
+ */
 
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class ApplicationStatusMcpOperations implements McpOperations {
 
     static final String APPLICATION_STATUS_RESOURCE_URI = "audatty://application/status";
     static final String APPLICATION_STATUS_TOOL_NAME = "application.status";
 
     private final McpApplicationStatusSource statusSource;
-
-    @Inject
-    ApplicationStatusMcpOperations(McpApplicationStatusSource statusSource) {
-        this.statusSource = statusSource;
-    }
 
     @McpResource(
             uri = APPLICATION_STATUS_RESOURCE_URI,

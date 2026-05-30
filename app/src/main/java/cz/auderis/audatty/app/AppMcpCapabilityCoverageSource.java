@@ -4,8 +4,14 @@ import cz.auderis.audatty.mcp.api.McpCapabilityCoverage;
 import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
 
 import java.util.List;
+/**
+ * Provides app mcp capability coverage source behavior for desktop application code.
+ */
 
 final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSource {
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     public List<McpCapabilityCoverage> listCapabilities() {
@@ -19,10 +25,11 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
                 planned("SFTP-ACTIVITY", "SFTP transfer activity", "file-transfer", "read-only candidate"),
                 covered("PRESENTATION-STATUS", "Presentation status", "presentation", "audatty://presentation/status"),
                 covered("INTERNAL-LOGS", "Internal diagnostics log", "diagnostics", "audatty://logs/internal"),
+                covered("SESSION-LIFECYCLE", "Open, close, reconnect, select, and wait for sessions", "control", "sessions.open, sessions.close, sessions.reconnect, sessions.select, sessions.wait_for_state"),
                 covered("SESSION-CONTROL-GRANT", "Exclusive MCP session control grant", "control", "sessions.control_grant.request"),
-                partialControl("TERMINAL-INPUT", "Send terminal input", "control", "terminal.text.send, terminal.keys.send, terminal.command.run"),
+                partialControl("TERMINAL-INPUT", "Send terminal input", "control", "terminal.text.send, terminal.keys.send, terminal.paste.send, terminal.command.run, terminal.command.wait"),
                 deferred("SENSITIVE-INPUT", "Send sensitive input", "control", "requires credential and redaction policy approval"),
-                deferred("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "requires explicit control-plane approval"));
+                partialControl("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "probes.list, probes.run, probes.result.read"));
     }
 
     private static McpCapabilityCoverage covered(String code, String name, String category, String notes) {

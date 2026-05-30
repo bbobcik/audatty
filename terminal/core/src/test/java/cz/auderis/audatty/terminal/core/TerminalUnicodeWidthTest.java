@@ -4,9 +4,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal unicode width test behavior for terminal core code.
+ */
 
 class TerminalUnicodeWidthTest {
 
+    /**
+     * Coordinates the should classify code point cell width helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @CsvSource(textBlock = """
             0x41, 1

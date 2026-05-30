@@ -13,6 +13,9 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+/**
+ * Provides default mcp protocol service behavior for MCP server code.
+ */
 
 @Slf4j
 public final class DefaultMcpProtocolService implements McpProtocolService {
@@ -22,12 +25,18 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
     private final McpMethodRegistry registry;
     private final ObjectMapper objectMapper;
 
+    /**
+     * Creates a protocol service backed by the discovered MCP method registry.
+     */
     @Inject
     public DefaultMcpProtocolService(McpMethodRegistry registry, ObjectMapper objectMapper) {
         this.registry = registry;
         this.objectMapper = objectMapper;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Object handle(Map<String, Object> request) {
         Object id = request.get("id");
@@ -61,6 +70,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
             default -> throw new IllegalArgumentException("Unsupported MCP method: " + method);
         };
     }
+    /**
+     * Coordinates the initialize result helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> initializeResult() {
         return orderedMap(
@@ -72,6 +84,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                         "name", "Audatty",
                         "version", "0.1.0-SNAPSHOT"));
     }
+    /**
+     * Coordinates the resources list result helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> resourcesListResult() {
         List<Map<String, Object>> resources = registry.listResources().stream()
@@ -79,6 +94,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 .toList();
         return Map.of("resources", resources);
     }
+    /**
+     * Coordinates the resource metadata helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> resourceMetadata(McpResourceDescriptor resource) {
         Map<String, Object> metadata = orderedMap(
@@ -91,6 +109,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         return metadata;
     }
 
+    /**
+     * Converts the current state into the tools list result representation.
+     */
     @SuppressWarnings("unchecked")
     private Map<String, Object> resourcesReadResult(Map<String, Object> request) {
         Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
@@ -110,6 +131,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 .toList();
         return Map.of("tools", tools);
     }
+    /**
+     * Converts the current state into the tool metadata representation.
+     */
 
     private Map<String, Object> toolMetadata(McpToolDescriptor tool) {
         Map<String, Object> metadata = orderedMap(
@@ -121,6 +145,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         }
         return metadata;
     }
+    /**
+     * Coordinates the annotations helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> annotations(McpToolAnnotations annotations) {
         Map<String, Object> metadata = orderedMap(
@@ -134,6 +161,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         return metadata;
     }
 
+    /**
+     * Converts the current state into the to json representation.
+     */
     @SuppressWarnings("unchecked")
     private Map<String, Object> toolsCallResult(Map<String, Object> request) {
         Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
@@ -156,6 +186,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
             throw new IllegalStateException("Cannot serialize MCP response value", exception);
         }
     }
+    /**
+     * Coordinates the success helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> success(Object id, Object result) {
         return orderedMap(
@@ -163,6 +196,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 "id", id,
                 "result", result);
     }
+    /**
+     * Coordinates the error helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> error(Object id, int code, String message) {
         return orderedMap(
@@ -172,6 +208,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                         "code", code,
                         "message", message));
     }
+    /**
+     * Coordinates the ordered map helper behavior for the surrounding workflow.
+     */
 
     private Map<String, Object> orderedMap(Object... entries) {
         Map<String, Object> result = new LinkedHashMap<>();

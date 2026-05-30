@@ -20,6 +20,9 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+/**
+ * Provides sensitive text dialog behavior for desktop application code.
+ */
 
 @Slf4j
 final class SensitiveTextDialog {
@@ -30,6 +33,9 @@ final class SensitiveTextDialog {
     static Optional<char[]> promptPassword(Component owner, String title, String prompt) {
         return promptSensitiveText(owner, title, prompt, "Password");
     }
+    /**
+     * Coordinates the prompt sensitive text helper behavior for the surrounding workflow.
+     */
 
     static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
         log.trace("Showing sensitive text prompt title={}", title);
@@ -141,6 +147,9 @@ final class SensitiveTextDialog {
         log.info("Stored sensitive text selected for sending title={} characterCount={}", title, value.length);
         return Optional.of(value);
     }
+    /**
+     * Coordinates the persist helper behavior for the surrounding workflow.
+     */
 
     private static void persist(DefaultListModel<SensitiveTextEntry> listModel, Consumer<List<SensitiveTextEntry>> saver) {
         if (saver == null) {
@@ -154,10 +163,16 @@ final class SensitiveTextDialog {
         log.trace("Persisting sensitive text entries entryCount={}", values.size());
         saver.accept(values);
     }
+    /**
+     * Provides entry renderer behavior for desktop application code.
+     */
 
     private static final class EntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
+        /**
+         * {@inheritDoc}
+         */
 
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {

@@ -3,6 +3,13 @@ package cz.auderis.audatty.settings;
 import java.util.List;
 import java.util.UUID;
 
+/**
+ * Persisted saved-server profile.
+ *
+ * <p>Sensitive runtime values such as passwords and passphrases are not stored
+ * here; authentication fields contain only the selected method and optional key
+ * file path.</p>
+ */
 public record SavedServerProfile(
         String id,
         String name,
@@ -15,6 +22,7 @@ public record SavedServerProfile(
         String presentationTitle,
         InheritableTerminalPreferences terminalPreferences,
         boolean mcpAccessEnabled,
+        McpAccessPreset mcpAccessPreset,
         AntiIdleSettings antiIdleSettings,
         SshKeepaliveSettings keepaliveSettings,
         List<PortForwardingRule> portForwardingRules
@@ -48,6 +56,10 @@ public record SavedServerProfile(
         if (terminalPreferences == null) {
             terminalPreferences = InheritableTerminalPreferences.empty();
         }
+        if (mcpAccessPreset == null) {
+            mcpAccessPreset = McpAccessPreset.fromLegacyFlag(mcpAccessEnabled);
+        }
+        mcpAccessEnabled = mcpAccessPreset.exposesProfile();
         if (antiIdleSettings == null) {
             antiIdleSettings = AntiIdleSettings.disabled();
         }
@@ -60,6 +72,9 @@ public record SavedServerProfile(
             portForwardingRules = List.copyOf(portForwardingRules);
         }
     }
+    /**
+     * Handles the password operation.
+     */
 
     public static SavedServerProfile password(String name, String host, int port, String username) {
         return new SavedServerProfile(
@@ -74,6 +89,7 @@ public record SavedServerProfile(
                 "",
                 InheritableTerminalPreferences.empty(),
                 false,
+                McpAccessPreset.OFF,
                 AntiIdleSettings.disabled(),
                 SshKeepaliveSettings.disabled(),
                 List.of());
@@ -90,7 +106,7 @@ public record SavedServerProfile(
             String startupCommand,
             InheritableTerminalPreferences terminalPreferences
     ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, false, null, null, null);
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, false, null, null, null, null);
     }
 
     public SavedServerProfile(
@@ -105,7 +121,7 @@ public record SavedServerProfile(
             InheritableTerminalPreferences terminalPreferences,
             boolean mcpAccessEnabled
     ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, null, null, null);
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, null, null, null, null);
     }
 
     public SavedServerProfile(
@@ -121,7 +137,7 @@ public record SavedServerProfile(
             boolean mcpAccessEnabled,
             AntiIdleSettings antiIdleSettings
     ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, antiIdleSettings, null, null);
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, null, antiIdleSettings, null, null);
     }
 
     public SavedServerProfile(
@@ -138,7 +154,7 @@ public record SavedServerProfile(
             AntiIdleSettings antiIdleSettings,
             SshKeepaliveSettings keepaliveSettings
     ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, antiIdleSettings, keepaliveSettings, null);
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, null, antiIdleSettings, keepaliveSettings, null);
     }
 
     public SavedServerProfile(
@@ -156,6 +172,26 @@ public record SavedServerProfile(
             SshKeepaliveSettings keepaliveSettings,
             List<PortForwardingRule> portForwardingRules
     ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, antiIdleSettings, keepaliveSettings, portForwardingRules);
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, mcpAccessEnabled, null, antiIdleSettings, keepaliveSettings, portForwardingRules);
+    }
+
+    public SavedServerProfile(
+            String id,
+            String name,
+            String host,
+            int port,
+            String username,
+            SavedServerAuthentication authentication,
+            String privateKeyFile,
+            String startupCommand,
+            String presentationTitle,
+            InheritableTerminalPreferences terminalPreferences,
+            McpAccessPreset mcpAccessPreset,
+            AntiIdleSettings antiIdleSettings,
+            SshKeepaliveSettings keepaliveSettings,
+            List<PortForwardingRule> portForwardingRules
+    ) {
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, presentationTitle, terminalPreferences,
+                mcpAccessPreset != null && mcpAccessPreset.exposesProfile(), mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules);
     }
 }

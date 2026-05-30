@@ -18,8 +18,14 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal panel test behavior for Swing terminal code.
+ */
 
 class TerminalPanelTest {
+    /**
+     * Coordinates the should render accepted output into visible text helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRenderAcceptedOutputIntoVisibleText() {
@@ -32,6 +38,9 @@ class TerminalPanelTest {
         // Then
         assertThat(panel.visibleText()).startsWith("AB");
     }
+    /**
+     * Coordinates the should estimate terminal size from component dimensions helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEstimateTerminalSizeFromComponentDimensions() {
@@ -46,6 +55,9 @@ class TerminalPanelTest {
         assertThat(size.columns()).isGreaterThan(1);
         assertThat(size.rows()).isGreaterThan(1);
     }
+    /**
+     * Coordinates the should use model size before component is laid out helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldUseModelSizeBeforeComponentIsLaidOut() {
@@ -58,6 +70,9 @@ class TerminalPanelTest {
         // Then
         assertThat(size).isEqualTo(new TerminalSize(80, 24));
     }
+    /**
+     * Coordinates the should notify special key presentation listeners helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldNotifySpecialKeyPresentationListeners() {
@@ -73,6 +88,9 @@ class TerminalPanelTest {
         // Then
         assertThat(labels).containsExactly("Enter");
     }
+    /**
+     * Coordinates the should notify size listeners when component size changes helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldNotifySizeListenersWhenComponentSizeChanges() throws Exception {
@@ -89,6 +107,9 @@ class TerminalPanelTest {
         // Then
         assertThat(sizes).isNotEmpty();
     }
+    /**
+     * Coordinates the should debounce repeated size listener notifications helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldDebounceRepeatedSizeListenerNotifications() throws Exception {
@@ -110,6 +131,9 @@ class TerminalPanelTest {
         assertThat(sizes).hasSize(1);
         assertThat(sizes.getFirst()).isEqualTo(panel.currentTerminalSize());
     }
+    /**
+     * Coordinates the should resize screen model when component size changes helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldResizeScreenModelWhenComponentSizeChanges() {
@@ -123,6 +147,9 @@ class TerminalPanelTest {
         // Then
         assertThat(panel.screen().size()).isEqualTo(panel.currentTerminalSize());
     }
+    /**
+     * Coordinates the should refresh terminal size without resize event helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRefreshTerminalSizeWithoutResizeEvent() {
@@ -137,6 +164,9 @@ class TerminalPanelTest {
         assertThat(size).isEqualTo(panel.estimateTerminalSize());
         assertThat(panel.screen().size()).isEqualTo(size);
     }
+    /**
+     * Coordinates the should apply preferences helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldApplyPreferences() {
@@ -160,6 +190,9 @@ class TerminalPanelTest {
         assertThat(panel.getBackground()).isEqualTo(new Color(250, 250, 250));
         assertThat(panel.getPreferredSize()).isNotEqualTo(originalPreferredSize);
     }
+    /**
+     * Coordinates the should apply visual decoration preferences helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldApplyVisualDecorationPreferences() {
@@ -186,6 +219,9 @@ class TerminalPanelTest {
         assertThat(panel.getBorder()).isNull();
         assertThat(panel.getPreferredSize().width).isGreaterThan(0);
     }
+    /**
+     * Coordinates the should treat visual border as outer area when estimating terminal size helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldTreatVisualBorderAsOuterAreaWhenEstimatingTerminalSize() {
@@ -213,6 +249,9 @@ class TerminalPanelTest {
         assertThat(borderedSize.columns()).isLessThan(plainSize.columns());
         assertThat(borderedSize.rows()).isLessThan(plainSize.rows());
     }
+    /**
+     * Coordinates the should recalculate terminal size when font size changes helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRecalculateTerminalSizeWhenFontSizeChanges() {
@@ -233,6 +272,9 @@ class TerminalPanelTest {
         // Then
         assertThat(panel.currentTerminalSize()).isNotEqualTo(originalSize);
     }
+    /**
+     * Coordinates the should reject multiline paste when policy requires it helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRejectMultilinePasteWhenPolicyRequiresIt() {
@@ -254,6 +296,9 @@ class TerminalPanelTest {
         assertThat(pasted).isFalse();
         assertThat(emitted).isEmpty();
     }
+    /**
+     * Coordinates the should use paste policy evaluator before emitting input helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldUsePastePolicyEvaluatorBeforeEmittingInput() {
@@ -279,6 +324,9 @@ class TerminalPanelTest {
                     assertThat(context.lineCount()).isEqualTo(1);
                 });
     }
+    /**
+     * Coordinates the should confirm multiline paste before emitting input helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldConfirmMultilinePasteBeforeEmittingInput() {
@@ -295,6 +343,9 @@ class TerminalPanelTest {
         assertThat(pasted).isFalse();
         assertThat(emitted).isEmpty();
     }
+    /**
+     * Coordinates the should review trailing newline paste before emitting input helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReviewTrailingNewlinePasteBeforeEmittingInput() {
@@ -319,6 +370,9 @@ class TerminalPanelTest {
                         .extracting(finding -> finding.code())
                         .contains("paste.trailing-newline"));
     }
+    /**
+     * Coordinates the should apply paste reviewer action before emitting input helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldApplyPasteReviewerActionBeforeEmittingInput() {
@@ -335,6 +389,9 @@ class TerminalPanelTest {
         assertThat(pasted).isTrue();
         assertThat(emitted).containsExactly("danger".getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should paste reviewed text line by line helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldPasteReviewedTextLineByLine() {
@@ -359,6 +416,9 @@ class TerminalPanelTest {
                     assertThat(activity.emittedLineCount()).isEqualTo(4);
                 });
     }
+    /**
+     * Coordinates the should emit sanitized paste activity helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitSanitizedPasteActivity() {
@@ -382,6 +442,9 @@ class TerminalPanelTest {
                     assertThat(activity.findingCodes()).contains("paste.trailing-newline");
                 });
     }
+    /**
+     * Coordinates the should wrap paste when bracketed paste mode is enabled helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldWrapPasteWhenBracketedPasteModeIsEnabled() {
@@ -398,6 +461,9 @@ class TerminalPanelTest {
         assertThat(pasted).isTrue();
         assertThat(emitted).containsExactly("\u001B[200~abc\u001B[201~".getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should not emit control key when special keys are not sent to server helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldNotEmitControlKeyWhenSpecialKeysAreNotSentToServer() {
@@ -416,6 +482,9 @@ class TerminalPanelTest {
         // Then
         assertThat(emitted).isEmpty();
     }
+    /**
+     * Coordinates the should emit control key when special keys are sent to server helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitControlKeyWhenSpecialKeysAreSentToServer() {
@@ -433,6 +502,9 @@ class TerminalPanelTest {
         // Then
         assertThat(emitted).containsExactly(new byte[] { 0x04 });
     }
+    /**
+     * Coordinates the should return selected text from mouse drag helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReturnSelectedTextFromMouseDrag() {
@@ -449,6 +521,9 @@ class TerminalPanelTest {
         // Then
         assertThat(panel.selectedText()).startsWith("hel");
     }
+    /**
+     * Coordinates the should activate osc8 hyperlink on control click helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldActivateOsc8HyperlinkOnControlClick() {
@@ -473,6 +548,9 @@ class TerminalPanelTest {
                     assertThat(activation.row()).isEqualTo(0);
                 });
     }
+    /**
+     * Coordinates the should emit cursor key through focused key binding helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitCursorKeyThroughFocusedKeyBinding() {
@@ -488,6 +566,9 @@ class TerminalPanelTest {
         assertThat(handled).isTrue();
         assertThat(emitted).containsExactly("\u001B[A".getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should emit modified cursor key through focused key binding helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitModifiedCursorKeyThroughFocusedKeyBinding() {
@@ -507,6 +588,9 @@ class TerminalPanelTest {
         assertThat(emitted).containsExactly("\u001B[1;5D".getBytes(StandardCharsets.UTF_8));
         assertThat(labels).containsExactly("Ctrl+←");
     }
+    /**
+     * Coordinates the should emit alt printable key with presentation label helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitAltPrintableKeyWithPresentationLabel() {
@@ -528,6 +612,9 @@ class TerminalPanelTest {
         assertThat(emitted).containsExactly("\u001B1".getBytes(StandardCharsets.UTF_8));
         assertThat(labels).containsExactly("Alt+1");
     }
+    /**
+     * Coordinates the should hide presentation keystrokes when mode is none helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldHidePresentationKeystrokesWhenModeIsNone() {
@@ -542,6 +629,9 @@ class TerminalPanelTest {
         // Then
         assertThat(labels).isEmpty();
     }
+    /**
+     * Coordinates the should show printable key after special key when following mode is active helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldShowPrintableKeyAfterSpecialKeyWhenFollowingModeIsActive() {
@@ -562,6 +652,9 @@ class TerminalPanelTest {
         // Then
         assertThat(labels).containsExactly("Ctrl+B", "t");
     }
+    /**
+     * Coordinates the should emit application cursor key through focused key binding helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitApplicationCursorKeyThroughFocusedKeyBinding() {
@@ -578,6 +671,9 @@ class TerminalPanelTest {
         assertThat(handled).isTrue();
         assertThat(emitted).containsExactly("\u001BOA".getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should emit function key through focused key binding helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitFunctionKeyThroughFocusedKeyBinding() {
@@ -593,6 +689,9 @@ class TerminalPanelTest {
         assertThat(handled).isTrue();
         assertThat(emitted).containsExactly("\u001B[15~".getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should emit focus events only when remote requested focus reporting helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitFocusEventsOnlyWhenRemoteRequestedFocusReporting() {
@@ -612,6 +711,9 @@ class TerminalPanelTest {
                 "\u001B[I".getBytes(StandardCharsets.UTF_8),
                 "\u001B[O".getBytes(StandardCharsets.UTF_8));
     }
+    /**
+     * Coordinates the should release special keys when application mode is selected helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReleaseSpecialKeysWhenApplicationModeIsSelected() {
@@ -632,6 +734,9 @@ class TerminalPanelTest {
     private static void dispatchMouse(TerminalPanel panel, int id, int x, int y) {
         dispatchMouse(panel, id, x, y, 0);
     }
+    /**
+     * Coordinates the dispatch mouse helper behavior for the surrounding workflow.
+     */
 
     private static void dispatchMouse(TerminalPanel panel, int id, int x, int y, int modifiers) {
         MouseEvent event = id == MouseEvent.MOUSE_DRAGGED
@@ -651,6 +756,9 @@ class TerminalPanelTest {
             }
         }
     }
+    /**
+     * Coordinates the dispatch focus helper behavior for the surrounding workflow.
+     */
 
     private static void dispatchFocus(TerminalPanel panel, int id) {
         FocusEvent event = new FocusEvent(panel, id);
@@ -662,6 +770,9 @@ class TerminalPanelTest {
             }
         }
     }
+    /**
+     * Coordinates the await condition helper behavior for the surrounding workflow.
+     */
 
     private static void awaitCondition(BooleanSupplier condition) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);

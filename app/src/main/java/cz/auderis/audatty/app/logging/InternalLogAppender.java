@@ -3,16 +3,20 @@ package cz.auderis.audatty.app.logging;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxyUtil;
 import ch.qos.logback.core.AppenderBase;
+import lombok.RequiredArgsConstructor;
 
 import java.time.Instant;
+/**
+ * Provides internal log appender behavior for application logging code.
+ */
 
+@RequiredArgsConstructor
 public final class InternalLogAppender extends AppenderBase<ILoggingEvent> {
 
     private final InternalLogBuffer buffer;
-
-    public InternalLogAppender(InternalLogBuffer buffer) {
-        this.buffer = buffer;
-    }
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     protected void append(ILoggingEvent event) {

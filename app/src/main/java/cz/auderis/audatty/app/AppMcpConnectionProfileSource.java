@@ -14,12 +14,18 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+/**
+ * Provides app mcp connection profile source behavior for desktop application code.
+ */
 
 @Slf4j
 final class AppMcpConnectionProfileSource implements McpConnectionProfileSource {
 
     private final ApplicationSettingsStore settingsStore;
 
+    /**
+     * {@inheritDoc}
+     */
     @Inject
     AppMcpConnectionProfileSource(ApplicationSettingsStore settingsStore) {
         this.settingsStore = settingsStore;
@@ -54,6 +60,9 @@ final class AppMcpConnectionProfileSource implements McpConnectionProfileSource 
         }
         group.groups().forEach(child -> collect(child, effectiveAuthentication, summaries));
     }
+    /**
+     * Converts the current state into the to summary representation.
+     */
 
     private McpConnectionProfileSummary toSummary(SavedServerProfile profile, SavedServerAuthentication inheritedAuthentication) {
         SavedServerAuthentication authentication = profile.authentication();
@@ -64,6 +73,7 @@ final class AppMcpConnectionProfileSource implements McpConnectionProfileSource 
                 profile.host(),
                 profile.port(),
                 profile.username(),
-                effectiveAuthentication.name());
+                effectiveAuthentication.name(),
+                profile.mcpAccessPreset().name());
     }
 }

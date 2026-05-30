@@ -9,6 +9,9 @@ import javax.swing.SwingUtilities;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.Callable;
 
+/**
+ * Provides audatty command behavior for desktop application code.
+ */
 @Slf4j
 @Command(
         name = "audatty",
@@ -24,6 +27,9 @@ final class AudattyCommand implements Callable<Integer> {
     )
     private boolean smokeTest;
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Integer call() {
         log.info("Audatty command started smokeTest={}", smokeTest);
@@ -50,6 +56,9 @@ final class AudattyCommand implements Callable<Integer> {
             }
         });
     }
+    /**
+     * Coordinates the run smoke test helper behavior for the surrounding workflow.
+     */
 
     private void runSmokeTest() {
         log.info("Audatty launch smoke test started");

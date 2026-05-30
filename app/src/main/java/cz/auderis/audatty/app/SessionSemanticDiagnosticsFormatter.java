@@ -8,10 +8,16 @@ import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
 import java.util.Optional;
+/**
+ * Provides session semantic diagnostics formatter behavior for desktop application code.
+ */
 
 final class SessionSemanticDiagnosticsFormatter {
 
     private static final DateTimeFormatter TIMESTAMP_FORMAT = DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneOffset.UTC);
+    /**
+     * Coordinates the format helper behavior for the surrounding workflow.
+     */
 
     String format(SessionSemanticSnapshot snapshot) {
         StringBuilder text = new StringBuilder();
@@ -61,6 +67,9 @@ final class SessionSemanticDiagnosticsFormatter {
         appendLocalActivities(text, snapshot);
         return text.toString();
     }
+    /**
+     * Appends the append identity data to the current result.
+     */
 
     private void appendIdentity(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Session identity").append(System.lineSeparator());
@@ -81,6 +90,9 @@ final class SessionSemanticDiagnosticsFormatter {
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append current directory data to the current result.
+     */
 
     private void appendCurrentDirectory(StringBuilder text, Optional<SessionCurrentDirectory> currentDirectory) {
         text.append("Current directory").append(System.lineSeparator());
@@ -97,6 +109,9 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Confidence: ").append(directory.provenance().confidence()).append(System.lineSeparator());
         text.append("  Observed: ").append(TIMESTAMP_FORMAT.format(directory.observedAt())).append(System.lineSeparator());
     }
+    /**
+     * Appends the append runtime data to the current result.
+     */
 
     private void appendRuntime(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Runtime").append(System.lineSeparator());
@@ -115,6 +130,9 @@ final class SessionSemanticDiagnosticsFormatter {
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append connection health data to the current result.
+     */
 
     private void appendConnectionHealth(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Connection health").append(System.lineSeparator());
@@ -134,6 +152,9 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(snapshot.connectionHealth().reconnectCount())
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append recent events data to the current result.
+     */
 
     private void appendRecentEvents(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Recent terminal semantic events: ").append(snapshot.recentTerminalEvents().size()).append(System.lineSeparator());
@@ -147,6 +168,9 @@ final class SessionSemanticDiagnosticsFormatter {
                     .append(System.lineSeparator());
         }
     }
+    /**
+     * Appends the append connection steps data to the current result.
+     */
 
     private void appendConnectionSteps(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Recent connection steps: ")
@@ -163,6 +187,9 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(TIMESTAMP_FORMAT.format(step.observedAt()))
                 .append(System.lineSeparator()));
     }
+    /**
+     * Appends the append discrepancies data to the current result.
+     */
 
     private void appendDiscrepancies(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Semantic discrepancies: ")
@@ -178,6 +205,9 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(TIMESTAMP_FORMAT.format(discrepancy.observedAt()))
                 .append(System.lineSeparator()));
     }
+    /**
+     * Appends the append heuristic observations data to the current result.
+     */
 
     private void appendHeuristicObservations(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Recent heuristic observations: ")
@@ -193,6 +223,9 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(TIMESTAMP_FORMAT.format(observation.observedAt()))
                 .append(System.lineSeparator()));
     }
+    /**
+     * Appends the append hyperlink ranges data to the current result.
+     */
 
     private void appendHyperlinkRanges(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Recent hyperlink ranges: ")
@@ -214,6 +247,9 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(range.provenance().confidence())
                 .append(System.lineSeparator()));
     }
+    /**
+     * Appends the append command transcript data to the current result.
+     */
 
     private void appendCommandTranscript(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Recent command transcript entries: ")
@@ -241,6 +277,9 @@ final class SessionSemanticDiagnosticsFormatter {
                 .append(entry.provenance().confidence())
                 .append(System.lineSeparator()));
     }
+    /**
+     * Appends the append terminal features data to the current result.
+     */
 
     private void appendTerminalFeatures(StringBuilder text, SessionTerminalFeatures terminalFeatures) {
         text.append("Terminal features").append(System.lineSeparator());
@@ -250,6 +289,9 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Synchronized output: ").append(terminalFeatures.synchronizedOutput()).append(System.lineSeparator());
         text.append("  Mouse mode: ").append(terminalFeatures.mouseMode()).append(System.lineSeparator());
     }
+    /**
+     * Appends the append terminal size data to the current result.
+     */
 
     private void appendTerminalSize(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("  Size: ")
@@ -293,6 +335,9 @@ final class SessionSemanticDiagnosticsFormatter {
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append parser policy data to the current result.
+     */
 
     private void appendParserPolicy(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("  Parser plug-in: ")
@@ -304,6 +349,9 @@ final class SessionSemanticDiagnosticsFormatter {
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append terminal identity data to the current result.
+     */
 
     private void appendTerminalIdentity(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("  Advertised TERM: ")
@@ -324,6 +372,9 @@ final class SessionSemanticDiagnosticsFormatter {
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append feature policy data to the current result.
+     */
 
     private void appendFeaturePolicy(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("  Paste policy: ")
@@ -352,6 +403,9 @@ final class SessionSemanticDiagnosticsFormatter {
                         .orElse("unknown"))
                 .append(System.lineSeparator());
     }
+    /**
+     * Appends the append local activities data to the current result.
+     */
 
     private void appendLocalActivities(StringBuilder text, SessionSemanticSnapshot snapshot) {
         text.append("Recent local activities: ").append(snapshot.recentLocalActivities().size()).append(System.lineSeparator());

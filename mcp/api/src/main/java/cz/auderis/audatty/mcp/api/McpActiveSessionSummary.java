@@ -1,6 +1,9 @@
 package cz.auderis.audatty.mcp.api;
 
 import java.time.Instant;
+/**
+ * Carries mcp active session summary data across MCP API boundaries.
+ */
 
 public record McpActiveSessionSummary(
         String sessionId,

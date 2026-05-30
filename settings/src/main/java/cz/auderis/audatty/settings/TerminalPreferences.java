@@ -1,5 +1,8 @@
 package cz.auderis.audatty.settings;
 
+/**
+ * Effective terminal preferences persisted at application, group, or server scope.
+ */
 public record TerminalPreferences(
         String fontFamily,
         int fontSize,
@@ -49,6 +52,9 @@ public record TerminalPreferences(
         borderColor = normalizedColor(borderColor, "Terminal border color");
         tintColor = normalizedColor(tintColor, "Terminal tint color");
     }
+    /**
+     * Handles the defaults operation.
+     */
 
     public static TerminalPreferences defaults() {
         return new TerminalPreferences(
@@ -65,6 +71,9 @@ public record TerminalPreferences(
                 null,
                 "vt-xterm");
     }
+    /**
+     * Handles the with scrollback size operation.
+     */
 
     public TerminalPreferences withScrollbackSize(int scrollbackSize) {
         return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId);
@@ -111,6 +120,9 @@ public record TerminalPreferences(
     ) {
         this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, null, null, null, null, null);
     }
+    /**
+     * Coordinates the normalized color helper behavior for the surrounding workflow.
+     */
 
     private static String normalizedColor(String value, String label) {
         if (value != null && value.isBlank()) {

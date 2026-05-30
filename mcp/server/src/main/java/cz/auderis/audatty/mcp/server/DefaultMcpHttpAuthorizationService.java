@@ -7,23 +7,27 @@ import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
+import lombok.AccessLevel;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+/**
+ * Provides default mcp http authorization service behavior for MCP server code.
+ */
 
 @Slf4j
 @Singleton
+@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationService, McpAccessControl {
 
     private final McpApprovalHandler approvalHandler;
     private final Set<String> approvedRemoteAddresses = ConcurrentHashMap.newKeySet();
 
-    @Inject
-    DefaultMcpHttpAuthorizationService(McpApprovalHandler approvalHandler) {
-        this.approvalHandler = approvalHandler;
-    }
-
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public void resetApprovals() {
         int count = approvedRemoteAddresses.size();
@@ -31,6 +35,9 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
         log.info("MCP access approvals reset revokedRemoteAddressCount={}", count);
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public boolean isAuthorized(HttpExchange exchange, McpSettings settings) {
         log.trace("Authorizing MCP HTTP request remote={} mode={}", exchange.getRemoteAddress(), settings.authorizationMode());
@@ -55,6 +62,9 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
                 actualToken != null);
         return authorized;
     }
+    /**
+     * Returns whether is approved is true for the current state.
+     */
 
     private boolean isApproved(HttpExchange exchange) {
         String remoteAddress = exchange.getRemoteAddress().getAddress().getHostAddress();

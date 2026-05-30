@@ -11,8 +11,14 @@ import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides terminal parser plugin test behavior for terminal core code.
+ */
 
 class TerminalParserPluginTest {
+    /**
+     * Coordinates the should create default parser through plugin helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCreateDefaultParserThroughPlugin() {
@@ -40,6 +46,9 @@ class TerminalParserPluginTest {
                 .map(operation -> operation.attribute("text"))
                 .containsExactly("o", "k");
     }
+    /**
+     * Coordinates the should select default parser when preferred parser is unknown helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldSelectDefaultParserWhenPreferredParserIsUnknown() {
@@ -52,6 +61,9 @@ class TerminalParserPluginTest {
         // Then
         assertThat(selected.id()).isEqualTo(DefaultTerminalParserPlugin.ID);
     }
+    /**
+     * Coordinates the should report unsupported string controls helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("unsupportedStringControlCases")
@@ -71,6 +83,9 @@ class TerminalParserPluginTest {
             assertThat(event.stringControlKind()).isEqualTo(expectedKind);
         });
     }
+    /**
+     * Coordinates the should report string control limit once helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("limitedStringControlCases")
@@ -91,6 +106,9 @@ class TerminalParserPluginTest {
             assertThat(event.payloadBytes()).isEqualTo(4);
         });
     }
+    /**
+     * Coordinates the should terminate string controls with c1 st helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("c1TerminatedStringControlCases")
@@ -110,6 +128,9 @@ class TerminalParserPluginTest {
             assertThat(event.stringControlKind()).isEqualTo(expectedKind);
         });
     }
+    /**
+     * Coordinates the should cancel string controls with can and sub helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest
     @MethodSource("cancelledStringControlCases")
@@ -126,6 +147,9 @@ class TerminalParserPluginTest {
         assertThat(screen.lineText(0)).isEqualTo("AB      ");
         assertThat(events).isEmpty();
     }
+    /**
+     * Coordinates the should emit current directory event for osc7 helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitCurrentDirectoryEventForOsc7() {
@@ -146,6 +170,9 @@ class TerminalParserPluginTest {
                     .containsEntry("path", "/srv/app");
         });
     }
+    /**
+     * Coordinates the should emit shell integration marker for osc133 helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitShellIntegrationMarkerForOsc133() {
@@ -165,6 +192,9 @@ class TerminalParserPluginTest {
                     .containsEntry("parameters", "3");
         });
     }
+    /**
+     * Coordinates the should emit hyperlink events for osc8 helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitHyperlinkEventsForOsc8() {
@@ -193,6 +223,9 @@ class TerminalParserPluginTest {
                 .containsEntry("column", "4")
                 .containsEntry("row", "0");
     }
+    /**
+     * Coordinates the should emit clipboard request for osc52 helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitClipboardRequestForOsc52() {
@@ -213,6 +246,9 @@ class TerminalParserPluginTest {
                     .containsEntry("encodedPayload", "c2VjcmV0");
         });
     }
+    /**
+     * Coordinates the should emit normalized terminal operations helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitNormalizedTerminalOperations() {
@@ -245,6 +281,9 @@ class TerminalParserPluginTest {
                 .containsEntry("name", "bracketed-paste")
                 .containsEntry("enabled", "true");
     }
+    /**
+     * Coordinates the should replay style operations helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReplayStyleOperations() {
@@ -287,6 +326,9 @@ class TerminalParserPluginTest {
         assertThat(replayScreen.cellAt(0, 0).style()).isEqualTo(parserScreen.cellAt(0, 0).style());
         assertThat(replayScreen.cellAt(1, 0).style()).isEqualTo(TerminalTextStyle.defaults());
     }
+    /**
+     * Coordinates the should replay character edit operations helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldReplayCharacterEditOperations() {
@@ -316,6 +358,9 @@ class TerminalParserPluginTest {
         assertThat(replayScreen.lineText(0)).isEqualTo(parserScreen.lineText(0));
         assertThat(replayScreen.lineText(0)).isEqualTo("ab  cef ");
     }
+    /**
+     * Coordinates the should emit terminal capability semantic events helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldEmitTerminalCapabilitySemanticEvents() {
@@ -338,6 +383,9 @@ class TerminalParserPluginTest {
                 .containsEntry("enabled", "true");
         assertThat(events.get(1).attributes()).containsEntry("shape", "BAR");
     }
+    /**
+     * Coordinates the unsupported string control cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> unsupportedStringControlCases() {
         return Stream.of(
@@ -347,6 +395,9 @@ class TerminalParserPluginTest {
                 Arguments.of(TerminalStringControlKind.APC, "\u001B_payload\u001B\\"),
                 Arguments.of(TerminalStringControlKind.PM, "\u001B^payload\u001B\\"));
     }
+    /**
+     * Coordinates the limited string control cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> limitedStringControlCases() {
         return Stream.of(
@@ -355,6 +406,9 @@ class TerminalParserPluginTest {
                 Arguments.of(TerminalStringControlKind.APC, "\u001B_abcdef\u001B\\"),
                 Arguments.of(TerminalStringControlKind.PM, "\u001B^abcdef\u001B\\"));
     }
+    /**
+     * Coordinates the c1 terminated string control cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> c1TerminatedStringControlCases() {
         return Stream.of(
@@ -363,6 +417,9 @@ class TerminalParserPluginTest {
                 Arguments.of(TerminalStringControlKind.APC, bytes("\u001B_payload", 0x9C)),
                 Arguments.of(TerminalStringControlKind.PM, bytes("\u001B^payload", 0x9C)));
     }
+    /**
+     * Returns whether cancelled string control cases is true for the current state.
+     */
 
     private static Stream<Arguments> cancelledStringControlCases() {
         return Stream.of(
@@ -372,6 +429,9 @@ class TerminalParserPluginTest {
                 Arguments.of(bytes("\u001B_payload", 0x18)),
                 Arguments.of(bytes("\u001B^payload", 0x18)));
     }
+    /**
+     * Coordinates the wrap with printable text helper behavior for the surrounding workflow.
+     */
 
     private static byte[] wrapWithPrintableText(byte[] sequence) {
         byte[] result = new byte[sequence.length + 2];
@@ -380,6 +440,9 @@ class TerminalParserPluginTest {
         result[result.length - 1] = 'B';
         return result;
     }
+    /**
+     * Coordinates the bytes helper behavior for the surrounding workflow.
+     */
 
     private static byte[] bytes(String prefix, int controlByte) {
         byte[] prefixBytes = prefix.getBytes(StandardCharsets.UTF_8);

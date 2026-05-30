@@ -4,6 +4,9 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 
 import java.io.Closeable;
 import java.io.IOException;
+/**
+ * Defines the contract for ssh shell session integrations in SSH transport code.
+ */
 
 public interface SshShellSession extends Closeable {
 

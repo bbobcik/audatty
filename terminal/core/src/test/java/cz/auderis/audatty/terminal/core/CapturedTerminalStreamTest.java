@@ -12,8 +12,14 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.provider.Arguments;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides captured terminal stream test behavior for terminal core code.
+ */
 
 class CapturedTerminalStreamTest {
+    /**
+     * Coordinates the should replay captured terminal stream helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("capturedStreams")
@@ -28,6 +34,9 @@ class CapturedTerminalStreamTest {
         // Then
         assertThat(snapshot(screen)).isEqualTo(expectedLines);
     }
+    /**
+     * Coordinates the should replay captured terminal stream from operations helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("capturedStreams")
@@ -50,6 +59,9 @@ class CapturedTerminalStreamTest {
         // Then
         assertThat(snapshot(replayScreen)).isEqualTo(expectedLines);
     }
+    /**
+     * Coordinates the should apply captured terminal mode stream helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("capturedModeStreams")
@@ -64,6 +76,9 @@ class CapturedTerminalStreamTest {
         // Then
         assertModeState(screen, expectedState);
     }
+    /**
+     * Coordinates the should apply captured terminal mode stream from operations helper behavior for the surrounding workflow.
+     */
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("capturedModeStreams")
@@ -92,6 +107,9 @@ class CapturedTerminalStreamTest {
                 .mapToObj(screen::lineText)
                 .toList();
     }
+    /**
+     * Coordinates the assert mode state helper behavior for the surrounding workflow.
+     */
 
     private static void assertModeState(TerminalScreen screen, CapturedModeState expectedState) {
         assertThat(screen.bracketedPaste()).isEqualTo(expectedState.bracketedPaste());
@@ -101,6 +119,9 @@ class CapturedTerminalStreamTest {
         assertThat(screen.sgrMouseMode()).isEqualTo(expectedState.sgrMouseMode());
         assertThat(screen.cursorShape()).isEqualTo(expectedState.cursorShape());
     }
+    /**
+     * Coordinates the captured streams helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> capturedStreams() {
         return Stream.of(
@@ -119,8 +140,23 @@ class CapturedTerminalStreamTest {
                 Arguments.of(
                         "vim style title and help repaint",
                         "\u001B]0;help.txt\u001B\\HELP\r\n\u001B[2;1H:help",
-                        List.of("HELP        ", ":help       ", "            ")));
+                        List.of("HELP        ", ":help       ", "            ")),
+                Arguments.of(
+                        "tmux status redraw remains ordinary terminal traffic",
+                        "pane\r\n\u001B[3;1H[0] bash\u001B[3;1H[1] vim ",
+                        List.of("pane        ", "            ", "[1] vim     ")),
+                Arguments.of(
+                        "malformed string controls do not leak to screen",
+                        "A\u001BPignored\u001B\\B\u001B_ignored\u001B\\C\u001B^ignored\u001B\\D",
+                        List.of("ABCD        ", "            ", "            ")),
+                Arguments.of(
+                        "bracketed paste transition does not affect printable replay",
+                        "\u001B[?2004hPASTE\u001B[?2004l",
+                        List.of("PASTE       ", "            ", "            ")));
     }
+    /**
+     * Coordinates the captured mode streams helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> capturedModeStreams() {
         return Stream.of(
@@ -155,6 +191,9 @@ class CapturedTerminalStreamTest {
                                 true,
                                 TerminalCursorShape.DEFAULT)));
     }
+    /**
+     * Carries captured mode state data across terminal core boundaries.
+     */
 
     private record CapturedModeState(
             boolean bracketedPaste,

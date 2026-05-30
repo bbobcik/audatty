@@ -1,8 +1,14 @@
 package cz.auderis.audatty.terminal.core;
+/**
+ * Provides terminal operation applier behavior for terminal core code.
+ */
 
 public final class TerminalOperationApplier implements TerminalOperationListener {
 
     private final TerminalScreen screen;
+    /**
+     * Coordinates the terminal operation applier helper behavior for the surrounding workflow.
+     */
 
     public TerminalOperationApplier(TerminalScreen screen) {
         if (screen == null) {
@@ -10,6 +16,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
         }
         this.screen = screen;
     }
+    /**
+     * {@inheritDoc}
+     */
 
     @Override
     public void onTerminalOperation(TerminalOperation operation) {
@@ -38,6 +47,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
     private void printText(String text) {
         text.codePoints().forEach(screen::putCodePoint);
     }
+    /**
+     * Applies the apply control operation to the current state.
+     */
 
     private void applyControl(String name) {
         switch (name) {
@@ -54,6 +66,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             }
         }
     }
+    /**
+     * Applies the apply scroll operation to the current state.
+     */
 
     private void applyScroll(TerminalOperation operation) {
         int count = operation.intAttribute("count", 1);
@@ -63,6 +78,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             screen.scrollUp(count);
         }
     }
+    /**
+     * Applies the apply scroll region operation to the current state.
+     */
 
     private void applyScrollRegion(TerminalOperation operation) {
         if (!operation.attributes().containsKey("top")) {
@@ -71,6 +89,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
         }
         screen.setScrollRegion(operation.intAttribute("top", 0), operation.intAttribute("bottom", screen.size().rows() - 1));
     }
+    /**
+     * Applies the apply mode operation to the current state.
+     */
 
     private void applyMode(String name, boolean enabled) {
         switch (name) {
@@ -89,6 +110,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             }
         }
     }
+    /**
+     * Coordinates the shape helper behavior for the surrounding workflow.
+     */
 
     private TerminalCursorShape shape(int value) {
         return switch (value) {
@@ -98,6 +122,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             default -> TerminalCursorShape.DEFAULT;
         };
     }
+    /**
+     * Coordinates the style helper behavior for the surrounding workflow.
+     */
 
     private TerminalTextStyle style(TerminalOperation operation) {
         return new TerminalTextStyle(
@@ -110,6 +137,9 @@ public final class TerminalOperationApplier implements TerminalOperationListener
                 operation.booleanAttribute("strikethrough", false),
                 operation.booleanAttribute("inverse", false));
     }
+    /**
+     * Coordinates the color helper behavior for the surrounding workflow.
+     */
 
     private TerminalColor color(TerminalOperation operation, String prefix) {
         return switch (operation.attribute(prefix + ".type")) {

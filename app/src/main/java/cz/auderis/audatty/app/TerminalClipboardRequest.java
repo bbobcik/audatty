@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app;
+/**
+ * Carries terminal clipboard request data across desktop application boundaries.
+ */
 
 public record TerminalClipboardRequest(
         String selection,
@@ -14,6 +17,9 @@ public record TerminalClipboardRequest(
     int characterCount() {
         return text.length();
     }
+    /**
+     * Coordinates the line count helper behavior for the surrounding workflow.
+     */
 
     int lineCount() {
         if (text.isEmpty()) {

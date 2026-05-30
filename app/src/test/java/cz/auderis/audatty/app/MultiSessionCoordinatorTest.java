@@ -11,8 +11,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides multi session coordinator test behavior for desktop application code.
+ */
 
 class MultiSessionCoordinatorTest {
+    /**
+     * Coordinates the should create and select independent sessions helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCreateAndSelectIndependentSessions() {
@@ -36,6 +42,9 @@ class MultiSessionCoordinatorTest {
         assertThat(coordinators).extracting(fake -> fake.connectedHost)
                 .containsExactly("first", "second");
     }
+    /**
+     * Coordinates the should route selected session actions only to selected session helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRouteSelectedSessionActionsOnlyToSelectedSession() {
@@ -60,6 +69,9 @@ class MultiSessionCoordinatorTest {
         assertThat(coordinators.get(1).disconnectCount).isZero();
         assertThat(coordinators.get(1).reconnectCount).isZero();
     }
+    /**
+     * Coordinates the should remove closed session and select remaining session helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRemoveClosedSessionAndSelectRemainingSession() {
@@ -91,6 +103,9 @@ class MultiSessionCoordinatorTest {
     private static SshConnectionParameters parameters(String host) {
         return new SshConnectionParameters(host, 22, "user", new SshAuthentication.Password(new char[0]));
     }
+    /**
+     * Provides fake terminal session coordinator behavior for desktop application code.
+     */
 
     private static final class FakeTerminalSessionCoordinator extends TerminalSessionCoordinator {
         private int disconnectCount;
@@ -101,11 +116,17 @@ class MultiSessionCoordinatorTest {
             super(terminalPanel, (parameters, initialSize, listener) -> null);
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void connect(SshConnectionParameters parameters) {
             connectedHost = parameters.host();
         }
 
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void disconnect() {
             disconnectCount++;

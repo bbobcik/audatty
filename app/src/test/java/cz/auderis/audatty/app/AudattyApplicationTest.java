@@ -4,8 +4,14 @@ import com.google.inject.Injector;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides audatty application test behavior for desktop application code.
+ */
 
 class AudattyApplicationTest {
+    /**
+     * Coordinates the should create phase zero injector helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldCreatePhaseZeroInjector() {
@@ -15,6 +21,9 @@ class AudattyApplicationTest {
         // Then
         assertThat(injector.getInstance(AudattyLauncher.class)).isNotNull();
     }
+    /**
+     * Coordinates the should parse help without launching ui helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldParseHelpWithoutLaunchingUi() {
@@ -24,6 +33,9 @@ class AudattyApplicationTest {
         // Then
         assertThat(exitCode).isZero();
     }
+    /**
+     * Coordinates the should reject unknown command line option helper behavior for the surrounding workflow.
+     */
 
     @Test
     void shouldRejectUnknownCommandLineOption() {

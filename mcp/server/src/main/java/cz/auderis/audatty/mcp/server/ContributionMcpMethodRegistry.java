@@ -12,12 +12,18 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+/**
+ * Provides contribution mcp method registry behavior for MCP server code.
+ */
 
 @Slf4j
 public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
 
     private final Map<String, ResourceEntry> resources;
     private final Map<String, ToolEntry> tools;
+    /**
+     * Coordinates the contribution mcp method registry helper behavior for the surrounding workflow.
+     */
 
     @Inject
     public ContributionMcpMethodRegistry(Set<McpEndpointContribution> contributions) {
@@ -32,6 +38,9 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
                 tools.size());
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<McpResourceDescriptor> listResources() {
         log.trace("Listing MCP resources count={}", resources.size());
@@ -41,6 +50,9 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
                 .toList();
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public Object readResource(String uri) {
         log.info("MCP resource read requested uri={}", uri);
@@ -54,6 +66,9 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
         return result;
     }
 
+    /**
+     * {@inheritDoc}
+     */
     @Override
     public List<McpToolDescriptor> listTools() {
         log.trace("Listing MCP tools count={}", tools.size());
@@ -103,6 +118,9 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
             log.debug("Registered MCP tool name={} contribution={}", name, contribution.getClass().getName());
         }
     }
+    /**
+     * Coordinates the require text helper behavior for the surrounding workflow.
+     */
 
     private String requireText(String value, String label) {
         if (value == null || value.isBlank()) {
@@ -110,9 +128,15 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
         }
         return value;
     }
+    /**
+     * Carries resource entry data across MCP server boundaries.
+     */
 
     private record ResourceEntry(McpEndpointContribution contribution, McpResourceDescriptor descriptor) {
     }
+    /**
+     * Carries tool entry data across MCP server boundaries.
+     */
 
     private record ToolEntry(McpEndpointContribution contribution, McpToolDescriptor descriptor) {
     }

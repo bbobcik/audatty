@@ -9,6 +9,9 @@ import java.net.UnknownHostException;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+/**
+ * Provides user diagnostic mapper test behavior for desktop application code.
+ */
 
 class UserDiagnosticMapperTest {
 
@@ -20,6 +23,9 @@ class UserDiagnosticMapperTest {
         assertThat(mapper.map(failure).title()).isEqualTo(expectedTitle);
     }
 
+    /**
+     * Coordinates the exception cases helper behavior for the surrounding workflow.
+     */
     @ParameterizedTest
     @MethodSource("messageCases")
     void shouldMapFailureMessages(String message, String expectedTitle) {
@@ -32,6 +38,9 @@ class UserDiagnosticMapperTest {
                 Arguments.of(new ConnectException("refused"), "Network Failure"),
                 Arguments.of(new SecurityException("changed host key"), "Host-Key Failure"));
     }
+    /**
+     * Coordinates the message cases helper behavior for the surrounding workflow.
+     */
 
     private static Stream<Arguments> messageCases() {
         return Stream.of(

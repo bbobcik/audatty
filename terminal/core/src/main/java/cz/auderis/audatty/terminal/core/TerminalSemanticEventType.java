@@ -1,4 +1,7 @@
 package cz.auderis.audatty.terminal.core;
+/**
+ * Enumerates terminal semantic event type values used by terminal core behavior.
+ */
 
 public enum TerminalSemanticEventType {
 

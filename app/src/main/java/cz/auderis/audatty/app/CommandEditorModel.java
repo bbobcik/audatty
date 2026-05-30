@@ -1,4 +1,7 @@
 package cz.auderis.audatty.app;
+/**
+ * Provides command editor model behavior for desktop application code.
+ */
 
 final class CommandEditorModel {
 
@@ -12,6 +15,9 @@ final class CommandEditorModel {
     static String exact(String text) {
         return text == null ? "" : text;
     }
+    /**
+     * Coordinates the with enter helper behavior for the surrounding workflow.
+     */
 
     static String withEnter(String text) {
         String exact = exact(text);

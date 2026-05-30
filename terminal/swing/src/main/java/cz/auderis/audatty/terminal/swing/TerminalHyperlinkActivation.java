@@ -1,4 +1,7 @@
 package cz.auderis.audatty.terminal.swing;
+/**
+ * Carries terminal hyperlink activation data across Swing terminal boundaries.
+ */
 
 public record TerminalHyperlinkActivation(
         String uri,
