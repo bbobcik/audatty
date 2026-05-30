@@ -5,15 +5,16 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides ssh shell session event test behavior for SSH transport code.
  */
 
 class SshShellSessionEventTest {
+
     /**
      * Coordinates the should defensively copy output bytes helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldDefensivelyCopyOutputBytes() {
         // Given
@@ -26,10 +27,10 @@ class SshShellSessionEventTest {
         // Then
         assertThat(event.bytes()).containsExactly(1, 2);
     }
+
     /**
      * Coordinates the should include exception type in failure message helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldIncludeExceptionTypeInFailureMessage() {
         // When

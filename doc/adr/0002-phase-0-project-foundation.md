@@ -10,7 +10,8 @@ Approved
 
 ## Context
 
-ADR 0001 defines the overall Audatty development plan. Phase 0 establishes the repository foundation that all later implementation phases will build on.
+ADR 0001 defines the overall Audatty development plan. Phase 0 establishes the repository foundation that all later
+implementation phases will build on.
 
 Several decisions are already settled:
 
@@ -19,7 +20,8 @@ Several decisions are already settled:
 - SSH support will use Apache MINA SSHD.
 - The build will use Gradle.
 - Gradle build scripts will use the Groovy DSL.
-- The Gradle wrapper will be pinned to the latest stable Gradle version available during implementation, because older Gradle versions may not support Java 25 reliably.
+- The Gradle wrapper will be pinned to the latest stable Gradle version available during implementation, because older
+  Gradle versions may not support Java 25 reliably.
 - The repository will start as a multi-module project.
 - The initial project will stay on the classpath and will not introduce Java Platform Module System descriptors.
 - The terminal UI will be a custom Swing component.
@@ -37,13 +39,17 @@ Several decisions are already settled:
 - Stabilized decisions relevant to coding agents must be recorded.
 - Repository-local instructions under `.github/skills` must be observed by coding agents.
 
-ADR 0001 assigns the incubating MCP capability to Phase 3. Phase 0 should leave room for later annotation processing or module extraction that may support MCP work, but it will not implement MCP behavior.
+ADR 0001 assigns the incubating MCP capability to Phase 3. Phase 0 should leave room for later annotation processing or
+module extraction that may support MCP work, but it will not implement MCP behavior.
 
 ## Decision
 
-Phase 0 will create a minimal but real Java 25 Gradle multi-module application skeleton. It will be capable of building, running tests, and launching a placeholder Swing window. It will also establish documentation, testing, logging, dependency, and agent-instruction conventions before feature implementation begins.
+Phase 0 will create a minimal but real Java 25 Gradle multi-module application skeleton. It will be capable of building,
+running tests, and launching a placeholder Swing window. It will also establish documentation, testing, logging,
+dependency, and agent-instruction conventions before feature implementation begins.
 
-Phase 0 is not expected to implement SSH sessions, terminal emulation, profiles, or persistence behavior beyond any minimal scaffolding needed to validate the project structure.
+Phase 0 is not expected to implement SSH sessions, terminal emulation, profiles, or persistence behavior beyond any
+minimal scaffolding needed to validate the project structure.
 
 ## Target Module Layout
 
@@ -52,46 +58,46 @@ The initial module layout should separate architectural concerns without over-pa
 Planned modules:
 
 - `:app`
-  - Swing application entry point.
-  - Main frame bootstrap.
-  - Top-level Guice injector setup.
-  - Runtime assembly of other modules.
+    - Swing application entry point.
+    - Main frame bootstrap.
+    - Top-level Guice injector setup.
+    - Runtime assembly of other modules.
 
 - `:terminal:core`
-  - Terminal model, cells, buffer concepts, parser state, and protocol-independent terminal behavior.
-  - No Swing dependency.
-  - No SSH dependency.
+    - Terminal model, cells, buffer concepts, parser state, and protocol-independent terminal behavior.
+    - No Swing dependency.
+    - No SSH dependency.
 
 - `:terminal:swing`
-  - Custom Swing terminal component.
-  - Rendering, input mapping, selection, clipboard integration, and resize observation.
-  - Depends on `:terminal:core`.
+    - Custom Swing terminal component.
+    - Rendering, input mapping, selection, clipboard integration, and resize observation.
+    - Depends on `:terminal:core`.
 
 - `:ssh`
-  - Apache MINA SSHD integration.
-  - SSH client lifecycle abstractions.
-  - Authentication and host-key policy scaffolding.
-  - No Swing dependency.
+    - Apache MINA SSHD integration.
+    - SSH client lifecycle abstractions.
+    - Authentication and host-key policy scaffolding.
+    - No Swing dependency.
 
 - `:settings`
-  - JSON configuration model and persistence abstractions.
-  - Initially minimal, with profile storage reserved for later phases.
+    - JSON configuration model and persistence abstractions.
+    - Initially minimal, with profile storage reserved for later phases.
 
 - `:support:test-utils`
-  - Shared deterministic test helpers and reusable test utilities.
-  - Available to modules that need cross-module test support.
+    - Shared deterministic test helpers and reusable test utilities.
+    - Available to modules that need cross-module test support.
 
 Potential later modules:
 
 - `:annotations`
-  - Shared annotations, if annotation processing becomes useful.
+    - Shared annotations, if annotation processing becomes useful.
 
 - `:annotation-processors`
-  - Custom annotation processors, if warranted by later MCP or configuration work.
+    - Custom annotation processors, if warranted by later MCP or configuration work.
 
 - `:mcp`
-  - Specialized MCP server capability planned for Phase 3.
-  - Not implemented during Phase 0.
+    - Specialized MCP server capability planned for Phase 3.
+    - Not implemented during Phase 0.
 
 ## Build Foundation
 
@@ -115,7 +121,8 @@ Phase 0 should create:
 - MigLayout dependency placement.
 - `java-test-fixtures` configuration where shared test fixtures are needed.
 
-Dependency coordinates and versions should be selected during implementation using current stable releases. The chosen versions should be recorded in the version catalog, not repeated directly in module build scripts.
+Dependency coordinates and versions should be selected during implementation using current stable releases. The chosen
+versions should be recorded in the version catalog, not repeated directly in module build scripts.
 
 ## Application Bootstrap
 
@@ -131,7 +138,8 @@ Phase 0 should implement only a minimal application shell:
 - Basic Logback configuration.
 - A smoke test or launch-adjacent test where practical.
 
-The placeholder UI should not imply final product design. Its purpose is to verify that packaging, dependency injection, logging, and Swing startup are wired correctly.
+The placeholder UI should not imply final product design. Its purpose is to verify that packaging, dependency injection,
+logging, and Swing startup are wired correctly.
 
 ## Documentation Foundation
 
@@ -154,7 +162,8 @@ Coding-agent guidance should state:
 
 ## Machine-Local Environment Discovery
 
-The repository includes `.github/skills/discover-dev-env`. During Phase 0 implementation, the active development environment should be recorded under `.machine_env/` using that skill.
+The repository includes `.github/skills/discover-dev-env`. During Phase 0 implementation, the active development
+environment should be recorded under `.machine_env/` using that skill.
 
 Minimum expected files:
 
@@ -172,7 +181,8 @@ Phase 0 should establish the default testing style:
 - JUnit Jupiter for unit tests.
 - AssertJ for assertions.
 - Parameterized tests for scenario tables where they improve clarity.
-- Deterministic tests without ambient time, randomness, locale, timezone, filesystem, or network dependence unless explicitly required.
+- Deterministic tests without ambient time, randomness, locale, timezone, filesystem, or network dependence unless
+  explicitly required.
 - Shared reusable utilities in `:support:test-utils` when useful across modules.
 - Module-local reusable fixtures in `src/testFixtures/java` when useful inside or near one module.
 
@@ -192,7 +202,9 @@ Phase 0 should configure:
 - A simple default console logging configuration.
 - Logging package names aligned with the final Java package structure.
 
-Java Flight Recorder support should not be overbuilt in Phase 0. The goal is to document the convention and leave the codebase ready for later diagnostics work. Custom Java Flight Recorder events will begin in a later phase, not in Phase 0.
+Java Flight Recorder support should not be overbuilt in Phase 0. The goal is to document the convention and leave the
+codebase ready for later diagnostics work. Custom Java Flight Recorder events will begin in a later phase, not in Phase
+0.
 
 ## Package and Naming Conventions
 
@@ -245,8 +257,13 @@ Phase 0 is complete when:
 
 ## Consequences
 
-Starting with a multi-module build introduces slightly more setup cost in Phase 0, but it protects important boundaries early: terminal core logic, Swing rendering, SSH transport, settings, and shared test utilities can evolve independently.
+Starting with a multi-module build introduces slightly more setup cost in Phase 0, but it protects important boundaries
+early: terminal core logic, Swing rendering, SSH transport, settings, and shared test utilities can evolve
+independently.
 
-The custom terminal component decision makes terminal behavior an Audatty-owned responsibility. Phase 0 therefore avoids pretending that a placeholder UI is terminal functionality; real terminal modeling and rendering will be handled deliberately in later phase plans.
+The custom terminal component decision makes terminal behavior an Audatty-owned responsibility. Phase 0 therefore avoids
+pretending that a placeholder UI is terminal functionality; real terminal modeling and rendering will be handled
+deliberately in later phase plans.
 
-The testing and agent-instruction conventions are part of the foundation, not cleanup. Recording them early reduces ambiguity for subsequent coding-agent invocations and keeps later implementation aligned with the project decisions.
+The testing and agent-instruction conventions are part of the foundation, not cleanup. Recording them early reduces
+ambiguity for subsequent coding-agent invocations and keeps later implementation aligned with the project decisions.

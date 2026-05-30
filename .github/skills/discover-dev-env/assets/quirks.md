@@ -1,8 +1,10 @@
 # Quirks and resolved issues
 
-This file records machine-specific, shell-specific, or repository-specific idiosyncrasies that were discovered and resolved.
+This file records machine-specific, shell-specific, or repository-specific idiosyncrasies that were discovered and
+resolved.
 
 Prefer short entries with:
+
 - problem
 - context
 - verified resolution
@@ -40,8 +42,8 @@ Prefer short entries with:
 
 Promote only the most important recurring issues here.
 
-- 
-- 
+-
+-
 
 ## Maintenance notes
 

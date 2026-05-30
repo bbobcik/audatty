@@ -1,4 +1,5 @@
 package cz.auderis.audatty.app;
+
 /**
  * Carries user diagnostic data across desktop application boundaries.
  */

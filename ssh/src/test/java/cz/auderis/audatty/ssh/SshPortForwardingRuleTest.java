@@ -4,15 +4,16 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Provides ssh port forwarding rule test behavior for SSH transport code.
  */
 
 class SshPortForwardingRuleTest {
+
     /**
      * Coordinates the should normalize dynamic forwarding target helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldNormalizeDynamicForwardingTarget() {
         SshPortForwardingRule rule = new SshPortForwardingRule(

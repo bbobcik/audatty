@@ -44,6 +44,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.LinkedHashMap;
 import java.util.Map;
+
 /**
  * Provides terminal session coordinator behavior for desktop application code.
  */
@@ -86,8 +87,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
                 ? new DefaultTerminalFeaturePolicyService()
                 : terminalFeaturePolicyService;
-        this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-connector-", 0).factory());
-        this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual().name("audatty-anti-idle-", 0).factory());
+        this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual()
+                                                                          .name("audatty-connector-", 0)
+                                                                          .factory());
+        this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual()
+                                                                                 .name("audatty-anti-idle-", 0)
+                                                                                 .factory());
         terminalPanel.addInputListener(this::writeUserInput);
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
@@ -107,10 +112,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             }
         });
     }
+
     /**
      * Handles the handle terminal semantic event event for the current state.
      */
-
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
@@ -129,18 +134,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             semanticModel.acceptTerminalEvent(event);
         }
     }
+
     /**
      * Updates the set status consumer value.
      */
-
     public void setStatusConsumer(Consumer<TerminalSessionStatus> statusConsumer) {
         this.statusConsumer = statusConsumer == null ? ignored -> {
         } : statusConsumer;
     }
+
     /**
      * Updates the set diagnostic consumer value.
      */
-
     public void setDiagnosticConsumer(Consumer<UserDiagnostic> diagnosticConsumer) {
         this.diagnosticConsumer = diagnosticConsumer == null ? ignored -> {
         } : diagnosticConsumer;
@@ -151,73 +156,73 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                 ? TerminalClipboardRequestHandler.DENY
                 : clipboardRequestHandler;
     }
+
     /**
      * Handles the semantic state source operation.
      */
-
     public SessionSemanticStateSource semanticStateSource() {
         return semanticModel;
     }
+
     /**
      * Records the record identity observation for diagnostics and semantic state.
      */
-
     public void recordIdentity(SessionIdentity identity) {
         semanticModel.recordIdentity(identity);
     }
+
     /**
      * Records the record session started observation for diagnostics and semantic state.
      */
-
     public void recordSessionStarted(boolean selected) {
         semanticModel.recordSessionStarted(selected);
     }
+
     /**
      * Records the record selected observation for diagnostics and semantic state.
      */
-
     public void recordSelected(boolean selected) {
         semanticModel.recordSelected(selected);
     }
+
     /**
      * Records the record parser plugin observation for diagnostics and semantic state.
      */
-
     public void recordParserPlugin(String parserPluginId) {
         semanticModel.recordParserPlugin(parserPluginId);
     }
+
     /**
      * Records the record terminal identity observation for diagnostics and semantic state.
      */
-
     public void recordTerminalIdentity(String term, List<String> environmentVariableNames) {
         semanticModel.recordTerminalIdentity(term, environmentVariableNames);
     }
+
     /**
      * Records the record feature policy observation for diagnostics and semantic state.
      */
-
     public void recordFeaturePolicy(SessionFeaturePolicyState featurePolicy) {
         semanticModel.recordFeaturePolicy(featurePolicy);
     }
+
     /**
      * Records the record special key mode observation for diagnostics and semantic state.
      */
-
     public void recordSpecialKeyMode(boolean specialKeysSentToServer) {
         semanticModel.recordSpecialKeyMode(specialKeysSentToServer);
     }
+
     /**
      * Records the record heuristic observations observation for diagnostics and semantic state.
      */
-
     public void recordHeuristicObservations(List<SemanticObservation> observations) {
         semanticModel.recordHeuristicObservations(observations);
     }
+
     /**
      * Handles the connect operation.
      */
-
     public void connect(SshConnectionParameters parameters) {
         if (currentState == SshConnectionState.CONNECTING || currentState == SshConnectionState.DISCONNECTING) {
             log.debug("Ignoring connect request while state is {}", currentState);
@@ -248,10 +253,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             }
         });
     }
+
     /**
      * Handles the reconnect operation.
      */
-
     public void reconnect() {
         SshConnectionParameters parameters = reconnectParameters;
         if (parameters == null || !canReconnect()) {
@@ -281,35 +286,35 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             }
         });
     }
+
     /**
      * Returns whether can reconnect is true for the current state.
      */
-
     public boolean canReconnect() {
         return reconnectParameters != null
                 && currentState != SshConnectionState.CONNECTING
                 && currentState != SshConnectionState.DISCONNECTING;
     }
+
     /**
      * Returns whether can connect is true for the current state.
      */
-
     public boolean canConnect() {
         return currentState != SshConnectionState.CONNECTING
                 && currentState != SshConnectionState.DISCONNECTING
                 && currentState != SshConnectionState.CONNECTED;
     }
+
     /**
      * Returns whether can disconnect is true for the current state.
      */
-
     public boolean canDisconnect() {
         return activeSession != null && currentState == SshConnectionState.CONNECTED;
     }
+
     /**
      * Returns whether replay input sequence is true for the current state.
      */
-
     public boolean replayInputSequence(String text) {
         boolean emitted = terminalPanel.emitPasteText(text);
         if (emitted) {
@@ -320,10 +325,32 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         }
         return emitted;
     }
+
+    /**
+     * Coordinates the line count helper behavior for the surrounding workflow.
+     */
+    private int lineCount(String text) {
+        if (text == null || text.isEmpty()) {
+            return 0;
+        }
+        int lines = 1;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character == '\r') {
+                lines++;
+                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
+                    index++;
+                }
+            } else if (character == '\n') {
+                lines++;
+            }
+        }
+        return lines;
+    }
+
     /**
      * Records the record sftp transfer activity observation for diagnostics and semantic state.
      */
-
     public void recordSftpTransferActivity(SftpTransferActivity activity) {
         if (activity == null) {
             return;
@@ -336,10 +363,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         attributes.put("totalBytes", Long.toString(activity.totalBytes()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.SFTP_TRANSFER, "sftp-transfer", attributes);
     }
+
     /**
      * Records the record hyperlink activation observation for diagnostics and semantic state.
      */
-
     public void recordHyperlinkActivation(String outcome, String reason, TerminalHyperlinkActivation activation) {
         Map<String, String> attributes = new LinkedHashMap<>();
         attributes.put("feature", "hyperlink");
@@ -350,18 +377,40 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         attributes.put("row", activation == null ? "-1" : Integer.toString(activation.row()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "hyperlink-activation", attributes);
     }
+
+    /**
+     * Coordinates the hyperlink scheme helper behavior for the surrounding workflow.
+     */
+    private String hyperlinkScheme(TerminalHyperlinkActivation activation) {
+        if (activation == null || activation.uri()
+                                            .isBlank()) {
+            return "";
+        }
+        int delimiter = activation.uri()
+                                  .indexOf(':');
+        if (delimiter <= 0) {
+            return "";
+        }
+        return activation.uri()
+                         .substring(0, delimiter)
+                         .toLowerCase(java.util.Locale.ROOT);
+    }
+
     /**
      * Coordinates the process clipboard request helper behavior for the surrounding workflow.
      */
-
     private void processClipboardRequest(TerminalSemanticEvent event) {
-        String encodedPayload = event.attributes().getOrDefault("encodedPayload", "");
+        String encodedPayload = event.attributes()
+                                     .getOrDefault("encodedPayload", "");
         try {
-            String text = new String(Base64.getDecoder().decode(encodedPayload), StandardCharsets.UTF_8);
+            String text = new String(Base64.getDecoder()
+                                           .decode(encodedPayload), StandardCharsets.UTF_8);
             TerminalClipboardRequest request = new TerminalClipboardRequest(
-                    event.attributes().getOrDefault("selection", ""),
+                    event.attributes()
+                         .getOrDefault("selection", ""),
                     text,
-                    parseInteger(event.attributes().get("encodedBytes")));
+                    parseInteger(event.attributes()
+                                      .get("encodedBytes")));
             boolean approved = clipboardRequestHandler.approve(request);
             recordClipboardRequestActivity(
                     approved ? "ALLOW" : "DENY",
@@ -372,25 +421,29 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                     "DENY",
                     "clipboard.remote-write.invalid-base64",
                     new TerminalClipboardRequest(
-                            event.attributes().getOrDefault("selection", ""),
+                            event.attributes()
+                                 .getOrDefault("selection", ""),
                             "",
-                            parseInteger(event.attributes().get("encodedBytes"))));
+                            parseInteger(event.attributes()
+                                              .get("encodedBytes"))));
         }
     }
+
     /**
      * Coordinates the sanitized clipboard event helper behavior for the surrounding workflow.
      */
-
     private TerminalSemanticEvent sanitizedClipboardEvent(TerminalSemanticEvent event) {
         return TerminalSemanticEvent.clipboardRequest(
                 event.payloadBytes(),
-                event.attributes().getOrDefault("selection", ""),
-                parseInteger(event.attributes().get("encodedBytes")));
+                event.attributes()
+                     .getOrDefault("selection", ""),
+                parseInteger(event.attributes()
+                                  .get("encodedBytes")));
     }
+
     /**
      * Records the record clipboard request activity observation for diagnostics and semantic state.
      */
-
     private void recordClipboardRequestActivity(String outcome, String reason, TerminalClipboardRequest request) {
         Map<String, String> attributes = new LinkedHashMap<>();
         attributes.put("feature", "clipboard");
@@ -402,10 +455,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         attributes.put("lines", Integer.toString(request.lineCount()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "clipboard-request", attributes);
     }
+
     /**
      * Handles the disconnect operation.
      */
-
     public void disconnect() {
         SshShellSession session = activeSession;
         if (session == null) {
@@ -434,10 +487,48 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             }
         });
     }
+
+    /**
+     * Coordinates the stop anti idle helper behavior for the surrounding workflow.
+     */
+    private void stopAntiIdle() {
+        ScheduledFuture<?> task = antiIdleTask;
+        if (task == null) {
+            return;
+        }
+        task.cancel(false);
+        antiIdleTask = null;
+        log.info("SSH shell anti-idle stopped");
+    }
+
+    /**
+     * Coordinates the report status helper behavior for the surrounding workflow.
+     */
+    private void reportStatus(SshConnectionState state, String message) {
+        currentState = state;
+        semanticModel.recordConnectionState(state.name());
+        semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
+        TerminalSessionStatus status = new TerminalSessionStatus(state, message, terminalPanel.alternateScreen());
+        SwingUtilities.invokeLater(() -> statusConsumer.accept(status));
+    }
+
+    /**
+     * Coordinates the report failure helper behavior for the surrounding workflow.
+     */
+    private void reportFailure(Exception exception) {
+        stopAntiIdle();
+        UserDiagnostic diagnostic = diagnosticMapper.map(exception);
+        reportDiagnostic(diagnostic);
+        reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
+    }
+
+    private void reportDiagnostic(UserDiagnostic diagnostic) {
+        SwingUtilities.invokeLater(() -> diagnosticConsumer.accept(diagnostic));
+    }
+
     /**
      * Returns whether send sensitive text is true for the current state.
      */
-
     public boolean sendSensitiveText(char[] text) {
         if (text == null || text.length == 0) {
             return false;
@@ -456,6 +547,70 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         } finally {
             Arrays.fill(bytes, (byte) 0);
         }
+    }
+
+    /**
+     * Coordinates the encode sensitive text helper behavior for the surrounding workflow.
+     */
+    private byte[] encodeSensitiveText(char[] text) {
+        ByteBuffer byteBuffer = StandardCharsets.UTF_8.encode(CharBuffer.wrap(text));
+        byte[] bytes = new byte[byteBuffer.remaining()];
+        byteBuffer.get(bytes);
+        return bytes;
+    }
+
+    /**
+     * Writes the write input data to the current target.
+     */
+    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate) {
+        SshShellSession session = activeSession;
+        if (session == null || session.state() != SshConnectionState.CONNECTED) {
+            log.trace(
+                    "Dropping {} byte(s) of terminal input because session is {}",
+                    bytes.length,
+                    session == null ? "absent" : session.state());
+            return false;
+        }
+        try {
+            session.write(bytes);
+            semanticModel.recordBytesSent(bytes.length);
+            if (commandEditingCandidate) {
+                semanticModel.recordTerminalInput(bytes.length);
+            }
+            return true;
+        } catch (IOException exception) {
+            SshConnectionParameters parameters = reconnectParameters;
+            log.error("Writing terminal input to SSH failed host={} port={} username={} bytes={}",
+                    parameters == null ? "" : parameters.host(),
+                    parameters == null ? -1 : parameters.port(),
+                    parameters == null ? "" : parameters.username(),
+                    bytes.length,
+                    exception);
+            reportFailure(exception);
+            return false;
+        }
+    }
+
+    /**
+     * Coordinates the line count helper behavior for the surrounding workflow.
+     */
+    private int lineCount(char[] text) {
+        if (text == null || text.length == 0) {
+            return 0;
+        }
+        int lines = 1;
+        for (int index = 0; index < text.length; index++) {
+            char character = text[index];
+            if (character == '\r') {
+                lines++;
+                if (index + 1 < text.length && text[index + 1] == '\n') {
+                    index++;
+                }
+            } else if (character == '\n') {
+                lines++;
+            }
+        }
+        return lines;
     }
 
     /**
@@ -516,12 +671,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         for (String keyName : keyNames) {
             builder.append(encodedMcpKey(keyName));
         }
-        return builder.toString().getBytes(StandardCharsets.UTF_8);
+        return builder.toString()
+                      .getBytes(StandardCharsets.UTF_8);
     }
+
     /**
      * Coordinates the encoded mcp key helper behavior for the surrounding workflow.
      */
-
     private String encodedMcpKey(String keyName) {
         String rawKeyName = keyName == null ? "" : keyName.trim();
         String normalized = rawKeyName.toUpperCase(java.util.Locale.ROOT);
@@ -559,42 +715,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
     private boolean writeUserInput(byte[] bytes) {
         return writeInput(bytes, true);
     }
-    /**
-     * Writes the write input data to the current target.
-     */
 
-    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate) {
-        SshShellSession session = activeSession;
-        if (session == null || session.state() != SshConnectionState.CONNECTED) {
-            log.trace(
-                    "Dropping {} byte(s) of terminal input because session is {}",
-                    bytes.length,
-                    session == null ? "absent" : session.state());
-            return false;
-        }
-        try {
-            session.write(bytes);
-            semanticModel.recordBytesSent(bytes.length);
-            if (commandEditingCandidate) {
-                semanticModel.recordTerminalInput(bytes.length);
-            }
-            return true;
-        } catch (IOException exception) {
-            SshConnectionParameters parameters = reconnectParameters;
-            log.error("Writing terminal input to SSH failed host={} port={} username={} bytes={}",
-                    parameters == null ? "" : parameters.host(),
-                    parameters == null ? -1 : parameters.port(),
-                    parameters == null ? "" : parameters.username(),
-                    bytes.length,
-                    exception);
-            reportFailure(exception);
-            return false;
-        }
-    }
     /**
      * Handles the handle event event for the current state.
      */
-
     private void handleEvent(SshShellSessionEvent event) {
         if (event.type() == SshShellSessionEventType.OUTPUT) {
             semanticModel.recordBytesReceived(event.bytes().length);
@@ -607,7 +731,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             log.info("SSH session state changed to {}", event.message());
             SshConnectionState state = parseState(event.message());
             reportStatus(state, state.name());
-            if (SshConnectionState.CONNECTED.name().equals(event.message())) {
+            if (SshConnectionState.CONNECTED.name()
+                                            .equals(event.message())) {
                 reconnectParameters = reconnectableParameters(pendingParameters);
                 recordPortForwardingActivity(pendingParameters);
                 startAntiIdle(pendingParameters);
@@ -615,10 +740,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             }
         } else if (event.type() == SshShellSessionEventType.CONNECTION_STEP) {
             semanticModel.recordConnectionStep(
-                    event.attributes().getOrDefault("step", event.message()),
-                    event.attributes().getOrDefault("status", ""),
+                    event.attributes()
+                         .getOrDefault("step", event.message()),
+                    event.attributes()
+                         .getOrDefault("status", ""),
                     "ssh-session",
-                    event.attributes().getOrDefault("detail", ""));
+                    event.attributes()
+                         .getOrDefault("detail", ""));
         } else if (event.type() == SshShellSessionEventType.FAILURE) {
             log.warn("SSH session failure reported: {}", event.message());
             stopAntiIdle();
@@ -632,28 +760,22 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
         }
     }
-    /**
-     * Coordinates the report failure helper behavior for the surrounding workflow.
-     */
 
-    private void reportFailure(Exception exception) {
-        stopAntiIdle();
-        UserDiagnostic diagnostic = diagnosticMapper.map(exception);
-        reportDiagnostic(diagnostic);
-        reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
-    }
     /**
      * Coordinates the start anti idle helper behavior for the surrounding workflow.
      */
-
     private void startAntiIdle(SshConnectionParameters parameters) {
         stopAntiIdle();
-        if (parameters == null || !parameters.antiIdlePolicy().canEmit()) {
+        if (parameters == null || !parameters.antiIdlePolicy()
+                                             .canEmit()) {
             log.debug("SSH shell anti-idle disabled for current session");
             return;
         }
-        long intervalSeconds = parameters.antiIdlePolicy().interval().toSeconds();
-        byte[] bytes = parameters.antiIdlePolicy().encodedSequence();
+        long intervalSeconds = parameters.antiIdlePolicy()
+                                         .interval()
+                                         .toSeconds();
+        byte[] bytes = parameters.antiIdlePolicy()
+                                 .encodedSequence();
         log.info("SSH shell anti-idle started intervalSeconds={} bytes={}", intervalSeconds, bytes.length);
         antiIdleTask = antiIdleExecutor.scheduleAtFixedRate(
                 () -> emitAntiIdle(bytes),
@@ -661,23 +783,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                 intervalSeconds,
                 TimeUnit.SECONDS);
     }
-    /**
-     * Coordinates the stop anti idle helper behavior for the surrounding workflow.
-     */
 
-    private void stopAntiIdle() {
-        ScheduledFuture<?> task = antiIdleTask;
-        if (task == null) {
-            return;
-        }
-        task.cancel(false);
-        antiIdleTask = null;
-        log.info("SSH shell anti-idle stopped");
-    }
     /**
      * Emits the emit anti idle event after applying bounds and policy rules.
      */
-
     private void emitAntiIdle(byte[] bytes) {
         SshShellSession session = activeSession;
         if (session == null || session.state() != SshConnectionState.CONNECTED) {
@@ -698,29 +807,17 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             reportFailure(exception);
         }
     }
-    /**
-     * Coordinates the report status helper behavior for the surrounding workflow.
-     */
 
-    private void reportStatus(SshConnectionState state, String message) {
-        currentState = state;
-        semanticModel.recordConnectionState(state.name());
-        semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
-        TerminalSessionStatus status = new TerminalSessionStatus(state, message, terminalPanel.alternateScreen());
-        SwingUtilities.invokeLater(() -> statusConsumer.accept(status));
-    }
-
-    private void reportDiagnostic(UserDiagnostic diagnostic) {
-        SwingUtilities.invokeLater(() -> diagnosticConsumer.accept(diagnostic));
-    }
     /**
      * Coordinates the paste activity attributes helper behavior for the surrounding workflow.
      */
-
     private Map<String, String> pasteActivityAttributes(cz.auderis.audatty.terminal.swing.TerminalPasteActivity activity) {
         Map<String, String> attributes = new LinkedHashMap<>();
-        attributes.put("outcome", activity.outcome().name());
-        attributes.put("action", activity.selectedAction().map(Enum::name).orElse(""));
+        attributes.put("outcome", activity.outcome()
+                                          .name());
+        attributes.put("action", activity.selectedAction()
+                                         .map(Enum::name)
+                                         .orElse(""));
         attributes.put("reason", activity.reason());
         attributes.put("originalCharacters", Integer.toString(activity.originalCharacterCount()));
         attributes.put("emittedCharacters", Integer.toString(activity.emittedCharacterCount()));
@@ -730,17 +827,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         attributes.put("findings", String.join(",", activity.findingCodes()));
         return attributes;
     }
+
     /**
      * Records the record port forwarding activity observation for diagnostics and semantic state.
      */
-
     private void recordPortForwardingActivity(SshConnectionParameters parameters) {
         if (parameters == null) {
             return;
         }
-        long enabledRules = parameters.portForwardingRules().stream()
-                .filter(SshPortForwardingRule::enabled)
-                .count();
+        long enabledRules = parameters.portForwardingRules()
+                                      .stream()
+                                      .filter(SshPortForwardingRule::enabled)
+                                      .count();
         if (enabledRules == 0) {
             return;
         }
@@ -760,50 +858,46 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         SessionPolicyContext policyContext = context == null ? SessionPolicyContext.unknown() : context;
         Map<String, String> attributes = new LinkedHashMap<>();
         attributes.put("feature", decision.feature());
-        attributes.put("outcome", decision.outcome().name());
+        attributes.put("outcome", decision.outcome()
+                                          .name());
         attributes.put("reason", decision.reason());
-        attributes.put("sessionId", policyContext.sessionId().orElse(""));
-        attributes.put("savedServerId", policyContext.savedServerId().orElse(""));
-        attributes.put("connectionState", policyContext.connectionState().orElse(""));
-        attributes.put("shellState", policyContext.shellState().name());
+        attributes.put("sessionId", policyContext.sessionId()
+                                                 .orElse(""));
+        attributes.put("savedServerId", policyContext.savedServerId()
+                                                     .orElse(""));
+        attributes.put("connectionState", policyContext.connectionState()
+                                                       .orElse(""));
+        attributes.put("shellState", policyContext.shellState()
+                                                  .name());
         attributes.put("currentDirectoryHostMismatch", Boolean.toString(policyContext.currentDirectoryHostMismatch()));
-        attributes.put("eventType", event.type().name());
+        attributes.put("eventType", event.type()
+                                         .name());
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
-            attributes.put("selection", event.attributes().getOrDefault("selection", ""));
-            attributes.put("encodedBytes", event.attributes().getOrDefault("encodedBytes", "0"));
+            attributes.put("selection", event.attributes()
+                                             .getOrDefault("selection", ""));
+            attributes.put("encodedBytes", event.attributes()
+                                                .getOrDefault("encodedBytes", "0"));
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
-            attributes.put("active", event.attributes().getOrDefault("active", "false"));
+            attributes.put("active", event.attributes()
+                                          .getOrDefault("active", "false"));
         }
         semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "terminal-policy", attributes);
     }
+
     /**
      * Coordinates the count forwarding rules helper behavior for the surrounding workflow.
      */
-
     private long countForwardingRules(SshConnectionParameters parameters, SshPortForwardingKind kind) {
-        return parameters.portForwardingRules().stream()
-                .filter(SshPortForwardingRule::enabled)
-                .filter(rule -> rule.kind() == kind)
-                .count();
+        return parameters.portForwardingRules()
+                         .stream()
+                         .filter(SshPortForwardingRule::enabled)
+                         .filter(rule -> rule.kind() == kind)
+                         .count();
     }
-    /**
-     * Coordinates the hyperlink scheme helper behavior for the surrounding workflow.
-     */
 
-    private String hyperlinkScheme(TerminalHyperlinkActivation activation) {
-        if (activation == null || activation.uri().isBlank()) {
-            return "";
-        }
-        int delimiter = activation.uri().indexOf(':');
-        if (delimiter <= 0) {
-            return "";
-        }
-        return activation.uri().substring(0, delimiter).toLowerCase(java.util.Locale.ROOT);
-    }
     /**
      * Parses the parse integer value from user or protocol input.
      */
-
     private int parseInteger(String value) {
         if (value == null || value.isBlank()) {
             return 0;
@@ -815,74 +909,20 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             return 0;
         }
     }
-    /**
-     * Coordinates the line count helper behavior for the surrounding workflow.
-     */
 
-    private int lineCount(String text) {
-        if (text == null || text.isEmpty()) {
-            return 0;
-        }
-        int lines = 1;
-        for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
-            if (character == '\r') {
-                lines++;
-                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
-                    index++;
-                }
-            } else if (character == '\n') {
-                lines++;
-            }
-        }
-        return lines;
-    }
-    /**
-     * Coordinates the line count helper behavior for the surrounding workflow.
-     */
-
-    private int lineCount(char[] text) {
-        if (text == null || text.length == 0) {
-            return 0;
-        }
-        int lines = 1;
-        for (int index = 0; index < text.length; index++) {
-            char character = text[index];
-            if (character == '\r') {
-                lines++;
-                if (index + 1 < text.length && text[index + 1] == '\n') {
-                    index++;
-                }
-            } else if (character == '\n') {
-                lines++;
-            }
-        }
-        return lines;
-    }
-    /**
-     * Coordinates the encode sensitive text helper behavior for the surrounding workflow.
-     */
-
-    private byte[] encodeSensitiveText(char[] text) {
-        ByteBuffer byteBuffer = StandardCharsets.UTF_8.encode(CharBuffer.wrap(text));
-        byte[] bytes = new byte[byteBuffer.remaining()];
-        byteBuffer.get(bytes);
-        return bytes;
-    }
     /**
      * Coordinates the authentication kind helper behavior for the surrounding workflow.
      */
-
     private String authenticationKind(SshConnectionParameters parameters) {
         return switch (parameters.authentication()) {
             case SshAuthentication.Password ignored -> "password";
             case SshAuthentication.PublicKeyFile ignored -> "public-key";
         };
     }
+
     /**
      * Parses the parse state value from user or protocol input.
      */
-
     private SshConnectionState parseState(String message) {
         try {
             return SshConnectionState.valueOf(message);
@@ -891,10 +931,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             return SshConnectionState.FAILED;
         }
     }
+
     /**
      * Coordinates the reconnectable parameters helper behavior for the surrounding workflow.
      */
-
     private SshConnectionParameters reconnectableParameters(SshConnectionParameters parameters) {
         if (parameters == null) {
             return null;

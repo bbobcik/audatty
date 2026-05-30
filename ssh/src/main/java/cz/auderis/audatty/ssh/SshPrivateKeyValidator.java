@@ -16,16 +16,17 @@ import java.security.KeyPair;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+
 /**
  * Provides ssh private key validator behavior for SSH transport code.
  */
 
 @Slf4j
 public final class SshPrivateKeyValidator {
+
     /**
      * Validates the validate input before it is used.
      */
-
     public SshPrivateKeyValidationResult validate(Path path) {
         log.trace("Validating SSH private key path={}", path);
         try {
@@ -37,10 +38,10 @@ public final class SshPrivateKeyValidator {
             return SshPrivateKeyValidationResult.invalid(exception.getMessage());
         }
     }
+
     /**
      * Handles the load key pairs operation.
      */
-
     public List<KeyPair> loadKeyPairs(Path path) throws IOException {
         log.trace("Loading SSH private key identities path={}", path);
         if (path == null) {
@@ -52,7 +53,10 @@ public final class SshPrivateKeyValidator {
         if (!Files.isReadable(path)) {
             throw new IOException("Private key file is not readable: " + path);
         }
-        if (path.getFileName().toString().toLowerCase(java.util.Locale.ROOT).endsWith(".ppk")) {
+        if (path.getFileName()
+                .toString()
+                .toLowerCase(java.util.Locale.ROOT)
+                .endsWith(".ppk")) {
             return loadPuttyKeyPairs(path);
         }
         try (InputStream input = Files.newInputStream(path)) {
@@ -72,10 +76,10 @@ public final class SshPrivateKeyValidator {
             throw new IOException("Unable to read private key " + path + ": " + exception.getMessage(), exception);
         }
     }
+
     /**
      * Loads the load putty key pairs state into the current view.
      */
-
     private List<KeyPair> loadPuttyKeyPairs(Path path) throws IOException {
         try {
             List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
@@ -93,10 +97,10 @@ public final class SshPrivateKeyValidator {
             throw new IOException("Unable to read private key " + path + " as PuTTY PPK: " + exception.getMessage(), exception);
         }
     }
+
     /**
      * Handles the require valid operation.
      */
-
     public void requireValid(Path path) throws IOException {
         loadKeyPairs(path);
     }

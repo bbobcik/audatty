@@ -9,10 +9,10 @@ public final class TerminalUnicodeWidth {
 
     private TerminalUnicodeWidth() {
     }
+
     /**
      * Handles the cell width operation.
      */
-
     public static int cellWidth(int codePoint) {
         if (isCombining(codePoint)) {
             return 0;
@@ -22,10 +22,10 @@ public final class TerminalUnicodeWidth {
         }
         return 1;
     }
+
     /**
      * Returns whether is combining is true for the current state.
      */
-
     private static boolean isCombining(int codePoint) {
         int type = Character.getType(codePoint);
         return type == Character.NON_SPACING_MARK
@@ -34,10 +34,10 @@ public final class TerminalUnicodeWidth {
                 || inRange(codePoint, 0x200D, 0x200D)
                 || inRange(codePoint, 0xFE00, 0xFE0F);
     }
+
     /**
      * Returns whether is wide is true for the current state.
      */
-
     private static boolean isWide(int codePoint) {
         return inRange(codePoint, 0x1100, 0x115F)
                 || inRange(codePoint, 0x231A, 0x231B)

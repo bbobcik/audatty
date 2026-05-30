@@ -4,15 +4,16 @@ import cz.auderis.audatty.mcp.api.McpCapabilityCoverage;
 import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
 
 import java.util.List;
+
 /**
  * Provides app mcp capability coverage source behavior for desktop application code.
  */
 
 final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSource {
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     public List<McpCapabilityCoverage> listCapabilities() {
         return List.of(
@@ -40,12 +41,12 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
         return new McpCapabilityCoverage(code, name, category, "PARTIAL", "READ_ONLY", notes);
     }
 
-    private static McpCapabilityCoverage partialControl(String code, String name, String category, String notes) {
-        return new McpCapabilityCoverage(code, name, category, "PARTIAL", "CONTROL_PLANE", notes);
-    }
-
     private static McpCapabilityCoverage planned(String code, String name, String category, String notes) {
         return new McpCapabilityCoverage(code, name, category, "PLANNED", "READ_ONLY", notes);
+    }
+
+    private static McpCapabilityCoverage partialControl(String code, String name, String category, String notes) {
+        return new McpCapabilityCoverage(code, name, category, "PARTIAL", "CONTROL_PLANE", notes);
     }
 
     private static McpCapabilityCoverage deferred(String code, String name, String category, String notes) {

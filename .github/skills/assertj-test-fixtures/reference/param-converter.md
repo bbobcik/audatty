@@ -17,6 +17,7 @@ void shouldXxx(String input, int expectedSuffix) {
 ```
 
 The objective is a high "code+data vs. boilerplate" ratio:
+
 - test data should be visible and easy to scan
 - test method signatures should remain readable
 - conversion logic should be reusable
@@ -47,6 +48,7 @@ ceremony while keeping the test data understandable.
 - the test table remains readable with the compact representation
 
 Typical examples:
+
 - custom identifier types
 - money values like `EUR 12.50`
 - sets or flags encoded in one cell
@@ -60,6 +62,7 @@ Typical examples:
 - column-wise data is easier to scan and maintain
 
 Typical examples:
+
 - request objects with multiple fields
 - input/output specifications
 - domain scenarios with several orthogonal attributes
@@ -94,6 +97,7 @@ A reusable converter often consists of:
 - optionally, a convenience annotation that wraps `@ConvertWith(...)`
 
 The convenience annotation is recommended when:
+
 - the converter is used repeatedly
 - the annotation makes the test parameter easier to read
 - annotation attributes help express conversion metadata
@@ -229,10 +233,11 @@ In that case, implementing raw `ArgumentConverter` is appropriate.
 ### Example: `EnumSet`
 
 This example allows:
-  - `*` for all constants
-  - `-` for none
-  - `A+B+C` for explicit inclusion
-  - `~A+B` for all except listed values
+
+- `*` for all constants
+- `-` for none
+- `A+B+C` for explicit inclusion
+- `~A+B` for all except listed values
 
 **Annotation**
 
@@ -338,6 +343,7 @@ void shouldParsePermissionSet(
 ```
 
 Notes:
+
 - use raw `ArgumentConverter` here because annotation metadata is needed
 - keep the grammar small and documented
 - do not introduce many equivalent delimiters unless there is a strong reason
@@ -351,6 +357,7 @@ Instead of encoding a whole object into one string cell, keep each logical field
 in its own column.
 
 This usually improves:
+
 - scanability of the dataset
 - maintainability of test data
 - debuggability when a row fails

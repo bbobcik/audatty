@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Provides terminal buffer test behavior for terminal core code.
  */
@@ -27,10 +28,10 @@ class TerminalBufferTest {
         // Then
         assertThat(buffer.cellAt(column, row)).isEqualTo(TerminalCell.blank());
     }
+
     /**
      * Coordinates the should store cell at position helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldStoreCellAtPosition() {
         // Given
@@ -42,16 +43,16 @@ class TerminalBufferTest {
         // Then
         assertThat(buffer.cellAt(2, 1)).isEqualTo(new TerminalCell('A'));
     }
+
     /**
      * Coordinates the should initialize cells with custom blank style helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldInitializeCellsWithCustomBlankStyle() {
         // Given
         TerminalTextStyle style = TerminalTextStyle.defaults()
-                .withForeground(TerminalColor.indexed(2))
-                .withBold(true);
+                                                   .withForeground(TerminalColor.indexed(2))
+                                                   .withBold(true);
 
         // When
         TerminalBuffer buffer = new TerminalBuffer(new TerminalSize(2, 1), style);

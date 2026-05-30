@@ -21,6 +21,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+
 /**
  * Provides apache mina ssh probe executor behavior for SSH probe code.
  */
@@ -55,13 +56,52 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
             configureAuthentication(client, parameters.authentication());
             client.start();
             ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
-                    .verify(CONNECT_TIMEOUT)
-                    .getSession();
+                                          .verify(CONNECT_TIMEOUT)
+                                          .getSession();
             authenticate(session, parameters.authentication());
             return executeCommand(session, definition, startedAt);
         } finally {
             client.stop();
         }
+    }
+
+    /**
+     * Coordinates the configure host key policy helper behavior for the surrounding workflow.
+     */
+    private void configureHostKeyPolicy(SshClient client, SshConnectionParameters parameters) {
+        client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
+            try {
+                var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
+                return result.accepted();
+            } catch (IOException exception) {
+                log.error("SSH probe host-key verification failed host={} port={}",
+                        parameters.host(),
+                        parameters.port(),
+                        exception);
+                return false;
+            }
+        });
+    }
+
+    /**
+     * Coordinates the configure authentication helper behavior for the surrounding workflow.
+     */
+    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.PublicKeyFile(java.nio.file.Path privateKeyFile)) {
+            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(privateKeyFile);
+            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
+        }
+    }
+
+    /**
+     * Coordinates the authenticate helper behavior for the surrounding workflow.
+     */
+    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.Password password) {
+            session.addPasswordIdentity(new String(password.password()));
+        }
+        session.auth()
+               .verify(AUTH_TIMEOUT);
     }
 
     private SshProbeResult executeCommand(ClientSession session, SshProbeDefinition definition, long startedAt) throws IOException {
@@ -70,7 +110,8 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
         try (ChannelExec channel = session.createExecChannel(definition.command())) {
             channel.setOut(stdout);
             channel.setErr(stderr);
-            channel.open().verify(definition.timeout());
+            channel.open()
+                   .verify(definition.timeout());
             Set<ClientChannelEvent> result = channel.waitFor(
                     EnumSet.of(ClientChannelEvent.CLOSED),
                     definition.timeout());
@@ -98,44 +139,6 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
 
     private Duration elapsedSince(long startedAt) {
         return Duration.ofNanos(Math.max(0, System.nanoTime() - startedAt));
-    }
-    /**
-     * Coordinates the configure host key policy helper behavior for the surrounding workflow.
-     */
-
-    private void configureHostKeyPolicy(SshClient client, SshConnectionParameters parameters) {
-        client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
-            try {
-                var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
-                return result.accepted();
-            } catch (IOException exception) {
-                log.error("SSH probe host-key verification failed host={} port={}",
-                        parameters.host(),
-                        parameters.port(),
-                        exception);
-                return false;
-            }
-        });
-    }
-    /**
-     * Coordinates the configure authentication helper behavior for the surrounding workflow.
-     */
-
-    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
-            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(publicKeyFile.privateKeyFile());
-            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
-        }
-    }
-    /**
-     * Coordinates the authenticate helper behavior for the surrounding workflow.
-     */
-
-    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.Password password) {
-            session.addPasswordIdentity(new String(password.password()));
-        }
-        session.auth().verify(AUTH_TIMEOUT);
     }
 
 }

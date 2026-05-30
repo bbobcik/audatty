@@ -7,6 +7,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides application settings store test behavior for persisted settings code.
  */
@@ -24,10 +25,10 @@ class ApplicationSettingsStoreTest {
         // When / Then
         assertThat(store.load()).isEqualTo(ApplicationSettings.defaults());
     }
+
     /**
      * Coordinates the should save and load settings helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldSaveAndLoadSettings() throws Exception {
         // Given
@@ -47,10 +48,10 @@ class ApplicationSettingsStoreTest {
         // Then
         assertThat(store.load()).isEqualTo(settings);
     }
+
     /**
      * Coordinates the should load phase one settings with default terminal preferences helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldLoadPhaseOneSettingsWithDefaultTerminalPreferences() throws Exception {
         // Given
@@ -72,15 +73,16 @@ class ApplicationSettingsStoreTest {
 
         // Then
         assertThat(settings.terminalPreferences())
-                .isEqualTo(TerminalPreferences.defaults().withScrollbackSize(750));
+                .isEqualTo(TerminalPreferences.defaults()
+                                              .withScrollbackSize(750));
         assertThat(settings.scrollbackSize()).isEqualTo(750);
         assertThat(settings.mcpSettings()).isEqualTo(McpSettings.defaults());
         assertThat(settings.inputSequences()).isEmpty();
     }
+
     /**
      * Coordinates the should default missing saved server mcp access to disabled helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldDefaultMissingSavedServerMcpAccessToDisabled() throws Exception {
         // Given
@@ -109,23 +111,27 @@ class ApplicationSettingsStoreTest {
         ApplicationSettings settings = store.load();
 
         // Then
-        assertThat(settings.rootGroup().servers())
+        assertThat(settings.rootGroup()
+                           .servers())
                 .singleElement()
                 .extracting(SavedServerProfile::mcpAccessEnabled)
                 .isEqualTo(false);
-        assertThat(settings.rootGroup().servers())
+        assertThat(settings.rootGroup()
+                           .servers())
                 .singleElement()
                 .extracting(SavedServerProfile::mcpAccessPreset)
                 .isEqualTo(McpAccessPreset.OFF);
-        assertThat(settings.configurationTree().internalRootGroup().servers())
+        assertThat(settings.configurationTree()
+                           .internalRootGroup()
+                           .servers())
                 .singleElement()
                 .extracting(SavedServerProfile::name)
                 .isEqualTo("Server");
     }
+
     /**
      * Coordinates the should map legacy saved server mcp access flag to read only preset helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldMapLegacySavedServerMcpAccessFlagToReadOnlyPreset() throws Exception {
         // Given
@@ -155,7 +161,8 @@ class ApplicationSettingsStoreTest {
         ApplicationSettings settings = store.load();
 
         // Then
-        assertThat(settings.rootGroup().servers())
+        assertThat(settings.rootGroup()
+                           .servers())
                 .singleElement()
                 .extracting(SavedServerProfile::mcpAccessPreset)
                 .isEqualTo(McpAccessPreset.READ_ONLY);

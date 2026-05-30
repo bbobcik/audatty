@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides default mcp runtime test behavior for MCP server code.
  */
@@ -32,8 +33,11 @@ class DefaultMcpRuntimeTest {
         runtime.start();
 
         // Then
-        assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.DISABLED);
-        assertThat(runtime.status().bindAddress()).isEqualTo("127.0.0.1");
-        assertThat(runtime.status().port()).isEqualTo(37_701);
+        assertThat(runtime.status()
+                          .state()).isEqualTo(McpRuntimeState.DISABLED);
+        assertThat(runtime.status()
+                          .bindAddress()).isEqualTo("127.0.0.1");
+        assertThat(runtime.status()
+                          .port()).isEqualTo(37_701);
     }
 }

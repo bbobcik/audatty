@@ -1,4 +1,5 @@
 package cz.auderis.audatty.app.semantic;
+
 /**
  * Enumerates session local activity type values used by semantic session behavior.
  */

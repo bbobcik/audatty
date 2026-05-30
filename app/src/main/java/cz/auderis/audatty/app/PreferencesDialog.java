@@ -42,6 +42,7 @@ import java.util.EnumMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+
 /**
  * Provides preferences dialog behavior for desktop application code.
  */
@@ -77,10 +78,50 @@ public final class PreferencesDialog {
     public PreferencesDialog(ConfigurationPanelAssembler configurationPanelAssembler) {
         this.configurationPanelAssembler = configurationPanelAssembler;
     }
+
+    /**
+     * Coordinates the radio buttons helper behavior for the surrounding workflow.
+     */
+    private static <E extends Enum<E>> Map<E, JRadioButton> radioButtons(E[] values) {
+        Map<E, JRadioButton> result = new EnumMap<>(values[0].getDeclaringClass());
+        ButtonGroup group = new ButtonGroup();
+        for (E value : values) {
+            JRadioButton button = new JRadioButton(value.name());
+            group.add(button);
+            result.put(value, button);
+        }
+        return result;
+    }
+
+    /**
+     * Coordinates the monospaced font families helper behavior for the surrounding workflow.
+     */
+    private static String[] monospacedFontFamilies() {
+        String[] families = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                                               .getAvailableFontFamilyNames();
+        String[] monospaced = Arrays.stream(families)
+                                    .filter(PreferencesDialog::isLikelyMonospaced)
+                                    .sorted(String.CASE_INSENSITIVE_ORDER)
+                                    .toArray(String[]::new);
+        return monospaced.length == 0 ? new String[] { Font.MONOSPACED } : monospaced;
+    }
+
+    /**
+     * Returns whether is likely monospaced is true for the current state.
+     */
+    private static boolean isLikelyMonospaced(String family) {
+        String lower = family.toLowerCase(java.util.Locale.ROOT);
+        return lower.contains("mono")
+                || lower.contains("consol")
+                || lower.contains("courier")
+                || lower.contains("code")
+                || lower.contains("terminal")
+                || lower.contains("dialoginput");
+    }
+
     /**
      * Handles the show operation.
      */
-
     public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings) {
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
@@ -104,10 +145,14 @@ public final class PreferencesDialog {
             try {
                 ApplicationSettings updated = toApplicationSettings(effective);
                 log.info("Application preferences accepted mcpEnabled={} presentationSpecialKeys={} fontFamily={} fontSize={}",
-                        updated.mcpSettings().enabled(),
-                        updated.presentationSettings().showSpecialKeys(),
-                        updated.terminalPreferences().fontFamily(),
-                        updated.terminalPreferences().fontSize());
+                        updated.mcpSettings()
+                               .enabled(),
+                        updated.presentationSettings()
+                               .showSpecialKeys(),
+                        updated.terminalPreferences()
+                               .fontFamily(),
+                        updated.terminalPreferences()
+                               .fontSize());
                 return Optional.of(updated);
             } catch (RuntimeException exception) {
                 log.warn("Application preferences validation failed", exception);
@@ -115,10 +160,10 @@ public final class PreferencesDialog {
             }
         }
     }
+
     /**
      * Applies the apply operation to the current state.
      */
-
     private void apply(ApplicationSettings settings) {
         TerminalPreferences preferences = settings.terminalPreferences();
         McpSettings mcpSettings = settings.mcpSettings();
@@ -141,14 +186,29 @@ public final class PreferencesDialog {
         mcpAccessToken.setText(mcpSettings.accessToken());
         mcpAccessTokenHttpHeader.setText(mcpSettings.accessTokenHttpHeader());
     }
+
+    /**
+     * Coordinates the content panel helper behavior for the surrounding workflow.
+     */
+    JTabbedPane contentPanel() {
+        ConfigurationTarget target = new ConfigurationTarget(
+                ConfigurationScope.APPLICATION,
+                "",
+                "application",
+                APPLICATION_NAME,
+                Set.of(ConfigurationEditCapability.APPLICATION_SETTINGS));
+        ConfigurationEditorContext context = new ConfigurationEditorContext(null, target, new ApplicationPreferencesTabModel());
+        return configurationPanelAssembler.assemble(context);
+    }
+
     /**
      * Converts the current state into the to application settings representation.
      */
-
     private ApplicationSettings toApplicationSettings(ApplicationSettings current) {
         TerminalPreferences currentPreferences = current.terminalPreferences();
         TerminalPreferences preferences = new TerminalPreferences(
-                fontFamily.getText().trim(),
+                fontFamily.getText()
+                          .trim(),
                 ((Number) fontSize.getValue()).intValue(),
                 TerminalThemeName.DARK,
                 selectedRadio(cursorStyle),
@@ -161,18 +221,21 @@ public final class PreferencesDialog {
                 currentPreferences.tintStrength(),
                 currentPreferences.parserPluginId());
         PresentationSettings presentationSettings = new PresentationSettings(
-                presentationTitleFontFamily.getText().trim(),
+                presentationTitleFontFamily.getText()
+                                           .trim(),
                 ((Number) presentationTitleFontSize.getValue()).intValue(),
                 blankToNull(presentationTitleForegroundColor.getText()),
                 blankToNull(presentationTitleBackgroundColor.getText()),
                 presentationShowSpecialKeys.isSelected());
         McpSettings mcpSettings = new McpSettings(
                 mcpEnabled.isSelected(),
-                mcpBindAddress.getText().trim(),
+                mcpBindAddress.getText()
+                              .trim(),
                 ((Number) mcpPort.getValue()).intValue(),
                 selectedRadio(mcpAuthorizationMode),
                 String.valueOf(mcpAccessToken.getPassword()),
-                mcpAccessTokenHttpHeader.getText().trim());
+                mcpAccessTokenHttpHeader.getText()
+                                        .trim());
         return new ApplicationSettings(
                 APPLICATION_NAME,
                 current.lastHost(),
@@ -187,34 +250,51 @@ public final class PreferencesDialog {
                 presentationSettings,
                 current.sensitiveTextEntries());
     }
-    /**
-     * Coordinates the content panel helper behavior for the surrounding workflow.
-     */
 
-    JTabbedPane contentPanel() {
-        ConfigurationTarget target = new ConfigurationTarget(
-                ConfigurationScope.APPLICATION,
-                "",
-                "application",
-                APPLICATION_NAME,
-                Set.of(ConfigurationEditCapability.APPLICATION_SETTINGS));
-        ConfigurationEditorContext context = new ConfigurationEditorContext(null, target, new ApplicationPreferencesTabModel());
-        return configurationPanelAssembler.assemble(context);
+    private static <E extends Enum<E>> void selectRadio(Map<E, JRadioButton> buttons, E value) {
+        buttons.get(value)
+               .setSelected(true);
     }
+
+    private static String nullToEmpty(String text) {
+        return text == null ? "" : text;
+    }
+
+    /**
+     * Coordinates the selected radio helper behavior for the surrounding workflow.
+     */
+    private static <E extends Enum<E>> E selectedRadio(Map<E, JRadioButton> buttons) {
+        return buttons.entrySet()
+                      .stream()
+                      .filter(entry -> entry.getValue()
+                                            .isSelected())
+                      .map(Map.Entry::getKey)
+                      .findFirst()
+                      .orElseThrow();
+    }
+
+    private static String blankToNull(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.isEmpty() ? null : value;
+    }
+
     /**
      * Coordinates the main panel helper behavior for the surrounding workflow.
      */
-
     private JPanel mainPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Application name"));
         panel.add(new JLabel(APPLICATION_NAME), "growx, wrap");
         return panel;
     }
+
+    private JPanel sectionPanel() {
+        return new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
+    }
+
     /**
      * Coordinates the visual panel helper behavior for the surrounding workflow.
      */
-
     private JPanel visualPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Font"));
@@ -229,20 +309,59 @@ public final class PreferencesDialog {
         panel.add(scrollbackSize, "growx, wrap");
         return panel;
     }
+
+    private JPanel fontSelectionPanel() {
+        return fontTextFieldPanel(fontFamily);
+    }
+
+    private static <E extends Enum<E>> JPanel radioPanel(Map<E, JRadioButton> buttons) {
+        JPanel panel = new JPanel(new MigLayout("insets 0, flowx", "", ""));
+        buttons.values()
+               .forEach(panel::add);
+        return panel;
+    }
+
+    /**
+     * Coordinates the font text field panel helper behavior for the surrounding workflow.
+     */
+    private JPanel fontTextFieldPanel(JTextField field) {
+        field.setEditable(false);
+        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
+        JButton chooseButton = new JButton("Choose");
+        chooseButton.addActionListener(event -> chooseFont(field));
+        panel.add(field, "growx");
+        panel.add(chooseButton);
+        return panel;
+    }
+
+    /**
+     * Lets the user choose the choose font value.
+     */
+    private void chooseFont(JTextField target) {
+        JComboBox<String> fonts = new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment()
+                                                                     .getAvailableFontFamilyNames());
+        fonts.setSelectedItem(target.getText()
+                                    .isBlank() ? Font.MONOSPACED : target.getText());
+        int result = JOptionPane.showConfirmDialog(null, fonts, "Choose Font", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (result == JOptionPane.OK_OPTION) {
+            target.setText(String.valueOf(fonts.getSelectedItem()));
+            log.debug("Application font selected fontFamily={}", target.getText());
+        }
+    }
+
     /**
      * Coordinates the shell integration panel helper behavior for the surrounding workflow.
      */
-
     private JPanel shellIntegrationPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Paste policy"));
         panel.add(radioPanel(pastePolicy), "growx, wrap");
         return panel;
     }
+
     /**
      * Coordinates the presentation panel helper behavior for the surrounding workflow.
      */
-
     private JPanel presentationPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Title font"));
@@ -257,10 +376,38 @@ public final class PreferencesDialog {
         panel.add(presentationShowSpecialKeys, "growx, wrap");
         return panel;
     }
+
+    /**
+     * Coordinates the color field panel helper behavior for the surrounding workflow.
+     */
+    private JPanel colorFieldPanel(JTextField field) {
+        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
+        JButton chooseButton = new JButton("Choose");
+        chooseButton.addActionListener(event -> {
+            Color current = parseColor(field.getText()).orElse(Color.WHITE);
+            Color selected = JColorChooser.showDialog(panel, "Choose Color", current);
+            if (selected != null) {
+                field.setText(String.format("#%02X%02X%02X", selected.getRed(), selected.getGreen(), selected.getBlue()));
+            }
+        });
+        panel.add(field, "growx");
+        panel.add(chooseButton);
+        return panel;
+    }
+
+    /**
+     * Parses the parse color value from user or protocol input.
+     */
+    private Optional<Color> parseColor(String text) {
+        if (text == null || text.isBlank() || !text.matches("#[0-9a-fA-F]{6}")) {
+            return Optional.empty();
+        }
+        return Optional.of(Color.decode(text));
+    }
+
     /**
      * Coordinates the mcp panel helper behavior for the surrounding workflow.
      */
-
     private JPanel mcpPanel() {
         JPanel panel = sectionPanel();
         panel.add(new JLabel("Enabled"));
@@ -278,137 +425,6 @@ public final class PreferencesDialog {
         panel.add(new JLabel("Restart"));
         panel.add(new JLabel("Changes take effect after application restart."), "growx");
         return panel;
-    }
-
-    private JPanel sectionPanel() {
-        return new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
-    }
-
-    private JPanel fontSelectionPanel() {
-        return fontTextFieldPanel(fontFamily);
-    }
-    /**
-     * Coordinates the font text field panel helper behavior for the surrounding workflow.
-     */
-
-    private JPanel fontTextFieldPanel(JTextField field) {
-        field.setEditable(false);
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
-        JButton chooseButton = new JButton("Choose");
-        chooseButton.addActionListener(event -> chooseFont(field));
-        panel.add(field, "growx");
-        panel.add(chooseButton);
-        return panel;
-    }
-    /**
-     * Lets the user choose the choose font value.
-     */
-
-    private void chooseFont(JTextField target) {
-        JComboBox<String> fonts = new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames());
-        fonts.setSelectedItem(target.getText().isBlank() ? Font.MONOSPACED : target.getText());
-        int result = JOptionPane.showConfirmDialog(null, fonts, "Choose Font", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (result == JOptionPane.OK_OPTION) {
-            target.setText(String.valueOf(fonts.getSelectedItem()));
-            log.debug("Application font selected fontFamily={}", target.getText());
-        }
-    }
-    /**
-     * Coordinates the color field panel helper behavior for the surrounding workflow.
-     */
-
-    private JPanel colorFieldPanel(JTextField field) {
-        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
-        JButton chooseButton = new JButton("Choose");
-        chooseButton.addActionListener(event -> {
-            Color current = parseColor(field.getText()).orElse(Color.WHITE);
-            Color selected = JColorChooser.showDialog(panel, "Choose Color", current);
-            if (selected != null) {
-                field.setText(String.format("#%02X%02X%02X", selected.getRed(), selected.getGreen(), selected.getBlue()));
-            }
-        });
-        panel.add(field, "growx");
-        panel.add(chooseButton);
-        return panel;
-    }
-    /**
-     * Parses the parse color value from user or protocol input.
-     */
-
-    private Optional<Color> parseColor(String text) {
-        if (text == null || text.isBlank() || !text.matches("#[0-9a-fA-F]{6}")) {
-            return Optional.empty();
-        }
-        return Optional.of(Color.decode(text));
-    }
-    /**
-     * Coordinates the radio buttons helper behavior for the surrounding workflow.
-     */
-
-    private static <E extends Enum<E>> Map<E, JRadioButton> radioButtons(E[] values) {
-        Map<E, JRadioButton> result = new EnumMap<>(values[0].getDeclaringClass());
-        ButtonGroup group = new ButtonGroup();
-        for (E value : values) {
-            JRadioButton button = new JRadioButton(value.name());
-            group.add(button);
-            result.put(value, button);
-        }
-        return result;
-    }
-
-    private static <E extends Enum<E>> JPanel radioPanel(Map<E, JRadioButton> buttons) {
-        JPanel panel = new JPanel(new MigLayout("insets 0, flowx", "", ""));
-        buttons.values().forEach(panel::add);
-        return panel;
-    }
-
-    private static <E extends Enum<E>> void selectRadio(Map<E, JRadioButton> buttons, E value) {
-        buttons.get(value).setSelected(true);
-    }
-    /**
-     * Coordinates the selected radio helper behavior for the surrounding workflow.
-     */
-
-    private static <E extends Enum<E>> E selectedRadio(Map<E, JRadioButton> buttons) {
-        return buttons.entrySet().stream()
-                .filter(entry -> entry.getValue().isSelected())
-                .map(Map.Entry::getKey)
-                .findFirst()
-                .orElseThrow();
-    }
-
-    private static String nullToEmpty(String text) {
-        return text == null ? "" : text;
-    }
-
-    private static String blankToNull(String text) {
-        String value = text == null ? "" : text.trim();
-        return value.isEmpty() ? null : value;
-    }
-    /**
-     * Coordinates the monospaced font families helper behavior for the surrounding workflow.
-     */
-
-    private static String[] monospacedFontFamilies() {
-        String[] families = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames();
-        String[] monospaced = Arrays.stream(families)
-                .filter(PreferencesDialog::isLikelyMonospaced)
-                .sorted(String.CASE_INSENSITIVE_ORDER)
-                .toArray(String[]::new);
-        return monospaced.length == 0 ? new String[] { Font.MONOSPACED } : monospaced;
-    }
-    /**
-     * Returns whether is likely monospaced is true for the current state.
-     */
-
-    private static boolean isLikelyMonospaced(String family) {
-        String lower = family.toLowerCase(java.util.Locale.ROOT);
-        return lower.contains("mono")
-                || lower.contains("consol")
-                || lower.contains("courier")
-                || lower.contains("code")
-                || lower.contains("terminal")
-                || lower.contains("dialoginput");
     }
 
     private final class ApplicationPreferencesTabModel implements ConfigurationTabModel {

@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides effective connection settings test behavior for persisted settings code.
  */
@@ -58,7 +59,20 @@ class EffectiveConnectionSettingsTest {
         EffectiveConnectionSettings effective = EffectiveConnectionSettings.resolve(applicationSettings, List.of(root, parent), server);
 
         // Then
-        assertThat(effective.terminalPreferences().fontFamily()).isEqualTo(expectedFont);
+        assertThat(effective.terminalPreferences()
+                            .fontFamily()).isEqualTo(expectedFont);
+    }
+
+    /**
+     * Coordinates the group helper behavior for the surrounding workflow.
+     */
+    private static ConnectionGroup group(String id, String fontFamily) {
+        return new ConnectionGroup(
+                id,
+                id,
+                new InheritableTerminalPreferences(fontFamily, null, null, null, null, null, null, null, null, null),
+                List.of(),
+                List.of());
     }
 
     @ParameterizedTest
@@ -93,6 +107,20 @@ class EffectiveConnectionSettingsTest {
 
         // Then
         assertThat(effective.authentication()).isEqualTo(expectedAuthentication);
+    }
+
+    private static ConnectionGroup groupWithAuthentication(
+            String id,
+            SavedServerAuthentication authentication,
+            String privateKeyFile
+    ) {
+        return new ConnectionGroup(
+                id,
+                id,
+                InheritableTerminalPreferences.empty(),
+                new InheritableAuthenticationSettings(authentication, privateKeyFile),
+                List.of(),
+                List.of());
     }
 
     @ParameterizedTest
@@ -146,7 +174,8 @@ class EffectiveConnectionSettingsTest {
         EffectiveConnectionSettings effective = EffectiveConnectionSettings.resolve(applicationSettings, List.of(parent), server);
 
         // Then
-        assertThat(effective.terminalPreferences().borderColor()).isEqualTo(expectedColor);
+        assertThat(effective.terminalPreferences()
+                            .borderColor()).isEqualTo(expectedColor);
     }
 
     @ParameterizedTest
@@ -203,32 +232,7 @@ class EffectiveConnectionSettingsTest {
         EffectiveConnectionSettings effective = EffectiveConnectionSettings.resolve(applicationSettings, List.of(parent), server);
 
         // Then
-        assertThat(effective.terminalPreferences().parserPluginId()).isEqualTo(expectedParser);
-    }
-    /**
-     * Coordinates the group helper behavior for the surrounding workflow.
-     */
-
-    private static ConnectionGroup group(String id, String fontFamily) {
-        return new ConnectionGroup(
-                id,
-                id,
-                new InheritableTerminalPreferences(fontFamily, null, null, null, null, null, null, null, null, null),
-                List.of(),
-                List.of());
-    }
-
-    private static ConnectionGroup groupWithAuthentication(
-            String id,
-            SavedServerAuthentication authentication,
-            String privateKeyFile
-    ) {
-        return new ConnectionGroup(
-                id,
-                id,
-                InheritableTerminalPreferences.empty(),
-                new InheritableAuthenticationSettings(authentication, privateKeyFile),
-                List.of(),
-                List.of());
+        assertThat(effective.terminalPreferences()
+                            .parserPluginId()).isEqualTo(expectedParser);
     }
 }

@@ -94,14 +94,14 @@ Phase 3 is expected to implement these features:
   session, previous active session, focus connection tree, and reconnect
   selected session.
 - Saved-server profiles containing:
-  - profile name
-  - host
-  - port
-  - username
-  - authentication preference
-  - private-key file reference when public-key authentication is selected
-  - terminal preference overrides where warranted
-  - optional startup command
+    - profile name
+    - host
+    - port
+    - username
+    - authentication preference
+    - private-key file reference when public-key authentication is selected
+    - terminal preference overrides where warranted
+    - optional startup command
 - Saved-server profile and group hierarchy persistence in the existing JSON
   settings subsystem.
 - Hierarchical effective-configuration resolution from saved server to parent

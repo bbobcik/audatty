@@ -1,6 +1,7 @@
 # Machine environment index
 
-This directory contains machine-local, non-versioned knowledge about how this repository behaves on the current development machine.
+This directory contains machine-local, non-versioned knowledge about how this repository behaves on the current
+development machine.
 
 Use this file as the entrypoint.
 Read linked files only as needed for the current task.
@@ -48,8 +49,8 @@ Record only the most frequently reused, verified patterns here.
 
 Record only the few machine-specific pitfalls that are important for routine tasks.
 
-- 
-- 
+-
+-
 
 ## Maintenance notes
 

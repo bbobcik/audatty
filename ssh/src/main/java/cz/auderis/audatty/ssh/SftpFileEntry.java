@@ -5,10 +5,10 @@ import java.time.Instant;
 /**
  * One remote SFTP directory entry.
  *
- * @param name entry name as reported by the server
- * @param path resolved remote path
- * @param directory whether the entry is a directory
- * @param size byte size for regular files
+ * @param name         entry name as reported by the server
+ * @param path         resolved remote path
+ * @param directory    whether the entry is a directory
+ * @param size         byte size for regular files
  * @param modifiedTime last modification time when reported by the server
  */
 public record SftpFileEntry(String name, String path, boolean directory, long size, Instant modifiedTime) {

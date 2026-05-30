@@ -11,20 +11,27 @@ Accepted
 ## Context
 
 The next accepted wishlist items are `APP-WL-002`, `SSH-WL-020`, and `SSH-WL-009`.
-Together they move Audatty from a plain interactive SSH client toward an operator workspace that handles sensitive input deliberately, explains connection failures, and runs transparent diagnostics without polluting the interactive shell.
+Together they move Audatty from a plain interactive SSH client toward an operator workspace that handles sensitive input
+deliberately, explains connection failures, and runs transparent diagnostics without polluting the interactive shell.
 
 `APP-WL-002` is partially implemented by ADR 0008.
-Audatty already has transient password prompts with a show toggle, and it intentionally does not store passwords in JSON settings.
-The remaining useful part for this planning slice is the sensitive terminal-input boundary: users need a deliberate way to send sensitive text to the remote terminal while the app treats that emission as redacted activity rather than ordinary paste or replay.
+Audatty already has transient password prompts with a show toggle, and it intentionally does not store passwords in JSON
+settings.
+The remaining useful part for this planning slice is the sensitive terminal-input boundary: users need a deliberate way
+to send sensitive text to the remote terminal while the app treats that emission as redacted activity rather than
+ordinary paste or replay.
 Stored passwords remain out of scope until a credential-store ADR chooses an operating-system-backed storage mechanism.
 
 `SSH-WL-020` asks for connection and terminal health diagnostics.
-The immediate foundation should focus on facts Audatty can observe without active remote probing: SSH lifecycle steps, timestamps, byte counts, reconnect counts, active shell state, and terminal repaint/coalescing counters.
-Those facts should be useful when a connection fails before a shell opens, because users need to know which connection steps succeeded and which failed.
+The immediate foundation should focus on facts Audatty can observe without active remote probing: SSH lifecycle steps,
+timestamps, byte counts, reconnect counts, active shell state, and terminal repaint/coalescing counters.
+Those facts should be useful when a connection fails before a shell opens, because users need to know which connection
+steps succeeded and which failed.
 
 `SSH-WL-009` asks for structured remote probes.
 The foundation should use no-PTY exec by default and should never inject diagnostics into the interactive shell.
-The first slice should establish probe definitions, execution result types, redaction expectations, and a transport seam.
+The first slice should establish probe definitions, execution result types, redaction expectations, and a transport
+seam.
 Running broad built-in probe catalogs, custom probe storage, remote helpers, and result history are later slices.
 
 ## Decision
@@ -47,33 +54,40 @@ It should not recall stored values.
 It should not infer context-sensitive preselection from terminal output.
 
 Stored password lists are deferred.
-Before implementing recall or save controls, a separate credential-storage ADR must decide the backend, lookup scope, user consent model, deletion behavior, migration behavior, and failure behavior.
+Before implementing recall or save controls, a separate credential-storage ADR must decide the backend, lookup scope,
+user consent model, deletion behavior, migration behavior, and failure behavior.
 
 ### Phase 10.2: Connection Step And Health Timeline
 
 Phase 10.2 introduces a bounded connection-health model for each session.
-It records local connection steps such as request queued, TCP/SSH transport connected, authentication succeeded, port forwarding started, shell channel opening, shell channel opened, failed, and closed.
+It records local connection steps such as request queued, TCP/SSH transport connected, authentication succeeded, port
+forwarding started, shell channel opening, shell channel opened, failed, and closed.
 Each step includes timestamp, status, source, and redacted detail.
 The SSH connector emits structured lifecycle events instead of only coarse `CONNECTED` and `FAILED` states.
 
-The health model also records reconnect count, last successful read timestamp, last successful write timestamp, bytes received, bytes sent, and current connection state.
+The health model also records reconnect count, last successful read timestamp, last successful write timestamp, bytes
+received, bytes sent, and current connection state.
 The model must remain independent from Swing.
 The app can show the first health details through diagnostics before adding a dedicated rich health panel.
 
 ### Phase 10.3: Terminal Render Health
 
 Phase 10.3 adds local terminal-render health counters.
-The first counters are repaint request count, immediate repaint count, synchronized-output coalesced repaint count, synchronized-output timeout repaint count, and last repaint timestamp.
+The first counters are repaint request count, immediate repaint count, synchronized-output coalesced repaint count,
+synchronized-output timeout repaint count, and last repaint timestamp.
 These counters are local diagnostics only.
 They are not evidence of server behavior.
 
-The selected-session diagnostics view should display connection-health and render-health summaries without raw terminal output.
+The selected-session diagnostics view should display connection-health and render-health summaries without raw terminal
+output.
 
 ### Phase 10.4: Probe Definition And Result Model
 
 Phase 10.4 introduces a probe definition model and result model.
-Probe definitions include ID, name, description, command, timeout, risk level, parser identifier, and required command names.
-Probe results include status, duration, exit code, stdout byte count, stderr byte count, redacted raw output availability, and optional parsed fields.
+Probe definitions include ID, name, description, command, timeout, risk level, parser identifier, and required command
+names.
+Probe results include status, duration, exit code, stdout byte count, stderr byte count, redacted raw output
+availability, and optional parsed fields.
 
 The first parser may be a raw-output summary parser.
 It should not expose full command output through diagnostics or MCP by default.
@@ -85,12 +99,14 @@ Probe execution must be explicit user or authorized tool intent.
 It must not write commands to the interactive shell.
 It must enforce timeouts and return non-fatal failures.
 
-The initial app integration may expose a small fixed probe action only after the execution seam and redaction behavior are tested.
+The initial app integration may expose a small fixed probe action only after the execution seam and redaction behavior
+are tested.
 Custom probes, probe history, diffing snapshots, and automatic probes are deferred.
 
 ## Consequences
 
-Sensitive input becomes visible as a distinct application action, which lets logs, diagnostics, semantic snapshots, and later MCP surfaces treat it differently from ordinary paste.
+Sensitive input becomes visible as a distinct application action, which lets logs, diagnostics, semantic snapshots, and
+later MCP surfaces treat it differently from ordinary paste.
 
 Connection diagnostics become source-aware and useful before a terminal session fully opens.
 This is necessary for `SSH-WL-020`, where users need to distinguish DNS/TCP/SSH/auth/channel/rendering failures.

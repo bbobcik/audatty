@@ -15,6 +15,15 @@ public record TerminalSemanticEvent(
         String message,
         Map<String, String> attributes) {
 
+    public TerminalSemanticEvent(
+            TerminalSemanticEventType type,
+            TerminalStringControlKind stringControlKind,
+            int payloadBytes,
+            String message
+    ) {
+        this(type, stringControlKind, payloadBytes, message, Map.of());
+    }
+
     public TerminalSemanticEvent {
         if (type == null) {
             throw new IllegalArgumentException("Semantic event type must be specified");
@@ -25,17 +34,9 @@ public record TerminalSemanticEvent(
         attributes = attributes == null ? Map.of() : Map.copyOf(attributes);
     }
 
-    public TerminalSemanticEvent(
-            TerminalSemanticEventType type,
-            TerminalStringControlKind stringControlKind,
-            int payloadBytes,
-            String message) {
-        this(type, stringControlKind, payloadBytes, message, Map.of());
-    }
     /**
      * Handles the parser limit exceeded operation.
      */
-
     public static TerminalSemanticEvent parserLimitExceeded(TerminalStringControlKind kind, int payloadBytes) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.PARSER_LIMIT_EXCEEDED,
@@ -44,10 +45,10 @@ public record TerminalSemanticEvent(
                 "String-control payload exceeded parser limit",
                 Map.of());
     }
+
     /**
      * Handles the unsupported string control operation.
      */
-
     public static TerminalSemanticEvent unsupportedStringControl(TerminalStringControlKind kind, int payloadBytes) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.UNSUPPORTED_STRING_CONTROL,
@@ -56,10 +57,10 @@ public record TerminalSemanticEvent(
                 "Unsupported string-control payload ignored",
                 Map.of());
     }
+
     /**
      * Handles the current directory operation.
      */
-
     public static TerminalSemanticEvent currentDirectory(int payloadBytes, String uri, String host, String path) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.CURRENT_DIRECTORY,
@@ -75,7 +76,8 @@ public record TerminalSemanticEvent(
     public static TerminalSemanticEvent shellIntegrationMarker(
             int payloadBytes,
             String marker,
-            String parameters) {
+            String parameters
+    ) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.SHELL_INTEGRATION_MARKER,
                 TerminalStringControlKind.OSC,
@@ -85,10 +87,10 @@ public record TerminalSemanticEvent(
                         "marker", marker,
                         "parameters", parameters == null ? "" : parameters));
     }
+
     /**
      * Handles the hyperlink operation.
      */
-
     public static TerminalSemanticEvent hyperlink(int payloadBytes, String uri, String id, boolean active) {
         return hyperlink(payloadBytes, uri, id, active, -1, -1);
     }
@@ -99,7 +101,8 @@ public record TerminalSemanticEvent(
             String id,
             boolean active,
             int column,
-            int row) {
+            int row
+    ) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.HYPERLINK,
                 TerminalStringControlKind.OSC,
@@ -112,10 +115,10 @@ public record TerminalSemanticEvent(
                         "column", Integer.toString(column),
                         "row", Integer.toString(row)));
     }
+
     /**
      * Handles the clipboard request operation.
      */
-
     public static TerminalSemanticEvent clipboardRequest(int payloadBytes, String selection, int encodedBytes) {
         return clipboardRequest(payloadBytes, selection, encodedBytes, "");
     }
@@ -124,7 +127,8 @@ public record TerminalSemanticEvent(
             int payloadBytes,
             String selection,
             int encodedBytes,
-            String encodedPayload) {
+            String encodedPayload
+    ) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.CLIPBOARD_REQUEST,
                 TerminalStringControlKind.OSC,
@@ -135,10 +139,10 @@ public record TerminalSemanticEvent(
                         "encodedBytes", Integer.toString(Math.max(0, encodedBytes)),
                         "encodedPayload", encodedPayload == null ? "" : encodedPayload));
     }
+
     /**
      * Handles the terminal mode changed operation.
      */
-
     public static TerminalSemanticEvent terminalModeChanged(String mode, boolean enabled) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.TERMINAL_MODE_CHANGED,
@@ -149,10 +153,10 @@ public record TerminalSemanticEvent(
                         "mode", mode == null ? "" : mode,
                         "enabled", Boolean.toString(enabled)));
     }
+
     /**
      * Handles the cursor shape changed operation.
      */
-
     public static TerminalSemanticEvent cursorShapeChanged(String shape) {
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.CURSOR_SHAPE_CHANGED,

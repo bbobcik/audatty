@@ -13,6 +13,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Provides default mcp http authorization service behavior for MCP server code.
  */
@@ -54,7 +55,8 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
             log.warn("MCP token authorization rejected because expected token is not configured remote={}", exchange.getRemoteAddress());
             return false;
         }
-        String actualToken = exchange.getRequestHeaders().getFirst(settings.accessTokenHttpHeader());
+        String actualToken = exchange.getRequestHeaders()
+                                     .getFirst(settings.accessTokenHttpHeader());
         boolean authorized = expectedToken.equals(actualToken);
         log.info("MCP token authorization completed remote={} authorized={} headerPresent={}",
                 exchange.getRemoteAddress(),
@@ -62,12 +64,14 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
                 actualToken != null);
         return authorized;
     }
+
     /**
      * Returns whether is approved is true for the current state.
      */
-
     private boolean isApproved(HttpExchange exchange) {
-        String remoteAddress = exchange.getRemoteAddress().getAddress().getHostAddress();
+        String remoteAddress = exchange.getRemoteAddress()
+                                       .getAddress()
+                                       .getHostAddress();
         if (approvedRemoteAddresses.contains(remoteAddress)) {
             log.debug("MCP approval authorization reused remoteAddress={}", remoteAddress);
             return true;

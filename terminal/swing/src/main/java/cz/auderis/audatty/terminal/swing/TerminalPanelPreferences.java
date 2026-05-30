@@ -2,6 +2,7 @@ package cz.auderis.audatty.terminal.swing;
 
 import java.awt.Font;
 import java.awt.Color;
+
 /**
  * Carries terminal panel preferences data across Swing terminal boundaries.
  */
@@ -18,6 +19,17 @@ public record TerminalPanelPreferences(
         Color tintColor,
         int tintStrength
 ) {
+
+    public TerminalPanelPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalTheme theme,
+            TerminalCursorStyle cursorStyle,
+            TerminalFontRendering fontRendering,
+            TerminalPastePolicy pastePolicy
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRendering, pastePolicy, null, 0, null, 0);
+    }
 
     public TerminalPanelPreferences {
         if (fontFamily == null || fontFamily.isBlank()) {
@@ -51,24 +63,6 @@ public record TerminalPanelPreferences(
             tintStrength = 0;
         }
     }
-    /**
-     * Handles the defaults operation.
-     */
-
-    public static TerminalPanelPreferences defaults() {
-        return new TerminalPanelPreferences(Font.MONOSPACED, 14, TerminalTheme.dark(), TerminalCursorStyle.BLOCK, TerminalFontRendering.ANTIALIAS, TerminalPastePolicy.CONFIRM_MULTILINE);
-    }
-
-    public TerminalPanelPreferences(
-            String fontFamily,
-            int fontSize,
-            TerminalTheme theme,
-            TerminalCursorStyle cursorStyle,
-            TerminalFontRendering fontRendering,
-            TerminalPastePolicy pastePolicy
-    ) {
-        this(fontFamily, fontSize, theme, cursorStyle, fontRendering, pastePolicy, null, 0, null, 0);
-    }
 
     public TerminalPanelPreferences(
             String fontFamily,
@@ -92,5 +86,12 @@ public record TerminalPanelPreferences(
             int tintStrength
     ) {
         this(fontFamily, fontSize, theme, cursorStyle, null, pastePolicy, borderColor, borderSize, tintColor, tintStrength);
+    }
+
+    /**
+     * Handles the defaults operation.
+     */
+    public static TerminalPanelPreferences defaults() {
+        return new TerminalPanelPreferences(Font.MONOSPACED, 14, TerminalTheme.dark(), TerminalCursorStyle.BLOCK, TerminalFontRendering.ANTIALIAS, TerminalPastePolicy.CONFIRM_MULTILINE);
     }
 }

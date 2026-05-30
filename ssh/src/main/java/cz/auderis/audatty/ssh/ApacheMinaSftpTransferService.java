@@ -48,7 +48,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         this.hostKeyPolicy = hostKeyPolicy;
         this.privateKeyValidator = new SshPrivateKeyValidator();
         this.transferEngine = new SftpTransferEngine();
-        this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("audatty-sftp-", 0).factory());
+        this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
+                                                                         .name("audatty-sftp-", 0)
+                                                                         .factory());
     }
 
     @Override
@@ -70,7 +72,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                         attributes.getSize(),
                         modifiedTime(attributes)));
             }
-            entries.sort(Comparator.comparing(SftpFileEntry::directory).reversed().thenComparing(SftpFileEntry::name, String.CASE_INSENSITIVE_ORDER));
+            entries.sort(Comparator.comparing(SftpFileEntry::directory)
+                                   .reversed()
+                                   .thenComparing(SftpFileEntry::name, String.CASE_INSENSITIVE_ORDER));
             log.info("SFTP list completed host={} port={} username={} directory={} entries={}",
                     parameters.host(),
                     parameters.port(),
@@ -79,6 +83,99 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                     entries.size());
             return List.copyOf(entries);
         }
+    }
+
+    /**
+     * Coordinates the normalize directory helper behavior for the surrounding workflow.
+     */
+    private static String normalizeDirectory(String remoteDirectory) {
+        if (remoteDirectory == null || remoteDirectory.isBlank()) {
+            return ".";
+        }
+        return remoteDirectory.trim();
+    }
+
+    /**
+     * Coordinates the connect helper behavior for the surrounding workflow.
+     */
+    private ConnectedSftp connect(SshConnectionParameters parameters) throws IOException {
+        log.info("SFTP connection started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+        SshClient client = clientFactory.createClient();
+        try {
+            client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
+                try {
+                    var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
+                    log.debug("SFTP host-key verification completed host={} port={} status={}",
+                            parameters.host(),
+                            parameters.port(),
+                            result.status());
+                    return result.accepted();
+                } catch (IOException exception) {
+                    log.error("SFTP host-key verification failed host={} port={}", parameters.host(), parameters.port(), exception);
+                    return false;
+                }
+            });
+            configureAuthentication(client, parameters.authentication());
+            client.start();
+            log.trace("SFTP SSH client started");
+            ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
+                                          .verify(CONNECT_TIMEOUT)
+                                          .getSession();
+            log.info("SFTP transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            authenticate(session, parameters.authentication());
+            log.info("SFTP authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            SftpClient sftp = SftpClientFactory.instance()
+                                               .createSftpClient(session);
+            log.info("SFTP subsystem opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            return new ConnectedSftp(client, session, sftp);
+        } catch (IOException | RuntimeException exception) {
+            log.warn("SFTP connection failed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username(), exception);
+            client.stop();
+            throw exception;
+        }
+    }
+
+    /**
+     * Coordinates the child path helper behavior for the surrounding workflow.
+     */
+    private static String childPath(String directory, String name) {
+        if (".".equals(directory)) {
+            return name;
+        }
+        if (directory.endsWith("/")) {
+            return directory + name;
+        }
+        return directory + '/' + name;
+    }
+
+    private static Instant modifiedTime(SftpClient.Attributes attributes) {
+        return attributes.getModifyTime() == null ? Instant.EPOCH : attributes.getModifyTime()
+                                                                              .toInstant();
+    }
+
+    /**
+     * Coordinates the configure authentication helper behavior for the surrounding workflow.
+     */
+    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.PublicKeyFile(Path privateKeyFile)) {
+            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(privateKeyFile);
+            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
+            log.debug("SFTP public-key authentication configured keyIdentityCount={}", keyPairs.size());
+        }
+    }
+
+    /**
+     * Coordinates the authenticate helper behavior for the surrounding workflow.
+     */
+    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.Password password) {
+            session.addPasswordIdentity(new String(password.password()));
+            log.trace("SFTP password authentication configured");
+        } else if (authentication instanceof SshAuthentication.PublicKeyFile) {
+            log.trace("SFTP public-key authentication configured");
+        }
+        session.auth()
+               .verify(AUTH_TIMEOUT);
     }
 
     @Override
@@ -96,25 +193,6 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                 transferEngine.download(new MinaRemoteFiles(connected.sftp), remotePath, localPath, overwrite, handle.cancelled, listener);
             }
             log.info("SFTP download completed remote={} local={}", remotePath, localPath);
-        }));
-        return handle;
-    }
-
-    @Override
-    public SftpTransferHandle upload(
-            SshConnectionParameters parameters,
-            Path localPath,
-            String remotePath,
-            boolean overwrite,
-            SftpTransferListener listener
-    ) {
-        TransferHandle handle = new TransferHandle();
-        transferExecutor.submit(() -> runTransfer(handle, listener, transferContext(parameters, "UPLOAD", remotePath, localPath.toString()), () -> {
-            log.info("SFTP upload started host={} local={} remote={} overwrite={}", parameters.host(), localPath, remotePath, overwrite);
-            try (ConnectedSftp connected = connect(parameters)) {
-                transferEngine.upload(new MinaRemoteFiles(connected.sftp), localPath, remotePath, overwrite, handle.cancelled, listener);
-            }
-            log.info("SFTP upload completed local={} remote={}", localPath, remotePath);
         }));
         return handle;
     }
@@ -145,96 +223,10 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             listener.onFailed(exception);
         }
     }
-    /**
-     * Coordinates the connect helper behavior for the surrounding workflow.
-     */
 
-    private ConnectedSftp connect(SshConnectionParameters parameters) throws IOException {
-        log.info("SFTP connection started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-        SshClient client = clientFactory.createClient();
-        try {
-            client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
-                try {
-                    var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), serverKey);
-                    log.debug("SFTP host-key verification completed host={} port={} status={}",
-                            parameters.host(),
-                            parameters.port(),
-                            result.status());
-                    return result.accepted();
-                } catch (IOException exception) {
-                    log.error("SFTP host-key verification failed host={} port={}", parameters.host(), parameters.port(), exception);
-                    return false;
-                }
-            });
-            configureAuthentication(client, parameters.authentication());
-            client.start();
-            log.trace("SFTP SSH client started");
-            ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
-                    .verify(CONNECT_TIMEOUT)
-                    .getSession();
-            log.info("SFTP transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            authenticate(session, parameters.authentication());
-            log.info("SFTP authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            SftpClient sftp = SftpClientFactory.instance().createSftpClient(session);
-            log.info("SFTP subsystem opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            return new ConnectedSftp(client, session, sftp);
-        } catch (IOException | RuntimeException exception) {
-            log.warn("SFTP connection failed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username(), exception);
-            client.stop();
-            throw exception;
-        }
-    }
-    /**
-     * Coordinates the configure authentication helper behavior for the surrounding workflow.
-     */
-
-    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
-            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(publicKeyFile.privateKeyFile());
-            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
-            log.debug("SFTP public-key authentication configured keyIdentityCount={}", keyPairs.size());
-        }
-    }
-    /**
-     * Coordinates the authenticate helper behavior for the surrounding workflow.
-     */
-
-    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.Password password) {
-            session.addPasswordIdentity(new String(password.password()));
-            log.trace("SFTP password authentication configured");
-        } else if (authentication instanceof SshAuthentication.PublicKeyFile) {
-            log.trace("SFTP public-key authentication configured");
-        }
-        session.auth().verify(AUTH_TIMEOUT);
-    }
-    /**
-     * Coordinates the normalize directory helper behavior for the surrounding workflow.
-     */
-
-    private static String normalizeDirectory(String remoteDirectory) {
-        if (remoteDirectory == null || remoteDirectory.isBlank()) {
-            return ".";
-        }
-        return remoteDirectory.trim();
-    }
-    /**
-     * Coordinates the child path helper behavior for the surrounding workflow.
-     */
-
-    private static String childPath(String directory, String name) {
-        if (".".equals(directory)) {
-            return name;
-        }
-        if (directory.endsWith("/")) {
-            return directory + name;
-        }
-        return directory + '/' + name;
-    }
     /**
      * Coordinates the transfer context helper behavior for the surrounding workflow.
      */
-
     private static TransferContext transferContext(SshConnectionParameters parameters, String direction, String remotePath, String localPath) {
         return new TransferContext(
                 parameters.host(),
@@ -245,20 +237,35 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                 localPath);
     }
 
-    private static Instant modifiedTime(SftpClient.Attributes attributes) {
-        return attributes.getModifyTime() == null ? Instant.EPOCH : attributes.getModifyTime().toInstant();
+    @Override
+    public SftpTransferHandle upload(
+            SshConnectionParameters parameters,
+            Path localPath,
+            String remotePath,
+            boolean overwrite,
+            SftpTransferListener listener
+    ) {
+        TransferHandle handle = new TransferHandle();
+        transferExecutor.submit(() -> runTransfer(handle, listener, transferContext(parameters, "UPLOAD", remotePath, localPath.toString()), () -> {
+            log.info("SFTP upload started host={} local={} remote={} overwrite={}", parameters.host(), localPath, remotePath, overwrite);
+            try (ConnectedSftp connected = connect(parameters)) {
+                transferEngine.upload(new MinaRemoteFiles(connected.sftp), localPath, remotePath, overwrite, handle.cancelled, listener);
+            }
+            log.info("SFTP upload completed local={} remote={}", localPath, remotePath);
+        }));
+        return handle;
     }
+
     /**
      * Defines the contract for transfer work integrations in SSH transport code.
      */
-
     private interface TransferWork {
         void run() throws IOException;
     }
+
     /**
      * Carries transfer context data across SSH transport boundaries.
      */
-
     private record TransferContext(
             String host,
             int port,
@@ -267,10 +274,10 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             String remotePath,
             String localPath) {
     }
+
     /**
      * Provides transfer handle behavior for SSH transport code.
      */
-
     private static final class TransferHandle implements SftpTransferHandle {
 
         private final AtomicBoolean cancelled = new AtomicBoolean(false);
@@ -284,9 +291,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             log.info("SFTP transfer handle cancelled");
         }
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public boolean cancelled() {
             return cancelled.get();
@@ -298,9 +305,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
      */
     private record ConnectedSftp(SshClient client, ClientSession session, SftpClient sftp) implements AutoCloseable {
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public void close() throws IOException {
             try {
@@ -338,7 +345,8 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
          */
         @Override
         public long size(String remotePath) throws IOException {
-            return client.stat(remotePath).getSize();
+            return client.stat(remotePath)
+                         .getSize();
         }
 
         /**

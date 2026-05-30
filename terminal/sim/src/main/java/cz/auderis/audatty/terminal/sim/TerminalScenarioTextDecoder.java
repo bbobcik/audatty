@@ -2,15 +2,16 @@ package cz.auderis.audatty.terminal.sim;
 
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+
 /**
  * Provides terminal scenario text decoder behavior for terminal simulation code.
  */
 
 public final class TerminalScenarioTextDecoder {
+
     /**
      * Handles the decode operation.
      */
-
     public byte[] decode(String text) {
         ByteArrayOutputStream result = new ByteArrayOutputStream();
         for (int index = 0; index < text.length(); index++) {
@@ -44,6 +45,7 @@ public final class TerminalScenarioTextDecoder {
     }
 
     private void writeUtf8(ByteArrayOutputStream result, char character) {
-        result.writeBytes(String.valueOf(character).getBytes(StandardCharsets.UTF_8));
+        result.writeBytes(String.valueOf(character)
+                                .getBytes(StandardCharsets.UTF_8));
     }
 }

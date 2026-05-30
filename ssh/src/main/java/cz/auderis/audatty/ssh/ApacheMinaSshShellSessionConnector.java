@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Provides apache mina ssh shell session connector behavior for SSH transport code.
  */
@@ -54,12 +55,14 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         this.hostKeyPolicy = hostKeyPolicy;
         this.privateKeyValidator = new SshPrivateKeyValidator();
         this.terminalIdentity = terminalIdentity == null ? SshTerminalIdentity.conservativeDefault() : terminalIdentity;
-        this.readerExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("audatty-ssh-reader-", 0).factory());
+        this.readerExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
+                                                                       .name("audatty-ssh-reader-", 0)
+                                                                       .factory());
     }
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     public SshTerminalIdentity terminalIdentity() {
         return terminalIdentity;
@@ -82,8 +85,8 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             log.trace("SSH client started, opening TCP/SSH connection");
             listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTING", "STARTED", ""));
             ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
-                    .verify(CONNECT_TIMEOUT)
-                    .getSession();
+                                          .verify(CONNECT_TIMEOUT)
+                                          .getSession();
             listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTED", "SUCCEEDED", ""));
             log.info("SSH transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             configureKeepalive(session, parameters.keepalivePolicy());
@@ -97,7 +100,8 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
             ChannelShell channel = session.createShellChannel(pty(initialSize), terminalIdentity.environment());
             channel.setRedirectErrorStream(true);
-            channel.open().verify(OPEN_TIMEOUT);
+            channel.open()
+                   .verify(OPEN_TIMEOUT);
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENED", "SUCCEEDED", ""));
             ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener, forwardingTrackers);
             shellSession.startOutputReader(readerExecutor);
@@ -111,7 +115,8 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                     parameters.port(),
                     parameters.username(),
                     exception);
-            listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass().getSimpleName()));
+            listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass()
+                                                                                               .getSimpleName()));
             client.stop();
             throw exception;
         }
@@ -129,35 +134,22 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             }
         });
     }
+
     /**
      * Coordinates the configure authentication helper behavior for the surrounding workflow.
      */
-
     private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
-            log.trace("Validating SSH private key file {}", publicKeyFile.privateKeyFile());
-            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(publicKeyFile.privateKeyFile());
+        if (authentication instanceof SshAuthentication.PublicKeyFile(java.nio.file.Path privateKeyFile)) {
+            log.trace("Validating SSH private key file {}", privateKeyFile);
+            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(privateKeyFile);
             client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
-            log.trace("Loaded {} SSH private key identity/identities from {}", keyPairs.size(), publicKeyFile.privateKeyFile());
+            log.trace("Loaded {} SSH private key identity/identities from {}", keyPairs.size(), privateKeyFile);
         }
     }
-    /**
-     * Coordinates the authenticate helper behavior for the surrounding workflow.
-     */
 
-    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.Password password) {
-            log.trace("Using password authentication");
-            session.addPasswordIdentity(new String(password.password()));
-        } else if (authentication instanceof SshAuthentication.PublicKeyFile publicKeyFile) {
-            log.trace("Using public-key authentication with {}", publicKeyFile.privateKeyFile());
-        }
-        session.auth().verify(AUTH_TIMEOUT);
-    }
     /**
      * Coordinates the configure keepalive helper behavior for the surrounding workflow.
      */
-
     private void configureKeepalive(ClientSession session, SshKeepalivePolicy keepalivePolicy) {
         SshKeepalivePolicy policy = keepalivePolicy == null ? SshKeepalivePolicy.disabled() : keepalivePolicy;
         if (!policy.enabled()) {
@@ -165,12 +157,27 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             return;
         }
         session.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE, policy.interval());
-        log.info("SSH keepalive enabled intervalSeconds={}", policy.interval().toSeconds());
+        log.info("SSH keepalive enabled intervalSeconds={}", policy.interval()
+                                                                   .toSeconds());
     }
+
+    /**
+     * Coordinates the authenticate helper behavior for the surrounding workflow.
+     */
+    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
+        if (authentication instanceof SshAuthentication.Password password) {
+            log.trace("Using password authentication");
+            session.addPasswordIdentity(new String(password.password()));
+        } else if (authentication instanceof SshAuthentication.PublicKeyFile(java.nio.file.Path privateKeyFile)) {
+            log.trace("Using public-key authentication with {}", privateKeyFile);
+        }
+        session.auth()
+               .verify(AUTH_TIMEOUT);
+    }
+
     /**
      * Coordinates the start port forwarding helper behavior for the surrounding workflow.
      */
-
     private List<AutoCloseable> startPortForwarding(ClientSession session, List<SshPortForwardingRule> rules) throws IOException {
         if (rules == null || rules.isEmpty()) {
             log.debug("No SSH port forwarding rules configured for session");
@@ -195,10 +202,21 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         log.info("Started {} SSH port forwarding rule(s)", trackers.size());
         return List.copyOf(trackers);
     }
+
+    /**
+     * Coordinates the pty helper behavior for the surrounding workflow.
+     */
+    private PtyChannelConfiguration pty(TerminalSize size) {
+        PtyChannelConfiguration pty = new PtyChannelConfiguration();
+        pty.setPtyType(terminalIdentity.term());
+        pty.setPtyColumns(size.columns());
+        pty.setPtyLines(size.rows());
+        return pty;
+    }
+
     /**
      * Coordinates the start port forwarding rule helper behavior for the surrounding workflow.
      */
-
     private AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
         SshdSocketAddress bindAddress = new SshdSocketAddress(rule.bindHost(), rule.bindPort());
         return switch (rule.kind()) {
@@ -211,21 +229,10 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             case DYNAMIC -> session.createDynamicPortForwardingTracker(bindAddress);
         };
     }
-    /**
-     * Coordinates the pty helper behavior for the surrounding workflow.
-     */
 
-    private PtyChannelConfiguration pty(TerminalSize size) {
-        PtyChannelConfiguration pty = new PtyChannelConfiguration();
-        pty.setPtyType(terminalIdentity.term());
-        pty.setPtyColumns(size.columns());
-        pty.setPtyLines(size.rows());
-        return pty;
-    }
     /**
      * Provides apache mina ssh shell session behavior for SSH transport code.
      */
-
     private static final class ApacheMinaSshShellSession implements SshShellSession {
 
         private final SshClient client;
@@ -304,6 +311,20 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             }
         }
 
+        /**
+         * Closes the close port forwarding flow and updates related state.
+         */
+        private void closePortForwarding() {
+            for (AutoCloseable tracker : forwardingTrackers) {
+                try {
+                    tracker.close();
+                    log.info("SSH port forwarding rule stopped");
+                } catch (Exception exception) {
+                    log.warn("Stopping SSH port forwarding rule failed", exception);
+                }
+            }
+        }
+
         private void startOutputReader(ExecutorService executor) {
             executor.submit(() -> {
                 byte[] buffer = new byte[8192];
@@ -322,10 +343,10 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 }
             });
         }
+
         /**
          * Handles the handle remote channel closed event for the current state.
          */
-
         private void handleRemoteChannelClosed() {
             log.info("SSH shell channel closed by remote");
             if (closed.compareAndSet(false, true)) {
@@ -343,20 +364,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 }
             } else {
                 listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, new byte[0], ""));
-            }
-        }
-        /**
-         * Closes the close port forwarding flow and updates related state.
-         */
-
-        private void closePortForwarding() {
-            for (AutoCloseable tracker : forwardingTrackers) {
-                try {
-                    tracker.close();
-                    log.info("SSH port forwarding rule stopped");
-                } catch (Exception exception) {
-                    log.warn("Stopping SSH port forwarding rule failed", exception);
-                }
             }
         }
     }

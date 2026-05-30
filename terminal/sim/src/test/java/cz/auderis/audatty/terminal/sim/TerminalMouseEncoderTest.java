@@ -8,15 +8,16 @@ import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides terminal mouse encoder test behavior for terminal simulation code.
  */
 
 class TerminalMouseEncoderTest {
+
     /**
      * Coordinates the should encode mouse press as sgr mouse sequence helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldEncodeMousePressAsSgrMouseSequence() {
         // Given

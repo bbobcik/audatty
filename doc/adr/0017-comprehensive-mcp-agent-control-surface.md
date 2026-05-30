@@ -25,7 +25,8 @@ MCP must consume semantic snapshots and policy decisions.
 It must not scrape Swing components or serialize terminal internals.
 ADR 0015 established sensitive-input, connection-health, terminal-health, and probe foundations.
 Those foundations are the right inputs for an agent-facing control plane.
-ADR 0018 defers native TMUX integration so MCP control completion through probes can proceed without pane-aware session semantics.
+ADR 0018 defers native TMUX integration so MCP control completion through probes can proceed without pane-aware session
+semantics.
 
 Terminal control is security-sensitive.
 An MCP client can cause remote side effects, reveal terminal contents, and request sensitive input.
@@ -577,9 +578,11 @@ Saved profiles should expose simple MCP presets rather than a detailed matrix in
 The implementation may still back those presets with an internal capability matrix.
 
 MCP client consent lasts for one application run.
-The Help menu should include a `Reset AI access` action that revokes current MCP approval state and requires clients to request access again.
+The Help menu should include a `Reset AI access` action that revokes current MCP approval state and requires clients to
+request access again.
 
-Terminal observation should let the agent see the same current terminal content as the human operator when the matching permission is enabled.
+Terminal observation should let the agent see the same current terminal content as the human operator when the matching
+permission is enabled.
 Visible-screen snapshots remain a distinct permission from ordinary read context.
 Bulk scrollback export remains deferred.
 

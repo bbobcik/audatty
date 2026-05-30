@@ -9,15 +9,100 @@ import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides terminal parser test behavior for terminal core code.
  */
 
 class TerminalParserTest {
+
+    /**
+     * Coordinates the printable text and control cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> printableTextAndControlCases() {
+        return Stream.of(
+                Arguments.of("plain text", "plain text"),
+                Arguments.of("line\rfeed", "feed"),
+                Arguments.of("line\nnext", "line"));
+    }
+
+    /**
+     * Coordinates the cursor movement cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> cursorMovementCases() {
+        return Stream.of(
+                Arguments.of("\u001B[2D", 0, 0),
+                Arguments.of("\u001B[2B", 2, 2),
+                Arguments.of("\u001B[3G", 2, 0),
+                Arguments.of("\u001B[2;3H", 2, 1));
+    }
+
+    /**
+     * Coordinates the erase sequence cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> eraseSequenceCases() {
+        return Stream.of(
+                Arguments.of("\u001B[K", "AB"),
+                Arguments.of("\u001B[2K", ""),
+                Arguments.of("\u001B[J", "AB"));
+    }
+
+    private static Stream<Arguments> characterEditSequenceCases() {
+        return Stream.of(
+                Arguments.of("\u001B[2@", "ab  cdef"),
+                Arguments.of("\u001B[2P", "abef    "));
+    }
+
+    /**
+     * Coordinates the line editing cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> lineEditingCases() {
+        return Stream.of(
+                Arguments.of("\u001B[L", "aaaa", "    ", "bbbb"),
+                Arguments.of("\u001B[M", "aaaa", "cccc", "    "),
+                Arguments.of("\u001B[T", "    ", "aaaa", "bbbb"),
+                Arguments.of("\u001B[S", "bbbb", "cccc", "    "));
+    }
+
+    /**
+     * Coordinates the scroll region cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> scrollRegionCases() {
+        return Stream.of(
+                Arguments.of("\u001B[3;1H\n", "aaaa", "cccc", "    ", "dddd"),
+                Arguments.of("\u001B[2;1H\u001BM", "aaaa", "    ", "bbbb", "dddd"),
+                Arguments.of("\u001B[2;1H\u001B[L", "aaaa", "    ", "bbbb", "dddd"),
+                Arguments.of("\u001B[2;1H\u001B[M", "aaaa", "cccc", "    ", "dddd"),
+                Arguments.of("\u001B[S", "aaaa", "cccc", "    ", "dddd"),
+                Arguments.of("\u001B[T", "aaaa", "    ", "bbbb", "dddd"));
+    }
+
+    private static Stream<Arguments> cursorSaveRestoreCases() {
+        return Stream.of(
+                Arguments.of("\u001B[2;2H\u001B7\u001B[3;5H\u001B8"),
+                Arguments.of("\u001B[2;2H\u001B[s\u001B[3;5H\u001B[u"));
+    }
+
+    /**
+     * Coordinates the mouse tracking mode cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> mouseTrackingModeCases() {
+        return Stream.of(
+                Arguments.of("\u001B[?1000h", TerminalMouseTrackingMode.NORMAL, false),
+                Arguments.of("\u001B[?1002h", TerminalMouseTrackingMode.BUTTON_EVENT, false),
+                Arguments.of("\u001B[?1003h\u001B[?1006h", TerminalMouseTrackingMode.ANY_EVENT, true),
+                Arguments.of("\u001B[?1003h\u001B[?1003l", TerminalMouseTrackingMode.NONE, false));
+    }
+
+    private static Stream<Arguments> applicationKeypadCases() {
+        return Stream.of(
+                Arguments.of("\u001B=", true),
+                Arguments.of("\u001B=\u001B>", false));
+    }
+
     /**
      * Coordinates the should parse printable text and common controls helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("printableTextAndControlCases")
     void shouldParsePrintableTextAndCommonControls(String input, String expectedFirstLine) {
@@ -31,10 +116,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.lineText(0)).startsWith(expectedFirstLine);
     }
+
     /**
      * Coordinates the should preserve utf8 across chunks helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldPreserveUtf8AcrossChunks() {
         // Given
@@ -49,10 +134,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.lineText(0)).isEqualTo("AžB ");
     }
+
     /**
      * Coordinates the should apply cursor movement sequences helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("cursorMovementCases")
     void shouldApplyCursorMovementSequences(String sequence, int expectedColumn, int expectedRow) {
@@ -67,10 +152,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.cursor()).isEqualTo(new TerminalCursor(expectedColumn, expectedRow, true));
     }
+
     /**
      * Coordinates the should apply sgr attributes and indexed colors helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldApplySgrAttributesAndIndexedColors() {
         // Given
@@ -81,15 +166,16 @@ class TerminalParserTest {
         parser.accept("\u001B[1;4;38;5;196mX".getBytes(StandardCharsets.UTF_8));
 
         // Then
-        TerminalTextStyle style = screen.cellAt(0, 0).style();
+        TerminalTextStyle style = screen.cellAt(0, 0)
+                                        .style();
         assertThat(style.bold()).isTrue();
         assertThat(style.underline()).isTrue();
         assertThat(style.foreground()).isEqualTo(TerminalColor.indexed(196));
     }
+
     /**
      * Coordinates the should apply modern sgr attributes helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldApplyModernSgrAttributes() {
         // Given
@@ -100,14 +186,15 @@ class TerminalParserTest {
         parser.accept("\u001B[3;9mX".getBytes(StandardCharsets.UTF_8));
 
         // Then
-        TerminalTextStyle style = screen.cellAt(0, 0).style();
+        TerminalTextStyle style = screen.cellAt(0, 0)
+                                        .style();
         assertThat(style.italic()).isTrue();
         assertThat(style.strikethrough()).isTrue();
     }
+
     /**
      * Coordinates the should apply truecolor sgr attributes helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldApplyTruecolorSgrAttributes() {
         // Given
@@ -118,14 +205,15 @@ class TerminalParserTest {
         parser.accept("\u001B[38;2;12;34;56;48;2;78;90;123mX".getBytes(StandardCharsets.UTF_8));
 
         // Then
-        TerminalTextStyle style = screen.cellAt(0, 0).style();
+        TerminalTextStyle style = screen.cellAt(0, 0)
+                                        .style();
         assertThat(style.foreground()).isEqualTo(TerminalColor.rgb(12, 34, 56));
         assertThat(style.background()).isEqualTo(TerminalColor.rgb(78, 90, 123));
     }
+
     /**
      * Coordinates the should apply erase sequences helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("eraseSequenceCases")
     void shouldApplyEraseSequences(String sequence, String expectedPrefix) {
@@ -142,10 +230,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.lineText(0)).startsWith(expectedPrefix);
     }
+
     /**
      * Coordinates the should apply character edit sequences helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("characterEditSequenceCases")
     void shouldApplyCharacterEditSequences(String sequence, String expectedLine) {
@@ -161,10 +249,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.lineText(0)).isEqualTo(expectedLine);
     }
+
     /**
      * Coordinates the should recover from unknown csi and osc sequences helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRecoverFromUnknownCsiAndOscSequences() {
         // Given
@@ -268,10 +356,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.cursorShape()).isEqualTo(expectedShape);
     }
+
     /**
      * Coordinates the should track mouse private modes helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("mouseTrackingModeCases")
     void shouldTrackMousePrivateModes(String sequence, TerminalMouseTrackingMode expectedMode, boolean expectedSgr) {
@@ -286,10 +374,10 @@ class TerminalParserTest {
         assertThat(screen.mouseTrackingMode()).isEqualTo(expectedMode);
         assertThat(screen.sgrMouseMode()).isEqualTo(expectedSgr);
     }
+
     /**
      * Coordinates the should track application keypad mode helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("applicationKeypadCases")
     void shouldTrackApplicationKeypadMode(String sequence, boolean expectedEnabled) {
@@ -303,10 +391,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.applicationKeypad()).isEqualTo(expectedEnabled);
     }
+
     /**
      * Coordinates the should consume character set designations without rendering selectors helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldConsumeCharacterSetDesignationsWithoutRenderingSelectors() {
         // Given
@@ -319,10 +407,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.lineText(0)).isEqualTo("AB    ");
     }
+
     /**
      * Coordinates the should use alternate screen for full screen applications helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldUseAlternateScreenForFullScreenApplications() {
         // Given
@@ -336,10 +424,10 @@ class TerminalParserTest {
         // Then
         assertThat(screen.lineText(0)).startsWith("shell");
     }
+
     /**
      * Coordinates the should apply line editing sequences helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("lineEditingCases")
     void shouldApplyLineEditingSequences(String sequence, String expectedLine0, String expectedLine1, String expectedLine2) {
@@ -357,10 +445,10 @@ class TerminalParserTest {
         assertThat(screen.lineText(1)).isEqualTo(expectedLine1);
         assertThat(screen.lineText(2)).isEqualTo(expectedLine2);
     }
+
     /**
      * Coordinates the should save and restore cursor helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @MethodSource("cursorSaveRestoreCases")
     void shouldSaveAndRestoreCursor(String sequence) {
@@ -403,10 +491,10 @@ class TerminalParserTest {
         assertThat(screen.lineText(2)).isEqualTo(expectedLine2);
         assertThat(screen.lineText(3)).isEqualTo(expectedLine3);
     }
+
     /**
      * Coordinates the should apply reverse index at top of screen helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldApplyReverseIndexAtTopOfScreen() {
         // Given
@@ -421,89 +509,5 @@ class TerminalParserTest {
         assertThat(screen.lineText(0)).isEqualTo("zz  ");
         assertThat(screen.lineText(1)).isEqualTo("aaaa");
         assertThat(screen.lineText(2)).isEqualTo("bbbb");
-    }
-    /**
-     * Coordinates the printable text and control cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> printableTextAndControlCases() {
-        return Stream.of(
-                Arguments.of("plain text", "plain text"),
-                Arguments.of("line\rfeed", "feed"),
-                Arguments.of("line\nnext", "line"));
-    }
-    /**
-     * Coordinates the cursor movement cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> cursorMovementCases() {
-        return Stream.of(
-                Arguments.of("\u001B[2D", 0, 0),
-                Arguments.of("\u001B[2B", 2, 2),
-                Arguments.of("\u001B[3G", 2, 0),
-                Arguments.of("\u001B[2;3H", 2, 1));
-    }
-    /**
-     * Coordinates the erase sequence cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> eraseSequenceCases() {
-        return Stream.of(
-                Arguments.of("\u001B[K", "AB"),
-                Arguments.of("\u001B[2K", ""),
-                Arguments.of("\u001B[J", "AB"));
-    }
-
-    private static Stream<Arguments> characterEditSequenceCases() {
-        return Stream.of(
-                Arguments.of("\u001B[2@", "ab  cdef"),
-                Arguments.of("\u001B[2P", "abef    "));
-    }
-    /**
-     * Coordinates the line editing cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> lineEditingCases() {
-        return Stream.of(
-                Arguments.of("\u001B[L", "aaaa", "    ", "bbbb"),
-                Arguments.of("\u001B[M", "aaaa", "cccc", "    "),
-                Arguments.of("\u001B[T", "    ", "aaaa", "bbbb"),
-                Arguments.of("\u001B[S", "bbbb", "cccc", "    "));
-    }
-    /**
-     * Coordinates the scroll region cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> scrollRegionCases() {
-        return Stream.of(
-                Arguments.of("\u001B[3;1H\n", "aaaa", "cccc", "    ", "dddd"),
-                Arguments.of("\u001B[2;1H\u001BM", "aaaa", "    ", "bbbb", "dddd"),
-                Arguments.of("\u001B[2;1H\u001B[L", "aaaa", "    ", "bbbb", "dddd"),
-                Arguments.of("\u001B[2;1H\u001B[M", "aaaa", "cccc", "    ", "dddd"),
-                Arguments.of("\u001B[S", "aaaa", "cccc", "    ", "dddd"),
-                Arguments.of("\u001B[T", "aaaa", "    ", "bbbb", "dddd"));
-    }
-
-    private static Stream<Arguments> cursorSaveRestoreCases() {
-        return Stream.of(
-                Arguments.of("\u001B[2;2H\u001B7\u001B[3;5H\u001B8"),
-                Arguments.of("\u001B[2;2H\u001B[s\u001B[3;5H\u001B[u"));
-    }
-    /**
-     * Coordinates the mouse tracking mode cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> mouseTrackingModeCases() {
-        return Stream.of(
-                Arguments.of("\u001B[?1000h", TerminalMouseTrackingMode.NORMAL, false),
-                Arguments.of("\u001B[?1002h", TerminalMouseTrackingMode.BUTTON_EVENT, false),
-                Arguments.of("\u001B[?1003h\u001B[?1006h", TerminalMouseTrackingMode.ANY_EVENT, true),
-                Arguments.of("\u001B[?1003h\u001B[?1003l", TerminalMouseTrackingMode.NONE, false));
-    }
-
-    private static Stream<Arguments> applicationKeypadCases() {
-        return Stream.of(
-                Arguments.of("\u001B=", true),
-                Arguments.of("\u001B=\u001B>", false));
     }
 }

@@ -22,67 +22,83 @@ The purpose is to keep shell-native adapters aligned in intent where practical.
 ### 1. Repository location
 
 Purpose:
+
 - resolve or switch to repository root in a reliable shell-native way
 
 Possible logical operation:
+
 - repo root resolution
 
 Notes:
+
 - implement only if it materially improves reliability
 
 ### 2. Environment setup
 
 Purpose:
+
 - load or activate repository-local setup needed before other workflows
 
 Possible logical operations:
+
 - project environment setup
 - setup verification
 
 Notes:
+
 - shell-specific loading semantics may differ
 - sourcing, dot-sourcing, call, or execution may not be interchangeable
 
 ### 3. Build
 
 Purpose:
+
 - invoke the verified primary build workflow for the current shell
 
 Possible logical operations:
+
 - build
 - clean build
 - focused build, if repeatedly useful
 
 Notes:
+
 - wrappers should stay very close to the verified repository command pattern
 
 ### 4. Test
 
 Purpose:
+
 - invoke the verified primary test workflow for the current shell
 
 Possible logical operations:
+
 - full test
 - focused or module-level test, if repeatedly useful
 
 Notes:
+
 - only add focused wrappers if they are used often enough to justify them
 
 ### 5. Package
 
 Purpose:
+
 - invoke the verified packaging workflow for the current shell
 
 Possible logical operations:
+
 - package
 - package artifact family, if repeatedly useful
 
 ### 6. Capability checks
 
 Purpose:
+
 - cheaply verify whether important tools or prerequisites are available
 
 Possible logical operations:
+
 - runtime presence checks
 - auxiliary tool presence checks
 - setup-required predicate
@@ -90,9 +106,11 @@ Possible logical operations:
 ### 7. Self-checks
 
 Purpose:
+
 - revalidate the assumptions encoded in the local environment knowledge
 
 Possible logical operations:
+
 - verify shell assumptions
 - verify preferred wrapper commands
 - verify setup assumptions

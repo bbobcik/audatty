@@ -10,6 +10,7 @@ Create unit tests that are behavior-focused, deterministic, expressive, and
 light in boilerplate.
 
 The focus of this skill is test code that makes the scenario obvious:
+
 - expressing one behavior clearly with one focused test method
 - using `@ParameterizedTest` as the default structure whenever a behavior has
   more than one meaningful case
@@ -27,31 +28,31 @@ repeated usage justifies it.
 This skill covers these areas:
 
 1. **Focused single-behavior unit tests**
-	- one behavior per test method
-	- Given / When / Then structure
-	- readable setup with low incidental noise
+    - one behavior per test method
+    - Given / When / Then structure
+    - readable setup with low incidental noise
 
 2. **Data-driven parameterized tests**
-	- `@ParameterizedTest` with `@CsvSource`
-	- text-block test tables
-	- compact scenario matrices with meaningful columns
-	- converters or aggregators when plain strings become noisy
+    - `@ParameterizedTest` with `@CsvSource`
+    - text-block test tables
+    - compact scenario matrices with meaningful columns
+    - converters or aggregators when plain strings become noisy
 
 3. **Failure-path and exception tests**
-	- validation failures
-	- malformed input
-	- asserting exception type and message context
+    - validation failures
+    - malformed input
+    - asserting exception type and message context
 
 4. **Deterministic test collaborators and shared utilities**
-	- stable clocks, IDs, and compact parameter conversion
-	- reusing helpers from `:support:test-utils`
-	- avoiding ambient randomness, time, and environment dependence
+    - stable clocks, IDs, and compact parameter conversion
+    - reusing helpers from `:support:test-utils`
+    - avoiding ambient randomness, time, and environment dependence
 
 5. **Handoff to reusable test support**
-	- recognizing when a test needs shared fixtures
-	- recognizing when assertion helpers should move out of the test body
-	- delegating object factories and assertion components to the
-	  `assert-test-fixtures` skill
+    - recognizing when a test needs shared fixtures
+    - recognizing when assertion helpers should move out of the test body
+    - delegating object factories and assertion components to the
+      `assert-test-fixtures` skill
 
 ## How to choose the detailed guidance
 
@@ -60,6 +61,7 @@ Follow the first matching category below.
 ### Use one focused `@Test` only when
 
 The task is mainly about one behavior with exactly one meaningful scenario:
+
 - there is a clear guarantee that no other input, state, mode, or outcome case
   belongs to the same behavior
 - one input shape already tells the whole story
@@ -70,6 +72,7 @@ The task is mainly about one behavior with exactly one meaningful scenario:
 ### Use `@ParameterizedTest` with `@CsvSource` when
 
 The task is mainly about the same behavior across one or more variable cases:
+
 - there is no guarantee that the behavior has only a single meaningful case
 - the test has identifiable movable parts such as input, mode, state,
   expected result, expected exception, or expected diagnostic
@@ -80,6 +83,7 @@ The task is mainly about the same behavior across one or more variable cases:
 ### Use `:support:test-utils` when
 
 The task needs deterministic or reusable test infrastructure:
+
 - controlled clock behavior via `TestClockControl`
 - deterministic ID generation via `TestIdProducer`
 - compact enum-set parameter inputs via `EnumSetSpec`
@@ -88,6 +92,7 @@ The task needs deterministic or reusable test infrastructure:
 ### Use the `assert-test-fixtures` skill when
 
 The task is mainly about reusable support code rather than the test body:
+
 - object factories or test builders
 - parameter converters or aggregators
 - AssertJ reusable assertion components
@@ -169,11 +174,11 @@ Apply these defaults unless the codebase has a strong contrary convention.
 - Put module-local reusable test support under `src/testFixtures/java/`.
 - Use module `:support:test-utils` for cross-module generic test facilities.
 - Prefer existing shared utilities from `:support:test-utils`, such as:
-  - `org.example.test.time.TestClockControl` for deterministic time control
-  - `org.example.test.TestIdProducer` and `TestIdProducerControl` for stable
-	generated identifiers
-  - `org.example.test.enums.EnumSetSpec` for compact enum-set parameters in
-	data-driven tests
+    - `org.example.test.time.TestClockControl` for deterministic time control
+    - `org.example.test.TestIdProducer` and `TestIdProducerControl` for stable
+      generated identifiers
+    - `org.example.test.enums.EnumSetSpec` for compact enum-set parameters in
+      data-driven tests
 - If a helper is generic and useful across several modules, prefer adding it to
   `:support:test-utils` instead of duplicating it locally.
 - If a helper is domain-specific to one module or one production type, keep it
@@ -187,6 +192,7 @@ Apply these defaults unless the codebase has a strong contrary convention.
 ## Expected outcome
 
 The resulting JUnit 5 tests should:
+
 - make the tested behavior easy to understand at a glance
 - keep test data dense in meaning and light in boilerplate
 - use parameterized tests by default unless the tested behavior is inherently

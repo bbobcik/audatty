@@ -12,9 +12,11 @@ Accepted
 
 ADR 0001 defines Phase 5 as network power features and file transfer.
 The planned scope includes port forwarding, SFTP transfer, anti-idle behavior, and keepalive options.
-These features touch SSH lifecycle, user-visible runtime state, saved-server configuration, and security-sensitive operational policy.
+These features touch SSH lifecycle, user-visible runtime state, saved-server configuration, and security-sensitive
+operational policy.
 
-Anti-idle is the smallest useful first slice because it can be explicitly configured per saved server and can reuse the existing shell input path.
+Anti-idle is the smallest useful first slice because it can be explicitly configured per saved server and can reuse the
+existing shell input path.
 It is also risky enough to require deliberate UI and documentation because it may conflict with site policy.
 
 ## Decision
@@ -27,7 +29,8 @@ Shell anti-idle is distinct from SSH keepalive.
 Shell anti-idle sends a configured byte sequence to the remote shell at a configured interval.
 It is disabled by default.
 It is saved-server-only for the first implementation.
-The default sequence is an empty string, so users must deliberately choose what to send before it can affect a remote shell.
+The default sequence is an empty string, so users must deliberately choose what to send before it can affect a remote
+shell.
 
 ## Feature List
 
@@ -69,11 +72,13 @@ The keepalive setting is saved-server-only and disabled by default.
 Add local, remote, and dynamic forwarding models and lifecycle UI.
 Forwarding state must be visible and easy to stop.
 This subphase may require more than one commit.
-The first Phase 5C slice stores saved-server forwarding rules and starts enabled rules automatically when a session opens.
+The first Phase 5C slice stores saved-server forwarding rules and starts enabled rules automatically when a session
+opens.
 Rules stop when the owning shell session closes.
 Fine-grained runtime start and stop controls remain a follow-up within Phase 5C.
 The implemented Phase 5C slice makes configured rules inspectable and removable in saved-server configuration,
-starts enabled rules automatically, skips disabled rules, logs lifecycle state, and stops all trackers when the owning shell session closes.
+starts enabled rules automatically, skips disabled rules, logs lifecycle state, and stops all trackers when the owning
+shell session closes.
 Per-rule runtime toggles during an already-open shell session remain a known enhancement outside this phase.
 
 ### Phase 5D: SFTP Transfer
@@ -87,7 +92,8 @@ Transfers use a separate authenticated SFTP connection so the shell session life
 ## Implementation Notes
 
 Anti-idle settings belong to saved-server profiles.
-Anti-idle runtime scheduling belongs to the app session coordinator because it already owns selected session lifecycle and terminal input.
+Anti-idle runtime scheduling belongs to the app session coordinator because it already owns selected session lifecycle
+and terminal input.
 The SSH module should define the transport-neutral anti-idle policy carried with connection parameters.
 
 Anti-idle logs must not include the configured sequence text.
@@ -117,6 +123,8 @@ Manual validation should cover:
 
 ## Consequences
 
-Phase 5 gives users controlled anti-idle, SSH keepalive, port forwarding, and basic SFTP transfer without conflating their operational semantics.
-The implementation deliberately avoids inherited anti-idle settings until there is more confidence in operational policy expectations.
+Phase 5 gives users controlled anti-idle, SSH keepalive, port forwarding, and basic SFTP transfer without conflating
+their operational semantics.
+The implementation deliberately avoids inherited anti-idle settings until there is more confidence in operational policy
+expectations.
 Advanced port-forwarding runtime controls and advanced SFTP workflows remain future enhancements.

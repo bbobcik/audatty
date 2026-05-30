@@ -20,7 +20,7 @@ class SshConfigParserTest {
                   User ops
                   Port 2201
                   IdentityFile ~/.ssh/id_ed25519
-
+                
                 Host *
                   User ignored
                 """;

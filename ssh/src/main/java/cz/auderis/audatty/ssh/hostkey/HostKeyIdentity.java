@@ -2,6 +2,7 @@ package cz.auderis.audatty.ssh.hostkey;
 
 import java.security.PublicKey;
 import java.util.Base64;
+
 /**
  * Carries host key identity data across host-key verification boundaries.
  */
@@ -22,21 +23,22 @@ public record HostKeyIdentity(String host, int port, String algorithm, String en
             throw new IllegalArgumentException("Encoded host key must be specified");
         }
     }
+
     /**
      * Handles the from public key operation.
      */
-
     public static HostKeyIdentity fromPublicKey(String host, int port, PublicKey key) {
         return new HostKeyIdentity(
                 host,
                 port,
                 key.getAlgorithm(),
-                Base64.getEncoder().encodeToString(key.getEncoded()));
+                Base64.getEncoder()
+                      .encodeToString(key.getEncoded()));
     }
+
     /**
      * Handles the host and port operation.
      */
-
     public String hostAndPort() {
         return host + ":" + port;
     }

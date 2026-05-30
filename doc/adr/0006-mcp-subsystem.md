@@ -79,53 +79,53 @@ The MCP subsystem has a dedicated application-level configuration section.
 Application-level options:
 
 - `enabled`
-  - Type: boolean.
-  - Default: `false`.
-  - Scope: Application only.
-  - Meaning: Starts the local MCP endpoint when Audatty starts.
-  - Applies: Requires application restart.
+    - Type: boolean.
+    - Default: `false`.
+    - Scope: Application only.
+    - Meaning: Starts the local MCP endpoint when Audatty starts.
+    - Applies: Requires application restart.
 
 - `bindAddress`
-  - Type: string or enum.
-  - Default: `127.0.0.1`.
-  - Scope: Application only.
-  - Allowed value: local loopback only.
-  - Custom bind addresses are deferred.
+    - Type: string or enum.
+    - Default: `127.0.0.1`.
+    - Scope: Application only.
+    - Allowed value: local loopback only.
+    - Custom bind addresses are deferred.
 
 - `port`
-  - Type: integer.
-  - Scope: Application only.
-  - Assignment: fixed configured port.
-  - Default: `37701`.
-  - Validation: TCP port range.
+    - Type: integer.
+    - Scope: Application only.
+    - Assignment: fixed configured port.
+    - Default: `37701`.
+    - Validation: TCP port range.
 
 - `authorizationMode`
-  - Type: enum.
-  - Values: `NONE`, `TOKEN`, `APPROVAL_DIALOG`.
-  - Default: `APPROVAL_DIALOG`.
-  - Scope: Application only.
-  - Meaning: Selects how local MCP clients are authorized.
-  - `NONE` is available in production builds.
+    - Type: enum.
+    - Values: `NONE`, `TOKEN`, `APPROVAL_DIALOG`.
+    - Default: `APPROVAL_DIALOG`.
+    - Scope: Application only.
+    - Meaning: Selects how local MCP clients are authorized.
+    - `NONE` is available in production builds.
 
 - `accessToken`
-  - Type: generated secret if token mode is selected.
-  - Scope: Application only.
-  - Notes: Must be redacted from logs and diagnostics.
-  - Persistence: initially stored in the existing JSON settings.
+    - Type: generated secret if token mode is selected.
+    - Scope: Application only.
+    - Notes: Must be redacted from logs and diagnostics.
+    - Persistence: initially stored in the existing JSON settings.
 
 - `accessTokenHttpHeader`
-  - Type: string.
-  - Scope: Application only.
-  - Default: `X-Audatty-MCP-Token`.
-  - Meaning: HTTP header that carries the access token when token authorization is used.
+    - Type: string.
+    - Scope: Application only.
+    - Default: `X-Audatty-MCP-Token`.
+    - Meaning: HTTP header that carries the access token when token authorization is used.
 
 Profile-level option:
 
 - `mcpAccessEnabled`
-  - Type: boolean.
-  - Default: `false`.
-  - Scope: Saved server.
-  - Meaning: Allows MCP resources and tools to expose this saved server and its active sessions.
+    - Type: boolean.
+    - Default: `false`.
+    - Scope: Saved server.
+    - Meaning: Allows MCP resources and tools to expose this saved server and its active sessions.
 
 Documentation requirement:
 
@@ -258,71 +258,72 @@ The MCP registry should consume generated contributions and must not use runtime
 Core API abstractions:
 
 - `McpOperations`
-  - Marker interface for classes that provide annotated MCP resources or tools.
-  - Implemented by application-specific provider classes.
+    - Marker interface for classes that provide annotated MCP resources or tools.
+    - Implemented by application-specific provider classes.
 
 - `@McpResource`
-  - Method annotation for read-only MCP resources.
-  - Defines URI, name, description, and MIME type.
+    - Method annotation for read-only MCP resources.
+    - Defines URI, name, description, and MIME type.
 
 - `@McpTool`
-  - Method annotation for MCP tools.
-  - Defines name, description, and MCP tool annotation metadata.
+    - Method annotation for MCP tools.
+    - Defines name, description, and MCP tool annotation metadata.
 
 - MCP tool annotation metadata
-  - Java annotations must provide a way to emit MCP `Tool.annotations`.
-  - The supported metadata fields are `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, and `openWorldHint`.
-  - Empty `title` means the `title` field is omitted from MCP metadata.
-  - Boolean defaults should match the MCP schema defaults.
-  - The default for `readOnlyHint` is `false`.
-  - The default for `destructiveHint` is `true`.
-  - The default for `idempotentHint` is `false`.
-  - The default for `openWorldHint` is `true`.
-  - Read-only Audatty tools should set `readOnlyHint = true` and `destructiveHint = false`.
-  - Read-only Audatty tools that only inspect local app state should usually set `openWorldHint = false`.
-  - Future tools that send terminal input or affect remote systems should keep `openWorldHint = true`.
-  - The registry should reject contradictory metadata where `readOnlyHint = true` and `destructiveHint = true`.
-  - The registry should expose these values directly through `tools/list` metadata.
+    - Java annotations must provide a way to emit MCP `Tool.annotations`.
+    - The supported metadata fields are `title`, `readOnlyHint`, `destructiveHint`, `idempotentHint`, and
+      `openWorldHint`.
+    - Empty `title` means the `title` field is omitted from MCP metadata.
+    - Boolean defaults should match the MCP schema defaults.
+    - The default for `readOnlyHint` is `false`.
+    - The default for `destructiveHint` is `true`.
+    - The default for `idempotentHint` is `false`.
+    - The default for `openWorldHint` is `true`.
+    - Read-only Audatty tools should set `readOnlyHint = true` and `destructiveHint = false`.
+    - Read-only Audatty tools that only inspect local app state should usually set `openWorldHint = false`.
+    - Future tools that send terminal input or affect remote systems should keep `openWorldHint = true`.
+    - The registry should reject contradictory metadata where `readOnlyHint = true` and `destructiveHint = true`.
+    - The registry should expose these values directly through `tools/list` metadata.
 
 - `@McpArgument`
-  - Record-component annotation for tool argument metadata on structured argument DTOs.
-  - Defines optional argument name override, type, description, and required flag.
-  - When the annotation name is empty, the record component name is used.
+    - Record-component annotation for tool argument metadata on structured argument DTOs.
+    - Defines optional argument name override, type, description, and required flag.
+    - When the annotation name is empty, the record component name is used.
 
 - `McpEndpointContribution`
-  - Generated or hand-written descriptor and invocation adapter for one operation provider.
-  - Exposes resource descriptors, tool descriptors, and direct invocation dispatch.
-  - Generated contributions call annotated provider methods directly.
+    - Generated or hand-written descriptor and invocation adapter for one operation provider.
+    - Exposes resource descriptors, tool descriptors, and direct invocation dispatch.
+    - Generated contributions call annotated provider methods directly.
 
 - MCP annotation processor
-  - Runs during Java compilation for modules that contain MCP operation providers.
-  - Validates method shape and annotation consistency.
-  - Generates one `McpEndpointContribution` implementation per provider class with MCP annotations.
+    - Runs during Java compilation for modules that contain MCP operation providers.
+    - Validates method shape and annotation consistency.
+    - Generates one `McpEndpointContribution` implementation per provider class with MCP annotations.
 
 - `McpMethodRegistry`
-  - Receives generated `McpEndpointContribution` instances through Guice.
-  - Produces stable tool and resource metadata.
-  - Invokes selected resources and tools through generated direct dispatch.
-  - Rejects duplicate tool names and resource URIs at startup.
+    - Receives generated `McpEndpointContribution` instances through Guice.
+    - Produces stable tool and resource metadata.
+    - Invokes selected resources and tools through generated direct dispatch.
+    - Rejects duplicate tool names and resource URIs at startup.
 
 - `McpAuthorizationService`
-  - Evaluates `NONE`, `TOKEN`, and `APPROVAL_DIALOG` authorization modes.
-  - Owns approval state for the current application run.
-  - Does not expose tokens in diagnostics.
+    - Evaluates `NONE`, `TOKEN`, and `APPROVAL_DIALOG` authorization modes.
+    - Owns approval state for the current application run.
+    - Does not expose tokens in diagnostics.
 
 - `McpRedactionService`
-  - Redacts tokens, private key paths, and sensitive values before logging or returning diagnostics.
-  - Is used by protocol handling, diagnostics, and DTO construction.
+    - Redacts tokens, private key paths, and sensitive values before logging or returning diagnostics.
+    - Is used by protocol handling, diagnostics, and DTO construction.
 
 - `McpRuntime`
-  - Starts and stops the local streaming HTTP server.
-  - Reports runtime state: disabled, restart required, starting, running, failed, and stopped.
-  - Never starts when `McpSettings.enabled` is false.
+    - Starts and stops the local streaming HTTP server.
+    - Reports runtime state: disabled, restart required, starting, running, failed, and stopped.
+    - Never starts when `McpSettings.enabled` is false.
 
 - `McpProtocolService`
-  - Handles JSON-RPC or MCP protocol requests.
-  - Delegates list/read/call operations to `McpMethodRegistry`.
-  - Applies authorization checks before registry dispatch.
+    - Handles JSON-RPC or MCP protocol requests.
+    - Delegates list/read/call operations to `McpMethodRegistry`.
+    - Applies authorization checks before registry dispatch.
 
 Guice binding shape:
 
@@ -432,30 +433,30 @@ Test architecture:
 Modules:
 
 - `:mcp:api`
-  - Contains annotations, generated-contribution contracts, DTO contracts, and Guice binding support.
-  - Exists to keep the MCP server independent from application-specific resource providers.
-  - May be used to break cyclic module dependencies when warranted.
+    - Contains annotations, generated-contribution contracts, DTO contracts, and Guice binding support.
+    - Exists to keep the MCP server independent from application-specific resource providers.
+    - May be used to break cyclic module dependencies when warranted.
 
 - `:mcp:processor`
-  - Contains the compile-time annotation processor for MCP provider annotations.
-  - Depends on `:mcp:api`.
-  - Does not depend on Swing rendering or SSH implementation details.
+    - Contains the compile-time annotation processor for MCP provider annotations.
+    - Depends on `:mcp:api`.
+    - Does not depend on Swing rendering or SSH implementation details.
 
 - `:mcp:server`
-  - Contains MCP protocol handling and the local streaming HTTP endpoint.
-  - Depends on `:mcp:api`.
-  - Does not depend on Swing rendering or SSH implementation details.
+    - Contains MCP protocol handling and the local streaming HTTP endpoint.
+    - Depends on `:mcp:api`.
+    - Does not depend on Swing rendering or SSH implementation details.
 
 - `:settings`
-  - Adds `McpSettings` under application settings.
-  - Adds profile-level MCP access setting.
-  - Validates defaults and redaction behavior.
+    - Adds `McpSettings` under application settings.
+    - Adds profile-level MCP access setting.
+    - Validates defaults and redaction behavior.
 
 - `:app`
-  - Owns MCP lifecycle coordination.
-  - Provides application, profile, and session summary providers.
-  - Starts MCP when enabled and reports MCP status to the UI.
-  - Reads application/session/profile summaries without depending on Swing rendering classes.
+    - Owns MCP lifecycle coordination.
+    - Provides application, profile, and session summary providers.
+    - Starts MCP when enabled and reports MCP status to the UI.
+    - Reads application/session/profile summaries without depending on Swing rendering classes.
 
 Dependency direction:
 
@@ -495,31 +496,38 @@ Redact tokens and sensitive values.
 Include bind address and port only if considered non-sensitive by policy.
 Record authorization failures without logging presented credentials.
 Add user-facing diagnostics for startup failure and port conflicts.
-Do not log MCP request parameters by default because future methods may carry terminal input, file paths, or other sensitive operational data.
+Do not log MCP request parameters by default because future methods may carry terminal input, file paths, or other
+sensitive operational data.
 Internal MCP exceptions are logged with stack traces, while client responses keep the generic internal-error message.
 
 ## MCP Coverage Expansion
 
 Manual testing showed that the initial MCP surface is too narrow for the intended DevOps-assistant use case.
-The current implemented surface covers application status, MCP-enabled saved-server summaries, and active-session summaries with redacted semantic snapshot counters.
+The current implemented surface covers application status, MCP-enabled saved-server summaries, and active-session
+summaries with redacted semantic snapshot counters.
 It does not yet cover most user-visible application capabilities.
 
 Coverage candidates that are suitable for near-term read-only MCP exposure:
 
 - Session semantic snapshot detail.
-  Expose structured current directory, shell state, terminal feature policy, hyperlink-policy state, clipboard-policy state, parser plugin, terminal size, and discrepancy summaries.
+  Expose structured current directory, shell state, terminal feature policy, hyperlink-policy state, clipboard-policy
+  state, parser plugin, terminal size, and discrepancy summaries.
 - Connection diagnostics.
-  Expose the connection-step model from `SSH-WL-020`, including DNS, TCP, SSH banner, key exchange, authentication, session allocation, PTY allocation, and shell readiness outcomes.
+  Expose the connection-step model from `SSH-WL-020`, including DNS, TCP, SSH banner, key exchange, authentication,
+  session allocation, PTY allocation, and shell readiness outcomes.
 - Terminal health.
-  Expose parser warning counters, terminal feature state, alternate-screen state, bracketed-paste state, and recent sanitized terminal-event types.
+  Expose parser warning counters, terminal feature state, alternate-screen state, bracketed-paste state, and recent
+  sanitized terminal-event types.
 - SFTP activity.
   Expose active SFTP transfers and recent transfer outcomes without file contents or private key paths.
 - Presentation status.
   Expose whether a session is presenting, the configured presentation title, and presentation-safe rendering flags.
 - Saved profile policy.
-  Expose non-secret policy fields such as MCP access, paste policy, remote clipboard policy, hyperlink policy, parser plugin selection, and terminal identity settings.
+  Expose non-secret policy fields such as MCP access, paste policy, remote clipboard policy, hyperlink policy, parser
+  plugin selection, and terminal identity settings.
 - Application capability registry.
-  Expose a static list of implemented Audatty capabilities and their MCP coverage status so clients can adapt instead of probing undocumented behavior.
+  Expose a static list of implemented Audatty capabilities and their MCP coverage status so clients can adapt instead of
+  probing undocumented behavior.
 
 Coverage candidates that require a separate control-plane approval before implementation:
 
@@ -533,9 +541,11 @@ Coverage candidates that require a separate control-plane approval before implem
 - Reading raw terminal screen content, scrollback, or command output.
 - Mutating saved profiles or application settings.
 
-The near-term read-only candidates should be implemented as dedicated DTOs derived from application services or the semantic session model.
+The near-term read-only candidates should be implemented as dedicated DTOs derived from application services or the
+semantic session model.
 They should not serialize internal domain objects directly.
-Every new MCP capability must state its redaction rules, profile-level exposure gate, logging behavior, and tests before it is accepted.
+Every new MCP capability must state its redaction rules, profile-level exposure gate, logging behavior, and tests before
+it is accepted.
 
 ## Validation Plan
 

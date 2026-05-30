@@ -5,15 +5,22 @@
 - Keep terminal core logic independent from Swing and SSH concerns.
 - Keep SSH transport independent from Swing rendering.
 - Do not bypass host-key verification in SSH-related work.
-- Use JUnit Jupiter and AssertJ for tests. Default to `@ParameterizedTest` unless the tested behavior has exactly one meaningful case; design tests by identifying the movable parts, making them parameters, and keeping the test body case-independent.
-- Keep tests deterministic; avoid ambient time, randomness, locale, timezone, filesystem, and network dependence unless a test explicitly covers one of those concerns.
+- Use JUnit Jupiter and AssertJ for tests. Default to `@ParameterizedTest` unless the tested behavior has exactly one
+  meaningful case; design tests by identifying the movable parts, making them parameters, and keeping the test body
+  case-independent.
+- Keep tests deterministic; avoid ambient time, randomness, locale, timezone, filesystem, and network dependence unless
+  a test explicitly covers one of those concerns.
 - Put cross-module reusable test support in `support/test-utils`.
-- Declare dependency versions and coherent dependency bundles in `gradle/libs.versions.toml`, not directly in module build scripts.
+- Declare dependency versions and coherent dependency bundles in `gradle/libs.versions.toml`, not directly in module
+  build scripts.
 - Prefer `libs.bundles.*` in module build scripts when a module needs a coherent dependency group.
-- Prefer Lombok for routine boilerplate where it improves clarity, including `@Slf4j` for loggers and `@RequiredArgsConstructor` for straightforward injected constructors.
+- Prefer Lombok for routine boilerplate where it improves clarity, including `@Slf4j` for loggers and
+  `@RequiredArgsConstructor` for straightforward injected constructors.
 - Prefer Java text blocks for multi-line string literals and generated code fragments.
-  Add IntelliJ language-injection comments such as `/* language=java */` or `/* language=text */` before embedded fragments where useful.
-- Keep code-complementing documentation in sync with implementation changes. In particular, when adding, removing, renaming, or changing configuration options, update `doc/configuration/options.md` in the same change.
+  Add IntelliJ language-injection comments such as `/* language=java */` or `/* language=text */` before embedded
+  fragments where useful.
+- Keep code-complementing documentation in sync with implementation changes. In particular, when adding, removing,
+  renaming, or changing configuration options, update `doc/configuration/options.md` in the same change.
 - For Markdown documentation, prefer one sentence per line for easier review and editing.
   Break a sentence across multiple lines only when a line would become too long, for example over
   roughly 120 characters.

@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.logging;
 
 import java.util.regex.Pattern;
+
 /**
  * Provides log redactor behavior for application logging code.
  */
@@ -31,10 +32,10 @@ final class LogRedactor {
 
     private LogRedactor() {
     }
+
     /**
      * Coordinates the redact message helper behavior for the surrounding workflow.
      */
-
     static String redactMessage(String loggerName, String message) {
         if (message == null || message.isEmpty()) {
             return "";
@@ -45,50 +46,43 @@ final class LogRedactor {
         }
         return redacted;
     }
-    /**
-     * Coordinates the redact throwable helper behavior for the surrounding workflow.
-     */
 
-    static String redactThrowable(String throwableText) {
-        if (throwableText == null || throwableText.isEmpty()) {
-            return "";
-        }
-        return redactSensitivePaths(redactGenericSecrets(throwableText));
-    }
     /**
      * Coordinates the redact generic secrets helper behavior for the surrounding workflow.
      */
-
     private static String redactGenericSecrets(String message) {
-        String redacted = PASSWORD_VALUE.matcher(message).replaceAll("$1" + REDACTED);
+        String redacted = PASSWORD_VALUE.matcher(message)
+                                        .replaceAll("$1" + REDACTED);
         if (containsSensitivePathContext(redacted)) {
             redacted = redactSensitivePaths(redacted);
         }
         return redacted;
     }
+
     /**
      * Coordinates the redact apache sshd trace helper behavior for the surrounding workflow.
      */
-
     private static String redactApacheSshdTrace(String message) {
-        String redacted = KEY_RESOURCE_METHOD.matcher(message).replaceAll("$1(" + REDACTED_PATH + ")");
-        redacted = PUBLIC_KEY_COMMENT.matcher(redacted).replaceAll("$1 " + REDACTED_COMMENT);
-        redacted = PRIVATE_KEY_COMMENT.matcher(redacted).replaceAll("$1 " + REDACTED_COMMENT);
-        redacted = HEX_CHUNK.matcher(redacted).replaceAll("$1" + REDACTED);
-        redacted = KEYBOARD_INTERACTIVE_RESPONSE.matcher(redacted).replaceAll("$1" + REDACTED);
-        redacted = SENSITIVE_ASSIGNMENT.matcher(redacted).replaceAll("$1" + REDACTED);
-        redacted = DH_PAYLOAD.matcher(redacted).replaceAll("$1" + REDACTED);
+        String redacted = KEY_RESOURCE_METHOD.matcher(message)
+                                             .replaceAll("$1(" + REDACTED_PATH + ")");
+        redacted = PUBLIC_KEY_COMMENT.matcher(redacted)
+                                     .replaceAll("$1 " + REDACTED_COMMENT);
+        redacted = PRIVATE_KEY_COMMENT.matcher(redacted)
+                                      .replaceAll("$1 " + REDACTED_COMMENT);
+        redacted = HEX_CHUNK.matcher(redacted)
+                            .replaceAll("$1" + REDACTED);
+        redacted = KEYBOARD_INTERACTIVE_RESPONSE.matcher(redacted)
+                                                .replaceAll("$1" + REDACTED);
+        redacted = SENSITIVE_ASSIGNMENT.matcher(redacted)
+                                       .replaceAll("$1" + REDACTED);
+        redacted = DH_PAYLOAD.matcher(redacted)
+                             .replaceAll("$1" + REDACTED);
         return redacted;
     }
 
-    private static String redactSensitivePaths(String message) {
-        String redacted = WINDOWS_PATH.matcher(message).replaceAll(REDACTED_PATH);
-        return UNIX_PATH.matcher(redacted).replaceAll(REDACTED_PATH);
-    }
     /**
      * Returns whether contains sensitive path context is true for the current state.
      */
-
     private static boolean containsSensitivePathContext(String message) {
         String lower = message.toLowerCase(java.util.Locale.ROOT);
         return lower.contains("key")
@@ -96,5 +90,22 @@ final class LogRedactor {
                 || lower.contains("password")
                 || lower.contains("passphrase")
                 || lower.contains("secret");
+    }
+
+    private static String redactSensitivePaths(String message) {
+        String redacted = WINDOWS_PATH.matcher(message)
+                                      .replaceAll(REDACTED_PATH);
+        return UNIX_PATH.matcher(redacted)
+                        .replaceAll(REDACTED_PATH);
+    }
+
+    /**
+     * Coordinates the redact throwable helper behavior for the surrounding workflow.
+     */
+    static String redactThrowable(String throwableText) {
+        if (throwableText == null || throwableText.isEmpty()) {
+            return "";
+        }
+        return redactSensitivePaths(redactGenericSecrets(throwableText));
     }
 }

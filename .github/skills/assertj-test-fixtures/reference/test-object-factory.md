@@ -12,6 +12,7 @@ types, provide test support that makes object creation:
 This reference covers object factories, canonical instances, and test-oriented builders.
 
 It does **not** cover:
+
 - parameterized-test converters and aggregators
 - fake services and other service doubles
 - AssertJ custom assertion components
@@ -41,6 +42,7 @@ Choose the lightest construction mechanism that fits the production type and tes
 - construction is simple enough that a builder would be overkill
 
 Typical examples:
+
 - small immutable DTOs
 - records with few fields
 - simple value objects
@@ -53,6 +55,7 @@ Typical examples:
 - the customized variants remain easy to name clearly
 
 Typical examples:
+
 - `activeCustomer()`
 - `orderWithStatus(CANCELLED)`
 - `requestWithHeader("X", "Y")`
@@ -66,6 +69,7 @@ Typical examples:
 - named fluent methods improve clarity substantially
 
 Typical examples:
+
 - entities and aggregates
 - wide request/response models
 - domain graphs with optional parts
@@ -98,6 +102,7 @@ A canonical instance is the standard valid object for a type.
 It serves as the default starting point for tests.
 
 Use canonical instances when:
+
 - most tests need a normal valid object
 - the type has a natural ordinary state
 - the value is useful as a base for modification
@@ -142,12 +147,14 @@ public class CustomerFixtures {
 ### Canonical instance rules
 
 Prefer names such as:
+
 - `validCustomer()`
 - `standardOrder()`
 - `defaultRequestSpec()`
 - `activeSubscription()`
 
 Avoid names such as:
+
 - `sample()`
 - `create()`
 - `dummy()`
@@ -160,6 +167,7 @@ The name should communicate why this shape is useful.
 Factory methods are the default object-construction tool.
 
 A factory method should create:
+
 - a canonical object
 - or a clearly named scenario variant
 
@@ -211,6 +219,7 @@ This pattern is appropriate when only a few recurrent variants exist.
 A targeted variant method is useful when one customization is especially common.
 
 This is preferable to a builder when:
+
 - customization is narrow
 - method names can remain meaningful
 - a builder would mostly expose trivial field assignment
@@ -309,6 +318,7 @@ Customer customer = aCustomer()
 ### Builder entrypoint naming
 
 Good builder entrypoint names include:
+
 - `aCustomer()`
 - `anOrder()`
 - `requestSpecBuilder()`
@@ -334,6 +344,7 @@ A test builder should make the common valid case easy.
 Shared constants are acceptable when they improve consistency and reduce noise.
 
 Typical examples:
+
 - fixed UUIDs
 - fixed timestamps
 - common customer references
@@ -351,6 +362,7 @@ Instant.parse("2024-01-01T00:00:00Z");
 ```
 
 Use constants when:
+
 - they are reused
 - they improve readability
 - they carry domain meaning
@@ -380,6 +392,7 @@ Do not add fixture-level mutation hacks to immutable objects.
 For mutable production types, be careful with sharing.
 
 Preferred rules:
+
 - return a fresh instance from factory methods
 - avoid shared mutable canonical instances
 - keep builder-produced objects isolated per test
@@ -421,6 +434,7 @@ Do not build giant “god factories” that hide all aggregate structure from th
 Use nested builders only when the object graph genuinely requires them.
 
 Prefer:
+
 - small composable sub-fixtures
 - or one builder with targeted helper methods
 
@@ -441,10 +455,12 @@ Do not introduce builder hierarchies merely for symmetry.
 This reference is intentionally separate from parameter converters and aggregators.
 
 Use object factories/builders/canonical instances when:
+
 - tests construct objects directly in Java code
 - fixtures serve as reusable Given-phase building blocks
 
 Use parameter converters or aggregators when:
+
 - test data comes from `@CsvSource`, `@MethodSource`, or similar parameter sources
 - the primary concern is decoding tabular or textual test input
 
@@ -469,6 +485,7 @@ Avoid the following:
 Add Javadoc when the construction semantics are not obvious.
 
 Document especially:
+
 - what “valid” or “default” means
 - what defaults are intentionally chosen
 - whether returned objects are fresh or shared
@@ -476,6 +493,7 @@ Document especially:
 - any scenario-specific meaning of variant methods
 
 This is especially useful for:
+
 - builders
 - aggregate factories
 - canonical instances with non-obvious business semantics
@@ -486,6 +504,7 @@ Reusable object factories and builders should themselves be tested when they con
 non-trivial logic.
 
 Cover at least:
+
 - canonical instance validity
 - major variant methods
 - builder defaults

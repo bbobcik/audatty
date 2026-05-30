@@ -69,8 +69,8 @@ Record only workflows that require prior setup.
 
 ## Known workflow caveats
 
-- 
-- 
+-
+-
 
 ## Maintenance notes
 

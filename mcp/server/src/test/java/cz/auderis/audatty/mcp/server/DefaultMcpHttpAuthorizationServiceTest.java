@@ -15,15 +15,16 @@ import java.net.URI;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides default mcp http authorization service test behavior for MCP server code.
  */
 
 class DefaultMcpHttpAuthorizationServiceTest {
+
     /**
      * Coordinates the should require approval again after reset helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRequireApprovalAgainAfterReset() {
         // Given
@@ -53,10 +54,10 @@ class DefaultMcpHttpAuthorizationServiceTest {
         assertThat(renewedAuthorization).isTrue();
         assertThat(approvalCount).hasValue(2);
     }
+
     /**
      * Provides fake http exchange behavior for MCP server code.
      */
-
     private static final class FakeHttpExchange extends HttpExchange {
 
         private final InetSocketAddress remoteAddress;

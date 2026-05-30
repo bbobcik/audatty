@@ -3,6 +3,7 @@ package cz.auderis.audatty.settings;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides ssh keepalive settings test behavior for persisted settings code.
  */

@@ -10,6 +10,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
+
 /**
  * Provides active session mcp operations behavior for desktop application code.
  */

@@ -4,6 +4,7 @@ package cz.auderis.audatty.settings;
  * Identifies who owns a top-level configuration source in the connection tree.
  */
 public enum ConfigurationSourceType {
+
     /**
      * Audatty owns and persists the full group and server subtree.
      */

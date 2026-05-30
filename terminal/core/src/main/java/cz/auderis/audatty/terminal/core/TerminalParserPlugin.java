@@ -12,17 +12,19 @@ public interface TerminalParserPlugin {
 
     String displayName();
 
+    default TerminalStreamParser createParser(
+            TerminalScreen screen,
+            TerminalParserOptions options,
+            TerminalSemanticEventListener semanticEventListener
+    ) {
+        return createParser(screen, options, semanticEventListener, TerminalOperationListener.IGNORE);
+    }
+
     TerminalStreamParser createParser(
             TerminalScreen screen,
             TerminalParserOptions options,
             TerminalSemanticEventListener semanticEventListener,
-            TerminalOperationListener operationListener);
-
-    default TerminalStreamParser createParser(
-            TerminalScreen screen,
-            TerminalParserOptions options,
-            TerminalSemanticEventListener semanticEventListener) {
-        return createParser(screen, options, semanticEventListener, TerminalOperationListener.IGNORE);
-    }
+            TerminalOperationListener operationListener
+    );
 
 }

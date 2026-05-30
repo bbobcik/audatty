@@ -1,4 +1,5 @@
 package cz.auderis.audatty.terminal.core.paste;
+
 /**
  * Defines the contract for terminal paste inspector integrations in terminal paste inspection code.
  */

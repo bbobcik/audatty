@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides default session semantic model test behavior for semantic session code.
  */
@@ -30,7 +31,8 @@ class DefaultSessionSemanticModelTest {
             String marker,
             String parameters,
             SessionShellState expectedState,
-            SemanticObservationConfidence expectedConfidence) {
+            SemanticObservationConfidence expectedConfidence
+    ) {
         // Given
         DefaultSessionSemanticModel model = model();
 
@@ -55,6 +57,12 @@ class DefaultSessionSemanticModelTest {
         }
     }
 
+    private static DefaultSessionSemanticModel model() {
+        return new DefaultSessionSemanticModel(
+                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),
+                10);
+    }
+
     /**
      * Coordinates the should keep medium confidence for ordered osc133 markers helper behavior for the surrounding workflow.
      */
@@ -76,8 +84,10 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().shellState()).isEqualTo(expectedState);
-        assertThat(model.snapshot().shellStateProvenance()).hasValueSatisfying(provenance ->
+        assertThat(model.snapshot()
+                        .shellState()).isEqualTo(expectedState);
+        assertThat(model.snapshot()
+                        .shellStateProvenance()).hasValueSatisfying(provenance ->
                 assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM));
     }
 
@@ -92,7 +102,8 @@ class DefaultSessionSemanticModelTest {
             int byteCount,
             SessionShellState expectedState,
             String expectedSource,
-            SemanticObservationConfidence expectedConfidence) {
+            SemanticObservationConfidence expectedConfidence
+    ) {
         // Given
         DefaultSessionSemanticModel model = model();
         model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(6, "A", ""));
@@ -102,8 +113,10 @@ class DefaultSessionSemanticModelTest {
         model.recordTerminalInput(byteCount);
 
         // Then
-        assertThat(model.snapshot().shellState()).isEqualTo(expectedState);
-        assertThat(model.snapshot().shellStateProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .shellState()).isEqualTo(expectedState);
+        assertThat(model.snapshot()
+                        .shellStateProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo(expectedSource);
             assertThat(provenance.confidence()).isEqualTo(expectedConfidence);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
@@ -135,7 +148,8 @@ class DefaultSessionSemanticModelTest {
         model.acceptTerminalEvent(TerminalSemanticEvent.shellIntegrationMarker(8, "D", Integer.toString(exitStatus)));
 
         // Then
-        assertThat(model.snapshot().recentCommandTranscript())
+        assertThat(model.snapshot()
+                        .recentCommandTranscript())
                 .singleElement()
                 .satisfies(entry -> {
                     assertThat(entry.sequence()).isEqualTo(1);
@@ -147,8 +161,10 @@ class DefaultSessionSemanticModelTest {
                     assertThat(entry.outputStartBytes()).isEqualTo(120);
                     assertThat(entry.outputEndBytes()).isEqualTo(162);
                     assertThat(entry.outputBytes()).isEqualTo(42);
-                    assertThat(entry.provenance().source()).isEqualTo("OSC133");
-                    assertThat(entry.provenance().confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+                    assertThat(entry.provenance()
+                                    .source()).isEqualTo("OSC133");
+                    assertThat(entry.provenance()
+                                    .confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
                 });
     }
 
@@ -175,17 +191,19 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().recentCommandTranscript())
+        assertThat(model.snapshot()
+                        .recentCommandTranscript())
                 .singleElement()
                 .satisfies(entry -> {
                     assertThat(entry.complete()).isEqualTo(complete);
-                    assertThat(entry.provenance().confidence()).isEqualTo(SemanticObservationConfidence.LOW);
+                    assertThat(entry.provenance()
+                                    .confidence()).isEqualTo(SemanticObservationConfidence.LOW);
                 });
     }
+
     /**
      * Coordinates the should track runtime selection and activity with app provenance helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "true", "false" })
     void shouldTrackRuntimeSelectionAndActivityWithAppProvenance(boolean selected) {
@@ -196,10 +214,14 @@ class DefaultSessionSemanticModelTest {
         model.recordSessionStarted(selected);
 
         // Then
-        assertThat(model.snapshot().sessionStartedAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
-        assertThat(model.snapshot().selected()).contains(selected);
-        assertThat(model.snapshot().lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
-        assertThat(model.snapshot().runtimeProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .sessionStartedAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+        assertThat(model.snapshot()
+                        .selected()).contains(selected);
+        assertThat(model.snapshot()
+                        .lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+        assertThat(model.snapshot()
+                        .runtimeProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("app-session");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
@@ -222,16 +244,20 @@ class DefaultSessionSemanticModelTest {
         model.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(12, uri, host, path));
 
         // Then
-        assertThat(model.snapshot().currentDirectory()).hasValueSatisfying(currentDirectory -> {
+        assertThat(model.snapshot()
+                        .currentDirectory()).hasValueSatisfying(currentDirectory -> {
             assertThat(currentDirectory.uri()).isEqualTo(uri);
             assertThat(currentDirectory.host()).isEqualTo(host);
             assertThat(currentDirectory.path()).isEqualTo(path);
             assertThat(currentDirectory.expectedHost()).isEmpty();
             assertThat(currentDirectory.hostMismatch()).isFalse();
             assertThat(currentDirectory.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
-            assertThat(currentDirectory.provenance().source()).isEqualTo("OSC7");
-            assertThat(currentDirectory.provenance().confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
-            assertThat(currentDirectory.provenance().observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(currentDirectory.provenance()
+                                       .source()).isEqualTo("OSC7");
+            assertThat(currentDirectory.provenance()
+                                       .confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+            assertThat(currentDirectory.provenance()
+                                       .observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
 
@@ -258,7 +284,8 @@ class DefaultSessionSemanticModelTest {
                 "/srv/app"));
 
         // Then
-        assertThat(model.snapshot().currentDirectory()).hasValueSatisfying(currentDirectory -> {
+        assertThat(model.snapshot()
+                        .currentDirectory()).hasValueSatisfying(currentDirectory -> {
             assertThat(currentDirectory.host()).isEqualTo(announcedHost);
             assertThat(currentDirectory.expectedHost()).isEqualTo(remoteHost);
             assertThat(currentDirectory.hostMismatch()).isEqualTo(expectedMismatch);
@@ -293,16 +320,17 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().discrepancies())
+        assertThat(model.snapshot()
+                        .discrepancies())
                 .anySatisfy(discrepancy -> {
                     assertThat(discrepancy.type()).isEqualTo(expectedType);
                     assertThat(discrepancy.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
                 });
     }
+
     /**
      * Coordinates the should keep bounded recent event history helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentEventHistory(int limit, int eventCount) {
@@ -317,12 +345,13 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().recentTerminalEvents()).hasSize(limit);
+        assertThat(model.snapshot()
+                        .recentTerminalEvents()).hasSize(limit);
     }
+
     /**
      * Coordinates the should track terminal size with local provenance helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "80,24", "132,43" })
     void shouldTrackTerminalSizeWithLocalProvenance(int columns, int rows) {
@@ -333,8 +362,10 @@ class DefaultSessionSemanticModelTest {
         model.recordTerminalSize(new TerminalSize(columns, rows));
 
         // Then
-        assertThat(model.snapshot().terminalSize()).contains(new TerminalSize(columns, rows));
-        assertThat(model.snapshot().terminalSizeProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .terminalSize()).contains(new TerminalSize(columns, rows));
+        assertThat(model.snapshot()
+                        .terminalSizeProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("terminal-panel");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
@@ -352,7 +383,8 @@ class DefaultSessionSemanticModelTest {
             String title,
             String remoteHost,
             int remotePort,
-            String username) {
+            String username
+    ) {
         // Given
         DefaultSessionSemanticModel model = model();
         SessionIdentity identity = new SessionIdentity(sessionId, savedServerId, title, remoteHost, remotePort, username);
@@ -361,17 +393,19 @@ class DefaultSessionSemanticModelTest {
         model.recordIdentity(identity);
 
         // Then
-        assertThat(model.snapshot().identity()).contains(identity);
-        assertThat(model.snapshot().identityProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .identity()).contains(identity);
+        assertThat(model.snapshot()
+                        .identityProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("saved-profile");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
+
     /**
      * Coordinates the should track terminal focus with local provenance helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "true", "false" })
     void shouldTrackTerminalFocusWithLocalProvenance(boolean focused) {
@@ -382,8 +416,10 @@ class DefaultSessionSemanticModelTest {
         model.recordTerminalFocus(focused);
 
         // Then
-        assertThat(model.snapshot().terminalFocused()).contains(focused);
-        assertThat(model.snapshot().terminalFocusProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .terminalFocused()).contains(focused);
+        assertThat(model.snapshot()
+                        .terminalFocusProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("terminal-panel");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
@@ -429,10 +465,10 @@ class DefaultSessionSemanticModelTest {
             });
         }
     }
+
     /**
      * Coordinates the should track connection state with ssh provenance helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "CONNECTING", "CONNECTED", "FAILED" })
     void shouldTrackConnectionStateWithSshProvenance(String connectionState) {
@@ -443,8 +479,10 @@ class DefaultSessionSemanticModelTest {
         model.recordConnectionState(connectionState);
 
         // Then
-        assertThat(model.snapshot().connectionState()).contains(connectionState);
-        assertThat(model.snapshot().connectionStateProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .connectionState()).contains(connectionState);
+        assertThat(model.snapshot()
+                        .connectionStateProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("ssh-session");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
@@ -467,7 +505,8 @@ class DefaultSessionSemanticModelTest {
         model.recordConnectionStep(step, status, "ssh-session", "detail");
 
         // Then
-        assertThat(model.snapshot().recentConnectionSteps())
+        assertThat(model.snapshot()
+                        .recentConnectionSteps())
                 .singleElement()
                 .satisfies(connectionStep -> {
                     assertThat(connectionStep.step()).isEqualTo(step);
@@ -498,20 +537,32 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().connectionHealth().bytesReceived()).isEqualTo(expectedReceived);
-        assertThat(model.snapshot().connectionHealth().bytesSent()).isEqualTo(expectedSent);
+        assertThat(model.snapshot()
+                        .connectionHealth()
+                        .bytesReceived()).isEqualTo(expectedReceived);
+        assertThat(model.snapshot()
+                        .connectionHealth()
+                        .bytesSent()).isEqualTo(expectedSent);
         if ("received".equals(direction)) {
-            assertThat(model.snapshot().connectionHealth().lastReceivedAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
-            assertThat(model.snapshot().connectionHealth().lastSentAt()).isEmpty();
+            assertThat(model.snapshot()
+                            .connectionHealth()
+                            .lastReceivedAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(model.snapshot()
+                            .connectionHealth()
+                            .lastSentAt()).isEmpty();
         } else {
-            assertThat(model.snapshot().connectionHealth().lastSentAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
-            assertThat(model.snapshot().connectionHealth().lastReceivedAt()).isEmpty();
+            assertThat(model.snapshot()
+                            .connectionHealth()
+                            .lastSentAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(model.snapshot()
+                            .connectionHealth()
+                            .lastReceivedAt()).isEmpty();
         }
     }
+
     /**
      * Coordinates the should track reconnect count helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "1", "2" })
     void shouldTrackReconnectCount(int reconnects) {
@@ -524,12 +575,14 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().connectionHealth().reconnectCount()).isEqualTo(reconnects);
+        assertThat(model.snapshot()
+                        .connectionHealth()
+                        .reconnectCount()).isEqualTo(reconnects);
     }
+
     /**
      * Coordinates the should track parser plugin with profile provenance helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "vt-xterm", "custom-parser" })
     void shouldTrackParserPluginWithProfileProvenance(String parserPluginId) {
@@ -540,8 +593,10 @@ class DefaultSessionSemanticModelTest {
         model.recordParserPlugin(parserPluginId);
 
         // Then
-        assertThat(model.snapshot().parserPluginId()).contains(parserPluginId);
-        assertThat(model.snapshot().parserPluginProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .parserPluginId()).contains(parserPluginId);
+        assertThat(model.snapshot()
+                        .parserPluginProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("saved-profile");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
@@ -565,18 +620,22 @@ class DefaultSessionSemanticModelTest {
         model.recordTerminalIdentity(term, environmentNames);
 
         // Then
-        assertThat(model.snapshot().terminalIdentity()).hasValueSatisfying(identity -> {
+        assertThat(model.snapshot()
+                        .terminalIdentity()).hasValueSatisfying(identity -> {
             assertThat(identity.term()).isEqualTo(term);
             assertThat(identity.environmentVariableNames()).containsExactlyElementsOf(environmentNames);
-            assertThat(identity.provenance().source()).isEqualTo("ssh-terminal-identity");
-            assertThat(identity.provenance().confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
-            assertThat(identity.provenance().observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
+            assertThat(identity.provenance()
+                               .source()).isEqualTo("ssh-terminal-identity");
+            assertThat(identity.provenance()
+                               .confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
+            assertThat(identity.provenance()
+                               .observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
+
     /**
      * Coordinates the should track feature policy with profile provenance helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "CONFIRM_MULTILINE", "REJECT_MULTILINE" })
     void shouldTrackFeaturePolicyWithProfileProvenance(String pastePolicy) {
@@ -587,22 +646,24 @@ class DefaultSessionSemanticModelTest {
         model.recordFeaturePolicy(SessionFeaturePolicyState.conservative(pastePolicy));
 
         // Then
-        assertThat(model.snapshot().featurePolicy()).hasValueSatisfying(featurePolicy -> {
+        assertThat(model.snapshot()
+                        .featurePolicy()).hasValueSatisfying(featurePolicy -> {
             assertThat(featurePolicy.pastePolicy()).isEqualTo(pastePolicy);
             assertThat(featurePolicy.remoteClipboardPolicy()).isEqualTo("ASK");
             assertThat(featurePolicy.hyperlinkPolicy()).isEqualTo("IGNORE");
             assertThat(featurePolicy.inlineGraphicsPolicy()).isEqualTo("DISABLED");
         });
-        assertThat(model.snapshot().featurePolicyProvenance()).hasValueSatisfying(provenance -> {
+        assertThat(model.snapshot()
+                        .featurePolicyProvenance()).hasValueSatisfying(provenance -> {
             assertThat(provenance.source()).isEqualTo("saved-profile");
             assertThat(provenance.confidence()).isEqualTo(SemanticObservationConfidence.HIGH);
             assertThat(provenance.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
         });
     }
+
     /**
      * Coordinates the should keep bounded recent local activity history helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentLocalActivityHistory(int limit, int activityCount) {
@@ -617,12 +678,13 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().recentLocalActivities()).hasSize(limit);
+        assertThat(model.snapshot()
+                        .recentLocalActivities()).hasSize(limit);
     }
+
     /**
      * Coordinates the should keep bounded recent heuristic observation history helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "2,3", "1,2" })
     void shouldKeepBoundedRecentHeuristicObservationHistory(int limit, int observationCount) {
@@ -643,8 +705,10 @@ class DefaultSessionSemanticModelTest {
         }
 
         // Then
-        assertThat(model.snapshot().recentHeuristicObservations()).hasSize(limit);
-        assertThat(model.snapshot().lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
+        assertThat(model.snapshot()
+                        .recentHeuristicObservations()).hasSize(limit);
+        assertThat(model.snapshot()
+                        .lastActivityAt()).contains(Instant.parse("2026-05-29T12:00:00Z"));
     }
 
     /**
@@ -664,7 +728,8 @@ class DefaultSessionSemanticModelTest {
         model.acceptTerminalEvent(TerminalSemanticEvent.hyperlink(8, "", "", false, 7, 3));
 
         // Then
-        assertThat(model.snapshot().recentHyperlinkRanges())
+        assertThat(model.snapshot()
+                        .recentHyperlinkRanges())
                 .singleElement()
                 .satisfies(range -> {
                     assertThat(range.uri()).isEqualTo(uri);
@@ -674,8 +739,10 @@ class DefaultSessionSemanticModelTest {
                     assertThat(range.endColumn()).isEqualTo(7);
                     assertThat(range.endRow()).isEqualTo(3);
                     assertThat(range.uriScheme()).isEqualTo(scheme);
-                    assertThat(range.provenance().source()).isEqualTo("OSC8");
-                    assertThat(range.provenance().confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
+                    assertThat(range.provenance()
+                                    .source()).isEqualTo("OSC8");
+                    assertThat(range.provenance()
+                                    .confidence()).isEqualTo(SemanticObservationConfidence.MEDIUM);
                     assertThat(range.observedAt()).isEqualTo(Instant.parse("2026-05-29T12:00:00Z"));
                 });
     }
@@ -738,7 +805,8 @@ class DefaultSessionSemanticModelTest {
             boolean focusReporting,
             boolean bracketedPaste,
             boolean synchronizedOutput,
-            String mouseMode) {
+            String mouseMode
+    ) {
         // Given
         DefaultSessionSemanticModel model = model();
 
@@ -746,17 +814,18 @@ class DefaultSessionSemanticModelTest {
         model.acceptTerminalEvent(TerminalSemanticEvent.terminalModeChanged(mode, enabled));
 
         // Then
-        assertThat(model.snapshot().terminalFeatures()).satisfies(terminalFeatures -> {
+        assertThat(model.snapshot()
+                        .terminalFeatures()).satisfies(terminalFeatures -> {
             assertThat(terminalFeatures.focusReporting()).isEqualTo(focusReporting);
             assertThat(terminalFeatures.bracketedPaste()).isEqualTo(bracketedPaste);
             assertThat(terminalFeatures.synchronizedOutput()).isEqualTo(synchronizedOutput);
             assertThat(terminalFeatures.mouseMode()).isEqualTo(mouseMode);
         });
     }
+
     /**
      * Coordinates the should track terminal cursor shape state helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "BAR", "UNDERLINE", "STEADY_BLOCK" })
     void shouldTrackTerminalCursorShapeState(String cursorShape) {
@@ -767,13 +836,9 @@ class DefaultSessionSemanticModelTest {
         model.acceptTerminalEvent(TerminalSemanticEvent.cursorShapeChanged(cursorShape));
 
         // Then
-        assertThat(model.snapshot().terminalFeatures().cursorShape()).isEqualTo(cursorShape);
-    }
-
-    private static DefaultSessionSemanticModel model() {
-        return new DefaultSessionSemanticModel(
-                Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC),
-                10);
+        assertThat(model.snapshot()
+                        .terminalFeatures()
+                        .cursorShape()).isEqualTo(cursorShape);
     }
 
 }

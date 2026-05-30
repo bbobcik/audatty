@@ -10,6 +10,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Provides port forwarding rule line codec test behavior for desktop application code.
  */
@@ -43,10 +44,10 @@ class PortForwardingRuleLineCodecTest {
                     assertThat(rule.targetPort()).isEqualTo(expectedTargetPort);
                 });
     }
+
     /**
      * Coordinates the should format forwarding rule lines helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldFormatForwardingRuleLines() {
         String formatted = PortForwardingRuleLineCodec.format(List.of(

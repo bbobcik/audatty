@@ -1,4 +1,5 @@
 package cz.auderis.audatty.ssh.hostkey;
+
 /**
  * Enumerates host key decision values used by host-key verification behavior.
  */

@@ -9,6 +9,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides terminal mirror panel test behavior for Swing terminal code.
  */
@@ -50,7 +51,8 @@ class TerminalMirrorPanelTest {
             int width,
             int height
     ) {
-        Font font = new Font(TerminalPanelPreferences.defaults().fontFamily(), Font.PLAIN, fontSize);
+        Font font = new Font(TerminalPanelPreferences.defaults()
+                                                     .fontFamily(), Font.PLAIN, fontSize);
         FontMetrics metrics = panel.getFontMetrics(font);
         return columns * Math.max(1, metrics.charWidth('W')) <= width
                 && rows * Math.max(1, metrics.getHeight()) <= height;

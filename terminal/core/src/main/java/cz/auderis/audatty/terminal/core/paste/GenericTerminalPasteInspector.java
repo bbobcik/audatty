@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+
 /**
  * Provides generic terminal paste inspector behavior for terminal paste inspection code.
  */
@@ -62,6 +63,14 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
         return new PasteInspectionResult(findings);
     }
 
+    private static boolean isMultiline(String text) {
+        return text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0;
+    }
+
+    private static boolean endsWithLineBreak(String text) {
+        return text.endsWith("\n") || text.endsWith("\r");
+    }
+
     private static void addControlCharacterFindings(String text, List<PasteInspectionFinding> findings) {
         for (int index = 0; index < text.length(); index++) {
             char character = text.charAt(index);
@@ -77,12 +86,12 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
             }
         }
     }
+
     /**
      * Coordinates the add bidi control findings helper behavior for the surrounding workflow.
      */
-
     private static void addBidiControlFindings(String text, List<PasteInspectionFinding> findings) {
-        for (int index = 0; index < text.length();) {
+        for (int index = 0; index < text.length(); ) {
             int codePoint = text.codePointAt(index);
             if (isBidiControl(codePoint)) {
                 findings.add(PasteInspectionFinding.warning(
@@ -95,17 +104,9 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
         }
     }
 
-    private static boolean isMultiline(String text) {
-        return text.indexOf('\n') >= 0 || text.indexOf('\r') >= 0;
-    }
-
-    private static boolean endsWithLineBreak(String text) {
-        return text.endsWith("\n") || text.endsWith("\r");
-    }
     /**
      * Returns whether is bidi control is true for the current state.
      */
-
     private static boolean isBidiControl(int codePoint) {
         return switch (codePoint) {
             case 0x061C,

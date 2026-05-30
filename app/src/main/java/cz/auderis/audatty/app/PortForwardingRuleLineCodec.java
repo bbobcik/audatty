@@ -14,10 +14,10 @@ final class PortForwardingRuleLineCodec {
 
     private PortForwardingRuleLineCodec() {
     }
+
     /**
      * Coordinates the format helper behavior for the surrounding workflow.
      */
-
     static String format(List<PortForwardingRule> rules) {
         if (rules == null || rules.isEmpty()) {
             return "";
@@ -28,7 +28,8 @@ final class PortForwardingRuleLineCodec {
             if (rule.kind() == PortForwardingKind.DYNAMIC) {
                 lines.add(String.join(
                         " ",
-                        rule.kind().name(),
+                        rule.kind()
+                            .name(),
                         enabled,
                         rule.name(),
                         rule.bindHost(),
@@ -36,7 +37,8 @@ final class PortForwardingRuleLineCodec {
             } else {
                 lines.add(String.join(
                         " ",
-                        rule.kind().name(),
+                        rule.kind()
+                            .name(),
                         enabled,
                         rule.name(),
                         rule.bindHost(),
@@ -47,10 +49,10 @@ final class PortForwardingRuleLineCodec {
         }
         return String.join(System.lineSeparator(), lines);
     }
+
     /**
      * Parses the parse value from user or protocol input.
      */
-
     static List<PortForwardingRule> parse(String text) {
         if (text == null || text.isBlank()) {
             return List.of();
@@ -66,10 +68,10 @@ final class PortForwardingRuleLineCodec {
         }
         return List.copyOf(rules);
     }
+
     /**
      * Parses the parse line value from user or protocol input.
      */
-
     private static PortForwardingRule parseLine(String line, int lineNumber) {
         String[] tokens = line.split("\\s+");
         PortForwardingKind kind = parseKind(tokens, lineNumber);
@@ -93,10 +95,10 @@ final class PortForwardingRuleLineCodec {
                 tokens[cursor.index() + 3],
                 parsePort(tokens[cursor.index() + 4], lineNumber));
     }
+
     /**
      * Parses the parse kind value from user or protocol input.
      */
-
     private static PortForwardingKind parseKind(String[] tokens, int lineNumber) {
         if (tokens.length == 0) {
             throw new IllegalArgumentException("Forwarding line " + lineNumber + " is empty");
@@ -107,21 +109,10 @@ final class PortForwardingRuleLineCodec {
             throw new IllegalArgumentException("Forwarding line " + lineNumber + " has unknown kind " + tokens[0], exception);
         }
     }
-    /**
-     * Parses the parse port value from user or protocol input.
-     */
 
-    private static int parsePort(String token, int lineNumber) {
-        try {
-            return Integer.parseInt(token);
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Forwarding line " + lineNumber + " contains a non-numeric port", exception);
-        }
-    }
     /**
      * Reads the read optional enabled data from the current source.
      */
-
     private static TokenCursor readOptionalEnabled(String[] tokens) {
         if (tokens.length <= 1) {
             return new TokenCursor(1, true);
@@ -132,10 +123,21 @@ final class PortForwardingRuleLineCodec {
             default -> new TokenCursor(1, true);
         };
     }
+
+    /**
+     * Parses the parse port value from user or protocol input.
+     */
+    private static int parsePort(String token, int lineNumber) {
+        try {
+            return Integer.parseInt(token);
+        } catch (NumberFormatException exception) {
+            throw new IllegalArgumentException("Forwarding line " + lineNumber + " contains a non-numeric port", exception);
+        }
+    }
+
     /**
      * Carries token cursor data across desktop application boundaries.
      */
-
     private record TokenCursor(int index, boolean enabled) {
     }
 

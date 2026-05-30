@@ -7,12 +7,14 @@ This reference covers how to declare dependencies for shared test fixtures in
 this project.
 
 It focuses on:
+
 - choosing `testFixturesApi` vs `testFixturesImplementation`
 - making reusable fixture dependencies available to consuming modules
 - wiring dependencies on other modules' test fixtures
 - declaring external libraries through `gradle/libs.versions.toml`
 
 It does **not** cover:
+
 - object-factory design
 - parameterized-test converters or aggregators
 - AssertJ component design
@@ -35,6 +37,7 @@ Use `testFixturesApi` unless the dependency is clearly an internal detail of the
 fixture implementation.
 
 Why this is the default here:
+
 - shared fixtures are often consumed across modules
 - fixture helper types commonly appear in public fixture method signatures,
   return types, assertions, or test setup code
@@ -48,6 +51,7 @@ Choose `testFixturesApi` when a dependency is part of the reusable fixture
 surface.
 
 Typical cases:
+
 - a fixture method returns or accepts a type from that dependency
 - a reusable assertion helper depends on that library in its public API
 - a downstream module consuming the fixture would otherwise need to duplicate
@@ -55,6 +59,7 @@ Typical cases:
 - the dependency is another module's shared test fixtures
 
 Typical examples in this repository include:
+
 - `testFixturesApi testFixtures(project(':aflex-core'))`
 - `testFixturesApi testFixtures(project(':aflex-nifi-api'))`
 - `testFixturesApi libs.bundles.nifiTestLibs`
@@ -69,6 +74,7 @@ Choose `testFixturesImplementation` only when the dependency stays fully behind
 fixture internals.
 
 Typical cases:
+
 - a parser or serializer is used only inside fixture implementation code
 - helper infrastructure is needed to build fixture data, but its types do not
   appear in the fixture API
@@ -84,6 +90,7 @@ For third-party libraries, do not place direct artifact coordinates in
 `build.gradle` files.
 
 Instead:
+
 1. add the library or bundle in `gradle/libs.versions.toml`
 2. reference it through the `libs` extension in the build script
 3. prefer an existing alias or bundle when one already matches the need
@@ -128,6 +135,7 @@ Use `testFixturesImplementation` only for genuinely internal support code.
 ## Decision checklist
 
 Before editing a module's fixture dependencies, check these questions:
+
 - Will a consuming module import, construct, or assert against types from this
   dependency?
 - Does a reusable fixture method signature expose this dependency directly or
@@ -144,6 +152,7 @@ correct.
 ## What to avoid
 
 Do not:
+
 - default to `testFixturesImplementation` for reusable shared fixtures
 - add a third-party dependency directly in a `build.gradle` file
 - duplicate the same fixture-facing dependency in every consuming module when a
@@ -154,6 +163,7 @@ Do not:
 ## Expected outcome
 
 Good Gradle wiring for test fixtures should:
+
 - keep shared fixtures easy to consume across modules
 - minimize repeated dependency declarations
 - make transitive fixture dependencies explicit

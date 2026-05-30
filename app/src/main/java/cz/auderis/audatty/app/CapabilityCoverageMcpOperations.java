@@ -10,6 +10,7 @@ import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 
 import java.util.List;
+
 /**
  * Provides capability coverage mcp operations behavior for desktop application code.
  */

@@ -2,6 +2,7 @@ package cz.auderis.audatty.ssh.hostkey;
 
 import java.security.PublicKey;
 import java.util.Arrays;
+
 /**
  * Provides fake public key behavior for host-key verification code.
  */

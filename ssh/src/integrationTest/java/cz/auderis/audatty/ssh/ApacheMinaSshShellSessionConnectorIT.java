@@ -26,6 +26,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides apache mina ssh shell session connector it behavior for SSH transport code.
  */
@@ -39,10 +40,75 @@ final class ApacheMinaSshShellSessionConnectorIT {
     @Container
     private static final GenericContainer<?> SSH_SERVER = new GenericContainer<>(sshServerImage())
             .withExposedPorts(22)
-            .waitingFor(Wait.forListeningPort().withStartupTimeout(Duration.ofSeconds(60)));
+            .waitingFor(Wait.forListeningPort()
+                            .withStartupTimeout(Duration.ofSeconds(60)));
 
     @TempDir
     private Path tempDir;
+
+    /**
+     * Coordinates the ssh cases helper behavior for the surrounding workflow.
+     */
+    private static Stream<Arguments> sshCases() {
+        return Stream.of(
+                Arguments.of(new SshCase("bash with password authentication", "audatty_bash", AuthenticationKind.PASSWORD, "/bin/bash")),
+                Arguments.of(new SshCase("bash with public-key authentication", "audatty_bash", AuthenticationKind.PUBLIC_KEY, "/bin/bash")),
+                Arguments.of(new SshCase("zsh with password authentication", "audatty_zsh", AuthenticationKind.PASSWORD, "/bin/zsh")),
+                Arguments.of(new SshCase("zsh with public-key authentication", "audatty_zsh", AuthenticationKind.PUBLIC_KEY, "/bin/zsh"))
+        );
+    }
+
+    /**
+     * Coordinates the ssh server image helper behavior for the surrounding workflow.
+     */
+    private static ImageFromDockerfile sshServerImage() {
+        return new ImageFromDockerfile("audatty-ssh-integration-test", false)
+                .withFileFromClasspath("authorized_keys", "ssh/authorized_keys")
+                .withDockerfileFromBuilder(builder -> builder
+                        .from("alpine:3.20")
+                        .run("apk add --no-cache openssh-server bash zsh shadow")
+                        .run("adduser -D -s /bin/bash audatty_bash"
+                                + " && echo 'audatty_bash:secret' | chpasswd"
+                                + " && adduser -D -s /bin/zsh audatty_zsh"
+                                + " && echo 'audatty_zsh:secret' | chpasswd")
+                        .run("mkdir -p /run/sshd && ssh-keygen -A")
+                        .copy("authorized_keys", "/tmp/authorized_keys")
+                        .run("for user in audatty_bash audatty_zsh; do"
+                                + " mkdir -p /home/$user/.ssh"
+                                + " && cp /tmp/authorized_keys /home/$user/.ssh/authorized_keys"
+                                + " && chown -R $user:$user /home/$user/.ssh"
+                                + " && chmod 700 /home/$user/.ssh"
+                                + " && chmod 600 /home/$user/.ssh/authorized_keys;"
+                                + " done")
+                        .run("printf '%s\\n'"
+                                + " 'PasswordAuthentication yes'"
+                                + " 'PubkeyAuthentication yes'"
+                                + " 'PubkeyAcceptedAlgorithms +ssh-rsa'"
+                                + " 'PermitRootLogin no'"
+                                + " 'UsePAM no'"
+                                + " >> /etc/ssh/sshd_config")
+                        .expose(22)
+                        .cmd("/usr/sbin/sshd", "-D", "-e")
+                        .build());
+    }
+
+    /**
+     * Coordinates the copy private key helper behavior for the surrounding workflow.
+     */
+    private static Path copyPrivateKey(Path tempDir) throws IOException {
+        Path privateKey = tempDir.resolve("id_rsa_test");
+        try (
+                InputStream input = ApacheMinaSshShellSessionConnectorIT.class
+                        .getClassLoader()
+                        .getResourceAsStream("ssh/id_rsa_test")
+        ) {
+            if (input == null) {
+                throw new IOException("Missing test private-key resource");
+            }
+            Files.copy(input, privateKey);
+        }
+        return privateKey;
+    }
 
     @ParameterizedTest(name = "{0}")
     @MethodSource("sshCases")
@@ -82,97 +148,6 @@ final class ApacheMinaSshShellSessionConnectorIT {
             }
         }
     }
-    /**
-     * Coordinates the ssh cases helper behavior for the surrounding workflow.
-     */
-
-    private static Stream<Arguments> sshCases() {
-        return Stream.of(
-                Arguments.of(new SshCase("bash with password authentication", "audatty_bash", AuthenticationKind.PASSWORD, "/bin/bash")),
-                Arguments.of(new SshCase("bash with public-key authentication", "audatty_bash", AuthenticationKind.PUBLIC_KEY, "/bin/bash")),
-                Arguments.of(new SshCase("zsh with password authentication", "audatty_zsh", AuthenticationKind.PASSWORD, "/bin/zsh")),
-                Arguments.of(new SshCase("zsh with public-key authentication", "audatty_zsh", AuthenticationKind.PUBLIC_KEY, "/bin/zsh"))
-        );
-    }
-    /**
-     * Coordinates the ssh server image helper behavior for the surrounding workflow.
-     */
-
-    private static ImageFromDockerfile sshServerImage() {
-        return new ImageFromDockerfile("audatty-ssh-integration-test", false)
-                .withFileFromClasspath("authorized_keys", "ssh/authorized_keys")
-                .withDockerfileFromBuilder(builder -> builder
-                        .from("alpine:3.20")
-                        .run("apk add --no-cache openssh-server bash zsh shadow")
-                        .run("adduser -D -s /bin/bash audatty_bash"
-                                + " && echo 'audatty_bash:secret' | chpasswd"
-                                + " && adduser -D -s /bin/zsh audatty_zsh"
-                                + " && echo 'audatty_zsh:secret' | chpasswd")
-                        .run("mkdir -p /run/sshd && ssh-keygen -A")
-                        .copy("authorized_keys", "/tmp/authorized_keys")
-                        .run("for user in audatty_bash audatty_zsh; do"
-                                + " mkdir -p /home/$user/.ssh"
-                                + " && cp /tmp/authorized_keys /home/$user/.ssh/authorized_keys"
-                                + " && chown -R $user:$user /home/$user/.ssh"
-                                + " && chmod 700 /home/$user/.ssh"
-                                + " && chmod 600 /home/$user/.ssh/authorized_keys;"
-                                + " done")
-                        .run("printf '%s\\n'"
-                                + " 'PasswordAuthentication yes'"
-                                + " 'PubkeyAuthentication yes'"
-                                + " 'PubkeyAcceptedAlgorithms +ssh-rsa'"
-                                + " 'PermitRootLogin no'"
-                                + " 'UsePAM no'"
-                                + " >> /etc/ssh/sshd_config")
-                        .expose(22)
-                        .cmd("/usr/sbin/sshd", "-D", "-e")
-                        .build());
-    }
-    /**
-     * Coordinates the copy private key helper behavior for the surrounding workflow.
-     */
-
-    private static Path copyPrivateKey(Path tempDir) throws IOException {
-        Path privateKey = tempDir.resolve("id_rsa_test");
-        try (InputStream input = ApacheMinaSshShellSessionConnectorIT.class
-                .getClassLoader()
-                .getResourceAsStream("ssh/id_rsa_test")) {
-            if (input == null) {
-                throw new IOException("Missing test private-key resource");
-            }
-            Files.copy(input, privateKey);
-        }
-        return privateKey;
-    }
-    /**
-     * Carries ssh case data across SSH transport boundaries.
-     */
-
-    private record SshCase(
-            String label,
-            String username,
-            AuthenticationKind authenticationKind,
-            String expectedShell
-    ) {
-        /**
-         * Coordinates the authentication helper behavior for the surrounding workflow.
-         */
-
-        private SshAuthentication authentication(Path tempDir) throws IOException {
-            return switch (authenticationKind) {
-                case PASSWORD -> new SshAuthentication.Password(PASSWORD.toCharArray());
-                case PUBLIC_KEY -> new SshAuthentication.PublicKeyFile(copyPrivateKey(tempDir));
-            };
-        }
-
-    /**
-     * {@inheritDoc}
-     */
-        @Override
-        public String toString() {
-            return label;
-        }
-    }
 
     /**
      * Provides authentication kind behavior for the surrounding package.
@@ -181,10 +156,39 @@ final class ApacheMinaSshShellSessionConnectorIT {
         PASSWORD,
         PUBLIC_KEY
     }
+
+    /**
+     * Carries ssh case data across SSH transport boundaries.
+     */
+    private record SshCase(
+            String label,
+            String username,
+            AuthenticationKind authenticationKind,
+            String expectedShell
+    ) {
+
+        /**
+         * Coordinates the authentication helper behavior for the surrounding workflow.
+         */
+        private SshAuthentication authentication(Path tempDir) throws IOException {
+            return switch (authenticationKind) {
+                case PASSWORD -> new SshAuthentication.Password(PASSWORD.toCharArray());
+                case PUBLIC_KEY -> new SshAuthentication.PublicKeyFile(copyPrivateKey(tempDir));
+            };
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public String toString() {
+            return label;
+        }
+    }
+
     /**
      * Provides output probe behavior for SSH transport code.
      */
-
     private static final class OutputProbe implements SshShellSessionListener {
 
         private final String token;
@@ -195,10 +199,10 @@ final class ApacheMinaSshShellSessionConnectorIT {
         private OutputProbe(String token) {
             this.token = token;
         }
+
         /**
          * {@inheritDoc}
          */
-
         @Override
         public void onEvent(SshShellSessionEvent event) {
             if (event.type() == SshShellSessionEventType.OUTPUT) {

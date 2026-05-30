@@ -2,6 +2,7 @@ package cz.auderis.audatty.mcp.api;
 
 import java.time.Instant;
 import java.util.List;
+
 /**
  * Carries mcp session semantic snapshot data across MCP API boundaries.
  */
@@ -246,10 +247,10 @@ public record McpSessionSemanticSnapshot(
         recentLocalActivityCount = Math.max(0, recentLocalActivityCount);
         recentLocalActivityTypes = recentLocalActivityTypes == null ? List.of() : List.copyOf(recentLocalActivityTypes);
     }
+
     /**
      * Handles the unknown operation.
      */
-
     public static McpSessionSemanticSnapshot unknown(Instant updatedAt) {
         return new McpSessionSemanticSnapshot(
                 "",

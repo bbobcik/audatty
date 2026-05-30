@@ -3,11 +3,11 @@ package cz.auderis.audatty.ssh;
 /**
  * Runtime SSH port-forwarding rule.
  *
- * @param name display name used in diagnostics
- * @param kind forwarding kind
- * @param enabled whether the rule should be started
- * @param bindHost local or remote bind host
- * @param bindPort local or remote bind port
+ * @param name       display name used in diagnostics
+ * @param kind       forwarding kind
+ * @param enabled    whether the rule should be started
+ * @param bindHost   local or remote bind host
+ * @param bindPort   local or remote bind port
  * @param targetHost target host for local or remote forwarding
  * @param targetPort target port for local or remote forwarding
  */

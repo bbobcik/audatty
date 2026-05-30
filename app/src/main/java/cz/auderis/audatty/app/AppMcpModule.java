@@ -8,16 +8,17 @@ import cz.auderis.audatty.mcp.api.McpCapabilityCoverageSource;
 import cz.auderis.audatty.mcp.api.McpConnectionProfileSource;
 import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import lombok.extern.slf4j.Slf4j;
+
 /**
  * Provides app mcp module behavior for desktop application code.
  */
 
 @Slf4j
 public final class AppMcpModule extends AbstractModule {
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     protected void configure() {
         log.info("Configuring application MCP Guice bindings");
@@ -26,13 +27,20 @@ public final class AppMcpModule extends AbstractModule {
         bind(McpConnectionProfileSource.class).to(AppMcpConnectionProfileSource.class);
         bind(McpActiveSessionSource.class).to(AppMcpSessionRegistry.class);
         Multibinder<McpEndpointContribution> contributions = Multibinder.newSetBinder(binder(), McpEndpointContribution.class);
-        contributions.addBinding().to(ApplicationStatusMcpOperations_McpContribution.class);
-        contributions.addBinding().to(CapabilityCoverageMcpOperations_McpContribution.class);
-        contributions.addBinding().to(ConnectionManagerMcpOperations_McpContribution.class);
-        contributions.addBinding().to(ActiveSessionMcpOperations_McpContribution.class);
-        contributions.addBinding().to(TerminalControlMcpOperations_McpContribution.class);
-        contributions.addBinding().to(DiagnosticsMcpOperations_McpContribution.class);
-        contributions.addBinding().to(ProbeMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(ApplicationStatusMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(CapabilityCoverageMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(ConnectionManagerMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(ActiveSessionMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(TerminalControlMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(DiagnosticsMcpOperations_McpContribution.class);
+        contributions.addBinding()
+                     .to(ProbeMcpOperations_McpContribution.class);
         log.info("Application MCP Guice bindings configured contributionCount=7");
     }
 }

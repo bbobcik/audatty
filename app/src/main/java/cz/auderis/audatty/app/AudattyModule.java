@@ -26,16 +26,17 @@ import cz.auderis.audatty.terminal.swing.TerminalSwingModule;
 import lombok.extern.slf4j.Slf4j;
 
 import java.nio.file.Path;
+
 /**
  * Provides audatty module behavior for desktop application code.
  */
 
 @Slf4j
 public final class AudattyModule extends AbstractModule {
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     protected void configure() {
         log.info("Configuring Audatty Guice module");
@@ -52,8 +53,8 @@ public final class AudattyModule extends AbstractModule {
         install(new TerminalSwingModule());
         log.debug("Installed TerminalSwingModule");
         OptionalBinder.newOptionalBinder(binder(), McpApprovalHandler.class)
-                .setBinding()
-                .to(SwingMcpApprovalHandler.class);
+                      .setBinding()
+                      .to(SwingMcpApprovalHandler.class);
         bind(HostKeyPrompt.class).to(SwingHostKeyPrompt.class);
         bind(SshShellSessionConnector.class).to(ApacheMinaSshShellSessionConnector.class);
         bind(SshProbeExecutor.class).to(ApacheMinaSshProbeExecutor.class);
@@ -69,6 +70,10 @@ public final class AudattyModule extends AbstractModule {
         return new ApplicationSettingsStore(path, mapper);
     }
 
+    private Path audattyHome() {
+        return Path.of(System.getProperty("user.home"), ".audatty");
+    }
+
     @Provides
     KnownHostsStore knownHostsStore() {
         Path path = audattyHome().resolve("known_hosts");
@@ -78,11 +83,9 @@ public final class AudattyModule extends AbstractModule {
 
     @Provides
     HostKeyPolicy hostKeyPolicy(KnownHostsStore store, HostKeyPrompt prompt) {
-        log.debug("Providing HostKeyPolicy store={} prompt={}", store.getClass().getName(), prompt.getClass().getName());
+        log.debug("Providing HostKeyPolicy store={} prompt={}", store.getClass()
+                                                                     .getName(), prompt.getClass()
+                                                                                       .getName());
         return new HostKeyPolicy(store, prompt);
-    }
-
-    private Path audattyHome() {
-        return Path.of(System.getProperty("user.home"), ".audatty");
     }
 }

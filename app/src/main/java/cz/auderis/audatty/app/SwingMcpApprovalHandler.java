@@ -7,6 +7,7 @@ import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicBoolean;
+
 /**
  * Provides swing mcp approval handler behavior for desktop application code.
  */
@@ -28,7 +29,8 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
             SwingUtilities.invokeAndWait(() -> approved.set(showApproval(remoteAddress)));
             return approved.get();
         } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
+            Thread.currentThread()
+                  .interrupt();
             log.warn("MCP access approval interrupted remoteAddress={}", remoteAddress, exception);
             return false;
         } catch (InvocationTargetException exception) {

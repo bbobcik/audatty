@@ -56,6 +56,11 @@ class ConfigurationPanelAssemblerTest {
         assertThat(tabs.getTitleAt(1)).isEqualTo("Network");
     }
 
+    private ConfigurationTabContribution tab(String id, String title, ConfigurationScope scope) {
+        SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, Set.of(scope), null);
+        return new SimpleConfigurationTabContribution(id, title, Integer.parseInt(id.substring(0, 2)), List.of(group), context -> new JLabel(title));
+    }
+
     @Test
     void shouldRejectTabWithMixedSettingsGroupScopes() {
         // Given
@@ -104,11 +109,6 @@ class ConfigurationPanelAssemblerTest {
         // Then
         assertThat(tabs.getTabCount()).isEqualTo(count);
         assertThat(tabTitles(tabs)).containsExactly(expectedTitles.split("\\|"));
-    }
-
-    private ConfigurationTabContribution tab(String id, String title, ConfigurationScope scope) {
-        SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, Set.of(scope), null);
-        return new SimpleConfigurationTabContribution(id, title, Integer.parseInt(id.substring(0, 2)), List.of(group), context -> new JLabel(title));
     }
 
     private String[] tabTitles(javax.swing.JTabbedPane tabs) {

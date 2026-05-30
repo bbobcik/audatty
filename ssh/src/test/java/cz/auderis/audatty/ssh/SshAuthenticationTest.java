@@ -3,15 +3,16 @@ package cz.auderis.audatty.ssh;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides ssh authentication test behavior for SSH transport code.
  */
 
 class SshAuthenticationTest {
+
     /**
      * Coordinates the should defensively copy password arrays helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldDefensivelyCopyPasswordArrays() {
         // Given

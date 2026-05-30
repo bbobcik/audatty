@@ -10,6 +10,7 @@ import java.time.Instant;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides diagnostics log table model test behavior for desktop application code.
  */
@@ -43,6 +44,32 @@ class DiagnosticsLogTableModelTest {
         assertThat(messages(model)).containsExactly(expectedMessages.split("\\|"));
     }
 
+    private static InternalLogBufferSnapshot snapshot(InternalLogRecord... records) {
+        return new InternalLogBufferSnapshot(List.of(records), List.of(), 0, 0, 1_000, 1_000);
+    }
+
+    /**
+     * Records the record observation for diagnostics and semantic state.
+     */
+    private static InternalLogRecord record(String message, InternalLogLevel level, String throwableText) {
+        return new InternalLogRecord(
+                Instant.parse("2026-05-29T10:00:00Z")
+                       .plusSeconds(level.severity()),
+                "test-thread",
+                "test.logger",
+                level,
+                message,
+                throwableText,
+                false,
+                120);
+    }
+
+    private static List<String> messages(DiagnosticsLogTableModel model) {
+        return java.util.stream.IntStream.range(0, model.getRowCount())
+                                         .mapToObj(row -> (String) model.getValueAt(row, 2))
+                                         .toList();
+    }
+
     /**
      * Coordinates the should expose stack trace presence helper behavior for the surrounding workflow.
      */
@@ -58,31 +85,6 @@ class DiagnosticsLogTableModelTest {
 
         // When / Then
         assertThat(model.hasStackTrace(0)).isEqualTo(expectedStackTrace);
-    }
-
-    private static List<String> messages(DiagnosticsLogTableModel model) {
-        return java.util.stream.IntStream.range(0, model.getRowCount())
-                .mapToObj(row -> (String) model.getValueAt(row, 2))
-                .toList();
-    }
-
-    private static InternalLogBufferSnapshot snapshot(InternalLogRecord... records) {
-        return new InternalLogBufferSnapshot(List.of(records), List.of(), 0, 0, 1_000, 1_000);
-    }
-    /**
-     * Records the record observation for diagnostics and semantic state.
-     */
-
-    private static InternalLogRecord record(String message, InternalLogLevel level, String throwableText) {
-        return new InternalLogRecord(
-                Instant.parse("2026-05-29T10:00:00Z").plusSeconds(level.severity()),
-                "test-thread",
-                "test.logger",
-                level,
-                message,
-                throwableText,
-                false,
-                120);
     }
 
 }

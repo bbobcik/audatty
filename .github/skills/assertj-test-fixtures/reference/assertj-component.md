@@ -19,6 +19,7 @@ Use this reference when deciding whether to introduce:
 Tests should remain dense in meaning and light in ceremony.
 
 Prefer assertion code that:
+
 - keeps the test body readable
 - produces good failure diagnostics
 - exposes domain intent
@@ -37,6 +38,7 @@ Choose the least powerful mechanism that solves the problem well.
 - the asserted type is already well covered by built-in assertion classes
 
 Examples:
+
 - `assertThat(actual.status()).isEqualTo(OK)`
 - `assertThat(actual.headers()).contains(entry("A", "B"))`
 - `assertThat(actual.uri()).hasHost("example.com")`
@@ -49,6 +51,7 @@ Examples:
 - a full custom assertion class would be too heavy
 
 Typical examples:
+
 - "has HTTP method GET"
 - "contains additional header X:Y"
 - "is enabled"
@@ -56,6 +59,7 @@ Typical examples:
 - "represents a secure request"
 
 `Condition` is especially useful when the same predicate should work in:
+
 - `is(...)`
 - `has(...)`
 - `are(...)`
@@ -68,6 +72,7 @@ Typical examples:
 - the assertion logic itself is not domain-heavy
 
 Typical examples:
+
 - `AbstractStringAssert<?>` for a string property
 - `AbstractIntegerAssert<?>` for an integer property
 - `AbstractUriAssert<?>` for a URI property
@@ -84,6 +89,7 @@ This pattern works well when the field-level assertion remains mostly standard A
 - `Condition` alone no longer gives enough structure
 
 Typical examples:
+
 - complex value objects
 - aggregate status objects
 - protocol/request descriptors with several coupled invariants
@@ -120,6 +126,7 @@ Prefer names that reflect assertion purpose.
 ### Utility classes exposing reusable assertion helpers
 
 Use names such as:
+
 - `HttpServiceInvocationDescriptorAssertions`
 - `RequestSpecConditions`
 - `OrderResultAssertSupport`
@@ -130,6 +137,7 @@ Assertion helpers are not fixtures.
 ### Condition factories
 
 Use short, domain-oriented names:
+
 - `httpMethod("POST")`
 - `endpointUri("https://...")`
 - `additionalHeader("X-Trace", "123")`
@@ -141,6 +149,7 @@ It should assume that it will be typically wrapped in calls like `is(...)` or `h
 ### Typed field assertion accessors
 
 Prefer names ending with `Assert` when they return an AssertJ assertion object:
+
 - `endpointUriAssert(actual)`
 - `httpMethodAssert(actual)`
 - `headersAssert(actual)`
@@ -150,11 +159,13 @@ The name should tell the reader that the method returns an assertion object, not
 ### Custom assertion classes
 
 Use conventional names:
+
 - `HttpServiceInvocationDescriptorAssert`
 - `OrderResultAssert`
 - `SimulationOutputAssert`
 
 Provide an obvious entrypoint:
+
 - `assertThatDescriptor(actual)`
 - `assertThatOrderResult(actual)`
 
@@ -164,6 +175,7 @@ Provide an obvious entrypoint:
 a named predicate over a domain object.
 
 Use `Condition` when:
+
 - the predicate is stable and reusable
 - the name of the predicate is meaningful
 - the failure text can be expressed succinctly
@@ -212,6 +224,7 @@ When a domain object exposes fields that already map well to built-in AssertJ as
 it is often enough to provide accessors returning those built-in assertion types.
 
 This is a good middle ground between:
+
 - raw chained field access in every test
 - a heavyweight custom assertion class
 
@@ -337,6 +350,7 @@ That is worthwhile only if the style is reused enough to justify the type.
 Before introducing custom assertions, consider whether built-in AssertJ features already solve the problem cleanly.
 
 Examples:
+
 - `extracting(...)`
 - `returns(...)`
 - `satisfies(...)`
@@ -345,12 +359,14 @@ Examples:
 - iterable assertions with filtering
 
 Custom assertion components should fill gaps, not replace idiomatic built-in usage.
-AssertJ already offers rich support for extraction, recursive comparison, comparators, conditions, and custom representations.
+AssertJ already offers rich support for extraction, recursive comparison, comparators, conditions, and custom
+representations.
 
 ## Representation
 
 AssertJ error messages rely on a `Representation`.
 Custom representations can be applied:
+
 - globally,
 - per assertion,
 - or via SPI registration. :contentReference[oaicite:4]{index=4}
@@ -368,6 +384,7 @@ Custom representations can be applied:
 This is a powerful shortcut, but use it carefully.
 
 Prefer it when:
+
 - the type appears frequently in failures
 - the concise rendering is obviously better
 - the registration scope is controlled and intentional
@@ -416,12 +433,14 @@ Add this only if soft assertions are actually used in the project.
 For reusable assertion components, add Javadoc when the method name alone is not enough.
 
 Document:
+
 - what the component asserts
 - important null semantics
 - whether missing values are treated as failure or absence
 - any special interpretation of parameters
 
 This is especially important for:
+
 - `Condition` factories
 - custom assertion classes
 - representation hooks with non-obvious behavior
@@ -431,6 +450,7 @@ This is especially important for:
 Reusable assertion components should themselves be tested.
 
 Cover at least:
+
 - success case
 - expected failure case
 - null behavior

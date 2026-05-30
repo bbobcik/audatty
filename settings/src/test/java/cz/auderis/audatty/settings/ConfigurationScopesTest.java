@@ -27,6 +27,25 @@ class ConfigurationScopesTest {
         assertThat(scopeSet(factoryName)).containsExactly(expectedScope);
     }
 
+    private Set<ConfigurationScope> scopeSet(String factoryName) {
+        return factories().get(factoryName)
+                          .get();
+    }
+
+    private java.util.Map<String, Supplier<Set<ConfigurationScope>>> factories() {
+        return java.util.Map.of(
+                "applicationOnly", ConfigurationScopes::applicationOnly,
+                "sessionOnly", ConfigurationScopes::sessionOnly,
+                "internalGroupsOnly", ConfigurationScopes::internalGroupsOnly,
+                "virtualGroupsOnly", ConfigurationScopes::virtualGroupsOnly,
+                "internalServersOnly", ConfigurationScopes::internalServersOnly,
+                "virtualServersOnly", ConfigurationScopes::virtualServersOnly,
+                "groups", ConfigurationScopes::groups,
+                "servers", ConfigurationScopes::servers,
+                "all", ConfigurationScopes::all,
+                "allExcludingVirtualServers", ConfigurationScopes::allExcludingVirtualServers);
+    }
+
     @ParameterizedTest
     @CsvSource(textBlock = """
             groups, INTERNAL_GROUP, VIRTUAL_GROUP
@@ -50,23 +69,5 @@ class ConfigurationScopesTest {
     void shouldRepresentVirtualServerExclusions(String factoryName, ConfigurationScope scope, boolean expectedPresence) {
         // When / Then
         assertThat(scopeSet(factoryName).contains(scope)).isEqualTo(expectedPresence);
-    }
-
-    private Set<ConfigurationScope> scopeSet(String factoryName) {
-        return factories().get(factoryName).get();
-    }
-
-    private java.util.Map<String, Supplier<Set<ConfigurationScope>>> factories() {
-        return java.util.Map.of(
-                "applicationOnly", ConfigurationScopes::applicationOnly,
-                "sessionOnly", ConfigurationScopes::sessionOnly,
-                "internalGroupsOnly", ConfigurationScopes::internalGroupsOnly,
-                "virtualGroupsOnly", ConfigurationScopes::virtualGroupsOnly,
-                "internalServersOnly", ConfigurationScopes::internalServersOnly,
-                "virtualServersOnly", ConfigurationScopes::virtualServersOnly,
-                "groups", ConfigurationScopes::groups,
-                "servers", ConfigurationScopes::servers,
-                "all", ConfigurationScopes::all,
-                "allExcludingVirtualServers", ConfigurationScopes::allExcludingVirtualServers);
     }
 }

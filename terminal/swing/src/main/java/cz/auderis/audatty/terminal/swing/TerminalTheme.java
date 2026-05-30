@@ -1,6 +1,7 @@
 package cz.auderis.audatty.terminal.swing;
 
 import java.awt.Color;
+
 /**
  * Carries terminal theme data across Swing terminal boundaries.
  */
@@ -18,10 +19,10 @@ public record TerminalTheme(
             throw new IllegalArgumentException("Terminal theme colors must be specified");
         }
     }
+
     /**
      * Handles the dark operation.
      */
-
     public static TerminalTheme dark() {
         return new TerminalTheme(
                 new Color(220, 220, 220),
@@ -30,10 +31,10 @@ public record TerminalTheme(
                 Color.WHITE,
                 new Color(38, 79, 120));
     }
+
     /**
      * Handles the light operation.
      */
-
     public static TerminalTheme light() {
         return new TerminalTheme(
                 new Color(30, 30, 30),

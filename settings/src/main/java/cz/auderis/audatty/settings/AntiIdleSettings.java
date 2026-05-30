@@ -3,9 +3,9 @@ package cz.auderis.audatty.settings;
 /**
  * Saved-server shell anti-idle settings.
  *
- * @param enabled whether shell anti-idle is active for sessions launched from the saved server
+ * @param enabled         whether shell anti-idle is active for sessions launched from the saved server
  * @param intervalSeconds interval between anti-idle sends
- * @param sequence text sent to the remote shell when anti-idle fires
+ * @param sequence        text sent to the remote shell when anti-idle fires
  */
 public record AntiIdleSettings(boolean enabled, int intervalSeconds, String sequence) {
 

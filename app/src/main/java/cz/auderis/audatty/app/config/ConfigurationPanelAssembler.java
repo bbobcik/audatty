@@ -15,13 +15,13 @@ public final class ConfigurationPanelAssembler {
 
     private final Set<ConfigurationTabContribution> contributions;
 
+    public ConfigurationPanelAssembler() {
+        this(Set.of());
+    }
+
     @Inject
     public ConfigurationPanelAssembler(Set<ConfigurationTabContribution> contributions) {
         this.contributions = Set.copyOf(contributions);
-    }
-
-    public ConfigurationPanelAssembler() {
-        this(Set.of());
     }
 
     /**
@@ -37,18 +37,22 @@ public final class ConfigurationPanelAssembler {
     public JTabbedPane assemble(ConfigurationEditorContext context, List<ConfigurationTabContribution> tabContributions) {
         JTabbedPane tabs = new JTabbedPane();
         tabContributions.stream()
-                .sorted(Comparator.comparingInt(ConfigurationTabContribution::order).thenComparing(ConfigurationTabContribution::id))
-                .peek(this::validate)
-                .filter(contribution -> contribution.appliesTo(context.target()))
-                .forEach(contribution -> tabs.addTab(contribution.title(), contribution.create(context)));
+                        .sorted(Comparator.comparingInt(ConfigurationTabContribution::order)
+                                          .thenComparing(ConfigurationTabContribution::id))
+                        .peek(this::validate)
+                        .filter(contribution -> contribution.appliesTo(context.target()))
+                        .forEach(contribution -> tabs.addTab(contribution.title(), contribution.create(context)));
         return tabs;
     }
 
     private void validate(ConfigurationTabContribution contribution) {
-        Set<ConfigurationScope> expectedScopes = contribution.groups().getFirst().scopes();
-        boolean mixedScopes = contribution.groups().stream()
-                .map(SettingsGroupDescriptor::scopes)
-                .anyMatch(scopes -> !scopes.equals(expectedScopes));
+        Set<ConfigurationScope> expectedScopes = contribution.groups()
+                                                             .getFirst()
+                                                             .scopes();
+        boolean mixedScopes = contribution.groups()
+                                          .stream()
+                                          .map(SettingsGroupDescriptor::scopes)
+                                          .anyMatch(scopes -> !scopes.equals(expectedScopes));
         if (mixedScopes) {
             throw new IllegalArgumentException("Configuration tab '" + contribution.id() + "' mixes settings group scopes");
         }

@@ -1,4 +1,5 @@
 package cz.auderis.audatty.mcp.api;
+
 /**
  * Carries mcp resource descriptor data across MCP API boundaries.
  */

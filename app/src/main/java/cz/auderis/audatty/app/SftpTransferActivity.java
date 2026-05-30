@@ -1,4 +1,5 @@
 package cz.auderis.audatty.app;
+
 /**
  * Carries sftp transfer activity data across desktop application boundaries.
  */
@@ -24,24 +25,24 @@ public record SftpTransferActivity(
             throw new IllegalArgumentException("Total byte count must be -1 or non-negative");
         }
     }
+
     /**
      * Handles the started operation.
      */
-
     public static SftpTransferActivity started(String direction, boolean overwrite) {
         return new SftpTransferActivity(direction, "STARTED", overwrite, 0, -1);
     }
+
     /**
      * Handles the completed operation.
      */
-
     public SftpTransferActivity completed(long transferredBytes, long totalBytes) {
         return new SftpTransferActivity(direction, "COMPLETED", overwrite, transferredBytes, totalBytes);
     }
+
     /**
      * Handles the failed operation.
      */
-
     public SftpTransferActivity failed(long transferredBytes, long totalBytes) {
         return new SftpTransferActivity(direction, "FAILED", overwrite, transferredBytes, totalBytes);
     }

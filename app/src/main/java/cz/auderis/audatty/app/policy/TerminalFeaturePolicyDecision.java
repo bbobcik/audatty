@@ -1,4 +1,5 @@
 package cz.auderis.audatty.app.policy;
+
 /**
  * Carries terminal feature policy decision data across terminal policy boundaries.
  */
@@ -19,24 +20,24 @@ public record TerminalFeaturePolicyDecision(
             reason = "";
         }
     }
+
     /**
      * Handles the deny operation.
      */
-
     public static TerminalFeaturePolicyDecision deny(String feature, String reason) {
         return new TerminalFeaturePolicyDecision(feature, TerminalFeaturePolicyOutcome.DENY, reason);
     }
+
     /**
      * Handles the allow operation.
      */
-
     public static TerminalFeaturePolicyDecision allow(String feature, String reason) {
         return new TerminalFeaturePolicyDecision(feature, TerminalFeaturePolicyOutcome.ALLOW, reason);
     }
+
     /**
      * Handles the ignore operation.
      */
-
     public static TerminalFeaturePolicyDecision ignore(String feature, String reason) {
         return new TerminalFeaturePolicyDecision(feature, TerminalFeaturePolicyOutcome.IGNORE, reason);
     }

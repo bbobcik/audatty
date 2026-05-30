@@ -12,117 +12,16 @@ import java.util.stream.Stream;
 import org.junit.jupiter.params.provider.Arguments;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides captured terminal stream test behavior for terminal core code.
  */
 
 class CapturedTerminalStreamTest {
-    /**
-     * Coordinates the should replay captured terminal stream helper behavior for the surrounding workflow.
-     */
 
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("capturedStreams")
-    void shouldReplayCapturedTerminalStream(String name, String stream, List<String> expectedLines) {
-        // Given
-        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
-        TerminalParser parser = new TerminalParser(screen);
-
-        // When
-        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
-
-        // Then
-        assertThat(snapshot(screen)).isEqualTo(expectedLines);
-    }
-    /**
-     * Coordinates the should replay captured terminal stream from operations helper behavior for the surrounding workflow.
-     */
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("capturedStreams")
-    void shouldReplayCapturedTerminalStreamFromOperations(String name, String stream, List<String> expectedLines) {
-        // Given
-        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
-        List<TerminalOperation> operations = new ArrayList<>();
-        TerminalParser parser = new TerminalParser(
-                parserScreen,
-                TerminalParserOptions.defaults(),
-                TerminalSemanticEventListener.IGNORE,
-                operations::add);
-        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
-        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
-
-        // When
-        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
-        operations.forEach(applier::onTerminalOperation);
-
-        // Then
-        assertThat(snapshot(replayScreen)).isEqualTo(expectedLines);
-    }
-    /**
-     * Coordinates the should apply captured terminal mode stream helper behavior for the surrounding workflow.
-     */
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("capturedModeStreams")
-    void shouldApplyCapturedTerminalModeStream(String name, String stream, CapturedModeState expectedState) {
-        // Given
-        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, 3), 20);
-        TerminalParser parser = new TerminalParser(screen);
-
-        // When
-        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
-
-        // Then
-        assertModeState(screen, expectedState);
-    }
-    /**
-     * Coordinates the should apply captured terminal mode stream from operations helper behavior for the surrounding workflow.
-     */
-
-    @ParameterizedTest(name = "{0}")
-    @MethodSource("capturedModeStreams")
-    void shouldApplyCapturedTerminalModeStreamFromOperations(String name, String stream, CapturedModeState expectedState) {
-        // Given
-        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(12, 3), 20);
-        List<TerminalOperation> operations = new ArrayList<>();
-        TerminalParser parser = new TerminalParser(
-                parserScreen,
-                TerminalParserOptions.defaults(),
-                TerminalSemanticEventListener.IGNORE,
-                operations::add);
-        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(12, 3), 20);
-        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
-
-        // When
-        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
-        operations.forEach(applier::onTerminalOperation);
-
-        // Then
-        assertModeState(replayScreen, expectedState);
-    }
-
-    private static List<String> snapshot(TerminalScreen screen) {
-        return IntStream.range(0, screen.size().rows())
-                .mapToObj(screen::lineText)
-                .toList();
-    }
-    /**
-     * Coordinates the assert mode state helper behavior for the surrounding workflow.
-     */
-
-    private static void assertModeState(TerminalScreen screen, CapturedModeState expectedState) {
-        assertThat(screen.bracketedPaste()).isEqualTo(expectedState.bracketedPaste());
-        assertThat(screen.focusReporting()).isEqualTo(expectedState.focusReporting());
-        assertThat(screen.synchronizedOutput()).isEqualTo(expectedState.synchronizedOutput());
-        assertThat(screen.mouseTrackingMode()).isEqualTo(expectedState.mouseTrackingMode());
-        assertThat(screen.sgrMouseMode()).isEqualTo(expectedState.sgrMouseMode());
-        assertThat(screen.cursorShape()).isEqualTo(expectedState.cursorShape());
-    }
     /**
      * Coordinates the captured streams helper behavior for the surrounding workflow.
      */
-
     private static Stream<Arguments> capturedStreams() {
         return Stream.of(
                 Arguments.of(
@@ -154,10 +53,10 @@ class CapturedTerminalStreamTest {
                         "\u001B[?2004hPASTE\u001B[?2004l",
                         List.of("PASTE       ", "            ", "            ")));
     }
+
     /**
      * Coordinates the captured mode streams helper behavior for the surrounding workflow.
      */
-
     private static Stream<Arguments> capturedModeStreams() {
         return Stream.of(
                 Arguments.of(
@@ -191,10 +90,113 @@ class CapturedTerminalStreamTest {
                                 true,
                                 TerminalCursorShape.DEFAULT)));
     }
+
+    /**
+     * Coordinates the should replay captured terminal stream helper behavior for the surrounding workflow.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("capturedStreams")
+    void shouldReplayCapturedTerminalStream(String name, String stream, List<String> expectedLines) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(snapshot(screen)).isEqualTo(expectedLines);
+    }
+
+    private static List<String> snapshot(TerminalScreen screen) {
+        return IntStream.range(0, screen.size()
+                                        .rows())
+                        .mapToObj(screen::lineText)
+                        .toList();
+    }
+
+    /**
+     * Coordinates the should replay captured terminal stream from operations helper behavior for the surrounding workflow.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("capturedStreams")
+    void shouldReplayCapturedTerminalStreamFromOperations(String name, String stream, List<String> expectedLines) {
+        // Given
+        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
+        List<TerminalOperation> operations = new ArrayList<>();
+        TerminalParser parser = new TerminalParser(
+                parserScreen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE,
+                operations::add);
+        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(12, expectedLines.size()), 20);
+        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
+
+        // When
+        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
+        operations.forEach(applier::onTerminalOperation);
+
+        // Then
+        assertThat(snapshot(replayScreen)).isEqualTo(expectedLines);
+    }
+
+    /**
+     * Coordinates the should apply captured terminal mode stream helper behavior for the surrounding workflow.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("capturedModeStreams")
+    void shouldApplyCapturedTerminalModeStream(String name, String stream, CapturedModeState expectedState) {
+        // Given
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, 3), 20);
+        TerminalParser parser = new TerminalParser(screen);
+
+        // When
+        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertModeState(screen, expectedState);
+    }
+
+    /**
+     * Coordinates the assert mode state helper behavior for the surrounding workflow.
+     */
+    private static void assertModeState(TerminalScreen screen, CapturedModeState expectedState) {
+        assertThat(screen.bracketedPaste()).isEqualTo(expectedState.bracketedPaste());
+        assertThat(screen.focusReporting()).isEqualTo(expectedState.focusReporting());
+        assertThat(screen.synchronizedOutput()).isEqualTo(expectedState.synchronizedOutput());
+        assertThat(screen.mouseTrackingMode()).isEqualTo(expectedState.mouseTrackingMode());
+        assertThat(screen.sgrMouseMode()).isEqualTo(expectedState.sgrMouseMode());
+        assertThat(screen.cursorShape()).isEqualTo(expectedState.cursorShape());
+    }
+
+    /**
+     * Coordinates the should apply captured terminal mode stream from operations helper behavior for the surrounding workflow.
+     */
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("capturedModeStreams")
+    void shouldApplyCapturedTerminalModeStreamFromOperations(String name, String stream, CapturedModeState expectedState) {
+        // Given
+        TerminalScreen parserScreen = new TerminalScreen(new TerminalSize(12, 3), 20);
+        List<TerminalOperation> operations = new ArrayList<>();
+        TerminalParser parser = new TerminalParser(
+                parserScreen,
+                TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE,
+                operations::add);
+        TerminalScreen replayScreen = new TerminalScreen(new TerminalSize(12, 3), 20);
+        TerminalOperationApplier applier = new TerminalOperationApplier(replayScreen);
+
+        // When
+        parser.accept(stream.getBytes(StandardCharsets.UTF_8));
+        operations.forEach(applier::onTerminalOperation);
+
+        // Then
+        assertModeState(replayScreen, expectedState);
+    }
+
     /**
      * Carries captured mode state data across terminal core boundaries.
      */
-
     private record CapturedModeState(
             boolean bracketedPaste,
             boolean focusReporting,

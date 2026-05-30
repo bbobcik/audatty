@@ -15,6 +15,18 @@ public record ConnectionGroup(
         ConfigurationSourceType sourceType
 ) {
 
+    public ConnectionGroup(
+            String id,
+            String name,
+            ConfigurationSourceType sourceType,
+            InheritableTerminalPreferences terminalPreferences,
+            InheritableAuthenticationSettings authenticationSettings,
+            List<ConnectionGroup> groups,
+            List<SavedServerProfile> servers
+    ) {
+        this(id, name, terminalPreferences, authenticationSettings, groups, servers, sourceType);
+    }
+
     public ConnectionGroup {
         if (id == null || id.isBlank()) {
             throw new IllegalArgumentException("Connection group id must be specified");
@@ -39,6 +51,16 @@ public record ConnectionGroup(
             String id,
             String name,
             InheritableTerminalPreferences terminalPreferences,
+            List<ConnectionGroup> groups,
+            List<SavedServerProfile> servers
+    ) {
+        this(id, name, terminalPreferences, null, groups, servers);
+    }
+
+    public ConnectionGroup(
+            String id,
+            String name,
+            InheritableTerminalPreferences terminalPreferences,
             InheritableAuthenticationSettings authenticationSettings,
             List<ConnectionGroup> groups,
             List<SavedServerProfile> servers
@@ -46,31 +68,9 @@ public record ConnectionGroup(
         this(id, name, terminalPreferences, authenticationSettings, groups, servers, null);
     }
 
-    public ConnectionGroup(
-            String id,
-            String name,
-            ConfigurationSourceType sourceType,
-            InheritableTerminalPreferences terminalPreferences,
-            InheritableAuthenticationSettings authenticationSettings,
-            List<ConnectionGroup> groups,
-            List<SavedServerProfile> servers
-    ) {
-        this(id, name, terminalPreferences, authenticationSettings, groups, servers, sourceType);
-    }
-
-    public ConnectionGroup(
-            String id,
-            String name,
-            InheritableTerminalPreferences terminalPreferences,
-            List<ConnectionGroup> groups,
-            List<SavedServerProfile> servers
-    ) {
-        this(id, name, terminalPreferences, null, groups, servers);
-    }
     /**
      * Handles the root operation.
      */
-
     public static ConnectionGroup root() {
         return new ConnectionGroup(
                 "root",
@@ -91,7 +91,9 @@ public record ConnectionGroup(
                 name,
                 terminalPreferences,
                 authenticationSettings,
-                groups.stream().map(group -> group.asSourceType(newSourceType)).toList(),
+                groups.stream()
+                      .map(group -> group.asSourceType(newSourceType))
+                      .toList(),
                 servers,
                 newSourceType);
     }

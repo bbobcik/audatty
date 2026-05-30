@@ -10,14 +10,16 @@ Accepted.
 
 ## Context
 
-Audatty needs diagnostics that are available inside the running application, not only in the external console or file log.
+Audatty needs diagnostics that are available inside the running application, not only in the external console or file
+log.
 The GUI log viewer will need a bounded source of recent log records.
 The buffer must preserve useful problem context without becoming an unbounded transcript or leaking sensitive values.
 
 ## Decision
 
 Audatty configures Logback programmatically during application startup.
-The application entry point bootstraps logging before normal startup logs, Guice injector creation, or module provisioning.
+The application entry point bootstraps logging before normal startup logs, Guice injector creation, or module
+provisioning.
 The bootstrap installs console, per-run file, and internal-memory appenders.
 The existing redaction converters remain part of console and file formatting.
 The internal-memory appender redacts formatted messages and throwable text before storing records.
@@ -30,8 +32,10 @@ The retained area owns 25 percent of the capacity.
 When the all-message area exceeds its capacity, old records are compacted by time-adjacent groups.
 The representative level of a group is the highest log level present in that group.
 Groups whose representative level is `DEBUG` or lower are discarded.
-Groups whose representative level is `INFO` drop `TRACE` and `DEBUG` records, then move the remaining records to retained storage.
-Groups whose representative level is `WARN` or `ERROR` drop `TRACE` records, then move the remaining records to retained storage.
+Groups whose representative level is `INFO` drop `TRACE` and `DEBUG` records, then move the remaining records to
+retained storage.
+Groups whose representative level is `WARN` or `ERROR` drop `TRACE` records, then move the remaining records to retained
+storage.
 When retained storage exceeds its capacity, the oldest retained groups are dropped.
 
 The buffer exposes snapshots for future GUI and diagnostic surfaces.
@@ -39,7 +43,8 @@ Snapshots include fresh all-message records, retained records, byte counters, an
 The buffer does not expose mutable internal lists.
 
 Audatty exposes the internal buffer through a modal diagnostics viewer under `Help -> Diagnostics`.
-The viewer displays records in a brief table, supports a log-level threshold filter, color-codes levels, and indicates records with stack traces in the level column.
+The viewer displays records in a brief table, supports a log-level threshold filter, color-codes levels, and indicates
+records with stack traces in the level column.
 Detailed fields such as logger and thread are shown in the record detail dialog.
 Stack traces are shown only in the record detail dialog so that the table stays readable.
 
@@ -56,4 +61,5 @@ The first GUI log viewer follows that boundary and does not read Logback files o
 
 Unit tests cover group-level compaction for debug-only, info-level, warning-level, and retained-overflow scenarios.
 Unit tests cover diagnostics table filtering and stack-trace presence detection.
-The launch smoke test confirms the early bootstrap still emits console logs during command startup, Guice creation, module binding, and main-window creation.
+The launch smoke test confirms the early bootstrap still emits console logs during command startup, Guice creation,
+module binding, and main-window creation.

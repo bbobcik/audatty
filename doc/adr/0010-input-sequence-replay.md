@@ -68,7 +68,8 @@ This needs a follow-up ADR because inherited command libraries can surprise user
 
 ### Phase 7C: Expect-Like Automation
 
-Consider expect-like behavior only after a separate ADR defines output matching, cancellation, redaction, and safety policy.
+Consider expect-like behavior only after a separate ADR defines output matching, cancellation, redaction, and safety
+policy.
 
 ## Implementation Notes
 

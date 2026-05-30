@@ -13,6 +13,7 @@ import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.function.Consumer;
+
 /**
  * Provides command editor dialog behavior for desktop application code.
  */
@@ -40,23 +41,13 @@ final class CommandEditorDialog extends JDialog {
         setLocationRelativeTo(owner);
     }
 
-    void showEditor() {
-        updateButtons();
-        setVisible(true);
-        editor.requestFocusInWindow();
-    }
-
-    void showEditor(String text) {
-        editor.setText(text == null ? "" : text);
-        showEditor();
-    }
     /**
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
-
     private JPanel contentPane() {
         editor.setLineWrap(false);
-        editor.getDocument().addDocumentListener((SimpleDocumentListener) event -> updateButtons());
+        editor.getDocument()
+              .addDocumentListener((SimpleDocumentListener) event -> updateButtons());
 
         sendButton.addActionListener(event -> send(CommandEditorModel.exact(editor.getText())));
         sendEnterButton.addActionListener(event -> send(CommandEditorModel.withEnter(editor.getText())));
@@ -73,10 +64,16 @@ final class CommandEditorDialog extends JDialog {
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
     }
+
+    private void updateButtons() {
+        boolean canSend = CommandEditorModel.canSend(editor.getText());
+        sendButton.setEnabled(canSend);
+        sendEnterButton.setEnabled(canSend);
+    }
+
     /**
      * Coordinates the send helper behavior for the surrounding workflow.
      */
-
     private void send(String text) {
         if (!CommandEditorModel.canSend(text)) {
             return;
@@ -84,23 +81,28 @@ final class CommandEditorDialog extends JDialog {
         sender.accept(text);
     }
 
-    private void updateButtons() {
-        boolean canSend = CommandEditorModel.canSend(editor.getText());
-        sendButton.setEnabled(canSend);
-        sendEnterButton.setEnabled(canSend);
+    void showEditor(String text) {
+        editor.setText(text == null ? "" : text);
+        showEditor();
     }
+
+    void showEditor() {
+        updateButtons();
+        setVisible(true);
+        editor.requestFocusInWindow();
+    }
+
     /**
      * Defines the contract for simple document listener integrations in desktop application code.
      */
-
     private interface SimpleDocumentListener extends DocumentListener {
-
-        void update(DocumentEvent event);
 
         @Override
         default void insertUpdate(DocumentEvent event) {
             update(event);
         }
+
+        void update(DocumentEvent event);
 
         @Override
         default void removeUpdate(DocumentEvent event) {

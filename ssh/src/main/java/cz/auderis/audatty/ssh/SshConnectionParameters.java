@@ -5,12 +5,12 @@ import java.util.List;
 /**
  * Complete runtime parameters needed to open an SSH shell session.
  *
- * @param host remote host
- * @param port remote SSH port
- * @param username SSH username
- * @param authentication authentication method and material
- * @param antiIdlePolicy optional shell anti-idle policy
- * @param keepalivePolicy optional SSH transport keepalive policy
+ * @param host                remote host
+ * @param port                remote SSH port
+ * @param username            SSH username
+ * @param authentication      authentication method and material
+ * @param antiIdlePolicy      optional shell anti-idle policy
+ * @param keepalivePolicy     optional SSH transport keepalive policy
  * @param portForwardingRules enabled or disabled forwarding rules for the session
  */
 public record SshConnectionParameters(
@@ -22,6 +22,16 @@ public record SshConnectionParameters(
         SshKeepalivePolicy keepalivePolicy,
         List<SshPortForwardingRule> portForwardingRules
 ) {
+
+    public SshConnectionParameters(
+            String host,
+            int port,
+            String username,
+            SshAuthentication authentication,
+            SshAntiIdlePolicy antiIdlePolicy
+    ) {
+        this(host, port, username, authentication, antiIdlePolicy, null, null);
+    }
 
     public SshConnectionParameters {
         if (host == null || host.isBlank()) {
@@ -47,16 +57,6 @@ public record SshConnectionParameters(
         } else {
             portForwardingRules = List.copyOf(portForwardingRules);
         }
-    }
-
-    public SshConnectionParameters(
-            String host,
-            int port,
-            String username,
-            SshAuthentication authentication,
-            SshAntiIdlePolicy antiIdlePolicy
-    ) {
-        this(host, port, username, authentication, antiIdlePolicy, null, null);
     }
 
     public SshConnectionParameters(

@@ -1,4 +1,5 @@
 package cz.auderis.audatty.terminal.core.paste;
+
 /**
  * Carries paste inspection range data across terminal paste inspection boundaries.
  */

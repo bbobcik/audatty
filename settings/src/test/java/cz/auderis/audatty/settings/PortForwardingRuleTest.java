@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Provides port forwarding rule test behavior for persisted settings code.
  */
@@ -26,10 +27,10 @@ class PortForwardingRuleTest {
         assertThat(rule.bindHost()).isEqualTo("127.0.0.1");
         assertThat(rule.id()).isNotBlank();
     }
+
     /**
      * Coordinates the should ignore target for dynamic forwarding helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldIgnoreTargetForDynamicForwarding() {
         PortForwardingRule rule = new PortForwardingRule("", "socks", PortForwardingKind.DYNAMIC, true, "127.0.0.1", 1080, "ignored", 22);

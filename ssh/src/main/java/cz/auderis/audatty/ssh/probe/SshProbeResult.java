@@ -54,10 +54,10 @@ public record SshProbeResult(
                 true,
                 parsedFields);
     }
+
     /**
      * Handles the timed out operation.
      */
-
     public static SshProbeResult timedOut(SshProbeDefinition definition, Duration duration) {
         return new SshProbeResult(
                 definition.id(),

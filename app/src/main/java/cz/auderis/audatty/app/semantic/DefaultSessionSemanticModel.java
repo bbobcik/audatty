@@ -12,6 +12,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
 /**
  * Provides default session semantic model behavior for semantic session code.
  */
@@ -70,10 +71,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     public DefaultSessionSemanticModel() {
         this(Clock.systemUTC(), DEFAULT_RECENT_EVENT_LIMIT);
     }
+
     /**
      * Coordinates the default session semantic model helper behavior for the surrounding workflow.
      */
-
     public DefaultSessionSemanticModel(Clock clock, int recentEventLimit) {
         if (recentEventLimit < 1) {
             throw new IllegalArgumentException("Recent semantic event limit must be positive");
@@ -92,13 +93,18 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.updatedAt = this.clock.instant();
         this.lastActivityAt = this.updatedAt;
     }
+
     /**
      * Updates the set remote host value.
      */
-
     public synchronized void setRemoteHost(String remoteHost) {
         this.remoteHost = remoteHost == null ? "" : remoteHost;
         touch(clock.instant());
+    }
+
+    private void touch(Instant now) {
+        updatedAt = now;
+        lastActivityAt = now;
     }
 
     /**
@@ -151,13 +157,46 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     }
 
     /**
+     * Coordinates the discrepancies helper behavior for the surrounding workflow.
+     */
+    private List<SessionSemanticDiscrepancy> discrepancies() {
+        List<SessionSemanticDiscrepancy> discrepancies = new ArrayList<>();
+        if (currentDirectory != null && currentDirectory.hostMismatch()) {
+            discrepancies.add(new SessionSemanticDiscrepancy(
+                    "CURRENT_DIRECTORY_HOST_MISMATCH",
+                    "WARNING",
+                    currentDirectory.provenance()
+                                    .source(),
+                    currentDirectory.provenance()
+                                    .observedAt()));
+        }
+        if (shellStateProvenance != null && shellStateProvenance.confidence() == SemanticObservationConfidence.LOW) {
+            discrepancies.add(new SessionSemanticDiscrepancy(
+                    "LOW_CONFIDENCE_SHELL_STATE",
+                    "INFO",
+                    shellStateProvenance.source(),
+                    shellStateProvenance.observedAt()));
+        }
+        if (lastExitStatusProvenance != null && lastExitStatusProvenance.confidence() == SemanticObservationConfidence.LOW) {
+            discrepancies.add(new SessionSemanticDiscrepancy(
+                    "LOW_CONFIDENCE_EXIT_STATUS",
+                    "INFO",
+                    lastExitStatusProvenance.source(),
+                    lastExitStatusProvenance.observedAt()));
+        }
+        return List.copyOf(discrepancies);
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
     public synchronized SessionPolicyContext policyContext() {
         return new SessionPolicyContext(
-                Optional.ofNullable(identity).map(SessionIdentity::sessionId),
-                Optional.ofNullable(identity).map(SessionIdentity::savedServerId),
+                Optional.ofNullable(identity)
+                        .map(SessionIdentity::sessionId),
+                Optional.ofNullable(identity)
+                        .map(SessionIdentity::savedServerId),
                 Optional.ofNullable(connectionState),
                 shellState,
                 Optional.ofNullable(selected),
@@ -168,13 +207,14 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                         .orElse(false),
                 Optional.ofNullable(featurePolicy),
                 recentLocalActivities.stream()
-                        .map(activity -> activity.type().name())
-                        .distinct()
-                        .toList(),
+                                     .map(activity -> activity.type()
+                                                              .name())
+                                     .distinct()
+                                     .toList(),
                 recentHeuristicObservations.stream()
-                        .map(SemanticObservation::kind)
-                        .distinct()
-                        .toList());
+                                           .map(SemanticObservation::kind)
+                                           .distinct()
+                                           .toList());
     }
 
     /**
@@ -192,10 +232,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 now);
         touch(now);
     }
+
     /**
      * Records the record session started observation for diagnostics and semantic state.
      */
-
     public synchronized void recordSessionStarted(boolean selected) {
         Instant now = clock.instant();
         if (sessionStartedAt == null) {
@@ -208,10 +248,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 now);
         touch(now);
     }
+
     /**
      * Records the record selected observation for diagnostics and semantic state.
      */
-
     public synchronized void recordSelected(boolean selected) {
         Instant now = clock.instant();
         this.selected = selected;
@@ -221,10 +261,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 now);
         touch(now);
     }
+
     /**
      * Records the record connection state observation for diagnostics and semantic state.
      */
-
     public synchronized void recordConnectionState(String connectionState) {
         if (connectionState == null || connectionState.isBlank()) {
             return;
@@ -238,10 +278,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.debug("Session semantic connection state recorded state={}", connectionState);
     }
+
     /**
      * Records the record connection step observation for diagnostics and semantic state.
      */
-
     public synchronized void recordConnectionStep(String step, String status, String source, String detail) {
         if (step == null || step.isBlank()) {
             return;
@@ -254,10 +294,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.info("Session semantic connection step recorded step={} status={} source={}", step, status, source);
     }
+
     /**
      * Records the record bytes received observation for diagnostics and semantic state.
      */
-
     public synchronized void recordBytesReceived(int byteCount) {
         if (byteCount <= 0) {
             return;
@@ -267,10 +307,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         lastReceivedAt = now;
         touch(now);
     }
+
     /**
      * Records the record bytes sent observation for diagnostics and semantic state.
      */
-
     public synchronized void recordBytesSent(int byteCount) {
         if (byteCount <= 0) {
             return;
@@ -280,10 +320,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         lastSentAt = now;
         touch(now);
     }
+
     /**
      * Records the record terminal input observation for diagnostics and semantic state.
      */
-
     public synchronized void recordTerminalInput(int byteCount) {
         if (byteCount <= 0 || shellState != SessionShellState.PROMPT_IDLE) {
             return;
@@ -297,19 +337,19 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.debug("Session semantic shell state changed state={}", shellState);
     }
+
     /**
      * Records the record reconnect requested observation for diagnostics and semantic state.
      */
-
     public synchronized void recordReconnectRequested() {
         reconnectCount++;
         touch(clock.instant());
         log.info("Session semantic reconnect requested reconnectCount={}", reconnectCount);
     }
+
     /**
      * Records the record terminal size observation for diagnostics and semantic state.
      */
-
     public synchronized void recordTerminalSize(TerminalSize terminalSize) {
         if (terminalSize == null) {
             return;
@@ -323,10 +363,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.debug("Session semantic terminal size recorded size={}", terminalSize);
     }
+
     /**
      * Records the record terminal focus observation for diagnostics and semantic state.
      */
-
     public synchronized void recordTerminalFocus(boolean focused) {
         Instant now = clock.instant();
         terminalFocused = focused;
@@ -336,10 +376,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 now);
         touch(now);
     }
+
     /**
      * Records the record alternate screen observation for diagnostics and semantic state.
      */
-
     public synchronized void recordAlternateScreen(boolean alternateScreen) {
         Instant now = clock.instant();
         this.alternateScreen = alternateScreen;
@@ -350,10 +390,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.debug("Session semantic alternate-screen state recorded alternateScreen={}", alternateScreen);
     }
+
     /**
      * Records the record special key mode observation for diagnostics and semantic state.
      */
-
     public synchronized void recordSpecialKeyMode(boolean specialKeysSentToServer) {
         Instant now = clock.instant();
         this.specialKeysSentToServer = specialKeysSentToServer;
@@ -364,10 +404,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.info("Session semantic special-key mode recorded sentToServer={}", specialKeysSentToServer);
     }
+
     /**
      * Records the record parser plugin observation for diagnostics and semantic state.
      */
-
     public synchronized void recordParserPlugin(String parserPluginId) {
         if (parserPluginId == null || parserPluginId.isBlank()) {
             return;
@@ -381,10 +421,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.info("Session semantic parser plugin recorded parserPluginId={}", parserPluginId);
     }
+
     /**
      * Records the record terminal identity observation for diagnostics and semantic state.
      */
-
     public synchronized void recordTerminalIdentity(String term, List<String> environmentVariableNames) {
         if (term == null || term.isBlank()) {
             return;
@@ -402,10 +442,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 term,
                 environmentVariableNames == null ? 0 : environmentVariableNames.size());
     }
+
     /**
      * Records the record feature policy observation for diagnostics and semantic state.
      */
-
     public synchronized void recordFeaturePolicy(SessionFeaturePolicyState featurePolicy) {
         if (featurePolicy == null) {
             return;
@@ -419,10 +459,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.info("Session semantic feature policy recorded pastePolicy={}", featurePolicy.pastePolicy());
     }
+
     /**
      * Records the record local activity observation for diagnostics and semantic state.
      */
-
     public synchronized void recordLocalActivity(SessionLocalActivityType type, String source, java.util.Map<String, String> attributes) {
         Instant now = clock.instant();
         recentLocalActivities.add(new SessionLocalActivity(type, source, now, attributes));
@@ -432,18 +472,18 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         touch(now);
         log.debug("Session semantic local activity recorded type={} source={}", type, source);
     }
+
     /**
      * Records the record heuristic observations observation for diagnostics and semantic state.
      */
-
     public synchronized void recordHeuristicObservations(List<SemanticObservation> observations) {
         if (observations == null || observations.isEmpty()) {
             return;
         }
         Instant now = clock.instant();
         observations.stream()
-                .filter(observation -> observation != null)
-                .forEach(recentHeuristicObservations::add);
+                    .filter(observation -> observation != null)
+                    .forEach(recentHeuristicObservations::add);
         while (recentHeuristicObservations.size() > recentEventLimit) {
             recentHeuristicObservations.removeFirst();
         }
@@ -462,11 +502,14 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         Instant now = clock.instant();
         addRecentEvent(event);
         if (event.type() == TerminalSemanticEventType.CURRENT_DIRECTORY) {
-            String announcedHost = event.attributes().getOrDefault("host", "");
+            String announcedHost = event.attributes()
+                                        .getOrDefault("host", "");
             currentDirectory = new SessionCurrentDirectory(
-                    event.attributes().getOrDefault("uri", ""),
+                    event.attributes()
+                         .getOrDefault("uri", ""),
                     announcedHost,
-                    event.attributes().getOrDefault("path", ""),
+                    event.attributes()
+                         .getOrDefault("path", ""),
                     remoteHost,
                     hostMismatch(announcedHost, remoteHost),
                     now,
@@ -475,10 +518,13 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             applyShellMarker(event, now);
         } else if (event.type() == TerminalSemanticEventType.TERMINAL_MODE_CHANGED) {
             terminalFeatures = terminalFeatures.withMode(
-                    event.attributes().getOrDefault("mode", ""),
-                    Boolean.parseBoolean(event.attributes().getOrDefault("enabled", "false")));
+                    event.attributes()
+                         .getOrDefault("mode", ""),
+                    Boolean.parseBoolean(event.attributes()
+                                              .getOrDefault("enabled", "false")));
         } else if (event.type() == TerminalSemanticEventType.CURSOR_SHAPE_CHANGED) {
-            terminalFeatures = terminalFeatures.withCursorShape(event.attributes().getOrDefault("shape", "DEFAULT"));
+            terminalFeatures = terminalFeatures.withCursorShape(event.attributes()
+                                                                     .getOrDefault("shape", "DEFAULT"));
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
             applyHyperlink(event, now);
         }
@@ -491,12 +537,19 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             recentTerminalEvents.removeFirst();
         }
     }
+
+    private boolean hostMismatch(String announcedHost, String expectedHost) {
+        return !announcedHost.isBlank()
+                && !expectedHost.isBlank()
+                && !announcedHost.equalsIgnoreCase(expectedHost);
+    }
+
     /**
      * Applies the apply shell marker operation to the current state.
      */
-
     private void applyShellMarker(TerminalSemanticEvent event, Instant now) {
-        String marker = event.attributes().getOrDefault("marker", "");
+        String marker = event.attributes()
+                             .getOrDefault("marker", "");
         if ("A".equals(marker)) {
             SemanticObservationConfidence confidence = promptStartConfidence();
             shellState = SessionShellState.PROMPT_RENDERING;
@@ -514,7 +567,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             lastExitStatusProvenance = null;
         } else if ("D".equals(marker)) {
             SemanticObservationConfidence confidence = commandFinishedConfidence();
-            Integer parsedExitStatus = parseExitStatus(event.attributes().get("parameters"));
+            Integer parsedExitStatus = parseExitStatus(event.attributes()
+                                                            .get("parameters"));
             finishCommand(now, parsedExitStatus, confidence);
             shellState = SessionShellState.COMMAND_FINISHED;
             shellStateProvenance = osc133Provenance(now, confidence);
@@ -527,10 +581,79 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             lastExitStatusProvenance = null;
         }
     }
+
+    /**
+     * Applies the apply hyperlink operation to the current state.
+     */
+    private void applyHyperlink(TerminalSemanticEvent event, Instant now) {
+        boolean active = Boolean.parseBoolean(event.attributes()
+                                                   .getOrDefault("active", "false"));
+        if (active) {
+            pendingHyperlink = new PendingHyperlink(
+                    event.attributes()
+                         .getOrDefault("uri", ""),
+                    event.attributes()
+                         .getOrDefault("id", ""),
+                    parsePosition(event.attributes()
+                                       .get("column")),
+                    parsePosition(event.attributes()
+                                       .get("row")));
+            return;
+        }
+        if (pendingHyperlink == null) {
+            return;
+        }
+        SessionSemanticProvenance provenance = new SessionSemanticProvenance(
+                "OSC8",
+                SemanticObservationConfidence.MEDIUM,
+                now);
+        recentHyperlinkRanges.add(new SessionHyperlinkRange(
+                pendingHyperlink.uri(),
+                pendingHyperlink.id(),
+                pendingHyperlink.startColumn(),
+                pendingHyperlink.startRow(),
+                parsePosition(event.attributes()
+                                   .get("column")),
+                parsePosition(event.attributes()
+                                   .get("row")),
+                now,
+                provenance));
+        while (recentHyperlinkRanges.size() > recentEventLimit) {
+            recentHyperlinkRanges.removeFirst();
+        }
+        pendingHyperlink = null;
+    }
+
+    private SemanticObservationConfidence promptStartConfidence() {
+        return shellState == SessionShellState.COMMAND_RUNNING
+                ? SemanticObservationConfidence.LOW
+                : SemanticObservationConfidence.MEDIUM;
+    }
+
+    private SessionSemanticProvenance osc133Provenance(Instant now, SemanticObservationConfidence confidence) {
+        return new SessionSemanticProvenance("OSC133", confidence, now);
+    }
+
+    private SemanticObservationConfidence promptEndConfidence() {
+        return shellState == SessionShellState.PROMPT_RENDERING
+                ? SemanticObservationConfidence.MEDIUM
+                : SemanticObservationConfidence.LOW;
+    }
+
+    /**
+     * Coordinates the command start confidence helper behavior for the surrounding workflow.
+     */
+    private SemanticObservationConfidence commandStartConfidence() {
+        return shellState == SessionShellState.COMMAND_EDITING
+                || shellState == SessionShellState.PROMPT_IDLE
+                || shellState == SessionShellState.UNKNOWN
+                ? SemanticObservationConfidence.MEDIUM
+                : SemanticObservationConfidence.LOW;
+    }
+
     /**
      * Coordinates the start command helper behavior for the surrounding workflow.
      */
-
     private void startCommand(Instant now, SemanticObservationConfidence confidence) {
         if (pendingCommand != null) {
             addCommandTranscript(pendingCommand.toEntry(
@@ -548,10 +671,32 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 bytesReceived,
                 osc133Provenance(now, confidence));
     }
+
+    private SemanticObservationConfidence commandFinishedConfidence() {
+        return shellState == SessionShellState.COMMAND_RUNNING
+                ? SemanticObservationConfidence.MEDIUM
+                : SemanticObservationConfidence.LOW;
+    }
+
+    /**
+     * Parses the parse exit status value from user or protocol input.
+     */
+    private Integer parseExitStatus(String parameters) {
+        if (parameters == null || parameters.isBlank()) {
+            return null;
+        }
+        String firstParameter = parameters.split(";", 2)[0];
+        try {
+            return Integer.parseInt(firstParameter);
+        } catch (NumberFormatException exception) {
+            log.debug("Ignoring invalid command exit status value={}", firstParameter, exception);
+            return null;
+        }
+    }
+
     /**
      * Coordinates the finish command helper behavior for the surrounding workflow.
      */
-
     private void finishCommand(Instant now, Integer exitStatus, SemanticObservationConfidence confidence) {
         if (pendingCommand == null) {
             addCommandTranscript(new SessionCommandTranscriptEntry(
@@ -575,88 +720,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 osc133Provenance(now, confidence)));
         pendingCommand = null;
     }
-    /**
-     * Coordinates the add command transcript helper behavior for the surrounding workflow.
-     */
 
-    private void addCommandTranscript(SessionCommandTranscriptEntry entry) {
-        recentCommandTranscript.add(entry);
-        while (recentCommandTranscript.size() > recentEventLimit) {
-            recentCommandTranscript.removeFirst();
-        }
-    }
-
-    private SessionSemanticProvenance osc133Provenance(Instant now, SemanticObservationConfidence confidence) {
-        return new SessionSemanticProvenance("OSC133", confidence, now);
-    }
-
-    private SemanticObservationConfidence promptStartConfidence() {
-        return shellState == SessionShellState.COMMAND_RUNNING
-                ? SemanticObservationConfidence.LOW
-                : SemanticObservationConfidence.MEDIUM;
-    }
-
-    private SemanticObservationConfidence promptEndConfidence() {
-        return shellState == SessionShellState.PROMPT_RENDERING
-                ? SemanticObservationConfidence.MEDIUM
-                : SemanticObservationConfidence.LOW;
-    }
-    /**
-     * Coordinates the command start confidence helper behavior for the surrounding workflow.
-     */
-
-    private SemanticObservationConfidence commandStartConfidence() {
-        return shellState == SessionShellState.COMMAND_EDITING
-                || shellState == SessionShellState.PROMPT_IDLE
-                || shellState == SessionShellState.UNKNOWN
-                ? SemanticObservationConfidence.MEDIUM
-                : SemanticObservationConfidence.LOW;
-    }
-
-    private SemanticObservationConfidence commandFinishedConfidence() {
-        return shellState == SessionShellState.COMMAND_RUNNING
-                ? SemanticObservationConfidence.MEDIUM
-                : SemanticObservationConfidence.LOW;
-    }
-    /**
-     * Applies the apply hyperlink operation to the current state.
-     */
-
-    private void applyHyperlink(TerminalSemanticEvent event, Instant now) {
-        boolean active = Boolean.parseBoolean(event.attributes().getOrDefault("active", "false"));
-        if (active) {
-            pendingHyperlink = new PendingHyperlink(
-                    event.attributes().getOrDefault("uri", ""),
-                    event.attributes().getOrDefault("id", ""),
-                    parsePosition(event.attributes().get("column")),
-                    parsePosition(event.attributes().get("row")));
-            return;
-        }
-        if (pendingHyperlink == null) {
-            return;
-        }
-        SessionSemanticProvenance provenance = new SessionSemanticProvenance(
-                "OSC8",
-                SemanticObservationConfidence.MEDIUM,
-                now);
-        recentHyperlinkRanges.add(new SessionHyperlinkRange(
-                pendingHyperlink.uri(),
-                pendingHyperlink.id(),
-                pendingHyperlink.startColumn(),
-                pendingHyperlink.startRow(),
-                parsePosition(event.attributes().get("column")),
-                parsePosition(event.attributes().get("row")),
-                now,
-                provenance));
-        while (recentHyperlinkRanges.size() > recentEventLimit) {
-            recentHyperlinkRanges.removeFirst();
-        }
-        pendingHyperlink = null;
-    }
     /**
      * Parses the parse position value from user or protocol input.
      */
-
     private int parsePosition(String value) {
         if (value == null || value.isBlank()) {
             return -1;
@@ -668,72 +735,26 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             return -1;
         }
     }
+
     /**
-     * Parses the parse exit status value from user or protocol input.
+     * Coordinates the add command transcript helper behavior for the surrounding workflow.
      */
-
-    private Integer parseExitStatus(String parameters) {
-        if (parameters == null || parameters.isBlank()) {
-            return null;
-        }
-        String firstParameter = parameters.split(";", 2)[0];
-        try {
-            return Integer.parseInt(firstParameter);
-        } catch (NumberFormatException exception) {
-            log.debug("Ignoring invalid command exit status value={}", firstParameter, exception);
-            return null;
+    private void addCommandTranscript(SessionCommandTranscriptEntry entry) {
+        recentCommandTranscript.add(entry);
+        while (recentCommandTranscript.size() > recentEventLimit) {
+            recentCommandTranscript.removeFirst();
         }
     }
 
-    private boolean hostMismatch(String announcedHost, String expectedHost) {
-        return !announcedHost.isBlank()
-                && !expectedHost.isBlank()
-                && !announcedHost.equalsIgnoreCase(expectedHost);
-    }
-    /**
-     * Coordinates the discrepancies helper behavior for the surrounding workflow.
-     */
-
-    private List<SessionSemanticDiscrepancy> discrepancies() {
-        List<SessionSemanticDiscrepancy> discrepancies = new ArrayList<>();
-        if (currentDirectory != null && currentDirectory.hostMismatch()) {
-            discrepancies.add(new SessionSemanticDiscrepancy(
-                    "CURRENT_DIRECTORY_HOST_MISMATCH",
-                    "WARNING",
-                    currentDirectory.provenance().source(),
-                    currentDirectory.provenance().observedAt()));
-        }
-        if (shellStateProvenance != null && shellStateProvenance.confidence() == SemanticObservationConfidence.LOW) {
-            discrepancies.add(new SessionSemanticDiscrepancy(
-                    "LOW_CONFIDENCE_SHELL_STATE",
-                    "INFO",
-                    shellStateProvenance.source(),
-                    shellStateProvenance.observedAt()));
-        }
-        if (lastExitStatusProvenance != null && lastExitStatusProvenance.confidence() == SemanticObservationConfidence.LOW) {
-            discrepancies.add(new SessionSemanticDiscrepancy(
-                    "LOW_CONFIDENCE_EXIT_STATUS",
-                    "INFO",
-                    lastExitStatusProvenance.source(),
-                    lastExitStatusProvenance.observedAt()));
-        }
-        return List.copyOf(discrepancies);
-    }
-
-    private void touch(Instant now) {
-        updatedAt = now;
-        lastActivityAt = now;
-    }
     /**
      * Carries pending hyperlink data across semantic session boundaries.
      */
-
     private record PendingHyperlink(String uri, String id, int startColumn, int startRow) {
     }
+
     /**
      * Carries pending command data across semantic session boundaries.
      */
-
     private record PendingCommand(
             long sequence,
             String remoteHost,
@@ -747,7 +768,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 Integer exitStatus,
                 long outputEndBytes,
                 boolean complete,
-                SessionSemanticProvenance finishProvenance) {
+                SessionSemanticProvenance finishProvenance
+        ) {
             return new SessionCommandTranscriptEntry(
                     sequence,
                     remoteHost,

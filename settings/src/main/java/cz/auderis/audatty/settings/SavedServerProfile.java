@@ -28,9 +28,24 @@ public record SavedServerProfile(
         List<PortForwardingRule> portForwardingRules
 ) {
 
+    public SavedServerProfile(
+            String id,
+            String name,
+            String host,
+            int port,
+            String username,
+            SavedServerAuthentication authentication,
+            String privateKeyFile,
+            String startupCommand,
+            InheritableTerminalPreferences terminalPreferences
+    ) {
+        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, false, null, null, null, null);
+    }
+
     public SavedServerProfile {
         if (id == null || id.isBlank()) {
-            id = UUID.randomUUID().toString();
+            id = UUID.randomUUID()
+                     .toString();
         }
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Saved server name must be specified");
@@ -71,42 +86,6 @@ public record SavedServerProfile(
         } else {
             portForwardingRules = List.copyOf(portForwardingRules);
         }
-    }
-    /**
-     * Handles the password operation.
-     */
-
-    public static SavedServerProfile password(String name, String host, int port, String username) {
-        return new SavedServerProfile(
-                UUID.randomUUID().toString(),
-                name,
-                host,
-                port,
-                username,
-                SavedServerAuthentication.PASSWORD,
-                "",
-                "",
-                "",
-                InheritableTerminalPreferences.empty(),
-                false,
-                McpAccessPreset.OFF,
-                AntiIdleSettings.disabled(),
-                SshKeepaliveSettings.disabled(),
-                List.of());
-    }
-
-    public SavedServerProfile(
-            String id,
-            String name,
-            String host,
-            int port,
-            String username,
-            SavedServerAuthentication authentication,
-            String privateKeyFile,
-            String startupCommand,
-            InheritableTerminalPreferences terminalPreferences
-    ) {
-        this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, "", terminalPreferences, false, null, null, null, null);
     }
 
     public SavedServerProfile(
@@ -193,5 +172,28 @@ public record SavedServerProfile(
     ) {
         this(id, name, host, port, username, authentication, privateKeyFile, startupCommand, presentationTitle, terminalPreferences,
                 mcpAccessPreset != null && mcpAccessPreset.exposesProfile(), mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules);
+    }
+
+    /**
+     * Handles the password operation.
+     */
+    public static SavedServerProfile password(String name, String host, int port, String username) {
+        return new SavedServerProfile(
+                UUID.randomUUID()
+                    .toString(),
+                name,
+                host,
+                port,
+                username,
+                SavedServerAuthentication.PASSWORD,
+                "",
+                "",
+                "",
+                InheritableTerminalPreferences.empty(),
+                false,
+                McpAccessPreset.OFF,
+                AntiIdleSettings.disabled(),
+                SshKeepaliveSettings.disabled(),
+                List.of());
     }
 }

@@ -1,4 +1,5 @@
 package cz.auderis.audatty.terminal.core;
+
 /**
  * Provides default terminal parser plugin behavior for terminal core code.
  */
@@ -25,7 +26,8 @@ public final class DefaultTerminalParserPlugin implements TerminalParserPlugin {
             TerminalScreen screen,
             TerminalParserOptions options,
             TerminalSemanticEventListener semanticEventListener,
-            TerminalOperationListener operationListener) {
+            TerminalOperationListener operationListener
+    ) {
         return new TerminalParser(screen, options, semanticEventListener, operationListener);
     }
 

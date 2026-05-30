@@ -8,6 +8,7 @@ import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
 import cz.auderis.audatty.mcp.api.McpTool;
 import lombok.extern.slf4j.Slf4j;
+
 /**
  * Provides terminal control mcp operations behavior for desktop application code.
  */
@@ -27,14 +28,14 @@ final class TerminalControlMcpOperations implements McpOperations {
     private final AppMcpSessionRegistry sessionRegistry;
     private final AppMcpSessionLifecycleService lifecycleService;
 
+    TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry) {
+        this(sessionRegistry, new AppMcpSessionLifecycleService());
+    }
+
     @Inject
     TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry, AppMcpSessionLifecycleService lifecycleService) {
         this.sessionRegistry = sessionRegistry;
         this.lifecycleService = lifecycleService;
-    }
-
-    TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry) {
-        this(sessionRegistry, new AppMcpSessionLifecycleService());
     }
 
     @McpTool(
@@ -115,6 +116,13 @@ final class TerminalControlMcpOperations implements McpOperations {
         return sessionRegistry.waitForState(request.sessionId(), request.state(), timeoutMillis(request.timeoutMillis()));
     }
 
+    private int timeoutMillis(Integer timeoutMillis) {
+        if (timeoutMillis == null || timeoutMillis <= 0) {
+            return 5_000;
+        }
+        return Math.min(timeoutMillis, 60_000);
+    }
+
     @McpTool(
             name = CONTROL_GRANT_REQUEST_TOOL_NAME,
             description = "Request exclusive MCP terminal control for one active session.",
@@ -156,7 +164,8 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal text tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
                 request.clientId(),
-                request.text() == null ? 0 : request.text().length());
+                request.text() == null ? 0 : request.text()
+                                                    .length());
         return sessionRegistry.sendText(request.sessionId(), request.clientId(), request.text());
     }
 
@@ -175,7 +184,8 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal command tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
                 request.clientId(),
-                request.command() == null ? 0 : request.command().length());
+                request.command() == null ? 0 : request.command()
+                                                       .length());
         return sessionRegistry.runCommand(request.sessionId(), request.clientId(), request.command());
     }
 
@@ -194,7 +204,8 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal paste tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
                 request.clientId(),
-                request.text().length());
+                request.text()
+                       .length());
         return sessionRegistry.sendPaste(request.sessionId(), request.clientId(), request.text());
     }
 
@@ -244,14 +255,8 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal keys tool invoked sessionId={} clientId={} keyCount={}",
                 request.sessionId(),
                 request.clientId(),
-                request.keys().size());
+                request.keys()
+                       .size());
         return sessionRegistry.sendKeys(request.sessionId(), request.clientId(), request.keys());
-    }
-
-    private int timeoutMillis(Integer timeoutMillis) {
-        if (timeoutMillis == null || timeoutMillis <= 0) {
-            return 5_000;
-        }
-        return Math.min(timeoutMillis, 60_000);
     }
 }

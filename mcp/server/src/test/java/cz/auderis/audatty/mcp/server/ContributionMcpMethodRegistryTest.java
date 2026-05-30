@@ -12,15 +12,16 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Provides contribution mcp method registry test behavior for MCP server code.
  */
 
 class ContributionMcpMethodRegistryTest {
+
     /**
      * Coordinates the should register resources and read them helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRegisterResourcesAndReadThem() {
         // Given
@@ -36,10 +37,10 @@ class ContributionMcpMethodRegistryTest {
                 });
         assertThat(registry.readResource("audatty://application/status")).isEqualTo(Map.of("state", "running"));
     }
+
     /**
      * Coordinates the should register tool annotation metadata helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRegisterToolAnnotationMetadata() {
         // Given
@@ -50,11 +51,16 @@ class ContributionMcpMethodRegistryTest {
                 .singleElement()
                 .satisfies(tool -> {
                     assertThat(tool.name()).isEqualTo("application.status");
-                    assertThat(tool.annotations().title()).isEqualTo("Application status");
-                    assertThat(tool.annotations().readOnlyHint()).isTrue();
-                    assertThat(tool.annotations().destructiveHint()).isFalse();
-                    assertThat(tool.annotations().idempotentHint()).isTrue();
-                    assertThat(tool.annotations().openWorldHint()).isFalse();
+                    assertThat(tool.annotations()
+                                   .title()).isEqualTo("Application status");
+                    assertThat(tool.annotations()
+                                   .readOnlyHint()).isTrue();
+                    assertThat(tool.annotations()
+                                   .destructiveHint()).isFalse();
+                    assertThat(tool.annotations()
+                                   .idempotentHint()).isTrue();
+                    assertThat(tool.annotations()
+                                   .openWorldHint()).isFalse();
                 });
         assertThat(registry.callTool("application.status", Map.of("client", "test"))).isEqualTo(Map.of("client", "test"));
     }
@@ -106,9 +112,9 @@ class ContributionMcpMethodRegistryTest {
             return Map.of("state", "running");
         }
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Object callTool(String name, Map<String, Object> arguments) {
             return arguments;

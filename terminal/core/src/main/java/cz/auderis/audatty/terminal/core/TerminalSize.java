@@ -1,4 +1,5 @@
 package cz.auderis.audatty.terminal.core;
+
 /**
  * Carries terminal size data across terminal core boundaries.
  */

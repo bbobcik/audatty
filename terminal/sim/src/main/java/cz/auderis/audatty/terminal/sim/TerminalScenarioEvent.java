@@ -1,6 +1,7 @@
 package cz.auderis.audatty.terminal.sim;
 
 import java.util.HexFormat;
+
 /**
  * Carries terminal scenario event data across terminal simulation boundaries.
  */
@@ -27,6 +28,7 @@ public record TerminalScenarioEvent(TerminalScenarioEventType type, byte[] bytes
      * Handles the bytes as hex operation.
      */
     public String bytesAsHex() {
-        return HexFormat.of().formatHex(bytes);
+        return HexFormat.of()
+                        .formatHex(bytes);
     }
 }

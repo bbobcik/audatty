@@ -7,15 +7,16 @@ import org.junit.jupiter.api.Test;
 import java.nio.charset.StandardCharsets;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides terminal scenario recorder test behavior for terminal simulation code.
  */
 
 class TerminalScenarioRecorderTest {
+
     /**
      * Coordinates the should export deterministic scenario capture helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldExportDeterministicScenarioCapture() {
         // Given

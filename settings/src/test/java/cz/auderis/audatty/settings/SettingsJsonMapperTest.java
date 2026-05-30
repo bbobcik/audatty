@@ -6,21 +6,22 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides settings json mapper test behavior for persisted settings code.
  */
 
 class SettingsJsonMapperTest {
+
     /**
      * Coordinates the should round trip application settings helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRoundTripApplicationSettings() throws Exception {
         // Given
         ObjectMapper mapper = new SettingsJsonMapper().objectMapper();
         ApplicationSettings settings = ApplicationSettings.defaults()
-                .withInputSequences(List.of(new InputSequence("seq-1", "List files", "ls -la\n")));
+                                                          .withInputSequences(List.of(new InputSequence("seq-1", "List files", "ls -la\n")));
         SavedServerProfile profile = new SavedServerProfile(
                 "server-1",
                 "Prod",
@@ -58,7 +59,7 @@ class SettingsJsonMapperTest {
                         InheritableTerminalPreferences.empty(),
                         InheritableAuthenticationSettings.empty(),
                         List.of(),
-                List.of(profile)),
+                        List.of(profile)),
                 settings.mcpSettings(),
                 settings.inputSequences(),
                 settings.presentationSettings(),

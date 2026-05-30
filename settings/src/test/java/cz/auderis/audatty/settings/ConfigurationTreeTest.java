@@ -35,8 +35,10 @@ class ConfigurationTreeTest {
                 .singleElement()
                 .satisfies(source -> {
                     assertThat(source.type()).isEqualTo(ConfigurationSourceType.INTERNAL);
-                    assertThat(source.rootGroup().id()).isEqualTo(id);
-                    assertThat(source.rootGroup().sourceType()).isEqualTo(ConfigurationSourceType.INTERNAL);
+                    assertThat(source.rootGroup()
+                                     .id()).isEqualTo(id);
+                    assertThat(source.rootGroup()
+                                     .sourceType()).isEqualTo(ConfigurationSourceType.INTERNAL);
                 });
     }
 

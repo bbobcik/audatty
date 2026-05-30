@@ -5,7 +5,7 @@ import java.time.Duration;
 /**
  * SSH transport keepalive policy carried with SSH connection parameters.
  *
- * @param enabled whether SSH keepalive is active
+ * @param enabled  whether SSH keepalive is active
  * @param interval interval between SSH keepalive messages
  */
 public record SshKeepalivePolicy(boolean enabled, Duration interval) {

@@ -7,6 +7,7 @@ import cz.auderis.audatty.terminal.swing.TerminalPastePolicyDecision;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+
 /**
  * Provides default terminal feature policy service behavior for terminal policy code.
  */
@@ -31,6 +32,23 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
         return decision;
     }
 
+    private TerminalPastePolicyDecision decide(TerminalPastePolicyContext context) {
+        List<String> findingCodes = context.inspectionResult()
+                                           .findings()
+                                           .stream()
+                                           .map(finding -> finding.code())
+                                           .distinct()
+                                           .toList();
+        if (context.hasFinding("paste.multiline") && context.policy() == TerminalPastePolicy.REJECT_MULTILINE) {
+            return TerminalPastePolicyDecision.deny("paste.multiline.rejected", findingCodes);
+        }
+        if (context.inspectionResult()
+                   .hasFindings() && context.policy() == TerminalPastePolicy.CONFIRM_MULTILINE) {
+            return TerminalPastePolicyDecision.review("paste.findings.review", findingCodes);
+        }
+        return TerminalPastePolicyDecision.allow("paste.allowed", findingCodes);
+    }
+
     /**
      * {@inheritDoc}
      */
@@ -45,12 +63,17 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
                 decision.feature(),
                 decision.outcome(),
                 decision.reason(),
-                policyContext.sessionId().orElse("unknown"),
-                policyContext.savedServerId().orElse("unknown"),
-                policyContext.connectionState().orElse("unknown"),
+                policyContext.sessionId()
+                             .orElse("unknown"),
+                policyContext.savedServerId()
+                             .orElse("unknown"),
+                policyContext.connectionState()
+                             .orElse("unknown"),
                 policyContext.shellState(),
-                event.attributes().getOrDefault("selection", ""),
-                event.attributes().getOrDefault("encodedBytes", "0"));
+                event.attributes()
+                     .getOrDefault("selection", ""),
+                event.attributes()
+                     .getOrDefault("encodedBytes", "0"));
         return decision;
     }
 
@@ -68,26 +91,16 @@ public final class DefaultTerminalFeaturePolicyService implements TerminalFeatur
                 decision.feature(),
                 decision.outcome(),
                 decision.reason(),
-                policyContext.sessionId().orElse("unknown"),
-                policyContext.savedServerId().orElse("unknown"),
-                policyContext.connectionState().orElse("unknown"),
+                policyContext.sessionId()
+                             .orElse("unknown"),
+                policyContext.savedServerId()
+                             .orElse("unknown"),
+                policyContext.connectionState()
+                             .orElse("unknown"),
                 policyContext.shellState(),
-                event.attributes().getOrDefault("active", "false"));
+                event.attributes()
+                     .getOrDefault("active", "false"));
         return decision;
-    }
-
-    private TerminalPastePolicyDecision decide(TerminalPastePolicyContext context) {
-        List<String> findingCodes = context.inspectionResult().findings().stream()
-                .map(finding -> finding.code())
-                .distinct()
-                .toList();
-        if (context.hasFinding("paste.multiline") && context.policy() == TerminalPastePolicy.REJECT_MULTILINE) {
-            return TerminalPastePolicyDecision.deny("paste.multiline.rejected", findingCodes);
-        }
-        if (context.inspectionResult().hasFindings() && context.policy() == TerminalPastePolicy.CONFIRM_MULTILINE) {
-            return TerminalPastePolicyDecision.review("paste.findings.review", findingCodes);
-        }
-        return TerminalPastePolicyDecision.allow("paste.allowed", findingCodes);
     }
 
 }

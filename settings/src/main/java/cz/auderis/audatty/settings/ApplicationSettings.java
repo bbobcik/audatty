@@ -27,6 +27,18 @@ public record ApplicationSettings(
         List<SensitiveTextEntry> sensitiveTextEntries
 ) {
 
+    public ApplicationSettings(
+            String applicationName,
+            String lastHost,
+            int lastPort,
+            String lastUsername,
+            String lastPrivateKeyFile,
+            int scrollbackSize,
+            TerminalPreferences terminalPreferences
+    ) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null, null);
+    }
+
     public ApplicationSettings {
         if (applicationName == null || applicationName.isBlank()) {
             throw new IllegalArgumentException("Application name must be specified");
@@ -47,7 +59,8 @@ public record ApplicationSettings(
             throw new IllegalArgumentException("Scrollback size must not be negative");
         }
         if (terminalPreferences == null) {
-            terminalPreferences = TerminalPreferences.defaults().withScrollbackSize(scrollbackSize);
+            terminalPreferences = TerminalPreferences.defaults()
+                                                     .withScrollbackSize(scrollbackSize);
         }
         if (configurationTree == null) {
             configurationTree = rootGroup == null ? ConfigurationTree.defaults() : ConfigurationTree.fromLegacyRoot(rootGroup);
@@ -73,38 +86,6 @@ public record ApplicationSettings(
             sensitiveTextEntries = List.copyOf(sensitiveTextEntries);
         }
         scrollbackSize = terminalPreferences.scrollbackSize();
-    }
-    /**
-     * Handles the defaults operation.
-     */
-
-    public static ApplicationSettings defaults() {
-        return new ApplicationSettings(
-                "Audatty",
-                "",
-                22,
-                "",
-                "",
-                1_000,
-                TerminalPreferences.defaults(),
-                ConfigurationTree.defaults(),
-                ConnectionGroup.root(),
-                McpSettings.defaults(),
-                List.of(),
-                PresentationSettings.defaults(),
-                List.of());
-    }
-
-    public ApplicationSettings(
-            String applicationName,
-            String lastHost,
-            int lastPort,
-            String lastUsername,
-            String lastPrivateKeyFile,
-            int scrollbackSize,
-            TerminalPreferences terminalPreferences
-    ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -180,10 +161,30 @@ public record ApplicationSettings(
         this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences,
                 configurationTree, null, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries);
     }
+
+    /**
+     * Handles the defaults operation.
+     */
+    public static ApplicationSettings defaults() {
+        return new ApplicationSettings(
+                "Audatty",
+                "",
+                22,
+                "",
+                "",
+                1_000,
+                TerminalPreferences.defaults(),
+                ConfigurationTree.defaults(),
+                ConnectionGroup.root(),
+                McpSettings.defaults(),
+                List.of(),
+                PresentationSettings.defaults(),
+                List.of());
+    }
+
     /**
      * Handles the with input sequences operation.
      */
-
     public ApplicationSettings withInputSequences(List<InputSequence> newInputSequences) {
         return new ApplicationSettings(
                 applicationName,
@@ -200,10 +201,10 @@ public record ApplicationSettings(
                 presentationSettings,
                 sensitiveTextEntries);
     }
+
     /**
      * Handles the with sensitive text entries operation.
      */
-
     public ApplicationSettings withSensitiveTextEntries(List<SensitiveTextEntry> newSensitiveTextEntries) {
         return new ApplicationSettings(
                 applicationName,

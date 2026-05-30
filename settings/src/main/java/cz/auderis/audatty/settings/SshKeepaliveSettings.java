@@ -3,7 +3,7 @@ package cz.auderis.audatty.settings;
 /**
  * Saved-server SSH transport keepalive settings.
  *
- * @param enabled whether SSH protocol keepalive is enabled
+ * @param enabled         whether SSH protocol keepalive is enabled
  * @param intervalSeconds interval between SSH keepalive messages
  */
 public record SshKeepaliveSettings(boolean enabled, int intervalSeconds) {

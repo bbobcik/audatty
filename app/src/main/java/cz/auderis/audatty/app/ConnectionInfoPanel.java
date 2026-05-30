@@ -12,6 +12,7 @@ import javax.swing.JPopupMenu;
 import java.awt.Font;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+
 /**
  * Provides connection info panel behavior for desktop application code.
  */
@@ -32,10 +33,23 @@ final class ConnectionInfoPanel extends JComponent {
                 authenticationKind(parameters));
         setLayout(new MigLayout("insets 8, fillx", "[grow]", "[]"));
         JLabel summary = new JLabel(summary(parameters));
-        summary.setFont(summary.getFont().deriveFont(Font.BOLD));
+        summary.setFont(summary.getFont()
+                               .deriveFont(Font.BOLD));
         add(summary, "growx");
         installDetailsGestures();
     }
+
+    private static String authenticationKind(SshConnectionParameters parameters) {
+        return parameters.authentication()
+                         .getClass()
+                         .getSimpleName()
+                         .replace("File", "");
+    }
+
+    private static String summary(SshConnectionParameters parameters) {
+        return parameters.username() + "@" + parameters.host() + ":" + parameters.port();
+    }
+
     /**
      * Coordinates the install details gestures helper behavior for the surrounding workflow.
      */
@@ -45,6 +59,7 @@ final class ConnectionInfoPanel extends JComponent {
         details.addActionListener(event -> showDetails());
         menu.add(details);
         addMouseListener(new MouseAdapter() {
+
             /**
              * {@inheritDoc}
              */
@@ -63,22 +78,22 @@ final class ConnectionInfoPanel extends JComponent {
                 maybeShowPopup(event);
             }
 
-            @Override
-            public void mouseReleased(MouseEvent event) {
-                maybeShowPopup(event);
-            }
-
             private void maybeShowPopup(MouseEvent event) {
                 if (event.isPopupTrigger()) {
                     menu.show(ConnectionInfoPanel.this, event.getX(), event.getY());
                 }
             }
+
+            @Override
+            public void mouseReleased(MouseEvent event) {
+                maybeShowPopup(event);
+            }
         });
     }
+
     /**
      * Shows the show details UI or diagnostic view.
      */
-
     private void showDetails() {
         log.info("Connection details requested host={} port={} username={}",
                 parameters.host(),
@@ -97,13 +112,5 @@ final class ConnectionInfoPanel extends JComponent {
                         authenticationKind(parameters)),
                 "Connection Details",
                 JOptionPane.INFORMATION_MESSAGE);
-    }
-
-    private static String summary(SshConnectionParameters parameters) {
-        return parameters.username() + "@" + parameters.host() + ":" + parameters.port();
-    }
-
-    private static String authenticationKind(SshConnectionParameters parameters) {
-        return parameters.authentication().getClass().getSimpleName().replace("File", "");
     }
 }

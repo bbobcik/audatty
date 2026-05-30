@@ -51,9 +51,9 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Inherited: No.
 - Validation: The tree has a positive version and at least one internal source root.
 - Notes:
-  - The legacy `ApplicationSettings.rootGroup` JSON shape remains readable for migration.
-  - New saves write the versioned `configurationTree` shape.
-  - Active sessions are runtime-only and are not written into this tree.
+    - The legacy `ApplicationSettings.rootGroup` JSON shape remains readable for migration.
+    - New saves write the versioned `configurationTree` shape.
+    - Active sessions are runtime-only and are not written into this tree.
 
 ### Configuration Sources
 
@@ -63,15 +63,15 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Validation: Null or empty sources become the default internal source.
 - Current default: Audatty internal source and enabled OpenSSH config source declaration.
 - Notes:
-  - Internal sources are Audatty-owned and fully editable.
-  - Virtual sources are externally-owned and provide read-only connection fields.
+    - Internal sources are Audatty-owned and fully editable.
+    - Virtual sources are externally-owned and provide read-only connection fields.
 
 ### Configuration Source Type
 
 - Appears in: Application, Group.
 - Code fields:
-  - Source: `ConfigurationSourceSettings.type`.
-  - Group: `ConnectionGroup.sourceType`.
+    - Source: `ConfigurationSourceSettings.type`.
+    - Group: `ConnectionGroup.sourceType`.
 - Inherited: No.
 - Values: `INTERNAL`, `SSH_CONFIG`.
 - Current default: `INTERNAL`.
@@ -85,9 +85,10 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Validation: Source id and server key are required.
 - Current default: empty list.
 - Notes:
-  - Overlays store Audatty-owned settings for externally-owned servers.
-  - Overlays do not mutate `~/.ssh/config`.
-  - Overlay settings include presentation title, terminal preferences, MCP access preset, anti-idle, SSH keepalive, and port forwarding rules.
+    - Overlays store Audatty-owned settings for externally-owned servers.
+    - Overlays do not mutate `~/.ssh/config`.
+    - Overlay settings include presentation title, terminal preferences, MCP access preset, anti-idle, SSH keepalive,
+      and port forwarding rules.
 
 ### Configuration Scope Sets
 
@@ -97,7 +98,8 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Validation: Scope-set helpers return immutable sets.
 - Current sets: application only, session only, groups, internal groups only, virtual groups only, servers,
   internal servers only, virtual servers only, all scopes, and all scopes excluding virtual servers.
-- Notes: Modular settings groups use these sets to describe applicability without embedding source-type checks in Swing panels.
+- Notes: Modular settings groups use these sets to describe applicability without embedding source-type checks in Swing
+  panels.
 
 ### MCP Settings
 
@@ -118,9 +120,9 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Current default: empty list.
 - UI section: Terminal / Input Sequences.
 - Notes:
-  - Stores manually replayed input snippets.
-  - Sequence contents are persisted in Audatty settings JSON.
-  - Sequence contents should not contain passwords, tokens, or other secrets.
+    - Stores manually replayed input snippets.
+    - Sequence contents are persisted in Audatty settings JSON.
+    - Sequence contents should not contain passwords, tokens, or other secrets.
 
 ### Presentation Settings
 
@@ -128,11 +130,13 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Code field: `ApplicationSettings.presentationSettings`.
 - Inherited: No.
 - Validation: Null becomes default presentation settings.
-- Current default: title font `Monospaced`, title size `28`, terminal-derived title colors, special-key overlay disabled.
+- Current default: title font `Monospaced`, title size `28`, terminal-derived title colors, special-key overlay
+  disabled.
 - UI section: Application preferences / Presentation.
 - Notes:
-  - These settings control presentation title rendering and whether invisible special keys are shown as transient overlays.
-  - The presentation window remains a single shared window.
+    - These settings control presentation title rendering and whether invisible special keys are shown as transient
+      overlays.
+    - The presentation window remains a single shared window.
 
 ### Sensitive Text Entries
 
@@ -143,10 +147,10 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Current default: empty list.
 - UI section: Terminal / Send Sensitive Text.
 - Notes:
-  - Entries are persisted in Audatty settings JSON.
-  - Sending an entry uses the redacted sensitive-input path.
-  - Entry values are not logged or exposed through MCP summaries.
-  - This is not an operating-system credential vault.
+    - Entries are persisted in Audatty settings JSON.
+    - Sending an entry uses the redacted sensitive-input path.
+    - Entry values are not logged or exposed through MCP summaries.
+    - This is not an operating-system credential vault.
 
 ## MCP
 
@@ -366,9 +370,9 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 - Current default: empty.
 - UI section: Saved server / Presentation.
 - Notes:
-  - When non-empty, shown prominently above the mirrored terminal in presentation mode.
-  - The title is captured when an active session is opened.
-  - Changing the saved-server value does not rename already-open active sessions.
+    - When non-empty, shown prominently above the mirrored terminal in presentation mode.
+    - The title is captured when an active session is opened.
+    - Changing the saved-server value does not rename already-open active sessions.
 
 ### Anti-Idle Settings
 
@@ -379,10 +383,10 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 - Current default: disabled, interval `300`, empty sequence.
 - UI section: Saved server / Shell integration.
 - Notes:
-  - Shell anti-idle sends configured text to the remote shell.
-  - Shell anti-idle is distinct from SSH keepalive.
-  - Sequence contents are persisted in Audatty settings JSON.
-  - Sequence contents should not contain passwords, tokens, or other secrets.
+    - Shell anti-idle sends configured text to the remote shell.
+    - Shell anti-idle is distinct from SSH keepalive.
+    - Sequence contents are persisted in Audatty settings JSON.
+    - Sequence contents should not contain passwords, tokens, or other secrets.
 
 ### SSH Keepalive Settings
 
@@ -393,8 +397,8 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 - Current default: disabled, interval `60`.
 - UI section: Saved server / Shell integration.
 - Notes:
-  - SSH keepalive uses SSH protocol heartbeat messages.
-  - SSH keepalive is distinct from shell anti-idle and does not send shell input.
+    - SSH keepalive uses SSH protocol heartbeat messages.
+    - SSH keepalive is distinct from shell anti-idle and does not send shell input.
 
 ### SSH Keepalive Enabled
 
@@ -423,13 +427,14 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 - Current default: empty list.
 - UI section: Saved server / Network.
 - Notes:
-  - Rules are persisted in Audatty settings JSON.
-  - Enabled rules start automatically when a session opens.
-  - Rules stop when the owning shell session closes.
-  - Initial UI uses one text line per rule.
-  - Line syntax is `LOCAL ENABLED name bindHost bindPort targetHost targetPort`, `REMOTE ENABLED name bindHost bindPort targetHost targetPort`, or `DYNAMIC ENABLED name bindHost bindPort`.
-  - `DISABLED` may be used instead of `ENABLED`.
-  - Older lines without an enabled state are accepted as enabled.
+    - Rules are persisted in Audatty settings JSON.
+    - Enabled rules start automatically when a session opens.
+    - Rules stop when the owning shell session closes.
+    - Initial UI uses one text line per rule.
+    - Line syntax is `LOCAL ENABLED name bindHost bindPort targetHost targetPort`,
+      `REMOTE ENABLED name bindHost bindPort targetHost targetPort`, or `DYNAMIC ENABLED name bindHost bindPort`.
+    - `DISABLED` may be used instead of `ENABLED`.
+    - Older lines without an enabled state are accepted as enabled.
 
 ### Port Forwarding Rule Enabled
 
@@ -504,17 +509,18 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 
 - Appears in: Saved server.
 - Code fields:
-  - `SavedServerProfile.mcpAccessPreset`.
-  - `SavedServerProfile.mcpAccessEnabled` remains as a compatibility flag derived from the preset.
+    - `SavedServerProfile.mcpAccessPreset`.
+    - `SavedServerProfile.mcpAccessEnabled` remains as a compatibility flag derived from the preset.
 - Inherited: No.
 - Validation: One of `OFF`, `READ_ONLY`, or `CONTROL_AND_PROBES`.
 - Current default: `OFF`.
 - UI section: Saved server / Main.
 - Notes:
-  - `OFF` hides the saved server and its sessions from MCP.
-  - `READ_ONLY` exposes redacted profile and session context.
-  - `CONTROL_AND_PROBES` allows read context, terminal control grants, bounded terminal input, session lifecycle tools, and read-only no-PTY probes.
-  - The preset does not expose credentials, key paths, raw terminal contents, raw probe output, or scrollback.
+    - `OFF` hides the saved server and its sessions from MCP.
+    - `READ_ONLY` exposes redacted profile and session context.
+    - `CONTROL_AND_PROBES` allows read context, terminal control grants, bounded terminal input, session lifecycle
+      tools, and read-only no-PTY probes.
+    - The preset does not expose credentials, key paths, raw terminal contents, raw probe output, or scrollback.
 
 ## Authentication
 
@@ -522,8 +528,8 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 
 - Appears in: Group, Saved server.
 - Code fields:
-  - Group: `ConnectionGroup.authenticationSettings.authentication`.
-  - Saved server: `SavedServerProfile.authentication`.
+    - Group: `ConnectionGroup.authenticationSettings.authentication`.
+    - Saved server: `SavedServerProfile.authentication`.
 - Inherited: Yes.
 - Application default: Password authentication.
 - Values: `PASSWORD`, `PUBLIC_KEY`.
@@ -534,21 +540,21 @@ For virtual saved servers from OpenSSH config, these fields are read-only in Aud
 
 - Appears in: Group, Saved server.
 - Code fields:
-  - Group: `ConnectionGroup.authenticationSettings.privateKeyFile`.
-  - Saved server: `SavedServerProfile.privateKeyFile`.
+    - Group: `ConnectionGroup.authenticationSettings.privateKeyFile`.
+    - Saved server: `SavedServerProfile.privateKeyFile`.
 - Inherited: Yes.
 - Application default: Empty.
 - Validation: Null becomes empty string.
 - UI sections: Group / Authentication, Saved server / Authentication.
 - Notes:
-  - Used when effective authentication method is public key.
-  - File selector is provided.
-  - OpenSSH private-key files and PuTTY `.ppk` key files are supported.
-  - Field is hidden when effective authentication is password, but its contents
-    are retained.
-  - Passwords and private-key passphrases are intentionally not stored.
-  - Password authentication prompts use transient sensitive-entry dialogs with
-    a show toggle.
+    - Used when effective authentication method is public key.
+    - File selector is provided.
+    - OpenSSH private-key files and PuTTY `.ppk` key files are supported.
+    - Field is hidden when effective authentication is password, but its contents
+      are retained.
+    - Passwords and private-key passphrases are intentionally not stored.
+    - Password authentication prompts use transient sensitive-entry dialogs with
+      a show toggle.
 
 ## Visual
 
@@ -560,9 +566,9 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.fontFamily`.
-  - Group: `InheritableTerminalPreferences.fontFamily`.
-  - Saved server: `SavedServerProfile.terminalPreferences.fontFamily`.
+    - Application: `TerminalPreferences.fontFamily`.
+    - Group: `InheritableTerminalPreferences.fontFamily`.
+    - Saved server: `SavedServerProfile.terminalPreferences.fontFamily`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Blank inherited value means inherit; blank application value
   becomes `Monospaced`.
@@ -573,9 +579,9 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.fontSize`.
-  - Group: `InheritableTerminalPreferences.fontSize`.
-  - Saved server: `SavedServerProfile.terminalPreferences.fontSize`.
+    - Application: `TerminalPreferences.fontSize`.
+    - Group: `InheritableTerminalPreferences.fontSize`.
+    - Saved server: `SavedServerProfile.terminalPreferences.fontSize`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Positive integer.
 - Current application default: `14`.
@@ -585,9 +591,9 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.theme`.
-  - Group: `InheritableTerminalPreferences.theme`.
-  - Saved server: `SavedServerProfile.terminalPreferences.theme`.
+    - Application: `TerminalPreferences.theme`.
+    - Group: `InheritableTerminalPreferences.theme`.
+    - Saved server: `SavedServerProfile.terminalPreferences.theme`.
 - Inherited: Yes for group and saved-server values.
 - Values: `DARK`, `LIGHT`.
 - Current application default: `DARK`.
@@ -598,9 +604,9 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.cursorStyle`.
-  - Group: `InheritableTerminalPreferences.cursorStyle`.
-  - Saved server: `SavedServerProfile.terminalPreferences.cursorStyle`.
+    - Application: `TerminalPreferences.cursorStyle`.
+    - Group: `InheritableTerminalPreferences.cursorStyle`.
+    - Saved server: `SavedServerProfile.terminalPreferences.cursorStyle`.
 - Inherited: Yes for group and saved-server values.
 - Values: `BLOCK`, `UNDERLINE`, `BAR`.
 - Current application default: `BLOCK`.
@@ -610,26 +616,26 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.fontRenderingMode`.
-  - Group: `InheritableTerminalPreferences.fontRenderingMode`.
-  - Saved server: `SavedServerProfile.terminalPreferences.fontRenderingMode`.
+    - Application: `TerminalPreferences.fontRenderingMode`.
+    - Group: `InheritableTerminalPreferences.fontRenderingMode`.
+    - Saved server: `SavedServerProfile.terminalPreferences.fontRenderingMode`.
 - Inherited: Yes for group and saved-server values.
 - Values: `NORMAL`, `ANTIALIAS`, `CLEAR_TYPE`.
 - Current application default: `ANTIALIAS`.
 - UI sections: Application preferences, Group / Visual, Saved server / Visual.
 - Notes:
-  - Controls Java2D text antialiasing hints for terminal glyph rendering.
-  - `CLEAR_TYPE` maps to LCD subpixel text antialiasing.
-  - Visual preview uses the selected or inherited font rendering mode.
+    - Controls Java2D text antialiasing hints for terminal glyph rendering.
+    - `CLEAR_TYPE` maps to LCD subpixel text antialiasing.
+    - Visual preview uses the selected or inherited font rendering mode.
 
 ### Scrollback Size
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.scrollbackSize`.
-  - Legacy mirror: `ApplicationSettings.scrollbackSize`.
-  - Group: `InheritableTerminalPreferences.scrollbackSize`.
-  - Saved server: `SavedServerProfile.terminalPreferences.scrollbackSize`.
+    - Application: `TerminalPreferences.scrollbackSize`.
+    - Legacy mirror: `ApplicationSettings.scrollbackSize`.
+    - Group: `InheritableTerminalPreferences.scrollbackSize`.
+    - Saved server: `SavedServerProfile.terminalPreferences.scrollbackSize`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Non-negative integer.
 - Current application default: `1000`.
@@ -641,9 +647,9 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.pastePolicy`.
-  - Group: `InheritableTerminalPreferences.pastePolicy`.
-  - Saved server: `SavedServerProfile.terminalPreferences.pastePolicy`.
+    - Application: `TerminalPreferences.pastePolicy`.
+    - Group: `InheritableTerminalPreferences.pastePolicy`.
+    - Saved server: `SavedServerProfile.terminalPreferences.pastePolicy`.
 - Inherited: Yes for group and saved-server values.
 - Values: confirm multiline, paste immediately, reject multiline.
 - Current application default: confirm multiline.
@@ -653,26 +659,26 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.parserPluginId`.
-  - Group: `InheritableTerminalPreferences.parserPluginId`.
-  - Saved server: `SavedServerProfile.terminalPreferences.parserPluginId`.
+    - Application: `TerminalPreferences.parserPluginId`.
+    - Group: `InheritableTerminalPreferences.parserPluginId`.
+    - Saved server: `SavedServerProfile.terminalPreferences.parserPluginId`.
 - Inherited: Yes for group and saved-server values.
 - Current application default: `vt-xterm`.
 - Notes:
-  - Selects the terminal protocol parser plug-in for sessions opened from the
-    effective profile.
-  - Unknown values fall back to the default VT/xterm-compatible parser.
-  - This option is intentionally not exposed in the first UI slice; it exists
-    so future exotic terminal support can be selected without changing the
-    renderer or SSH transport.
+    - Selects the terminal protocol parser plug-in for sessions opened from the
+      effective profile.
+    - Unknown values fall back to the default VT/xterm-compatible parser.
+    - This option is intentionally not exposed in the first UI slice; it exists
+      so future exotic terminal support can be selected without changing the
+      renderer or SSH transport.
 
 ### Border Color
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.borderColor`.
-  - Group: `InheritableTerminalPreferences.borderColor`.
-  - Saved server: `SavedServerProfile.terminalPreferences.borderColor`.
+    - Application: `TerminalPreferences.borderColor`.
+    - Group: `InheritableTerminalPreferences.borderColor`.
+    - Saved server: `SavedServerProfile.terminalPreferences.borderColor`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Empty means inherit/no value. Non-empty values must use `#RRGGBB`.
 - UI sections: Group / Visual, Saved server / Visual.
@@ -683,25 +689,25 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.borderSize`.
-  - Group: `InheritableTerminalPreferences.borderSize`.
-  - Saved server: `SavedServerProfile.terminalPreferences.borderSize`.
+    - Application: `TerminalPreferences.borderSize`.
+    - Group: `InheritableTerminalPreferences.borderSize`.
+    - Saved server: `SavedServerProfile.terminalPreferences.borderSize`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Non-negative integer.
 - UI sections: Group / Visual, Saved server / Visual.
 - Notes:
-  - Interpreted as pixels.
-  - Applied only when effective border color is defined.
-  - Border is rendered outside the TTY cell grid and is accounted for in
-    terminal row/column size calculation.
+    - Interpreted as pixels.
+    - Applied only when effective border color is defined.
+    - Border is rendered outside the TTY cell grid and is accounted for in
+      terminal row/column size calculation.
 
 ### Tint Color
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.tintColor`.
-  - Group: `InheritableTerminalPreferences.tintColor`.
-  - Saved server: `SavedServerProfile.terminalPreferences.tintColor`.
+    - Application: `TerminalPreferences.tintColor`.
+    - Group: `InheritableTerminalPreferences.tintColor`.
+    - Saved server: `SavedServerProfile.terminalPreferences.tintColor`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Empty means inherit/no value. Non-empty values must use `#RRGGBB`.
 - UI sections: Group / Visual, Saved server / Visual.
@@ -711,17 +717,17 @@ servers.
 
 - Appears in: Application, Group, Saved server.
 - Code fields:
-  - Application: `TerminalPreferences.tintStrength`.
-  - Group: `InheritableTerminalPreferences.tintStrength`.
-  - Saved server: `SavedServerProfile.terminalPreferences.tintStrength`.
+    - Application: `TerminalPreferences.tintStrength`.
+    - Group: `InheritableTerminalPreferences.tintStrength`.
+    - Saved server: `SavedServerProfile.terminalPreferences.tintStrength`.
 - Inherited: Yes for group and saved-server values.
 - Validation: Integer 0-100.
 - UI sections: Group / Visual, Saved server / Visual.
 - Notes:
-  - `0` means no tint effect.
-  - `100` means strongest supported mix, not complete color replacement.
-  - Visual preview shows font, theme, border, tint, sample terminal text, and a
-    color grid.
+    - `0` means no tint effect.
+    - `100` means strongest supported mix, not complete color replacement.
+    - Visual preview shows font, theme, border, tint, sample terminal text, and a
+      color grid.
 
 ## Active Session Runtime State
 
@@ -772,7 +778,8 @@ manager tree. They are not persisted.
 
 ## Current Gaps And Review Questions
 
-- Application, group, saved-server, and virtual-server panels now assemble tabs through the modular contribution contract.
+- Application, group, saved-server, and virtual-server panels now assemble tabs through the modular contribution
+  contract.
 - Saved-server duplicate-name handling is basic; copied nodes receive ` Copy`
   suffixes but uniqueness is not enforced comprehensively.
 - Group move currently means ordering within the same parent. Cross-parent move

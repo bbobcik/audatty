@@ -1,4 +1,5 @@
 package cz.auderis.audatty.ssh;
+
 /**
  * Enumerates ssh shell session event type values used by SSH transport behavior.
  */

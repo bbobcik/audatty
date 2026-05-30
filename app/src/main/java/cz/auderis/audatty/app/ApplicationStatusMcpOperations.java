@@ -8,6 +8,7 @@ import cz.auderis.audatty.mcp.api.McpResource;
 import cz.auderis.audatty.mcp.api.McpTool;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
+
 /**
  * Provides application status mcp operations behavior for desktop application code.
  */

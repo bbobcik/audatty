@@ -3,22 +3,23 @@ package cz.auderis.audatty.terminal.swing;
 import java.awt.event.KeyEvent;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+
 /**
  * Provides terminal input encoder behavior for Swing terminal code.
  */
 
 public final class TerminalInputEncoder {
+
     /**
      * Handles the encode operation.
      */
-
     public Optional<byte[]> encode(KeyEvent event, boolean applicationCursorKeys) {
         return encode(event, applicationCursorKeys, false);
     }
+
     /**
      * Handles the encode operation.
      */
-
     public Optional<byte[]> encode(KeyEvent event, boolean applicationCursorKeys, boolean applicationKeypad) {
         if (event.getID() == KeyEvent.KEY_TYPED) {
             return encodeTyped(event);
@@ -28,12 +29,20 @@ public final class TerminalInputEncoder {
         }
         return Optional.empty();
     }
-    /**
-     * Handles the encode pressed key operation.
-     */
 
-    public Optional<byte[]> encodePressedKey(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
-        return encodePressedKey(keyCode, modifiersEx, applicationCursorKeys, false);
+    /**
+     * Coordinates the encode typed helper behavior for the surrounding workflow.
+     */
+    private Optional<byte[]> encodeTyped(KeyEvent event) {
+        char character = event.getKeyChar();
+        if (character == KeyEvent.CHAR_UNDEFINED) {
+            return Optional.empty();
+        }
+        if (Character.isISOControl(character)) {
+            return Optional.empty();
+        }
+        return Optional.of(String.valueOf(character)
+                                 .getBytes(StandardCharsets.UTF_8));
     }
 
     public Optional<byte[]> encodePressedKey(
@@ -95,46 +104,10 @@ public final class TerminalInputEncoder {
             default -> Optional.empty();
         };
     }
-    /**
-     * Handles the encode operation.
-     */
 
-    public Optional<byte[]> encode(KeyEvent event) {
-        return encode(event, false, false);
-    }
-    /**
-     * Handles the encode paste operation.
-     */
-
-    public byte[] encodePaste(String text, boolean bracketedPaste) {
-        String value = bracketedPaste ? "\u001B[200~" + text + "\u001B[201~" : text;
-        return value.getBytes(StandardCharsets.UTF_8);
-    }
-    /**
-     * Handles the encode paste operation.
-     */
-
-    public byte[] encodePaste(String text) {
-        return encodePaste(text, false);
-    }
-    /**
-     * Coordinates the encode typed helper behavior for the surrounding workflow.
-     */
-
-    private Optional<byte[]> encodeTyped(KeyEvent event) {
-        char character = event.getKeyChar();
-        if (character == KeyEvent.CHAR_UNDEFINED) {
-            return Optional.empty();
-        }
-        if (Character.isISOControl(character)) {
-            return Optional.empty();
-        }
-        return Optional.of(String.valueOf(character).getBytes(StandardCharsets.UTF_8));
-    }
     /**
      * Coordinates the control sequence helper behavior for the surrounding workflow.
      */
-
     private Optional<byte[]> controlSequence(int keyCode, int modifiersEx) {
         if ((modifiersEx & KeyEvent.CTRL_DOWN_MASK) == 0) {
             return Optional.empty();
@@ -159,10 +132,10 @@ public final class TerminalInputEncoder {
         };
         return value < 0 ? Optional.empty() : Optional.of(new byte[] { (byte) value });
     }
+
     /**
      * Coordinates the alt printable sequence helper behavior for the surrounding workflow.
      */
-
     private Optional<byte[]> altPrintableSequence(int keyCode, int modifiersEx) {
         if ((modifiersEx & KeyEvent.ALT_DOWN_MASK) == 0) {
             return Optional.empty();
@@ -191,51 +164,10 @@ public final class TerminalInputEncoder {
         };
         return value == null ? Optional.empty() : bytes("\u001B" + value);
     }
-    /**
-     * Coordinates the modified cursor sequence helper behavior for the surrounding workflow.
-     */
 
-    private Optional<String> modifiedCursorSequence(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
-        if (modifiersEx == 0) {
-            return Optional.empty();
-        }
-        String finalByte = switch (keyCode) {
-            case KeyEvent.VK_UP -> "A";
-            case KeyEvent.VK_DOWN -> "B";
-            case KeyEvent.VK_RIGHT -> "C";
-            case KeyEvent.VK_LEFT -> "D";
-            case KeyEvent.VK_HOME -> "H";
-            case KeyEvent.VK_END -> "F";
-            default -> null;
-        };
-        if (finalByte == null) {
-            return Optional.empty();
-        }
-        int modifier = xtermModifier(modifiersEx);
-        return modifier == 1 ? Optional.empty() : Optional.of("\u001B[1;" + modifier + finalByte);
-    }
-    /**
-     * Coordinates the modified editing sequence helper behavior for the surrounding workflow.
-     */
-
-    private Optional<String> modifiedEditingSequence(int keyCode, int modifiersEx) {
-        String parameter = switch (keyCode) {
-            case KeyEvent.VK_INSERT -> "2";
-            case KeyEvent.VK_DELETE -> "3";
-            case KeyEvent.VK_PAGE_UP -> "5";
-            case KeyEvent.VK_PAGE_DOWN -> "6";
-            default -> null;
-        };
-        if (parameter == null) {
-            return Optional.empty();
-        }
-        int modifier = xtermModifier(modifiersEx);
-        return modifier == 1 ? Optional.empty() : Optional.of("\u001B[" + parameter + ';' + modifier + '~');
-    }
     /**
      * Coordinates the modified function sequence helper behavior for the surrounding workflow.
      */
-
     private Optional<String> modifiedFunctionSequence(int keyCode, int modifiersEx) {
         int modifier = xtermModifier(modifiersEx);
         if (modifier == 1) {
@@ -268,10 +200,55 @@ public final class TerminalInputEncoder {
         };
         return Optional.of("\u001B[" + parameter + ';' + modifier + finalByte);
     }
+
+    private static Optional<byte[]> bytes(String value) {
+        return Optional.of(value.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Coordinates the modified editing sequence helper behavior for the surrounding workflow.
+     */
+    private Optional<String> modifiedEditingSequence(int keyCode, int modifiersEx) {
+        String parameter = switch (keyCode) {
+            case KeyEvent.VK_INSERT -> "2";
+            case KeyEvent.VK_DELETE -> "3";
+            case KeyEvent.VK_PAGE_UP -> "5";
+            case KeyEvent.VK_PAGE_DOWN -> "6";
+            default -> null;
+        };
+        if (parameter == null) {
+            return Optional.empty();
+        }
+        int modifier = xtermModifier(modifiersEx);
+        return modifier == 1 ? Optional.empty() : Optional.of("\u001B[" + parameter + ';' + modifier + '~');
+    }
+
+    /**
+     * Coordinates the modified cursor sequence helper behavior for the surrounding workflow.
+     */
+    private Optional<String> modifiedCursorSequence(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
+        if (modifiersEx == 0) {
+            return Optional.empty();
+        }
+        String finalByte = switch (keyCode) {
+            case KeyEvent.VK_UP -> "A";
+            case KeyEvent.VK_DOWN -> "B";
+            case KeyEvent.VK_RIGHT -> "C";
+            case KeyEvent.VK_LEFT -> "D";
+            case KeyEvent.VK_HOME -> "H";
+            case KeyEvent.VK_END -> "F";
+            default -> null;
+        };
+        if (finalByte == null) {
+            return Optional.empty();
+        }
+        int modifier = xtermModifier(modifiersEx);
+        return modifier == 1 ? Optional.empty() : Optional.of("\u001B[1;" + modifier + finalByte);
+    }
+
     /**
      * Coordinates the keypad sequence helper behavior for the surrounding workflow.
      */
-
     private Optional<String> keypadSequence(int keyCode, boolean applicationKeypad) {
         if (!applicationKeypad) {
             return Optional.empty();
@@ -296,10 +273,10 @@ public final class TerminalInputEncoder {
         };
         return suffix == null ? Optional.empty() : Optional.of("\u001BO" + suffix);
     }
+
     /**
      * Coordinates the xterm modifier helper behavior for the surrounding workflow.
      */
-
     private int xtermModifier(int modifiersEx) {
         int result = 1;
         if ((modifiersEx & KeyEvent.SHIFT_DOWN_MASK) != 0) {
@@ -314,7 +291,32 @@ public final class TerminalInputEncoder {
         return result;
     }
 
-    private static Optional<byte[]> bytes(String value) {
-        return Optional.of(value.getBytes(StandardCharsets.UTF_8));
+    /**
+     * Handles the encode pressed key operation.
+     */
+    public Optional<byte[]> encodePressedKey(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
+        return encodePressedKey(keyCode, modifiersEx, applicationCursorKeys, false);
+    }
+
+    /**
+     * Handles the encode operation.
+     */
+    public Optional<byte[]> encode(KeyEvent event) {
+        return encode(event, false, false);
+    }
+
+    /**
+     * Handles the encode paste operation.
+     */
+    public byte[] encodePaste(String text) {
+        return encodePaste(text, false);
+    }
+
+    /**
+     * Handles the encode paste operation.
+     */
+    public byte[] encodePaste(String text, boolean bracketedPaste) {
+        String value = bracketedPaste ? "\u001B[200~" + text + "\u001B[201~" : text;
+        return value.getBytes(StandardCharsets.UTF_8);
     }
 }

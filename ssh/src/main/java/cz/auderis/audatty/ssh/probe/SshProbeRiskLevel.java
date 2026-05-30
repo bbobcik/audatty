@@ -1,4 +1,5 @@
 package cz.auderis.audatty.ssh.probe;
+
 /**
  * Enumerates ssh probe risk level values used by SSH probe behavior.
  */

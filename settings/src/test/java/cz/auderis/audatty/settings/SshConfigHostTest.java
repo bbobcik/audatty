@@ -56,7 +56,8 @@ class SshConfigHostTest {
         assertThat(profile.username()).isEqualTo("ops");
         assertThat(profile.authentication()).isEqualTo(expectedAuthentication);
         assertThat(profile.presentationTitle()).isEqualTo("Incident");
-        assertThat(profile.terminalPreferences().fontFamily()).isEqualTo("JetBrains Mono");
+        assertThat(profile.terminalPreferences()
+                          .fontFamily()).isEqualTo("JetBrains Mono");
         assertThat(profile.mcpAccessPreset()).isEqualTo(McpAccessPreset.READ_ONLY);
     }
 }

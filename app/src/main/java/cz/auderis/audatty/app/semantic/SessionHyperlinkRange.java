@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.semantic;
 
 import java.time.Instant;
+
 /**
  * Carries session hyperlink range data across semantic session boundaries.
  */
@@ -33,16 +34,17 @@ public record SessionHyperlinkRange(
             throw new IllegalArgumentException("Hyperlink provenance must be specified");
         }
     }
+
     /**
      * Handles the uri scheme operation.
      */
-
     public String uriScheme() {
         int delimiter = uri.indexOf(':');
         if (delimiter <= 0) {
             return "";
         }
-        return uri.substring(0, delimiter).toLowerCase(java.util.Locale.ROOT);
+        return uri.substring(0, delimiter)
+                  .toLowerCase(java.util.Locale.ROOT);
     }
 
 }

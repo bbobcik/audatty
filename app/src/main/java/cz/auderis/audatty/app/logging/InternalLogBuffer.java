@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+
 /**
  * Provides internal log buffer behavior for application logging code.
  */
@@ -51,36 +52,20 @@ public final class InternalLogBuffer {
         allMessageBytes += record.estimatedBytes();
         compactIfNeeded();
     }
-    /**
-     * Handles the snapshot operation.
-     */
 
-    public synchronized InternalLogBufferSnapshot snapshot() {
-        List<InternalLogRecord> retained = retainedGroups.stream()
-                .flatMap(List::stream)
-                .toList();
-        return new InternalLogBufferSnapshot(
-                allMessages,
-                retained,
-                allMessageBytes,
-                retainedMessageBytes,
-                maxAllMessageBytes,
-                maxRetainedMessageBytes);
-    }
     /**
      * Coordinates the compact if needed helper behavior for the surrounding workflow.
      */
-
     private void compactIfNeeded() {
         while (allMessageBytes > maxAllMessageBytes && !allMessages.isEmpty()) {
             compactOldestAllMessageGroup();
         }
         trimRetainedMessages();
     }
+
     /**
      * Coordinates the compact oldest all message group helper behavior for the surrounding workflow.
      */
-
     private void compactOldestAllMessageGroup() {
         List<InternalLogRecord> group = removeOldestAllMessageGroup();
         InternalLogLevel representativeLevel = representativeLevel(group);
@@ -91,18 +76,29 @@ public final class InternalLogBuffer {
                 ? InternalLogLevel.INFO
                 : InternalLogLevel.DEBUG;
         List<InternalLogRecord> retainedGroup = group.stream()
-                .filter(record -> record.level().atLeast(minimumRetainedLevel))
-                .map(InternalLogRecord::retainedCopy)
-                .toList();
+                                                     .filter(record -> record.level()
+                                                                             .atLeast(minimumRetainedLevel))
+                                                     .map(InternalLogRecord::retainedCopy)
+                                                     .toList();
         if (!retainedGroup.isEmpty()) {
             retainedGroups.add(retainedGroup);
             retainedMessageBytes += bytes(retainedGroup);
         }
     }
+
+    /**
+     * Coordinates the trim retained messages helper behavior for the surrounding workflow.
+     */
+    private void trimRetainedMessages() {
+        while (retainedMessageBytes > maxRetainedMessageBytes && !retainedGroups.isEmpty()) {
+            List<InternalLogRecord> dropped = retainedGroups.removeFirst();
+            retainedMessageBytes -= bytes(dropped);
+        }
+    }
+
     /**
      * Coordinates the remove oldest all message group helper behavior for the surrounding workflow.
      */
-
     private List<InternalLogRecord> removeOldestAllMessageGroup() {
         List<InternalLogRecord> group = new ArrayList<>();
         InternalLogRecord previous = null;
@@ -118,33 +114,41 @@ public final class InternalLogBuffer {
         return group;
     }
 
-    private boolean timeAdjacent(Instant previous, Instant current) {
-        return Duration.between(previous, current).abs().compareTo(groupGap) <= 0;
-    }
     /**
      * Coordinates the representative level helper behavior for the surrounding workflow.
      */
-
     private InternalLogLevel representativeLevel(List<InternalLogRecord> group) {
         return group.stream()
-                .map(InternalLogRecord::level)
-                .max(java.util.Comparator.comparingInt(InternalLogLevel::severity))
-                .orElse(InternalLogLevel.INFO);
-    }
-    /**
-     * Coordinates the trim retained messages helper behavior for the surrounding workflow.
-     */
-
-    private void trimRetainedMessages() {
-        while (retainedMessageBytes > maxRetainedMessageBytes && !retainedGroups.isEmpty()) {
-            List<InternalLogRecord> dropped = retainedGroups.removeFirst();
-            retainedMessageBytes -= bytes(dropped);
-        }
+                    .map(InternalLogRecord::level)
+                    .max(java.util.Comparator.comparingInt(InternalLogLevel::severity))
+                    .orElse(InternalLogLevel.INFO);
     }
 
     private long bytes(List<InternalLogRecord> records) {
         return records.stream()
-                .mapToLong(InternalLogRecord::estimatedBytes)
-                .sum();
+                      .mapToLong(InternalLogRecord::estimatedBytes)
+                      .sum();
+    }
+
+    private boolean timeAdjacent(Instant previous, Instant current) {
+        return Duration.between(previous, current)
+                       .abs()
+                       .compareTo(groupGap) <= 0;
+    }
+
+    /**
+     * Handles the snapshot operation.
+     */
+    public synchronized InternalLogBufferSnapshot snapshot() {
+        List<InternalLogRecord> retained = retainedGroups.stream()
+                                                         .flatMap(List::stream)
+                                                         .toList();
+        return new InternalLogBufferSnapshot(
+                allMessages,
+                retained,
+                allMessageBytes,
+                retainedMessageBytes,
+                maxAllMessageBytes,
+                maxRetainedMessageBytes);
     }
 }

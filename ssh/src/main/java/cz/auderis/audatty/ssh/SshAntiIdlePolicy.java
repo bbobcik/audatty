@@ -6,7 +6,7 @@ import java.time.Duration;
 /**
  * Runtime shell anti-idle policy carried with SSH connection parameters.
  *
- * @param enabled whether shell anti-idle is active
+ * @param enabled  whether shell anti-idle is active
  * @param interval interval between anti-idle writes
  * @param sequence text sent to the remote shell when anti-idle fires
  */

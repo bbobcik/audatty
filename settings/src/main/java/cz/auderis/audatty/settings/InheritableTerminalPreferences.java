@@ -1,4 +1,5 @@
 package cz.auderis.audatty.settings;
+
 /**
  * Carries inheritable terminal preferences data across persisted settings boundaries.
  */
@@ -17,6 +18,22 @@ public record InheritableTerminalPreferences(
         Integer tintStrength,
         String parserPluginId
 ) {
+
+    public InheritableTerminalPreferences(
+            String fontFamily,
+            Integer fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            FontRenderingMode fontRenderingMode,
+            Integer scrollbackSize,
+            PastePolicy pastePolicy,
+            String borderColor,
+            Integer borderSize,
+            String tintColor,
+            Integer tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
+    }
 
     public InheritableTerminalPreferences {
         if (fontFamily != null && fontFamily.isBlank()) {
@@ -40,28 +57,18 @@ public record InheritableTerminalPreferences(
         borderColor = normalizedColor(borderColor, "Terminal border color");
         tintColor = normalizedColor(tintColor, "Terminal tint color");
     }
+
     /**
-     * Handles the empty operation.
+     * Coordinates the normalized color helper behavior for the surrounding workflow.
      */
-
-    public static InheritableTerminalPreferences empty() {
-        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null, null);
-    }
-
-    public InheritableTerminalPreferences(
-            String fontFamily,
-            Integer fontSize,
-            TerminalThemeName theme,
-            CursorStyle cursorStyle,
-            FontRenderingMode fontRenderingMode,
-            Integer scrollbackSize,
-            PastePolicy pastePolicy,
-            String borderColor,
-            Integer borderSize,
-            String tintColor,
-            Integer tintStrength
-    ) {
-        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
+    private static String normalizedColor(String value, String label) {
+        if (value != null && value.isBlank()) {
+            return null;
+        }
+        if (value != null && !value.matches("#[0-9a-fA-F]{6}")) {
+            throw new IllegalArgumentException(label + " must use #RRGGBB format");
+        }
+        return value;
     }
 
     public InheritableTerminalPreferences(
@@ -78,10 +85,17 @@ public record InheritableTerminalPreferences(
     ) {
         this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
     }
+
+    /**
+     * Handles the empty operation.
+     */
+    public static InheritableTerminalPreferences empty() {
+        return new InheritableTerminalPreferences(null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
     /**
      * Handles the apply to operation.
      */
-
     public TerminalPreferences applyTo(TerminalPreferences base) {
         TerminalPreferences fallback = base == null ? TerminalPreferences.defaults() : base;
         return new TerminalPreferences(
@@ -97,18 +111,5 @@ public record InheritableTerminalPreferences(
                 tintColor == null ? fallback.tintColor() : tintColor,
                 tintStrength == null ? fallback.tintStrength() : tintStrength,
                 parserPluginId == null ? fallback.parserPluginId() : parserPluginId);
-    }
-    /**
-     * Coordinates the normalized color helper behavior for the surrounding workflow.
-     */
-
-    private static String normalizedColor(String value, String label) {
-        if (value != null && value.isBlank()) {
-            return null;
-        }
-        if (value != null && !value.matches("#[0-9a-fA-F]{6}")) {
-            throw new IllegalArgumentException(label + " must use #RRGGBB format");
-        }
-        return value;
     }
 }

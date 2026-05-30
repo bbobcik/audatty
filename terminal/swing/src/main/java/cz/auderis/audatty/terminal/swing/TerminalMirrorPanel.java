@@ -8,6 +8,7 @@ import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+
 /**
  * Provides terminal mirror panel behavior for Swing terminal code.
  */
@@ -20,10 +21,10 @@ public final class TerminalMirrorPanel extends JComponent {
 
     private final transient TerminalScreen source;
     private transient TerminalPanelPreferences preferences;
+
     /**
      * Coordinates the terminal mirror panel helper behavior for the surrounding workflow.
      */
-
     public TerminalMirrorPanel(TerminalScreen source, TerminalPanelPreferences preferences) {
         if (source == null) {
             throw new IllegalArgumentException("Source terminal screen must be specified");
@@ -34,20 +35,22 @@ public final class TerminalMirrorPanel extends JComponent {
         setOpaque(true);
         setPreferredSize(new Dimension(960, 540));
     }
+
     /**
      * Handles the apply preferences operation.
      */
-
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
-        setForeground(this.preferences.theme().foreground());
-        setBackground(this.preferences.theme().background());
+        setForeground(this.preferences.theme()
+                                      .foreground());
+        setBackground(this.preferences.theme()
+                                      .background());
         repaint();
     }
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     protected void paintComponent(Graphics graphics) {
         Graphics2D graphics2d = (Graphics2D) graphics.create();
@@ -69,16 +72,18 @@ public final class TerminalMirrorPanel extends JComponent {
     Font presentationFont() {
         return new Font(preferences.fontFamily(), Font.PLAIN, presentationFontSize());
     }
+
     /**
      * Coordinates the presentation font size helper behavior for the surrounding workflow.
      */
-
     int presentationFontSize() {
         int border = TerminalScreenPainter.outerBorderSize(preferences);
         int availableWidth = Math.max(1, getWidth() - border * 2);
         int availableHeight = Math.max(1, getHeight() - border * 2);
-        int columns = source.size().columns();
-        int rows = source.size().rows();
+        int columns = source.size()
+                            .columns();
+        int rows = source.size()
+                         .rows();
         int low = MIN_FONT_SIZE;
         int high = MAX_FONT_SIZE;
         int best = MIN_FONT_SIZE;
@@ -93,10 +98,10 @@ public final class TerminalMirrorPanel extends JComponent {
         }
         return best;
     }
+
     /**
      * Returns whether fits is true for the current state.
      */
-
     private boolean fits(int fontSize, int columns, int rows, int availableWidth, int availableHeight) {
         Font font = new Font(preferences.fontFamily(), Font.PLAIN, fontSize);
         FontMetrics metrics = getFontMetrics(font);

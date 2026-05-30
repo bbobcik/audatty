@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+
 /**
  * Provides sensitive text dialog behavior for desktop application code.
  */
@@ -33,10 +34,10 @@ final class SensitiveTextDialog {
     static Optional<char[]> promptPassword(Component owner, String title, String prompt) {
         return promptSensitiveText(owner, title, prompt, "Password");
     }
+
     /**
      * Coordinates the prompt sensitive text helper behavior for the surrounding workflow.
      */
-
     static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
         log.trace("Showing sensitive text prompt title={}", title);
         JPasswordField field = new JPasswordField(24);
@@ -100,11 +101,14 @@ final class SensitiveTextDialog {
         saveButton.addActionListener(event -> {
             int index = entryList.getSelectedIndex();
             if (index < 0) {
-                SensitiveTextEntry entry = new SensitiveTextEntry("", nameField.getText().trim(), String.valueOf(valueField.getPassword()));
+                SensitiveTextEntry entry = new SensitiveTextEntry("", nameField.getText()
+                                                                               .trim(), String.valueOf(valueField.getPassword()));
                 listModel.addElement(entry);
                 entryList.setSelectedValue(entry, true);
             } else {
-                listModel.set(index, listModel.get(index).withNameAndText(nameField.getText().trim(), String.valueOf(valueField.getPassword())));
+                listModel.set(index, listModel.get(index)
+                                              .withNameAndText(nameField.getText()
+                                                                        .trim(), String.valueOf(valueField.getPassword())));
             }
             log.debug("Sensitive text entry saved selectedIndex={} entryCount={}", entryList.getSelectedIndex(), listModel.size());
             persist(listModel, saver);
@@ -147,10 +151,10 @@ final class SensitiveTextDialog {
         log.info("Stored sensitive text selected for sending title={} characterCount={}", title, value.length);
         return Optional.of(value);
     }
+
     /**
      * Coordinates the persist helper behavior for the surrounding workflow.
      */
-
     private static void persist(DefaultListModel<SensitiveTextEntry> listModel, Consumer<List<SensitiveTextEntry>> saver) {
         if (saver == null) {
             log.trace("Sensitive text entry persistence skipped; saver missing");
@@ -163,17 +167,17 @@ final class SensitiveTextDialog {
         log.trace("Persisting sensitive text entries entryCount={}", values.size());
         saver.accept(values);
     }
+
     /**
      * Provides entry renderer behavior for desktop application code.
      */
-
     private static final class EntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
+
         /**
          * {@inheritDoc}
          */
-
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);

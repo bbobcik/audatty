@@ -3,15 +3,16 @@ package cz.auderis.audatty.app;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides app mcp capability coverage source test behavior for desktop application code.
  */
 
 class AppMcpCapabilityCoverageSourceTest {
+
     /**
      * Coordinates the should expose capability coverage inventory helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldExposeCapabilityCoverageInventory() {
         // Given

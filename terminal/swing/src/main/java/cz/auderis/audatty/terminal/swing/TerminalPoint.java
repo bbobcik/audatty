@@ -4,7 +4,7 @@ package cz.auderis.audatty.terminal.swing;
  * Zero-based terminal cell coordinate used by Swing input encoders.
  *
  * @param column terminal column
- * @param row terminal row
+ * @param row    terminal row
  */
 public record TerminalPoint(int column, int row) {
 

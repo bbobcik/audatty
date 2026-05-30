@@ -11,32 +11,32 @@ public enum McpAccessPreset {
     OFF,
     READ_ONLY,
     CONTROL_AND_PROBES;
-    /**
-     * Returns whether exposes profile is true for the current state.
-     */
 
-    public boolean exposesProfile() {
-        return this != OFF;
-    }
-    /**
-     * Returns whether allows control is true for the current state.
-     */
-
-    public boolean allowsControl() {
-        return this == CONTROL_AND_PROBES;
-    }
-    /**
-     * Returns whether allows probes is true for the current state.
-     */
-
-    public boolean allowsProbes() {
-        return this == CONTROL_AND_PROBES;
-    }
     /**
      * Handles the from legacy flag operation.
      */
-
     public static McpAccessPreset fromLegacyFlag(boolean enabled) {
         return enabled ? READ_ONLY : OFF;
+    }
+
+    /**
+     * Returns whether exposes profile is true for the current state.
+     */
+    public boolean exposesProfile() {
+        return this != OFF;
+    }
+
+    /**
+     * Returns whether allows control is true for the current state.
+     */
+    public boolean allowsControl() {
+        return this == CONTROL_AND_PROBES;
+    }
+
+    /**
+     * Returns whether allows probes is true for the current state.
+     */
+    public boolean allowsProbes() {
+        return this == CONTROL_AND_PROBES;
     }
 }

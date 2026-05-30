@@ -5,6 +5,7 @@ import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Objects;
+
 /**
  * Provides app mcp session lifecycle service behavior for desktop application code.
  */
@@ -17,7 +18,8 @@ final class AppMcpSessionLifecycleService {
 
     void install(Delegate delegate) {
         this.delegate = Objects.requireNonNullElse(delegate, Delegate.UNAVAILABLE);
-        log.info("MCP session lifecycle delegate installed delegate={}", this.delegate.getClass().getName());
+        log.info("MCP session lifecycle delegate installed delegate={}", this.delegate.getClass()
+                                                                                      .getName());
     }
 
     McpSessionOperationResult open(String profileId, String clientId) {
@@ -35,19 +37,24 @@ final class AppMcpSessionLifecycleService {
     McpSessionOperationResult select(String sessionId, String clientId) {
         return delegate.select(sessionId, clientId);
     }
+
     /**
      * Defines the contract for delegate integrations in desktop application code.
      */
-
     interface Delegate {
 
         Delegate UNAVAILABLE = new Delegate() {
+
             /**
              * {@inheritDoc}
              */
             @Override
             public McpSessionOperationResult open(String profileId, String clientId) {
                 return unavailable(profileId, "");
+            }
+
+            private McpSessionOperationResult unavailable(String profileId, String sessionId) {
+                return new McpSessionOperationResult(false, "LIFECYCLE_UNAVAILABLE", "", sessionId, profileId, "");
             }
 
             /**
@@ -69,10 +76,6 @@ final class AppMcpSessionLifecycleService {
             @Override
             public McpSessionOperationResult select(String sessionId, String clientId) {
                 return unavailable("", sessionId);
-            }
-
-            private McpSessionOperationResult unavailable(String profileId, String sessionId) {
-                return new McpSessionOperationResult(false, "LIFECYCLE_UNAVAILABLE", "", sessionId, profileId, "");
             }
         };
 

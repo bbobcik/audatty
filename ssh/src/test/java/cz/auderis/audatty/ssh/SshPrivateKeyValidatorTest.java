@@ -9,20 +9,20 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides ssh private key validator test behavior for SSH transport code.
  */
 
 class SshPrivateKeyValidatorTest {
 
+    private final SshPrivateKeyValidator validator = new SshPrivateKeyValidator();
     @TempDir
     Path tempDir;
 
-    private final SshPrivateKeyValidator validator = new SshPrivateKeyValidator();
     /**
      * Coordinates the should load open ssh private key file helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldLoadOpenSshPrivateKeyFile() throws Exception {
         // Given
@@ -36,10 +36,27 @@ class SshPrivateKeyValidatorTest {
         assertThat(result.message()).contains("Loaded 1 private key identity");
         assertThat(validator.loadKeyPairs(key)).hasSize(1);
     }
+
+    /**
+     * Coordinates the copy resource key helper behavior for the surrounding workflow.
+     */
+    private Path copyResourceKey(String resourceName) throws IOException {
+        Path key = tempDir.resolve("id_rsa_test");
+        try (
+                InputStream input = getClass().getClassLoader()
+                                              .getResourceAsStream(resourceName)
+        ) {
+            if (input == null) {
+                throw new IOException("Missing test resource: " + resourceName);
+            }
+            Files.copy(input, key);
+        }
+        return key;
+    }
+
     /**
      * Coordinates the should reject missing private key file helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRejectMissingPrivateKeyFile() {
         // When
@@ -49,10 +66,10 @@ class SshPrivateKeyValidatorTest {
         assertThat(result.valid()).isFalse();
         assertThat(result.message()).contains("does not exist");
     }
+
     /**
      * Coordinates the should reject putty private key file with clear diagnostic helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRejectPuttyPrivateKeyFileWithClearDiagnostic() throws Exception {
         // Given
@@ -65,19 +82,5 @@ class SshPrivateKeyValidatorTest {
         // Then
         assertThat(result.valid()).isFalse();
         assertThat(result.message()).contains("Unable to read private key");
-    }
-    /**
-     * Coordinates the copy resource key helper behavior for the surrounding workflow.
-     */
-
-    private Path copyResourceKey(String resourceName) throws IOException {
-        Path key = tempDir.resolve("id_rsa_test");
-        try (InputStream input = getClass().getClassLoader().getResourceAsStream(resourceName)) {
-            if (input == null) {
-                throw new IOException("Missing test resource: " + resourceName);
-            }
-            Files.copy(input, key);
-        }
-        return key;
     }
 }

@@ -34,6 +34,7 @@ import java.awt.RenderingHints;
 import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+
 /**
  * Provides diagnostics dialog behavior for desktop application code.
  */
@@ -70,10 +71,28 @@ final class DiagnosticsDialog extends JDialog {
         log.info("Diagnostics log viewer opened");
         dialog.setVisible(true);
     }
+
+    /**
+     * Coordinates the summary text helper behavior for the surrounding workflow.
+     */
+    private static String summaryText(InternalLogBufferSnapshot snapshot, int visibleRecords) {
+        return "Showing "
+                + visibleRecords
+                + " of "
+                + snapshot.chronologicalMessages()
+                          .size()
+                + " buffered records (fresh "
+                + snapshot.allMessages()
+                          .size()
+                + ", retained "
+                + snapshot.retainedMessages()
+                          .size()
+                + ")";
+    }
+
     /**
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
-
     private JPanel contentPane() {
         configureTable();
 
@@ -112,11 +131,20 @@ final class DiagnosticsDialog extends JDialog {
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.setRowHeight(Math.max(22, table.getRowHeight() + 4));
-        table.getColumnModel().getColumn(0).setPreferredWidth(170);
-        table.getColumnModel().getColumn(1).setPreferredWidth(90);
-        table.getColumnModel().getColumn(2).setPreferredWidth(700);
-        table.getColumnModel().getColumn(1).setCellRenderer(new LevelCellRenderer(tableModel));
+        table.getColumnModel()
+             .getColumn(0)
+             .setPreferredWidth(170);
+        table.getColumnModel()
+             .getColumn(1)
+             .setPreferredWidth(90);
+        table.getColumnModel()
+             .getColumn(2)
+             .setPreferredWidth(700);
+        table.getColumnModel()
+             .getColumn(1)
+             .setCellRenderer(new LevelCellRenderer(tableModel));
         table.addMouseListener(new MouseAdapter() {
+
             /**
              * {@inheritDoc}
              */
@@ -136,25 +164,10 @@ final class DiagnosticsDialog extends JDialog {
         summaryLabel.setText(summaryText(snapshot, tableModel.getRowCount()));
         log.debug("Diagnostics log viewer refreshed threshold={} visibleRecords={}", threshold, tableModel.getRowCount());
     }
-    /**
-     * Coordinates the summary text helper behavior for the surrounding workflow.
-     */
 
-    private static String summaryText(InternalLogBufferSnapshot snapshot, int visibleRecords) {
-        return "Showing "
-                + visibleRecords
-                + " of "
-                + snapshot.chronologicalMessages().size()
-                + " buffered records (fresh "
-                + snapshot.allMessages().size()
-                + ", retained "
-                + snapshot.retainedMessages().size()
-                + ")";
-    }
     /**
      * Shows the show selected detail UI or diagnostic view.
      */
-
     private void showSelectedDetail() {
         int selectedRow = table.getSelectedRow();
         if (selectedRow < 0) {
@@ -164,13 +177,14 @@ final class DiagnosticsDialog extends JDialog {
         int modelRow = table.convertRowIndexToModel(selectedRow);
         InternalLogRecord record = tableModel.recordAt(modelRow);
         log.debug("Diagnostics log record detail opened level={} logger={} hasStackTrace={}",
-                record.level(), record.loggerName(), !record.throwableText().isBlank());
+                record.level(), record.loggerName(), !record.throwableText()
+                                                            .isBlank());
         LogRecordDetailDialog.showDialog(this, record);
     }
+
     /**
      * Provides level cell renderer behavior for desktop application code.
      */
-
     private static final class LevelCellRenderer extends DefaultTableCellRenderer {
 
         private static final long serialVersionUID = 1L;
@@ -197,7 +211,8 @@ final class DiagnosticsDialog extends JDialog {
                 return component;
             }
             label.setText(level.name());
-            label.setFont(label.getFont().deriveFont(Font.BOLD));
+            label.setFont(label.getFont()
+                               .deriveFont(Font.BOLD));
             label.setIcon(model.hasStackTrace(table.convertRowIndexToModel(row)) ? STACK_TRACE_ICON : null);
             label.setIconTextGap(6);
             if (!isSelected) {
@@ -217,10 +232,10 @@ final class DiagnosticsDialog extends JDialog {
         }
 
     }
+
     /**
      * Provides icon with stack trace behavior for desktop application code.
      */
-
     private static final class IconWithStackTrace implements javax.swing.Icon {
 
         private static final int SIZE = 12;
@@ -257,17 +272,17 @@ final class DiagnosticsDialog extends JDialog {
         }
 
     }
+
     /**
      * Provides log record detail dialog behavior for desktop application code.
      */
-
     private static final class LogRecordDetailDialog extends JDialog {
 
         private static final long serialVersionUID = 1L;
+
         /**
          * Coordinates the log record detail dialog helper behavior for the surrounding workflow.
          */
-
         private LogRecordDetailDialog(Window owner, InternalLogRecord record) {
             super(owner, "Log Record Detail", ModalityType.APPLICATION_MODAL);
             setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
@@ -277,19 +292,17 @@ final class DiagnosticsDialog extends JDialog {
             setLocationRelativeTo(owner);
         }
 
-        static void showDialog(Window owner, InternalLogRecord record) {
-            new LogRecordDetailDialog(owner, record).setVisible(true);
-        }
         /**
          * Coordinates the content pane helper behavior for the surrounding workflow.
          */
-
         private JPanel contentPane(InternalLogRecord record) {
             JPanel metadata = new JPanel(new GridLayout(0, 2, 8, 4));
             metadata.add(new JLabel("Time"));
-            metadata.add(new JLabel(record.timestamp().toString()));
+            metadata.add(new JLabel(record.timestamp()
+                                          .toString()));
             metadata.add(new JLabel("Level"));
-            metadata.add(new JLabel(record.level().name()));
+            metadata.add(new JLabel(record.level()
+                                          .name()));
             metadata.add(new JLabel("Thread"));
             metadata.add(new JLabel(record.threadName()));
             metadata.add(new JLabel("Logger"));
@@ -320,6 +333,10 @@ final class DiagnosticsDialog extends JDialog {
             panel.add(textPanel, BorderLayout.CENTER);
             panel.add(buttons, BorderLayout.SOUTH);
             return panel;
+        }
+
+        static void showDialog(Window owner, InternalLogRecord record) {
+            new LogRecordDetailDialog(owner, record).setVisible(true);
         }
 
     }

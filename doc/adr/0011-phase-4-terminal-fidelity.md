@@ -12,17 +12,21 @@ Accepted
 
 ADR 0001 defines Phase 4 as terminal fidelity and Linux TTY completeness.
 Earlier phases made the terminal usable for normal shell workflows and common full-screen tools.
-The remaining fidelity gaps should be closed in reviewable slices because terminal emulation changes are high-risk deterministic state-machine work.
+The remaining fidelity gaps should be closed in reviewable slices because terminal emulation changes are high-risk
+deterministic state-machine work.
 
-The current terminal core already supports alternate screen buffers, bracketed paste, basic SGR styles, 16-color and 256-color indexed colors, common cursor movement, basic selection, and special-key routing.
-The Swing renderer already understands RGB colors through `TerminalColor.Rgb`, but the parser does not yet emit them from truecolor SGR sequences.
+The current terminal core already supports alternate screen buffers, bracketed paste, basic SGR styles, 16-color and
+256-color indexed colors, common cursor movement, basic selection, and special-key routing.
+The Swing renderer already understands RGB colors through `TerminalColor.Rgb`, but the parser does not yet emit them
+from truecolor SGR sequences.
 Mouse reporting is not yet modeled or emitted.
 
 ## Decision
 
 Phase 4 will be implemented as several subphases.
 The first subphase implements truecolor SGR parsing and xterm SGR mouse reporting.
-Later subphases cover captured-stream regression fixtures, keyboard protocol expansion, Unicode width handling, and remaining parser fidelity.
+Later subphases cover captured-stream regression fixtures, keyboard protocol expansion, Unicode width handling, and
+remaining parser fidelity.
 
 Mouse reporting is represented in terminal core state.
 The parser updates this state from xterm private modes.
@@ -68,19 +72,24 @@ This subphase should land as one commit.
 Add a fixture format for captured terminal streams and expected screen snapshots.
 Use it for high-risk parser behavior such as alternate screen transitions and common TUI output.
 This subphase should land as one commit.
-The initial fixture format is Java test data rather than external files so expected snapshots stay easy to review with the parser tests.
+The initial fixture format is Java test data rather than external files so expected snapshots stay easy to review with
+the parser tests.
 
 ### Phase 4C: Keyboard Protocol Expansion
 
-Fill remaining xterm keyboard sequence gaps for modified function keys, keypad behavior, and related protocol expectations.
+Fill remaining xterm keyboard sequence gaps for modified function keys, keypad behavior, and related protocol
+expectations.
 This subphase should land as one or more commits depending on surface area.
 The first Phase 4C slice adds xterm modified function and editing-key sequences and application keypad mode.
-The keyboard encoder also emits modified cursor sequences such as `Ctrl+Left` and `Ctrl+Right` using xterm modifier parameters.
-Alt-modified printable digits and letters are emitted as escape-prefixed printable input for common terminal shortcuts such as tmux window selection.
+The keyboard encoder also emits modified cursor sequences such as `Ctrl+Left` and `Ctrl+Right` using xterm modifier
+parameters.
+Alt-modified printable digits and letters are emitted as escape-prefixed printable input for common terminal shortcuts
+such as tmux window selection.
 
 ### Phase 4D: Unicode Width And Rendering
 
-Define and implement the Unicode cell-width policy for combining marks, wide characters, emoji, and ambiguous-width characters.
+Define and implement the Unicode cell-width policy for combining marks, wide characters, emoji, and ambiguous-width
+characters.
 This subphase may need a follow-up ADR if the chosen width library changes dependencies.
 The implemented Phase 4D slice uses an internal deterministic width policy, keeps ambiguous-width characters narrow,
 stores combining marks on the preceding cell, and reserves continuation cells for width-2 characters.
@@ -117,4 +126,5 @@ Manual validation should cover:
 This improves compatibility with modern TUI applications without broad parser churn.
 Mouse reporting changes local selection behavior only while a remote application explicitly enables mouse reporting.
 The remaining terminal-fidelity work is intentionally left for later phases when it exceeds the Phase 4 scope.
-Full grapheme-cluster shaping, Kitty keyboard protocol, ModifyOtherKeys, focus reporting, and DEC locator reporting remain known gaps.
+Full grapheme-cluster shaping, Kitty keyboard protocol, ModifyOtherKeys, focus reporting, and DEC locator reporting
+remain known gaps.

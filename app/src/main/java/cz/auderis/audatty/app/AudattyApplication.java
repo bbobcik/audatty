@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
 
 import java.util.Arrays;
+
 /**
  * Provides audatty application behavior for desktop application code.
  */
@@ -22,11 +23,11 @@ public final class AudattyApplication {
 
     private AudattyApplication() {
     }
+
     /**
      * Starts the Audatty command-line entry point.
      */
-
-    public static void main(String[] args) {
+    static void main(String[] args) {
         log.info("Audatty main started args={}", Arrays.toString(args));
         int exitCode = execute(args);
         log.info("Audatty command execution finished exitCode={}", exitCode);
@@ -38,10 +39,10 @@ public final class AudattyApplication {
     static int execute(String... args) {
         return new CommandLine(new AudattyCommand()).execute(args);
     }
+
     /**
      * Creates the create injector result.
      */
-
     public static Injector createInjector() {
         log.info("Creating Audatty application injector");
         try {

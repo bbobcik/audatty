@@ -33,6 +33,7 @@ import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.function.Consumer;
+
 /**
  * Provides sftp transfer dialog behavior for desktop application code.
  */
@@ -42,7 +43,9 @@ final class SftpTransferDialog {
 
     private final SftpTransferService transferService;
     private final Consumer<SftpTransferActivity> activityConsumer;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().name("audatty-sftp-ui-", 0).factory());
+    private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
+                                                                                   .name("audatty-sftp-ui-", 0)
+                                                                                   .factory());
     private final DefaultListModel<SftpFileEntry> entryModel = new DefaultListModel<>();
     private final DefaultListModel<File> localEntryModel = new DefaultListModel<>();
     private SftpTransferHandle activeTransfer;
@@ -61,10 +64,10 @@ final class SftpTransferDialog {
     void show(JFrame owner, SshConnectionParameters parameters) {
         show(owner, parameters, SftpInitialDirectory.none());
     }
+
     /**
      * Shows the show UI or diagnostic view.
      */
-
     void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory) {
         SftpInitialDirectory startDirectory = initialDirectory == null ? SftpInitialDirectory.none() : initialDirectory;
         log.info("Opening SFTP window host={} port={} username={} initialDirectoryAvailable={} initialDirectoryTrusted={}",
@@ -78,7 +81,10 @@ final class SftpTransferDialog {
         JTextField remoteDirectory = new JTextField(".", 32);
         JList<SftpFileEntry> entries = new JList<>(entryModel);
         entries.setCellRenderer(new EntryRenderer());
-        JTextField localDirectory = new JTextField(Path.of(".").toAbsolutePath().normalize().toString(), 32);
+        JTextField localDirectory = new JTextField(Path.of(".")
+                                                       .toAbsolutePath()
+                                                       .normalize()
+                                                       .toString(), 32);
         JList<File> localEntries = new JList<>(localEntryModel);
         localEntries.setCellRenderer(new LocalEntryRenderer());
         JLabel status = new JLabel(" ");
@@ -163,7 +169,10 @@ final class SftpTransferDialog {
         openLocal.addActionListener(event -> {
             File selected = localEntries.getSelectedValue();
             if (selected != null && selected.isDirectory()) {
-                localDirectory.setText(selected.toPath().toAbsolutePath().normalize().toString());
+                localDirectory.setText(selected.toPath()
+                                               .toAbsolutePath()
+                                               .normalize()
+                                               .toString());
                 loadLocal.run();
             }
         });
@@ -179,7 +188,8 @@ final class SftpTransferDialog {
             File selected = localEntries.getSelectedValue();
             if (selected != null && selected.isFile()) {
                 Path localPath = selected.toPath();
-                String remotePath = child(remoteDirectory.getText(), localPath.getFileName().toString());
+                String remotePath = child(remoteDirectory.getText(), localPath.getFileName()
+                                                                              .toString());
                 startUpload(parameters, localPath, remotePath, overwrite.isSelected(), status, progress, cancel, load);
             }
         });
@@ -191,6 +201,7 @@ final class SftpTransferDialog {
             }
         });
         dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+
             /**
              * {@inheritDoc}
              */
@@ -201,9 +212,9 @@ final class SftpTransferDialog {
                 loadLocal.run();
             }
 
-    /**
-     * {@inheritDoc}
-     */
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void windowClosed(java.awt.event.WindowEvent event) {
                 log.info("SFTP window closed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -213,30 +224,9 @@ final class SftpTransferDialog {
         dialog.setVisible(true);
     }
 
-    private void loadLocalDirectory(String directory, JLabel status) {
-        File dir = Path.of(directory == null || directory.isBlank() ? "." : directory).toFile();
-        log.info("SFTP local directory load requested directory={}", dir);
-        File[] files = dir.listFiles();
-        localEntryModel.clear();
-        if (files == null) {
-            log.warn("SFTP local directory cannot be read directory={}", dir);
-            status.setText("Local directory cannot be read: " + dir);
-            return;
-        }
-        Arrays.stream(files)
-                .sorted((left, right) -> {
-                    if (left.isDirectory() != right.isDirectory()) {
-                        return left.isDirectory() ? -1 : 1;
-                    }
-                    return left.getName().compareToIgnoreCase(right.getName());
-                })
-                .forEach(localEntryModel::addElement);
-        log.debug("SFTP local directory loaded directory={} entryCount={}", dir, localEntryModel.size());
-    }
     /**
      * Loads the load directory state into the current view.
      */
-
     private void loadDirectory(JDialog dialog, SshConnectionParameters parameters, String directory, JLabel status) {
         log.info("SFTP remote directory load requested host={} port={} username={} directory={}",
                 parameters.host(),
@@ -272,10 +262,61 @@ final class SftpTransferDialog {
             }
         });
     }
+
+    private void loadLocalDirectory(String directory, JLabel status) {
+        File dir = Path.of(directory == null || directory.isBlank() ? "." : directory)
+                       .toFile();
+        log.info("SFTP local directory load requested directory={}", dir);
+        File[] files = dir.listFiles();
+        localEntryModel.clear();
+        if (files == null) {
+            log.warn("SFTP local directory cannot be read directory={}", dir);
+            status.setText("Local directory cannot be read: " + dir);
+            return;
+        }
+        Arrays.stream(files)
+              .sorted((left, right) -> {
+                  if (left.isDirectory() != right.isDirectory()) {
+                      return left.isDirectory() ? -1 : 1;
+                  }
+                  return left.getName()
+                             .compareToIgnoreCase(right.getName());
+              })
+              .forEach(localEntryModel::addElement);
+        log.debug("SFTP local directory loaded directory={} entryCount={}", dir, localEntryModel.size());
+    }
+
+    private static String parent(String path) {
+        String value = path == null || path.isBlank() ? "." : path;
+        int slash = value.lastIndexOf('/');
+        if (slash <= 0) {
+            return ".";
+        }
+        return value.substring(0, slash);
+    }
+
+    private static String parentPath(String path) {
+        Path value = Path.of(path == null || path.isBlank() ? "." : path)
+                         .toAbsolutePath()
+                         .normalize();
+        Path parent = value.getParent();
+        return parent == null ? value.toString() : parent.toString();
+    }
+
+    /**
+     * Coordinates the child helper behavior for the surrounding workflow.
+     */
+    static String child(String directory, String name) {
+        String value = directory == null || directory.isBlank() ? "." : directory;
+        if (".".equals(value)) {
+            return name;
+        }
+        return value.endsWith("/") ? value + name : value + '/' + name;
+    }
+
     /**
      * Coordinates the start download helper behavior for the surrounding workflow.
      */
-
     private void startDownload(SshConnectionParameters parameters, String remotePath, Path localPath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel) {
         log.info("SFTP download requested host={} remotePath={} localPath={} overwrite={}",
                 parameters.host(),
@@ -295,10 +336,10 @@ final class SftpTransferDialog {
                 remotePath,
                 localPath.toString()));
     }
+
     /**
      * Coordinates the start upload helper behavior for the surrounding workflow.
      */
-
     private void startUpload(SshConnectionParameters parameters, Path localPath, String remotePath, boolean overwrite, JLabel status, JProgressBar progress, JButton cancel, Runnable reload) {
         log.info("SFTP upload requested host={} localPath={} remotePath={} overwrite={}",
                 parameters.host(),
@@ -378,9 +419,9 @@ final class SftpTransferDialog {
                 });
             }
 
-    /**
-     * {@inheritDoc}
-     */
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void onFailed(Exception exception) {
                 log.warn("SFTP transfer failed host={} port={} username={} remotePath={} localPath={} transferredBytes={} totalBytes={}",
@@ -401,42 +442,16 @@ final class SftpTransferDialog {
         };
     }
 
-    private static String parent(String path) {
-        String value = path == null || path.isBlank() ? "." : path;
-        int slash = value.lastIndexOf('/');
-        if (slash <= 0) {
-            return ".";
-        }
-        return value.substring(0, slash);
-    }
-    /**
-     * Coordinates the child helper behavior for the surrounding workflow.
-     */
-
-    static String child(String directory, String name) {
-        String value = directory == null || directory.isBlank() ? "." : directory;
-        if (".".equals(value)) {
-            return name;
-        }
-        return value.endsWith("/") ? value + name : value + '/' + name;
-    }
-
-    private static String parentPath(String path) {
-        Path value = Path.of(path == null || path.isBlank() ? "." : path).toAbsolutePath().normalize();
-        Path parent = value.getParent();
-        return parent == null ? value.toString() : parent.toString();
-    }
     /**
      * Provides entry renderer behavior for desktop application code.
      */
-
     private static final class EntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
@@ -453,10 +468,10 @@ final class SftpTransferDialog {
     private static final class LocalEntryRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;
+
         /**
          * {@inheritDoc}
          */
-
         @Override
         public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
             JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);

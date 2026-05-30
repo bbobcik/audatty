@@ -10,9 +10,13 @@ Approved
 
 ## Context
 
-Audatty is intended to be a desktop SSH terminal client implemented in Java 25 with a Swing user interface and Apache MINA SSHD for SSH connectivity. The product inspiration is KiTTY and PuTTY, with a stronger focus on modern terminal behavior and a maintainable Java desktop codebase.
+Audatty is intended to be a desktop SSH terminal client implemented in Java 25 with a Swing user interface and Apache
+MINA SSHD for SSH connectivity. The product inspiration is KiTTY and PuTTY, with a stronger focus on modern terminal
+behavior and a maintainable Java desktop codebase.
 
-The long-term goal is a stable multi-session terminal client with modern Linux TTY support, connection management, and selected distinguishing features such as deeper TMUX awareness where feasible. This ADR defines the first implementation roadmap so subsequent ADRs and phase plans can be scoped consistently.
+The long-term goal is a stable multi-session terminal client with modern Linux TTY support, connection management, and
+selected distinguishing features such as deeper TMUX awareness where feasible. This ADR defines the first implementation
+roadmap so subsequent ADRs and phase plans can be scoped consistently.
 
 Key requirements for the minimum viable product are:
 
@@ -41,7 +45,9 @@ Later phases should address:
 
 ## Decision
 
-We will implement Audatty in staged phases, keeping each phase independently usable and testable. The first phase will focus on proving the core terminal and SSH architecture, not on a polished product surface. Later phases will expand the user model, session model, and terminal fidelity after the core data path is stable.
+We will implement Audatty in staged phases, keeping each phase independently usable and testable. The first phase will
+focus on proving the core terminal and SSH architecture, not on a polished product surface. Later phases will expand the
+user model, session model, and terminal fidelity after the core data path is stable.
 
 The planned phases are:
 
@@ -55,7 +61,7 @@ The planned phases are:
 8. Phase 7: Stabilization, packaging, and operational maturity.
 
 ## Cross-Cutting Technology Decisions
-  
+
 - All aspects must be sufficiently covered by non-trivial tests.
   We will prefer modern JUnit + AssertJ, using parameterized tests as the preferred approach.
   We'll also include appropriate Java Flight Recorder metrics for runtime diagnostics and performance review.
@@ -65,9 +71,9 @@ The planned phases are:
 - Logging will be handled by Logback.
 - Each phase must have associated ADR.
   If needed, there may be more than 1 ADR per phase (for example, one per each major feature).
-- All stabilized design decisions that are relevant for coding agents must be recorded so that subsequent agent invocations will heed them.
+- All stabilized design decisions that are relevant for coding agents must be recorded so that subsequent agent
+  invocations will heed them.
 - Instructions in `.github/skills` should be observed by coding agents.
-
 
 ## Phase 0: Project Foundation
 
@@ -105,7 +111,8 @@ Scope:
 - Provide an explicit trust-on-first-use flow for unknown host keys.
 - Reject changed host keys by default and present a clear diagnostic.
 - Start remote shell with `TERM=xterm-256color`.
-- Render basic terminal output with ANSI/VT escape handling sufficient for common shells and full-screen tools at prototype level.
+- Render basic terminal output with ANSI/VT escape handling sufficient for common shells and full-screen tools at
+  prototype level.
 - Send keyboard input to the remote shell.
 - Propagate terminal resize events to the SSH channel PTY.
 - Support clipboard copy and paste.
@@ -114,7 +121,8 @@ Scope:
 
 Important implementation notes:
 
-- Treat terminal emulation as a first-class subsystem with its own model, parser, renderer, and input mapping boundaries.
+- Treat terminal emulation as a first-class subsystem with its own model, parser, renderer, and input mapping
+  boundaries.
 - Keep SSH transport code separate from Swing rendering code.
 - Keep the first connection UI simple; a modal connect dialog is acceptable for this phase.
 - Avoid profile persistence unless it becomes necessary for developer testing.
@@ -125,8 +133,10 @@ Suggested validation:
 - Exercise interactive shell usage.
 - Run commands that emit colored output.
 - Resize the window and verify `stty size` changes remotely.
-- Use `vim`, `less`, `top`, or similar full-screen programs as exploratory checks, while accepting that phase 1 may expose terminal gaps.
-- Verify password auth, public-key auth, unknown host key handling, accepted host key reuse, and changed host key rejection.
+- Use `vim`, `less`, `top`, or similar full-screen programs as exploratory checks, while accepting that phase 1 may
+  expose terminal gaps.
+- Verify password auth, public-key auth, unknown host key handling, accepted host key reuse, and changed host key
+  rejection.
 
 Exit criteria:
 
@@ -149,7 +159,8 @@ Scope:
 - Add safer paste behavior for multiline paste.
 - Improve terminal selection behavior.
 - Improve focus handling and keyboard mapping.
-- Add structured error messages for authentication failure, network failure, host-key failure, and remote channel closure.
+- Add structured error messages for authentication failure, network failure, host-key failure, and remote channel
+  closure.
 - Add tests around terminal parser behavior, host-key policy, and connection state transitions where practical.
 
 Exit criteria:
@@ -165,7 +176,8 @@ Purpose: support daily usage patterns with multiple connections and reusable con
 Scope:
 
 - Add tabbed sessions.
-- Add basic session profiles containing host, port, username, authentication preference, terminal settings, and optional startup command.
+- Add basic session profiles containing host, port, username, authentication preference, terminal settings, and optional
+  startup command.
 - Add profile create, edit, duplicate, delete, and connect actions.
 - Persist profiles locally.
 - Add a connection manager view suitable for selecting and launching profiles.
@@ -239,7 +251,8 @@ Exit criteria:
 
 ## Phase 6: TMUX-Aware Features
 
-Purpose: explore and implement deeper integration for users who rely on TMUX, without compromising plain SSH terminal correctness.
+Purpose: explore and implement deeper integration for users who rely on TMUX, without compromising plain SSH terminal
+correctness.
 
 Potential scope:
 
@@ -251,7 +264,8 @@ Potential scope:
 
 Research questions:
 
-- Can TMUX control mode provide enough stable structure for native panes and windows without reimplementing TMUX semantics?
+- Can TMUX control mode provide enough stable structure for native panes and windows without reimplementing TMUX
+  semantics?
 - Should Audatty display TMUX panes as native Swing panes, or simply assist with TMUX session discovery and commands?
 - How should local tabs interact with remote TMUX windows?
 
@@ -298,7 +312,8 @@ Exit criteria:
 ## Risks
 
 - Terminal emulation can grow unexpectedly large; phase boundaries must prevent it from consuming all early development.
-- Apache MINA SSHD integration may require careful adaptation for host-key verification, PTY handling, and authentication UX.
+- Apache MINA SSHD integration may require careful adaptation for host-key verification, PTY handling, and
+  authentication UX.
 - Swing rendering performance may become a constraint with high-throughput terminal output and large scrollback.
 - Deep TMUX integration may be less feasible than lightweight TMUX command support.
 - Anti-idle features may conflict with organizational policy if presented casually.
@@ -306,9 +321,12 @@ Exit criteria:
 
 ## Consequences
 
-This plan prioritizes a secure, useful SSH terminal path before broad feature growth. The MVP will not be a full PuTTY or KiTTY replacement, but it will exercise the core architectural risks early: SSH connection lifecycle, host-key verification, PTY behavior, terminal parsing, rendering, and clipboard interaction.
+This plan prioritizes a secure, useful SSH terminal path before broad feature growth. The MVP will not be a full PuTTY
+or KiTTY replacement, but it will exercise the core architectural risks early: SSH connection lifecycle, host-key
+verification, PTY behavior, terminal parsing, rendering, and clipboard interaction.
 
-By deferring tabs, profiles, forwarding, file transfer, and TMUX integration until after the single-session terminal is usable, the project reduces the chance of building workflow features on top of an unstable terminal core.
+By deferring tabs, profiles, forwarding, file transfer, and TMUX integration until after the single-session terminal is
+usable, the project reduces the chance of building workflow features on top of an unstable terminal core.
 
 ## Open Questions
 

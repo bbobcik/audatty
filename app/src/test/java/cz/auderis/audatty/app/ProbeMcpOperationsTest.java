@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides probe mcp operations test behavior for desktop application code.
  */
@@ -52,29 +53,10 @@ class ProbeMcpOperationsTest {
         assertThat(executor.lastDefinition.id()).isEqualTo("whoami");
         assertThat(executor.lastParameters.host()).isEqualTo("prod.example.test");
     }
-    /**
-     * Coordinates the should deny probe for read only preset helper behavior for the surrounding workflow.
-     */
 
-    @Test
-    void shouldDenyProbeForReadOnlyPreset() throws Exception {
-        // Given
-        ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.READ_ONLY);
-        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor());
-
-        // When
-        McpProbeRunResult result = operations.runProbe(new McpProbeRunRequest("server-1", "whoami", "agent-a"));
-
-        // Then
-        assertThat(result.accepted()).isFalse();
-        assertThat(result.reasonCode()).isEqualTo("CAPABILITY_DENIED");
-        assertThat(result.stdoutBytes()).isZero();
-        assertThat(result.stderrBytes()).isZero();
-    }
     /**
      * Coordinates the store with profile helper behavior for the surrounding workflow.
      */
-
     private ApplicationSettingsStore storeWithProfile(McpAccessPreset preset) throws Exception {
         ApplicationSettingsStore store = new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper());
         SavedServerProfile profile = new SavedServerProfile(
@@ -113,18 +95,37 @@ class ProbeMcpOperationsTest {
                 null));
         return store;
     }
+
+    /**
+     * Coordinates the should deny probe for read only preset helper behavior for the surrounding workflow.
+     */
+    @Test
+    void shouldDenyProbeForReadOnlyPreset() throws Exception {
+        // Given
+        ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.READ_ONLY);
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor());
+
+        // When
+        McpProbeRunResult result = operations.runProbe(new McpProbeRunRequest("server-1", "whoami", "agent-a"));
+
+        // Then
+        assertThat(result.accepted()).isFalse();
+        assertThat(result.reasonCode()).isEqualTo("CAPABILITY_DENIED");
+        assertThat(result.stdoutBytes()).isZero();
+        assertThat(result.stderrBytes()).isZero();
+    }
+
     /**
      * Provides recording probe executor behavior for desktop application code.
      */
-
     private static final class RecordingProbeExecutor implements SshProbeExecutor {
 
         private SshConnectionParameters lastParameters;
         private SshProbeDefinition lastDefinition;
+
         /**
          * {@inheritDoc}
          */
-
         @Override
         public SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition) throws IOException {
             lastParameters = parameters;

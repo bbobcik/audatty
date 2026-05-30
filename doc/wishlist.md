@@ -5,96 +5,102 @@
 This document is the authoritative wishlist catalog for Audatty.
 Each wishlist item has a stable unique code.
 
-
 ## Code Families
 
-| Prefix | Scope |
-| --- | --- |
-| `APP-WL-*` | Application workflow and product features. |
-| `SSH-WL-*` | SSH client advanced operations and diagnostics. |
-| `TERM-WL-*` | Terminal protocol and emulator capabilities. |
+| Prefix      | Scope                                           |
+|-------------|-------------------------------------------------|
+| `APP-WL-*`  | Application workflow and product features.      |
+| `SSH-WL-*`  | SSH client advanced operations and diagnostics. |
+| `TERM-WL-*` | Terminal protocol and emulator capabilities.    |
 
 ## Wishlist Index
 
 ### APP-WL
 
-| Code | Item |
-| --- | --- |
-| `APP-WL-001` | Embedded editor |
-| `APP-WL-002` | Password entry |
-| `APP-WL-003` | Presentation mode |
-| `APP-WL-004` | Automation |
-| `APP-WL-005` | Tags |
+| Code         | Item                  |
+|--------------|-----------------------|
+| `APP-WL-001` | Embedded editor       |
+| `APP-WL-002` | Password entry        |
+| `APP-WL-003` | Presentation mode     |
+| `APP-WL-004` | Automation            |
+| `APP-WL-005` | Tags                  |
 | `APP-WL-006` | Quick session preview |
 
 ### SSH-WL
 
-| Code | Item |
-| --- | --- |
-| `SSH-WL-003` | Per-Session Blast Radius Display |
-| `SSH-WL-004` | Native Tunnel Manager |
-| `SSH-WL-005` | Connection Path Visualization |
-| `SSH-WL-007` | Privilege Escalation Awareness |
-| `SSH-WL-009` | Structured Remote Probes |
-| `SSH-WL-014` | Canary-Then-Batch Workflow |
-| `SSH-WL-016` | “What Changed Since Last Time?” |
-| `SSH-WL-018` | First-Class Containers and Kubernetes Hops |
+| Code         | Item                                                 |
+|--------------|------------------------------------------------------|
+| `SSH-WL-003` | Per-Session Blast Radius Display                     |
+| `SSH-WL-004` | Native Tunnel Manager                                |
+| `SSH-WL-005` | Connection Path Visualization                        |
+| `SSH-WL-007` | Privilege Escalation Awareness                       |
+| `SSH-WL-009` | Structured Remote Probes                             |
+| `SSH-WL-014` | Canary-Then-Batch Workflow                           |
+| `SSH-WL-016` | “What Changed Since Last Time?”                      |
+| `SSH-WL-018` | First-Class Containers and Kubernetes Hops           |
 | `SSH-WL-020` | Integrated Latency, Packet Loss, and Terminal Health |
 
 ### TERM-WL
 
-| Code | Item |
-| --- | --- |
-| `TERM-WL-001` | Robust Terminal Parser Foundation |
-| `TERM-WL-002` | OSC 133 Shell Integration |
-| `TERM-WL-003` | OSC 7 Current Working Directory Tracking |
-| `TERM-WL-004` | OSC 8 Hyperlinks |
+| Code          | Item                                          |
+|---------------|-----------------------------------------------|
+| `TERM-WL-001` | Robust Terminal Parser Foundation             |
+| `TERM-WL-002` | OSC 133 Shell Integration                     |
+| `TERM-WL-003` | OSC 7 Current Working Directory Tracking      |
+| `TERM-WL-004` | OSC 8 Hyperlinks                              |
 | `TERM-WL-005` | OSC 52 Clipboard Integration with Permissions |
-| `TERM-WL-006` | Bracketed Paste and Paste Inspection |
-| `TERM-WL-007` | Focus In/Out Events |
-| `TERM-WL-008` | Mouse Reporting Modes |
-| `TERM-WL-009` | Enhanced Keyboard Reporting |
-| `TERM-WL-010` | Synchronized Output / Synchronized Updates |
-| `TERM-WL-011` | Inline Graphics Support |
-| `TERM-WL-012` | Terminal Capability Queries and Reporting |
-| `TERM-WL-013` | Cursor Shape and Editing-Mode Feedback |
-| `TERM-WL-014` | Modern Text Attributes and Truecolor |
-| `TERM-WL-015` | Semantic Command Transcript |
-| `TERM-WL-016` | Terminal Feature Policy Model |
+| `TERM-WL-006` | Bracketed Paste and Paste Inspection          |
+| `TERM-WL-007` | Focus In/Out Events                           |
+| `TERM-WL-008` | Mouse Reporting Modes                         |
+| `TERM-WL-009` | Enhanced Keyboard Reporting                   |
+| `TERM-WL-010` | Synchronized Output / Synchronized Updates    |
+| `TERM-WL-011` | Inline Graphics Support                       |
+| `TERM-WL-012` | Terminal Capability Queries and Reporting     |
+| `TERM-WL-013` | Cursor Shape and Editing-Mode Feedback        |
+| `TERM-WL-014` | Modern Text Attributes and Truecolor          |
+| `TERM-WL-015` | Semantic Command Transcript                   |
+| `TERM-WL-016` | Terminal Feature Policy Model                 |
 
 ---
 
 ## Product And Workflow Features
 
-
 ## APP-WL-001: Embedded editor
 
-Simple plain-text editor so that more complex commands can be prepared (or recalled) locally, before sending them to the server.
+Simple plain-text editor so that more complex commands can be prepared (or recalled) locally, before sending them to the
+server.
 
 ## APP-WL-002: Password entry
 
 When entering sensitive text (e.g. passwords), add a dialog-based approach
 as an alternative to typing or pasting.
 The dialog should allow:
-  - entering the text (shown only with toggle)
-  - recalling from stored list of passwords
-  - saving entered text as another stored list item
 
-The application should delimit the actual process of sending the text to the server, so that we will know that sensitive data are handled and should be excluded from logging, data dumps and other possible escape vectors.
+- entering the text (shown only with toggle)
+- recalling from stored list of passwords
+- saving entered text as another stored list item
 
-The dialog can be made "context sensitive", so that by matching some known terminal output characters preceding the current prompt, appropriate stored item can be pre-selected.
+The application should delimit the actual process of sending the text to the server, so that we will know that sensitive
+data are handled and should be excluded from logging, data dumps and other possible escape vectors.
+
+The dialog can be made "context sensitive", so that by matching some known terminal output characters preceding the
+current prompt, appropriate stored item can be pre-selected.
 
 ## APP-WL-003: Presentation mode
 
 Display a separate window with a clone of the current ("master") terminal panel.
 This window will scale font size; the source of term size is the master panel.
 
-The goal is to be able to present the terminal content easily, while retaining ease of use of the normal interface. Therefore the presentation window will be inert, not sending any user input.
+The goal is to be able to present the terminal content easily, while retaining ease of use of the normal interface.
+Therefore the presentation window will be inert, not sending any user input.
 
 On the other hand, some presentation tools may be implemented as subfeatures:
-  - transient screenshots (with ability to quickly switch between a screenshot and live screen)
-  - display of special keystrokes (where invisible keystrokes, such as arrow keys, Ctrl-C etc. are briefly shown on-screen)
-  - graphic annotation (e.g. using Swing glass pane or similar approach, allow simple painting over the contents of the screen)
+
+- transient screenshots (with ability to quickly switch between a screenshot and live screen)
+- display of special keystrokes (where invisible keystrokes, such as arrow keys, Ctrl-C etc. are briefly shown
+  on-screen)
+- graphic annotation (e.g. using Swing glass pane or similar approach, allow simple painting over the contents of the
+  screen)
 
 ## APP-WL-004: Automation
 
@@ -110,8 +116,9 @@ These wil be displayed in "typical style", like small bordered rectangles with c
 In application settings, user can predefine these tags along with their presentation configuration (e.g. color).
 
 The purpose of tags will be:
-  - quick filtering
-  - alternative grouping
+
+- quick filtering
+- alternative grouping
 
 ## APP-WL-006: Quick session preview
 
@@ -127,9 +134,11 @@ When preview mode is exited without selection, user returns to previously active
 
 ### 1. Purpose
 
-This document captures selected advanced feature ideas for a modern SSH client aimed at experienced DevOps engineers, SREs, platform engineers, and developers working with large Linux server estates.
+This document captures selected advanced feature ideas for a modern SSH client aimed at experienced DevOps engineers,
+SREs, platform engineers, and developers working with large Linux server estates.
 
-The goal is not merely to reproduce existing terminal functionality, but to turn SSH sessions into safer, more contextual, more observable operational workspaces.
+The goal is not merely to reproduce existing terminal functionality, but to turn SSH sessions into safer, more
+contextual, more observable operational workspaces.
 
 Each wishlist item is structured so it can later be expanded into:
 
@@ -199,7 +208,8 @@ Avoid injecting diagnostic commands into the user’s interactive shell unless e
 
 #### 3.4 Make Risk Visible
 
-Production context, privilege level, host role, tunnel exposure, expiring credentials, and connection path should be visible in the UI.
+Production context, privilege level, host role, tunnel exposure, expiring credentials, and connection path should be
+visible in the UI.
 
 The client should help prevent:
 
@@ -213,7 +223,7 @@ The client should help prevent:
 ### 4. Capability Index
 
 | ID         | Capability                                           |    Priority | Complexity |
-| ---------- | ---------------------------------------------------- | ----------: | ---------: |
+|------------|------------------------------------------------------|------------:|-----------:|
 | SSH-WL-003 | Per-session blast radius display                     |        High |     Medium |
 | SSH-WL-004 | Native tunnel manager                                |        High |     Medium |
 | SSH-WL-005 | Connection path visualization                        | Medium-High |     Medium |
@@ -245,7 +255,8 @@ The client should make it immediately clear whether the current target is:
 
 ### Problem Statement
 
-Veteran operators often connect to many visually similar terminals. The most dangerous failures are not caused by ignorance of commands, but by context confusion:
+Veteran operators often connect to many visually similar terminals. The most dangerous failures are not caused by
+ignorance of commands, but by context confusion:
 
 * “I thought this was staging.”
 * “I did not realize this was the primary.”
@@ -334,11 +345,13 @@ As an operator, I want to see that a host is production before I connect, so tha
 
 #### Story 2: Show database primary status
 
-As an operator, I want the client to warn me when I am connected to a writable primary database host, so that I avoid treating it like a replica.
+As an operator, I want the client to warn me when I am connected to a writable primary database host, so that I avoid
+treating it like a replica.
 
 #### Story 3: Show incident association
 
-As an incident responder, I want sessions related to an active incident to show the incident ID, so that transcripts and actions can later be correlated.
+As an incident responder, I want sessions related to an active incident to show the incident ID, so that transcripts and
+actions can later be correlated.
 
 ### ADR Topics
 
@@ -364,7 +377,8 @@ As an incident responder, I want sessions related to an active incident to show 
 
 Provide first-class lifecycle management for SSH local, remote, dynamic, and possibly Unix-domain socket forwards.
 
-The user should not have to remember which tunnels are active, which local ports were chosen, or which production systems are exposed through them.
+The user should not have to remember which tunnels are active, which local ports were chosen, or which production
+systems are exposed through them.
 
 ### Problem Statement
 
@@ -455,7 +469,8 @@ As a developer, I want to start all required tunnels for a remote project with o
 
 #### Story 2: See active production tunnels
 
-As a DevOps engineer, I want to see which active tunnels point to production systems, so that I do not leave sensitive access open accidentally.
+As a DevOps engineer, I want to see which active tunnels point to production systems, so that I do not leave sensitive
+access open accidentally.
 
 #### Story 3: Auto-close workspace tunnels
 
@@ -486,7 +501,8 @@ As an operator, I want tunnels opened for an incident workspace to close automat
 
 Show the full logical path between the local workstation and the target resource.
 
-This is especially useful when connections involve bastions, jump hosts, VPNs, proxy commands, Kubernetes nodes, containers, or nested SSH.
+This is especially useful when connections involve bastions, jump hosts, VPNs, proxy commands, Kubernetes nodes,
+containers, or nested SSH.
 
 ### Problem Statement
 
@@ -556,7 +572,8 @@ app-prod-eu-17
 
 #### Story 1: Understand where I am
 
-As an operator, I want to see the full connection chain, so that I know whether I am on a bastion, target host, container, or Kubernetes pod.
+As an operator, I want to see the full connection chain, so that I know whether I am on a bastion, target host,
+container, or Kubernetes pod.
 
 #### Story 2: Diagnose connection failures
 
@@ -594,9 +611,11 @@ The client should help prevent idle or accidental privileged sessions.
 
 ### Problem Statement
 
-A root shell on a production server is high-risk. Operators may leave such shells open after troubleshooting, forget which pane is privileged, or paste dangerous commands into them.
+A root shell on a production server is high-risk. Operators may leave such shells open after troubleshooting, forget
+which pane is privileged, or paste dangerous commands into them.
 
-Existing terminals cannot reliably know privilege state unless shell integration or heuristics are used. Even imperfect detection is useful if represented as advisory rather than authoritative.
+Existing terminals cannot reliably know privilege state unless shell integration or heuristics are used. Even imperfect
+detection is useful if represented as advisory rather than authoritative.
 
 ### Functional Requirements
 
@@ -694,7 +713,8 @@ As an operator, I want dangerous paste warnings to be stricter when the shell is
 
 ### Intent
 
-Provide reusable, transparent, structured remote diagnostics without requiring the user to repeatedly type common commands.
+Provide reusable, transparent, structured remote diagnostics without requiring the user to repeatedly type common
+commands.
 
 The probes should answer common operational questions while remaining auditable and understandable.
 
@@ -822,7 +842,8 @@ As a platform engineer, I want probe results to be structured, so that they can 
 
 Support controlled execution of an operator-reviewed action across multiple hosts using a canary-first rollout pattern.
 
-This feature sits between single-host interactive SSH and full automation tools such as Ansible or orchestration platforms.
+This feature sits between single-host interactive SSH and full automation tools such as Ansible or orchestration
+platforms.
 
 ### Problem Statement
 
@@ -898,7 +919,8 @@ Step 7: Export operation report
 
 #### Story 1: Run canary first
 
-As an operator, I want to run a risky action on one host first, so that I can observe the result before affecting the fleet.
+As an operator, I want to run a risky action on one host first, so that I can observe the result before affecting the
+fleet.
 
 #### Story 2: Pause between batches
 
@@ -933,7 +955,8 @@ As a platform engineer, I want a result table showing success/failure per host.
 
 ### Intent
 
-On connection, show meaningful differences between the current host state and the last known snapshot captured by the client.
+On connection, show meaningful differences between the current host state and the last known snapshot captured by the
+client.
 
 ### Problem Statement
 
@@ -1053,7 +1076,8 @@ As a platform engineer, I want selected configuration files to show checksum cha
 
 ### Intent
 
-Represent containers, Kubernetes pods, and nested execution contexts as first-class session locations rather than opaque shell commands.
+Represent containers, Kubernetes pods, and nested execution contexts as first-class session locations rather than opaque
+shell commands.
 
 ### Problem Statement
 
@@ -1183,7 +1207,8 @@ As a developer, I want to start a Kubernetes port-forward using a GUI action.
 
 ### Intent
 
-Expose connection and terminal health metrics to help diagnose poor interactive experience and distinguish network, server, SSH, and rendering problems.
+Expose connection and terminal health metrics to help diagnose poor interactive experience and distinguish network,
+server, SSH, and rendering problems.
 
 ### Problem Statement
 
@@ -1640,7 +1665,8 @@ These may be future directions, but the initial product should focus on high-val
 
 ## 10. Summary
 
-The selected wishlist items point toward an SSH client that behaves as an operational workbench rather than a simple terminal launcher.
+The selected wishlist items point toward an SSH client that behaves as an operational workbench rather than a simple
+terminal launcher.
 
 The central concepts are:
 
@@ -1656,7 +1682,8 @@ The central concepts are:
 * controlled multi-host operations
 * container/Kubernetes context
 
-The implementation should remain transparent and operator-controlled. The client may assist, warn, visualize, and orchestrate, but dangerous remote actions should remain explicit and reviewable.
+The implementation should remain transparent and operator-controlled. The client may assist, warn, visualize, and
+orchestrate, but dangerous remote actions should remain explicit and reviewable.
 
 ---
 
@@ -1664,9 +1691,11 @@ The implementation should remain transparent and operator-controlled. The client
 
 ### 1. Purpose
 
-This document captures terminal-protocol and terminal-emulator capabilities that can provide additional value in a modern SSH client, especially one aimed at DevOps engineers, SREs, platform engineers, and developers.
+This document captures terminal-protocol and terminal-emulator capabilities that can provide additional value in a
+modern SSH client, especially one aimed at DevOps engineers, SREs, platform engineers, and developers.
 
-The central idea is that a terminal should not be treated merely as a grid of painted characters. Modern terminal escape sequences can provide semantic metadata about:
+The central idea is that a terminal should not be treated merely as a grid of painted characters. Modern terminal escape
+sequences can provide semantic metadata about:
 
 * shell prompt boundaries
 * command execution state
@@ -1697,7 +1726,8 @@ These capabilities can support higher-level SSH-client features such as:
 
 #### 2.1 Treat Terminal Escape Sequences as Structured Events
 
-The terminal parser should not merely mutate a screen buffer. It should emit structured semantic events where appropriate.
+The terminal parser should not merely mutate a screen buffer. It should emit structured semantic events where
+appropriate.
 
 Example:
 
@@ -1774,7 +1804,7 @@ tmux control mode available:
 ### 3. Capability Index
 
 | ID          | Capability                                    |   Priority |  Complexity |
-| ----------- | --------------------------------------------- | ---------: | ----------: |
+|-------------|-----------------------------------------------|-----------:|------------:|
 | TERM-WL-001 | Robust terminal parser foundation             |   Critical |        High |
 | TERM-WL-002 | OSC 133 shell integration                     |       High |      Medium |
 | TERM-WL-003 | OSC 7 current working directory tracking      |       High |  Low-Medium |
@@ -1804,7 +1834,8 @@ This is the foundation for all other terminal features.
 
 ### Problem Statement
 
-A serious SSH client cannot parse terminal output as plain text. SSH channel data is an arbitrary byte stream containing:
+A serious SSH client cannot parse terminal output as plain text. SSH channel data is an arbitrary byte stream
+containing:
 
 * printable UTF-8 text
 * C0 and C1 control characters
@@ -1815,7 +1846,8 @@ A serious SSH client cannot parse terminal output as plain text. SSH channel dat
 * incomplete sequences spanning multiple network reads
 * malformed or malicious sequences
 
-Without a robust parser, features such as OSC 133, OSC 52, mouse handling, hyperlinks, graphics, and synchronized output cannot be implemented safely.
+Without a robust parser, features such as OSC 133, OSC 52, mouse handling, hyperlinks, graphics, and synchronized output
+cannot be implemented safely.
 
 ### Functional Requirements
 
@@ -1875,7 +1907,8 @@ As a user, I want unknown terminal sequences to be ignored safely rather than co
 
 #### Story 3: Expose terminal events
 
-As an implementer, I want the parser to emit structured events for OSC 133, OSC 7, OSC 8, OSC 52, mouse, and focus events.
+As an implementer, I want the parser to emit structured events for OSC 133, OSC 7, OSC 8, OSC 52, mouse, and focus
+events.
 
 ### ADR Topics
 
@@ -2042,7 +2075,8 @@ Production integration must preserve existing `PROMPT_COMMAND`, `PS0`, and `PS1`
 
 #### Story 1: Detect idle prompt
 
-As a user, I want the client to know when the shell is waiting at a prompt, so that it can warn me after a configurable idle period.
+As a user, I want the client to know when the shell is waiting at a prompt, so that it can warn me after a configurable
+idle period.
 
 #### Story 2: Select last command output
 
@@ -2083,7 +2117,8 @@ Support OSC 7 to track the remote shell’s current working directory.
 
 ### Problem Statement
 
-Terminal emulators often do not know the current directory of the remote shell. This limits integration between terminal, SFTP, file browsing, remote editing, and workspace restore.
+Terminal emulators often do not know the current directory of the remote shell. This limits integration between
+terminal, SFTP, file browsing, remote editing, and workspace restore.
 
 OSC 7 lets the shell announce the current directory using a URI.
 
@@ -2171,7 +2206,9 @@ Support clickable hyperlinks embedded in terminal output.
 
 ### Problem Statement
 
-Modern command-line tools frequently emit URLs, file references, ticket IDs, build links, trace IDs, and other navigable references. Plain terminals usually display these as text. OSC 8 allows applications to attach explicit hyperlink targets to visible terminal text.
+Modern command-line tools frequently emit URLs, file references, ticket IDs, build links, trace IDs, and other navigable
+references. Plain terminals usually display these as text. OSC 8 allows applications to attach explicit hyperlink
+targets to visible terminal text.
 
 ### Control Sequence
 
@@ -2273,9 +2310,11 @@ Support remote-to-local clipboard integration using OSC 52, guarded by an explic
 
 ### Problem Statement
 
-Remote terminal applications such as vim, neovim, tmux, shell scripts, and CLI tools often need to copy text to the local clipboard. Without OSC 52, users resort to mouse selection, terminal scrollback selection, or manual copy.
+Remote terminal applications such as vim, neovim, tmux, shell scripts, and CLI tools often need to copy text to the
+local clipboard. Without OSC 52, users resort to mouse selection, terminal scrollback selection, or manual copy.
 
-However, clipboard access is security-sensitive. A remote host must not be allowed to silently read or overwrite sensitive clipboard content unless explicitly trusted.
+However, clipboard access is security-sensitive. A remote host must not be allowed to silently read or overwrite
+sensitive clipboard content unless explicitly trusted.
 
 ### Control Sequence
 
@@ -2409,7 +2448,8 @@ Pasting multi-line commands into a terminal is a common source of accidents. Dan
 * `terraform destroy`
 * SQL mutations
 
-Bracketed paste helps remote applications distinguish pasted text from typed text. Client-side paste inspection can further reduce risk.
+Bracketed paste helps remote applications distinguish pasted text from typed text. Client-side paste inspection can
+further reduce risk.
 
 ### Control Sequences
 
@@ -2494,7 +2534,8 @@ As an operator, I want stricter paste confirmation in production sessions.
 
 #### Story 3: Preserve bracketed paste semantics
 
-As a terminal application user, I want vim, bash, zsh, and other programs to receive bracketed-paste delimiters when they request them.
+As a terminal application user, I want vim, bash, zsh, and other programs to receive bracketed-paste delimiters when
+they request them.
 
 ### ADR Topics
 
@@ -2524,7 +2565,8 @@ Support terminal focus events so remote applications can react when the terminal
 
 ### Problem Statement
 
-Modern terminal applications may want to refresh, autosave, update status, pause activity, or change UI state when the terminal gains or loses focus.
+Modern terminal applications may want to refresh, autosave, update status, pause activity, or change UI state when the
+terminal gains or loses focus.
 
 Without focus reporting, the application cannot distinguish active and inactive terminal focus.
 
@@ -2780,11 +2822,13 @@ Support terminal synchronized output mode to reduce flicker and visual tearing d
 
 ### Problem Statement
 
-Many terminal applications redraw the screen using many small updates. Without synchronization, the user may see intermediate states, flicker, or tearing.
+Many terminal applications redraw the screen using many small updates. Without synchronization, the user may see
+intermediate states, flicker, or tearing.
 
 A terminal emulator can also waste CPU repainting too frequently.
 
-Synchronized output allows applications to request that the terminal defer visible rendering until a coherent update is complete.
+Synchronized output allows applications to request that the terminal defer visible rendering until a coherent update is
+complete.
 
 ### Functional Requirements
 
@@ -3164,7 +3208,8 @@ Use terminal semantic events to build structured command transcripts.
 
 ### Problem Statement
 
-Traditional terminal logs are raw byte or text streams. They are difficult to search, summarize, audit, or attach to incident reports.
+Traditional terminal logs are raw byte or text streams. They are difficult to search, summarize, audit, or attach to
+incident reports.
 
 With OSC 133, OSC 7, local input tracking, and exit status markers, the client can construct a structured transcript.
 
@@ -3617,15 +3662,18 @@ developer-friendly terminal hyperlinks
 
 ## 9. Summary
 
-The most important strategic feature is OSC 133 shell integration. It turns an unstructured terminal byte stream into a semi-structured command/session timeline.
+The most important strategic feature is OSC 133 shell integration. It turns an unstructured terminal byte stream into a
+semi-structured command/session timeline.
 
 The most important safety feature is bracketed paste plus client-side paste inspection.
 
-The most important integration feature is OSC 7 current-directory tracking, because it connects terminal state with SFTP, file browsing, remote editing, and workspace restore.
+The most important integration feature is OSC 7 current-directory tracking, because it connects terminal state with
+SFTP, file browsing, remote editing, and workspace restore.
 
 The most security-sensitive feature is OSC 52 clipboard integration and therefore requires a permission model.
 
-The most developer-visible polish features are OSC 8 hyperlinks, truecolor, cursor shape, mouse support, and synchronized output.
+The most developer-visible polish features are OSC 8 hyperlinks, truecolor, cursor shape, mouse support, and
+synchronized output.
 
 The client should evolve from:
 

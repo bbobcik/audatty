@@ -14,6 +14,7 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
+
 /**
  * Provides audatty logging behavior for application logging code.
  */
@@ -29,10 +30,10 @@ public final class AudattyLogging {
 
     private AudattyLogging() {
     }
+
     /**
      * Handles the bootstrap operation.
      */
-
     public static synchronized void bootstrap() {
         if (bootstrapped) {
             return;
@@ -53,16 +54,11 @@ public final class AudattyLogging {
         rootLogger.addAppender(consoleAppender);
         rootLogger.addAppender(fileAppender);
         rootLogger.addAppender(internalLogAppender);
-        context.getLogger("cz.auderis.audatty").setLevel(Level.TRACE);
-        context.getLogger("org.apache.sshd").setLevel(Level.TRACE);
+        context.getLogger("cz.auderis.audatty")
+               .setLevel(Level.TRACE);
+        context.getLogger("org.apache.sshd")
+               .setLevel(Level.TRACE);
         bootstrapped = true;
-    }
-    /**
-     * Handles the internal log buffer operation.
-     */
-
-    public static InternalLogBuffer internalLogBuffer() {
-        return INTERNAL_LOG_BUFFER;
     }
 
     /**
@@ -87,10 +83,10 @@ public final class AudattyLogging {
         appender.start();
         return appender;
     }
+
     /**
      * Coordinates the file appender helper behavior for the surrounding workflow.
      */
-
     private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context) {
         Path logPath = audattyHome()
                 .resolve("logs")
@@ -109,10 +105,10 @@ public final class AudattyLogging {
         appender.start();
         return appender;
     }
+
     /**
      * Coordinates the internal log appender helper behavior for the surrounding workflow.
      */
-
     private static InternalLogAppender internalLogAppender(LoggerContext context) {
         InternalLogAppender appender = new InternalLogAppender(INTERNAL_LOG_BUFFER);
         appender.setName("INTERNAL_RING_BUFFER");
@@ -120,10 +116,10 @@ public final class AudattyLogging {
         appender.start();
         return appender;
     }
+
     /**
      * Coordinates the encoder helper behavior for the surrounding workflow.
      */
-
     private static PatternLayoutEncoder encoder(LoggerContext context, String pattern) {
         PatternLayoutEncoder encoder = new PatternLayoutEncoder();
         encoder.setContext(context);
@@ -134,5 +130,12 @@ public final class AudattyLogging {
 
     private static Path audattyHome() {
         return Path.of(System.getProperty("user.home"), ".audatty");
+    }
+
+    /**
+     * Handles the internal log buffer operation.
+     */
+    public static InternalLogBuffer internalLogBuffer() {
+        return INTERNAL_LOG_BUFFER;
     }
 }

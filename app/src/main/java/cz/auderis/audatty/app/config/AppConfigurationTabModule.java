@@ -15,7 +15,8 @@ public final class AppConfigurationTabModule extends AbstractModule {
     @Override
     protected void configure() {
         Multibinder<ConfigurationTabContribution> tabs = Multibinder.newSetBinder(binder(), ConfigurationTabContribution.class);
-        standardContributions().forEach(contribution -> tabs.addBinding().toInstance(contribution));
+        standardContributions().forEach(contribution -> tabs.addBinding()
+                                                            .toInstance(contribution));
     }
 
     /**

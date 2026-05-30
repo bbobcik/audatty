@@ -1,6 +1,7 @@
 package cz.auderis.audatty.mcp.api;
 
 import java.util.Map;
+
 /**
  * Carries mcp tool descriptor data across MCP API boundaries.
  */

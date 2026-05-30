@@ -29,9 +29,11 @@ Exact styled cell rendering, transient screenshots, and graphic annotation are d
 The presentation window can show a transient special-key overlay when enabled in application presentation settings.
 The overlay is painted over the terminal mirror and does not participate in layout sizing.
 Repeated special keys within the overlay timeout are appended to the visible overlay text.
-While presentation mode is active, the main window shows an icon-only vertical presentation palette on the right edge of the connection manager.
+While presentation mode is active, the main window shows an icon-only vertical presentation palette on the right edge of
+the connection manager.
 The prototype palette controls the runtime keystroke overlay mode for the currently presented session.
-The supported modes are no keystrokes, special keystrokes only, and special keystrokes plus following printable keys typed within the overlay timeout.
+The supported modes are no keystrokes, special keystrokes only, and special keystrokes plus following printable keys
+typed within the overlay timeout.
 
 ## Feature List
 
@@ -67,8 +69,10 @@ This phase should land as one commit.
 
 ### Phase 6B: Styled Terminal Mirror
 
-Extract or share terminal cell rendering so the presentation window can render colors, text styles, cursor state, borders, and tint.
-This phase should have its own ADR update or follow-up ADR if renderer extraction changes terminal Swing architecture materially.
+Extract or share terminal cell rendering so the presentation window can render colors, text styles, cursor state,
+borders, and tint.
+This phase should have its own ADR update or follow-up ADR if renderer extraction changes terminal Swing architecture
+materially.
 
 ### Phase 6C: Presentation Tools
 
@@ -106,4 +110,5 @@ Manual validation should cover:
 
 The first slice gives a useful presenter view without forcing a renderer refactor into the same commit.
 The visual fidelity is intentionally lower than the main terminal until a styled mirror renderer is implemented.
-The architecture remains compatible with a later exact clone because the first implementation is isolated in the app module.
+The architecture remains compatible with a later exact clone because the first implementation is isolated in the app
+module.

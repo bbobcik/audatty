@@ -14,6 +14,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
 import java.util.List;
+
 /**
  * Provides app mcp connection profile source behavior for desktop application code.
  */
@@ -51,19 +52,21 @@ final class AppMcpConnectionProfileSource implements McpConnectionProfileSource 
             SavedServerAuthentication inheritedAuthentication,
             List<McpConnectionProfileSummary> summaries
     ) {
-        SavedServerAuthentication groupAuthentication = group.authenticationSettings().authentication();
+        SavedServerAuthentication groupAuthentication = group.authenticationSettings()
+                                                             .authentication();
         SavedServerAuthentication effectiveAuthentication = groupAuthentication == null ? inheritedAuthentication : groupAuthentication;
         for (SavedServerProfile profile : group.servers()) {
             if (profile.mcpAccessEnabled()) {
                 summaries.add(toSummary(profile, effectiveAuthentication));
             }
         }
-        group.groups().forEach(child -> collect(child, effectiveAuthentication, summaries));
+        group.groups()
+             .forEach(child -> collect(child, effectiveAuthentication, summaries));
     }
+
     /**
      * Converts the current state into the to summary representation.
      */
-
     private McpConnectionProfileSummary toSummary(SavedServerProfile profile, SavedServerAuthentication inheritedAuthentication) {
         SavedServerAuthentication authentication = profile.authentication();
         SavedServerAuthentication effectiveAuthentication = authentication == null ? inheritedAuthentication : authentication;
@@ -74,6 +77,7 @@ final class AppMcpConnectionProfileSource implements McpConnectionProfileSource 
                 profile.port(),
                 profile.username(),
                 effectiveAuthentication.name(),
-                profile.mcpAccessPreset().name());
+                profile.mcpAccessPreset()
+                       .name());
     }
 }

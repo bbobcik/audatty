@@ -7,6 +7,7 @@ import java.time.Duration;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides ssh probe result test behavior for SSH probe code.
  */
@@ -44,10 +45,22 @@ class SshProbeResultTest {
         assertThat(result.rawOutputAvailable()).isTrue();
         assertThat(result.parsedFields()).containsEntry("key", "value");
     }
+
+    /**
+     * Coordinates the definition helper behavior for the surrounding workflow.
+     */
+    private static SshProbeDefinition definition() {
+        return SshProbeDefinition.readOnly(
+                "os.identity",
+                "OS identity",
+                "Read OS release",
+                "cat /etc/os-release",
+                java.util.List.of("cat"));
+    }
+
     /**
      * Coordinates the should create timed out probe result helper behavior for the surrounding workflow.
      */
-
     @ParameterizedTest
     @CsvSource({ "1", "5" })
     void shouldCreateTimedOutProbeResult(long seconds) {
@@ -59,18 +72,6 @@ class SshProbeResultTest {
         assertThat(result.duration()).isEqualTo(Duration.ofSeconds(seconds));
         assertThat(result.exitCode()).isEmpty();
         assertThat(result.rawOutputAvailable()).isFalse();
-    }
-    /**
-     * Coordinates the definition helper behavior for the surrounding workflow.
-     */
-
-    private static SshProbeDefinition definition() {
-        return SshProbeDefinition.readOnly(
-                "os.identity",
-                "OS identity",
-                "Read OS release",
-                "cat /etc/os-release",
-                java.util.List.of("cat"));
     }
 
 }

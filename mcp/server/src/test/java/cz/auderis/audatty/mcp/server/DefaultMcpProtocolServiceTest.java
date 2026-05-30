@@ -13,6 +13,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides default mcp protocol service test behavior for MCP server code.
  */
@@ -22,10 +23,10 @@ class DefaultMcpProtocolServiceTest {
     private final DefaultMcpProtocolService service = new DefaultMcpProtocolService(
             new FakeRegistry(),
             new SettingsJsonMapper().objectMapper());
+
     /**
      * Coordinates the should return initialize capabilities helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldReturnInitializeCapabilities() {
         // When
@@ -41,10 +42,10 @@ class DefaultMcpProtocolServiceTest {
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("protocolVersion", "2025-11-25");
     }
+
     /**
      * Coordinates the should return application status resource helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldReturnApplicationStatusResource() {
         // When
@@ -65,10 +66,10 @@ class DefaultMcpProtocolServiceTest {
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("text", "{\"appName\":\"Audatty\"}");
     }
+
     /**
      * Coordinates the should return application status tool metadata helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldReturnApplicationStatusToolMetadata() {
         // When
@@ -88,10 +89,10 @@ class DefaultMcpProtocolServiceTest {
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("name", "application.status");
     }
+
     /**
      * Coordinates the should serialize java time values in tool response helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldSerializeJavaTimeValuesInToolResponse() {
         // Given
@@ -118,10 +119,10 @@ class DefaultMcpProtocolServiceTest {
                 .extractingByKey("text")
                 .isEqualTo("[{\"sessionStartTimestamp\":\"2026-05-28T12:00:00Z\"}]");
     }
+
     /**
      * Coordinates the should pass tool arguments to registry helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldPassToolArgumentsToRegistry() {
         // When
@@ -145,10 +146,10 @@ class DefaultMcpProtocolServiceTest {
                 .extractingByKey("text")
                 .isEqualTo("{\"sessionId\":\"session-1\"}");
     }
+
     /**
      * Provides fake registry behavior for MCP server code.
      */
-
     private static final class FakeRegistry implements McpMethodRegistry {
 
         /**
@@ -183,14 +184,15 @@ class DefaultMcpProtocolServiceTest {
                     new McpToolAnnotations("Application status", true, false, true, false)));
         }
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public Object callTool(String name, Map<String, Object> arguments) {
-    /**
-     * Provides java time registry behavior for MCP server code.
-     */
+
+            /**
+             * Provides java time registry behavior for MCP server code.
+             */
             if (arguments.isEmpty()) {
                 return Map.of("appName", "Audatty");
             }

@@ -18,15 +18,16 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides app mcp session registry test behavior for desktop application code.
  */
 
 class AppMcpSessionRegistryTest {
+
     /**
      * Coordinates the should expose only sessions whose profile allows mcp access helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldExposeOnlySessionsWhoseProfileAllowsMcpAccess() {
         // Given
@@ -51,10 +52,10 @@ class AppMcpSessionRegistryTest {
                     assertThat(session.remoteHost()).isEqualTo("prod.example.test");
                 });
     }
+
     /**
      * Coordinates the should expose redacted semantic snapshot for mcp sessions helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldExposeRedactedSemanticSnapshotForMcpSessions() {
         // Given
@@ -105,94 +106,174 @@ class AppMcpSessionRegistryTest {
 
         // Then
         assertThat(sessions).singleElement()
-                .satisfies(session -> {
-                    assertThat(session.semanticSnapshot().sessionId()).isEqualTo("session");
-                    assertThat(session.semanticSnapshot().savedServerId()).isEqualTo("profile");
-                    assertThat(session.semanticSnapshot().sessionTitle()).isEqualTo("prod");
-                    assertThat(session.semanticSnapshot().remoteHost()).isEqualTo("prod.example.test");
-                    assertThat(session.semanticSnapshot().remotePort()).isEqualTo(22);
-                    assertThat(session.semanticSnapshot().username()).isEqualTo("ops");
-                    assertThat(session.semanticSnapshot().identitySource()).isEqualTo("saved-profile");
-                    assertThat(session.semanticSnapshot().identityConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().identityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().sessionStartedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().selected()).isTrue();
-                    assertThat(session.semanticSnapshot().lastActivityAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().runtimeSource()).isEqualTo("app-session");
-                    assertThat(session.semanticSnapshot().runtimeConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().runtimeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().connectionState()).isEqualTo("CONNECTED");
-                    assertThat(session.semanticSnapshot().connectionStateSource()).isEqualTo("ssh-session");
-                    assertThat(session.semanticSnapshot().connectionStateConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().connectionStateObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().shellState()).isEqualTo("COMMAND_FINISHED");
-                    assertThat(session.semanticSnapshot().shellStateSource()).isEqualTo("OSC133");
-                    assertThat(session.semanticSnapshot().shellStateConfidence()).isEqualTo("MEDIUM");
-                    assertThat(session.semanticSnapshot().shellStateObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().lastExitStatus()).isEqualTo(17);
-                    assertThat(session.semanticSnapshot().lastExitStatusSource()).isEqualTo("OSC133");
-                    assertThat(session.semanticSnapshot().lastExitStatusConfidence()).isEqualTo("MEDIUM");
-                    assertThat(session.semanticSnapshot().lastExitStatusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().currentDirectoryPath()).isEqualTo("/srv/app");
-                    assertThat(session.semanticSnapshot().currentDirectoryHost()).isEqualTo("other.example.test");
-                    assertThat(session.semanticSnapshot().expectedHost()).isEqualTo("prod.example.test");
-                    assertThat(session.semanticSnapshot().currentDirectoryHostMismatch()).isTrue();
-                    assertThat(session.semanticSnapshot().currentDirectorySource()).isEqualTo("OSC7");
-                    assertThat(session.semanticSnapshot().currentDirectoryConfidence()).isEqualTo("MEDIUM");
-                    assertThat(session.semanticSnapshot().currentDirectoryObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().bracketedPaste()).isTrue();
-                    assertThat(session.semanticSnapshot().cursorShape()).isEqualTo("BAR");
-                    assertThat(session.semanticSnapshot().mouseMode()).isEqualTo("NONE");
-                    assertThat(session.semanticSnapshot().terminalColumns()).isEqualTo(132);
-                    assertThat(session.semanticSnapshot().terminalRows()).isEqualTo(43);
-                    assertThat(session.semanticSnapshot().terminalSizeSource()).isEqualTo("terminal-panel");
-                    assertThat(session.semanticSnapshot().terminalSizeConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().terminalSizeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().terminalFocused()).isTrue();
-                    assertThat(session.semanticSnapshot().terminalFocusSource()).isEqualTo("terminal-panel");
-                    assertThat(session.semanticSnapshot().terminalFocusConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().terminalFocusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().alternateScreen()).isTrue();
-                    assertThat(session.semanticSnapshot().alternateScreenSource()).isEqualTo("terminal-panel");
-                    assertThat(session.semanticSnapshot().alternateScreenConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().alternateScreenObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().specialKeysSentToServer()).isFalse();
-                    assertThat(session.semanticSnapshot().specialKeyModeSource()).isEqualTo("terminal-panel");
-                    assertThat(session.semanticSnapshot().specialKeyModeConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().specialKeyModeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().parserPluginId()).isEqualTo("vt-xterm");
-                    assertThat(session.semanticSnapshot().parserPluginSource()).isEqualTo("saved-profile");
-                    assertThat(session.semanticSnapshot().parserPluginConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().parserPluginObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().terminalTerm()).isEqualTo("xterm-256color");
-                    assertThat(session.semanticSnapshot().terminalEnvironmentVariableNames()).isEmpty();
-                    assertThat(session.semanticSnapshot().terminalIdentitySource()).isEqualTo("ssh-terminal-identity");
-                    assertThat(session.semanticSnapshot().terminalIdentityConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().terminalIdentityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().pastePolicy()).isEqualTo("CONFIRM_MULTILINE");
-                    assertThat(session.semanticSnapshot().remoteClipboardPolicy()).isEqualTo("ASK");
-                    assertThat(session.semanticSnapshot().hyperlinkPolicy()).isEqualTo("IGNORE");
-                    assertThat(session.semanticSnapshot().inlineGraphicsPolicy()).isEqualTo("DISABLED");
-                    assertThat(session.semanticSnapshot().featurePolicySource()).isEqualTo("saved-profile");
-                    assertThat(session.semanticSnapshot().featurePolicyConfidence()).isEqualTo("HIGH");
-                    assertThat(session.semanticSnapshot().featurePolicyObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
-                    assertThat(session.semanticSnapshot().semanticDiscrepancyCount()).isEqualTo(1);
-                    assertThat(session.semanticSnapshot().semanticDiscrepancyTypes())
-                            .containsExactly("CURRENT_DIRECTORY_HOST_MISMATCH");
-                    assertThat(session.semanticSnapshot().recentTerminalEventTypes())
-                            .containsExactly(
-                                    "CURRENT_DIRECTORY",
-                                    "SHELL_INTEGRATION_MARKER",
-                                    "TERMINAL_MODE_CHANGED",
-                                    "CURSOR_SHAPE_CHANGED",
-                                    "HYPERLINK");
-                    assertThat(session.semanticSnapshot().recentHyperlinkRangeCount()).isEqualTo(1);
-                    assertThat(session.semanticSnapshot().recentHyperlinkUriSchemes()).containsExactly("https");
-                    assertThat(session.semanticSnapshot().recentCommandTranscriptCount()).isEqualTo(1);
-                    assertThat(session.semanticSnapshot().recentFailedCommandCount()).isEqualTo(1);
-                    assertThat(session.semanticSnapshot().recentHeuristicObservationCount()).isEqualTo(1);
-                    assertThat(session.semanticSnapshot().recentHeuristicObservationKinds()).containsExactly("shell.prompt");
-                    assertThat(session.semanticSnapshot().recentLocalActivityTypes()).containsExactly("PASTE");
-                });
+                            .satisfies(session -> {
+                                assertThat(session.semanticSnapshot()
+                                                  .sessionId()).isEqualTo("session");
+                                assertThat(session.semanticSnapshot()
+                                                  .savedServerId()).isEqualTo("profile");
+                                assertThat(session.semanticSnapshot()
+                                                  .sessionTitle()).isEqualTo("prod");
+                                assertThat(session.semanticSnapshot()
+                                                  .remoteHost()).isEqualTo("prod.example.test");
+                                assertThat(session.semanticSnapshot()
+                                                  .remotePort()).isEqualTo(22);
+                                assertThat(session.semanticSnapshot()
+                                                  .username()).isEqualTo("ops");
+                                assertThat(session.semanticSnapshot()
+                                                  .identitySource()).isEqualTo("saved-profile");
+                                assertThat(session.semanticSnapshot()
+                                                  .identityConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .identityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .sessionStartedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .selected()).isTrue();
+                                assertThat(session.semanticSnapshot()
+                                                  .lastActivityAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .runtimeSource()).isEqualTo("app-session");
+                                assertThat(session.semanticSnapshot()
+                                                  .runtimeConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .runtimeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .connectionState()).isEqualTo("CONNECTED");
+                                assertThat(session.semanticSnapshot()
+                                                  .connectionStateSource()).isEqualTo("ssh-session");
+                                assertThat(session.semanticSnapshot()
+                                                  .connectionStateConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .connectionStateObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .shellState()).isEqualTo("COMMAND_FINISHED");
+                                assertThat(session.semanticSnapshot()
+                                                  .shellStateSource()).isEqualTo("OSC133");
+                                assertThat(session.semanticSnapshot()
+                                                  .shellStateConfidence()).isEqualTo("MEDIUM");
+                                assertThat(session.semanticSnapshot()
+                                                  .shellStateObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .lastExitStatus()).isEqualTo(17);
+                                assertThat(session.semanticSnapshot()
+                                                  .lastExitStatusSource()).isEqualTo("OSC133");
+                                assertThat(session.semanticSnapshot()
+                                                  .lastExitStatusConfidence()).isEqualTo("MEDIUM");
+                                assertThat(session.semanticSnapshot()
+                                                  .lastExitStatusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .currentDirectoryPath()).isEqualTo("/srv/app");
+                                assertThat(session.semanticSnapshot()
+                                                  .currentDirectoryHost()).isEqualTo("other.example.test");
+                                assertThat(session.semanticSnapshot()
+                                                  .expectedHost()).isEqualTo("prod.example.test");
+                                assertThat(session.semanticSnapshot()
+                                                  .currentDirectoryHostMismatch()).isTrue();
+                                assertThat(session.semanticSnapshot()
+                                                  .currentDirectorySource()).isEqualTo("OSC7");
+                                assertThat(session.semanticSnapshot()
+                                                  .currentDirectoryConfidence()).isEqualTo("MEDIUM");
+                                assertThat(session.semanticSnapshot()
+                                                  .currentDirectoryObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .bracketedPaste()).isTrue();
+                                assertThat(session.semanticSnapshot()
+                                                  .cursorShape()).isEqualTo("BAR");
+                                assertThat(session.semanticSnapshot()
+                                                  .mouseMode()).isEqualTo("NONE");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalColumns()).isEqualTo(132);
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalRows()).isEqualTo(43);
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalSizeSource()).isEqualTo("terminal-panel");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalSizeConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalSizeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalFocused()).isTrue();
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalFocusSource()).isEqualTo("terminal-panel");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalFocusConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalFocusObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .alternateScreen()).isTrue();
+                                assertThat(session.semanticSnapshot()
+                                                  .alternateScreenSource()).isEqualTo("terminal-panel");
+                                assertThat(session.semanticSnapshot()
+                                                  .alternateScreenConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .alternateScreenObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .specialKeysSentToServer()).isFalse();
+                                assertThat(session.semanticSnapshot()
+                                                  .specialKeyModeSource()).isEqualTo("terminal-panel");
+                                assertThat(session.semanticSnapshot()
+                                                  .specialKeyModeConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .specialKeyModeObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .parserPluginId()).isEqualTo("vt-xterm");
+                                assertThat(session.semanticSnapshot()
+                                                  .parserPluginSource()).isEqualTo("saved-profile");
+                                assertThat(session.semanticSnapshot()
+                                                  .parserPluginConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .parserPluginObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalTerm()).isEqualTo("xterm-256color");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalEnvironmentVariableNames()).isEmpty();
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalIdentitySource()).isEqualTo("ssh-terminal-identity");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalIdentityConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .terminalIdentityObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .pastePolicy()).isEqualTo("CONFIRM_MULTILINE");
+                                assertThat(session.semanticSnapshot()
+                                                  .remoteClipboardPolicy()).isEqualTo("ASK");
+                                assertThat(session.semanticSnapshot()
+                                                  .hyperlinkPolicy()).isEqualTo("IGNORE");
+                                assertThat(session.semanticSnapshot()
+                                                  .inlineGraphicsPolicy()).isEqualTo("DISABLED");
+                                assertThat(session.semanticSnapshot()
+                                                  .featurePolicySource()).isEqualTo("saved-profile");
+                                assertThat(session.semanticSnapshot()
+                                                  .featurePolicyConfidence()).isEqualTo("HIGH");
+                                assertThat(session.semanticSnapshot()
+                                                  .featurePolicyObservedAt()).isEqualTo(Instant.parse("2026-05-28T12:00:00Z"));
+                                assertThat(session.semanticSnapshot()
+                                                  .semanticDiscrepancyCount()).isEqualTo(1);
+                                assertThat(session.semanticSnapshot()
+                                                  .semanticDiscrepancyTypes())
+                                        .containsExactly("CURRENT_DIRECTORY_HOST_MISMATCH");
+                                assertThat(session.semanticSnapshot()
+                                                  .recentTerminalEventTypes())
+                                        .containsExactly(
+                                                "CURRENT_DIRECTORY",
+                                                "SHELL_INTEGRATION_MARKER",
+                                                "TERMINAL_MODE_CHANGED",
+                                                "CURSOR_SHAPE_CHANGED",
+                                                "HYPERLINK");
+                                assertThat(session.semanticSnapshot()
+                                                  .recentHyperlinkRangeCount()).isEqualTo(1);
+                                assertThat(session.semanticSnapshot()
+                                                  .recentHyperlinkUriSchemes()).containsExactly("https");
+                                assertThat(session.semanticSnapshot()
+                                                  .recentCommandTranscriptCount()).isEqualTo(1);
+                                assertThat(session.semanticSnapshot()
+                                                  .recentFailedCommandCount()).isEqualTo(1);
+                                assertThat(session.semanticSnapshot()
+                                                  .recentHeuristicObservationCount()).isEqualTo(1);
+                                assertThat(session.semanticSnapshot()
+                                                  .recentHeuristicObservationKinds()).containsExactly("shell.prompt");
+                                assertThat(session.semanticSnapshot()
+                                                  .recentLocalActivityTypes()).containsExactly("PASTE");
+                            });
     }
 }

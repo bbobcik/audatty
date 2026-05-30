@@ -41,6 +41,30 @@ final class AudattyCommand implements Callable<Integer> {
         return 0;
     }
 
+    /**
+     * Coordinates the run smoke test helper behavior for the surrounding workflow.
+     */
+    private void runSmokeTest() {
+        log.info("Audatty launch smoke test started");
+        try {
+            SwingUtilities.invokeAndWait(() -> {
+                var injector = AudattyApplication.createInjector();
+                log.info("Audatty smoke-test injector created");
+                AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
+                log.info("Audatty smoke-test launcher resolved");
+                JFrame frame = launcher.createMainWindow();
+                frame.dispose();
+            });
+            log.info("Audatty launch smoke test completed");
+        } catch (InterruptedException exception) {
+            Thread.currentThread()
+                  .interrupt();
+            throw new IllegalStateException("Interrupted while running Audatty launch smoke test", exception);
+        } catch (InvocationTargetException exception) {
+            throw new IllegalStateException("Audatty launch smoke test failed", exception.getCause());
+        }
+    }
+
     private void launchGui() {
         log.info("Scheduling Audatty GUI launch on EDT");
         SwingUtilities.invokeLater(() -> {
@@ -55,28 +79,5 @@ final class AudattyCommand implements Callable<Integer> {
                 throw exception;
             }
         });
-    }
-    /**
-     * Coordinates the run smoke test helper behavior for the surrounding workflow.
-     */
-
-    private void runSmokeTest() {
-        log.info("Audatty launch smoke test started");
-        try {
-            SwingUtilities.invokeAndWait(() -> {
-                var injector = AudattyApplication.createInjector();
-                log.info("Audatty smoke-test injector created");
-                AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
-                log.info("Audatty smoke-test launcher resolved");
-                JFrame frame = launcher.createMainWindow();
-                frame.dispose();
-            });
-            log.info("Audatty launch smoke test completed");
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while running Audatty launch smoke test", exception);
-        } catch (InvocationTargetException exception) {
-            throw new IllegalStateException("Audatty launch smoke test failed", exception.getCause());
-        }
     }
 }

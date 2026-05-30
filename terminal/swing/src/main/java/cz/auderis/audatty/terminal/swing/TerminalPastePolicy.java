@@ -1,4 +1,5 @@
 package cz.auderis.audatty.terminal.swing;
+
 /**
  * Enumerates terminal paste policy values used by Swing terminal behavior.
  */

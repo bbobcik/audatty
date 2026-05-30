@@ -10,13 +10,15 @@ Accepted
 
 ## Context
 
-The wishlist calls for dialog-based sensitive text entry, show toggles, stored passwords, and safe handling when sensitive data is sent to a server.
+The wishlist calls for dialog-based sensitive text entry, show toggles, stored passwords, and safe handling when
+sensitive data is sent to a server.
 The current saved-server connection flow already asks for a password when password authentication is selected.
 That prompt is a bare password field and does not provide a show toggle.
 The ad hoc connection flow embeds the password field directly in the connection settings dialog.
 
 Stored passwords have a materially different security profile from transient password prompts.
-Implementing stored passwords safely requires an operating-system credential store or another explicit secret-storage decision.
+Implementing stored passwords safely requires an operating-system credential store or another explicit secret-storage
+decision.
 Audatty-managed JSON must continue not to persist passwords or private-key passphrases.
 
 ## Decision
@@ -67,12 +69,14 @@ Sending an entry uses the same redacted sensitive-input boundary as manually typ
 ### Phase 5C: Credential Storage Design
 
 Prepare a later ADR before adding stored passwords.
-The ADR must define the credential-store backend, credential lookup key, UI save/delete controls, migration behavior, and failure behavior.
+The ADR must define the credential-store backend, credential lookup key, UI save/delete controls, migration behavior,
+and failure behavior.
 
 ### Phase 5D: Sensitive Terminal Input Boundary
 
 Prepare a later ADR before adding special handling for sensitive text sent to an already connected terminal.
-That ADR must define how sensitive input is delimited so logs, captures, dumps, MCP output, and future automation traces can exclude it.
+That ADR must define how sensitive input is delimited so logs, captures, dumps, MCP output, and future automation traces
+can exclude it.
 
 ## Implementation Notes
 
@@ -103,4 +107,5 @@ Manual validation should cover:
 
 This improves password-entry ergonomics without introducing password persistence.
 It keeps the implementation compatible with the existing rule that Audatty-managed settings do not store secrets.
-Credential storage and sensitive terminal-input delimiting remain deferred because each needs a separate security decision.
+Credential storage and sensitive terminal-input delimiting remain deferred because each needs a separate security
+decision.

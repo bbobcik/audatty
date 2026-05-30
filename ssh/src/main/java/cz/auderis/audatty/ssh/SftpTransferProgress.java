@@ -4,8 +4,8 @@ package cz.auderis.audatty.ssh;
  * Progress update for one SFTP transfer.
  *
  * @param transferredBytes bytes copied so far
- * @param totalBytes expected byte count, or {@code -1} when unknown
- * @param cancelled whether cancellation was requested
+ * @param totalBytes       expected byte count, or {@code -1} when unknown
+ * @param cancelled        whether cancellation was requested
  */
 public record SftpTransferProgress(long transferredBytes, long totalBytes, boolean cancelled) {
 

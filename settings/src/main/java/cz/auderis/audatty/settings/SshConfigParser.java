@@ -28,7 +28,8 @@ public final class SshConfigParser {
             }
             int separator = firstWhitespace(line);
             String key = separator < 0 ? line : line.substring(0, separator);
-            String value = separator < 0 ? "" : line.substring(separator).trim();
+            String value = separator < 0 ? "" : line.substring(separator)
+                                                    .trim();
             if ("host".equalsIgnoreCase(key)) {
                 if (current != null) {
                     current.addTo(hosts);
@@ -75,7 +76,8 @@ public final class SshConfigParser {
         private String identityFile = "";
 
         private HostBuilder(String value) {
-            this.patterns = List.of(value.trim().split("\\s+"));
+            this.patterns = List.of(value.trim()
+                                         .split("\\s+"));
         }
 
         private void apply(String key, String value) {
@@ -88,13 +90,12 @@ public final class SshConfigParser {
             }
         }
 
-        private void addTo(List<SshConfigHost> hosts) {
-            for (String pattern : patterns) {
-                if (pattern.isBlank() || pattern.equals("*") || pattern.startsWith("!")) {
-                    continue;
-                }
-                hosts.add(new SshConfigHost(pattern, hostName.isBlank() ? pattern : hostName, user, port, identityFile, unsupported));
+        private String unquote(String value) {
+            String trimmed = value.trim();
+            if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
+                return trimmed.substring(1, trimmed.length() - 1);
             }
+            return trimmed;
         }
 
         private int parsePort(String value) {
@@ -106,12 +107,13 @@ public final class SshConfigParser {
             }
         }
 
-        private String unquote(String value) {
-            String trimmed = value.trim();
-            if (trimmed.length() >= 2 && trimmed.startsWith("\"") && trimmed.endsWith("\"")) {
-                return trimmed.substring(1, trimmed.length() - 1);
+        private void addTo(List<SshConfigHost> hosts) {
+            for (String pattern : patterns) {
+                if (pattern.isBlank() || pattern.equals("*") || pattern.startsWith("!")) {
+                    continue;
+                }
+                hosts.add(new SshConfigHost(pattern, hostName.isBlank() ? pattern : hostName, user, port, identityFile, unsupported));
             }
-            return trimmed;
         }
     }
 }

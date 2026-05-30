@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+
 /**
  * Provides probe mcp operations behavior for desktop application code.
  */
@@ -62,8 +63,21 @@ final class ProbeMcpOperations implements McpOperations {
     List<McpProbeDefinitionSummary> listProbes() {
         log.info("MCP probes list tool invoked count={}", PROBES.size());
         return PROBES.stream()
-                .map(this::toSummary)
-                .toList();
+                     .map(this::toSummary)
+                     .toList();
+    }
+
+    private McpProbeDefinitionSummary toSummary(SshProbeDefinition definition) {
+        return new McpProbeDefinitionSummary(
+                definition.id(),
+                definition.name(),
+                definition.description(),
+                definition.timeout()
+                          .toMillis(),
+                definition.riskLevel()
+                          .name(),
+                definition.parserId(),
+                definition.requiredCommands());
     }
 
     /**
@@ -94,7 +108,9 @@ final class ProbeMcpOperations implements McpOperations {
             return remember(new McpProbeRunResult(false, "PROFILE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
                     "NOT_RUN", null, null, 0, 0, Map.of()));
         }
-        if (!profile.get().mcpAccessPreset().allowsProbes()) {
+        if (!profile.get()
+                    .mcpAccessPreset()
+                    .allowsProbes()) {
             return remember(new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, request.profileId(), request.probeId(),
                     "NOT_RUN", null, null, 0, 0, Map.of()));
         }
@@ -105,11 +121,13 @@ final class ProbeMcpOperations implements McpOperations {
         }
         try {
             SshProbeResult result = probeExecutor.execute(parameters.get(), definition.get());
-            return remember(toMcpResult(operationId, profile.get().id(), result));
+            return remember(toMcpResult(operationId, profile.get()
+                                                            .id(), result));
         } catch (IOException exception) {
             log.warn("MCP probe failed operationId={} profileId={} probeId={}", operationId, request.profileId(), request.probeId(), exception);
             return remember(new McpProbeRunResult(false, "PROBE_FAILED", operationId, request.profileId(), request.probeId(),
-                    "FAILED", null, null, 0, 0, Map.of("error", exception.getClass().getSimpleName())));
+                    "FAILED", null, null, 0, 0, Map.of("error", exception.getClass()
+                                                                         .getSimpleName())));
         }
     }
 
@@ -130,26 +148,16 @@ final class ProbeMcpOperations implements McpOperations {
                 request.operationId(), "", "", "NOT_RUN", null, null, 0, 0, Map.of()));
     }
 
-    private McpProbeDefinitionSummary toSummary(SshProbeDefinition definition) {
-        return new McpProbeDefinitionSummary(
-                definition.id(),
-                definition.name(),
-                definition.description(),
-                definition.timeout().toMillis(),
-                definition.riskLevel().name(),
-                definition.parserId(),
-                definition.requiredCommands());
-    }
-
     private Optional<SshProbeDefinition> probe(String probeId) {
         return PROBES.stream()
-                .filter(probe -> probe.id().equals(probeId))
-                .findFirst();
+                     .filter(probe -> probe.id()
+                                           .equals(probeId))
+                     .findFirst();
     }
+
     /**
      * Coordinates the profile helper behavior for the surrounding workflow.
      */
-
     private Optional<SavedServerProfile> profile(String profileId) {
         try {
             ApplicationSettings settings = settingsStore.load();
@@ -158,28 +166,32 @@ final class ProbeMcpOperations implements McpOperations {
             throw new UncheckedIOException("Cannot load settings for MCP probe", exception);
         }
     }
+
     /**
      * Finds the find profile entry in the current model.
      */
-
     private Optional<SavedServerProfile> findProfile(ConnectionGroup group, String profileId) {
-        Optional<SavedServerProfile> direct = group.servers().stream()
-                .filter(profile -> profile.id().equals(profileId))
-                .findFirst();
+        Optional<SavedServerProfile> direct = group.servers()
+                                                   .stream()
+                                                   .filter(profile -> profile.id()
+                                                                             .equals(profileId))
+                                                   .findFirst();
         if (direct.isPresent()) {
             return direct;
         }
-        return group.groups().stream()
-                .map(child -> findProfile(child, profileId))
-                .flatMap(Optional::stream)
-                .findFirst();
+        return group.groups()
+                    .stream()
+                    .map(child -> findProfile(child, profileId))
+                    .flatMap(Optional::stream)
+                    .findFirst();
     }
+
     /**
      * Coordinates the connection parameters helper behavior for the surrounding workflow.
      */
-
     private Optional<SshConnectionParameters> connectionParameters(SavedServerProfile profile) {
-        if (profile.authentication() != SavedServerAuthentication.PUBLIC_KEY || profile.privateKeyFile().isBlank()) {
+        if (profile.authentication() != SavedServerAuthentication.PUBLIC_KEY || profile.privateKeyFile()
+                                                                                       .isBlank()) {
             return Optional.empty();
         }
         return Optional.of(new SshConnectionParameters(
@@ -190,10 +202,10 @@ final class ProbeMcpOperations implements McpOperations {
                 null,
                 SshKeepalivePolicy.disabled()));
     }
+
     /**
      * Converts the current state into the to mcp result representation.
      */
-
     private McpProbeRunResult toMcpResult(String operationId, String profileId, SshProbeResult result) {
         return new McpProbeRunResult(
                 true,
@@ -201,9 +213,13 @@ final class ProbeMcpOperations implements McpOperations {
                 operationId,
                 profileId,
                 result.probeId(),
-                result.status().name(),
-                result.duration().toMillis(),
-                result.exitCode().isPresent() ? result.exitCode().getAsInt() : null,
+                result.status()
+                      .name(),
+                result.duration()
+                      .toMillis(),
+                result.exitCode()
+                      .isPresent() ? result.exitCode()
+                                           .getAsInt() : null,
                 result.stdoutBytes(),
                 result.stderrBytes(),
                 result.parsedFields());
@@ -215,6 +231,7 @@ final class ProbeMcpOperations implements McpOperations {
     }
 
     private String operationId(String profileId, String probeId) {
-        return "probe-" + (profileId == null ? "" : profileId) + "-" + (probeId == null ? "" : probeId) + "-" + Instant.now().toEpochMilli();
+        return "probe-" + (profileId == null ? "" : profileId) + "-" + (probeId == null ? "" : probeId) + "-" + Instant.now()
+                                                                                                                       .toEpochMilli();
     }
 }

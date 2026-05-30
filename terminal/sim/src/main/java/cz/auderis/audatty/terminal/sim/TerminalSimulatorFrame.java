@@ -24,6 +24,7 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.nio.charset.StandardCharsets;
+
 /**
  * Provides terminal simulator frame behavior for terminal simulation code.
  */
@@ -42,10 +43,10 @@ public final class TerminalSimulatorFrame extends JFrame {
     private final JTextArea clientOutputArea;
     private final JTextArea diagnosticsArea;
     private final JCheckBox captureMouse;
+
     /**
      * Coordinates the terminal simulator frame helper behavior for the surrounding workflow.
      */
-
     public TerminalSimulatorFrame() {
         super("Audatty Terminal Simulator");
         this.terminalPanel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 1_000));
@@ -75,10 +76,10 @@ public final class TerminalSimulatorFrame extends JFrame {
         refreshDiagnostics();
         pack();
     }
+
     /**
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
-
     private JPanel contentPane() {
         JPanel panel = new JPanel(new MigLayout("fill, insets 12", "[grow][420!]", "[][grow]"));
         panel.add(new JLabel("Terminal viewport: server-to-client bytes render here; local keyboard/mouse bytes are captured on the right."), "span 2, growx, wrap");
@@ -86,10 +87,10 @@ public final class TerminalSimulatorFrame extends JFrame {
         panel.add(controlPanel(), "grow, push, wrap");
         return panel;
     }
+
     /**
      * Coordinates the control panel helper behavior for the surrounding workflow.
      */
-
     private JPanel controlPanel() {
         JPanel panel = new JPanel(new MigLayout("fill, insets 0", "[grow]", "[][grow][][grow][][grow]"));
         panel.add(new JLabel("Server-to-client scripted output (rendered into terminal)"), "wrap");
@@ -106,10 +107,10 @@ public final class TerminalSimulatorFrame extends JFrame {
         panel.add(new JScrollPane(diagnosticsArea), "grow, pushy");
         return panel;
     }
+
     /**
      * Coordinates the wrap helper behavior for the surrounding workflow.
      */
-
     private JPanel wrap(String title, java.awt.Component component) {
         JPanel panel = new JPanel(new BorderLayout());
         panel.setBorder(BorderFactory.createTitledBorder(title));
@@ -134,22 +135,23 @@ public final class TerminalSimulatorFrame extends JFrame {
         button.addActionListener(event -> diagnosticsArea.setText(recorder.export(terminalPanel.screen())));
         return button;
     }
+
     /**
      * Coordinates the send escaped input helper behavior for the surrounding workflow.
      */
-
     private void sendEscapedInput() {
         byte[] bytes = decoder.decode(serverOutputArea.getText());
         terminalPanel.acceptOutput(bytes);
         recorder.recordServerOutput(bytes, "escaped");
         refreshDiagnostics();
     }
+
     /**
      * Coordinates the send raw input helper behavior for the surrounding workflow.
      */
-
     private void sendRawInput() {
-        byte[] bytes = serverOutputArea.getText().getBytes(StandardCharsets.UTF_8);
+        byte[] bytes = serverOutputArea.getText()
+                                       .getBytes(StandardCharsets.UTF_8);
         terminalPanel.acceptOutput(bytes);
         recorder.recordServerOutput(bytes, "raw");
         refreshDiagnostics();
@@ -157,39 +159,44 @@ public final class TerminalSimulatorFrame extends JFrame {
 
     private void installDirectKeyboardEntry() {
         directKeyboardEntry.addKeyListener(new KeyAdapter() {
+
             /**
              * {@inheritDoc}
              */
             @Override
             public void keyPressed(KeyEvent event) {
-                inputEncoder.encode(event).ifPresent(bytes -> {
-                    recordClientInput(bytes, "keyboard");
-                    event.consume();
-                });
+                inputEncoder.encode(event)
+                            .ifPresent(bytes -> {
+                                recordClientInput(bytes, "keyboard");
+                                event.consume();
+                            });
             }
 
-    /**
-     * {@inheritDoc}
-     */
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void keyTyped(KeyEvent event) {
-                inputEncoder.encode(event).ifPresent(bytes -> {
-                    recordClientInput(bytes, "keyboard");
-                    event.consume();
-                });
+                inputEncoder.encode(event)
+                            .ifPresent(bytes -> {
+                                recordClientInput(bytes, "keyboard");
+                                event.consume();
+                            });
             }
         });
     }
 
     private void installMouseCapture() {
         MouseAdapter adapter = new MouseAdapter() {
+
             /**
              * {@inheritDoc}
              */
             @Override
             public void mousePressed(MouseEvent event) {
                 if (captureMouse.isSelected()) {
-                    recordClientInput(mouseEncoder.encodePress(terminalPanel, event, terminalPanel.screen().size()), "mouse-press");
+                    recordClientInput(mouseEncoder.encodePress(terminalPanel, event, terminalPanel.screen()
+                                                                                                  .size()), "mouse-press");
                 }
             }
 
@@ -199,17 +206,19 @@ public final class TerminalSimulatorFrame extends JFrame {
             @Override
             public void mouseReleased(MouseEvent event) {
                 if (captureMouse.isSelected()) {
-                    recordClientInput(mouseEncoder.encodeRelease(terminalPanel, event, terminalPanel.screen().size()), "mouse-release");
+                    recordClientInput(mouseEncoder.encodeRelease(terminalPanel, event, terminalPanel.screen()
+                                                                                                    .size()), "mouse-release");
                 }
             }
 
-    /**
-     * {@inheritDoc}
-     */
+            /**
+             * {@inheritDoc}
+             */
             @Override
             public void mouseWheelMoved(MouseWheelEvent event) {
                 if (captureMouse.isSelected()) {
-                    recordClientInput(mouseEncoder.encodeWheel(terminalPanel, event, terminalPanel.screen().size()), "mouse-wheel");
+                    recordClientInput(mouseEncoder.encodeWheel(terminalPanel, event, terminalPanel.screen()
+                                                                                                  .size()), "mouse-wheel");
                 }
             }
         };
@@ -219,8 +228,10 @@ public final class TerminalSimulatorFrame extends JFrame {
 
     private void recordClientInput(byte[] bytes, String source) {
         recorder.recordClientInput(bytes);
-        clientOutputArea.append(source + " hex=" + java.util.HexFormat.of().formatHex(bytes) + '\n');
-        clientOutputArea.setCaretPosition(clientOutputArea.getDocument().getLength());
+        clientOutputArea.append(source + " hex=" + java.util.HexFormat.of()
+                                                                      .formatHex(bytes) + '\n');
+        clientOutputArea.setCaretPosition(clientOutputArea.getDocument()
+                                                          .getLength());
         refreshDiagnostics();
     }
 

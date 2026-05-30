@@ -74,6 +74,7 @@ Choose the least powerful mechanism that fits.
 - the fake can expose useful diagnostics, such as recorded inputs or current in-memory contents
 
 Typical examples:
+
 - in-memory repository
 - fake HTTP gateway
 - fake message publisher
@@ -137,7 +138,8 @@ Recommended naming:
 If the implementation is Mockito-based and local to one test, keep it in the test.
 If it is reusable across multiple tests, place it in `src/testFixtures/java/` when module sharing is needed.
 
-Do not place service doubles into generic `...Fixtures` utility classes unless the project deliberately uses that style for all reusable test support.
+Do not place service doubles into generic `...Fixtures` utility classes unless the project deliberately uses that style
+for all reusable test support.
 
 ## What a good fake service looks like
 
@@ -221,6 +223,7 @@ When implementing a fake:
 A fake often becomes more useful when it records its usage.
 
 This is preferable to Mockito verification when:
+
 - the sequence or payload of domain events matters
 - tests benefit from asserting on recorded data structures
 - the collaborator conceptually “collects” outputs
@@ -272,6 +275,7 @@ This pattern often yields more informative assertions than interaction counting 
 A stub is appropriate when behavior is static and simple.
 
 Prefer a stub when:
+
 - only one or two canned responses are needed
 - no meaningful in-memory model is required
 - recording or interaction inspection is unnecessary
@@ -299,7 +303,8 @@ This is still a valid handwritten test double, but it is intentionally simpler a
 
 ## Mockito-based doubles
 
-Mockito can be used when the test is really about interaction or when a lightweight one-off stub is clearer than a dedicated handwritten class.
+Mockito can be used when the test is really about interaction or when a lightweight one-off stub is clearer than a
+dedicated handwritten class.
 
 Use Mockito selectively.
 
@@ -339,6 +344,7 @@ or a fake wrapped in a spy.
 Use this only when it makes the test simpler, not more magical.
 
 Typical use case:
+
 - fake provides domain behavior
 - Mockito verifies one specific interaction edge
 
@@ -349,6 +355,7 @@ Do not compose test-double mechanisms unless there is a concrete readability ben
 Prefer state-based assertions when the business outcome can be observed directly.
 
 Prefer interaction-based assertions when:
+
 - the collaborator’s observable effect is the interaction itself
 - or state-based verification would be awkward or indirect
 
@@ -362,6 +369,7 @@ Do not verify interactions merely because Mockito makes it easy.
 Every fake or stub should make misuse obvious.
 
 Preferred behaviors:
+
 - throw clear exception when required test setup is missing
 - reject unsupported operations explicitly
 - expose current configured state when feasible in failure messages
@@ -381,6 +389,7 @@ This is better than returning `null` and letting the test fail elsewhere.
 Fake services must not depend on ambient runtime state unless that is the explicit subject of the test.
 
 Avoid inside fakes:
+
 - `Instant.now()`
 - random UUIDs
 - real network calls
@@ -396,10 +405,12 @@ If IDs matter, use fixed values.
 Most fake services should be single-threaded and simple.
 
 Only add thread safety when:
+
 - production code under test actually invokes the fake concurrently
 - and the concurrency behavior is relevant to the scenario
 
 If thread safety is required:
+
 - make it explicit
 - use straightforward synchronization
 - document the intended concurrency guarantees
@@ -414,6 +425,7 @@ Avoid reusable mutable singleton fakes.
 Avoid `reset()` methods unless test framework constraints make them necessary.
 
 Fresh instances usually produce:
+
 - simpler isolation
 - fewer inter-test leaks
 - more obvious scenario setup
@@ -453,6 +465,7 @@ This helps prevent misuse and accidental overreach.
 Reusable fake services should themselves be tested.
 
 Cover at least:
+
 - happy-path configured behavior
 - behavior when required setup is missing
 - recording/inspection output

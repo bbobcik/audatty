@@ -1,10 +1,13 @@
 # Audatty
 
 Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.
-It contains a custom terminal model/parser/renderer, Apache MINA SSHD shell-session wiring, Audatty-managed host-key storage, and a left-docked tree connection manager for saved servers and active sessions.
+It contains a custom terminal model/parser/renderer, Apache MINA SSHD shell-session wiring, Audatty-managed host-key
+storage, and a left-docked tree connection manager for saved servers and active sessions.
 
-The current implementation target is a secure, maintainable multi-session SSH terminal client with bounded automation support.
-TMUX-aware capabilities remain deliberately deferred until after stabilization, packaging, and operational maturity work.
+The current implementation target is a secure, maintainable multi-session SSH terminal client with bounded automation
+support.
+TMUX-aware capabilities remain deliberately deferred until after stabilization, packaging, and operational maturity
+work.
 
 ## Current Behavior
 
@@ -15,15 +18,19 @@ TMUX-aware capabilities remain deliberately deferred until after stabilization, 
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Password authentication uses transient sensitive-entry dialogs with a show toggle.
-- `Terminal > Send Sensitive Text` can send stored sensitive text entries through a redacted send path; entries are stored in Audatty settings JSON, not an OS credential vault.
-- Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by default.
+- `Terminal > Send Sensitive Text` can send stored sensitive text entries through a redacted send path; entries are
+  stored in Audatty settings JSON, not an OS credential vault.
+- Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by
+  default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
-- Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
+- Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and
+  explicit overwrite control.
 - Saved servers expose MCP through coarse access presets: off, read-only, or control and probes.
 - Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
 - Active session close asks for confirmation when the session can still disconnect.
-- `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active session.
+- `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active
+  session.
 - `Terminal > Input Sequences` manages persisted manual snippets and replays them to the selected active session.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
 - Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.
@@ -33,7 +40,8 @@ TMUX-aware capabilities remain deliberately deferred until after stabilization, 
 - Truecolor SGR and xterm SGR mouse reporting are supported for mouse-aware TUI applications.
 - Xterm-style modified function/editing keys and application keypad mode are supported.
 - `Terminal > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
-- Terminal semantic snapshots track advisory shell state, current directory, terminal modes, selected status, local actions, and redacted diagnostics.
+- Terminal semantic snapshots track advisory shell state, current directory, terminal modes, selected status, local
+  actions, and redacted diagnostics.
 - OSC 52 clipboard requests require explicit local approval and are logged without clipboard payloads.
 - OSC 8 HTTP/HTTPS hyperlinks require explicit Ctrl-click activation and confirmation.
 - Common connection failures are mapped to user-facing diagnostics.
@@ -53,14 +61,17 @@ Enable it in Application Preferences, then restart the application.
 
 The default streamable HTTP endpoint is `http://127.0.0.1:37701/mcp`.
 
-The MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, active-session summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, internal redacted logs, terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
+The MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, active-session
+summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, internal redacted logs,
+terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
 Saved servers are hidden from MCP unless their Saved server / Main configuration has MCP access enabled.
 Saved servers must use the control-and-probes preset before MCP clients can request terminal control or run probes.
 Credentials, private key paths, raw terminal contents, raw probe output, and scrollback are not exposed.
 
 ## Project Layout
 
-- `app` - Swing entry point, main window bootstrap, Guice assembly, menus/actions, preferences UI, connect UI, and session orchestration.
+- `app` - Swing entry point, main window bootstrap, Guice assembly, menus/actions, preferences UI, connect UI, and
+  session orchestration.
 - `terminal:core` - protocol-independent terminal model, parser, screen state, and scrollback.
 - `terminal:swing` - Swing terminal component and input mapping.
 - `terminal:sim` - developer-only terminal simulation and capture application; not part of Audatty runtime packaging.

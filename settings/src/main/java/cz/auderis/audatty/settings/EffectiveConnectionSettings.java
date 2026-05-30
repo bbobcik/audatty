@@ -1,6 +1,7 @@
 package cz.auderis.audatty.settings;
 
 import java.util.List;
+
 /**
  * Carries effective connection settings data across persisted settings boundaries.
  */
@@ -21,13 +22,16 @@ public record EffectiveConnectionSettings(
                 SavedServerAuthentication.PASSWORD,
                 "");
         for (ConnectionGroup group : ancestorGroups) {
-            resolved = group.terminalPreferences().applyTo(resolved);
-            authenticationSettings = group.authenticationSettings().applyTo(authenticationSettings);
+            resolved = group.terminalPreferences()
+                            .applyTo(resolved);
+            authenticationSettings = group.authenticationSettings()
+                                          .applyTo(authenticationSettings);
         }
         authenticationSettings = new InheritableAuthenticationSettings(
                 savedServer.authentication(),
                 savedServer.privateKeyFile()).applyTo(authenticationSettings);
-        resolved = savedServer.terminalPreferences().applyTo(resolved);
+        resolved = savedServer.terminalPreferences()
+                              .applyTo(resolved);
         return new EffectiveConnectionSettings(
                 resolved,
                 authenticationSettings.authentication(),

@@ -9,6 +9,7 @@ import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+
 /**
  * Provides diagnostics log table model behavior for desktop application code.
  */
@@ -19,34 +20,17 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
             .withZone(ZoneId.systemDefault());
-    /**
-     * Enumerates column values used by desktop application behavior.
-     */
-
-    private enum Column {
-        TIMESTAMP("Time", String.class),
-        LEVEL("Level", InternalLogLevel.class),
-        MESSAGE("Message", String.class);
-
-        private final String title;
-        private final Class<?> valueClass;
-
-        Column(String title, Class<?> valueClass) {
-            this.title = title;
-            this.valueClass = valueClass;
-        }
-    }
-
     private transient List<InternalLogRecord> records = List.of();
+
     /**
      * Coordinates the set snapshot helper behavior for the surrounding workflow.
      */
-
     void setSnapshot(InternalLogBufferSnapshot snapshot, InternalLogLevel threshold) {
         InternalLogLevel effectiveThreshold = threshold == null ? InternalLogLevel.TRACE : threshold;
         List<InternalLogRecord> filtered = new ArrayList<>();
         for (InternalLogRecord record : snapshot.chronologicalMessages()) {
-            if (record.level().atLeast(effectiveThreshold)) {
+            if (record.level()
+                      .atLeast(effectiveThreshold)) {
                 filtered.add(record);
             }
         }
@@ -59,7 +43,9 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
     }
 
     boolean hasStackTrace(int rowIndex) {
-        return !records.get(rowIndex).throwableText().isBlank();
+        return !records.get(rowIndex)
+                       .throwableText()
+                       .isBlank();
     }
 
     /**
@@ -86,6 +72,10 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
         return column(columnIndex).title;
     }
 
+    private static Column column(int columnIndex) {
+        return Column.values()[columnIndex];
+    }
+
     /**
      * {@inheritDoc}
      */
@@ -104,8 +94,21 @@ final class DiagnosticsLogTableModel extends AbstractTableModel {
         };
     }
 
-    private static Column column(int columnIndex) {
-        return Column.values()[columnIndex];
+    /**
+     * Enumerates column values used by desktop application behavior.
+     */
+    private enum Column {
+        TIMESTAMP("Time", String.class),
+        LEVEL("Level", InternalLogLevel.class),
+        MESSAGE("Message", String.class);
+
+        private final String title;
+        private final Class<?> valueClass;
+
+        Column(String title, Class<?> valueClass) {
+            this.title = title;
+            this.valueClass = valueClass;
+        }
     }
 
 }

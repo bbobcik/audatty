@@ -4,6 +4,7 @@ import cz.auderis.audatty.terminal.core.TerminalScreen;
 
 import java.time.Instant;
 import java.util.Optional;
+
 /**
  * Carries semantic heuristic context data across semantic session boundaries.
  */

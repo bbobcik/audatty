@@ -19,6 +19,7 @@ import javax.swing.ButtonGroup;
 import java.awt.Frame;
 import java.nio.file.Path;
 import java.util.Optional;
+
 /**
  * Provides connect dialog behavior for desktop application code.
  */
@@ -33,17 +34,18 @@ public final class ConnectDialog {
     private final JRadioButton passwordAuthentication = new JRadioButton("Password", true);
     private final JRadioButton publicKeyAuthentication = new JRadioButton("Public key");
     private final SshPrivateKeyValidator keyValidator = new SshPrivateKeyValidator();
+
     /**
      * Handles the show operation.
      */
-
     public Optional<SshConnectionParameters> show(Frame owner, ApplicationSettings settings) {
         log.trace("Showing ad-hoc SSH connection dialog");
         hostField.setText(settings.lastHost());
         portField.setText(Integer.toString(settings.lastPort()));
         usernameField.setText(settings.lastUsername());
         keyFileField.setText(settings.lastPrivateKeyFile());
-        if (!settings.lastPrivateKeyFile().isBlank()) {
+        if (!settings.lastPrivateKeyFile()
+                     .isBlank()) {
             publicKeyAuthentication.setSelected(true);
         }
         JPanel panel = contentPanel(owner);
@@ -60,7 +62,9 @@ public final class ConnectDialog {
                         value.host(),
                         value.port(),
                         value.username(),
-                        value.authentication().getClass().getSimpleName()));
+                        value.authentication()
+                             .getClass()
+                             .getSimpleName()));
                 return parameters;
             } catch (IllegalArgumentException exception) {
                 log.warn("Ad-hoc SSH connection settings validation failed", exception);
@@ -68,10 +72,10 @@ public final class ConnectDialog {
             }
         }
     }
+
     /**
      * Coordinates the content panel helper behavior for the surrounding workflow.
      */
-
     private JPanel contentPanel(Frame owner) {
         ButtonGroup authenticationGroup = new ButtonGroup();
         authenticationGroup.add(passwordAuthentication);
@@ -96,29 +100,18 @@ public final class ConnectDialog {
         panel.add(validate, "wrap");
         return panel;
     }
-    /**
-     * Lets the user choose the choose key file value.
-     */
 
-    private void chooseKeyFile(Frame owner) {
-        JFileChooser chooser = new JFileChooser();
-        if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
-            keyFileField.setText(chooser.getSelectedFile().toPath().toString());
-            publicKeyAuthentication.setSelected(true);
-            log.debug("Private key file selected for ad-hoc SSH connection path={}", chooser.getSelectedFile().toPath());
-            validateKeyFile(owner);
-        }
-    }
     /**
      * Converts the current state into the to parameters representation.
      */
-
     private Optional<SshConnectionParameters> toParameters(Frame owner) {
-        String host = hostField.getText().trim();
+        String host = hostField.getText()
+                               .trim();
         if (host.isBlank()) {
             throw new IllegalArgumentException("Host must be specified");
         }
-        String username = usernameField.getText().trim();
+        String username = usernameField.getText()
+                                       .trim();
         if (username.isBlank()) {
             throw new IllegalArgumentException("Username must be specified");
         }
@@ -140,13 +133,47 @@ public final class ConnectDialog {
                 username,
                 authentication));
     }
+
+    /**
+     * Lets the user choose the choose key file value.
+     */
+    private void chooseKeyFile(Frame owner) {
+        JFileChooser chooser = new JFileChooser();
+        if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
+            keyFileField.setText(chooser.getSelectedFile()
+                                        .toPath()
+                                        .toString());
+            publicKeyAuthentication.setSelected(true);
+            log.debug("Private key file selected for ad-hoc SSH connection path={}", chooser.getSelectedFile()
+                                                                                            .toPath());
+            validateKeyFile(owner);
+        }
+    }
+
+    /**
+     * Validates the validate key file input before it is used.
+     */
+    private void validateKeyFile(Frame owner) {
+        if (keyFileField.getText()
+                        .isBlank()) {
+            log.warn("Private key validation requested without selected file");
+            JOptionPane.showMessageDialog(owner, "Private key file is not selected", "Private Key", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        SshPrivateKeyValidationResult result = keyValidator.validate(Path.of(keyFileField.getText()
+                                                                                         .trim()));
+        log.info("Private key validation completed valid={} message={}", result.valid(), result.message());
+        int type = result.valid() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE;
+        JOptionPane.showMessageDialog(owner, result.message(), "Private Key", type);
+    }
+
     /**
      * Parses the parse port value from user or protocol input.
      */
-
     private int parsePort() {
         try {
-            int port = Integer.parseInt(portField.getText().trim());
+            int port = Integer.parseInt(portField.getText()
+                                                 .trim());
             if (port <= 0 || port > 65_535) {
                 throw new IllegalArgumentException("Port must be between 1 and 65535");
             }
@@ -155,31 +182,17 @@ public final class ConnectDialog {
             throw new IllegalArgumentException("Port must be a number between 1 and 65535", exception);
         }
     }
+
     /**
      * Validates the validated public key authentication input before it is used.
      */
-
     private SshAuthentication validatedPublicKeyAuthentication() {
-        Path path = Path.of(keyFileField.getText().trim());
+        Path path = Path.of(keyFileField.getText()
+                                        .trim());
         SshPrivateKeyValidationResult result = keyValidator.validate(path);
         if (!result.valid()) {
             throw new IllegalArgumentException(result.message());
         }
         return new SshAuthentication.PublicKeyFile(path);
-    }
-    /**
-     * Validates the validate key file input before it is used.
-     */
-
-    private void validateKeyFile(Frame owner) {
-        if (keyFileField.getText().isBlank()) {
-            log.warn("Private key validation requested without selected file");
-            JOptionPane.showMessageDialog(owner, "Private key file is not selected", "Private Key", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        SshPrivateKeyValidationResult result = keyValidator.validate(Path.of(keyFileField.getText().trim()));
-        log.info("Private key validation completed valid={} message={}", result.valid(), result.message());
-        int type = result.valid() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE;
-        JOptionPane.showMessageDialog(owner, result.message(), "Private Key", type);
     }
 }

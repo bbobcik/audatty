@@ -18,6 +18,22 @@ public record TerminalPreferences(
         String parserPluginId
 ) {
 
+    public TerminalPreferences(
+            String fontFamily,
+            int fontSize,
+            TerminalThemeName theme,
+            CursorStyle cursorStyle,
+            FontRenderingMode fontRenderingMode,
+            int scrollbackSize,
+            PastePolicy pastePolicy,
+            String borderColor,
+            Integer borderSize,
+            String tintColor,
+            Integer tintStrength
+    ) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
+    }
+
     public TerminalPreferences {
         if (fontFamily == null || fontFamily.isBlank()) {
             fontFamily = "Monospaced";
@@ -52,47 +68,18 @@ public record TerminalPreferences(
         borderColor = normalizedColor(borderColor, "Terminal border color");
         tintColor = normalizedColor(tintColor, "Terminal tint color");
     }
+
     /**
-     * Handles the defaults operation.
+     * Coordinates the normalized color helper behavior for the surrounding workflow.
      */
-
-    public static TerminalPreferences defaults() {
-        return new TerminalPreferences(
-                "Monospaced",
-                14,
-                TerminalThemeName.DARK,
-                CursorStyle.BLOCK,
-                FontRenderingMode.ANTIALIAS,
-                1_000,
-                PastePolicy.CONFIRM_MULTILINE,
-                null,
-                null,
-                null,
-                null,
-                "vt-xterm");
-    }
-    /**
-     * Handles the with scrollback size operation.
-     */
-
-    public TerminalPreferences withScrollbackSize(int scrollbackSize) {
-        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId);
-    }
-
-    public TerminalPreferences(
-            String fontFamily,
-            int fontSize,
-            TerminalThemeName theme,
-            CursorStyle cursorStyle,
-            FontRenderingMode fontRenderingMode,
-            int scrollbackSize,
-            PastePolicy pastePolicy,
-            String borderColor,
-            Integer borderSize,
-            String tintColor,
-            Integer tintStrength
-    ) {
-        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, null);
+    private static String normalizedColor(String value, String label) {
+        if (value != null && value.isBlank()) {
+            return null;
+        }
+        if (value != null && !value.matches("#[0-9a-fA-F]{6}")) {
+            throw new IllegalArgumentException(label + " must use #RRGGBB format");
+        }
+        return value;
     }
 
     public TerminalPreferences(
@@ -120,17 +107,30 @@ public record TerminalPreferences(
     ) {
         this(fontFamily, fontSize, theme, cursorStyle, null, scrollbackSize, pastePolicy, null, null, null, null, null);
     }
-    /**
-     * Coordinates the normalized color helper behavior for the surrounding workflow.
-     */
 
-    private static String normalizedColor(String value, String label) {
-        if (value != null && value.isBlank()) {
-            return null;
-        }
-        if (value != null && !value.matches("#[0-9a-fA-F]{6}")) {
-            throw new IllegalArgumentException(label + " must use #RRGGBB format");
-        }
-        return value;
+    /**
+     * Handles the defaults operation.
+     */
+    public static TerminalPreferences defaults() {
+        return new TerminalPreferences(
+                "Monospaced",
+                14,
+                TerminalThemeName.DARK,
+                CursorStyle.BLOCK,
+                FontRenderingMode.ANTIALIAS,
+                1_000,
+                PastePolicy.CONFIRM_MULTILINE,
+                null,
+                null,
+                null,
+                null,
+                "vt-xterm");
+    }
+
+    /**
+     * Handles the with scrollback size operation.
+     */
+    public TerminalPreferences withScrollbackSize(int scrollbackSize) {
+        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId);
     }
 }

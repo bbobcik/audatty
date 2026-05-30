@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpArgument;
+
 /**
  * Carries mcp terminal paste request data across desktop application boundaries.
  */

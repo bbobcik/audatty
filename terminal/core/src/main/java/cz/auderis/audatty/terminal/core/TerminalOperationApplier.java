@@ -1,4 +1,5 @@
 package cz.auderis.audatty.terminal.core;
+
 /**
  * Provides terminal operation applier behavior for terminal core code.
  */
@@ -6,20 +7,20 @@ package cz.auderis.audatty.terminal.core;
 public final class TerminalOperationApplier implements TerminalOperationListener {
 
     private final TerminalScreen screen;
+
     /**
      * Coordinates the terminal operation applier helper behavior for the surrounding workflow.
      */
-
     public TerminalOperationApplier(TerminalScreen screen) {
         if (screen == null) {
             throw new IllegalArgumentException("Terminal screen must be specified");
         }
         this.screen = screen;
     }
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     public void onTerminalOperation(TerminalOperation operation) {
         switch (operation.type()) {
@@ -45,12 +46,13 @@ public final class TerminalOperationApplier implements TerminalOperationListener
     }
 
     private void printText(String text) {
-        text.codePoints().forEach(screen::putCodePoint);
+        text.codePoints()
+            .forEach(screen::putCodePoint);
     }
+
     /**
      * Applies the apply control operation to the current state.
      */
-
     private void applyControl(String name) {
         switch (name) {
             case "backspace" -> screen.backspace();
@@ -66,10 +68,10 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             }
         }
     }
+
     /**
      * Applies the apply scroll operation to the current state.
      */
-
     private void applyScroll(TerminalOperation operation) {
         int count = operation.intAttribute("count", 1);
         if ("down".equals(operation.attribute("direction"))) {
@@ -78,21 +80,23 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             screen.scrollUp(count);
         }
     }
+
     /**
      * Applies the apply scroll region operation to the current state.
      */
-
     private void applyScrollRegion(TerminalOperation operation) {
-        if (!operation.attributes().containsKey("top")) {
+        if (!operation.attributes()
+                      .containsKey("top")) {
             screen.resetScrollRegion();
             return;
         }
-        screen.setScrollRegion(operation.intAttribute("top", 0), operation.intAttribute("bottom", screen.size().rows() - 1));
+        screen.setScrollRegion(operation.intAttribute("top", 0), operation.intAttribute("bottom", screen.size()
+                                                                                                        .rows() - 1));
     }
+
     /**
      * Applies the apply mode operation to the current state.
      */
-
     private void applyMode(String name, boolean enabled) {
         switch (name) {
             case "application-keypad" -> screen.setApplicationKeypad(enabled);
@@ -110,22 +114,10 @@ public final class TerminalOperationApplier implements TerminalOperationListener
             }
         }
     }
-    /**
-     * Coordinates the shape helper behavior for the surrounding workflow.
-     */
 
-    private TerminalCursorShape shape(int value) {
-        return switch (value) {
-            case 1, 2 -> TerminalCursorShape.BLOCK;
-            case 3, 4 -> TerminalCursorShape.UNDERLINE;
-            case 5, 6 -> TerminalCursorShape.BAR;
-            default -> TerminalCursorShape.DEFAULT;
-        };
-    }
     /**
      * Coordinates the style helper behavior for the surrounding workflow.
      */
-
     private TerminalTextStyle style(TerminalOperation operation) {
         return new TerminalTextStyle(
                 color(operation, "foreground"),
@@ -137,10 +129,22 @@ public final class TerminalOperationApplier implements TerminalOperationListener
                 operation.booleanAttribute("strikethrough", false),
                 operation.booleanAttribute("inverse", false));
     }
+
+    /**
+     * Coordinates the shape helper behavior for the surrounding workflow.
+     */
+    private TerminalCursorShape shape(int value) {
+        return switch (value) {
+            case 1, 2 -> TerminalCursorShape.BLOCK;
+            case 3, 4 -> TerminalCursorShape.UNDERLINE;
+            case 5, 6 -> TerminalCursorShape.BAR;
+            default -> TerminalCursorShape.DEFAULT;
+        };
+    }
+
     /**
      * Coordinates the color helper behavior for the surrounding workflow.
      */
-
     private TerminalColor color(TerminalOperation operation, String prefix) {
         return switch (operation.attribute(prefix + ".type")) {
             case "indexed" -> TerminalColor.indexed(operation.intAttribute(prefix + ".index", 0));

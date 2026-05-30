@@ -24,6 +24,7 @@ import java.awt.Dimension;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+
 /**
  * Provides input sequence dialog behavior for desktop application code.
  */
@@ -65,15 +66,9 @@ final class InputSequenceDialog extends JDialog {
         }
     }
 
-    void showDialog() {
-        log.info("Input sequence dialog opened sequenceCount={}", listModel.size());
-        setVisible(true);
-        toFront();
-    }
     /**
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
-
     private JPanel contentPane() {
         sequenceList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         sequenceList.setCellRenderer(new SequenceCellRenderer());
@@ -109,21 +104,10 @@ final class InputSequenceDialog extends JDialog {
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
     }
-    /**
-     * Coordinates the add sequence helper behavior for the surrounding workflow.
-     */
 
-    private void addSequence() {
-        InputSequence sequence = new InputSequence("", "New Sequence", "");
-        listModel.addElement(sequence);
-        sequenceList.setSelectedIndex(listModel.size() - 1);
-        log.debug("Input sequence added sequenceCount={}", listModel.size());
-        saveAll();
-    }
     /**
      * Loads the load selected sequence state into the current view.
      */
-
     private void loadSelectedSequence() {
         InputSequence selected = sequenceList.getSelectedValue();
         if (selected == null) {
@@ -134,21 +118,35 @@ final class InputSequenceDialog extends JDialog {
         nameField.setText(selected.name());
         textArea.setText(selected.text());
     }
+
+    /**
+     * Coordinates the add sequence helper behavior for the surrounding workflow.
+     */
+    private void addSequence() {
+        InputSequence sequence = new InputSequence("", "New Sequence", "");
+        listModel.addElement(sequence);
+        sequenceList.setSelectedIndex(listModel.size() - 1);
+        log.debug("Input sequence added sequenceCount={}", listModel.size());
+        saveAll();
+    }
+
     /**
      * Persists the save selected sequence state from the current view.
      */
-
     private boolean saveSelectedSequence() {
         int index = sequenceList.getSelectedIndex();
         if (index < 0) {
             return false;
         }
         try {
-            InputSequence updated = listModel.get(index).withNameAndText(nameField.getText().trim(), textArea.getText());
+            InputSequence updated = listModel.get(index)
+                                             .withNameAndText(nameField.getText()
+                                                                       .trim(), textArea.getText());
             listModel.set(index, updated);
             sequenceList.setSelectedIndex(index);
             saveAll();
-            log.debug("Input sequence saved index={} characterCount={}", index, updated.text().length());
+            log.debug("Input sequence saved index={} characterCount={}", index, updated.text()
+                                                                                       .length());
             return true;
         } catch (IllegalArgumentException exception) {
             log.warn("Input sequence validation failed", exception);
@@ -156,10 +154,10 @@ final class InputSequenceDialog extends JDialog {
             return false;
         }
     }
+
     /**
      * Deletes the selected delete selected sequence state after validation.
      */
-
     private void deleteSelectedSequence() {
         int index = sequenceList.getSelectedIndex();
         if (index < 0) {
@@ -172,23 +170,25 @@ final class InputSequenceDialog extends JDialog {
         log.debug("Input sequence deleted index={} sequenceCount={}", index, listModel.size());
         saveAll();
     }
+
     /**
      * Coordinates the replay selected sequence helper behavior for the surrounding workflow.
      */
-
     private void replaySelectedSequence() {
         if (saveSelectedSequence()) {
             InputSequence selected = sequenceList.getSelectedValue();
-            if (selected != null && !selected.text().isEmpty()) {
-                log.info("Input sequence replay requested index={} characterCount={}", sequenceList.getSelectedIndex(), selected.text().length());
+            if (selected != null && !selected.text()
+                                             .isEmpty()) {
+                log.info("Input sequence replay requested index={} characterCount={}", sequenceList.getSelectedIndex(), selected.text()
+                                                                                                                                .length());
                 replayer.accept(selected.text());
             }
         }
     }
+
     /**
      * Persists the save all state from the current view.
      */
-
     private void saveAll() {
         List<InputSequence> sequences = new ArrayList<>(listModel.size());
         for (int i = 0; i < listModel.size(); i++) {
@@ -197,10 +197,16 @@ final class InputSequenceDialog extends JDialog {
         log.trace("Persisting input sequences sequenceCount={}", sequences.size());
         saver.accept(List.copyOf(sequences));
     }
+
+    void showDialog() {
+        log.info("Input sequence dialog opened sequenceCount={}", listModel.size());
+        setVisible(true);
+        toFront();
+    }
+
     /**
      * Provides sequence cell renderer behavior for desktop application code.
      */
-
     private static final class SequenceCellRenderer extends DefaultListCellRenderer {
 
         private static final long serialVersionUID = 1L;

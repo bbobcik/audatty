@@ -19,6 +19,7 @@ import java.net.InetSocketAddress;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+
 /**
  * Provides default mcp runtime behavior for MCP server code.
  */
@@ -95,33 +96,6 @@ public final class DefaultMcpRuntime implements McpRuntime {
         }
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public synchronized void stop() {
-        if (server != null) {
-            server.stop(0);
-            server = null;
-        }
-        if (executorService != null) {
-            executorService.shutdownNow();
-            executorService = null;
-        }
-        if (status.state() != McpRuntimeState.DISABLED) {
-            status = new McpRuntimeStatus(McpRuntimeState.STOPPED, status.bindAddress(), status.port(), "");
-        }
-        log.info("MCP server stopped");
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public synchronized McpRuntimeStatus status() {
-        return status;
-    }
-
     private void handle(HttpExchange exchange) throws IOException {
         try (exchange) {
             log.info("MCP HTTP request received method={} remote={}", exchange.getRequestMethod(), exchange.getRemoteAddress());
@@ -153,14 +127,43 @@ public final class DefaultMcpRuntime implements McpRuntime {
             throw exception;
         }
     }
+
     /**
      * Coordinates the send helper behavior for the surrounding workflow.
      */
-
     private void send(HttpExchange exchange, int statusCode, Object response) throws IOException {
         byte[] bytes = objectMapper.writeValueAsBytes(response);
-        exchange.getResponseHeaders().set("Content-Type", "application/json; charset=utf-8");
+        exchange.getResponseHeaders()
+                .set("Content-Type", "application/json; charset=utf-8");
         exchange.sendResponseHeaders(statusCode, bytes.length);
-        exchange.getResponseBody().write(bytes);
+        exchange.getResponseBody()
+                .write(bytes);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public synchronized void stop() {
+        if (server != null) {
+            server.stop(0);
+            server = null;
+        }
+        if (executorService != null) {
+            executorService.shutdownNow();
+            executorService = null;
+        }
+        if (status.state() != McpRuntimeState.DISABLED) {
+            status = new McpRuntimeStatus(McpRuntimeState.STOPPED, status.bindAddress(), status.port(), "");
+        }
+        log.info("MCP server stopped");
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public synchronized McpRuntimeStatus status() {
+        return status;
     }
 }

@@ -6,15 +6,16 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides internal log buffer test behavior for application logging code.
  */
 
 class InternalLogBufferTest {
+
     /**
      * Coordinates the should discard old debug groups when all message capacity is exceeded helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldDiscardOldDebugGroupsWhenAllMessageCapacityIsExceeded() {
         // Given
@@ -37,10 +38,31 @@ class InternalLogBufferTest {
                         InternalLogLevel.INFO,
                         InternalLogLevel.INFO);
     }
+
+    private static void appendGroup(InternalLogBuffer buffer, Instant timestamp, InternalLogLevel... levels) {
+        for (InternalLogLevel level : levels) {
+            buffer.append(record(timestamp, level));
+        }
+    }
+
+    /**
+     * Records the record observation for diagnostics and semantic state.
+     */
+    private static InternalLogRecord record(Instant timestamp, InternalLogLevel level) {
+        return new InternalLogRecord(
+                timestamp,
+                "test-thread",
+                "test.logger",
+                level,
+                level + "-" + timestamp.getEpochSecond() % 100,
+                "",
+                false,
+                200);
+    }
+
     /**
      * Coordinates the should retain info groups without trace and debug details helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRetainInfoGroupsWithoutTraceAndDebugDetails() {
         // Given
@@ -59,10 +81,10 @@ class InternalLogBufferTest {
         assertThat(snapshot.retainedMessages())
                 .allSatisfy(record -> assertThat(record.retained()).isTrue());
     }
+
     /**
      * Coordinates the should retain warning groups without trace records helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRetainWarningGroupsWithoutTraceRecords() {
         // Given
@@ -84,14 +106,15 @@ class InternalLogBufferTest {
                 InternalLogLevel.DEBUG);
 
         // Then
-        assertThat(buffer.snapshot().retainedMessages())
+        assertThat(buffer.snapshot()
+                         .retainedMessages())
                 .extracting(InternalLogRecord::level)
                 .containsExactly(InternalLogLevel.DEBUG, InternalLogLevel.WARN, InternalLogLevel.ERROR, InternalLogLevel.INFO);
     }
+
     /**
      * Coordinates the should drop oldest retained groups when retained capacity is exceeded helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldDropOldestRetainedGroupsWhenRetainedCapacityIsExceeded() {
         // Given
@@ -112,29 +135,9 @@ class InternalLogBufferTest {
         appendGroup(buffer, now.plusSeconds(30), InternalLogLevel.DEBUG, InternalLogLevel.DEBUG, InternalLogLevel.DEBUG);
 
         // Then
-        assertThat(buffer.snapshot().retainedMessages())
+        assertThat(buffer.snapshot()
+                         .retainedMessages())
                 .extracting(InternalLogRecord::message)
                 .containsExactly("INFO-10", "WARN-10", "INFO-10");
-    }
-
-    private static void appendGroup(InternalLogBuffer buffer, Instant timestamp, InternalLogLevel... levels) {
-        for (InternalLogLevel level : levels) {
-            buffer.append(record(timestamp, level));
-        }
-    }
-    /**
-     * Records the record observation for diagnostics and semantic state.
-     */
-
-    private static InternalLogRecord record(Instant timestamp, InternalLogLevel level) {
-        return new InternalLogRecord(
-                timestamp,
-                "test-thread",
-                "test.logger",
-                level,
-                level + "-" + timestamp.getEpochSecond() % 100,
-                "",
-                false,
-                200);
     }
 }

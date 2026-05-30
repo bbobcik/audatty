@@ -48,10 +48,10 @@ public record ConfigurationTree(
      */
     public ConnectionGroup internalRootGroup() {
         return sources.stream()
-                .filter(source -> source.type() == ConfigurationSourceType.INTERNAL)
-                .findFirst()
-                .map(ConfigurationSourceSettings::rootGroup)
-                .orElseGet(ConnectionGroup::root);
+                      .filter(source -> source.type() == ConfigurationSourceType.INTERNAL)
+                      .findFirst()
+                      .map(ConfigurationSourceSettings::rootGroup)
+                      .orElseGet(ConnectionGroup::root);
     }
 
     /**
@@ -59,9 +59,11 @@ public record ConfigurationTree(
      */
     public Optional<VirtualServerOverlay> overlay(String sourceId, String serverKey) {
         return virtualServerOverlays.stream()
-                .filter(overlay -> overlay.sourceId().equals(sourceId))
-                .filter(overlay -> overlay.serverKey().equals(serverKey))
-                .findFirst();
+                                    .filter(overlay -> overlay.sourceId()
+                                                              .equals(sourceId))
+                                    .filter(overlay -> overlay.serverKey()
+                                                              .equals(serverKey))
+                                    .findFirst();
     }
 
     /**
@@ -69,14 +71,16 @@ public record ConfigurationTree(
      */
     public ConfigurationTree withInternalRoot(ConnectionGroup rootGroup) {
         List<ConfigurationSourceSettings> updated = sources.stream()
-                .map(source -> source.type() == ConfigurationSourceType.INTERNAL
-                        ? ConfigurationSourceSettings.internalRoot(rootGroup)
-                        : source)
-                .toList();
-        if (updated.stream().noneMatch(source -> source.type() == ConfigurationSourceType.INTERNAL)) {
+                                                           .map(source -> source.type() == ConfigurationSourceType.INTERNAL
+                                                                   ? ConfigurationSourceSettings.internalRoot(rootGroup)
+                                                                   : source)
+                                                           .toList();
+        if (updated.stream()
+                   .noneMatch(source -> source.type() == ConfigurationSourceType.INTERNAL)) {
             updated = java.util.stream.Stream.concat(
-                    java.util.stream.Stream.of(ConfigurationSourceSettings.internalRoot(rootGroup)),
-                    updated.stream()).toList();
+                                  java.util.stream.Stream.of(ConfigurationSourceSettings.internalRoot(rootGroup)),
+                                  updated.stream())
+                                             .toList();
         }
         return new ConfigurationTree(version, updated, virtualServerOverlays);
     }

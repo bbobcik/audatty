@@ -1,4 +1,5 @@
 package cz.auderis.audatty.app.semantic;
+
 /**
  * Carries session terminal features data across semantic session boundaries.
  */
@@ -18,17 +19,17 @@ public record SessionTerminalFeatures(
             mouseMode = "NONE";
         }
     }
+
     /**
      * Handles the defaults operation.
      */
-
     public static SessionTerminalFeatures defaults() {
         return new SessionTerminalFeatures(false, "DEFAULT", false, false, "NONE");
     }
+
     /**
      * Handles the with mode operation.
      */
-
     public SessionTerminalFeatures withMode(String mode, boolean enabled) {
         return switch (mode) {
             case "focus-reporting" -> new SessionTerminalFeatures(enabled, cursorShape, bracketedPaste, synchronizedOutput, mouseMode);
@@ -40,10 +41,10 @@ public record SessionTerminalFeatures(
             default -> this;
         };
     }
+
     /**
      * Handles the with cursor shape operation.
      */
-
     public SessionTerminalFeatures withCursorShape(String cursorShape) {
         return new SessionTerminalFeatures(focusReporting, cursorShape, bracketedPaste, synchronizedOutput, mouseMode);
     }

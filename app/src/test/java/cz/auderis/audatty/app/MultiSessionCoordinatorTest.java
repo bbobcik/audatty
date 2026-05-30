@@ -11,15 +11,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides multi session coordinator test behavior for desktop application code.
  */
 
 class MultiSessionCoordinatorTest {
+
     /**
      * Coordinates the should create and select independent sessions helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldCreateAndSelectIndependentSessions() {
         // Given
@@ -37,15 +38,23 @@ class MultiSessionCoordinatorTest {
 
         // Then
         assertThat(coordinator.sessions()).extracting(MultiSessionCoordinator.ManagedSession::title)
-                .containsExactly("first", "second");
+                                          .containsExactly("first", "second");
         assertThat(coordinator.selectedSession()).contains(first);
         assertThat(coordinators).extracting(fake -> fake.connectedHost)
-                .containsExactly("first", "second");
+                                .containsExactly("first", "second");
     }
+
+    private static TerminalPanel terminalPanel() {
+        return new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+    }
+
+    private static SshConnectionParameters parameters(String host) {
+        return new SshConnectionParameters(host, 22, "user", new SshAuthentication.Password(new char[0]));
+    }
+
     /**
      * Coordinates the should route selected session actions only to selected session helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRouteSelectedSessionActionsOnlyToSelectedSession() {
         // Given
@@ -69,10 +78,10 @@ class MultiSessionCoordinatorTest {
         assertThat(coordinators.get(1).disconnectCount).isZero();
         assertThat(coordinators.get(1).reconnectCount).isZero();
     }
+
     /**
      * Coordinates the should remove closed session and select remaining session helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldRemoveClosedSessionAndSelectRemainingSession() {
         // Given
@@ -96,17 +105,9 @@ class MultiSessionCoordinatorTest {
         assertThat(coordinators.getFirst().disconnectCount).isEqualTo(1);
     }
 
-    private static TerminalPanel terminalPanel() {
-        return new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
-    }
-
-    private static SshConnectionParameters parameters(String host) {
-        return new SshConnectionParameters(host, 22, "user", new SshAuthentication.Password(new char[0]));
-    }
     /**
      * Provides fake terminal session coordinator behavior for desktop application code.
      */
-
     private static final class FakeTerminalSessionCoordinator extends TerminalSessionCoordinator {
         private int disconnectCount;
         private int reconnectCount;

@@ -39,10 +39,10 @@ public record McpSettings(
             accessTokenHttpHeader = DEFAULT_ACCESS_TOKEN_HTTP_HEADER;
         }
     }
+
     /**
      * Handles the defaults operation.
      */
-
     public static McpSettings defaults() {
         return new McpSettings(
                 false,

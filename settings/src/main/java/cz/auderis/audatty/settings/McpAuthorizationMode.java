@@ -1,4 +1,5 @@
 package cz.auderis.audatty.settings;
+
 /**
  * Enumerates mcp authorization mode values used by persisted settings behavior.
  */

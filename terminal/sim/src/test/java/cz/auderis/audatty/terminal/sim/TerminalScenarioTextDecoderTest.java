@@ -6,6 +6,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.util.HexFormat;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides terminal scenario text decoder test behavior for terminal simulation code.
  */
@@ -22,7 +23,8 @@ class TerminalScenarioTextDecoderTest {
             'ž', c5be
             """)
     void shouldDecodeEscapedScenarioText(String text, String expectedHex) {
-        assertThat(HexFormat.of().formatHex(decoder.decode(text)))
+        assertThat(HexFormat.of()
+                            .formatHex(decoder.decode(text)))
                 .isEqualTo(expectedHex);
     }
 }

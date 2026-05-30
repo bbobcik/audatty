@@ -28,6 +28,7 @@ public record ModelBackedConfigurationTabContribution(
 
     @Override
     public JComponent create(ConfigurationEditorContext context) {
-        return context.model(ConfigurationTabModel.class).createTabContent(id, context);
+        return context.model(ConfigurationTabModel.class)
+                      .createTabContent(id, context);
     }
 }

@@ -9,6 +9,7 @@ import java.time.Instant;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides sftp initial directory test behavior for desktop application code.
  */
@@ -50,10 +51,10 @@ class SftpInitialDirectoryTest {
         assertThat(result.trusted()).isEqualTo(expectedTrusted);
         assertThat(result.detail()).contains(expectedDetail);
     }
+
     /**
      * Coordinates the should return unavailable directory when no terminal current directory exists helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldReturnUnavailableDirectoryWhenNoTerminalCurrentDirectoryExists() {
         // When

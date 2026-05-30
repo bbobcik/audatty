@@ -5,7 +5,7 @@ import java.util.Map;
 /**
  * Terminal identity deliberately advertised to the remote SSH shell.
  *
- * @param term terminal type used for the allocated PTY
+ * @param term        terminal type used for the allocated PTY
  * @param environment additional environment variables requested for the shell channel
  */
 public record SshTerminalIdentity(String term, Map<String, String> environment) {
@@ -18,10 +18,10 @@ public record SshTerminalIdentity(String term, Map<String, String> environment) 
         }
         environment = environment == null ? Map.of() : Map.copyOf(environment);
     }
+
     /**
      * Handles the conservative default operation.
      */
-
     public static SshTerminalIdentity conservativeDefault() {
         return new SshTerminalIdentity(DEFAULT_TERM, Map.of());
     }

@@ -27,35 +27,16 @@ import java.util.Optional;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides session semantic diagnostics formatter test behavior for desktop application code.
  */
 
 class SessionSemanticDiagnosticsFormatterTest {
-    /**
-     * Coordinates the should format session semantic snapshot helper behavior for the surrounding workflow.
-     */
 
-    @ParameterizedTest
-    @MethodSource("snapshotCases")
-    void shouldFormatSessionSemanticSnapshot(SessionSemanticSnapshot snapshot, String expectedText) {
-        // Given
-        SessionSemanticDiagnosticsFormatter formatter = new SessionSemanticDiagnosticsFormatter();
-
-        // When
-        String diagnostics = formatter.format(snapshot);
-
-        // Then
-        assertThat(diagnostics).contains(expectedText);
-        assertThat(diagnostics).doesNotContain("file://");
-        assertThat(diagnostics).doesNotContain("https://example.test");
-        assertThat(diagnostics).doesNotContain("parameters=");
-        assertThat(diagnostics).doesNotContain("secret");
-    }
     /**
      * Coordinates the snapshot cases helper behavior for the surrounding workflow.
      */
-
     private static Stream<Arguments> snapshotCases() {
         return Stream.of(
                 Arguments.of(
@@ -201,6 +182,26 @@ class SessionSemanticDiagnosticsFormatterTest {
                 Arguments.of(
                         SessionSemanticSnapshot.empty(Instant.parse("2026-05-29T12:00:01Z")),
                         "Path: unknown"));
+    }
+
+    /**
+     * Coordinates the should format session semantic snapshot helper behavior for the surrounding workflow.
+     */
+    @ParameterizedTest
+    @MethodSource("snapshotCases")
+    void shouldFormatSessionSemanticSnapshot(SessionSemanticSnapshot snapshot, String expectedText) {
+        // Given
+        SessionSemanticDiagnosticsFormatter formatter = new SessionSemanticDiagnosticsFormatter();
+
+        // When
+        String diagnostics = formatter.format(snapshot);
+
+        // Then
+        assertThat(diagnostics).contains(expectedText);
+        assertThat(diagnostics).doesNotContain("file://");
+        assertThat(diagnostics).doesNotContain("https://example.test");
+        assertThat(diagnostics).doesNotContain("parameters=");
+        assertThat(diagnostics).doesNotContain("secret");
     }
 
 }

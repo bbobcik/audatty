@@ -28,6 +28,7 @@ import java.util.Set;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
+
 /**
  * Provides app mcp resource protocol test behavior for desktop application code.
  */
@@ -37,6 +38,19 @@ class AppMcpResourceProtocolTest {
     private final DefaultMcpProtocolService service = new DefaultMcpProtocolService(
             new ContributionMcpMethodRegistry(contributions()),
             new SettingsJsonMapper().objectMapper());
+
+    /**
+     * Coordinates the contributions helper behavior for the surrounding workflow.
+     */
+    private static Set<McpEndpointContribution> contributions() {
+        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry();
+        return Set.of(
+                new ApplicationStatusMcpOperations_McpContribution(new ApplicationStatusMcpOperations(new FakeApplicationStatusSource())),
+                new CapabilityCoverageMcpOperations_McpContribution(new CapabilityCoverageMcpOperations(new FakeCapabilityCoverageSource())),
+                new ConnectionManagerMcpOperations_McpContribution(new ConnectionManagerMcpOperations(new FakeConnectionProfileSource())),
+                new ActiveSessionMcpOperations_McpContribution(new ActiveSessionMcpOperations(new FakeActiveSessionSource())),
+                new DiagnosticsMcpOperations_McpContribution(new DiagnosticsMcpOperations(sessionRegistry)));
+    }
 
     /**
      * Coordinates the should return text content for advertised app resources helper behavior for the surrounding workflow.
@@ -71,14 +85,14 @@ class AppMcpResourceProtocolTest {
                     assertThat(content).containsEntry("uri", uri);
                     assertThat(content).containsEntry("mimeType", "application/json");
                     assertThat(content).extractingByKey("text")
-                            .asString()
-                            .isNotBlank();
+                                       .asString()
+                                       .isNotBlank();
                 });
     }
+
     /**
      * Coordinates the should call terminal control tool with arguments helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldCallTerminalControlToolWithArguments() {
         // Given
@@ -115,10 +129,10 @@ class AppMcpResourceProtocolTest {
                 .contains("\"granted\":true")
                 .contains("\"clientId\":\"agent-a\"");
     }
+
     /**
      * Coordinates the should advertise argument schema for terminal control tools helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldAdvertiseArgumentSchemaForTerminalControlTools() {
         // Given
@@ -137,7 +151,8 @@ class AppMcpResourceProtocolTest {
 
         // Then
         assertThat(toolList(response))
-                .filteredOn(tool -> tool.get("name").equals("sessions.control_grant.request"))
+                .filteredOn(tool -> tool.get("name")
+                                        .equals("sessions.control_grant.request"))
                 .singleElement()
                 .asInstanceOf(MAP)
                 .extractingByKey("inputSchema")
@@ -145,17 +160,27 @@ class AppMcpResourceProtocolTest {
                 .satisfies(schema -> {
                     assertThat(schema).containsEntry("type", "object");
                     assertThat(schema).extractingByKey("required")
-                            .asInstanceOf(LIST)
-                            .containsExactly("sessionId");
+                                      .asInstanceOf(LIST)
+                                      .containsExactly("sessionId");
                     assertThat(schema).extractingByKey("properties")
-                            .asInstanceOf(MAP)
-                            .containsKeys("sessionId", "clientId");
+                                      .asInstanceOf(MAP)
+                                      .containsKeys("sessionId", "clientId");
                 });
     }
+
+    /**
+     * Provides fake application status source behavior for desktop application code.
+     */
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> toolList(Object response) {
+        Map<String, Object> root = (Map<String, Object>) response;
+        Map<String, Object> result = (Map<String, Object>) root.get("result");
+        return (List<Map<String, Object>>) result.get("tools");
+    }
+
     /**
      * Coordinates the should advertise argument schema for semantic tools helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldAdvertiseArgumentSchemaForSemanticTools() {
         // Given
@@ -174,24 +199,25 @@ class AppMcpResourceProtocolTest {
 
         // Then
         assertThat(toolList(response))
-                .filteredOn(tool -> tool.get("name").equals("sessions.semantic.get"))
+                .filteredOn(tool -> tool.get("name")
+                                        .equals("sessions.semantic.get"))
                 .singleElement()
                 .asInstanceOf(MAP)
                 .extractingByKey("inputSchema")
                 .asInstanceOf(MAP)
                 .satisfies(schema -> {
                     assertThat(schema).extractingByKey("required")
-                            .asInstanceOf(LIST)
-                            .containsExactly("sessionId");
+                                      .asInstanceOf(LIST)
+                                      .containsExactly("sessionId");
                     assertThat(schema).extractingByKey("properties")
-                            .asInstanceOf(MAP)
-                            .containsKeys("sessionId");
+                                      .asInstanceOf(MAP)
+                                      .containsKeys("sessionId");
                 });
     }
+
     /**
      * Coordinates the should call session diagnostics tool with arguments helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldCallSessionDiagnosticsToolWithArguments() {
         // Given
@@ -225,43 +251,21 @@ class AppMcpResourceProtocolTest {
                 .asString()
                 .contains("\"sessionId\":\"session-1\"");
     }
-    /**
-     * Coordinates the contributions helper behavior for the surrounding workflow.
-     */
-
-    private static Set<McpEndpointContribution> contributions() {
-        AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry();
-        return Set.of(
-                new ApplicationStatusMcpOperations_McpContribution(new ApplicationStatusMcpOperations(new FakeApplicationStatusSource())),
-                new CapabilityCoverageMcpOperations_McpContribution(new CapabilityCoverageMcpOperations(new FakeCapabilityCoverageSource())),
-                new ConnectionManagerMcpOperations_McpContribution(new ConnectionManagerMcpOperations(new FakeConnectionProfileSource())),
-                new ActiveSessionMcpOperations_McpContribution(new ActiveSessionMcpOperations(new FakeActiveSessionSource())),
-                new DiagnosticsMcpOperations_McpContribution(new DiagnosticsMcpOperations(sessionRegistry)));
-    }
-
-    /**
-     * Provides fake application status source behavior for desktop application code.
-     */
-    @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> toolList(Object response) {
-        Map<String, Object> root = (Map<String, Object>) response;
-        Map<String, Object> result = (Map<String, Object>) root.get("result");
-        return (List<Map<String, Object>>) result.get("tools");
-    }
 
     /**
      * Provides fake application status source behavior for the surrounding package.
      */
     private static final class FakeApplicationStatusSource implements McpApplicationStatusSource {
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public McpApplicationStatus applicationStatus() {
-    /**
-     * Provides fake capability coverage source behavior for desktop application code.
-     */
+
+            /**
+             * Provides fake capability coverage source behavior for desktop application code.
+             */
             return new McpApplicationStatus("Audatty", "test", McpRuntimeState.RUNNING);
         }
     }
@@ -271,9 +275,9 @@ class AppMcpResourceProtocolTest {
      */
     private static final class FakeCapabilityCoverageSource implements McpCapabilityCoverageSource {
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpCapabilityCoverage> listCapabilities() {
             return List.of(new McpCapabilityCoverage("APP-STATUS", "Application status", "application", "COVERED", "READ_ONLY", "test"));
@@ -285,9 +289,9 @@ class AppMcpResourceProtocolTest {
      */
     private static final class FakeConnectionProfileSource implements McpConnectionProfileSource {
 
-    /**
-     * {@inheritDoc}
-     */
+        /**
+         * {@inheritDoc}
+         */
         @Override
         public List<McpConnectionProfileSummary> listConnectionProfiles() {
             return List.of(new McpConnectionProfileSummary("server-1", "prod", "prod.example.test", 22, "ops", "PUBLIC_KEY_FILE"));
@@ -298,10 +302,10 @@ class AppMcpResourceProtocolTest {
      * Provides fake active session source behavior for the surrounding package.
      */
     private static final class FakeActiveSessionSource implements McpActiveSessionSource {
+
         /**
          * {@inheritDoc}
          */
-
         @Override
         public List<McpActiveSessionSummary> listActiveSessions() {
             return List.of();

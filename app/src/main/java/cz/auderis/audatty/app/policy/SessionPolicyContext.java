@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.semantic.SessionShellState;
 
 import java.util.List;
 import java.util.Optional;
+
 /**
  * Carries session policy context data across terminal policy boundaries.
  */
@@ -36,10 +37,21 @@ public record SessionPolicyContext(
         recentLocalActivityTypes = recentLocalActivityTypes == null ? List.of() : List.copyOf(recentLocalActivityTypes);
         recentHeuristicObservationKinds = recentHeuristicObservationKinds == null ? List.of() : List.copyOf(recentHeuristicObservationKinds);
     }
+
+    /**
+     * Coordinates the normalize optional helper behavior for the surrounding workflow.
+     */
+    private static Optional<String> normalizeOptional(Optional<String> value) {
+        if (value == null || value.isEmpty() || value.get()
+                                                     .isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(value.get());
+    }
+
     /**
      * Handles the unknown operation.
      */
-
     public static SessionPolicyContext unknown() {
         return new SessionPolicyContext(
                 Optional.empty(),
@@ -53,16 +65,6 @@ public record SessionPolicyContext(
                 Optional.empty(),
                 List.of(),
                 List.of());
-    }
-    /**
-     * Coordinates the normalize optional helper behavior for the surrounding workflow.
-     */
-
-    private static Optional<String> normalizeOptional(Optional<String> value) {
-        if (value == null || value.isEmpty() || value.get().isBlank()) {
-            return Optional.empty();
-        }
-        return Optional.of(value.get());
     }
 
 }

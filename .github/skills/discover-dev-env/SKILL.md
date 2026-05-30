@@ -8,7 +8,8 @@ compatibility: 'Designed for repository-local, machine-bound environment discove
 
 Map the locally available development capabilities before spending time on trial-and-error with external commands.
 
-The goal of this skill is to make later tasks faster, safer, and more predictable by recording verified local facts and, where justified, exposing a small set of shell-specific command adapters.
+The goal of this skill is to make later tasks faster, safer, and more predictable by recording verified local facts and,
+where justified, exposing a small set of shell-specific command adapters.
 
 All local outputs of this skill live under:
 
@@ -61,49 +62,50 @@ Treat Git Bash as bash-like, but not automatically identical to Linux bash.
 
 Do not use one large monolithic environment note.
 
-Instead, maintain a small linked knowledge tree under `.machine_env/` so that normal tasks consume only lightweight context, while deeper introspection is available only when needed.
+Instead, maintain a small linked knowledge tree under `.machine_env/` so that normal tasks consume only lightweight
+context, while deeper introspection is available only when needed.
 
 Recommended structure:
 
 - `.machine_env/INDEX.md`
-  - lightweight entrypoint
-  - summary of the machine-local environment
-  - current shell family
-  - links to shell-specific notes and command adapters
-  - high-value command patterns and warnings
+    - lightweight entrypoint
+    - summary of the machine-local environment
+    - current shell family
+    - links to shell-specific notes and command adapters
+    - high-value command patterns and warnings
 
 - `.machine_env/shells/`
-  - shell-specific notes, for example:
-    - `linux-bash.md`
-    - `windows-git-bash.md`
-    - `windows-cmd.md`
-    - `windows-powershell.md`
+    - shell-specific notes, for example:
+        - `linux-bash.md`
+        - `windows-git-bash.md`
+        - `windows-cmd.md`
+        - `windows-powershell.md`
 
 - `.machine_env/commands/`
-  - shell-specific command adapters, for example:
-    - `bash.sh`
-    - `cmd.cmd`
-    - `powershell.ps1`
-  - optionally `common.md` describing their logical command vocabulary
+    - shell-specific command adapters, for example:
+        - `bash.sh`
+        - `cmd.cmd`
+        - `powershell.ps1`
+    - optionally `common.md` describing their logical command vocabulary
 
 - `.machine_env/toolchains.md`
-  - available runtimes and tools
-  - preferred invocation patterns
-  - shell-sensitive caveats when relevant
+    - available runtimes and tools
+    - preferred invocation patterns
+    - shell-sensitive caveats when relevant
 
 - `.machine_env/repo-workflows.md`
-  - verified repository-specific build, test, package, and task-listing workflows
+    - verified repository-specific build, test, package, and task-listing workflows
 
 - `.machine_env/setup.md`
-  - repository-local environment bootstrapping steps
-  - setup script sourcing/calling rules by shell
+    - repository-local environment bootstrapping steps
+    - setup script sourcing/calling rules by shell
 
 - `.machine_env/quirks.md`
-  - newly discovered idiosyncrasies and their verified resolutions
+    - newly discovered idiosyncrasies and their verified resolutions
 
 - `.machine_env/introspection/*.md`
-  - deeper, less frequently needed system introspection notes
-  - only read when the current task truly requires them
+    - deeper, less frequently needed system introspection notes
+    - only read when the current task truly requires them
 
 This is a recommended structure, not a rigid requirement.
 Keep the directory cohesive and easy to navigate.
@@ -142,7 +144,8 @@ Prefer separate shell notes over mixing all shell differences into one file.
 
 Do not assume a single shell script can serve all environments.
 
-When the developer switches between different machine and shell environments, prefer shell-specific command adapters under `.machine_env/commands/`.
+When the developer switches between different machine and shell environments, prefer shell-specific command adapters
+under `.machine_env/commands/`.
 
 Typical adapters may include:
 
@@ -150,7 +153,8 @@ Typical adapters may include:
 - `cmd.cmd` for Windows cmd
 - `powershell.ps1` for Windows PowerShell
 
-If Git Bash behavior differs materially from Linux bash, document that in `.machine_env/shells/windows-git-bash.md` and either:
+If Git Bash behavior differs materially from Linux bash, document that in `.machine_env/shells/windows-git-bash.md` and
+either:
 
 - keep one shared `bash.sh` with caveat notes, or
 - split into separate adapters if the wrapper behavior meaningfully diverges
@@ -175,34 +179,35 @@ Keep deeper introspection separate so normal tasks do not need to load it.
 This skill covers these areas:
 
 1. **Shell and command invocation discovery**
-   - identifying the active shell used by the agent
-   - checking quoting, path, and script invocation conventions
-   - identifying whether commands should use wrappers such as `./gradlew`, `./gradlew.bat`, `bash`, `source`, `call`, dot-sourcing, or equivalent local adapters
+    - identifying the active shell used by the agent
+    - checking quoting, path, and script invocation conventions
+    - identifying whether commands should use wrappers such as `./gradlew`, `./gradlew.bat`, `bash`, `source`, `call`,
+      dot-sourcing, or equivalent local adapters
 
 2. **Build and test workflow discovery**
-   - determining the repository-root command patterns that actually work here
-   - recording verified build, test, packaging, and task-listing workflows
-   - capturing platform-specific and shell-specific differences that affect those workflows
+    - determining the repository-root command patterns that actually work here
+    - recording verified build, test, packaging, and task-listing workflows
+    - capturing platform-specific and shell-specific differences that affect those workflows
 
 3. **Toolchain and auxiliary program discovery**
-   - checking whether important tools are available locally
-   - recording preferred invocation patterns
-   - noting missing tools only when the absence matters for developer tasks
+    - checking whether important tools are available locally
+    - recording preferred invocation patterns
+    - noting missing tools only when the absence matters for developer tasks
 
 4. **Repository-local environment setup discovery**
-   - identifying setup scripts and environment-loading patterns
-   - recording whether they must be sourced, dot-sourced, called, or executed
-   - identifying project-local variables, profiles, or wrappers that affect workflows
+    - identifying setup scripts and environment-loading patterns
+    - recording whether they must be sourced, dot-sourced, called, or executed
+    - identifying project-local variables, profiles, or wrappers that affect workflows
 
 5. **Machine-local helper maintenance**
-   - writing and updating `.machine_env/commands/*`
-   - exposing thin wrappers for repeatedly painful local command patterns
-   - adding self-check and capability helpers where justified
+    - writing and updating `.machine_env/commands/*`
+    - exposing thin wrappers for repeatedly painful local command patterns
+    - adding self-check and capability helpers where justified
 
 6. **Local knowledge maintenance**
-   - writing concise verified findings into `.machine_env/*.md`
-   - updating files when a new quirk is resolved later
-   - keeping the knowledge tree factual, safe, and easy to scan
+    - writing concise verified findings into `.machine_env/*.md`
+    - updating files when a new quirk is resolved later
+    - keeping the knowledge tree factual, safe, and easy to scan
 
 ## When to use this skill
 
@@ -284,7 +289,8 @@ Do not add adapters for one-off tasks or speculative future needs.
 
 ### 6. Append newly resolved idiosyncrasies later
 
-If a future task reveals a new local or shell-specific quirk and the issue gets resolved, record that resolution in `.machine_env/quirks.md` or a more specific file so later tasks do not repeat the same discovery work.
+If a future task reveals a new local or shell-specific quirk and the issue gets resolved, record that resolution in
+`.machine_env/quirks.md` or a more specific file so later tasks do not repeat the same discovery work.
 
 Treat the directory as a living local knowledge base, not as a one-time setup note.
 
@@ -299,7 +305,8 @@ Prefer gradual discovery.
 
 Examples:
 
-- For a normal Gradle test task in bash, read `INDEX.md`, then the relevant shell note, then `repo-workflows.md` or `setup.md` if needed.
+- For a normal Gradle test task in bash, read `INDEX.md`, then the relevant shell note, then `repo-workflows.md` or
+  `setup.md` if needed.
 - For diagnosing shell quoting or sourcing issues, read the relevant file under `shells/`.
 - For missing tools or runtime questions, read `toolchains.md`.
 - For deeper system behavior or unusual failures, descend into `introspection/*.md`.
@@ -328,15 +335,15 @@ This is the minimum useful structure.
 Create these only after the task demonstrates real need:
 
 - `.machine_env/toolchains.md`
-  - when tool availability or invocation patterns materially affect work
+    - when tool availability or invocation patterns materially affect work
 - `.machine_env/setup.md`
-  - when repository-local setup is required or non-obvious
+    - when repository-local setup is required or non-obvious
 - `.machine_env/commands/common.md`
-  - when shell-specific adapters are being introduced and need a shared conceptual vocabulary
+    - when shell-specific adapters are being introduced and need a shared conceptual vocabulary
 - `.machine_env/commands/*`
-  - only when repeated shell actions justify thin wrappers
+    - only when repeated shell actions justify thin wrappers
 - `.machine_env/introspection/*.md`
-  - only when deeper machine inspection is required
+    - only when deeper machine inspection is required
 
 ### Growth rules
 
@@ -492,10 +499,10 @@ Start with the most common workflow questions:
 2. Which build/test wrapper should be used from that shell?
 3. Are there repository setup scripts that must be sourced, called, or dot-sourced?
 4. Which repository-root commands are the normal starting points for:
-   - listing tasks
-   - building
-   - testing
-   - packaging
+    - listing tasks
+    - building
+    - testing
+    - packaging
 5. Which auxiliary tools are available when needed later?
 6. Would any repeated shell action benefit from a thin adapter under `.machine_env/commands/`?
 
@@ -518,27 +525,27 @@ Use repository-provided asset templates when creating new machine-local files.
 Recommended asset mapping:
 
 - `assets/INDEX.md`
-  - template for `.machine_env/INDEX.md`
+    - template for `.machine_env/INDEX.md`
 - `assets/shell-template.md`
-  - template for a new shell note under `.machine_env/shells/`
+    - template for a new shell note under `.machine_env/shells/`
 - `assets/repo-workflows.md`
-  - template for `.machine_env/repo-workflows.md`
+    - template for `.machine_env/repo-workflows.md`
 - `assets/quirks.md`
-  - template for `.machine_env/quirks.md`
+    - template for `.machine_env/quirks.md`
 - `assets/toolchains.md`
-  - template for `.machine_env/toolchains.md`
+    - template for `.machine_env/toolchains.md`
 - `assets/setup.md`
-  - template for `.machine_env/setup.md`
+    - template for `.machine_env/setup.md`
 - `assets/introspection-template.md`
-  - template for a new `.machine_env/introspection/*.md` note
+    - template for a new `.machine_env/introspection/*.md` note
 - `assets/commands/common.md`
-  - template for `.machine_env/commands/common.md`
+    - template for `.machine_env/commands/common.md`
 - `assets/commands/bash.sh`
-  - skeleton for `.machine_env/commands/bash.sh`
+    - skeleton for `.machine_env/commands/bash.sh`
 - `assets/commands/cmd.cmd`
-  - skeleton for `.machine_env/commands/cmd.cmd`
+    - skeleton for `.machine_env/commands/cmd.cmd`
 - `assets/commands/powershell.ps1`
-  - skeleton for `.machine_env/commands/powershell.ps1`
+    - skeleton for `.machine_env/commands/powershell.ps1`
 
 ### Asset usage rules
 
@@ -550,9 +557,11 @@ Recommended asset mapping:
 
 ## Safety constraints
 
-- Do not store secrets, tokens, passwords, API keys, private certificates, or private keystore details anywhere under `.machine_env/`.
+- Do not store secrets, tokens, passwords, API keys, private certificates, or private keystore details anywhere under
+  `.machine_env/`.
 - Do not store sensitive local-only values unless they are necessary and safe.
-- Prefer recording tool presence, versions, invocation patterns, and adapter behavior rather than personal machine details.
+- Prefer recording tool presence, versions, invocation patterns, and adapter behavior rather than personal machine
+  details.
 - Do not assume that one developer machine matches another; record facts for the current machine and shell only.
 - Treat `.machine_env/` as machine-bound and non-versioned.
 

@@ -24,11 +24,6 @@ public interface ConfigurationTabContribution {
     int order();
 
     /**
-     * Settings groups represented by this tab.
-     */
-    List<SettingsGroupDescriptor> groups();
-
-    /**
      * Creates the Swing component for the supplied editor target.
      */
     JComponent create(ConfigurationEditorContext context);
@@ -37,6 +32,12 @@ public interface ConfigurationTabContribution {
      * Returns true when the tab should be shown for the target.
      */
     default boolean appliesTo(ConfigurationTarget target) {
-        return groups().stream().allMatch(group -> group.appliesTo(target));
+        return groups().stream()
+                       .allMatch(group -> group.appliesTo(target));
     }
+
+    /**
+     * Settings groups represented by this tab.
+     */
+    List<SettingsGroupDescriptor> groups();
 }

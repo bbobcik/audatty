@@ -40,10 +40,10 @@ public final class TerminalMouseEncoder {
         int button = buttonCode(event);
         return button < 0 ? Optional.empty() : sgr(button + modifierCode(event), point, false);
     }
+
     /**
      * Coordinates the button motion helper behavior for the surrounding workflow.
      */
-
     private Optional<byte[]> buttonMotion(MouseEvent event, TerminalPoint point, TerminalMouseTrackingMode mode) {
         if (mode == TerminalMouseTrackingMode.NORMAL) {
             return Optional.empty();
@@ -51,10 +51,10 @@ public final class TerminalMouseEncoder {
         int button = buttonCodeFromModifiers(event);
         return button < 0 ? Optional.empty() : sgr(32 + button + modifierCode(event), point, true);
     }
+
     /**
      * Coordinates the any motion helper behavior for the surrounding workflow.
      */
-
     private Optional<byte[]> anyMotion(MouseEvent event, TerminalPoint point, TerminalMouseTrackingMode mode) {
         if (mode != TerminalMouseTrackingMode.ANY_EVENT) {
             return Optional.empty();
@@ -67,14 +67,9 @@ public final class TerminalMouseEncoder {
         return sgr(code + modifierCode(event), point, true);
     }
 
-    private Optional<byte[]> sgr(int code, TerminalPoint point, boolean press) {
-        String sequence = "\u001B[<" + code + ';' + (point.column() + 1) + ';' + (point.row() + 1) + (press ? 'M' : 'm');
-        return Optional.of(sequence.getBytes(StandardCharsets.UTF_8));
-    }
     /**
      * Coordinates the button code helper behavior for the surrounding workflow.
      */
-
     private int buttonCode(MouseEvent event) {
         return switch (event.getButton()) {
             case MouseEvent.BUTTON1 -> 0;
@@ -83,27 +78,15 @@ public final class TerminalMouseEncoder {
             default -> -1;
         };
     }
-    /**
-     * Coordinates the button code from modifiers helper behavior for the surrounding workflow.
-     */
 
-    private int buttonCodeFromModifiers(MouseEvent event) {
-        int modifiers = event.getModifiersEx();
-        if ((modifiers & MouseEvent.BUTTON1_DOWN_MASK) != 0) {
-            return 0;
-        }
-        if ((modifiers & MouseEvent.BUTTON2_DOWN_MASK) != 0) {
-            return 1;
-        }
-        if ((modifiers & MouseEvent.BUTTON3_DOWN_MASK) != 0) {
-            return 2;
-        }
-        return -1;
+    private Optional<byte[]> sgr(int code, TerminalPoint point, boolean press) {
+        String sequence = "\u001B[<" + code + ';' + (point.column() + 1) + ';' + (point.row() + 1) + (press ? 'M' : 'm');
+        return Optional.of(sequence.getBytes(StandardCharsets.UTF_8));
     }
+
     /**
      * Coordinates the modifier code helper behavior for the surrounding workflow.
      */
-
     private int modifierCode(MouseEvent event) {
         int result = 0;
         if (event.isShiftDown()) {
@@ -116,6 +99,23 @@ public final class TerminalMouseEncoder {
             result += 16;
         }
         return result;
+    }
+
+    /**
+     * Coordinates the button code from modifiers helper behavior for the surrounding workflow.
+     */
+    private int buttonCodeFromModifiers(MouseEvent event) {
+        int modifiers = event.getModifiersEx();
+        if ((modifiers & MouseEvent.BUTTON1_DOWN_MASK) != 0) {
+            return 0;
+        }
+        if ((modifiers & MouseEvent.BUTTON2_DOWN_MASK) != 0) {
+            return 1;
+        }
+        if ((modifiers & MouseEvent.BUTTON3_DOWN_MASK) != 0) {
+            return 2;
+        }
+        return -1;
     }
 
 }

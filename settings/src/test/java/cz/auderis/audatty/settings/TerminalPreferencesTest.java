@@ -8,11 +8,33 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
 /**
  * Provides terminal preferences test behavior for persisted settings code.
  */
 
 class TerminalPreferencesTest {
+
+    private static Stream<Arguments> defaultingCases() {
+        TerminalPreferences expected = new TerminalPreferences(
+                "Monospaced",
+                14,
+                TerminalThemeName.DARK,
+                CursorStyle.BLOCK,
+                100,
+                PastePolicy.CONFIRM_MULTILINE);
+        return Stream.of(
+                Arguments.of(null, 14, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of(" ", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of("Monospaced", 0, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of("Monospaced", 14, null, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of("Monospaced", 14, TerminalThemeName.DARK, null, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of("Monospaced", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, null, expected));
+    }
+
+    private static Stream<Arguments> invalidScrollbackSizes() {
+        return Stream.of(Arguments.of(-1), Arguments.of(Integer.MIN_VALUE));
+    }
 
     @ParameterizedTest
     @MethodSource("defaultingCases")
@@ -40,26 +62,5 @@ class TerminalPreferencesTest {
         assertThatThrownBy(() -> new TerminalPreferences("Monospaced", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, scrollbackSize, PastePolicy.CONFIRM_MULTILINE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Scrollback size must not be negative");
-    }
-
-    private static Stream<Arguments> defaultingCases() {
-        TerminalPreferences expected = new TerminalPreferences(
-                "Monospaced",
-                14,
-                TerminalThemeName.DARK,
-                CursorStyle.BLOCK,
-                100,
-                PastePolicy.CONFIRM_MULTILINE);
-        return Stream.of(
-                Arguments.of(null, 14, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of(" ", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 0, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 14, null, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 14, TerminalThemeName.DARK, null, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, null, expected));
-    }
-
-    private static Stream<Arguments> invalidScrollbackSizes() {
-        return Stream.of(Arguments.of(-1), Arguments.of(Integer.MIN_VALUE));
     }
 }

@@ -8,43 +8,25 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+
 /**
  * Provides terminal parser behavior for terminal core code.
  */
 
 @Slf4j
 public final class TerminalParser implements TerminalStreamParser {
-    /**
-     * Enumerates state values used by terminal core behavior.
-     */
-
-    private enum State {
-        GROUND,
-        ESCAPE,
-        CHARSET_DESIGNATION,
-        CSI,
-        OSC,
-        OSC_ESC,
-        DCS,
-        DCS_ESC,
-        APC,
-        APC_ESC,
-        PM,
-        PM_ESC
-    }
 
     private final TerminalScreen screen;
     private final TerminalParserOptions options;
     private final TerminalSemanticEventListener semanticEventListener;
     private final TerminalOperationListener operationListener;
-    private State state;
     private final StringBuilder parameters;
     private final ByteArrayOutputStream printableBytes;
     private final ByteArrayOutputStream stringControlPayload;
+    private State state;
     private TerminalStringControlKind stringControlKind;
     private int stringControlBytes;
     private boolean stringControlLimitExceeded;
-
     public TerminalParser(TerminalScreen screen) {
         this(screen, TerminalParserOptions.defaults(), TerminalSemanticEventListener.IGNORE);
     }
@@ -52,7 +34,8 @@ public final class TerminalParser implements TerminalStreamParser {
     public TerminalParser(
             TerminalScreen screen,
             TerminalParserOptions options,
-            TerminalSemanticEventListener semanticEventListener) {
+            TerminalSemanticEventListener semanticEventListener
+    ) {
         this(screen, options, semanticEventListener, TerminalOperationListener.IGNORE);
     }
 
@@ -60,7 +43,8 @@ public final class TerminalParser implements TerminalStreamParser {
             TerminalScreen screen,
             TerminalParserOptions options,
             TerminalSemanticEventListener semanticEventListener,
-            TerminalOperationListener operationListener) {
+            TerminalOperationListener operationListener
+    ) {
         this.screen = screen;
         this.options = options == null ? TerminalParserOptions.defaults() : options;
         this.semanticEventListener = semanticEventListener == null ? TerminalSemanticEventListener.IGNORE : semanticEventListener;
@@ -70,6 +54,85 @@ public final class TerminalParser implements TerminalStreamParser {
         this.printableBytes = new ByteArrayOutputStream();
         this.stringControlPayload = new ByteArrayOutputStream();
         log.debug("Terminal parser created maxStringControlBytes={}", this.options.maxStringControlBytes());
+    }
+
+    /**
+     * Parses the parse parameters value from user or protocol input.
+     */
+    private static List<Integer> parseParameters(String rawParameters) {
+        if (rawParameters.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> result = new ArrayList<>();
+        for (String token : rawParameters.split(";")) {
+            if (token.isEmpty()) {
+                result.add(0);
+            } else {
+                int colonIndex = token.indexOf(':');
+                String numericToken = colonIndex >= 0 ? token.substring(0, colonIndex) : token;
+                try {
+                    result.add(Integer.parseInt(numericToken));
+                } catch (NumberFormatException exception) {
+                    log.trace("Terminal parser treated malformed CSI parameter as zero token={}", token, exception);
+                    result.add(0);
+                }
+            }
+        }
+        return result;
+    }
+
+    private static int oneBased(List<Integer> values, int index) {
+        int value = valueOrDefault(values, index, 1);
+        return value <= 0 ? 1 : value;
+    }
+
+    /**
+     * Coordinates the value or default helper behavior for the surrounding workflow.
+     */
+    private static int valueOrDefault(List<Integer> values, int index, int defaultValue) {
+        if (index >= values.size()) {
+            return defaultValue;
+        }
+        return values.get(index);
+    }
+
+    /**
+     * Coordinates the osc command helper behavior for the surrounding workflow.
+     */
+    private static String oscCommand(String payload) {
+        int delimiter = payload == null ? -1 : payload.indexOf(';');
+        if (delimiter < 0) {
+            return "";
+        }
+        return payload.substring(0, delimiter);
+    }
+
+    /**
+     * Returns whether is complete utf8 prefix is true for the current state.
+     */
+    private static boolean isCompleteUtf8Prefix(byte[] bytes) {
+        int expectedContinuationBytes = 0;
+        for (byte rawByte : bytes) {
+            int value = rawByte & 0xFF;
+            if (expectedContinuationBytes == 0) {
+                if ((value & 0b1000_0000) == 0) {
+                    continue;
+                } else if ((value & 0b1110_0000) == 0b1100_0000) {
+                    expectedContinuationBytes = 1;
+                } else if ((value & 0b1111_0000) == 0b1110_0000) {
+                    expectedContinuationBytes = 2;
+                } else if ((value & 0b1111_1000) == 0b1111_0000) {
+                    expectedContinuationBytes = 3;
+                } else {
+                    return true;
+                }
+            } else if ((value & 0b1100_0000) == 0b1000_0000) {
+                expectedContinuationBytes--;
+            } else {
+                return true;
+            }
+        }
+        return expectedContinuationBytes == 0;
     }
 
     /**
@@ -106,10 +169,10 @@ public final class TerminalParser implements TerminalStreamParser {
             case PM_ESC -> acceptStringControlEscByte(value, State.PM);
         }
     }
+
     /**
      * Accepts the accept ground byte input and advances parser state.
      */
-
     private void acceptGroundByte(int value) {
         if (value == 0x1B) {
             flushPrintableBytes();
@@ -122,10 +185,10 @@ public final class TerminalParser implements TerminalStreamParser {
             flushPrintableBytesWhenComplete();
         }
     }
+
     /**
      * Accepts the accept control input and advances parser state.
      */
-
     private void acceptControl(int value) {
         switch (value) {
             case 0x00, 0x07 -> {
@@ -151,10 +214,10 @@ public final class TerminalParser implements TerminalStreamParser {
             }
         }
     }
+
     /**
      * Accepts the accept escape byte input and advances parser state.
      */
-
     private void acceptEscapeByte(int value) {
         switch (value) {
             case '[' -> {
@@ -205,10 +268,10 @@ public final class TerminalParser implements TerminalStreamParser {
             default -> state = State.GROUND;
         }
     }
+
     /**
      * Accepts the accept csi byte input and advances parser state.
      */
-
     private void acceptCsiByte(int value) {
         if ((value >= 0x30 && value <= 0x3F) || (value >= 0x20 && value <= 0x2F)) {
             parameters.append((char) value);
@@ -218,10 +281,10 @@ public final class TerminalParser implements TerminalStreamParser {
         parameters.setLength(0);
         state = State.GROUND;
     }
+
     /**
      * Accepts the accept osc byte input and advances parser state.
      */
-
     private void acceptOscByte(int value) {
         if (value == 0x07) {
             finishStringControl();
@@ -235,10 +298,10 @@ public final class TerminalParser implements TerminalStreamParser {
             countStringControlByte(value);
         }
     }
+
     /**
      * Accepts the accept osc esc byte input and advances parser state.
      */
-
     private void acceptOscEscByte(int value) {
         if (value == '\\') {
             finishStringControl();
@@ -250,10 +313,10 @@ public final class TerminalParser implements TerminalStreamParser {
             state = State.OSC;
         }
     }
+
     /**
      * Accepts the accept string control byte input and advances parser state.
      */
-
     private void acceptStringControlByte(int value, State escapeState) {
         if (value == 0x9C) {
             finishStringControl();
@@ -265,10 +328,10 @@ public final class TerminalParser implements TerminalStreamParser {
             countStringControlByte(value);
         }
     }
+
     /**
      * Accepts the accept string control esc byte input and advances parser state.
      */
-
     private void acceptStringControlEscByte(int value, State stringState) {
         if (value == '\\') {
             finishStringControl();
@@ -280,10 +343,10 @@ public final class TerminalParser implements TerminalStreamParser {
             state = stringState;
         }
     }
+
     /**
      * Coordinates the enter string control helper behavior for the surrounding workflow.
      */
-
     private void enterStringControl(TerminalStringControlKind kind, State stringState) {
         stringControlKind = kind;
         stringControlBytes = 0;
@@ -291,10 +354,10 @@ public final class TerminalParser implements TerminalStreamParser {
         stringControlPayload.reset();
         state = stringState;
     }
+
     /**
      * Coordinates the count string control byte helper behavior for the surrounding workflow.
      */
-
     private void countStringControlByte(int value) {
         stringControlBytes++;
         if (!stringControlLimitExceeded) {
@@ -311,10 +374,10 @@ public final class TerminalParser implements TerminalStreamParser {
                     TerminalSemanticEvent.parserLimitExceeded(stringControlKind, stringControlBytes));
         }
     }
+
     /**
      * Coordinates the finish string control helper behavior for the surrounding workflow.
      */
-
     private void finishStringControl() {
         if (!stringControlLimitExceeded && stringControlKind != null) {
             dispatchStringControl();
@@ -325,10 +388,10 @@ public final class TerminalParser implements TerminalStreamParser {
         stringControlPayload.reset();
         state = State.GROUND;
     }
+
     /**
      * Returns whether cancel string control is true for the current state.
      */
-
     private void cancelStringControl() {
         stringControlKind = null;
         stringControlBytes = 0;
@@ -336,10 +399,10 @@ public final class TerminalParser implements TerminalStreamParser {
         stringControlPayload.reset();
         state = State.GROUND;
     }
+
     /**
      * Coordinates the dispatch string control helper behavior for the surrounding workflow.
      */
-
     private void dispatchStringControl() {
         if (stringControlKind != TerminalStringControlKind.OSC) {
             log.debug("Terminal parser ignored unsupported string control kind={} payloadBytes={}", stringControlKind, stringControlBytes);
@@ -354,10 +417,10 @@ public final class TerminalParser implements TerminalStreamParser {
                     TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
         }
     }
+
     /**
      * Returns whether dispatch osc payload is true for the current state.
      */
-
     private boolean dispatchOscPayload(String payload) {
         int delimiter = payload.indexOf(';');
         if (delimiter < 0) {
@@ -382,10 +445,10 @@ public final class TerminalParser implements TerminalStreamParser {
         }
         return false;
     }
+
     /**
      * Returns whether dispatch osc7 is true for the current state.
      */
-
     private boolean dispatchOsc7(String value) {
         try {
             URI uri = new URI(value);
@@ -404,10 +467,10 @@ public final class TerminalParser implements TerminalStreamParser {
             return false;
         }
     }
+
     /**
      * Coordinates the dispatch osc8 helper behavior for the surrounding workflow.
      */
-
     private void dispatchOsc8(String value) {
         int delimiter = value.indexOf(';');
         String parameters = delimiter < 0 ? value : value.substring(0, delimiter);
@@ -418,13 +481,15 @@ public final class TerminalParser implements TerminalStreamParser {
                         uri,
                         hyperlinkId(parameters),
                         !uri.isBlank(),
-                        screen.cursor().column(),
-                        screen.cursor().row()));
+                        screen.cursor()
+                              .column(),
+                        screen.cursor()
+                              .row()));
     }
+
     /**
      * Coordinates the hyperlink id helper behavior for the surrounding workflow.
      */
-
     private String hyperlinkId(String parameters) {
         for (String parameter : parameters.split(":")) {
             int equals = parameter.indexOf('=');
@@ -434,10 +499,10 @@ public final class TerminalParser implements TerminalStreamParser {
         }
         return "";
     }
+
     /**
      * Coordinates the dispatch osc52 helper behavior for the surrounding workflow.
      */
-
     private void dispatchOsc52(String value) {
         int delimiter = value.indexOf(';');
         String selection = delimiter < 0 ? value : value.substring(0, delimiter);
@@ -445,10 +510,10 @@ public final class TerminalParser implements TerminalStreamParser {
         semanticEventListener.onTerminalSemanticEvent(
                 TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection, encodedPayload.length(), encodedPayload));
     }
+
     /**
      * Coordinates the dispatch osc133 helper behavior for the surrounding workflow.
      */
-
     private void dispatchOsc133(String value) {
         int delimiter = value.indexOf(';');
         String marker = delimiter < 0 ? value : value.substring(0, delimiter);
@@ -456,10 +521,10 @@ public final class TerminalParser implements TerminalStreamParser {
         semanticEventListener.onTerminalSemanticEvent(
                 TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, markerParameters));
     }
+
     /**
      * Coordinates the dispatch csi helper behavior for the surrounding workflow.
      */
-
     private void dispatchCsi(char finalByte, String rawParameters) {
         boolean privateMode = rawParameters.startsWith("?");
         String parameterText = privateMode ? rawParameters.substring(1) : rawParameters;
@@ -498,16 +563,20 @@ public final class TerminalParser implements TerminalStreamParser {
                 screen.carriageReturn();
             }
             case 'G' -> {
-                emitOperation(TerminalOperation.cursorPosition(oneBased(values, 0) - 1, screen.cursor().row()));
-                screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor().row());
+                emitOperation(TerminalOperation.cursorPosition(oneBased(values, 0) - 1, screen.cursor()
+                                                                                              .row()));
+                screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor()
+                                                                   .row());
             }
             case 'H', 'f' -> {
                 emitOperation(TerminalOperation.cursorPosition(oneBased(values, 1) - 1, oneBased(values, 0) - 1));
                 screen.moveCursorTo(oneBased(values, 1) - 1, oneBased(values, 0) - 1);
             }
             case 'd' -> {
-                emitOperation(TerminalOperation.cursorPosition(screen.cursor().column(), oneBased(values, 0) - 1));
-                screen.moveCursorTo(screen.cursor().column(), oneBased(values, 0) - 1);
+                emitOperation(TerminalOperation.cursorPosition(screen.cursor()
+                                                                     .column(), oneBased(values, 0) - 1));
+                screen.moveCursorTo(screen.cursor()
+                                          .column(), oneBased(values, 0) - 1);
             }
             case 'J' -> {
                 emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_DISPLAY, valueOrDefault(values, 0, 0)));
@@ -558,10 +627,10 @@ public final class TerminalParser implements TerminalStreamParser {
             }
         }
     }
+
     /**
      * Applies the apply scroll region operation to the current state.
      */
-
     private void applyScrollRegion(List<Integer> values) {
         if (values.isEmpty()) {
             emitOperation(TerminalOperation.simple(TerminalOperationType.SCROLL_REGION));
@@ -569,16 +638,17 @@ public final class TerminalParser implements TerminalStreamParser {
             return;
         }
         int top = oneBased(values, 0) - 1;
-        int bottom = valueOrDefault(values, 1, screen.size().rows()) - 1;
+        int bottom = valueOrDefault(values, 1, screen.size()
+                                                     .rows()) - 1;
         emitOperation(new TerminalOperation(TerminalOperationType.SCROLL_REGION, java.util.Map.of(
                 "top", Integer.toString(top),
                 "bottom", Integer.toString(bottom))));
         screen.setScrollRegion(top, bottom);
     }
+
     /**
      * Applies the apply private mode operation to the current state.
      */
-
     private void applyPrivateMode(boolean privateMode, List<Integer> values, boolean enabled) {
         if (!privateMode) {
             return;
@@ -629,10 +699,10 @@ public final class TerminalParser implements TerminalStreamParser {
             }
         }
     }
+
     /**
      * Applies the apply sgr operation to the current state.
      */
-
     private void applySgr(List<Integer> values) {
         List<Integer> codes = values.isEmpty() ? List.of(0) : values;
         TerminalTextStyle style = screen.currentStyle();
@@ -655,7 +725,8 @@ public final class TerminalParser implements TerminalStreamParser {
             } else if (code == 23) {
                 style = style.withItalic(false);
             } else if (code == 22) {
-                style = style.withBold(false).withFaint(false);
+                style = style.withBold(false)
+                             .withFaint(false);
             } else if (code == 24) {
                 style = style.withUnderline(false);
             } else if (code == 29) {
@@ -687,10 +758,10 @@ public final class TerminalParser implements TerminalStreamParser {
         emitOperation(TerminalOperation.style(style));
         screen.setCurrentStyle(style);
     }
+
     /**
      * Applies the apply cursor shape operation to the current state.
      */
-
     private void applyCursorShape(String rawParameters) {
         String normalized = rawParameters.replace(" ", "");
         List<Integer> values = parseParameters(normalized);
@@ -705,50 +776,10 @@ public final class TerminalParser implements TerminalStreamParser {
         emitSemanticEvent(TerminalSemanticEvent.cursorShapeChanged(cursorShape.name()));
         screen.setCursorShape(cursorShape);
     }
-    /**
-     * Parses the parse parameters value from user or protocol input.
-     */
 
-    private static List<Integer> parseParameters(String rawParameters) {
-        if (rawParameters.isEmpty()) {
-            return List.of();
-        }
-        List<Integer> result = new ArrayList<>();
-        for (String token : rawParameters.split(";")) {
-            if (token.isEmpty()) {
-                result.add(0);
-            } else {
-                int colonIndex = token.indexOf(':');
-                String numericToken = colonIndex >= 0 ? token.substring(0, colonIndex) : token;
-                try {
-                    result.add(Integer.parseInt(numericToken));
-                } catch (NumberFormatException exception) {
-                    log.trace("Terminal parser treated malformed CSI parameter as zero token={}", token, exception);
-                    result.add(0);
-                }
-            }
-        }
-        return result;
-    }
-
-    private static int oneBased(List<Integer> values, int index) {
-        int value = valueOrDefault(values, index, 1);
-        return value <= 0 ? 1 : value;
-    }
-    /**
-     * Coordinates the value or default helper behavior for the surrounding workflow.
-     */
-
-    private static int valueOrDefault(List<Integer> values, int index, int defaultValue) {
-        if (index >= values.size()) {
-            return defaultValue;
-        }
-        return values.get(index);
-    }
     /**
      * Coordinates the flush printable bytes when complete helper behavior for the surrounding workflow.
      */
-
     private void flushPrintableBytesWhenComplete() {
         byte[] bytes = printableBytes.toByteArray();
         if (!isCompleteUtf8Prefix(bytes)) {
@@ -757,12 +788,13 @@ public final class TerminalParser implements TerminalStreamParser {
         printableBytes.reset();
         String text = screenText(bytes);
         emitOperation(TerminalOperation.printText(text));
-        text.codePoints().forEach(screen::putCodePoint);
+        text.codePoints()
+            .forEach(screen::putCodePoint);
     }
+
     /**
      * Coordinates the flush printable bytes helper behavior for the surrounding workflow.
      */
-
     private void flushPrintableBytes() {
         if (printableBytes.size() == 0) {
             return;
@@ -771,7 +803,8 @@ public final class TerminalParser implements TerminalStreamParser {
         printableBytes.reset();
         String text = screenText(bytes);
         emitOperation(TerminalOperation.printText(text));
-        text.codePoints().forEach(screen::putCodePoint);
+        text.codePoints()
+            .forEach(screen::putCodePoint);
     }
 
     private void emitOperation(TerminalOperation operation) {
@@ -782,47 +815,26 @@ public final class TerminalParser implements TerminalStreamParser {
         log.trace("Terminal semantic event emitted type={} payloadBytes={}", event.type(), event.payloadBytes());
         semanticEventListener.onTerminalSemanticEvent(event);
     }
-    /**
-     * Coordinates the osc command helper behavior for the surrounding workflow.
-     */
-
-    private static String oscCommand(String payload) {
-        int delimiter = payload == null ? -1 : payload.indexOf(';');
-        if (delimiter < 0) {
-            return "";
-        }
-        return payload.substring(0, delimiter);
-    }
-    /**
-     * Returns whether is complete utf8 prefix is true for the current state.
-     */
-
-    private static boolean isCompleteUtf8Prefix(byte[] bytes) {
-        int expectedContinuationBytes = 0;
-        for (byte rawByte : bytes) {
-            int value = rawByte & 0xFF;
-            if (expectedContinuationBytes == 0) {
-                if ((value & 0b1000_0000) == 0) {
-                    continue;
-                } else if ((value & 0b1110_0000) == 0b1100_0000) {
-                    expectedContinuationBytes = 1;
-                } else if ((value & 0b1111_0000) == 0b1110_0000) {
-                    expectedContinuationBytes = 2;
-                } else if ((value & 0b1111_1000) == 0b1111_0000) {
-                    expectedContinuationBytes = 3;
-                } else {
-                    return true;
-                }
-            } else if ((value & 0b1100_0000) == 0b1000_0000) {
-                expectedContinuationBytes--;
-            } else {
-                return true;
-            }
-        }
-        return expectedContinuationBytes == 0;
-    }
 
     private String screenText(byte[] bytes) {
         return new String(bytes, StandardCharsets.UTF_8);
+    }
+
+    /**
+     * Enumerates state values used by terminal core behavior.
+     */
+    private enum State {
+        GROUND,
+        ESCAPE,
+        CHARSET_DESIGNATION,
+        CSI,
+        OSC,
+        OSC_ESC,
+        DCS,
+        DCS_ESC,
+        APC,
+        APC_ESC,
+        PM,
+        PM_ESC
     }
 }

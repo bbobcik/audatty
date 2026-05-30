@@ -9,6 +9,7 @@ compatibility: "Minimum requirements are JDK 17, JUnit 5, and AssertJ 3.27. Mock
 Create test support code that makes tests concise, deterministic, expressive, and low in boilerplate.
 
 The focus of this skill is reusable support for the "Given" and "Then" phases of tests:
+
 - creating domain objects and DTOs
 - decoding structured test parameters
 - providing reusable assertion components
@@ -53,6 +54,7 @@ Follow the first matching category below.
 ### Use `reference/test-object-factory.md` when
 
 The task is mainly about constructing objects directly in Java test code:
+
 - canonical valid instances
 - focused object variants
 - test builders
@@ -62,6 +64,7 @@ The task is mainly about constructing objects directly in Java test code:
 ### Use `reference/param-converter.md` when
 
 The task is mainly about parameterized tests:
+
 - `@CsvSource` or other parameter sources
 - converting one textual cell to one custom parameter
 - aggregating several columns into one object
@@ -70,6 +73,7 @@ The task is mainly about parameterized tests:
 ### Use `reference/assertj-component.md` when
 
 The task is mainly about reusable assertion logic:
+
 - repeated domain predicates
 - `Condition<T>`
 - field-specific assertion accessors
@@ -79,6 +83,7 @@ The task is mainly about reusable assertion logic:
 ### Use `reference/service-test-double.md` when
 
 The task is mainly about replacing a service dependency:
+
 - fake integration-point behavior
 - in-memory repositories or gateways
 - recording sent messages or requests
@@ -87,6 +92,7 @@ The task is mainly about replacing a service dependency:
 ### Use `reference/gradle-project.md` when
 
 The task is mainly about Gradle wiring for shared test fixtures:
+
 - choosing `testFixturesApi` vs `testFixturesImplementation`
 - making fixture dependencies transitively available to downstream modules
 - wiring `testFixtures(project(...))` dependencies between modules
@@ -102,7 +108,8 @@ Apply these defaults unless the codebase has a strong contrary convention.
 - Prefer `Condition<T>` or small assertion helpers before creating a full custom AssertJ class.
 - Prefer handwritten fakes for behavior-rich collaborators.
 - Prefer Mockito for interaction-focused one-off tests.
-- Prefer deterministic defaults: no ambient time, randomness, locale, timezone, filesystem, or network dependence unless the test explicitly requires it.
+- Prefer deterministic defaults: no ambient time, randomness, locale, timezone, filesystem, or network dependence unless
+  the test explicitly requires it.
 - Prefer fresh mutable instances per test.
 - Keep helper APIs small, cohesive, and domain-oriented.
 - Prefer `testFixturesApi` for dependencies that reusable fixtures expose to
@@ -138,6 +145,7 @@ Apply these defaults unless the codebase has a strong contrary convention.
 ## Expected outcome
 
 The resulting test support code should:
+
 - reduce repetition
 - improve readability of tests
 - produce better diagnostics on failure

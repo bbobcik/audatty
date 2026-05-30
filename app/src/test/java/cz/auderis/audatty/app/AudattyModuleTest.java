@@ -6,15 +6,16 @@ import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+
 /**
  * Provides audatty module test behavior for desktop application code.
  */
 
 class AudattyModuleTest {
+
     /**
      * Coordinates the should share single terminal panel instance across application helper behavior for the surrounding workflow.
      */
-
     @Test
     void shouldShareSingleTerminalPanelInstanceAcrossApplication() {
         // Given

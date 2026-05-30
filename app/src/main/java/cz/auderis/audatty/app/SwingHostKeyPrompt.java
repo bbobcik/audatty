@@ -8,16 +8,17 @@ import lombok.extern.slf4j.Slf4j;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import java.util.concurrent.atomic.AtomicReference;
+
 /**
  * Provides swing host key prompt behavior for desktop application code.
  */
 
 @Slf4j
 public final class SwingHostKeyPrompt implements HostKeyPrompt {
+
     /**
      * {@inheritDoc}
      */
-
     @Override
     public HostKeyDecision decide(HostKeyIdentity identity) {
         log.info("SSH unknown host-key prompt requested host={} algorithm={}", identity.hostAndPort(), identity.algorithm());

@@ -3,6 +3,7 @@ package cz.auderis.audatty.app.semantic;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
+
 /**
  * Carries session command transcript entry data across semantic session boundaries.
  */
@@ -40,38 +41,38 @@ public record SessionCommandTranscriptEntry(
                     finishedAt == null ? startedAt : finishedAt);
         }
     }
+
     /**
      * Handles the optional exit status operation.
      */
-
     public Optional<Integer> optionalExitStatus() {
         return Optional.ofNullable(exitStatus);
     }
-    /**
-     * Handles the optional finished at operation.
-     */
 
-    public Optional<Instant> optionalFinishedAt() {
-        return Optional.ofNullable(finishedAt);
-    }
     /**
      * Handles the duration operation.
      */
-
     public Optional<Duration> duration() {
         return optionalFinishedAt().map(finished -> Duration.between(startedAt, finished));
     }
+
+    /**
+     * Handles the optional finished at operation.
+     */
+    public Optional<Instant> optionalFinishedAt() {
+        return Optional.ofNullable(finishedAt);
+    }
+
     /**
      * Handles the output bytes operation.
      */
-
     public long outputBytes() {
         return outputEndBytes - outputStartBytes;
     }
+
     /**
      * Returns whether failed is true for the current state.
      */
-
     public boolean failed() {
         return exitStatus != null && exitStatus != 0;
     }

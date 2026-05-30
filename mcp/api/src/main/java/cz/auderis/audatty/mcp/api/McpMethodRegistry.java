@@ -2,6 +2,7 @@ package cz.auderis.audatty.mcp.api;
 
 import java.util.List;
 import java.util.Map;
+
 /**
  * Defines the contract for mcp method registry integrations in MCP API code.
  */

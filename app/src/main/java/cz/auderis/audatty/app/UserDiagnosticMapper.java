@@ -6,19 +6,22 @@ import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.file.InvalidPathException;
+
 /**
  * Provides user diagnostic mapper behavior for desktop application code.
  */
 
 public final class UserDiagnosticMapper {
+
     /**
      * Maps the input into a map result.
      */
-
     public UserDiagnostic map(Throwable failure) {
         Throwable root = rootCause(failure);
-        String detail = root.getMessage() == null || root.getMessage().isBlank()
-                ? root.getClass().getSimpleName()
+        String detail = root.getMessage() == null || root.getMessage()
+                                                         .isBlank()
+                ? root.getClass()
+                      .getSimpleName()
                 : root.getMessage();
         if (root instanceof UnknownHostException) {
             return new UserDiagnostic("Network Failure", "Host could not be resolved: " + detail);
@@ -35,12 +38,24 @@ public final class UserDiagnosticMapper {
         } else if (root instanceof IOException) {
             return new UserDiagnostic("SSH Failure", detail);
         }
-        return new UserDiagnostic("Connection Failure", root.getClass().getSimpleName() + ": " + detail);
+        return new UserDiagnostic("Connection Failure", root.getClass()
+                                                            .getSimpleName() + ": " + detail);
     }
+
+    /**
+     * Coordinates the root cause helper behavior for the surrounding workflow.
+     */
+    private Throwable rootCause(Throwable failure) {
+        Throwable result = failure;
+        while (result.getCause() != null && result.getCause() != result) {
+            result = result.getCause();
+        }
+        return result;
+    }
+
     /**
      * Maps the input into a map message result.
      */
-
     public UserDiagnostic mapMessage(String message) {
         if (message == null || message.isBlank()) {
             return new UserDiagnostic("Connection Failure", "The SSH session reported a failure.");
@@ -59,16 +74,5 @@ public final class UserDiagnosticMapper {
             return new UserDiagnostic("Channel Failure", message);
         }
         return new UserDiagnostic("Connection Failure", message);
-    }
-    /**
-     * Coordinates the root cause helper behavior for the surrounding workflow.
-     */
-
-    private Throwable rootCause(Throwable failure) {
-        Throwable result = failure;
-        while (result.getCause() != null && result.getCause() != result) {
-            result = result.getCause();
-        }
-        return result;
     }
 }

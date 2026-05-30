@@ -16,6 +16,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.List;
+
 /**
  * Provides diagnostics mcp operations behavior for desktop application code.
  */
@@ -40,15 +41,20 @@ final class DiagnosticsMcpOperations implements McpOperations {
             description = "Recent redacted internal diagnostic log entries.")
     List<McpInternalLogEntry> readInternalLogs() {
         log.info("MCP internal log resource requested maxEntries={}", MAX_LOG_ENTRIES);
-        List<InternalLogRecord> messages = AudattyLogging.internalLogBuffer().snapshot().chronologicalMessages();
+        List<InternalLogRecord> messages = AudattyLogging.internalLogBuffer()
+                                                         .snapshot()
+                                                         .chronologicalMessages();
         int fromIndex = Math.max(0, messages.size() - MAX_LOG_ENTRIES);
-        return messages.subList(fromIndex, messages.size()).stream()
-                .map(record -> new McpInternalLogEntry(
-                        record.timestamp(),
-                        record.level().name(),
-                        record.message(),
-                        !record.throwableText().isBlank()))
-                .toList();
+        return messages.subList(fromIndex, messages.size())
+                       .stream()
+                       .map(record -> new McpInternalLogEntry(
+                               record.timestamp(),
+                               record.level()
+                                     .name(),
+                               record.message(),
+                               !record.throwableText()
+                                      .isBlank()))
+                       .toList();
     }
 
     @McpResource(

@@ -37,9 +37,9 @@ Briefly explain why this deeper inspection was needed.
 
 Record only the most important verified findings here.
 
-- 
-- 
-- 
+-
+-
+-
 
 ## Verified observations
 

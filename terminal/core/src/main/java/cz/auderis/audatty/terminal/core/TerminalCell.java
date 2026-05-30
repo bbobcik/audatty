@@ -8,24 +8,20 @@ import java.util.Objects;
  * The leading cell stores the rendered text and width, while a continuation
  * cell has width {@code 0} and empty text.
  */
-public final class TerminalCell {
+public record TerminalCell(String text, int width, TerminalTextStyle style) {
 
-    private final String text;
-    private final int width;
-    private final TerminalTextStyle style;
+    public TerminalCell(char character) {
+        this(character, TerminalTextStyle.defaults());
+    }
 
     public TerminalCell(char character, TerminalTextStyle style) {
         this(String.valueOf(character), 1, style);
     }
 
-    public TerminalCell(char character) {
-        this(character, TerminalTextStyle.defaults());
-    }
     /**
      * Coordinates the terminal cell helper behavior for the surrounding workflow.
      */
-
-    public TerminalCell(String text, int width, TerminalTextStyle style) {
+    public TerminalCell {
         if (text == null) {
             throw new IllegalArgumentException("Terminal cell text must be specified");
         }
@@ -41,69 +37,70 @@ public final class TerminalCell {
         if (width > 0 && text.isEmpty()) {
             throw new IllegalArgumentException("Terminal printable cell must contain text");
         }
-        if (width > 0 && text.codePoints().anyMatch(Character::isISOControl)) {
+        if (width > 0 && text.codePoints()
+                             .anyMatch(Character::isISOControl)) {
             throw new IllegalArgumentException("Terminal cell text must be printable");
         }
-        this.text = text;
-        this.width = width;
-        this.style = style;
     }
+
     /**
      * Handles the blank operation.
      */
-
     public static TerminalCell blank() {
         return blank(TerminalTextStyle.defaults());
     }
+
     /**
      * Handles the blank operation.
      */
-
     public static TerminalCell blank(TerminalTextStyle style) {
         return new TerminalCell(" ", 1, style);
     }
+
     /**
      * Handles the continuation operation.
      */
-
     public static TerminalCell continuation(TerminalTextStyle style) {
         return new TerminalCell("", 0, style);
     }
+
     /**
      * Handles the append code point operation.
      */
-
     public TerminalCell appendCodePoint(int codePoint) {
         if (width == 0) {
             throw new IllegalStateException("Cannot append text to a continuation cell");
         }
         return new TerminalCell(text + new String(Character.toChars(codePoint)), width, style);
     }
+
     /**
      * Handles the text operation.
      */
-
+    @Override
     public String text() {
         return text;
     }
+
     /**
      * Handles the width operation.
      */
-
+    @Override
     public int width() {
         return width;
     }
+
     /**
      * Handles the style operation.
      */
-
+    @Override
     public TerminalTextStyle style() {
         return style;
     }
+
     /**
      * Handles the character operation.
      */
-
     public char character() {
         return text.isEmpty() ? ' ' : text.charAt(0);
     }
@@ -119,11 +116,6 @@ public final class TerminalCell {
         return width == that.width
                 && text.equals(that.text)
                 && style.equals(that.style);
-    }
-
-    @Override
-    public int hashCode() {
-        return Objects.hash(text, width, style);
     }
 
     @Override

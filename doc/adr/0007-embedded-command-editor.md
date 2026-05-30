@@ -11,8 +11,10 @@ Accepted
 ## Context
 
 The wishlist includes an embedded editor for preparing complex commands before sending them to a remote terminal.
-This fits the current multi-session workflow because users can select an active session in the connection manager and then compose input locally.
-It is lower risk than password entry, presentation mode, or automation because it can reuse the existing terminal input path and does not need new SSH behavior.
+This fits the current multi-session workflow because users can select an active session in the connection manager and
+then compose input locally.
+It is lower risk than password entry, presentation mode, or automation because it can reuse the existing terminal input
+path and does not need new SSH behavior.
 
 The editor must not become a hidden credential store.
 Command text can contain passwords, tokens, hostnames, incident details, or destructive operations.
@@ -27,7 +29,8 @@ This preserves bracketed-paste behavior and the configured paste safety policy.
 
 The first implementation has no persistent command history.
 The editor may keep its current draft while the window remains open.
-Persistent snippet libraries or command recall require a later ADR because they need explicit retention, redaction, and deletion rules.
+Persistent snippet libraries or command recall require a later ADR because they need explicit retention, redaction, and
+deletion rules.
 
 ## Feature List
 
@@ -66,7 +69,8 @@ This phase should land as one commit.
 ### Phase 4B: Command Recall Design
 
 Prepare a later ADR for any persisted or reusable command recall.
-That ADR must define storage location, retention, deletion, redaction, and whether snippets are application-wide or scoped to groups or servers.
+That ADR must define storage location, retention, deletion, redaction, and whether snippets are application-wide or
+scoped to groups or servers.
 
 ## Implementation Notes
 
@@ -98,5 +102,6 @@ Manual validation should cover:
 ## Consequences
 
 The feature gives users a safer local staging area for complex commands without introducing command storage risk.
-Using the paste path means the editor inherits existing paste confirmations, bracketed paste support, and input listener routing.
+Using the paste path means the editor inherits existing paste confirmations, bracketed paste support, and input listener
+routing.
 Persistent recall remains useful but intentionally deferred because it has a different security profile.

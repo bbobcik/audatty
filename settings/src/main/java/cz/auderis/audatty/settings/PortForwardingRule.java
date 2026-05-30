@@ -5,12 +5,12 @@ import java.util.UUID;
 /**
  * Saved-server SSH port-forwarding rule.
  *
- * @param id stable rule identifier
- * @param name display name
- * @param kind forwarding kind
- * @param enabled whether the rule starts when a session opens
- * @param bindHost local or remote bind host
- * @param bindPort local or remote bind port
+ * @param id         stable rule identifier
+ * @param name       display name
+ * @param kind       forwarding kind
+ * @param enabled    whether the rule starts when a session opens
+ * @param bindHost   local or remote bind host
+ * @param bindPort   local or remote bind port
  * @param targetHost target host for local or remote forwarding
  * @param targetPort target port for local or remote forwarding
  */
@@ -27,7 +27,8 @@ public record PortForwardingRule(
 
     public PortForwardingRule {
         if (id == null || id.isBlank()) {
-            id = UUID.randomUUID().toString();
+            id = UUID.randomUUID()
+                     .toString();
         }
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Port forwarding rule name must be specified");
