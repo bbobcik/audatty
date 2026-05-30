@@ -179,6 +179,7 @@ public final class MainWindowFactory {
     private JTree connectionTree;
     private DefaultTreeModel treeModel;
     private DefaultMutableTreeNode rootTreeNode;
+    private DefaultMutableTreeNode internalRootTreeNode;
     private ApplicationSettings settings;
     private CommandEditorDialog commandEditorDialog;
     private InputSequenceDialog inputSequenceDialog;
@@ -208,7 +209,9 @@ public final class MainWindowFactory {
     private JComponent contentPane(JFrame frame) {
         statusLabel = new JLabel("DISCONNECTED");
         mainPanel = new JPanel(new BorderLayout());
-        rootTreeNode = toTree(settings.rootGroup());
+        rootTreeNode = new DefaultMutableTreeNode(new ApplicationNode(settings.applicationName()));
+        internalRootTreeNode = toTree(settings.rootGroup());
+        rootTreeNode.add(internalRootTreeNode);
         addSshConfigVirtualGroup(rootTreeNode);
         treeModel = new DefaultTreeModel(rootTreeNode);
         connectionTree = new JTree(treeModel);
@@ -615,6 +618,12 @@ public final class MainWindowFactory {
             recordSelectedSession("");
             mainPanel.add(groupNode.persisted ? groupPanel(frame, groupNode) : virtualGroupPanel(groupNode), BorderLayout.CENTER);
             statusLabel.setText("GROUP: " + groupNode.name);
+        } else if (selected instanceof ApplicationNode applicationNode) {
+            log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name);
+            mcpSessionRegistry.select("");
+            recordSelectedSession("");
+            mainPanel.add(applicationPanel(frame, applicationNode), BorderLayout.CENTER);
+            statusLabel.setText("APPLICATION: " + applicationNode.name);
         } else if (selected instanceof ServerNode serverNode) {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}",
                     serverNode.profile.name(),
@@ -635,6 +644,18 @@ public final class MainWindowFactory {
         mainPanel.revalidate();
         mainPanel.repaint();
         refreshActionState();
+    }
+
+    private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        panel.add(new JLabel("Application"), "");
+        panel.add(new JLabel(applicationNode.name), "growx, wrap");
+        panel.add(new JLabel("Sources"), "");
+        panel.add(new JLabel(Integer.toString(rootTreeNode.getChildCount())), "growx, wrap");
+        JButton preferencesButton = new JButton("Application Preferences");
+        preferencesButton.addActionListener(event -> showPreferencesDialog(frame));
+        panel.add(preferencesButton, "skip, right");
+        return panel;
     }
     /**
      * Coordinates the group panel helper behavior for the surrounding workflow.
@@ -1395,7 +1416,7 @@ public final class MainWindowFactory {
                             current.scrollbackSize(),
                             current.terminalPreferences(),
                             current.configurationTree()
-                                    .withInternalRoot(toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode))
+                                    .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                                     .withVirtualServerOverlays(virtualServerOverlays()),
                             current.mcpSettings(),
                             current.inputSequences(),
@@ -1429,8 +1450,8 @@ public final class MainWindowFactory {
                         SshKeepaliveSettings.disabled(),
                         List.of()), false);
                 DefaultMutableTreeNode treeNode = new DefaultMutableTreeNode(serverNode);
-                rootTreeNode.add(treeNode);
-                treeModel.nodesWereInserted(rootTreeNode, new int[] { rootTreeNode.getIndex(treeNode) });
+                internalRootTreeNode.add(treeNode);
+                treeModel.nodesWereInserted(internalRootTreeNode, new int[] { internalRootTreeNode.getIndex(treeNode) });
                 openSession(frame, serverNode, Optional.of(parameters));
             });
         } catch (IOException exception) {
@@ -1482,7 +1503,7 @@ public final class MainWindowFactory {
 
     private void duplicateSelectedNode(JFrame frame) {
         selectedTreeNode().ifPresent(node -> {
-            if (node == rootTreeNode || node.getUserObject() instanceof ActiveSessionNode) {
+            if (isProtectedRootNode(node) || node.getUserObject() instanceof ActiveSessionNode) {
                 return;
             }
             DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
@@ -1546,7 +1567,7 @@ public final class MainWindowFactory {
 
     private void moveSelectedNode(JFrame frame, int direction) {
         selectedTreeNode().ifPresent(node -> {
-            if (node == rootTreeNode || node.getUserObject() instanceof ActiveSessionNode) {
+            if (isProtectedRootNode(node) || node.getUserObject() instanceof ActiveSessionNode) {
                 return;
             }
             DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
@@ -1575,7 +1596,7 @@ public final class MainWindowFactory {
 
     private void deleteSelectedNode(JFrame frame) {
         selectedTreeNode().ifPresent(node -> {
-            if (node == rootTreeNode) {
+            if (isProtectedRootNode(node)) {
                 return;
             }
             Object userObject = node.getUserObject();
@@ -2115,7 +2136,7 @@ public final class MainWindowFactory {
                             updatedSettings.scrollbackSize(),
                             updatedSettings.terminalPreferences(),
                             updatedSettings.configurationTree()
-                                    .withInternalRoot(toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode))
+                                    .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                                     .withVirtualServerOverlays(virtualServerOverlays()),
                             updatedSettings.mcpSettings(),
                             updatedSettings.inputSequences(),
@@ -2265,7 +2286,7 @@ public final class MainWindowFactory {
         addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());
         addServerAction.setEnabled(selectedGroupTreeNode().isPresent());
         duplicateNodeAction.setEnabled(selectedTreeNode()
-                .filter(node -> node != rootTreeNode)
+                .filter(node -> !isProtectedRootNode(node))
                 .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
                 .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
                 .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
@@ -2273,7 +2294,7 @@ public final class MainWindowFactory {
         moveUpAction.setEnabled(canMoveSelectedNode(-1));
         moveDownAction.setEnabled(canMoveSelectedNode(1));
         deleteNodeAction.setEnabled(selectedTreeNode()
-                .filter(node -> node != rootTreeNode)
+                .filter(node -> !isProtectedRootNode(node))
                 .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
                 .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
                 .isPresent());
@@ -2284,7 +2305,7 @@ public final class MainWindowFactory {
 
     private boolean canMoveSelectedNode(int direction) {
         return selectedTreeNode()
-                .filter(node -> node != rootTreeNode)
+                .filter(node -> !isProtectedRootNode(node))
                 .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
                 .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
                 .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
@@ -2323,6 +2344,10 @@ public final class MainWindowFactory {
             return Optional.empty();
         }
         return Optional.of((DefaultMutableTreeNode) path.getLastPathComponent());
+    }
+
+    private boolean isProtectedRootNode(DefaultMutableTreeNode node) {
+        return node == rootTreeNode || node == internalRootTreeNode;
     }
     /**
      * Coordinates the selected group tree node helper behavior for the surrounding workflow.
@@ -2618,7 +2643,7 @@ public final class MainWindowFactory {
                     settings.scrollbackSize(),
                     settings.terminalPreferences(),
                     settings.configurationTree()
-                            .withInternalRoot(toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode))
+                            .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                             .withVirtualServerOverlays(virtualServerOverlays()),
                     settings.mcpSettings(),
                     settings.inputSequences(),
@@ -2777,6 +2802,25 @@ public final class MainWindowFactory {
     private String valueLabel(Integer value) {
         return value == null ? "none" : value.toString();
     }
+    /**
+     * Provides application root node behavior for desktop application code.
+     */
+    private static final class ApplicationNode {
+        private final String name;
+
+        private ApplicationNode(String name) {
+            this.name = name == null || name.isBlank() ? "Audatty" : name;
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
     /**
      * Provides group node behavior for desktop application code.
      */
@@ -2990,7 +3034,9 @@ public final class MainWindowFactory {
         ) {
             Component component = super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
             Object userObject = ((DefaultMutableTreeNode) value).getUserObject();
-            if (userObject instanceof GroupNode) {
+            if (userObject instanceof ApplicationNode) {
+                setIcon(new NodeIcon(new Color(89, 101, 120), NodeIconKind.APPLICATION));
+            } else if (userObject instanceof GroupNode) {
                 setIcon(new NodeIcon(new Color(212, 154, 42), NodeIconKind.GROUP));
             } else if (userObject instanceof ServerNode) {
                 setIcon(new NodeIcon(new Color(74, 128, 191), NodeIconKind.SERVER));
@@ -3015,6 +3061,7 @@ public final class MainWindowFactory {
      */
 
     private enum NodeIconKind {
+        APPLICATION,
         GROUP,
         SERVER,
         SESSION_ACTIVE,
@@ -3041,6 +3088,13 @@ public final class MainWindowFactory {
         public void paintIcon(Component component, Graphics graphics, int x, int y) {
             graphics.setColor(color);
             switch (kind) {
+                case APPLICATION -> {
+                    graphics.fillRoundRect(x + 2, y + 2, 12, 12, 3, 3);
+                    graphics.setColor(Color.WHITE);
+                    graphics.fillRect(x + 5, y + 5, 6, 1);
+                    graphics.fillRect(x + 5, y + 8, 6, 1);
+                    graphics.fillRect(x + 5, y + 11, 6, 1);
+                }
                 case GROUP -> {
                     graphics.fillRoundRect(x + 1, y + 5, 14, 10, 3, 3);
                     graphics.fillRoundRect(x + 3, y + 2, 7, 5, 2, 2);
