@@ -1,6 +1,12 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.config.ConfigurationEditorContext;
+import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
+import cz.auderis.audatty.app.config.ConfigurationTabContribution;
+import cz.auderis.audatty.app.config.ConfigurationTarget;
+import cz.auderis.audatty.app.config.SettingsGroupDescriptor;
+import cz.auderis.audatty.app.config.SimpleConfigurationTabContribution;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
@@ -12,6 +18,9 @@ import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.ConfigurationEditCapability;
+import cz.auderis.audatty.settings.ConfigurationScope;
+import cz.auderis.audatty.settings.ConfigurationSourceType;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
@@ -26,9 +35,12 @@ import cz.auderis.audatty.settings.PortForwardingRule;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SensitiveTextEntry;
+import cz.auderis.audatty.settings.SshConfigHost;
+import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
+import cz.auderis.audatty.settings.VirtualServerOverlay;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -115,6 +127,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 /**
@@ -136,6 +149,7 @@ public final class MainWindowFactory {
     private final McpRuntime mcpRuntime;
     private final McpAccessControl mcpAccessControl;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
+    private final ConfigurationPanelAssembler configurationPanelAssembler;
 
     private Action connectAction;
     private Action disconnectAction;
@@ -195,6 +209,7 @@ public final class MainWindowFactory {
         statusLabel = new JLabel("DISCONNECTED");
         mainPanel = new JPanel(new BorderLayout());
         rootTreeNode = toTree(settings.rootGroup());
+        addSshConfigVirtualGroup(rootTreeNode);
         treeModel = new DefaultTreeModel(rootTreeNode);
         connectionTree = new JTree(treeModel);
         connectionTree.setRootVisible(true);
@@ -598,7 +613,7 @@ public final class MainWindowFactory {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name, groupNode.id);
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            mainPanel.add(groupPanel(frame, groupNode), BorderLayout.CENTER);
+            mainPanel.add(groupNode.persisted ? groupPanel(frame, groupNode) : virtualGroupPanel(groupNode), BorderLayout.CENTER);
             statusLabel.setText("GROUP: " + groupNode.name);
         } else if (selected instanceof ServerNode serverNode) {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}",
@@ -607,7 +622,7 @@ public final class MainWindowFactory {
                     serverNode.profile.port());
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            mainPanel.add(serverPanel(frame, serverNode), BorderLayout.CENTER);
+            mainPanel.add(serverNode.persisted ? serverPanel(frame, serverNode) : virtualServerPanel(frame, serverNode), BorderLayout.CENTER);
             statusLabel.setText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
             log.debug("Connection tree selection changed nodeType=session title={} sessionId={}", sessionNode.title, sessionNode.id);
@@ -626,12 +641,23 @@ public final class MainWindowFactory {
      */
 
     private JComponent groupPanel(JFrame frame, GroupNode groupNode) {
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Main", groupMainPanel(frame, groupNode));
-        tabs.addTab("Authentication", groupAuthenticationPanel(frame, groupNode));
-        tabs.addTab("Visual", groupVisualPanel(frame, groupNode));
-        tabs.addTab("Shell integration", groupShellIntegrationPanel(frame, groupNode));
-        return tabs;
+        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(groupNode));
+        return configurationPanelAssembler.assemble(context, List.of(
+                tab("01-main", "Main", ConfigurationScope.INTERNAL_GROUP, editor -> groupMainPanel(frame, groupNode)),
+                tab("02-authentication", "Authentication", ConfigurationScope.INTERNAL_GROUP, editor -> groupAuthenticationPanel(frame, groupNode)),
+                tab("03-visual", "Visual", ConfigurationScope.INTERNAL_GROUP, editor -> groupVisualPanel(frame, groupNode)),
+                tab("04-shell-integration", "Shell integration", ConfigurationScope.INTERNAL_GROUP, editor -> groupShellIntegrationPanel(frame, groupNode))));
+    }
+
+    private JComponent virtualGroupPanel(GroupNode groupNode) {
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        panel.add(new JLabel("Virtual group"), "");
+        panel.add(new JLabel(groupNode.name), "growx, wrap");
+        panel.add(new JLabel("Source"), "");
+        panel.add(new JLabel(groupNode.sourceType.toString()), "growx, wrap");
+        panel.add(new JLabel("Editability"), "");
+        panel.add(new JLabel("Connection fields are owned by the external source."), "growx, wrap");
+        return panel;
     }
     /**
      * Coordinates the group main panel helper behavior for the surrounding workflow.
@@ -713,15 +739,69 @@ public final class MainWindowFactory {
      */
 
     private JTabbedPane serverPanel(JFrame frame, ServerNode serverNode) {
-        JTabbedPane tabs = new JTabbedPane();
-        tabs.addTab("Main", serverMainPanel(frame, serverNode));
-        tabs.addTab("Connection", serverConnectionPanel(frame, serverNode));
-        tabs.addTab("Authentication", serverAuthenticationPanel(frame, serverNode));
-        tabs.addTab("Network", serverNetworkPanel(frame, serverNode));
-        tabs.addTab("Shell integration", serverShellIntegrationPanel(frame, serverNode));
-        tabs.addTab("Presentation", serverPresentationPanel(frame, serverNode));
-        tabs.addTab("Visual", terminalVisualPanel(frame, serverNode));
-        return tabs;
+        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode));
+        return configurationPanelAssembler.assemble(context, List.of(
+                tab("01-main", "Main", ConfigurationScope.INTERNAL_SERVER, editor -> serverMainPanel(frame, serverNode)),
+                tab("02-connection", "Connection", ConfigurationScope.INTERNAL_SERVER, editor -> serverConnectionPanel(frame, serverNode)),
+                tab("03-authentication", "Authentication", ConfigurationScope.INTERNAL_SERVER, editor -> serverAuthenticationPanel(frame, serverNode)),
+                tab("04-network", "Network", ConfigurationScope.INTERNAL_SERVER, editor -> serverNetworkPanel(frame, serverNode)),
+                tab("05-shell-integration", "Shell integration", ConfigurationScope.INTERNAL_SERVER, editor -> serverShellIntegrationPanel(frame, serverNode)),
+                tab("06-presentation", "Presentation", ConfigurationScope.INTERNAL_SERVER, editor -> serverPresentationPanel(frame, serverNode)),
+                tab("07-visual", "Visual", ConfigurationScope.INTERNAL_SERVER, editor -> terminalVisualPanel(frame, serverNode))));
+    }
+
+    private JTabbedPane virtualServerPanel(JFrame frame, ServerNode serverNode) {
+        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode));
+        return configurationPanelAssembler.assemble(context, List.of(
+                tab("01-main", "Main", ConfigurationScope.VIRTUAL_SERVER, editor -> virtualServerMainPanel(frame, serverNode)),
+                tab("02-presentation", "Presentation", ConfigurationScope.VIRTUAL_SERVER, editor -> serverPresentationPanel(frame, serverNode)),
+                tab("03-visual", "Visual", ConfigurationScope.VIRTUAL_SERVER, editor -> terminalVisualPanel(frame, serverNode))));
+    }
+
+    private JPanel virtualServerMainPanel(JFrame frame, ServerNode serverNode) {
+        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        panel.add(new JLabel("Virtual server"), "");
+        panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
+        panel.add(new JLabel("Endpoint"), "");
+        panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
+        panel.add(new JLabel("Source"), "");
+        panel.add(new JLabel(serverNode.sourceId), "growx, wrap");
+        panel.add(new JLabel("Editability"), "");
+        panel.add(new JLabel("Host, port, user, and key path are owned by OpenSSH config."), "growx, wrap");
+        JButton connectButton = new JButton("Open Session");
+        connectButton.addActionListener(event -> openSession(frame, serverNode));
+        panel.add(connectButton, "skip, right");
+        return panel;
+    }
+
+    private ConfigurationTabContribution tab(
+            String id,
+            String title,
+            ConfigurationScope scope,
+            java.util.function.Function<ConfigurationEditorContext, JComponent> factory
+    ) {
+        SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, Set.of(scope), null);
+        return new SimpleConfigurationTabContribution(id, title, List.of(group), factory);
+    }
+
+    private ConfigurationTarget groupTarget(GroupNode groupNode) {
+        return new ConfigurationTarget(
+                ConfigurationScope.INTERNAL_GROUP,
+                "internal",
+                groupNode.id,
+                groupNode.name,
+                Set.of(ConfigurationEditCapability.GROUP_SETTINGS, ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS));
+    }
+
+    private ConfigurationTarget serverTarget(ServerNode serverNode) {
+        return new ConfigurationTarget(
+                serverNode.persisted ? ConfigurationScope.INTERNAL_SERVER : ConfigurationScope.VIRTUAL_SERVER,
+                serverNode.sourceId,
+                serverNode.profile.id(),
+                serverNode.profile.name(),
+                serverNode.persisted
+                        ? Set.of(ConfigurationEditCapability.SERVER_CONNECTION_FIELDS, ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS)
+                        : Set.of(ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS));
     }
     /**
      * Coordinates the server main panel helper behavior for the surrounding workflow.
@@ -1314,7 +1394,9 @@ public final class MainWindowFactory {
                             privateKeyFile(parameters),
                             current.scrollbackSize(),
                             current.terminalPreferences(),
-                            toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
+                            current.configurationTree()
+                                    .withInternalRoot(toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode))
+                                    .withVirtualServerOverlays(virtualServerOverlays()),
                             current.mcpSettings(),
                             current.inputSequences(),
                             current.presentationSettings(),
@@ -2032,7 +2114,9 @@ public final class MainWindowFactory {
                             updatedSettings.lastPrivateKeyFile(),
                             updatedSettings.scrollbackSize(),
                             updatedSettings.terminalPreferences(),
-                            toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
+                            updatedSettings.configurationTree()
+                                    .withInternalRoot(toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode))
+                                    .withVirtualServerOverlays(virtualServerOverlays()),
                             updatedSettings.mcpSettings(),
                             updatedSettings.inputSequences(),
                             updatedSettings.presentationSettings(),
@@ -2183,10 +2267,16 @@ public final class MainWindowFactory {
         duplicateNodeAction.setEnabled(selectedTreeNode()
                 .filter(node -> node != rootTreeNode)
                 .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
+                .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
+                .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
                 .isPresent());
         moveUpAction.setEnabled(canMoveSelectedNode(-1));
         moveDownAction.setEnabled(canMoveSelectedNode(1));
-        deleteNodeAction.setEnabled(selectedTreeNode().filter(node -> node != rootTreeNode).isPresent());
+        deleteNodeAction.setEnabled(selectedTreeNode()
+                .filter(node -> node != rootTreeNode)
+                .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
+                .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
+                .isPresent());
     }
     /**
      * Returns whether can move selected node is true for the current state.
@@ -2196,6 +2286,8 @@ public final class MainWindowFactory {
         return selectedTreeNode()
                 .filter(node -> node != rootTreeNode)
                 .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
+                .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
+                .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted)
                 .map(node -> {
                     DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
                     if (parent == null) {
@@ -2239,12 +2331,13 @@ public final class MainWindowFactory {
     private Optional<DefaultMutableTreeNode> selectedGroupTreeNode() {
         return selectedTreeNode().flatMap(node -> {
             Object userObject = node.getUserObject();
-            if (userObject instanceof GroupNode) {
+            if (userObject instanceof GroupNode groupNode && groupNode.persisted) {
                 return Optional.of(node);
             }
             if (userObject instanceof ServerNode || userObject instanceof ActiveSessionNode) {
                 DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
-                while (parent != null && !(parent.getUserObject() instanceof GroupNode)) {
+                while (parent != null
+                        && (!(parent.getUserObject() instanceof GroupNode groupNode) || !groupNode.persisted)) {
                     parent = (DefaultMutableTreeNode) parent.getParent();
                 }
                 return Optional.ofNullable(parent);
@@ -2416,7 +2509,9 @@ public final class MainWindowFactory {
                 group.id(),
                 group.name(),
                 group.terminalPreferences(),
-                group.authenticationSettings()));
+                group.authenticationSettings(),
+                group.sourceType(),
+                true));
         for (ConnectionGroup childGroup : group.groups()) {
             node.add(toTree(childGroup));
         }
@@ -2424,6 +2519,38 @@ public final class MainWindowFactory {
             node.add(new DefaultMutableTreeNode(new ServerNode(server)));
         }
         return node;
+    }
+
+    private void addSshConfigVirtualGroup(DefaultMutableTreeNode parent) {
+        boolean enabled = settings.configurationTree().sources().stream()
+                .anyMatch(source -> source.type() == ConfigurationSourceType.SSH_CONFIG && source.enabled());
+        if (!enabled) {
+            return;
+        }
+        try {
+            List<SshConfigHost> hosts = SshConfigVirtualSource.userDefault().load();
+            if (hosts.isEmpty()) {
+                return;
+            }
+            GroupNode group = new GroupNode(
+                    "ssh-config",
+                    "OpenSSH config",
+                    InheritableTerminalPreferences.empty(),
+                    InheritableAuthenticationSettings.empty(),
+                    ConfigurationSourceType.SSH_CONFIG,
+                    false);
+            DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(group);
+            for (SshConfigHost host : hosts) {
+                VirtualServerOverlay overlay = settings.configurationTree()
+                        .overlay("ssh-config", host.pattern())
+                        .orElseGet(() -> VirtualServerOverlay.empty("ssh-config", host.pattern()));
+                groupNode.add(new DefaultMutableTreeNode(new ServerNode(host.toProfile(overlay), false, "ssh-config")));
+            }
+            parent.add(groupNode);
+            log.info("OpenSSH config virtual group loaded hostCount={}", hosts.size());
+        } catch (IOException exception) {
+            log.warn("Unable to load OpenSSH config virtual group", exception);
+        }
     }
     /**
      * Converts the current state into the to connection group representation.
@@ -2435,7 +2562,7 @@ public final class MainWindowFactory {
         for (int i = 0; i < treeNode.getChildCount(); i++) {
             DefaultMutableTreeNode child = (DefaultMutableTreeNode) treeNode.getChildAt(i);
             Object userObject = child.getUserObject();
-            if (userObject instanceof GroupNode childGroup) {
+            if (userObject instanceof GroupNode childGroup && childGroup.persisted) {
                 groups.add(toConnectionGroup(childGroup, child));
             } else if (userObject instanceof ServerNode serverNode && serverNode.persisted) {
                 servers.add(serverNode.profile);
@@ -2447,7 +2574,34 @@ public final class MainWindowFactory {
                 groupNode.terminalPreferences,
                 groupNode.authenticationSettings,
                 groups,
-                servers);
+                servers,
+                groupNode.sourceType);
+    }
+
+    private List<VirtualServerOverlay> virtualServerOverlays() {
+        List<VirtualServerOverlay> overlays = new ArrayList<>();
+        collectVirtualServerOverlays(rootTreeNode, overlays);
+        return overlays;
+    }
+
+    private void collectVirtualServerOverlays(DefaultMutableTreeNode treeNode, List<VirtualServerOverlay> overlays) {
+        Object userObject = treeNode.getUserObject();
+        if (userObject instanceof ServerNode serverNode && !serverNode.persisted) {
+            SavedServerProfile profile = serverNode.profile;
+            overlays.add(new VirtualServerOverlay(
+                    serverNode.sourceId,
+                    profile.name(),
+                    profile.presentationTitle(),
+                    profile.terminalPreferences(),
+                    profile.mcpAccessEnabled(),
+                    profile.mcpAccessPreset(),
+                    profile.antiIdleSettings(),
+                    profile.keepaliveSettings(),
+                    profile.portForwardingRules()));
+        }
+        for (int i = 0; i < treeNode.getChildCount(); i++) {
+            collectVirtualServerOverlays((DefaultMutableTreeNode) treeNode.getChildAt(i), overlays);
+        }
     }
     /**
      * Persists the save settings state from the current view.
@@ -2463,7 +2617,9 @@ public final class MainWindowFactory {
                     settings.lastPrivateKeyFile(),
                     settings.scrollbackSize(),
                     settings.terminalPreferences(),
-                    toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode),
+                    settings.configurationTree()
+                            .withInternalRoot(toConnectionGroup((GroupNode) rootTreeNode.getUserObject(), rootTreeNode))
+                            .withVirtualServerOverlays(virtualServerOverlays()),
                     settings.mcpSettings(),
                     settings.inputSequences(),
                     settings.presentationSettings(),
@@ -2630,6 +2786,8 @@ public final class MainWindowFactory {
         private String name;
         private InheritableTerminalPreferences terminalPreferences;
         private InheritableAuthenticationSettings authenticationSettings;
+        private final ConfigurationSourceType sourceType;
+        private final boolean persisted;
 
         private GroupNode(
                 String id,
@@ -2637,10 +2795,23 @@ public final class MainWindowFactory {
                 InheritableTerminalPreferences terminalPreferences,
                 InheritableAuthenticationSettings authenticationSettings
         ) {
+            this(id, name, terminalPreferences, authenticationSettings, ConfigurationSourceType.INTERNAL, true);
+        }
+
+        private GroupNode(
+                String id,
+                String name,
+                InheritableTerminalPreferences terminalPreferences,
+                InheritableAuthenticationSettings authenticationSettings,
+                ConfigurationSourceType sourceType,
+                boolean persisted
+        ) {
             this.id = id;
             this.name = name;
             this.terminalPreferences = terminalPreferences;
             this.authenticationSettings = authenticationSettings;
+            this.sourceType = sourceType == null ? ConfigurationSourceType.INTERNAL : sourceType;
+            this.persisted = persisted;
         }
 
     /**
@@ -2658,14 +2829,20 @@ public final class MainWindowFactory {
     private static final class ServerNode {
         private SavedServerProfile profile;
         private final boolean persisted;
+        private final String sourceId;
 
         private ServerNode(SavedServerProfile profile) {
             this(profile, true);
         }
 
         private ServerNode(SavedServerProfile profile, boolean persisted) {
+            this(profile, persisted, "internal");
+        }
+
+        private ServerNode(SavedServerProfile profile, boolean persisted, String sourceId) {
             this.profile = profile;
             this.persisted = persisted;
+            this.sourceId = sourceId == null ? "" : sourceId;
         }
 
     /**

@@ -11,7 +11,8 @@ public record ConnectionGroup(
         InheritableTerminalPreferences terminalPreferences,
         InheritableAuthenticationSettings authenticationSettings,
         List<ConnectionGroup> groups,
-        List<SavedServerProfile> servers
+        List<SavedServerProfile> servers,
+        ConfigurationSourceType sourceType
 ) {
 
     public ConnectionGroup {
@@ -29,6 +30,32 @@ public record ConnectionGroup(
         }
         groups = groups == null ? List.of() : List.copyOf(groups);
         servers = servers == null ? List.of() : List.copyOf(servers);
+        if (sourceType == null) {
+            sourceType = ConfigurationSourceType.INTERNAL;
+        }
+    }
+
+    public ConnectionGroup(
+            String id,
+            String name,
+            InheritableTerminalPreferences terminalPreferences,
+            InheritableAuthenticationSettings authenticationSettings,
+            List<ConnectionGroup> groups,
+            List<SavedServerProfile> servers
+    ) {
+        this(id, name, terminalPreferences, authenticationSettings, groups, servers, null);
+    }
+
+    public ConnectionGroup(
+            String id,
+            String name,
+            ConfigurationSourceType sourceType,
+            InheritableTerminalPreferences terminalPreferences,
+            InheritableAuthenticationSettings authenticationSettings,
+            List<ConnectionGroup> groups,
+            List<SavedServerProfile> servers
+    ) {
+        this(id, name, terminalPreferences, authenticationSettings, groups, servers, sourceType);
     }
 
     public ConnectionGroup(
@@ -51,6 +78,21 @@ public record ConnectionGroup(
                 InheritableTerminalPreferences.empty(),
                 InheritableAuthenticationSettings.empty(),
                 List.of(),
-                List.of());
+                List.of(),
+                ConfigurationSourceType.INTERNAL);
+    }
+
+    /**
+     * Returns this group tree marked as belonging to the supplied source type.
+     */
+    public ConnectionGroup asSourceType(ConfigurationSourceType newSourceType) {
+        return new ConnectionGroup(
+                id,
+                name,
+                terminalPreferences,
+                authenticationSettings,
+                groups.stream().map(group -> group.asSourceType(newSourceType)).toList(),
+                servers,
+                newSourceType);
     }
 }

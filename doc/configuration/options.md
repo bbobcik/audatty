@@ -14,10 +14,11 @@ placement, inheritance, validation, and open design questions.
 
 Configuration scopes:
 
-- Application: global defaults and compatibility fields from earlier phases.
-- Root group: top-level connection tree group.
-- Group: nested organizational node under the root or another group.
-- Saved server: reusable SSH endpoint under a group.
+- Application: global defaults, source declarations, and compatibility fields from earlier phases.
+- Internal group: Audatty-owned organizational node under the internal source root or another internal group.
+- Virtual group: externally-owned source node such as `~/.ssh/config`.
+- Internal saved server: Audatty-owned reusable SSH endpoint under an internal group.
+- Virtual saved server: externally-owned SSH endpoint with read-only connection fields and optional Audatty overlays.
 - Active session: runtime-only terminal session under a saved server.
 
 For inheritable settings, the effective value is resolved in this order:
@@ -28,6 +29,8 @@ For inheritable settings, the effective value is resolved in this order:
 4. Application default.
 
 Saved-server-only settings do not inherit.
+Virtual saved-server connection fields are owned by their external source.
+Audatty-owned overlays may still inherit or override settings when the settings group allows virtual-server scope.
 
 ## General
 
@@ -44,11 +47,47 @@ Saved-server-only settings do not inherit.
 ### Connection Tree
 
 - Appears in: Application.
-- Code field: `ApplicationSettings.rootGroup`.
+- Code field: `ApplicationSettings.configurationTree`.
 - Inherited: No.
-- Validation: Root group must exist and its ID must be `root`.
-- Notes: Contains all persisted groups and saved servers. Active sessions are
-  runtime-only and are not written into this tree.
+- Validation: The tree has a positive version and at least one internal source root.
+- Notes:
+  - The legacy `ApplicationSettings.rootGroup` JSON shape remains readable for migration.
+  - New saves write the versioned `configurationTree` shape.
+  - Active sessions are runtime-only and are not written into this tree.
+
+### Configuration Sources
+
+- Appears in: Application.
+- Code field: `ConfigurationTree.sources`.
+- Inherited: No.
+- Validation: Null or empty sources become the default internal source.
+- Current default: Audatty internal source and enabled OpenSSH config source declaration.
+- Notes:
+  - Internal sources are Audatty-owned and fully editable.
+  - Virtual sources are externally-owned and provide read-only connection fields.
+
+### Configuration Source Type
+
+- Appears in: Application, Group.
+- Code fields:
+  - Source: `ConfigurationSourceSettings.type`.
+  - Group: `ConnectionGroup.sourceType`.
+- Inherited: No.
+- Values: `INTERNAL`, `SSH_CONFIG`.
+- Current default: `INTERNAL`.
+- Notes: `SSH_CONFIG` represents server definitions loaded from the OpenSSH client configuration file.
+
+### Virtual Server Overlays
+
+- Appears in: Virtual saved server.
+- Code field: `ConfigurationTree.virtualServerOverlays`.
+- Inherited: No.
+- Validation: Source id and server key are required.
+- Current default: empty list.
+- Notes:
+  - Overlays store Audatty-owned settings for externally-owned servers.
+  - Overlays do not mutate `~/.ssh/config`.
+  - Overlay settings include presentation title, terminal preferences, MCP access preset, anti-idle, SSH keepalive, and port forwarding rules.
 
 ### MCP Settings
 
@@ -239,10 +278,20 @@ connection flow. They are not the saved-server model.
 - Validation: Null becomes empty list.
 - Notes: Ordered list. Runtime active sessions are not persisted here.
 
+### Group Source Type
+
+- Appears in: Group.
+- Code field: `ConnectionGroup.sourceType`.
+- Inherited: No.
+- Validation: Null becomes `INTERNAL`.
+- Current default: `INTERNAL`.
+- Notes: Virtual groups loaded from OpenSSH config use `SSH_CONFIG` and are not editable as Audatty-owned groups.
+
 ## Saved Server Identity
 
 These settings define the remote endpoint or saved-server identity. They are
 saved-server-only and should not be inherited.
+For virtual saved servers from OpenSSH config, these fields are read-only in Audatty.
 
 ### Saved Server ID
 
@@ -713,8 +762,8 @@ manager tree. They are not persisted.
 
 ## Current Gaps And Review Questions
 
-- Application preferences use the tabbed section-pane model but do not yet share
-  the reusable group and saved-server configuration pane implementations.
+- Group and saved-server panels now assemble tabs through the modular contribution contract.
+- Application preferences still use their existing modal dialog implementation and should move to the same tab assembler in a later cleanup slice.
 - Saved-server duplicate-name handling is basic; copied nodes receive ` Copy`
   suffixes but uniqueness is not enforced comprehensively.
 - Group move currently means ordering within the same parent. Cross-parent move

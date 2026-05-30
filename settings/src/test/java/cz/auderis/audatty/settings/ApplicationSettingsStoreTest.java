@@ -117,6 +117,10 @@ class ApplicationSettingsStoreTest {
                 .singleElement()
                 .extracting(SavedServerProfile::mcpAccessPreset)
                 .isEqualTo(McpAccessPreset.OFF);
+        assertThat(settings.configurationTree().internalRootGroup().servers())
+                .singleElement()
+                .extracting(SavedServerProfile::name)
+                .isEqualTo("Server");
     }
     /**
      * Coordinates the should map legacy saved server mcp access flag to read only preset helper behavior for the surrounding workflow.
@@ -155,5 +159,38 @@ class ApplicationSettingsStoreTest {
                 .singleElement()
                 .extracting(SavedServerProfile::mcpAccessPreset)
                 .isEqualTo(McpAccessPreset.READ_ONLY);
+    }
+
+    @Test
+    void shouldWriteNewConfigurationTreeShapeAfterLoadingLegacyRootGroup() throws Exception {
+        // Given
+        Path settingsFile = tempDir.resolve("settings.json");
+        Files.writeString(settingsFile, """
+                {
+                  "applicationName": "Audatty",
+                  "lastPort": 22,
+                  "rootGroup": {
+                    "id": "root",
+                    "name": "Connections",
+                    "servers": [
+                      {
+                        "id": "server-1",
+                        "name": "Server",
+                        "host": "example.test",
+                        "port": 22
+                      }
+                    ]
+                  }
+                }
+                """);
+        ApplicationSettingsStore store = new ApplicationSettingsStore(settingsFile, new SettingsJsonMapper());
+
+        // When
+        store.save(store.load());
+
+        // Then
+        String json = Files.readString(settingsFile);
+        assertThat(json).contains("\"configurationTree\"");
+        assertThat(json).doesNotContain("\n  \"rootGroup\"");
     }
 }

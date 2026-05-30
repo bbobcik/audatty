@@ -1,0 +1,65 @@
+package cz.auderis.audatty.settings;
+
+import java.nio.file.Path;
+import java.util.List;
+
+/**
+ * Read-only server definition discovered from an OpenSSH client configuration file.
+ */
+public record SshConfigHost(
+        String pattern,
+        String hostName,
+        String user,
+        int port,
+        String identityFile,
+        List<String> unsupportedDirectives
+) {
+
+    public SshConfigHost {
+        if (pattern == null || pattern.isBlank()) {
+            throw new IllegalArgumentException("SSH config host pattern must be specified");
+        }
+        if (hostName == null || hostName.isBlank()) {
+            hostName = pattern;
+        }
+        if (user == null) {
+            user = "";
+        }
+        if (port <= 0 || port > 65_535) {
+            port = 22;
+        }
+        if (identityFile == null) {
+            identityFile = "";
+        }
+        unsupportedDirectives = unsupportedDirectives == null ? List.of() : List.copyOf(unsupportedDirectives);
+    }
+
+    /**
+     * Converts the read-only host entry to an Audatty profile shell for runtime use.
+     */
+    public SavedServerProfile toProfile(VirtualServerOverlay overlay) {
+        VirtualServerOverlay effectiveOverlay = overlay == null ? VirtualServerOverlay.empty("ssh-config", pattern) : overlay;
+        return new SavedServerProfile(
+                "ssh-config:" + pattern,
+                pattern,
+                hostName,
+                port,
+                user,
+                identityFile.isBlank() ? SavedServerAuthentication.PASSWORD : SavedServerAuthentication.PUBLIC_KEY,
+                expandHome(identityFile),
+                "",
+                effectiveOverlay.presentationTitle(),
+                effectiveOverlay.terminalPreferences(),
+                effectiveOverlay.mcpAccessPreset(),
+                effectiveOverlay.antiIdleSettings(),
+                effectiveOverlay.keepaliveSettings(),
+                effectiveOverlay.portForwardingRules());
+    }
+
+    private String expandHome(String value) {
+        if (value == null || value.isBlank() || !value.startsWith("~/")) {
+            return value == null ? "" : value;
+        }
+        return Path.of(System.getProperty("user.home"), value.substring(2)).toString();
+    }
+}

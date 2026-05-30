@@ -1,5 +1,7 @@
 package cz.auderis.audatty.settings;
 
+import com.fasterxml.jackson.annotation.JsonProperty;
+
 import java.util.List;
 
 /**
@@ -16,6 +18,8 @@ public record ApplicationSettings(
         String lastPrivateKeyFile,
         int scrollbackSize,
         TerminalPreferences terminalPreferences,
+        ConfigurationTree configurationTree,
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
         ConnectionGroup rootGroup,
         McpSettings mcpSettings,
         List<InputSequence> inputSequences,
@@ -45,9 +49,10 @@ public record ApplicationSettings(
         if (terminalPreferences == null) {
             terminalPreferences = TerminalPreferences.defaults().withScrollbackSize(scrollbackSize);
         }
-        if (rootGroup == null) {
-            rootGroup = ConnectionGroup.root();
+        if (configurationTree == null) {
+            configurationTree = rootGroup == null ? ConfigurationTree.defaults() : ConfigurationTree.fromLegacyRoot(rootGroup);
         }
+        rootGroup = configurationTree.internalRootGroup();
         if (!"root".equals(rootGroup.id())) {
             throw new IllegalArgumentException("Root connection group id must be root");
         }
@@ -82,6 +87,7 @@ public record ApplicationSettings(
                 "",
                 1_000,
                 TerminalPreferences.defaults(),
+                ConfigurationTree.defaults(),
                 ConnectionGroup.root(),
                 McpSettings.defaults(),
                 List.of(),
@@ -98,7 +104,7 @@ public record ApplicationSettings(
             int scrollbackSize,
             TerminalPreferences terminalPreferences
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, null, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -111,7 +117,7 @@ public record ApplicationSettings(
             TerminalPreferences terminalPreferences,
             ConnectionGroup rootGroup
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, rootGroup, null, null, null, null);
     }
 
     public ApplicationSettings(
@@ -125,7 +131,25 @@ public record ApplicationSettings(
             ConnectionGroup rootGroup,
             McpSettings mcpSettings
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, rootGroup, mcpSettings, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences, null, rootGroup, mcpSettings, null, null, null);
+    }
+
+    public ApplicationSettings(
+            String applicationName,
+            String lastHost,
+            int lastPort,
+            String lastUsername,
+            String lastPrivateKeyFile,
+            int scrollbackSize,
+            TerminalPreferences terminalPreferences,
+            ConnectionGroup rootGroup,
+            McpSettings mcpSettings,
+            List<InputSequence> inputSequences,
+            PresentationSettings presentationSettings,
+            List<SensitiveTextEntry> sensitiveTextEntries
+    ) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences,
+                null, rootGroup, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries);
     }
 
     public ApplicationSettings(
@@ -136,7 +160,25 @@ public record ApplicationSettings(
             String lastPrivateKeyFile,
             int scrollbackSize
     ) {
-        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null, null, null);
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, null, null, null, null, null, null, null);
+    }
+
+    public ApplicationSettings(
+            String applicationName,
+            String lastHost,
+            int lastPort,
+            String lastUsername,
+            String lastPrivateKeyFile,
+            int scrollbackSize,
+            TerminalPreferences terminalPreferences,
+            ConfigurationTree configurationTree,
+            McpSettings mcpSettings,
+            List<InputSequence> inputSequences,
+            PresentationSettings presentationSettings,
+            List<SensitiveTextEntry> sensitiveTextEntries
+    ) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences,
+                configurationTree, null, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries);
     }
     /**
      * Handles the with input sequences operation.
@@ -151,6 +193,7 @@ public record ApplicationSettings(
                 lastPrivateKeyFile,
                 scrollbackSize,
                 terminalPreferences,
+                configurationTree,
                 rootGroup,
                 mcpSettings,
                 newInputSequences,
@@ -170,6 +213,7 @@ public record ApplicationSettings(
                 lastPrivateKeyFile,
                 scrollbackSize,
                 terminalPreferences,
+                configurationTree,
                 rootGroup,
                 mcpSettings,
                 inputSequences,

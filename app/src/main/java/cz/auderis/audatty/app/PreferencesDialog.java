@@ -164,7 +164,7 @@ public final class PreferencesDialog {
                 current.lastPrivateKeyFile(),
                 preferences.scrollbackSize(),
                 preferences,
-                current.rootGroup(),
+                current.configurationTree(),
                 mcpSettings,
                 current.inputSequences(),
                 presentationSettings,
