@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.multibindings.OptionalBinder;
+import cz.auderis.audatty.app.config.AppConfigurationTabModule;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
@@ -44,6 +45,8 @@ public final class AudattyModule extends AbstractModule {
         log.debug("Installed McpServerModule");
         install(new AppMcpModule());
         log.debug("Installed AppMcpModule");
+        install(new AppConfigurationTabModule());
+        log.debug("Installed AppConfigurationTabModule");
         install(new SshModule());
         log.debug("Installed SshModule");
         install(new TerminalSwingModule());

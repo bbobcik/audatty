@@ -95,7 +95,8 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Code field: `ConfigurationScopes`.
 - Inherited: No.
 - Validation: Scope-set helpers return immutable sets.
-- Current sets: application only, session only, groups, internal groups only, servers, internal servers only, virtual servers only, all scopes, and all scopes excluding virtual servers.
+- Current sets: application only, session only, groups, internal groups only, virtual groups only, servers,
+  internal servers only, virtual servers only, all scopes, and all scopes excluding virtual servers.
 - Notes: Modular settings groups use these sets to describe applicability without embedding source-type checks in Swing panels.
 
 ### MCP Settings

@@ -18,6 +18,7 @@ class ConfigurationScopesTest {
             applicationOnly, APPLICATION
             sessionOnly, SESSION
             internalGroupsOnly, INTERNAL_GROUP
+            virtualGroupsOnly, VIRTUAL_GROUP
             internalServersOnly, INTERNAL_SERVER
             virtualServersOnly, VIRTUAL_SERVER
             """)
@@ -60,6 +61,7 @@ class ConfigurationScopesTest {
                 "applicationOnly", ConfigurationScopes::applicationOnly,
                 "sessionOnly", ConfigurationScopes::sessionOnly,
                 "internalGroupsOnly", ConfigurationScopes::internalGroupsOnly,
+                "virtualGroupsOnly", ConfigurationScopes::virtualGroupsOnly,
                 "internalServersOnly", ConfigurationScopes::internalServersOnly,
                 "virtualServersOnly", ConfigurationScopes::virtualServersOnly,
                 "groups", ConfigurationScopes::groups,

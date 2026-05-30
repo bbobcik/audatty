@@ -39,7 +39,9 @@ They are configuration targets for runtime-only session settings, not persisted 
 
 Settings groups declare their applicability through scopes.
 Initial scopes are application, internal group, virtual group, internal server, virtual server, and session.
-Tabs are modular contributions.
+Tabs are dependency-injected modular contributions rather than lists hand-built by individual dialogs.
+Each tab contribution carries a stable id, title, ordering key, settings groups, and scope applicability.
+Parent dialogs and modeless panels provide the target-specific data model used by the contribution to create Swing content.
 Each tab declares the settings groups it contains, and all groups in one tab must have identical scope.
 The tab assembler validates this rule before creating Swing components.
 
@@ -48,7 +50,7 @@ The tab assembler validates this rule before creating Swing components.
 ADR 0005 remains valid for Audatty-owned internal groups and saved servers.
 It no longer implies that the connection manager has only one top-level group source.
 Stabilization and future configuration work can add more virtual sources without changing terminal or SSH transport boundaries.
-The Swing UI can move toward reusable tabs while preserving the current modal application dialog and modeless tree-selection panels.
+The Swing UI can add, remove, or reorder reusable tabs through dependency injection while preserving the current modal application dialog and modeless tree-selection panels.
 
 The OpenSSH source does not bypass host-key verification or authentication policy.
 Parsed SSH config values feed the same connection profile path used by ordinary saved servers.

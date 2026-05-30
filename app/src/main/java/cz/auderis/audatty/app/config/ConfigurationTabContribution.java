@@ -19,6 +19,11 @@ public interface ConfigurationTabContribution {
     String title();
 
     /**
+     * Ordering key within a configuration target.
+     */
+    int order();
+
+    /**
      * Settings groups represented by this tab.
      */
     List<SettingsGroupDescriptor> groups();

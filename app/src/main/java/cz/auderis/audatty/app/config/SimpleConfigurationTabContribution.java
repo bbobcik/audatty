@@ -10,6 +10,7 @@ import java.util.function.Function;
 public record SimpleConfigurationTabContribution(
         String id,
         String title,
+        int order,
         List<SettingsGroupDescriptor> groups,
         Function<ConfigurationEditorContext, JComponent> factory
 ) implements ConfigurationTabContribution {

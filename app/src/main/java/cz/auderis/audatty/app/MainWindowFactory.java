@@ -3,10 +3,8 @@ package cz.auderis.audatty.app;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
-import cz.auderis.audatty.app.config.ConfigurationTabContribution;
+import cz.auderis.audatty.app.config.ConfigurationTabModel;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
-import cz.auderis.audatty.app.config.SettingsGroupDescriptor;
-import cz.auderis.audatty.app.config.SimpleConfigurationTabContribution;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
@@ -20,7 +18,6 @@ import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
-import cz.auderis.audatty.settings.ConfigurationScopes;
 import cz.auderis.audatty.settings.ConfigurationSourceType;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.CursorStyle;
@@ -648,7 +645,7 @@ public final class MainWindowFactory {
     }
 
     private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         panel.add(new JLabel("Application"), "");
         panel.add(new JLabel(applicationNode.name), "growx, wrap");
         panel.add(new JLabel("Sources"), "");
@@ -663,23 +660,13 @@ public final class MainWindowFactory {
      */
 
     private JComponent groupPanel(JFrame frame, GroupNode groupNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(groupNode));
-        return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-main", "Main", ConfigurationScopes.internalGroupsOnly(), editor -> groupMainPanel(frame, groupNode)),
-                tab("02-authentication", "Authentication", ConfigurationScopes.internalGroupsOnly(), editor -> groupAuthenticationPanel(frame, groupNode)),
-                tab("03-visual", "Visual", ConfigurationScopes.internalGroupsOnly(), editor -> groupVisualPanel(frame, groupNode)),
-                tab("04-shell-integration", "Shell integration", ConfigurationScopes.internalGroupsOnly(), editor -> groupShellIntegrationPanel(frame, groupNode))));
+        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(groupNode), new MainWindowConfigurationTabModel(frame, groupNode, null));
+        return configurationPanelAssembler.assemble(context);
     }
 
     private JComponent virtualGroupPanel(GroupNode groupNode) {
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
-        panel.add(new JLabel("Virtual group"), "");
-        panel.add(new JLabel(groupNode.name), "growx, wrap");
-        panel.add(new JLabel("Source"), "");
-        panel.add(new JLabel(groupNode.sourceType.toString()), "growx, wrap");
-        panel.add(new JLabel("Editability"), "");
-        panel.add(new JLabel("Connection fields are owned by the external source."), "growx, wrap");
-        return panel;
+        ConfigurationEditorContext context = new ConfigurationEditorContext(null, virtualGroupTarget(groupNode), new MainWindowConfigurationTabModel(null, groupNode, null));
+        return configurationPanelAssembler.assemble(context);
     }
     /**
      * Coordinates the group main panel helper behavior for the surrounding workflow.
@@ -687,7 +674,7 @@ public final class MainWindowFactory {
 
     private JPanel groupMainPanel(JFrame frame, GroupNode groupNode) {
         JTextField nameField = new JTextField(groupNode.name, 30);
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         panel.add(new JLabel("Group name"), "");
         panel.add(nameField, "growx, wrap");
         JButton saveButton = new JButton("Save");
@@ -718,7 +705,7 @@ public final class MainWindowFactory {
         JPanel keyPanel = fileFieldPanel(frame, keyField);
         authenticationBox.addActionListener(event -> keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY));
         keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY);
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow][]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
         addInheritedRow(panel, "Authentication", authenticationBox, "Application default: PASSWORD", () -> authenticationBox.setSelectedItem(null));
         addInheritedRow(panel, "Private key file", keyPanel, "Application default: none", () -> keyField.setText(""));
         JButton saveButton = new JButton("Save");
@@ -761,49 +748,13 @@ public final class MainWindowFactory {
      */
 
     private JTabbedPane serverPanel(JFrame frame, ServerNode serverNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode));
-        return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-main", "Main", ConfigurationScopes.internalServersOnly(), editor -> serverMainPanel(frame, serverNode)),
-                tab("02-connection", "Connection", ConfigurationScopes.internalServersOnly(), editor -> serverConnectionPanel(frame, serverNode)),
-                tab("03-authentication", "Authentication", ConfigurationScopes.internalServersOnly(), editor -> serverAuthenticationPanel(frame, serverNode)),
-                tab("04-network", "Network", ConfigurationScopes.internalServersOnly(), editor -> serverNetworkPanel(frame, serverNode)),
-                tab("05-shell-integration", "Shell integration", ConfigurationScopes.internalServersOnly(), editor -> serverShellIntegrationPanel(frame, serverNode)),
-                tab("06-presentation", "Presentation", ConfigurationScopes.internalServersOnly(), editor -> serverPresentationPanel(frame, serverNode)),
-                tab("07-visual", "Visual", ConfigurationScopes.internalServersOnly(), editor -> terminalVisualPanel(frame, serverNode))));
+        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode), new MainWindowConfigurationTabModel(frame, null, serverNode));
+        return configurationPanelAssembler.assemble(context);
     }
 
     private JTabbedPane virtualServerPanel(JFrame frame, ServerNode serverNode) {
-        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode));
-        return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-main", "Main", ConfigurationScopes.virtualServersOnly(), editor -> virtualServerMainPanel(frame, serverNode)),
-                tab("02-presentation", "Presentation", ConfigurationScopes.virtualServersOnly(), editor -> serverPresentationPanel(frame, serverNode)),
-                tab("03-visual", "Visual", ConfigurationScopes.virtualServersOnly(), editor -> terminalVisualPanel(frame, serverNode))));
-    }
-
-    private JPanel virtualServerMainPanel(JFrame frame, ServerNode serverNode) {
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
-        panel.add(new JLabel("Virtual server"), "");
-        panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
-        panel.add(new JLabel("Endpoint"), "");
-        panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
-        panel.add(new JLabel("Source"), "");
-        panel.add(new JLabel(serverNode.sourceId), "growx, wrap");
-        panel.add(new JLabel("Editability"), "");
-        panel.add(new JLabel("Host, port, user, and key path are owned by OpenSSH config."), "growx, wrap");
-        JButton connectButton = new JButton("Open Session");
-        connectButton.addActionListener(event -> openSession(frame, serverNode));
-        panel.add(connectButton, "skip, right");
-        return panel;
-    }
-
-    private ConfigurationTabContribution tab(
-            String id,
-            String title,
-            Set<ConfigurationScope> scopes,
-            java.util.function.Function<ConfigurationEditorContext, JComponent> factory
-    ) {
-        SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, scopes, null);
-        return new SimpleConfigurationTabContribution(id, title, List.of(group), factory);
+        ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(serverNode), new MainWindowConfigurationTabModel(frame, null, serverNode));
+        return configurationPanelAssembler.assemble(context);
     }
 
     private ConfigurationTarget groupTarget(GroupNode groupNode) {
@@ -813,6 +764,15 @@ public final class MainWindowFactory {
                 groupNode.id,
                 groupNode.name,
                 Set.of(ConfigurationEditCapability.GROUP_SETTINGS, ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS));
+    }
+
+    private ConfigurationTarget virtualGroupTarget(GroupNode groupNode) {
+        return new ConfigurationTarget(
+                ConfigurationScope.VIRTUAL_GROUP,
+                groupNode.id,
+                groupNode.id,
+                groupNode.name,
+                Set.of());
     }
 
     private ConfigurationTarget serverTarget(ServerNode serverNode) {
@@ -832,7 +792,7 @@ public final class MainWindowFactory {
     private JPanel serverMainPanel(JFrame frame, ServerNode serverNode) {
         JComboBox<McpAccessPreset> mcpAccessPreset = new JComboBox<>(McpAccessPreset.values());
         mcpAccessPreset.setSelectedItem(serverNode.profile.mcpAccessPreset());
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         panel.add(new JLabel("Saved server"), "");
         panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
         panel.add(new JLabel("Endpoint"), "");
@@ -878,7 +838,7 @@ public final class MainWindowFactory {
 
     private JPanel serverPresentationPanel(JFrame frame, ServerNode serverNode) {
         JTextField presentationTitleField = new JTextField(serverNode.profile.presentationTitle(), 30);
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         panel.add(new JLabel("Presentation title"), "");
         panel.add(presentationTitleField, "growx, wrap");
         JButton saveButton = new JButton("Save");
@@ -920,7 +880,7 @@ public final class MainWindowFactory {
         JTextField userField = new JTextField(profile.username(), 24);
         JTextField startupField = new JTextField(profile.startupCommand(), 24);
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         panel.add(new JLabel("Name"), "");
         panel.add(nameField, "growx, wrap");
         panel.add(new JLabel("Host"), "");
@@ -984,7 +944,7 @@ public final class MainWindowFactory {
         });
         updateVisibility.run();
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow][]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
         addInheritedRow(
                 panel,
                 "Authentication",
@@ -1046,7 +1006,7 @@ public final class MainWindowFactory {
         JTextArea forwardingRules = new JTextArea(6, 48);
         forwardingRules.setText(PortForwardingRuleLineCodec.format(serverNode.profile.portForwardingRules()));
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         panel.add(new JLabel("SSH keepalive"), "");
         panel.add(keepaliveEnabledBox, "growx, wrap");
         panel.add(new JLabel("Keepalive interval seconds"), "");
@@ -1101,7 +1061,7 @@ public final class MainWindowFactory {
         JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
         JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
         panel.add(new JLabel("Shell anti-idle"), "");
         panel.add(enabledBox, "growx, wrap");
@@ -1233,7 +1193,7 @@ public final class MainWindowFactory {
         });
 
         TerminalPreferences effective = preferences.applyTo(ancestor);
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow][]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
         panel.add(new JLabel("Effective font"), "");
         panel.add(new JLabel(effective.fontFamily() + " " + effective.fontSize()), "growx, wrap 2");
         addInheritedRow(panel, "Font family", fontField, "Ancestor value: " + ancestor.fontFamily(), () -> fontField.setText(""));
@@ -1291,7 +1251,7 @@ public final class MainWindowFactory {
             Consumer<InheritableTerminalPreferences> saveConsumer
     ) {
         JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), preferences.pastePolicy());
-        JPanel panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow][]", ""));
+        JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]8[]", ""));
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
@@ -2803,6 +2763,66 @@ public final class MainWindowFactory {
     private String valueLabel(Integer value) {
         return value == null ? "none" : value.toString();
     }
+
+    private final class MainWindowConfigurationTabModel implements ConfigurationTabModel {
+        private final JFrame frame;
+        private final GroupNode groupNode;
+        private final ServerNode serverNode;
+
+        private MainWindowConfigurationTabModel(JFrame frame, GroupNode groupNode, ServerNode serverNode) {
+            this.frame = frame;
+            this.groupNode = groupNode;
+            this.serverNode = serverNode;
+        }
+
+        @Override
+        public JComponent createTabContent(String tabId, ConfigurationEditorContext context) {
+            return switch (tabId) {
+                case "group.main" -> groupMainPanel(frame, groupNode);
+                case "group.authentication" -> groupAuthenticationPanel(frame, groupNode);
+                case "group.visual" -> groupVisualPanel(frame, groupNode);
+                case "group.shell" -> groupShellIntegrationPanel(frame, groupNode);
+                case "virtual-group.overview" -> virtualGroupOverviewPanel(groupNode);
+                case "server.main" -> serverMainPanel(frame, serverNode);
+                case "server.connection" -> serverConnectionPanel(frame, serverNode);
+                case "server.authentication" -> serverAuthenticationPanel(frame, serverNode);
+                case "server.network" -> serverNetworkPanel(frame, serverNode);
+                case "server.shell" -> serverShellIntegrationPanel(frame, serverNode);
+                case "server.presentation", "virtual-server.presentation" -> serverPresentationPanel(frame, serverNode);
+                case "server.visual", "virtual-server.visual" -> terminalVisualPanel(frame, serverNode);
+                case "virtual-server.main" -> virtualServerMainPanel(frame, serverNode);
+                default -> throw new IllegalArgumentException("Unsupported configuration tab id: " + tabId);
+            };
+        }
+
+        private JPanel virtualGroupOverviewPanel(GroupNode groupNode) {
+            JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
+            panel.add(new JLabel("Virtual group"), "");
+            panel.add(new JLabel(groupNode.name), "growx, wrap");
+            panel.add(new JLabel("Source"), "");
+            panel.add(new JLabel(groupNode.sourceType.toString()), "growx, wrap");
+            panel.add(new JLabel("Editability"), "");
+            panel.add(new JLabel("Connection fields are owned by the external source."), "growx, wrap");
+            return panel;
+        }
+
+        private JPanel virtualServerMainPanel(JFrame frame, ServerNode serverNode) {
+            JPanel panel = new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
+            panel.add(new JLabel("Virtual server"), "");
+            panel.add(new JLabel(serverNode.profile.name()), "growx, wrap");
+            panel.add(new JLabel("Endpoint"), "");
+            panel.add(new JLabel(serverNode.profile.username() + "@" + serverNode.profile.host() + ":" + serverNode.profile.port()), "growx, wrap");
+            panel.add(new JLabel("Source"), "");
+            panel.add(new JLabel(serverNode.sourceId), "growx, wrap");
+            panel.add(new JLabel("Editability"), "");
+            panel.add(new JLabel("Host, port, user, and key path are owned by OpenSSH config."), "growx, wrap");
+            JButton connectButton = new JButton("Open Session");
+            connectButton.addActionListener(event -> openSession(frame, serverNode));
+            panel.add(connectButton, "skip, right");
+            return panel;
+        }
+    }
+
     /**
      * Provides application root node behavior for desktop application code.
      */

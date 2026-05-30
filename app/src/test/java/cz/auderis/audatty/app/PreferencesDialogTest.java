@@ -13,7 +13,7 @@ class PreferencesDialogTest {
     @Test
     void shouldAssembleApplicationTabsThroughConfigurationAssembler() {
         // Given
-        PreferencesDialog dialog = new PreferencesDialog(new ConfigurationPanelAssembler());
+        PreferencesDialog dialog = new PreferencesDialog();
 
         // When
         var tabs = dialog.contentPanel();

@@ -2,14 +2,12 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
-import cz.auderis.audatty.app.config.ConfigurationTabContribution;
+import cz.auderis.audatty.app.config.AppConfigurationTabModule;
+import cz.auderis.audatty.app.config.ConfigurationTabModel;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
-import cz.auderis.audatty.app.config.SettingsGroupDescriptor;
-import cz.auderis.audatty.app.config.SimpleConfigurationTabContribution;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
-import cz.auderis.audatty.settings.ConfigurationScopes;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
@@ -41,7 +39,6 @@ import java.awt.Frame;
 import java.awt.GraphicsEnvironment;
 import java.util.Arrays;
 import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -74,7 +71,7 @@ public final class PreferencesDialog {
     private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
 
     public PreferencesDialog() {
-        this(new ConfigurationPanelAssembler());
+        this(new ConfigurationPanelAssembler(AppConfigurationTabModule.standardContributions()));
     }
 
     public PreferencesDialog(ConfigurationPanelAssembler configurationPanelAssembler) {
@@ -201,22 +198,8 @@ public final class PreferencesDialog {
                 "application",
                 APPLICATION_NAME,
                 Set.of(ConfigurationEditCapability.APPLICATION_SETTINGS));
-        ConfigurationEditorContext context = new ConfigurationEditorContext(null, target);
-        return configurationPanelAssembler.assemble(context, List.of(
-                tab("01-application", "Application", this::mainPanel),
-                tab("02-visual", "Visual", this::visualPanel),
-                tab("03-shell-integration", "Shell integration", this::shellIntegrationPanel),
-                tab("04-presentation", "Presentation", this::presentationPanel),
-                tab("05-ai-integration", "AI integration", this::mcpPanel)));
-    }
-
-    private ConfigurationTabContribution tab(String id, String title, java.util.function.Supplier<JPanel> supplier) {
-        SettingsGroupDescriptor group = new SettingsGroupDescriptor(
-                id + "-settings",
-                title,
-                ConfigurationScopes.applicationOnly(),
-                null);
-        return new SimpleConfigurationTabContribution(id, title, List.of(group), context -> supplier.get());
+        ConfigurationEditorContext context = new ConfigurationEditorContext(null, target, new ApplicationPreferencesTabModel());
+        return configurationPanelAssembler.assemble(context);
     }
     /**
      * Coordinates the main panel helper behavior for the surrounding workflow.
@@ -298,7 +281,7 @@ public final class PreferencesDialog {
     }
 
     private JPanel sectionPanel() {
-        return new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+        return new JPanel(new MigLayout("insets 16 18 16 18, fillx", "[right]16[grow,fill]", ""));
     }
 
     private JPanel fontSelectionPanel() {
@@ -426,5 +409,19 @@ public final class PreferencesDialog {
                 || lower.contains("code")
                 || lower.contains("terminal")
                 || lower.contains("dialoginput");
+    }
+
+    private final class ApplicationPreferencesTabModel implements ConfigurationTabModel {
+        @Override
+        public javax.swing.JComponent createTabContent(String tabId, ConfigurationEditorContext context) {
+            return switch (tabId) {
+                case "application.main" -> mainPanel();
+                case "application.visual" -> visualPanel();
+                case "application.shell" -> shellIntegrationPanel();
+                case "application.presentation" -> presentationPanel();
+                case "application.mcp" -> mcpPanel();
+                default -> throw new IllegalArgumentException("Unsupported application configuration tab id: " + tabId);
+            };
+        }
     }
 }

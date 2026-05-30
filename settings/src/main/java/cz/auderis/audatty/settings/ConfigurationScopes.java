@@ -39,6 +39,13 @@ public final class ConfigurationScopes {
     }
 
     /**
+     * Returns the scope set for externally-owned group sources.
+     */
+    public static Set<ConfigurationScope> virtualGroupsOnly() {
+        return Set.of(ConfigurationScope.VIRTUAL_GROUP);
+    }
+
+    /**
      * Returns the scope set for all server settings.
      */
     public static Set<ConfigurationScope> servers() {

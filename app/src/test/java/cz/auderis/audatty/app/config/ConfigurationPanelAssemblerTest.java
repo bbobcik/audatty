@@ -73,6 +73,7 @@ class ConfigurationPanelAssemblerTest {
         ConfigurationTabContribution contribution = new SimpleConfigurationTabContribution(
                 "mixed",
                 "Mixed",
+                10,
                 List.of(server, application),
                 context -> new JLabel("mixed"));
         ConfigurationTarget target = new ConfigurationTarget(ConfigurationScope.INTERNAL_SERVER, "", "", "", Set.of());
@@ -83,8 +84,38 @@ class ConfigurationPanelAssemblerTest {
                 .hasMessageContaining("mixes settings group scopes");
     }
 
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            APPLICATION, 5, Application|Visual|Shell integration|Presentation|AI integration
+            INTERNAL_GROUP, 4, Main|Authentication|Visual|Shell integration
+            VIRTUAL_GROUP, 1, Overview
+            INTERNAL_SERVER, 7, Main|Connection|Authentication|Network|Shell integration|Presentation|Visual
+            VIRTUAL_SERVER, 3, Main|Presentation|Visual
+            """)
+    void shouldAssembleStandardInjectedTabsByTargetScope(ConfigurationScope scope, int count, String expectedTitles) {
+        // Given
+        ConfigurationTarget target = new ConfigurationTarget(scope, "source", "node", "Node", Set.of());
+        ConfigurationPanelAssembler assembler = new ConfigurationPanelAssembler(AppConfigurationTabModule.standardContributions());
+        ConfigurationTabModel model = (tabId, context) -> new JLabel(tabId);
+
+        // When
+        var tabs = assembler.assemble(new ConfigurationEditorContext(null, target, model));
+
+        // Then
+        assertThat(tabs.getTabCount()).isEqualTo(count);
+        assertThat(tabTitles(tabs)).containsExactly(expectedTitles.split("\\|"));
+    }
+
     private ConfigurationTabContribution tab(String id, String title, ConfigurationScope scope) {
         SettingsGroupDescriptor group = new SettingsGroupDescriptor(id + "-settings", title, Set.of(scope), null);
-        return new SimpleConfigurationTabContribution(id, title, List.of(group), context -> new JLabel(title));
+        return new SimpleConfigurationTabContribution(id, title, Integer.parseInt(id.substring(0, 2)), List.of(group), context -> new JLabel(title));
+    }
+
+    private String[] tabTitles(javax.swing.JTabbedPane tabs) {
+        String[] titles = new String[tabs.getTabCount()];
+        for (int i = 0; i < tabs.getTabCount(); i++) {
+            titles[i] = tabs.getTitleAt(i);
+        }
+        return titles;
     }
 }
