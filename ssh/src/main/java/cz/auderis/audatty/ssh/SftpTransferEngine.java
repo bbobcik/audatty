@@ -29,8 +29,9 @@ final class SftpTransferEngine {
             throw new FileAlreadyExistsException(localPath.toString());
         }
         long totalBytes = remote.size(remotePath);
-        Files.createDirectories(localPath.toAbsolutePath()
-                                         .getParent());
+        final Path localParent = localPath.toAbsolutePath()
+                                          .getParent();
+        Files.createDirectories(localParent);
         try (
                 InputStream input = remote.read(remotePath);
                 OutputStream output = Files.newOutputStream(localPath)

@@ -71,7 +71,8 @@ public final class AudattyModule extends AbstractModule {
     }
 
     private Path audattyHome() {
-        return Path.of(System.getProperty("user.home"), ".audatty");
+        final String userHome = System.getProperty("user.home");
+        return Path.of(userHome, ".audatty");
     }
 
     @Provides
@@ -83,9 +84,11 @@ public final class AudattyModule extends AbstractModule {
 
     @Provides
     HostKeyPolicy hostKeyPolicy(KnownHostsStore store, HostKeyPrompt prompt) {
-        log.debug("Providing HostKeyPolicy store={} prompt={}", store.getClass()
-                                                                     .getName(), prompt.getClass()
-                                                                                       .getName());
+        final String storeClassName = store.getClass()
+                                           .getName();
+        final String promptClassName = prompt.getClass()
+                                             .getName();
+        log.debug("Providing HostKeyPolicy store={} prompt={}", storeClassName, promptClassName);
         return new HostKeyPolicy(store, prompt);
     }
 }

@@ -118,7 +118,12 @@ public final class TerminalPanel extends JComponent {
 
     @Inject
     public TerminalPanel() {
-        this(new TerminalScreen(new TerminalSize(DEFAULT_COLUMNS, DEFAULT_ROWS), DEFAULT_SCROLLBACK));
+        this(defaultScreen());
+    }
+
+    private static TerminalScreen defaultScreen() {
+        final TerminalSize defaultSize = new TerminalSize(DEFAULT_COLUMNS, DEFAULT_ROWS);
+        return new TerminalScreen(defaultSize, DEFAULT_SCROLLBACK);
     }
 
     public TerminalPanel(TerminalScreen screen) {
@@ -323,8 +328,10 @@ public final class TerminalPanel extends JComponent {
         int border = outerBorderSize();
         int contentWidth = Math.max(1, getWidth() - border * 2);
         int contentHeight = Math.max(1, getHeight() - border * 2);
-        int columns = Math.max(1, contentWidth / Math.max(1, metrics.charWidth('W')));
-        int rows = Math.max(1, contentHeight / Math.max(1, metrics.getHeight()));
+        final int measuredCellWidth = Math.max(1, metrics.charWidth('W'));
+        final int measuredCellHeight = Math.max(1, metrics.getHeight());
+        int columns = Math.max(1, contentWidth / measuredCellWidth);
+        int rows = Math.max(1, contentHeight / measuredCellHeight);
         return new TerminalSize(columns, rows);
     }
 
@@ -360,7 +367,9 @@ public final class TerminalPanel extends JComponent {
      */
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
-        setFont(new Font(this.preferences.fontFamily(), Font.PLAIN, this.preferences.fontSize()));
+        final String fontFamily = this.preferences.fontFamily();
+        final int fontSize = this.preferences.fontSize();
+        setFont(new Font(fontFamily, Font.PLAIN, fontSize));
         setForeground(this.preferences.theme()
                                       .foreground());
         setBackground(this.preferences.theme()
@@ -1331,10 +1340,14 @@ public final class TerminalPanel extends JComponent {
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
         int border = outerBorderSize();
-        int column = Math.clamp((event.getX() - border) / cellWidth, 0, screen.size()
-                                                                              .columns() - 1);
-        int row = Math.clamp((event.getY() - border) / cellHeight, 0, screen.size()
-                                                                            .rows() - 1);
+        final int rawColumn = (event.getX() - border) / cellWidth;
+        final int maxColumn = screen.size()
+                                    .columns() - 1;
+        int column = Math.clamp(rawColumn, 0, maxColumn);
+        final int rawRow = (event.getY() - border) / cellHeight;
+        final int maxRow = screen.size()
+                                 .rows() - 1;
+        int row = Math.clamp(rawRow, 0, maxRow);
         return new TerminalPoint(column, row);
     }
 

@@ -100,15 +100,16 @@ final class SensitiveTextDialog {
         });
         saveButton.addActionListener(event -> {
             int index = entryList.getSelectedIndex();
+            final String entryName = nameField.getText()
+                                              .trim();
+            final String entryText = String.valueOf(valueField.getPassword());
             if (index < 0) {
-                SensitiveTextEntry entry = new SensitiveTextEntry("", nameField.getText()
-                                                                               .trim(), String.valueOf(valueField.getPassword()));
+                SensitiveTextEntry entry = new SensitiveTextEntry("", entryName, entryText);
                 listModel.addElement(entry);
                 entryList.setSelectedValue(entry, true);
             } else {
                 listModel.set(index, listModel.get(index)
-                                              .withNameAndText(nameField.getText()
-                                                                        .trim(), String.valueOf(valueField.getPassword())));
+                                              .withNameAndText(entryName, entryText));
             }
             log.debug("Sensitive text entry saved selectedIndex={} entryCount={}", entryList.getSelectedIndex(), listModel.size());
             persist(listModel, saver);

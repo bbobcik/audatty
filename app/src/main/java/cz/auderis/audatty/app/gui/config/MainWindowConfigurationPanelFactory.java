@@ -15,6 +15,7 @@ import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.audatty.settings.PortForwardingRule;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
@@ -177,8 +178,10 @@ public final class MainWindowConfigurationPanelFactory {
         addInheritedRow(panel, "Private key file", keyPanel, "Application default: none", () -> keyField.setText(""));
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
-            group.setAuthenticationSettings(new InheritableAuthenticationSettings(selectedNullable(authenticationBox), keyField.getText()
-                                                                                                                               .trim()));
+            final SavedServerAuthentication authentication = selectedNullable(authenticationBox);
+            final String privateKeyFile = keyField.getText()
+                                                  .trim();
+            group.setAuthenticationSettings(new InheritableAuthenticationSettings(authentication, privateKeyFile));
             log.info("Connection group authentication settings saved groupId={} authentication={}", group.id(), group.authenticationSettings()
                                                                                                                      .authentication());
             controller.saveSettings(frame);
@@ -211,13 +214,11 @@ public final class MainWindowConfigurationPanelFactory {
                                               .mcpAccessPreset());
         JPanel panel = editorPanel("[right]16[grow,fill]");
         panel.add(new JLabel("Saved server"), "");
-        panel.add(new JLabel(server.profile()
-                                   .name()), "growx, wrap");
+        final SavedServerProfile profile = server.profile();
+        panel.add(new JLabel(profile.name()), "growx, wrap");
         panel.add(new JLabel("Endpoint"), "");
-        panel.add(new JLabel(server.profile()
-                                   .username() + "@" + server.profile()
-                                                             .host() + ":" + server.profile()
-                                                                                   .port()), "growx, wrap");
+        final String endpoint = profile.username() + "@" + profile.host() + ":" + profile.port();
+        panel.add(new JLabel(endpoint), "growx, wrap");
         panel.add(new JLabel("MCP access"), "");
         panel.add(mcpAccessPreset, "growx, wrap");
         JButton connectButton = new JButton("Open Session");
@@ -227,7 +228,8 @@ public final class MainWindowConfigurationPanelFactory {
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
             SavedServerProfile old = server.profile();
-            server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), (McpAccessPreset) mcpAccessPreset.getSelectedItem(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+            final McpAccessPreset selectedAccessPreset = (McpAccessPreset) mcpAccessPreset.getSelectedItem();
+            server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), selectedAccessPreset, old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
             log.info("Saved server main settings saved serverId={} name={} mcpAccessPreset={}", server.profile()
                                                                                                       .id(), server.profile()
                                                                                                                    .name(), server.profile()
@@ -249,8 +251,9 @@ public final class MainWindowConfigurationPanelFactory {
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
             SavedServerProfile old = server.profile();
-            server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), presentationTitleField.getText()
-                                                                                                                                                                                                           .trim(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+            final String presentationTitle = presentationTitleField.getText()
+                                                                   .trim();
+            server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), presentationTitle, old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
             log.info("Saved server presentation settings saved serverId={} name={} hasTitle={}", server.profile()
                                                                                                        .id(), server.profile()
                                                                                                                     .name(), !server.profile()
@@ -266,7 +269,8 @@ public final class MainWindowConfigurationPanelFactory {
         SavedServerProfile profile = server.profile();
         JTextField nameField = new JTextField(profile.name(), 24);
         JTextField hostField = new JTextField(profile.host(), 24);
-        JTextField portField = new JTextField(Integer.toString(profile.port()), 8);
+        final String initialPortText = Integer.toString(profile.port());
+        JTextField portField = new JTextField(initialPortText, 8);
         JTextField userField = new JTextField(profile.username(), 24);
         JTextField startupField = new JTextField(profile.startupCommand(), 24);
 
@@ -284,12 +288,18 @@ public final class MainWindowConfigurationPanelFactory {
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
             try {
-                server.setProfile(new SavedServerProfile(profile.id(), nameField.getText()
-                                                                                .trim(), hostField.getText()
-                                                                                                  .trim(), Integer.parseInt(portField.getText()
-                                                                                                                                     .trim()), userField.getText()
-                                                                                                                                                        .trim(), profile.authentication(), profile.privateKeyFile(), startupField.getText()
-                                                                                                                                                                                                                                 .trim(), profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules()));
+                final String name = nameField.getText()
+                                             .trim();
+                final String host = hostField.getText()
+                                             .trim();
+                final String portText = portField.getText()
+                                                 .trim();
+                final int port = Integer.parseInt(portText);
+                final String username = userField.getText()
+                                                 .trim();
+                final String startupCommand = startupField.getText()
+                                                          .trim();
+                server.setProfile(new SavedServerProfile(profile.id(), name, host, port, username, profile.authentication(), profile.privateKeyFile(), startupCommand, profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules()));
                 controller.selectedNodeChanged();
                 log.info("Saved server connection settings saved serverId={} name={} host={} port={} username={}", server.profile()
                                                                                                                          .id(), server.profile()
@@ -301,7 +311,8 @@ public final class MainWindowConfigurationPanelFactory {
                 controller.refreshCurrentWorkspace(frame);
             } catch (RuntimeException exception) {
                 log.warn("Saved server connection settings validation failed serverId={}", profile.id(), exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+                final String errorMessage = exception.getMessage();
+                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         panel.add(saveButton, "skip, right");
@@ -337,8 +348,10 @@ public final class MainWindowConfigurationPanelFactory {
         saveButton.addActionListener(event -> {
             try {
                 SavedServerProfile old = server.profile();
-                server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), selectedNullable(authenticationBox), keyField.getText()
-                                                                                                                                                                    .trim(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+                final SavedServerAuthentication authentication = selectedNullable(authenticationBox);
+                final String privateKeyFile = keyField.getText()
+                                                      .trim();
+                server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), authentication, privateKeyFile, old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
                 controller.selectedNodeChanged();
                 log.info("Saved server authentication settings saved serverId={} name={} authentication={}", server.profile()
                                                                                                                    .id(), server.profile()
@@ -348,7 +361,8 @@ public final class MainWindowConfigurationPanelFactory {
                 controller.refreshCurrentWorkspace(frame);
             } catch (RuntimeException exception) {
                 log.warn("Saved server authentication settings validation failed serverId={}", profile.id(), exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+                final String errorMessage = exception.getMessage();
+                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         panel.add(saveButton, "skip, right");
@@ -378,7 +392,13 @@ public final class MainWindowConfigurationPanelFactory {
         saveButton.addActionListener(event -> {
             try {
                 SavedServerProfile old = server.profile();
-                server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(), ((Number) keepaliveIntervalSpinner.getValue()).intValue()), PortForwardingRuleLineCodec.parse(forwardingRules.getText())));
+                final boolean keepaliveEnabled = keepaliveEnabledBox.isSelected();
+                final Number keepaliveIntervalValue = (Number) keepaliveIntervalSpinner.getValue();
+                final int keepaliveIntervalSeconds = keepaliveIntervalValue.intValue();
+                final SshKeepaliveSettings keepaliveSettings = new SshKeepaliveSettings(keepaliveEnabled, keepaliveIntervalSeconds);
+                final String forwardingRuleText = forwardingRules.getText();
+                final List<PortForwardingRule> portForwardingRules = PortForwardingRuleLineCodec.parse(forwardingRuleText);
+                server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), keepaliveSettings, portForwardingRules));
                 log.info("Saved server network settings saved serverId={} name={} keepaliveEnabled={} forwardingRuleCount={}", server.profile()
                                                                                                                                      .id(), server.profile()
                                                                                                                                                   .name(), server.profile()
@@ -390,7 +410,8 @@ public final class MainWindowConfigurationPanelFactory {
             } catch (RuntimeException exception) {
                 log.warn("Saved server network settings validation failed serverId={}", server.profile()
                                                                                               .id(), exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+                final String errorMessage = exception.getMessage();
+                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         panel.add(saveButton, "skip, right");
@@ -423,8 +444,14 @@ public final class MainWindowConfigurationPanelFactory {
         saveButton.addActionListener(event -> {
             SavedServerProfile old = server.profile();
             InheritableTerminalPreferences oldPreferences = old.terminalPreferences();
-            InheritableTerminalPreferences updatedPreferences = new InheritableTerminalPreferences(oldPreferences.fontFamily(), oldPreferences.fontSize(), oldPreferences.theme(), oldPreferences.cursorStyle(), oldPreferences.fontRenderingMode(), oldPreferences.scrollbackSize(), selectedNullable(pasteBox), oldPreferences.borderColor(), oldPreferences.borderSize(), oldPreferences.tintColor(), oldPreferences.tintStrength(), oldPreferences.parserPluginId());
-            server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), updatedPreferences, old.mcpAccessPreset(), new AntiIdleSettings(enabledBox.isSelected(), ((Number) intervalSpinner.getValue()).intValue(), sequenceField.getText()), old.keepaliveSettings(), old.portForwardingRules()));
+            final PastePolicy pastePolicy = selectedNullable(pasteBox);
+            InheritableTerminalPreferences updatedPreferences = new InheritableTerminalPreferences(oldPreferences.fontFamily(), oldPreferences.fontSize(), oldPreferences.theme(), oldPreferences.cursorStyle(), oldPreferences.fontRenderingMode(), oldPreferences.scrollbackSize(), pastePolicy, oldPreferences.borderColor(), oldPreferences.borderSize(), oldPreferences.tintColor(), oldPreferences.tintStrength(), oldPreferences.parserPluginId());
+            final boolean antiIdleEnabled = enabledBox.isSelected();
+            final Number intervalValue = (Number) intervalSpinner.getValue();
+            final int intervalSeconds = intervalValue.intValue();
+            final String antiIdleSequence = sequenceField.getText();
+            final AntiIdleSettings antiIdleSettings = new AntiIdleSettings(antiIdleEnabled, intervalSeconds, antiIdleSequence);
+            server.setProfile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), updatedPreferences, old.mcpAccessPreset(), antiIdleSettings, old.keepaliveSettings(), old.portForwardingRules()));
             log.info("Saved server shell integration settings saved serverId={} name={} antiIdleEnabled={} pastePolicy={}", server.profile()
                                                                                                                                   .id(), server.profile()
                                                                                                                                                .name(), server.profile()
@@ -513,14 +540,25 @@ public final class MainWindowConfigurationPanelFactory {
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
             try {
-                InheritableTerminalPreferences updated = new InheritableTerminalPreferences(blankToNull(fontField.getText()), optionalInteger(fontSizeField.getText()), selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox), optionalInteger(scrollbackField.getText()), preferences.pastePolicy(), blankToNull(borderColorField.getText()), optionalInteger(borderSizeField.getText()), blankToNull(tintColorField.getText()), optionalInteger(tintStrengthField.getText()), preferences.parserPluginId());
+                final String fontFamily = blankToNull(fontField.getText());
+                final Integer fontSize = optionalInteger(fontSizeField.getText());
+                final TerminalThemeName theme = selectedNullable(themeBox);
+                final CursorStyle cursorStyle = selectedNullable(cursorBox);
+                final FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
+                final Integer scrollbackSize = optionalInteger(scrollbackField.getText());
+                final String borderColor = blankToNull(borderColorField.getText());
+                final Integer borderSize = optionalInteger(borderSizeField.getText());
+                final String tintColor = blankToNull(tintColorField.getText());
+                final Integer tintStrength = optionalInteger(tintStrengthField.getText());
+                InheritableTerminalPreferences updated = new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, preferences.pastePolicy(), borderColor, borderSize, tintColor, tintStrength, preferences.parserPluginId());
                 saveConsumer.accept(updated);
                 log.info("Terminal visual settings saved fontFamily={} fontSize={} cursor={} rendering={}", updated.fontFamily(), updated.fontSize(), updated.cursorStyle(), updated.fontRenderingMode());
                 controller.saveSettings(frame);
                 controller.refreshCurrentWorkspace(frame);
             } catch (RuntimeException exception) {
                 log.warn("Terminal visual settings validation failed", exception);
-                JOptionPane.showMessageDialog(frame, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+                final String errorMessage = exception.getMessage();
+                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         panel.add(saveButton, "skip, right");
@@ -539,7 +577,8 @@ public final class MainWindowConfigurationPanelFactory {
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
         JButton saveButton = new JButton("Save");
         saveButton.addActionListener(event -> {
-            InheritableTerminalPreferences updated = new InheritableTerminalPreferences(preferences.fontFamily(), preferences.fontSize(), preferences.theme(), preferences.cursorStyle(), preferences.fontRenderingMode(), preferences.scrollbackSize(), selectedNullable(pasteBox), preferences.borderColor(), preferences.borderSize(), preferences.tintColor(), preferences.tintStrength(), preferences.parserPluginId());
+            final PastePolicy pastePolicy = selectedNullable(pasteBox);
+            InheritableTerminalPreferences updated = new InheritableTerminalPreferences(preferences.fontFamily(), preferences.fontSize(), preferences.theme(), preferences.cursorStyle(), preferences.fontRenderingMode(), preferences.scrollbackSize(), pastePolicy, preferences.borderColor(), preferences.borderSize(), preferences.tintColor(), preferences.tintStrength(), preferences.parserPluginId());
             saveConsumer.accept(updated);
             log.info("Terminal shell integration settings saved pastePolicy={}", updated.pastePolicy());
             controller.saveSettings(frame);
@@ -590,14 +629,16 @@ public final class MainWindowConfigurationPanelFactory {
             JFileChooser chooser = new JFileChooser();
             if (!field.getText()
                       .isBlank()) {
-                chooser.setSelectedFile(Path.of(field.getText())
-                                            .toFile());
+                final String selectedPathText = field.getText();
+                final Path selectedPath = Path.of(selectedPathText);
+                chooser.setSelectedFile(selectedPath.toFile());
             }
             if (chooser.showOpenDialog(frame) == JFileChooser.APPROVE_OPTION) {
-                field.setText(chooser.getSelectedFile()
-                                     .toString());
-                log.debug("File selected from configuration chooser path={}", chooser.getSelectedFile()
-                                                                                     .toPath());
+                final Path selectedPath = chooser.getSelectedFile()
+                                                 .toPath();
+                final String selectedPathText = selectedPath.toString();
+                field.setText(selectedPathText);
+                log.debug("File selected from configuration chooser path={}", selectedPath);
             }
         });
         panel.add(field, "growx");
@@ -780,24 +821,31 @@ public final class MainWindowConfigurationPanelFactory {
                 int strength = Optional.ofNullable(optionalIntegerOrNull(tintStrengthField.getText()))
                                        .orElse(Optional.ofNullable(ancestor.tintStrength())
                                                        .orElse(0));
-                int alpha = Math.clamp((int) Math.round(90.0 * Math.clamp(strength, 0, 100) / 100.0), 0, 90);
+                final int clampedStrength = Math.clamp(strength, 0, 100);
+                final long roundedAlpha = Math.round(90.0 * clampedStrength / 100.0);
+                int alpha = Math.clamp((int) roundedAlpha, 0, 90);
 
                 graphics2d.setColor(theme.background());
                 graphics2d.fillRect(0, 0, getWidth(), getHeight());
                 if (borderSize > 0) {
                     graphics2d.setColor(borderColor);
                     graphics2d.fillRect(0, 0, getWidth(), borderSize);
-                    graphics2d.fillRect(0, Math.max(0, getHeight() - borderSize), getWidth(), borderSize);
+                    final int bottomBorderY = Math.max(0, getHeight() - borderSize);
+                    graphics2d.fillRect(0, bottomBorderY, getWidth(), borderSize);
                     graphics2d.fillRect(0, 0, borderSize, getHeight());
-                    graphics2d.fillRect(Math.max(0, getWidth() - borderSize), 0, borderSize, getHeight());
+                    final int rightBorderX = Math.max(0, getWidth() - borderSize);
+                    graphics2d.fillRect(rightBorderX, 0, borderSize, getHeight());
                 }
 
                 int innerX = borderSize + 6;
                 int innerY = borderSize + 6;
-                int innerWidth = Math.max(1, getWidth() - borderSize * 2 - 12);
-                int innerHeight = Math.max(1, getHeight() - borderSize * 2 - 12);
+                final int preferredInnerWidth = getWidth() - borderSize * 2 - 12;
+                int innerWidth = Math.max(1, preferredInnerWidth);
+                final int preferredInnerHeight = getHeight() - borderSize * 2 - 12;
+                int innerHeight = Math.max(1, preferredInnerHeight);
                 int gap = 3;
-                int gridWidth = Math.min(78, Math.max(42, innerWidth / 3));
+                final int minimumGridWidth = Math.max(42, innerWidth / 3);
+                int gridWidth = Math.min(78, minimumGridWidth);
                 int cellWidth = Math.max(1, (gridWidth - gap * 4) / 3);
                 int cellHeight = Math.max(1, (innerHeight - gap * 4) / 3);
                 for (int index = 0; index < sampleColors.length; index++) {
@@ -808,7 +856,11 @@ public final class MainWindowConfigurationPanelFactory {
                     graphics2d.setColor(sampleColors[index]);
                     graphics2d.fillRect(x, y, cellWidth, cellHeight);
                     if (tint != null && alpha > 0) {
-                        graphics2d.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
+                        final int tintRed = tint.getRed();
+                        final int tintGreen = tint.getGreen();
+                        final int tintBlue = tint.getBlue();
+                        final Color tintedCellColor = new Color(tintRed, tintGreen, tintBlue, alpha);
+                        graphics2d.setColor(tintedCellColor);
                         graphics2d.fillRect(x, y, cellWidth, cellHeight);
                     }
                     graphics2d.setColor(new Color(80, 80, 80));
@@ -816,15 +868,22 @@ public final class MainWindowConfigurationPanelFactory {
                 }
 
                 int textX = innerX + gridWidth + 12;
-                graphics2d.setFont(new Font(fontFamily, Font.PLAIN, Math.clamp(fontSize, 9, 22)));
+                final int previewFontSize = Math.clamp(fontSize, 9, 22);
+                graphics2d.setFont(new Font(fontFamily, Font.PLAIN, previewFontSize));
                 applyFontRendering(graphics2d, fontRenderingMode);
                 graphics2d.setColor(theme.foreground());
                 graphics2d.drawString("user@prod:~$ tail -f app.log", textX, innerY + 22);
                 graphics2d.drawString("WARN deploy window active", textX, innerY + 44);
                 graphics2d.drawString("OK   service healthy", textX, innerY + 66);
                 if (tint != null && alpha > 0) {
-                    graphics2d.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
-                    graphics2d.fillRect(borderSize, borderSize, Math.max(0, getWidth() - borderSize * 2), Math.max(0, getHeight() - borderSize * 2));
+                    final int tintRed = tint.getRed();
+                    final int tintGreen = tint.getGreen();
+                    final int tintBlue = tint.getBlue();
+                    final Color overlayColor = new Color(tintRed, tintGreen, tintBlue, alpha);
+                    graphics2d.setColor(overlayColor);
+                    final int overlayWidth = Math.max(0, getWidth() - borderSize * 2);
+                    final int overlayHeight = Math.max(0, getHeight() - borderSize * 2);
+                    graphics2d.fillRect(borderSize, borderSize, overlayWidth, overlayHeight);
                 }
             } finally {
                 graphics2d.dispose();

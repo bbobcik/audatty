@@ -49,8 +49,16 @@ final class CommandEditorDialog extends JDialog {
         editor.getDocument()
               .addDocumentListener((SimpleDocumentListener) event -> updateButtons());
 
-        sendButton.addActionListener(event -> send(CommandEditorModel.exact(editor.getText())));
-        sendEnterButton.addActionListener(event -> send(CommandEditorModel.withEnter(editor.getText())));
+        sendButton.addActionListener(event -> {
+            final String editorText = editor.getText();
+            final String commandText = CommandEditorModel.exact(editorText);
+            send(commandText);
+        });
+        sendEnterButton.addActionListener(event -> {
+            final String editorText = editor.getText();
+            final String commandText = CommandEditorModel.withEnter(editorText);
+            send(commandText);
+        });
         JButton clearButton = new JButton("Clear");
         clearButton.addActionListener(event -> editor.setText(""));
 
@@ -66,7 +74,8 @@ final class CommandEditorDialog extends JDialog {
     }
 
     private void updateButtons() {
-        boolean canSend = CommandEditorModel.canSend(editor.getText());
+        final String editorText = editor.getText();
+        boolean canSend = CommandEditorModel.canSend(editorText);
         sendButton.setEnabled(canSend);
         sendEnterButton.setEnabled(canSend);
     }

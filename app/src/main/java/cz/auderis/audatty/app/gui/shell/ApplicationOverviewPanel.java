@@ -18,7 +18,8 @@ public final class ApplicationOverviewPanel extends JPanel {
         add(new JLabel("Application"), "");
         add(new JLabel(applicationName), "growx, wrap");
         add(new JLabel("Sources"), "");
-        add(new JLabel(Integer.toString(sourceCount)), "growx, wrap");
+        final String sourceCountText = Integer.toString(sourceCount);
+        add(new JLabel(sourceCountText), "growx, wrap");
         JButton preferencesButton = new JButton("Application Preferences");
         preferencesButton.addActionListener(event -> preferencesAction.run());
         add(preferencesButton, "skip, right");

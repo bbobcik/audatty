@@ -100,7 +100,8 @@ public final class SshConfigParser {
 
         private int parsePort(String value) {
             try {
-                return Integer.parseInt(value.trim());
+                final String trimmedValue = value.trim();
+                return Integer.parseInt(trimmedValue);
             } catch (NumberFormatException exception) {
                 unsupported.add("Port");
                 return 22;

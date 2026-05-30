@@ -130,7 +130,9 @@ final class DiagnosticsDialog extends JDialog {
         table.setAutoCreateRowSorter(true);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
-        table.setRowHeight(Math.max(22, table.getRowHeight() + 4));
+        final int preferredRowHeight = table.getRowHeight() + 4;
+        final int rowHeight = Math.max(22, preferredRowHeight);
+        table.setRowHeight(rowHeight);
         table.getColumnModel()
              .getColumn(0)
              .setPreferredWidth(170);

@@ -114,7 +114,8 @@ public record TerminalOperation(TerminalOperationType type, Map<String, String> 
      */
     public int intAttribute(String name, int defaultValue) {
         try {
-            return Integer.parseInt(attribute(name));
+            final String attributeValue = attribute(name);
+            return Integer.parseInt(attributeValue);
         } catch (NumberFormatException exception) {
             return defaultValue;
         }

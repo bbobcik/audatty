@@ -20,7 +20,9 @@ public final class SshConfigVirtualSource {
      * Creates a source for the current user's default OpenSSH config file.
      */
     public static SshConfigVirtualSource userDefault() {
-        return new SshConfigVirtualSource(Path.of(System.getProperty("user.home"), ".ssh", "config"));
+        final String userHome = System.getProperty("user.home");
+        final Path sshConfigPath = Path.of(userHome, ".ssh", "config");
+        return new SshConfigVirtualSource(sshConfigPath);
     }
 
     /**
@@ -30,6 +32,7 @@ public final class SshConfigVirtualSource {
         if (!Files.exists(path)) {
             return List.of();
         }
-        return SshConfigParser.parse(Files.readString(path));
+        final String configText = Files.readString(path);
+        return SshConfigParser.parse(configText);
     }
 }

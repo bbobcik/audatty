@@ -139,9 +139,11 @@ final class InputSequenceDialog extends JDialog {
             return false;
         }
         try {
+            final String sequenceName = nameField.getText()
+                                                 .trim();
+            final String sequenceText = textArea.getText();
             InputSequence updated = listModel.get(index)
-                                             .withNameAndText(nameField.getText()
-                                                                       .trim(), textArea.getText());
+                                             .withNameAndText(sequenceName, sequenceText);
             listModel.set(index, updated);
             sequenceList.setSelectedIndex(index);
             saveAll();
@@ -150,7 +152,8 @@ final class InputSequenceDialog extends JDialog {
             return true;
         } catch (IllegalArgumentException exception) {
             log.warn("Input sequence validation failed", exception);
-            JOptionPane.showMessageDialog(this, exception.getMessage(), "Input Sequence", JOptionPane.ERROR_MESSAGE);
+            final String errorMessage = exception.getMessage();
+            JOptionPane.showMessageDialog(this, errorMessage, "Input Sequence", JOptionPane.ERROR_MESSAGE);
             return false;
         }
     }

@@ -121,12 +121,16 @@ final class TerminalScreenPainter {
         graphics.setFont(cellFont);
         graphics.drawString(cell.text(), x, y + baselineOffset);
         graphics.setFont(previousFont);
+        final int textWidth = metrics.stringWidth(cell.text());
+        final int displayCellWidth = cellWidth * cell.width();
+        final int decorationWidth = Math.max(textWidth, displayCellWidth);
         if (style.underline()) {
-            graphics.drawLine(x, y + baselineOffset + 1, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), y + baselineOffset + 1);
+            final int underlineY = y + baselineOffset + 1;
+            graphics.drawLine(x, underlineY, x + decorationWidth, underlineY);
         }
         if (style.strikethrough()) {
             int strikeY = y + Math.max(1, baselineOffset / 2);
-            graphics.drawLine(x, strikeY, x + Math.max(metrics.stringWidth(cell.text()), cellWidth * cell.width()), strikeY);
+            graphics.drawLine(x, strikeY, x + decorationWidth, strikeY);
         }
     }
 
@@ -138,9 +142,16 @@ final class TerminalScreenPainter {
             return;
         }
         Color tint = preferences.tintColor();
-        int alpha = Math.clamp((int) Math.round(90.0 * preferences.tintStrength() / 100.0), 0, 90);
-        graphics.setColor(new Color(tint.getRed(), tint.getGreen(), tint.getBlue(), alpha));
-        graphics.fillRect(border, border, Math.max(0, width - border * 2), Math.max(0, height - border * 2));
+        final long roundedAlpha = Math.round(90.0 * preferences.tintStrength() / 100.0);
+        int alpha = Math.clamp((int) roundedAlpha, 0, 90);
+        final int tintRed = tint.getRed();
+        final int tintGreen = tint.getGreen();
+        final int tintBlue = tint.getBlue();
+        final Color overlayColor = new Color(tintRed, tintGreen, tintBlue, alpha);
+        graphics.setColor(overlayColor);
+        final int overlayWidth = Math.max(0, width - border * 2);
+        final int overlayHeight = Math.max(0, height - border * 2);
+        graphics.fillRect(border, border, overlayWidth, overlayHeight);
     }
 
     private static void paintCursor(
@@ -175,9 +186,11 @@ final class TerminalScreenPainter {
         }
         graphics.setColor(preferences.borderColor());
         graphics.fillRect(0, 0, width, border);
-        graphics.fillRect(0, Math.max(0, height - border), width, border);
+        final int bottomBorderY = Math.max(0, height - border);
+        graphics.fillRect(0, bottomBorderY, width, border);
         graphics.fillRect(0, 0, border, height);
-        graphics.fillRect(Math.max(0, width - border), 0, border, height);
+        final int rightBorderX = Math.max(0, width - border);
+        graphics.fillRect(rightBorderX, 0, border, height);
     }
 
     /**

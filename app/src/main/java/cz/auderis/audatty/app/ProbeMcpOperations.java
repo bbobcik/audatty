@@ -194,11 +194,13 @@ final class ProbeMcpOperations implements McpOperations {
                                                                                        .isBlank()) {
             return Optional.empty();
         }
+        final Path privateKeyPath = Path.of(profile.privateKeyFile());
+        final SshAuthentication authentication = new SshAuthentication.PublicKeyFile(privateKeyPath);
         return Optional.of(new SshConnectionParameters(
                 profile.host(),
                 profile.port(),
                 profile.username(),
-                new SshAuthentication.PublicKeyFile(Path.of(profile.privateKeyFile())),
+                authentication,
                 null,
                 SshKeepalivePolicy.disabled()));
     }

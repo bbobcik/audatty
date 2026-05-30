@@ -27,6 +27,7 @@ public final class TerminalParser implements TerminalStreamParser {
     private TerminalStringControlKind stringControlKind;
     private int stringControlBytes;
     private boolean stringControlLimitExceeded;
+
     public TerminalParser(TerminalScreen screen) {
         this(screen, TerminalParserOptions.defaults(), TerminalSemanticEventListener.IGNORE);
     }
@@ -531,84 +532,104 @@ public final class TerminalParser implements TerminalStreamParser {
         List<Integer> values = parseParameters(parameterText);
         switch (finalByte) {
             case '@' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_CHARACTERS, oneBased(values, 0)));
-                screen.insertCharacters(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_CHARACTERS, count));
+                screen.insertCharacters(count);
             }
             case 'A' -> {
-                emitOperation(TerminalOperation.cursorMove(0, -oneBased(values, 0)));
-                screen.moveCursorBy(0, -oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.cursorMove(0, -count));
+                screen.moveCursorBy(0, -count);
             }
             case 'B' -> {
-                emitOperation(TerminalOperation.cursorMove(0, oneBased(values, 0)));
-                screen.moveCursorBy(0, oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.cursorMove(0, count));
+                screen.moveCursorBy(0, count);
             }
             case 'C' -> {
-                emitOperation(TerminalOperation.cursorMove(oneBased(values, 0), 0));
-                screen.moveCursorBy(oneBased(values, 0), 0);
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.cursorMove(count, 0));
+                screen.moveCursorBy(count, 0);
             }
             case 'D' -> {
-                emitOperation(TerminalOperation.cursorMove(-oneBased(values, 0), 0));
-                screen.moveCursorBy(-oneBased(values, 0), 0);
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.cursorMove(-count, 0));
+                screen.moveCursorBy(-count, 0);
             }
             case 'E' -> {
-                emitOperation(TerminalOperation.cursorMove(0, oneBased(values, 0)));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.cursorMove(0, count));
                 emitOperation(TerminalOperation.control("carriage-return"));
-                screen.moveCursorBy(0, oneBased(values, 0));
+                screen.moveCursorBy(0, count);
                 screen.carriageReturn();
             }
             case 'F' -> {
-                emitOperation(TerminalOperation.cursorMove(0, -oneBased(values, 0)));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.cursorMove(0, -count));
                 emitOperation(TerminalOperation.control("carriage-return"));
-                screen.moveCursorBy(0, -oneBased(values, 0));
+                screen.moveCursorBy(0, -count);
                 screen.carriageReturn();
             }
             case 'G' -> {
-                emitOperation(TerminalOperation.cursorPosition(oneBased(values, 0) - 1, screen.cursor()
-                                                                                              .row()));
-                screen.moveCursorTo(oneBased(values, 0) - 1, screen.cursor()
-                                                                   .row());
+                final int column = oneBased(values, 0) - 1;
+                final int row = screen.cursor()
+                                      .row();
+                emitOperation(TerminalOperation.cursorPosition(column, row));
+                screen.moveCursorTo(column, row);
             }
             case 'H', 'f' -> {
-                emitOperation(TerminalOperation.cursorPosition(oneBased(values, 1) - 1, oneBased(values, 0) - 1));
-                screen.moveCursorTo(oneBased(values, 1) - 1, oneBased(values, 0) - 1);
+                final int column = oneBased(values, 1) - 1;
+                final int row = oneBased(values, 0) - 1;
+                emitOperation(TerminalOperation.cursorPosition(column, row));
+                screen.moveCursorTo(column, row);
             }
             case 'd' -> {
-                emitOperation(TerminalOperation.cursorPosition(screen.cursor()
-                                                                     .column(), oneBased(values, 0) - 1));
-                screen.moveCursorTo(screen.cursor()
-                                          .column(), oneBased(values, 0) - 1);
+                final int column = screen.cursor()
+                                         .column();
+                final int row = oneBased(values, 0) - 1;
+                emitOperation(TerminalOperation.cursorPosition(column, row));
+                screen.moveCursorTo(column, row);
             }
             case 'J' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_DISPLAY, valueOrDefault(values, 0, 0)));
-                screen.eraseDisplay(valueOrDefault(values, 0, 0));
+                final int mode = valueOrDefault(values, 0, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_DISPLAY, mode));
+                screen.eraseDisplay(mode);
             }
             case 'K' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_LINE, valueOrDefault(values, 0, 0)));
-                screen.eraseLine(valueOrDefault(values, 0, 0));
+                final int mode = valueOrDefault(values, 0, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_LINE, mode));
+                screen.eraseLine(mode);
             }
             case 'X' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_CHARACTERS, oneBased(values, 0)));
-                screen.eraseCharacters(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_CHARACTERS, count));
+                screen.eraseCharacters(count);
             }
             case 'L' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_LINES, oneBased(values, 0)));
-                screen.insertLines(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_LINES, count));
+                screen.insertLines(count);
             }
             case 'M' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_LINES, oneBased(values, 0)));
-                screen.deleteLines(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_LINES, count));
+                screen.deleteLines(count);
             }
             case 'P' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_CHARACTERS, oneBased(values, 0)));
-                screen.deleteCharacters(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.DELETE_CHARACTERS, count));
+                screen.deleteCharacters(count);
             }
             case 'S' -> {
-                emitOperation(TerminalOperation.withCount(TerminalOperationType.SCROLL, oneBased(values, 0)));
-                screen.scrollUp(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.SCROLL, count));
+                screen.scrollUp(count);
             }
             case 'T' -> {
-                emitOperation(new TerminalOperation(TerminalOperationType.SCROLL, java.util.Map.of("count", Integer.toString(oneBased(values, 0)), "direction", "down")));
-                screen.scrollDown(oneBased(values, 0));
+                final int count = oneBased(values, 0);
+                final String countText = Integer.toString(count);
+                emitOperation(new TerminalOperation(TerminalOperationType.SCROLL, java.util.Map.of("count", countText, "direction", "down")));
+                screen.scrollDown(count);
             }
             case 'r' -> applyScrollRegion(values);
             case 'q' -> applyCursorShape(rawParameters);

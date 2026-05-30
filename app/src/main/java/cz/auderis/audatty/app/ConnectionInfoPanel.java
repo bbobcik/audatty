@@ -32,9 +32,11 @@ final class ConnectionInfoPanel extends JComponent {
                 parameters.username(),
                 authenticationKind(parameters));
         setLayout(new MigLayout("insets 8, fillx", "[grow]", "[]"));
-        JLabel summary = new JLabel(summary(parameters));
-        summary.setFont(summary.getFont()
-                               .deriveFont(Font.BOLD));
+        final String summaryText = summary(parameters);
+        JLabel summary = new JLabel(summaryText);
+        final Font summaryFont = summary.getFont()
+                                        .deriveFont(Font.BOLD);
+        summary.setFont(summaryFont);
         add(summary, "growx");
         installDetailsGestures();
     }

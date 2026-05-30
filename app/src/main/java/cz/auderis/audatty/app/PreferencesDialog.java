@@ -156,7 +156,8 @@ public final class PreferencesDialog {
                 return Optional.of(updated);
             } catch (RuntimeException exception) {
                 log.warn("Application preferences validation failed", exception);
-                JOptionPane.showMessageDialog(owner, exception.getMessage(), "Validation Error", JOptionPane.ERROR_MESSAGE);
+                final String errorMessage = exception.getMessage();
+                JOptionPane.showMessageDialog(owner, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         }
     }
@@ -339,10 +340,11 @@ public final class PreferencesDialog {
      * Lets the user choose the choose font value.
      */
     private void chooseFont(JTextField target) {
-        JComboBox<String> fonts = new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment()
-                                                                     .getAvailableFontFamilyNames());
-        fonts.setSelectedItem(target.getText()
-                                    .isBlank() ? Font.MONOSPACED : target.getText());
+        final String[] fontFamilyNames = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                                                            .getAvailableFontFamilyNames();
+        JComboBox<String> fonts = new JComboBox<>(fontFamilyNames);
+        final String targetText = target.getText();
+        fonts.setSelectedItem(targetText.isBlank() ? Font.MONOSPACED : targetText);
         int result = JOptionPane.showConfirmDialog(null, fonts, "Choose Font", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
         if (result == JOptionPane.OK_OPTION) {
             target.setText(String.valueOf(fonts.getSelectedItem()));
@@ -385,10 +387,12 @@ public final class PreferencesDialog {
         JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", ""));
         JButton chooseButton = new JButton("Choose");
         chooseButton.addActionListener(event -> {
-            Color current = parseColor(field.getText()).orElse(Color.WHITE);
+            final String colorText = field.getText();
+            Color current = parseColor(colorText).orElse(Color.WHITE);
             Color selected = JColorChooser.showDialog(panel, "Choose Color", current);
             if (selected != null) {
-                field.setText(String.format("#%02X%02X%02X", selected.getRed(), selected.getGreen(), selected.getBlue()));
+                final String selectedColor = String.format("#%02X%02X%02X", selected.getRed(), selected.getGreen(), selected.getBlue());
+                field.setText(selectedColor);
             }
         });
         panel.add(field, "growx");

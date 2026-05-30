@@ -41,7 +41,9 @@ public final class ConnectDialog {
     public Optional<SshConnectionParameters> show(Frame owner, ApplicationSettings settings) {
         log.trace("Showing ad-hoc SSH connection dialog");
         hostField.setText(settings.lastHost());
-        portField.setText(Integer.toString(settings.lastPort()));
+        final int lastPort = settings.lastPort();
+        final String lastPortText = Integer.toString(lastPort);
+        portField.setText(lastPortText);
         usernameField.setText(settings.lastUsername());
         keyFileField.setText(settings.lastPrivateKeyFile());
         if (!settings.lastPrivateKeyFile()
@@ -68,7 +70,8 @@ public final class ConnectDialog {
                 return parameters;
             } catch (IllegalArgumentException exception) {
                 log.warn("Ad-hoc SSH connection settings validation failed", exception);
-                JOptionPane.showMessageDialog(owner, exception.getMessage(), "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
+                final String errorMessage = exception.getMessage();
+                JOptionPane.showMessageDialog(owner, errorMessage, "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
             }
         }
     }
@@ -140,12 +143,12 @@ public final class ConnectDialog {
     private void chooseKeyFile(Frame owner) {
         JFileChooser chooser = new JFileChooser();
         if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
-            keyFileField.setText(chooser.getSelectedFile()
-                                        .toPath()
-                                        .toString());
+            final Path selectedKeyPath = chooser.getSelectedFile()
+                                                .toPath();
+            final String selectedKeyFile = selectedKeyPath.toString();
+            keyFileField.setText(selectedKeyFile);
             publicKeyAuthentication.setSelected(true);
-            log.debug("Private key file selected for ad-hoc SSH connection path={}", chooser.getSelectedFile()
-                                                                                            .toPath());
+            log.debug("Private key file selected for ad-hoc SSH connection path={}", selectedKeyPath);
             validateKeyFile(owner);
         }
     }
@@ -160,8 +163,10 @@ public final class ConnectDialog {
             JOptionPane.showMessageDialog(owner, "Private key file is not selected", "Private Key", JOptionPane.WARNING_MESSAGE);
             return;
         }
-        SshPrivateKeyValidationResult result = keyValidator.validate(Path.of(keyFileField.getText()
-                                                                                         .trim()));
+        final String privateKeyFile = keyFileField.getText()
+                                                  .trim();
+        final Path privateKeyPath = Path.of(privateKeyFile);
+        SshPrivateKeyValidationResult result = keyValidator.validate(privateKeyPath);
         log.info("Private key validation completed valid={} message={}", result.valid(), result.message());
         int type = result.valid() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE;
         JOptionPane.showMessageDialog(owner, result.message(), "Private Key", type);
@@ -172,8 +177,9 @@ public final class ConnectDialog {
      */
     private int parsePort() {
         try {
-            int port = Integer.parseInt(portField.getText()
-                                                 .trim());
+            final String portText = portField.getText()
+                                             .trim();
+            int port = Integer.parseInt(portText);
             if (port <= 0 || port > 65_535) {
                 throw new IllegalArgumentException("Port must be between 1 and 65535");
             }
@@ -187,8 +193,9 @@ public final class ConnectDialog {
      * Validates the validated public key authentication input before it is used.
      */
     private SshAuthentication validatedPublicKeyAuthentication() {
-        Path path = Path.of(keyFileField.getText()
-                                        .trim());
+        final String privateKeyFile = keyFileField.getText()
+                                                  .trim();
+        Path path = Path.of(privateKeyFile);
         SshPrivateKeyValidationResult result = keyValidator.validate(path);
         if (!result.valid()) {
             throw new IllegalArgumentException(result.message());

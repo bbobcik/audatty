@@ -129,7 +129,8 @@ public final class AudattyLogging {
     }
 
     private static Path audattyHome() {
-        return Path.of(System.getProperty("user.home"), ".audatty");
+        final String userHome = System.getProperty("user.home");
+        return Path.of(userHome, ".audatty");
     }
 
     /**

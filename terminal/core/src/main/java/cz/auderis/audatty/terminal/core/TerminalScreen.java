@@ -395,7 +395,10 @@ public final class TerminalScreen {
      * Handles the tab operation.
      */
     public void tab() {
-        moveCursorTo(Math.min(nextTabStop(cursor.column()), size.columns() - 1), cursor.row());
+        final int nextTabColumn = nextTabStop(cursor.column());
+        final int lastColumn = size.columns() - 1;
+        final int targetColumn = Math.min(nextTabColumn, lastColumn);
+        moveCursorTo(targetColumn, cursor.row());
     }
 
     /**
@@ -485,7 +488,8 @@ public final class TerminalScreen {
      * Handles the erase characters operation.
      */
     public void eraseCharacters(int count) {
-        int endColumn = Math.min(size.columns(), cursor.column() + Math.max(0, count));
+        final int positiveCount = Math.max(0, count);
+        int endColumn = Math.min(size.columns(), cursor.column() + positiveCount);
         for (int column = cursor.column(); column < endColumn; column++) {
             blankCell(column, cursor.row());
         }
@@ -794,9 +798,11 @@ public final class TerminalScreen {
         if (alternateScreen && mainBuffer != null) {
             mainBuffer = resizeBuffer(mainBuffer, size, newSize, mainStyle == null ? currentStyle : mainStyle);
             if (mainCursor != null) {
+                final int mainColumn = Math.min(mainCursor.column(), newSize.columns() - 1);
+                final int mainRow = Math.min(mainCursor.row(), newSize.rows() - 1);
                 mainCursor = new TerminalCursor(
-                        Math.min(mainCursor.column(), newSize.columns() - 1),
-                        Math.min(mainCursor.row(), newSize.rows() - 1),
+                        mainColumn,
+                        mainRow,
                         mainCursor.visible());
             }
         }
@@ -805,9 +811,11 @@ public final class TerminalScreen {
         buffer = resized;
         scrollTop = 0;
         scrollBottom = newSize.rows() - 1;
+        final int cursorColumn = Math.min(cursor.column(), newSize.columns() - 1);
+        final int cursorRow = Math.min(cursor.row(), newSize.rows() - 1);
         cursor = new TerminalCursor(
-                Math.min(cursor.column(), newSize.columns() - 1),
-                Math.min(cursor.row(), newSize.rows() - 1),
+                cursorColumn,
+                cursorRow,
                 cursor.visible());
         pendingWrap = false;
     }

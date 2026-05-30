@@ -49,7 +49,9 @@ public final class TerminalSimulatorFrame extends JFrame {
      */
     public TerminalSimulatorFrame() {
         super("Audatty Terminal Simulator");
-        this.terminalPanel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 1_000));
+        final TerminalSize defaultTerminalSize = new TerminalSize(80, 24);
+        final TerminalScreen terminalScreen = new TerminalScreen(defaultTerminalSize, 1_000);
+        this.terminalPanel = new TerminalPanel(terminalScreen);
         this.recorder = new TerminalScenarioRecorder();
         this.decoder = new TerminalScenarioTextDecoder();
         this.inputEncoder = new TerminalInputEncoder();
@@ -140,7 +142,8 @@ public final class TerminalSimulatorFrame extends JFrame {
      * Coordinates the send escaped input helper behavior for the surrounding workflow.
      */
     private void sendEscapedInput() {
-        byte[] bytes = decoder.decode(serverOutputArea.getText());
+        final String serverOutputText = serverOutputArea.getText();
+        byte[] bytes = decoder.decode(serverOutputText);
         terminalPanel.acceptOutput(bytes);
         recorder.recordServerOutput(bytes, "escaped");
         refreshDiagnostics();

@@ -60,7 +60,9 @@ public record SshConfigHost(
         if (value == null || value.isBlank() || !value.startsWith("~/")) {
             return value == null ? "" : value;
         }
-        return Path.of(System.getProperty("user.home"), value.substring(2))
+        final String userHome = System.getProperty("user.home");
+        final String relativePath = value.substring(2);
+        return Path.of(userHome, relativePath)
                    .toString();
     }
 }

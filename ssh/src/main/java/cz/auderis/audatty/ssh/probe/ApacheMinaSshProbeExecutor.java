@@ -138,7 +138,9 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
     }
 
     private Duration elapsedSince(long startedAt) {
-        return Duration.ofNanos(Math.max(0, System.nanoTime() - startedAt));
+        final long elapsedNanos = System.nanoTime() - startedAt;
+        final long nonNegativeElapsedNanos = Math.max(0, elapsedNanos);
+        return Duration.ofNanos(nonNegativeElapsedNanos);
     }
 
 }

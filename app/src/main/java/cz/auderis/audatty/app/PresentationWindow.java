@@ -295,8 +295,12 @@ final class PresentationWindow extends JFrame {
             }
             for (Component component : getComponentsInLayer(JLayeredPane.PALETTE_LAYER)) {
                 Dimension preferred = component.getPreferredSize();
-                int width = Math.min(Math.max(preferred.width, getWidth() / 2), Math.max(1, getWidth() - 80));
-                int height = Math.min(Math.max(preferred.height, 48), Math.max(48, getHeight() / 3));
+                final int minimumWidth = Math.max(preferred.width, getWidth() / 2);
+                final int maximumWidth = Math.max(1, getWidth() - 80);
+                int width = Math.min(minimumWidth, maximumWidth);
+                final int minimumHeight = Math.max(preferred.height, 48);
+                final int maximumHeight = Math.max(48, getHeight() / 3);
+                int height = Math.min(minimumHeight, maximumHeight);
                 int x = Math.max(0, (getWidth() - width) / 2);
                 int bandTop = getHeight() * 2 / 3;
                 int y = bandTop + Math.max(0, (getHeight() - bandTop - height) / 2);

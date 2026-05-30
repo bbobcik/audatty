@@ -17,7 +17,10 @@ public final class TerminalMouseEncoder {
      * Handles the encode press operation.
      */
     public byte[] encodePress(Component source, MouseEvent event, TerminalSize size) {
-        return sgrMouse(buttonCode(event), column(source, event, size), row(source, event, size), true);
+        final int buttonCode = buttonCode(event);
+        final int column = column(source, event, size);
+        final int row = row(source, event, size);
+        return sgrMouse(buttonCode, column, row, true);
     }
 
     private byte[] sgrMouse(int buttonCode, int column, int row, boolean pressed) {
@@ -37,18 +40,25 @@ public final class TerminalMouseEncoder {
     }
 
     private int column(Component source, MouseEvent event, TerminalSize size) {
-        return Math.clamp(((long) event.getX() * size.columns()) / Math.max(1, source.getWidth()) + 1, 1, size.columns());
+        final int sourceWidth = Math.max(1, source.getWidth());
+        final long scaledColumn = ((long) event.getX() * size.columns()) / sourceWidth + 1;
+        return Math.clamp(scaledColumn, 1, size.columns());
     }
 
     private int row(Component source, MouseEvent event, TerminalSize size) {
-        return Math.clamp(((long) event.getY() * size.rows()) / Math.max(1, source.getHeight()) + 1, 1, size.rows());
+        final int sourceHeight = Math.max(1, source.getHeight());
+        final long scaledRow = ((long) event.getY() * size.rows()) / sourceHeight + 1;
+        return Math.clamp(scaledRow, 1, size.rows());
     }
 
     /**
      * Handles the encode release operation.
      */
     public byte[] encodeRelease(Component source, MouseEvent event, TerminalSize size) {
-        return sgrMouse(buttonCode(event), column(source, event, size), row(source, event, size), false);
+        final int buttonCode = buttonCode(event);
+        final int column = column(source, event, size);
+        final int row = row(source, event, size);
+        return sgrMouse(buttonCode, column, row, false);
     }
 
     /**
@@ -56,6 +66,8 @@ public final class TerminalMouseEncoder {
      */
     public byte[] encodeWheel(Component source, MouseWheelEvent event, TerminalSize size) {
         int code = event.getWheelRotation() < 0 ? 64 : 65;
-        return sgrMouse(code, column(source, event, size), row(source, event, size), true);
+        final int column = column(source, event, size);
+        final int row = row(source, event, size);
+        return sgrMouse(code, column, row, true);
     }
 }

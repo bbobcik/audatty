@@ -65,7 +65,9 @@ public final class FileKnownHostsStore implements KnownHostsStore {
             return Optional.empty();
         }
         try {
-            return Optional.of(new HostKeyIdentity(hostPort[0], Integer.parseInt(hostPort[1]), parts.get(1), parts.get(2)));
+            final int port = Integer.parseInt(hostPort[1]);
+            final HostKeyIdentity identity = new HostKeyIdentity(hostPort[0], port, parts.get(1), parts.get(2));
+            return Optional.of(identity);
         } catch (IllegalArgumentException exception) {
             log.warn("Ignoring malformed SSH known-hosts line hostAndPort={}", parts.getFirst(), exception);
             return Optional.empty();
