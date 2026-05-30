@@ -13,15 +13,35 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Provides default mcp protocol service behavior for MCP server code.
  */
-
 @Slf4j
 public final class DefaultMcpProtocolService implements McpProtocolService {
 
     static final String PROTOCOL_VERSION = "2025-11-25";
+    private static final Set<String> SUPPORTED_PROTOCOL_VERSIONS = Set.of(PROTOCOL_VERSION);
+    private static final String SERVER_DESCRIPTION = """
+            Audatty is a desktop SSH terminal and connection manager with a Model Context Protocol interface.
+            The MCP server exposes bounded, policy-aware access to application status, saved connection profiles, active terminal sessions, diagnostics, terminal control workflows, and SSH probes.
+            It is intended for inspection, automation support, and controlled terminal-session workflows while preserving Audatty's normal SSH authentication, host-key verification, input-safety, and redaction policies.
+            """;
+    private static final String CLIENT_INSTRUCTIONS = """
+            Use read-only resources and tools first to inspect application status, connection profiles, active sessions, diagnostics, and available probes.
+            Treat mutating terminal-control tools as privileged operations that require the configured MCP exposure policy and an active control grant.
+            Request and hold a control grant before sending text, keys, paste payloads, command workflow requests, or cancellation requests to a terminal session.
+            Route command automation through terminal.command.run and terminal.command.wait when possible, and interpret wait confidence and reason codes instead of assuming shell completion from raw text.
+            Read-only tools and resources are intended for inspection and automation planning.
+            Mutating tools should be audited and may be rejected by policy, missing grants, session state, timeout, cancellation, or normal SSH verification and authentication failures.
+            """;
+    private static final Map<String, Object> SERVER_INFO = orderedMap(
+            "name", "Audatty",
+            "title", "Audatty - advanced SSH client",
+            "version", "0.1.0-SNAPSHOT",
+            "description", SERVER_DESCRIPTION
+    );
 
     private final McpMethodRegistry registry;
     private final ObjectMapper objectMapper;
@@ -62,7 +82,7 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
 
     private Object resultFor(String method, Map<String, Object> request) {
         return switch (method) {
-            case "initialize" -> initializeResult();
+            case "initialize" -> initializeResult(request);
             case "ping" -> Map.of();
             case "resources/list" -> resourcesListResult();
             case "resources/read" -> resourcesReadResult(request);
@@ -97,15 +117,24 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
     /**
      * Coordinates the initialize result helper behavior for the surrounding workflow.
      */
-    private Map<String, Object> initializeResult() {
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> initializeResult(Map<String, Object> request) {
+        final Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
+        final String requestedProtocolVersion = String.valueOf(params.getOrDefault("protocolVersion", ""));
+        final String negotiatedVersion;
+        if (SUPPORTED_PROTOCOL_VERSIONS.contains(requestedProtocolVersion)) {
+            negotiatedVersion = requestedProtocolVersion;
+        } else {
+            log.warn("MCP client protocol version not supported: {}", requestedProtocolVersion);
+            negotiatedVersion = PROTOCOL_VERSION;
+        }
         return orderedMap(
-                "protocolVersion", PROTOCOL_VERSION,
+                "protocolVersion", negotiatedVersion,
                 "capabilities", orderedMap(
                         "resources", Map.of(),
                         "tools", Map.of()),
-                "serverInfo", orderedMap(
-                        "name", "Audatty",
-                        "version", "0.1.0-SNAPSHOT"));
+                "serverInfo", SERVER_INFO,
+                "instructions", CLIENT_INSTRUCTIONS);
     }
 
     /**
@@ -132,7 +161,8 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 List.of(orderedMap(
                         "uri", uri,
                         "mimeType", "application/json",
-                        "text", toJson(value))));
+                        "text", toJson(value)))
+        );
     }
 
     private Map<String, Object> toolsListResult() {
@@ -153,18 +183,20 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         Map<String, Object> arguments = (Map<String, Object>) params.getOrDefault("arguments", Map.of());
         Object value = registry.callTool(name, arguments);
         return Map.of(
-                "content",
-                List.of(orderedMap(
-                        "type", "text",
-                        "text", toJson(value))),
-                "isError",
-                false);
+            "content", List.of(
+                orderedMap(
+                    "type", "text",
+                    "text", toJson(value)
+                )
+            ),
+            "isError", false
+        );
     }
 
     /**
      * Coordinates the ordered map helper behavior for the surrounding workflow.
      */
-    private Map<String, Object> orderedMap(Object... entries) {
+    private static Map<String, Object> orderedMap(Object... entries) {
         Map<String, Object> result = new LinkedHashMap<>();
         for (int index = 0; index < entries.length; index += 2) {
             result.put(String.valueOf(entries[index]), entries[index + 1]);
@@ -180,8 +212,7 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 "uri", resource.uri(),
                 "name", resource.name(),
                 "mimeType", resource.mimeType());
-        if (!resource.description()
-                     .isBlank()) {
+        if (!resource.description().isBlank()) {
             metadata.put("description", resource.description());
         }
         return metadata;
@@ -203,8 +234,7 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 "name", tool.name(),
                 "inputSchema", tool.inputSchema(),
                 "annotations", annotations(tool.annotations()));
-        if (!tool.description()
-                 .isBlank()) {
+        if (!tool.description().isBlank()) {
             metadata.put("description", tool.description());
         }
         return metadata;
@@ -219,8 +249,7 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
                 "destructiveHint", annotations.destructiveHint(),
                 "idempotentHint", annotations.idempotentHint(),
                 "openWorldHint", annotations.openWorldHint());
-        if (!annotations.title()
-                        .isBlank()) {
+        if (!annotations.title().isBlank()) {
             metadata.put("title", annotations.title());
         }
         return metadata;

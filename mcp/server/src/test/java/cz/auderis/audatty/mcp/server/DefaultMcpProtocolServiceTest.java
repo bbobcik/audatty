@@ -5,6 +5,8 @@ import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
 import cz.auderis.audatty.mcp.api.McpToolAnnotations;
 import cz.auderis.audatty.mcp.api.McpToolDescriptor;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;
@@ -30,10 +32,11 @@ class DefaultMcpProtocolServiceTest {
     @Test
     void shouldReturnInitializeCapabilities() {
         // When
-        Object response = service.handle(Map.of(
+        Map<String, Object> request = Map.of(
                 "jsonrpc", "2.0",
                 "id", 1,
-                "method", "initialize"));
+                "method", "initialize");
+        Object response = service.handle(request);
 
         // Then
         assertThat(response)
@@ -41,6 +44,65 @@ class DefaultMcpProtocolServiceTest {
                 .extractingByKey("result")
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .containsEntry("protocolVersion", "2025-11-25");
+    }
+
+    /**
+     * Verifies protocol negotiation in the initialize response.
+     */
+    @ParameterizedTest
+    @CsvSource({
+            "2025-11-25, 2025-11-25",
+            "2024-11-05, 2025-11-25"
+    })
+    void shouldNegotiateInitializeProtocolVersion(String requestedVersion, String expectedVersion) {
+        // When
+        Map<String, Object> request = Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "initialize",
+                "params", Map.of("protocolVersion", requestedVersion));
+        Object response = service.handle(request);
+
+        // Then
+        assertThat(response)
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .extractingByKey("result")
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .containsEntry("protocolVersion", expectedVersion);
+    }
+
+    /**
+     * Coordinates the should return initialize description helper behavior for the surrounding workflow.
+     */
+    @Test
+    void shouldReturnInitializeDescription() {
+        // When
+        Map<String, Object> request = Map.of(
+                "jsonrpc", "2.0",
+                "id", 1,
+                "method", "initialize");
+        Object response = service.handle(request);
+
+        // Then
+        assertThat(response)
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .extractingByKey("result")
+                .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                .satisfies(result -> {
+                    assertThat(result.get("instructions"))
+                            .asString()
+                            .contains("control grant")
+                            .contains("terminal.command.wait")
+                            .contains("Do not expect this interface to expose raw terminal transcripts");
+                    assertThat(result.get("serverInfo"))
+                            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                            .extractingByKey("description")
+                            .asString()
+                            .contains("desktop SSH terminal")
+                            .contains("diagnostics")
+                            .contains("SSH probes")
+                            .contains("host-key verification");
+                });
     }
 
     /**
