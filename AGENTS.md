@@ -22,3 +22,4 @@
   use one logical change per commit, prefix the subject with the current ticket such as `ATY-8`,
   write a concise imperative subject such as `Add`, `Fix`, `Improve`, `Align`, or `Cover`,
   and omit a body unless the change genuinely needs extra context.
+- When applicable, prefer using intellij-index MCP tools for code navigation and refactoring.
