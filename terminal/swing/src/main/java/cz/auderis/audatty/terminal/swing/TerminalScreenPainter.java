@@ -46,7 +46,14 @@ final class TerminalScreenPainter {
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()
                                                 .columns(); column++) {
-                paintCell(graphics, screen, preferences, font, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
+                paintCellBackground(graphics, screen, preferences, cellWidth, cellHeight, border, column, row, selection);
+            }
+        }
+        for (int row = 0; row < screen.size()
+                                      .rows(); row++) {
+            for (int column = 0; column < screen.size()
+                                                .columns(); column++) {
+                paintCellForeground(graphics, screen, preferences, font, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
             }
         }
         paintTint(graphics, preferences, border, width, height);
@@ -77,7 +84,44 @@ final class TerminalScreenPainter {
         return preferences.borderColor() == null ? 0 : preferences.borderSize();
     }
 
-    private static void paintCell(
+    private static void paintCellBackground(
+            Graphics2D graphics,
+            TerminalScreen screen,
+            TerminalPanelPreferences preferences,
+            int cellWidth,
+            int cellHeight,
+            int border,
+            int column,
+            int row,
+            Selection selection
+    ) {
+        TerminalCell cell = screen.cellAt(column, row);
+        if (cell.width() == 0) {
+            return;
+        }
+        TerminalTextStyle style = cell.style();
+        int x = border + column * cellWidth;
+        int y = border + row * cellHeight;
+        Color foreground = colorOf(style.foreground(), preferences.theme()
+                                                                  .foreground());
+        Color background = colorOf(style.background(), preferences.theme()
+                                                                  .background());
+        if (style.inverse()) {
+            Color swap = foreground;
+            foreground = background;
+            background = swap;
+        }
+        if (selection != null && selection.contains(column, row)) {
+            foreground = preferences.theme()
+                                    .selectionForeground();
+            background = preferences.theme()
+                                    .selectionBackground();
+        }
+        graphics.setColor(background);
+        graphics.fillRect(x, y, cellWidth * cell.width(), cellHeight);
+    }
+
+    private static void paintCellForeground(
             Graphics2D graphics,
             TerminalScreen screen,
             TerminalPanelPreferences preferences,
@@ -110,11 +154,7 @@ final class TerminalScreenPainter {
         if (selection != null && selection.contains(column, row)) {
             foreground = preferences.theme()
                                     .selectionForeground();
-            background = preferences.theme()
-                                    .selectionBackground();
         }
-        graphics.setColor(background);
-        graphics.fillRect(x, y, cellWidth * cell.width(), cellHeight);
         graphics.setColor(foreground);
         Font previousFont = graphics.getFont();
         Font cellFont = fontFor(baseFont, style);

@@ -7,12 +7,17 @@ import org.junit.jupiter.api.Test;
 
 import java.awt.Color;
 import java.awt.Dimension;
-import java.awt.event.KeyEvent;
+import java.awt.FontMetrics;
 import java.awt.event.FocusEvent;
 import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
+import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
@@ -119,6 +124,32 @@ class TerminalPanelTest {
             });
             Thread.sleep(10);
         }
+    }
+
+    private static void assumeFontFamilyAvailable(String fontFamily) {
+        String[] availableFontFamilies = GraphicsEnvironment.getLocalGraphicsEnvironment()
+                                                            .getAvailableFontFamilyNames();
+        boolean available = Arrays.stream(availableFontFamilies)
+                                  .anyMatch(name -> name.equalsIgnoreCase(fontFamily));
+        org.junit.jupiter.api.Assumptions.assumeTrue(available, () -> fontFamily + " is not available");
+    }
+
+    private static int countForegroundPixels(BufferedImage image, int y, int height) {
+        int foregroundPixels = 0;
+        int maxY = Math.min(image.getHeight(), y + height);
+        for (int row = y; row < maxY; row++) {
+            for (int column = 0; column < image.getWidth(); column++) {
+                Color pixel = new Color(image.getRGB(column, row), true);
+                if (isForegroundPixel(pixel)) {
+                    foregroundPixels++;
+                }
+            }
+        }
+        return foregroundPixels;
+    }
+
+    private static boolean isForegroundPixel(Color pixel) {
+        return pixel.getRed() > 80 || pixel.getGreen() > 80 || pixel.getBlue() > 80;
     }
 
     /**
@@ -236,6 +267,43 @@ class TerminalPanelTest {
                         .fontRendering()).isEqualTo(TerminalFontRendering.CLEAR_TYPE);
         assertThat(panel.getBorder()).isNull();
         assertThat(panel.getPreferredSize().width).isGreaterThan(0);
+    }
+
+    /**
+     * Verifies that low descenders are not erased by later row background paints.
+     */
+    @Test
+    void shouldRenderClearTypeUnderscoresOnEveryRow() {
+        // Given
+        assumeFontFamilyAvailable("DejaVu Sans Mono");
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(6, 4), 10));
+        TerminalPanelPreferences preferences = new TerminalPanelPreferences(
+                "DejaVu Sans Mono",
+                12,
+                TerminalTheme.dark(),
+                TerminalCursorStyle.BLOCK,
+                TerminalFontRendering.CLEAR_TYPE,
+                TerminalPastePolicy.CONFIRM_MULTILINE);
+        panel.applyPreferences(preferences);
+        panel.acceptOutput("_____\r\n_____\r\n_____\r\n_____".getBytes(StandardCharsets.UTF_8));
+        FontMetrics metrics = panel.getFontMetrics(panel.getFont());
+        int cellWidth = Math.max(1, metrics.charWidth('W'));
+        int cellHeight = Math.max(1, metrics.getHeight());
+        panel.setSize(cellWidth * 6, cellHeight * 4);
+        BufferedImage image = new BufferedImage(panel.getWidth(), panel.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D graphics = image.createGraphics();
+
+        // When
+        try {
+            panel.paint(graphics);
+        } finally {
+            graphics.dispose();
+        }
+
+        // Then
+        for (int row = 0; row < 4; row++) {
+            assertThat(countForegroundPixels(image, row * cellHeight, cellHeight)).isPositive();
+        }
     }
 
     /**
