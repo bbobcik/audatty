@@ -5,6 +5,8 @@ import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.Setter;
 
+import javax.swing.JDialog;
+
 /**
  * Provides active session node behavior for desktop application code.
  */
@@ -17,6 +19,7 @@ final class ActiveSessionNode {
     final TerminalPanel terminalPanel;
     final TerminalSessionCoordinator coordinator;
     TerminalSessionStatus status;
+    JDialog liveCommunicationDialog;
 
     ActiveSessionNode(String id, String title, String presentationTitle, TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
         this.id = id;

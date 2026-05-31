@@ -4,6 +4,8 @@ import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.awt.Color;
 import java.awt.Dimension;
@@ -21,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import javax.swing.SwingUtilities;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -43,6 +46,33 @@ class TerminalPanelTest {
 
         // Then
         assertThat(panel.visibleText()).startsWith("AB");
+    }
+
+    /**
+     * Coordinates the should report whether accepted output displayed printable text helper behavior.
+     */
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            printable-text, AB, true
+            cursor-mode, cursor-mode-sequence, false
+            """)
+    void shouldReportWhetherAcceptedOutputDisplayedPrintableText(String scenario, String output, boolean expectedDisplayed) {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+
+        // When
+        final String terminalOutput = terminalOutput(scenario, output);
+        boolean displayed = panel.acceptOutput(terminalOutput.getBytes(StandardCharsets.UTF_8));
+
+        // Then
+        assertThat(displayed).isEqualTo(expectedDisplayed);
+    }
+
+    private static String terminalOutput(String scenario, String output) {
+        if ("cursor-mode".equals(scenario)) {
+            return "\u001B[?1h";
+        }
+        return output;
     }
 
     /**
@@ -550,6 +580,62 @@ class TerminalPanelTest {
     }
 
     /**
+     * Coordinates the should report terminal input source helper behavior for the surrounding workflow.
+     */
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            keyboard, KEYBOARD
+            mouse, MOUSE
+            paste, OTHER
+            focus, OTHER
+            """)
+    void shouldReportTerminalInputSource(String scenario, TerminalInputSource expectedSource) {
+        // Given
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        List<TerminalInputSource> sources = new ArrayList<>();
+        panel.addInputListener(new TerminalInputListener() {
+
+            /**
+             * {@inheritDoc}
+             */
+            @Override
+            public void onInput(byte[] bytes) {
+            }
+
+            /**
+             * {@inheritDoc}
+             */
+            @Override
+            public void onInput(TerminalInputSource source, byte[] bytes) {
+                sources.add(source);
+            }
+        });
+
+        // When
+        emitInputForScenario(panel, scenario);
+
+        // Then
+        assertThat(sources).contains(expectedSource);
+    }
+
+    private static void emitInputForScenario(TerminalPanel panel, String scenario) {
+        switch (scenario) {
+            case "keyboard" -> panel.handleTerminalSpecialKey(KeyEvent.VK_UP, 0);
+            case "mouse" -> {
+                panel.setSize(120, 60);
+                panel.acceptOutput("\u001B[?1000h\u001B[?1006h".getBytes(StandardCharsets.UTF_8));
+                dispatchMouse(panel, MouseEvent.MOUSE_PRESSED, 1, 1);
+            }
+            case "paste" -> panel.emitPasteText("abc");
+            case "focus" -> {
+                panel.acceptOutput("\u001B[?1004h".getBytes(StandardCharsets.UTF_8));
+                dispatchFocus(panel, FocusEvent.FOCUS_GAINED);
+            }
+            default -> throw new IllegalArgumentException("Unsupported terminal input source scenario: " + scenario);
+        }
+    }
+
+    /**
      * Coordinates the should not emit control key when special keys are not sent to server helper behavior for the surrounding workflow.
      */
     @Test
@@ -594,11 +680,13 @@ class TerminalPanelTest {
      * Coordinates the should return selected text from mouse drag helper behavior for the surrounding workflow.
      */
     @Test
-    void shouldReturnSelectedTextFromMouseDrag() {
+    void shouldReturnSelectedTextFromMouseDrag() throws Exception {
         // Given
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
-        panel.acceptOutput("hello".getBytes(StandardCharsets.UTF_8));
         panel.setSize(120, 60);
+        SwingUtilities.invokeAndWait(() -> {
+        });
+        panel.acceptOutput("hello".getBytes(StandardCharsets.UTF_8));
 
         // When
         dispatchMouse(panel, MouseEvent.MOUSE_PRESSED, 1, 1);

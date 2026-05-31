@@ -1,0 +1,84 @@
+package cz.auderis.audatty.app.gui.shell;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import javax.swing.AbstractAction;
+import javax.swing.Action;
+import javax.swing.JMenu;
+import javax.swing.JMenuBar;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * Provides main menu factory test behavior for shell GUI code.
+ */
+class MainMenuFactoryTest {
+
+    /**
+     * Coordinates the should place diagnostic actions under diagnostics submenu helper behavior.
+     */
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            0, Application log
+            1, Live communication
+            """)
+    void shouldPlaceDiagnosticActionsUnderDiagnosticsSubmenu(int menuIndex, String expectedText) {
+        // Given
+        MainMenuFactory factory = new MainMenuFactory();
+
+        // When
+        JMenuBar menuBar = factory.create(
+                actions(),
+                action("Application Preferences"),
+                action("Focus Connection Tree"),
+                action("Application log"),
+                action("Live communication"),
+                action("MCP Status"),
+                action("Reset AI access"),
+                action("About Audatty"),
+                action("Exit"));
+
+        // Then
+        JMenu helpMenu = menuBar.getMenu(3);
+        assertThat(helpMenu.getText()).isEqualTo("Help");
+        assertThat(helpMenu.getItem(0).getText()).isEqualTo("Diagnostics");
+        JMenu diagnosticsMenu = (JMenu) helpMenu.getItem(0);
+        assertThat(diagnosticsMenu.getItem(menuIndex).getText()).isEqualTo(expectedText);
+    }
+
+    private static MainWindowActionSet actions() {
+        Action action = action("x");
+        return new MainWindowActionSet(
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action,
+                action);
+    }
+
+    private static Action action(String name) {
+        return new AbstractAction(name) {
+
+            /**
+             * {@inheritDoc}
+             */
+            @Override
+            public void actionPerformed(java.awt.event.ActionEvent event) {
+            }
+        };
+    }
+}

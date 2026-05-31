@@ -25,6 +25,7 @@ public final class MainMenuFactory {
             Action preferencesAction,
             Action focusConnectionTreeAction,
             Action diagnosticsAction,
+            Action liveCommunicationAction,
             Action mcpStatusAction,
             Action resetMcpAccessAction,
             Action aboutAction,
@@ -61,8 +62,12 @@ public final class MainMenuFactory {
         view.add(new JMenuItem(focusConnectionTreeAction));
         view.add(new JCheckBoxMenuItem(actions.presentationMode()));
 
+        JMenu diagnostics = new JMenu("Diagnostics");
+        diagnostics.add(new JMenuItem(diagnosticsAction));
+        diagnostics.add(new JMenuItem(liveCommunicationAction));
+
         JMenu help = new JMenu("Help");
-        help.add(new JMenuItem(diagnosticsAction));
+        help.add(diagnostics);
         help.add(new JMenuItem(mcpStatusAction));
         help.add(new JMenuItem(resetMcpAccessAction));
         help.add(new JMenuItem(aboutAction));

@@ -7,5 +7,15 @@ package cz.auderis.audatty.terminal.swing;
 @FunctionalInterface
 public interface TerminalInputListener {
 
+    /**
+     * Handles terminal input bytes when source classification is not needed.
+     */
     void onInput(byte[] bytes);
+
+    /**
+     * Handles terminal input bytes with their local UI source.
+     */
+    default void onInput(TerminalInputSource source, byte[] bytes) {
+        onInput(bytes);
+    }
 }

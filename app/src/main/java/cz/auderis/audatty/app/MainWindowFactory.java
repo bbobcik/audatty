@@ -9,6 +9,8 @@ import cz.auderis.audatty.app.gui.config.MainWindowConfigurationPanelFactory;
 import cz.auderis.audatty.app.gui.config.ServerConfigurationModel;
 import cz.auderis.audatty.app.gui.connection.ConnectionManagerModel;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
+import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
 import cz.auderis.audatty.app.gui.shell.ApplicationOverviewPanel;
 import cz.auderis.audatty.app.gui.shell.ConnectionManagerPanel;
@@ -80,6 +82,7 @@ import lombok.extern.slf4j.Slf4j;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JComponent;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
 import javax.swing.JOptionPane;
@@ -155,6 +158,7 @@ public final class MainWindowFactory {
     private Action moveUpAction;
     private Action moveDownAction;
     private Action deleteNodeAction;
+    private Action liveCommunicationAction;
     private MainWindowActionSet actionSet;
     private StatusBarPanel statusBarPanel;
     private WorkspacePanel workspacePanel;
@@ -261,7 +265,8 @@ public final class MainWindowFactory {
         ensureActions(frame);
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
-        final Action diagnosticsAction = action("Diagnostics", () -> showDiagnostics(frame));
+        final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
+        liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
@@ -272,6 +277,7 @@ public final class MainWindowFactory {
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
+                liveCommunicationAction,
                 mcpStatusAction,
                 resetAccessAction,
                 aboutAction,
@@ -1257,6 +1263,35 @@ public final class MainWindowFactory {
         DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer());
     }
 
+    private void showLiveCommunication(JFrame frame) {
+        log.info("Live communication diagnostics requested");
+        selectedSession().ifPresent(session -> {
+            JDialog existingDialog = session.liveCommunicationDialog;
+            if (existingDialog != null && existingDialog.isDisplayable()) {
+                existingDialog.toFront();
+                existingDialog.requestFocus();
+                return;
+            }
+            final RawCommunicationCaptureBuffer captureBuffer = session.coordinator.rawCommunicationCapture();
+            LiveCommunicationDialog dialog = new LiveCommunicationDialog(
+                    frame,
+                    session.title,
+                    captureBuffer);
+            session.liveCommunicationDialog = dialog;
+            dialog.addWindowListener(new WindowAdapter() {
+
+                /**
+                 * {@inheritDoc}
+                 */
+                @Override
+                public void windowClosed(WindowEvent event) {
+                    session.liveCommunicationDialog = null;
+                }
+            });
+            dialog.setVisible(true);
+        });
+    }
+
     /**
      * Resets the reset mcp access state to its baseline behavior.
      */
@@ -1335,6 +1370,9 @@ public final class MainWindowFactory {
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
         presentationModeAction.setEnabled(hasSelectedSession || PresentationWindow.isPresenting());
+        if (liveCommunicationAction != null) {
+            liveCommunicationAction.setEnabled(hasSelectedSession);
+        }
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer())
                                                                           .orElse(false));
         presentationModeAction.putValue(Action.SELECTED_KEY, PresentationWindow.isPresenting());

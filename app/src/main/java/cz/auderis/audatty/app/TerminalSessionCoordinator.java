@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
+import cz.auderis.audatty.app.diagnostics.RawCommunicationPacketKind;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
 import cz.auderis.audatty.app.policy.SessionPolicyContext;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyDecision;
@@ -26,6 +28,8 @@ import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
+import cz.auderis.audatty.terminal.swing.TerminalInputListener;
+import cz.auderis.audatty.terminal.swing.TerminalInputSource;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
@@ -59,6 +63,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
+    private final RawCommunicationCaptureBuffer rawCommunicationCapture;
     private volatile SshShellSession activeSession;
     private volatile SshConnectionParameters pendingParameters;
     private volatile SshConnectionParameters reconnectParameters;
@@ -87,13 +92,31 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
                 ? new DefaultTerminalFeaturePolicyService()
                 : terminalFeaturePolicyService;
+        this.rawCommunicationCapture = new RawCommunicationCaptureBuffer();
         this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual()
                                                                           .name("audatty-connector-", 0)
                                                                           .factory());
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual()
                                                                                  .name("audatty-anti-idle-", 0)
                                                                                  .factory());
-        terminalPanel.addInputListener(this::writeUserInput);
+        terminalPanel.addInputListener(new TerminalInputListener() {
+
+            /**
+             * {@inheritDoc}
+             */
+            @Override
+            public void onInput(byte[] bytes) {
+                writeUserInput(TerminalInputSource.OTHER, bytes);
+            }
+
+            /**
+             * {@inheritDoc}
+             */
+            @Override
+            public void onInput(TerminalInputSource source, byte[] bytes) {
+                writeUserInput(source, bytes);
+            }
+        });
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
         terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
@@ -162,6 +185,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
      */
     public SessionSemanticStateSource semanticStateSource() {
         return semanticModel;
+    }
+
+    /**
+     * Returns the live raw communication capture owned by this session.
+     */
+    public RawCommunicationCaptureBuffer rawCommunicationCapture() {
+        return rawCommunicationCapture;
     }
 
     /**
@@ -535,7 +565,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         }
         byte[] bytes = encodeSensitiveText(text);
         try {
-            boolean emitted = writeInput(bytes, false);
+            boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_OTHER);
             if (emitted) {
                 Map<String, String> attributes = new LinkedHashMap<>();
                 attributes.put("characters", Integer.toString(text.length));
@@ -562,7 +592,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
     /**
      * Writes the write input data to the current target.
      */
-    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate) {
+    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind) {
         SshShellSession session = activeSession;
         if (session == null || session.state() != SshConnectionState.CONNECTED) {
             log.trace(
@@ -573,6 +603,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         }
         try {
             session.write(bytes);
+            rawCommunicationCapture.captureOutgoing(packetKind, bytes);
             semanticModel.recordBytesSent(bytes.length);
             if (commandEditingCandidate) {
                 semanticModel.recordTerminalInput(bytes.length);
@@ -623,7 +654,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             return false;
         }
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        boolean emitted = writeInput(bytes, true);
+        boolean emitted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER);
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
             attributes.put("characters", Integer.toString(text.length()));
@@ -652,7 +683,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             log.debug("MCP terminal key input rejected because no supported keys were provided keyCount={}", keyNames.size());
             return false;
         }
-        boolean emitted = writeInput(bytes, true);
+        boolean emitted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER);
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
             attributes.put("keys", Integer.toString(keyNames.size()));
@@ -712,8 +743,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         };
     }
 
-    private boolean writeUserInput(byte[] bytes) {
-        return writeInput(bytes, true);
+    private boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
+        return writeInput(bytes, true, packetKind(source));
+    }
+
+    private RawCommunicationPacketKind packetKind(TerminalInputSource source) {
+        return switch (source) {
+            case KEYBOARD -> RawCommunicationPacketKind.OUTGOING_KEYBOARD;
+            case MOUSE -> RawCommunicationPacketKind.OUTGOING_MOUSE;
+            case OTHER -> RawCommunicationPacketKind.OUTGOING_OTHER;
+        };
     }
 
     /**
@@ -723,7 +762,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         if (event.type() == SshShellSessionEventType.OUTPUT) {
             semanticModel.recordBytesReceived(event.bytes().length);
             SwingUtilities.invokeLater(() -> {
-                terminalPanel.acceptOutput(event.bytes());
+                final boolean outputDisplayed = terminalPanel.acceptOutput(event.bytes());
+                rawCommunicationCapture.captureIncoming(event.bytes(), outputDisplayed);
                 semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
                 statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), terminalPanel.alternateScreen()));
             });
@@ -796,6 +836,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         try {
             log.trace("Emitting SSH shell anti-idle bytes={}", bytes.length);
             session.write(bytes.clone());
+            rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
         } catch (IOException exception) {
             SshConnectionParameters parameters = reconnectParameters;
             log.error("SSH shell anti-idle write failed host={} port={} username={} bytes={}",

@@ -7,11 +7,12 @@ import cz.auderis.audatty.terminal.core.TerminalParserPlugin;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
+import cz.auderis.audatty.terminal.core.TerminalOperation;
+import cz.auderis.audatty.terminal.core.TerminalOperationType;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalStreamParser;
-import cz.auderis.audatty.terminal.core.TerminalOperationListener;
 import cz.auderis.audatty.terminal.core.paste.GenericTerminalPasteInspector;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
@@ -115,6 +116,7 @@ public final class TerminalPanel extends JComponent {
     private transient boolean specialKeysSentToServer;
     private transient PresentationKeystrokeMode presentationKeystrokeMode;
     private transient boolean presentationFollowingActive;
+    private transient boolean acceptedOutputDisplayed;
 
     @Inject
     public TerminalPanel() {
@@ -145,7 +147,7 @@ public final class TerminalPanel extends JComponent {
                 screen,
                 TerminalParserOptions.defaults(),
                 this::emitTerminalSemanticEvent,
-                TerminalOperationListener.IGNORE);
+                this::observeTerminalOperation);
         this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();
@@ -191,8 +193,9 @@ public final class TerminalPanel extends JComponent {
     /**
      * Handles the accept output operation.
      */
-    public void acceptOutput(byte[] bytes) {
+    public boolean acceptOutput(byte[] bytes) {
         log.trace("Terminal output accepted bytes={}", bytes.length);
+        acceptedOutputDisplayed = false;
         boolean wasSynchronized = screen.synchronizedOutput();
         parser.accept(bytes);
         if (screen.synchronizedOutput()) {
@@ -202,6 +205,15 @@ public final class TerminalPanel extends JComponent {
                 synchronizedOutputRepaintTimer.stop();
             }
             repaint();
+        }
+        return acceptedOutputDisplayed;
+    }
+
+    private void observeTerminalOperation(TerminalOperation operation) {
+        if (operation.type() == TerminalOperationType.PRINT_TEXT) {
+            final String text = operation.attributes()
+                                         .getOrDefault("text", "");
+            acceptedOutputDisplayed = acceptedOutputDisplayed || !text.isEmpty();
         }
     }
 
@@ -595,7 +607,8 @@ public final class TerminalPanel extends JComponent {
                 screen.bracketedPaste(),
                 inspectionResult.findings()
                                 .size());
-        emitInput(inputEncoder.encodePaste(textToPaste, screen.bracketedPaste()));
+        final byte[] pasteBytes = inputEncoder.encodePaste(textToPaste, screen.bracketedPaste());
+        emitInput(TerminalInputSource.OTHER, pasteBytes);
         return true;
     }
 
@@ -818,7 +831,7 @@ public final class TerminalPanel extends JComponent {
                     screen.mouseTrackingMode(),
                     screen.sgrMouseMode(),
                     bytes.length);
-            emitInput(bytes);
+            emitInput(TerminalInputSource.MOUSE, bytes);
         });
         return encoded.isPresent();
     }
@@ -867,7 +880,8 @@ public final class TerminalPanel extends JComponent {
         if (!screen.focusReporting()) {
             return;
         }
-        emitInput((focused ? "\u001B[I" : "\u001B[O").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        final byte[] bytes = (focused ? "\u001B[I" : "\u001B[O").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        emitInput(TerminalInputSource.OTHER, bytes);
     }
 
     /**
@@ -916,7 +930,7 @@ public final class TerminalPanel extends JComponent {
                                 event.getKeyCode(),
                                 event.getModifiersEx(),
                                 bytes.length);
-                        emitInput(bytes);
+                        emitInput(TerminalInputSource.KEYBOARD, bytes);
                     });
     }
 
@@ -980,7 +994,7 @@ public final class TerminalPanel extends JComponent {
                             emitSpecialKeyPresentation(inputKind(keyCode, modifiersEx));
                             activatePresentationFollowing();
                         }
-                        emitInput(bytes);
+                        emitInput(TerminalInputSource.KEYBOARD, bytes);
                     });
         return true;
     }
@@ -1023,9 +1037,9 @@ public final class TerminalPanel extends JComponent {
         }
     }
 
-    private void emitInput(byte[] bytes) {
+    private void emitInput(TerminalInputSource source, byte[] bytes) {
         byte[] copy = bytes.clone();
-        inputListeners.forEach(listener -> listener.onInput(copy.clone()));
+        inputListeners.forEach(listener -> listener.onInput(source, copy.clone()));
     }
 
     /**
