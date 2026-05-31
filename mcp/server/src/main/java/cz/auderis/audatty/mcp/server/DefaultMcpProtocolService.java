@@ -33,6 +33,7 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
             Treat mutating terminal-control tools as privileged operations that require the configured MCP exposure policy and an active control grant.
             Request and hold a control grant before sending text, keys, paste payloads, command workflow requests, or cancellation requests to a terminal session.
             Route command automation through terminal.command.run and terminal.command.wait when possible, and interpret wait confidence and reason codes instead of assuming shell completion from raw text.
+            Do not expect this interface to expose raw terminal transcripts, raw paste text, secrets, private key paths, clipboard payloads, or unbounded probe output.
             Read-only tools and resources are intended for inspection and automation planning.
             Mutating tools should be audited and may be rejected by policy, missing grants, session state, timeout, cancellation, or normal SSH verification and authentication failures.
             """;
