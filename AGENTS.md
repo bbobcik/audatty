@@ -1,33 +1,57 @@
-# Coding Agent Guidance
+# Coding Agent Contract
 
-- Read `doc/adr/` before making architectural changes.
-- Observe repository-local instructions under `.github/skills`.
-- Keep terminal core logic independent from Swing and SSH concerns.
-- Keep SSH transport independent from Swing rendering.
-- Do not bypass host-key verification in SSH-related work.
-- Use JUnit Jupiter and AssertJ for tests. Default to `@ParameterizedTest` unless the tested behavior has exactly one
-  meaningful case; design tests by identifying the movable parts, making them parameters, and keeping the test body
-  case-independent.
-- Keep tests deterministic; avoid ambient time, randomness, locale, timezone, filesystem, and network dependence unless
-  a test explicitly covers one of those concerns.
-- Put cross-module reusable test support in `support/test-utils`.
-- Declare dependency versions and coherent dependency bundles in `gradle/libs.versions.toml`, not directly in module
-  build scripts.
-- Prefer `libs.bundles.*` in module build scripts when a module needs a coherent dependency group.
-- Prefer Lombok for routine boilerplate where it improves clarity, including `@Slf4j` for loggers and
-  `@RequiredArgsConstructor` for straightforward injected constructors.
-- Prefer Java text blocks for multi-line string literals and generated code fragments.
-  Add IntelliJ language-injection comments such as `/* language=java */` or `/* language=text */` before embedded
-  fragments where useful.
-- Keep code-complementing documentation in sync with implementation changes. In particular, when adding, removing,
-  renaming, or changing configuration options, update `doc/configuration/options.md` in the same change.
-- For Markdown documentation, prefer one sentence per line for easier review and editing.
-  Break a sentence across multiple lines only when a line would become too long, for example over
-  roughly 120 characters.
-- Keep machine-local notes under `.machine_env/`; this directory is intentionally ignored by version control.
-- Follow the existing commit discipline when preparing changes:
-  use one logical change per commit, prefix the subject with the current ticket such as `ATY-8`,
-  update the ticket number when switching to an unrelated workset instead of reusing a stale `ATY-x` prefix,
-  write a concise imperative subject such as `Add`, `Fix`, `Improve`, `Align`, or `Cover`,
-  and omit a body unless the change genuinely needs extra context.
-- When applicable, prefer using intellij-index MCP tools for code navigation and refactoring.
+Audatty is a Java 25 Swing SSH terminal client with custom terminal core, Apache MINA SSHD integration, local settings, and bounded MCP control.
+This is the canonical repo guidance; other agent files should point here.
+
+## Boundaries
+
+- Before architecture, security, persistence, MCP, terminal protocol, SSH, or GUI-composition changes, search ADR filenames/headings and read only directly relevant ADRs from `doc/adr/`.
+- Keep `terminal:core` free of Swing, SSH, MCP, settings, and platform runtime details.
+- Keep `terminal:swing` free of SSH transport details.
+- Keep `ssh` free of Swing rendering, app menus, and MCP protocol handlers.
+- Keep `mcp:*` free of Swing widgets, SSH client objects, and mutable terminal internals.
+- Route MCP through app facades that enforce authorization, redaction, audit, policy, and control grants.
+- Never bypass host-key verification, authentication policy, paste inspection, sensitive-input handling, or MCP gates.
+- Never store passwords, passphrases, private key contents, tokens, raw terminal transcripts, or raw probe output in settings or logs.
+
+## Modules
+
+- `app`: Swing entry point, Guice assembly, UI, preferences, session orchestration, app MCP facades, diagnostics.
+- `terminal:core`: terminal parser/model/screen/scrollback/paste inspection/semantic state.
+- `terminal:swing`: Swing terminal painting, input, mouse/key handling, presentation mirror.
+- `terminal:sim`: developer-only simulator and capture tooling.
+- `ssh`: SSH lifecycle, auth, host-key policy, shell sessions, SFTP, forwarding, no-PTY probes.
+- `settings`: JSON settings, configuration tree, OpenSSH source, local store.
+- `mcp:api`, `mcp:processor`, `mcp:server`: MCP contracts, generated contributions, protocol, authorization, registry.
+- `support:test-utils`: cross-module deterministic test helpers.
+
+## Agent Workflow
+
+- Run `audenv context --project .` once at task start before local development commands; refresh it after tool, shell, or environment failures.
+- Use `audenv path` for path conversion; do not hand-convert Windows, Git Bash, WSL, file URI, or POSIX paths.
+- Use `audenv recommend --list-tasks` when task support is uncertain; supported AudEnv task ids include `build`, `test`, `lint`, search, and GitHub workflows.
+- Run `audenv recommend <task> --project .` before supported build, test, lint, search, or GitHub workflows.
+- Before tests, run `audenv recommend test --project .`; prefer `project-compact:` when listed, otherwise use `project:`.
+- Use `.github/skills` only when the task matches the trigger; load reference files only for the needed pattern.
+- Prefer high-value MCP tools for Java semantic navigation, references, hierarchy, diagnostics, and safe IDE refactors when available.
+- Use shell tools directly for file reads, exact text search, docs, manifests, logs, Git state, and broad file inventory.
+- Keep local paths, shell quirks, tool locations, caches, and adapters in AudEnv project overlay data, not tracked guidance.
+- Prefer `rg` for literal text, regex, file inventory, and non-semantic inspection unless AudEnv recommends a better current tool.
+
+## Tests And Dependencies
+
+- Use JUnit Jupiter and AssertJ.
+- Default to `@ParameterizedTest` unless the behavior has exactly one meaningful case.
+- Put behavior variables in parameters; keep the test body case-independent.
+- Keep tests deterministic; avoid ambient time, randomness, locale, timezone, filesystem, and network unless explicitly tested.
+- Put cross-module reusable test support in `support:test-utils`.
+- Prefer Lombok where it removes routine boilerplate cleanly.
+- Declare dependency versions and bundles in `gradle/libs.versions.toml`; prefer `libs.bundles.*` in module builds.
+
+## Docs, Style, Git
+
+- Keep code-complementing docs synced with implementation changes.
+- Update `doc/configuration/options.md` with configuration option changes.
+- Markdown docs should use one sentence per line.
+- Prefer Java text blocks for multi-line literals; add IntelliJ language-injection comments where useful.
+- Commit one logical change at a time with the current ticket prefix, e.g. `ATY-8 Fix ...`.

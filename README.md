@@ -48,10 +48,14 @@ work.
 
 ## Build And Run
 
-- Build and test: `.\gradlew.bat build`
-- Run SSH container integration tests: `.\gradlew.bat :ssh:integrationTest` (requires Docker)
-- Run the application: `.\gradlew.bat :app:run`
-- Run the terminal simulator: `.\gradlew.bat :terminal:sim:run`
+For automation and coding-agent runs, ask AudEnv first with `audenv recommend build --project .` or
+`audenv recommend test --project .`.
+Prefer `project-compact:` recommendations when listed; they keep console output short and write full logs locally.
+
+- Build and test: `.\gradlew.bat build --quiet --stacktrace`
+- Run SSH container integration tests: `.\gradlew.bat :ssh:integrationTest --quiet --stacktrace` (requires Docker)
+- Run the application: `.\gradlew.bat :app:run --quiet --stacktrace`
+- Run the terminal simulator: `.\gradlew.bat :terminal:sim:run --quiet --stacktrace`
 
 ## MCP Endpoint
 
