@@ -5,20 +5,31 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 /**
- * Provides terminal input encoder behavior for Swing terminal code.
+ * Converts Swing keyboard events and paste text into byte sequences suitable
+ * for a terminal session.
+ * <p>
+ * The encoder understands printable typed characters, C0 control-key
+ * combinations, Alt-prefixed printable keys, common editing/navigation keys,
+ * function keys, xterm modifier parameters, application cursor-key mode, and
+ * application keypad mode.
+ * It does not send bytes itself; {@link TerminalPanel} owns policy decisions
+ * and listener notification.
  */
 
 public final class TerminalInputEncoder {
 
     /**
-     * Handles the encode operation.
+     * Encodes a Swing key event using normal keypad mode.
      */
     public Optional<byte[]> encode(KeyEvent event, boolean applicationCursorKeys) {
         return encode(event, applicationCursorKeys, false);
     }
 
     /**
-     * Handles the encode operation.
+     * Encodes a Swing key event according to the current terminal input modes.
+     * Key-typed events produce UTF-8 printable text; key-pressed events produce
+     * terminal control or escape sequences when the key is meaningful to a
+     * terminal.
      */
     public Optional<byte[]> encode(KeyEvent event, boolean applicationCursorKeys, boolean applicationKeypad) {
         if (event.getID() == KeyEvent.KEY_TYPED) {
@@ -31,7 +42,8 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the encode typed helper behavior for the surrounding workflow.
+     * Encodes printable typed characters and ignores Swing's synthetic control
+     * or undefined typed events.
      */
     private Optional<byte[]> encodeTyped(KeyEvent event) {
         char character = event.getKeyChar();
@@ -51,6 +63,9 @@ public final class TerminalInputEncoder {
             boolean applicationCursorKeys,
             boolean applicationKeypad
     ) {
+        // More specific modifier encodings must win before the unmodified
+        // terminal key map below, otherwise Shift/Ctrl/Alt variants would be
+        // collapsed to their base navigation or function-key sequence.
         Optional<byte[]> controlSequence = controlSequence(keyCode, modifiersEx);
         if (controlSequence.isPresent()) {
             return controlSequence;
@@ -106,7 +121,9 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the control sequence helper behavior for the surrounding workflow.
+     * Maps Ctrl+key combinations to their C0 control-byte equivalents.
+     * Alt and Meta are intentionally excluded because terminals treat those as
+     * different input families.
      */
     private Optional<byte[]> controlSequence(int keyCode, int modifiersEx) {
         if ((modifiersEx & KeyEvent.CTRL_DOWN_MASK) == 0) {
@@ -134,7 +151,8 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the alt printable sequence helper behavior for the surrounding workflow.
+     * Encodes Alt plus an ASCII letter or digit as ESC followed by that
+     * printable character, the convention used by many terminal applications.
      */
     private Optional<byte[]> altPrintableSequence(int keyCode, int modifiersEx) {
         if ((modifiersEx & KeyEvent.ALT_DOWN_MASK) == 0) {
@@ -166,7 +184,7 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the modified function sequence helper behavior for the surrounding workflow.
+     * Builds xterm-style modified function-key sequences.
      */
     private Optional<String> modifiedFunctionSequence(int keyCode, int modifiersEx) {
         int modifier = xtermModifier(modifiersEx);
@@ -206,7 +224,7 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the modified editing sequence helper behavior for the surrounding workflow.
+     * Builds xterm-style modified editing-key sequences such as Ctrl+Delete.
      */
     private Optional<String> modifiedEditingSequence(int keyCode, int modifiersEx) {
         String parameter = switch (keyCode) {
@@ -224,7 +242,9 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the modified cursor sequence helper behavior for the surrounding workflow.
+     * Builds xterm-style modified cursor/navigation sequences.
+     * Application cursor-key mode only affects unmodified cursor keys; modified
+     * forms use CSI modifier parameters.
      */
     private Optional<String> modifiedCursorSequence(int keyCode, int modifiersEx, boolean applicationCursorKeys) {
         if (modifiersEx == 0) {
@@ -247,7 +267,8 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the keypad sequence helper behavior for the surrounding workflow.
+     * Maps numeric keypad keys to application-keypad SS3 sequences when that
+     * mode is active.
      */
     private Optional<String> keypadSequence(int keyCode, boolean applicationKeypad) {
         if (!applicationKeypad) {
@@ -275,7 +296,7 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Coordinates the xterm modifier helper behavior for the surrounding workflow.
+     * Converts Swing extended modifiers to xterm's 1-based modifier parameter.
      */
     private int xtermModifier(int modifiersEx) {
         int result = 1;
@@ -306,14 +327,15 @@ public final class TerminalInputEncoder {
     }
 
     /**
-     * Handles the encode paste operation.
+     * Encodes paste text without bracketed-paste wrappers.
      */
     public byte[] encodePaste(String text) {
         return encodePaste(text, false);
     }
 
     /**
-     * Handles the encode paste operation.
+     * Encodes paste text, optionally wrapping it with bracketed-paste start and
+     * end markers when the remote application enabled bracketed paste mode.
      */
     public byte[] encodePaste(String text, boolean bracketedPaste) {
         String value = bracketedPaste ? "\u001B[200~" + text + "\u001B[201~" : text;

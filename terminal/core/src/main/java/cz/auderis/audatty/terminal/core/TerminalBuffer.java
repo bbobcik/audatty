@@ -5,7 +5,12 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Provides terminal buffer behavior for terminal core code.
+ * Rectangular storage for the visible cells of a {@link TerminalScreen}.
+ * <p>
+ * The buffer deliberately has no cursor, scrollback, protocol, or rendering
+ * behavior.
+ * It is a bounds-checked row-major array of {@link TerminalCell} values used by
+ * screen operations that shift, copy, clear, and resize terminal contents.
  */
 
 public final class TerminalBuffer {
@@ -30,7 +35,10 @@ public final class TerminalBuffer {
     }
 
     /**
-     * Handles the cell at operation.
+     * Returns the cell at a zero-based terminal coordinate.
+     *
+     * @throws IndexOutOfBoundsException when the column or row is outside the
+     *                                   configured size
      */
     public TerminalCell cellAt(int column, int row) {
         validatePosition(column, row);
@@ -54,7 +62,10 @@ public final class TerminalBuffer {
     }
 
     /**
-     * Handles the put operation.
+     * Stores a cell at a zero-based terminal coordinate.
+     *
+     * @throws IndexOutOfBoundsException when the column or row is outside the
+     *                                   configured size
      */
     public void put(int column, int row, TerminalCell cell) {
         validatePosition(column, row);

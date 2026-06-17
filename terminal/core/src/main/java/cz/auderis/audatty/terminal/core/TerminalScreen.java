@@ -7,7 +7,24 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Provides terminal screen behavior for terminal core code.
+ * Mutable terminal-screen model shared by the parser, Swing renderer, tests,
+ * and higher-level observers.
+ * <p>
+ * The screen owns the visible cell buffer, scrollback, cursor, current text
+ * style, scroll margins, and terminal modes that affect both output rendering
+ * and future input encoding.
+ * {@link TerminalParser} calls methods on this class when it decodes terminal
+ * output.
+ * Swing code reads the same state to paint cells, report size, encode
+ * application cursor/keypad modes, and decide whether paste should use bracketed
+ * wrappers.
+ * <p>
+ * Coordinates are zero-based columns and rows.
+ * Public mutators clamp cursor-affecting coordinates where terminal protocols
+ * normally do so, while direct cell access validates bounds.
+ * The class is not synchronized; callers are expected to use it from the same
+ * terminal/session flow that feeds output into the parser and schedules UI
+ * repainting.
  */
 
 @Slf4j
@@ -38,7 +55,11 @@ public final class TerminalScreen {
     private int scrollBottom;
 
     /**
-     * Coordinates the terminal screen helper behavior for the surrounding workflow.
+     * Creates a screen with a fixed initial size and bounded scrollback.
+     *
+     * @param size initial visible terminal size
+     * @param scrollbackLimit maximum number of lines retained when the main
+     *                        screen scrolls, or zero to disable scrollback
      */
     public TerminalScreen(TerminalSize size, int scrollbackLimit) {
         if (scrollbackLimit < 0) {
@@ -178,7 +199,10 @@ public final class TerminalScreen {
     }
 
     /**
-     * Handles the put operation.
+     * Writes one printable BMP character at the cursor using terminal wrapping
+     * and width rules.
+     *
+     * @param character non-control character to place on the screen
      */
     public void put(char character) {
         if (Character.isISOControl(character)) {
@@ -203,6 +227,8 @@ public final class TerminalScreen {
         }
         applyPendingWrap();
         if (width == 2 && cursor.column() == size.columns() - 1) {
+            // A double-width glyph cannot start in the final column, so terminals
+            // leave that cell blank and wrap before writing the glyph.
             buffer.put(cursor.column(), cursor.row(), TerminalCell.blank(currentStyle));
             pendingWrap = true;
             applyPendingWrap();
@@ -220,7 +246,10 @@ public final class TerminalScreen {
     }
 
     /**
-     * Appends the append combining code point data to the current result.
+     * Appends a zero-width combining code point to the previous printable cell.
+     * <p>
+     * If no previous base cell exists, the mark is written as a visible-width
+     * cell so the screen remains inspectable instead of silently losing input.
      */
     private void appendCombiningCodePoint(int codePoint) {
         int column = pendingWrap ? size.columns() - 1 : cursor.column() - 1;
@@ -246,7 +275,12 @@ public final class TerminalScreen {
     }
 
     /**
-     * Applies the apply pending wrap operation to the current state.
+     * Performs deferred automatic wrapping before the next printable cell is
+     * written.
+     * <p>
+     * Terminals do not wrap immediately after writing the final column; they set
+     * a pending-wrap flag and move to the next line only when another printable
+     * character arrives.
      */
     private void applyPendingWrap() {
         if (pendingWrap) {
@@ -257,7 +291,9 @@ public final class TerminalScreen {
     }
 
     /**
-     * Coordinates the clear cell for write helper behavior for the surrounding workflow.
+     * Clears neighboring continuation cells before overwriting a position.
+     * This preserves the invariant that double-width cells have a single
+     * leading cell followed by one continuation cell and no stale halves.
      */
     private void clearCellForWrite(int column, int row) {
         TerminalCell cell = buffer.cellAt(column, row);
@@ -274,7 +310,8 @@ public final class TerminalScreen {
     }
 
     /**
-     * Handles the line feed operation.
+     * Moves the cursor down one row, scrolling inside the active margins when
+     * the cursor is already on the bottom margin.
      */
     public void lineFeed() {
         if (cursor.row() == scrollBottom) {
@@ -531,7 +568,9 @@ public final class TerminalScreen {
     }
 
     /**
-     * Handles the insert lines operation.
+     * Inserts blank lines at the cursor row within the active scroll region.
+     * Rows below the cursor are shifted downward and rows outside the scroll
+     * region are left unchanged.
      */
     public void insertLines(int count) {
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
@@ -556,7 +595,9 @@ public final class TerminalScreen {
     }
 
     /**
-     * Handles the delete lines operation.
+     * Deletes lines at the cursor row within the active scroll region.
+     * Rows below the deleted span shift upward and the bottom of the region is
+     * cleared with cells using the current style.
      */
     public void deleteLines(int count) {
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
@@ -603,7 +644,9 @@ public final class TerminalScreen {
     }
 
     /**
-     * Updates the set scroll region value.
+     * Sets the active top and bottom scroll margins.
+     * Invalid or collapsed margins reset the region to the full screen, matching
+     * the forgiving behavior expected from terminal control sequences.
      */
     public void setScrollRegion(int topRow, int bottomRow) {
         int top = Math.clamp(topRow, 0, size.rows() - 1);
@@ -667,7 +710,11 @@ public final class TerminalScreen {
     }
 
     /**
-     * Updates the set alternate screen value.
+     * Enters or leaves the alternate screen buffer.
+     * <p>
+     * Entering preserves the main buffer, cursor, style, and pending-wrap state,
+     * then presents a fresh buffer.
+     * Leaving restores the saved main state and discards the alternate buffer.
      */
     public void setAlternateScreen(boolean enabled) {
         if (enabled == alternateScreen) {
@@ -785,7 +832,10 @@ public final class TerminalScreen {
     }
 
     /**
-     * Handles the resize operation.
+     * Resizes the visible screen and any saved main-buffer state.
+     * Existing cells are copied from the upper-left rectangle that fits in the
+     * new size, scroll margins reset to the full screen, cursors are clamped,
+     * and deferred wrapping is cleared.
      */
     public void resize(TerminalSize newSize) {
         if (!size.equals(newSize)) {

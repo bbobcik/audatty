@@ -1,7 +1,12 @@
 package cz.auderis.audatty.terminal.core;
 
 /**
- * Provides default terminal parser plugin behavior for terminal core code.
+ * Built-in parser plugin that creates the terminal core's VT/xterm-compatible
+ * parser.
+ * <p>
+ * Keeping the default parser behind the {@link TerminalParserPlugin} contract
+ * lets application assembly and tests select parser implementations without
+ * making Swing or app modules construct parser internals directly.
  */
 
 public final class DefaultTerminalParserPlugin implements TerminalParserPlugin {

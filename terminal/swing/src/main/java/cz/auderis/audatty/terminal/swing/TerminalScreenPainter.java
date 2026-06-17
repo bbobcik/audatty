@@ -14,7 +14,14 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 
 /**
- * Provides terminal screen painter behavior for Swing terminal code.
+ * Package-private renderer that paints a {@link TerminalScreen} into a Swing
+ * graphics context.
+ * <p>
+ * {@link TerminalPanel} owns event handling and repaint scheduling; this helper
+ * only translates terminal cells, styles, cursor state, tint, border, and
+ * selection into pixels.
+ * Painting happens in layers: cell backgrounds first, then foreground glyphs
+ * and decorations, then panel-level tint, cursor, and border.
  */
 
 final class TerminalScreenPainter {
@@ -64,7 +71,8 @@ final class TerminalScreenPainter {
     }
 
     /**
-     * Applies the apply font rendering operation to the current state.
+     * Applies the configured text antialiasing mode to the graphics context
+     * before any terminal glyphs are drawn.
      */
     static void applyFontRendering(Graphics2D graphics, TerminalFontRendering fontRendering) {
         switch (fontRendering) {
@@ -175,7 +183,8 @@ final class TerminalScreenPainter {
     }
 
     /**
-     * Paints the paint tint state into the provided graphics context.
+     * Paints the optional terminal tint over the cell area while leaving any
+     * configured outer border untouched.
      */
     private static void paintTint(Graphics2D graphics, TerminalPanelPreferences preferences, int border, int width, int height) {
         if (preferences.tintColor() == null || preferences.tintStrength() <= 0) {
@@ -234,7 +243,8 @@ final class TerminalScreenPainter {
     }
 
     /**
-     * Coordinates the color of helper behavior for the surrounding workflow.
+     * Resolves a terminal color token to an AWT color, using the supplied
+     * fallback for default colors and out-of-range indexed colors.
      */
     private static Color colorOf(TerminalColor color, Color fallback) {
         return switch (color) {
@@ -296,7 +306,8 @@ final class TerminalScreenPainter {
     }
 
     /**
-     * Defines the contract for selection integrations in Swing terminal code.
+     * Supplies selection membership for painter calls without exposing
+     * TerminalPanel's private selection representation.
      */
     @FunctionalInterface
     interface Selection {

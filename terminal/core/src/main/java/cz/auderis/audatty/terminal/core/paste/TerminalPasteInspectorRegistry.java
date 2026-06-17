@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Provides terminal paste inspector registry behavior for terminal paste inspection code.
+ * Immutable registry of paste inspectors available to terminal UI policy.
+ * <p>
+ * The registry always contains at least
+ * {@link GenericTerminalPasteInspector}, giving callers a deterministic
+ * fallback when settings do not name a custom inspector.
  */
 
 public record TerminalPasteInspectorRegistry(List<TerminalPasteInspector> inspectors) {
@@ -16,7 +20,7 @@ public record TerminalPasteInspectorRegistry(List<TerminalPasteInspector> inspec
     }
 
     /**
-     * Handles the defaults operation.
+     * Creates a registry containing only the built-in generic inspector.
      */
     public static TerminalPasteInspectorRegistry defaults() {
         return new TerminalPasteInspectorRegistry(List.of(new GenericTerminalPasteInspector()));
@@ -31,14 +35,15 @@ public record TerminalPasteInspectorRegistry(List<TerminalPasteInspector> inspec
     }
 
     /**
-     * Selects the select target.
+     * Selects the preferred inspector id when available, otherwise returns the
+     * default inspector.
      */
     public TerminalPasteInspector select(String preferredId) {
         return findById(preferredId).orElseGet(this::defaultInspector);
     }
 
     /**
-     * Handles the find by id operation.
+     * Finds an inspector by its stable id.
      */
     public Optional<TerminalPasteInspector> findById(String id) {
         if (id == null || id.isBlank()) {
@@ -50,7 +55,7 @@ public record TerminalPasteInspectorRegistry(List<TerminalPasteInspector> inspec
     }
 
     /**
-     * Handles the default inspector operation.
+     * Returns the first inspector in the registry, which is guaranteed to exist.
      */
     public TerminalPasteInspector defaultInspector() {
         return inspectors.getFirst();

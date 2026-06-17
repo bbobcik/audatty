@@ -8,7 +8,14 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Provides generic terminal paste inspector behavior for terminal paste inspection code.
+ * Built-in paste inspector for hazards that are independent of the current SSH
+ * host, shell, or Swing user-interface policy.
+ * <p>
+ * The inspector reports multiline input, trailing line breaks that may execute
+ * the current command, non-printing controls other than line breaks and tabs,
+ * and Unicode bidirectional text controls.
+ * Findings include stable codes and suggested actions so the Swing layer can
+ * apply local policy without re-parsing the pasted text.
  */
 
 @Slf4j
@@ -88,7 +95,11 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
     }
 
     /**
-     * Coordinates the add bidi control findings helper behavior for the surrounding workflow.
+     * Adds one finding for each Unicode bidirectional control character.
+     * <p>
+     * These characters can make command text display in an order that differs
+     * from its logical execution order, so each finding points at the exact
+     * UTF-16 range for review or removal in a command editor.
      */
     private static void addBidiControlFindings(String text, List<PasteInspectionFinding> findings) {
         for (int index = 0; index < text.length(); ) {
@@ -105,7 +116,7 @@ public final class GenericTerminalPasteInspector implements TerminalPasteInspect
     }
 
     /**
-     * Returns whether is bidi control is true for the current state.
+     * Identifies Unicode format controls that affect bidirectional ordering.
      */
     private static boolean isBidiControl(int codePoint) {
         return switch (codePoint) {

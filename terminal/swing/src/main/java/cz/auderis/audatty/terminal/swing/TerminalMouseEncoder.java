@@ -8,7 +8,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Optional;
 
 /**
- * Encodes Swing mouse events as xterm-compatible terminal mouse reports.
+ * Encodes Swing mouse events as xterm-compatible SGR mouse reports.
+ * <p>
+ * The encoder consumes terminal-grid coordinates that have already been
+ * calculated by {@link TerminalPanel}.
+ * It respects the mouse tracking mode stored in the core screen model and only
+ * emits reports for SGR mouse mode, which is the coordinate encoding currently
+ * supported by this Swing layer.
  */
 public final class TerminalMouseEncoder {
 
@@ -42,7 +48,8 @@ public final class TerminalMouseEncoder {
     }
 
     /**
-     * Coordinates the button motion helper behavior for the surrounding workflow.
+     * Encodes drag reports for button-event and any-event tracking modes.
+     * Normal tracking intentionally reports presses and releases only.
      */
     private Optional<byte[]> buttonMotion(MouseEvent event, TerminalPoint point, TerminalMouseTrackingMode mode) {
         if (mode == TerminalMouseTrackingMode.NORMAL) {
@@ -53,7 +60,8 @@ public final class TerminalMouseEncoder {
     }
 
     /**
-     * Coordinates the any motion helper behavior for the surrounding workflow.
+     * Encodes pointer motion without a pressed button when any-event tracking is
+     * active.
      */
     private Optional<byte[]> anyMotion(MouseEvent event, TerminalPoint point, TerminalMouseTrackingMode mode) {
         if (mode != TerminalMouseTrackingMode.ANY_EVENT) {
@@ -85,7 +93,7 @@ public final class TerminalMouseEncoder {
     }
 
     /**
-     * Coordinates the modifier code helper behavior for the surrounding workflow.
+     * Converts Swing modifier state to xterm's mouse modifier bit offsets.
      */
     private int modifierCode(MouseEvent event) {
         int result = 0;

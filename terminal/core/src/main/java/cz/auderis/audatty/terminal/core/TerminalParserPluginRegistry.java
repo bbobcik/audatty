@@ -4,7 +4,11 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * Provides terminal parser plugin registry behavior for terminal core code.
+ * Immutable registry of available terminal parser plugins.
+ * <p>
+ * The registry always contains at least the default VT/xterm parser plugin, so
+ * callers can safely select a parser even when configuration is absent,
+ * incomplete, or refers to an unknown plugin id.
  */
 
 public record TerminalParserPluginRegistry(List<TerminalParserPlugin> plugins) {
@@ -16,7 +20,7 @@ public record TerminalParserPluginRegistry(List<TerminalParserPlugin> plugins) {
     }
 
     /**
-     * Handles the defaults operation.
+     * Creates a registry containing only the built-in default parser plugin.
      */
     public static TerminalParserPluginRegistry defaults() {
         return new TerminalParserPluginRegistry(List.of(new DefaultTerminalParserPlugin()));
@@ -31,14 +35,15 @@ public record TerminalParserPluginRegistry(List<TerminalParserPlugin> plugins) {
     }
 
     /**
-     * Selects the select target.
+     * Selects the preferred plugin id when available, otherwise returns the
+     * default plugin.
      */
     public TerminalParserPlugin select(String preferredId) {
         return findById(preferredId).orElseGet(this::defaultPlugin);
     }
 
     /**
-     * Handles the find by id operation.
+     * Finds a plugin by its stable id.
      */
     public Optional<TerminalParserPlugin> findById(String id) {
         if (id == null || id.isBlank()) {
@@ -50,7 +55,7 @@ public record TerminalParserPluginRegistry(List<TerminalParserPlugin> plugins) {
     }
 
     /**
-     * Handles the default plugin operation.
+     * Returns the first plugin in the registry, which is guaranteed to exist.
      */
     public TerminalParserPlugin defaultPlugin() {
         return plugins.getFirst();

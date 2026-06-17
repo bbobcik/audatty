@@ -10,7 +10,14 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 
 /**
- * Provides terminal mirror panel behavior for Swing terminal code.
+ * Read-only Swing component that paints an existing {@link TerminalScreen} at a
+ * presentation-friendly scale.
+ * <p>
+ * Unlike {@link TerminalPanel}, this component does not parse output or emit
+ * input.
+ * It is intended for mirrored display surfaces where the source panel remains
+ * the interactive terminal and the mirror simply adapts font size to the
+ * available component bounds.
  */
 
 public final class TerminalMirrorPanel extends JComponent {
@@ -23,7 +30,7 @@ public final class TerminalMirrorPanel extends JComponent {
     private transient TerminalPanelPreferences preferences;
 
     /**
-     * Coordinates the terminal mirror panel helper behavior for the surrounding workflow.
+     * Creates a mirror for an existing terminal screen.
      */
     public TerminalMirrorPanel(TerminalScreen source, TerminalPanelPreferences preferences) {
         if (source == null) {
@@ -37,7 +44,7 @@ public final class TerminalMirrorPanel extends JComponent {
     }
 
     /**
-     * Handles the apply preferences operation.
+     * Applies rendering preferences used by the shared terminal painter.
      */
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
@@ -74,7 +81,8 @@ public final class TerminalMirrorPanel extends JComponent {
     }
 
     /**
-     * Coordinates the presentation font size helper behavior for the surrounding workflow.
+     * Chooses the largest font size that fits the full source terminal grid in
+     * the current component bounds.
      */
     int presentationFontSize() {
         int border = TerminalScreenPainter.outerBorderSize(preferences);
@@ -100,7 +108,8 @@ public final class TerminalMirrorPanel extends JComponent {
     }
 
     /**
-     * Returns whether fits is true for the current state.
+     * Tests whether a candidate font size can display every source cell within
+     * the available pixel area.
      */
     private boolean fits(int fontSize, int columns, int rows, int availableWidth, int availableHeight) {
         Font font = new Font(preferences.fontFamily(), Font.PLAIN, fontSize);

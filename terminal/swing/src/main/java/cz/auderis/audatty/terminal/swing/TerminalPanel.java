@@ -48,7 +48,18 @@ import java.util.Optional;
 import java.util.function.Consumer;
 
 /**
- * Provides terminal panel behavior for Swing terminal code.
+ * Swing terminal component that joins the terminal core model with user input,
+ * painting, selection, hyperlinks, paste policy, and size reporting.
+ * <p>
+ * A panel owns a {@link TerminalScreen} and feeds incoming output bytes through
+ * a parser created by a {@link TerminalParserPlugin}.
+ * Parser mutations are rendered by {@link TerminalScreenPainter}; keyboard,
+ * mouse, and paste gestures are encoded by {@link TerminalInputEncoder} and
+ * {@link TerminalMouseEncoder} and emitted to registered
+ * {@link TerminalInputListener}s.
+ * The panel also records semantic hyperlink ranges, emits semantic events to
+ * observers, tracks focus and special-key presentation state, and coordinates
+ * paste inspection with UI/policy extension points.
  */
 
 @Slf4j
@@ -133,7 +144,8 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Coordinates the terminal panel helper behavior for the surrounding workflow.
+     * Creates a terminal panel backed by the supplied screen and parser plugin.
+     * Null parser plugins fall back to the default terminal-core parser.
      */
     public TerminalPanel(TerminalScreen screen, TerminalParserPlugin parserPlugin) {
         this.screen = screen;
@@ -191,7 +203,14 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Handles the accept output operation.
+     * Accepts bytes received from the terminal backend, parses them into the
+     * screen model, and schedules repainting.
+     * <p>
+     * When synchronized-output mode is active, repainting is deferred until the
+     * mode is cleared or a timeout fires, reducing flicker for applications that
+     * bracket large screen updates.
+     *
+     * @return {@code true} when the accepted output included printable text
      */
     public boolean acceptOutput(byte[] bytes) {
         log.trace("Terminal output accepted bytes={}", bytes.length);
@@ -330,7 +349,8 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Handles the estimate terminal size operation.
+     * Estimates terminal columns and rows from the component's current pixel
+     * size, font metrics, and configured outer border.
      */
     public TerminalSize estimateTerminalSize() {
         if (getWidth() <= 0 || getHeight() <= 0) {
@@ -375,7 +395,9 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Handles the apply preferences operation.
+     * Applies visual and interaction preferences to the component.
+     * Font changes trigger preferred-size recalculation, size refresh, layout
+     * invalidation, and immediate repainting.
      */
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
@@ -457,7 +479,10 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Coordinates the default paste policy decision helper behavior for the surrounding workflow.
+     * Default paste policy used when the application has not installed a custom
+     * evaluator.
+     * The policy rejects multiline text only in reject mode, sends any finding
+     * to review in confirm mode, and otherwise allows the paste.
      */
     private static TerminalPastePolicyDecision defaultPastePolicyDecision(TerminalPastePolicyContext context) {
         List<String> findingCodes = context.inspectionResult()
@@ -549,7 +574,12 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Returns whether emit paste text is true for the current state.
+     * Inspects, authorizes, transforms, encodes, and emits paste text.
+     * <p>
+     * This method is the boundary between core paste findings and Swing policy:
+     * inspection finds hazards, policy decides whether review is needed,
+     * reviewer selection chooses an action, and only the resulting text is
+     * encoded for the terminal input listeners.
      */
     public boolean emitPasteText(String text) {
         if (text == null || text.isEmpty()) {
@@ -912,7 +942,8 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Coordinates the encode and emit helper behavior for the surrounding workflow.
+     * Encodes a keyboard event and emits the resulting bytes to terminal input
+     * listeners when the event is meaningful to terminal input policy.
      */
     private void encodeAndEmit(KeyEvent event) {
         if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalSpecialKey(event.getKeyCode())) {
@@ -1108,7 +1139,10 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Records the record hyperlink event observation for diagnostics and semantic state.
+     * Maintains the panel's clickable hyperlink ranges from OSC 8 semantic
+     * events emitted by the parser.
+     * Start events create a pending range at the current cursor position; end
+     * events close that range and keep a bounded recent-history list.
      */
     private void recordHyperlinkEvent(TerminalSemanticEvent event) {
         if (event.type() != TerminalSemanticEventType.HYPERLINK) {
@@ -1163,7 +1197,10 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Returns whether activate hyperlink is true for the current state.
+     * Handles the Ctrl+left-click hyperlink gesture.
+     *
+     * @return {@code true} when a hyperlink activation handler consumed the
+     * gesture
      */
     private boolean activateHyperlink(MouseEvent event) {
         if (event.getID() != MouseEvent.MOUSE_PRESSED
@@ -1296,7 +1333,10 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Applies the apply paste action operation to the current state.
+     * Applies the action selected by paste policy or user review.
+     *
+     * @return transformed text to emit, or {@code null} when the action cancels
+     * or diverts the paste
      */
     private String applyPasteAction(String text, PasteInspectionAction action) {
         return switch (action) {

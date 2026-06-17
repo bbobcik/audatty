@@ -10,7 +10,23 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Provides terminal parser behavior for terminal core code.
+ * Stateful VT-style output parser that turns bytes from a terminal stream into
+ * mutations on a {@link TerminalScreen}.
+ * <p>
+ * The parser is intentionally small and terminal-core only: it knows how to
+ * decode UTF-8 printable text, C0 controls, ESC commands, CSI commands, and the
+ * subset of OSC/string-control sequences that Audatty exposes as semantic
+ * events.
+ * It does not perform SSH I/O, rendering, persistence, or UI decisions.
+ * Callers provide listeners when they need an operation stream for presentation
+ * mirrors or a semantic-event stream for features such as hyperlinks,
+ * current-directory tracking, clipboard-request auditing, shell-integration
+ * markers, mode changes, and parser limit warnings.
+ * <p>
+ * Parser instances keep escape-sequence state between calls to
+ * {@link #accept(byte[])}.
+ * This allows callers to feed arbitrary network chunks without aligning on
+ * character or escape-sequence boundaries.
  */
 
 @Slf4j
@@ -58,7 +74,14 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Parses the parse parameters value from user or protocol input.
+     * Parses semicolon-delimited CSI parameters using terminal-compatible
+     * defaults.
+     * <p>
+     * Empty parameters and malformed numeric parameters are represented as zero
+     * rather than rejected, matching the permissive behavior expected from
+     * terminal emulators.
+     * Colon subparameters are accepted syntactically but only their leading
+     * numeric component is consumed by the commands currently implemented here.
      */
     private static List<Integer> parseParameters(String rawParameters) {
         if (rawParameters.isEmpty()) {
@@ -88,7 +111,8 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Coordinates the value or default helper behavior for the surrounding workflow.
+     * Returns a CSI parameter by position, or the command-specific default when
+     * the sequence omitted that parameter.
      */
     private static int valueOrDefault(List<Integer> values, int index, int defaultValue) {
         if (index >= values.size()) {
@@ -109,7 +133,13 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Returns whether is complete utf8 prefix is true for the current state.
+     * Determines whether the buffered printable bytes end on a complete UTF-8
+     * code point boundary.
+     * <p>
+     * Network reads can split a multibyte character across parser invocations.
+     * Printable bytes are therefore accumulated until this method confirms that
+     * decoding them will not synthesize replacement characters solely because a
+     * later continuation byte has not arrived yet.
      */
     private static boolean isCompleteUtf8Prefix(byte[] bytes) {
         int expectedContinuationBytes = 0;
@@ -172,7 +202,9 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Accepts the accept ground byte input and advances parser state.
+     * Processes a byte while the parser is in ground state.
+     * Printable bytes are buffered for UTF-8 decoding, C0 controls are applied
+     * immediately, and ESC starts one of the escape-sequence states.
      */
     private void acceptGroundByte(int value) {
         if (value == 0x1B) {
@@ -271,7 +303,8 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Accepts the accept csi byte input and advances parser state.
+     * Accumulates CSI parameter and intermediate bytes until a final byte is
+     * reached, then dispatches the complete command.
      */
     private void acceptCsiByte(int value) {
         if ((value >= 0x30 && value <= 0x3F) || (value >= 0x20 && value <= 0x2F)) {
@@ -357,7 +390,13 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Coordinates the count string control byte helper behavior for the surrounding workflow.
+     * Records one byte of a string-control payload while enforcing the parser's
+     * configured maximum payload size.
+     * <p>
+     * Once the limit is exceeded the payload buffer is cleared and no further
+     * payload bytes are retained for that string control, but the parser remains
+     * in the string-control state until a normal terminator or cancellation byte
+     * returns it to ground state.
      */
     private void countStringControlByte(int value) {
         stringControlBytes++;
@@ -402,7 +441,13 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Coordinates the dispatch string control helper behavior for the surrounding workflow.
+     * Dispatches a completed string-control payload.
+     * <p>
+     * OSC sequences are interpreted because they carry terminal metadata used by
+     * the application.
+     * Other string-control families are intentionally surfaced only as
+     * unsupported semantic events so callers can audit their presence without
+     * this core parser executing device-control behavior.
      */
     private void dispatchStringControl() {
         if (stringControlKind != TerminalStringControlKind.OSC) {
@@ -524,7 +569,13 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Coordinates the dispatch csi helper behavior for the surrounding workflow.
+     * Applies one completed CSI command to the screen and emits the matching
+     * operation or semantic event when the command changes observable terminal
+     * state.
+     * <p>
+     * Unsupported CSI commands are ignored rather than treated as fatal parser
+     * errors, which mirrors normal terminal-emulator tolerance for application
+     * output from different terminal families.
      */
     private void dispatchCsi(char finalByte, String rawParameters) {
         boolean privateMode = rawParameters.startsWith("?");
@@ -668,7 +719,9 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Applies the apply private mode operation to the current state.
+     * Applies DEC private mode changes that affect input encoding, rendering,
+     * paste wrapping, mouse reporting, or alternate-screen behavior.
+     * Non-private modes and unsupported private-mode numbers are ignored.
      */
     private void applyPrivateMode(boolean privateMode, List<Integer> values, boolean enabled) {
         if (!privateMode) {
@@ -722,7 +775,12 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Applies the apply sgr operation to the current state.
+     * Applies SGR parameters to the current text style.
+     * <p>
+     * The implementation supports reset, common text attributes, ANSI indexed
+     * colors, bright colors, 256-color indexed forms, and 24-bit RGB forms.
+     * Unknown style codes are ignored so a later supported code in the same
+     * sequence can still take effect.
      */
     private void applySgr(List<Integer> values) {
         List<Integer> codes = values.isEmpty() ? List.of(0) : values;
@@ -799,7 +857,8 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Coordinates the flush printable bytes when complete helper behavior for the surrounding workflow.
+     * Flushes buffered printable bytes only when the buffer ends at a complete
+     * UTF-8 boundary.
      */
     private void flushPrintableBytesWhenComplete() {
         byte[] bytes = printableBytes.toByteArray();
@@ -814,7 +873,8 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Coordinates the flush printable bytes helper behavior for the surrounding workflow.
+     * Forces any pending printable bytes into the screen before a control or
+     * escape sequence is processed.
      */
     private void flushPrintableBytes() {
         if (printableBytes.size() == 0) {

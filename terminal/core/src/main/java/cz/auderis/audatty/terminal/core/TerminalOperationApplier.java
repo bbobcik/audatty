@@ -1,7 +1,13 @@
 package cz.auderis.audatty.terminal.core;
 
 /**
- * Provides terminal operation applier behavior for terminal core code.
+ * Replays {@link TerminalOperation} events into a {@link TerminalScreen}.
+ * <p>
+ * {@link TerminalParser} normally mutates a screen directly while also
+ * publishing operations.
+ * This listener is useful for mirrors, diagnostics, and tests that need to
+ * rebuild equivalent screen state from the operation stream without re-parsing
+ * the original byte stream.
  */
 
 public final class TerminalOperationApplier implements TerminalOperationListener {
@@ -9,7 +15,8 @@ public final class TerminalOperationApplier implements TerminalOperationListener
     private final TerminalScreen screen;
 
     /**
-     * Coordinates the terminal operation applier helper behavior for the surrounding workflow.
+     * Creates an applier for the target screen that should receive replayed
+     * operations.
      */
     public TerminalOperationApplier(TerminalScreen screen) {
         if (screen == null) {
@@ -51,7 +58,7 @@ public final class TerminalOperationApplier implements TerminalOperationListener
     }
 
     /**
-     * Applies the apply control operation to the current state.
+     * Applies named control operations emitted by the parser.
      */
     private void applyControl(String name) {
         switch (name) {
@@ -95,7 +102,7 @@ public final class TerminalOperationApplier implements TerminalOperationListener
     }
 
     /**
-     * Applies the apply mode operation to the current state.
+     * Applies parser-emitted terminal mode changes to the replay screen.
      */
     private void applyMode(String name, boolean enabled) {
         switch (name) {

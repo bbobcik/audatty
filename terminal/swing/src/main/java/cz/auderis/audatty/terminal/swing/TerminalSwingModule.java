@@ -5,7 +5,11 @@ import com.google.inject.Scopes;
 import lombok.extern.slf4j.Slf4j;
 
 /**
- * Provides terminal swing module behavior for Swing terminal code.
+ * Guice module for Swing terminal bindings.
+ * <p>
+ * The module binds the interactive {@link TerminalPanel} as a singleton so app
+ * assembly can inject a single terminal surface without knowing construction
+ * details from this package.
  */
 
 @Slf4j
