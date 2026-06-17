@@ -10,6 +10,8 @@ miglayout = "11.4.3"
 picocli = "4.7.7"
 slf4j = "2.0.18"
 sshd = "2.18.0"
+bouncycastle = "1.84"
+corusco = "1.0.0"
 testcontainers = "2.0.5"
 
 [libraries]
@@ -29,17 +31,29 @@ sshd-core = { module = "org.apache.sshd:sshd-core", version.ref = "sshd" }
 sshd-mina = { module = "org.apache.sshd:sshd-mina", version.ref = "sshd" }
 sshd-putty = { module = "org.apache.sshd:sshd-putty", version.ref = "sshd" }
 sshd-sftp = { module = "org.apache.sshd:sshd-sftp", version.ref = "sshd" }
+
+bc-pg   = { module = "org.bouncycastle:bcpg-jdk18on", version.ref = "bouncycastle" }
+bc-pkix = { module = "org.bouncycastle:bcpkix-jdk18on", version.ref = "bouncycastle" }
+bc-prov = { module = "org.bouncycastle:bcprov-jdk18on", version.ref = "bouncycastle" }
+
+corusco-annotations = { module = "cz.auderis.corusco:corusco-annotations", version.ref = "corusco" }
+corusco-core = { module = "cz.auderis.corusco:corusco-core", version.ref = "corusco" }
+corusco-swing = { module = "cz.auderis.corusco:corusco-swing", version.ref = "corusco" }
+corusco-processor = { module = "cz.auderis.corusco:corusco-processor", version.ref = "corusco" }
+
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
 testcontainers-junit-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
 
 [bundles]
 desktopUi = ["flatlaf", "miglayout-swing"]
+corusco = ["corusco-core", "corusco-swing"]
 commandLine = ["picocli"]
 dependencyInjection = ["guice"]
 jsonLibs = ["jackson-databind", "jackson-datatype-jsr310"]
 loggingApi = ["slf4j-api"]
 loggingRuntime = ["logback-classic"]
 sshClient = ["sshd-core", "sshd-mina", "sshd-putty", "sshd-sftp"]
+sshCryptoProvider = [ "bc-pg", "bc-pkix", "bc-prov" ]
 testPlatform = ["junit-jupiter", "assertj-core"]
 testPlatformRuntime = ["junit-platform-launcher"]
 containerTesting = ["testcontainers", "testcontainers-junit-jupiter"]

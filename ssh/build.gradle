@@ -16,6 +16,7 @@ dependencies {
     api libs.bundles.dependencyInjection
     implementation libs.bundles.loggingApi
     implementation libs.bundles.sshClient
+    runtimeOnly libs.bundles.sshCryptoProvider
 
     integrationTestImplementation libs.bundles.containerTesting
     integrationTestRuntimeOnly libs.bundles.loggingRuntime

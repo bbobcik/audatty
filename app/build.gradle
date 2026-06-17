@@ -13,15 +13,19 @@ dependencies {
     implementation project(':settings')
     implementation project(':mcp:api')
     implementation project(':mcp:server')
+
+    annotationProcessor libs.corusco.processor
     annotationProcessor project(':mcp:processor')
 
     implementation libs.bundles.commandLine
     implementation libs.bundles.dependencyInjection
     implementation libs.bundles.desktopUi
+    implementation libs.bundles.corusco
     implementation libs.bundles.jsonLibs
     implementation libs.bundles.loggingApi
 
     compileOnly libs.logback.classic
+    compileOnly libs.corusco.annotations
     runtimeOnly libs.bundles.loggingRuntime
 
     testImplementation project(':support:test-utils')

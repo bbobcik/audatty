@@ -2,6 +2,8 @@ dependencies {
     api project(':terminal:core')
 
     api libs.bundles.dependencyInjection
+    api libs.bundles.corusco
     implementation libs.bundles.desktopUi
     implementation libs.bundles.loggingApi
+
 }
