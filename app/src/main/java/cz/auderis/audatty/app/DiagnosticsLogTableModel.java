@@ -3,112 +3,118 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.app.logging.InternalLogBufferSnapshot;
 import cz.auderis.audatty.app.logging.InternalLogLevel;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
+import cz.auderis.corusco.core.collection.ObservableArrayList;
+import cz.auderis.corusco.core.table.ColumnKey;
+import cz.auderis.corusco.swing.binding.BindingScope;
+import cz.auderis.corusco.swing.binding.SwingEdt;
+import cz.auderis.corusco.swing.table.ObservableTableModel;
 
-import javax.swing.table.AbstractTableModel;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import javax.swing.JTable;
 
 /**
  * Provides diagnostics log table model behavior for desktop application code.
  */
 
-final class DiagnosticsLogTableModel extends AbstractTableModel {
+final class DiagnosticsLogTableModel {
 
-    private static final long serialVersionUID = 1L;
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter
             .ofPattern("yyyy-MM-dd HH:mm:ss.SSS")
             .withZone(ZoneId.systemDefault());
-    private transient List<InternalLogRecord> records = List.of();
+    private final ObservableArrayList<DiagnosticsLogRecordRow> rows;
+    private final ObservableTableModel<DiagnosticsLogRecordRow> tableModel;
+
+    DiagnosticsLogTableModel() {
+        this(new JTable(), new BindingScope());
+    }
+
+    DiagnosticsLogTableModel(JTable table, BindingScope scope) {
+        AtomicReference<ObservableArrayList<DiagnosticsLogRecordRow>> rowsRef = new AtomicReference<>();
+        AtomicReference<ObservableTableModel<DiagnosticsLogRecordRow>> modelRef = new AtomicReference<>();
+        SwingEdt.runAndWait(() -> {
+            ObservableArrayList<DiagnosticsLogRecordRow> sourceRows = ObservableArrayList.empty();
+            rowsRef.set(sourceRows);
+            modelRef.set(DiagnosticsLogRecordRowTableBindings.installModel(table, sourceRows, scope));
+        });
+        this.rows = rowsRef.get();
+        this.tableModel = modelRef.get();
+    }
 
     /**
      * Coordinates the set snapshot helper behavior for the surrounding workflow.
      */
     void setSnapshot(InternalLogBufferSnapshot snapshot, InternalLogLevel threshold) {
         InternalLogLevel effectiveThreshold = threshold == null ? InternalLogLevel.TRACE : threshold;
-        List<InternalLogRecord> filtered = new ArrayList<>();
+        List<DiagnosticsLogRecordRow> filtered = new ArrayList<>();
         for (InternalLogRecord record : snapshot.chronologicalMessages()) {
             if (record.level()
                       .atLeast(effectiveThreshold)) {
-                filtered.add(record);
+                filtered.add(row(record));
             }
         }
-        records = List.copyOf(filtered);
-        fireTableDataChanged();
+        SwingEdt.runAndWait(() -> rows.batch(targetRows -> {
+            targetRows.clear();
+            filtered.forEach(targetRows::add);
+        }));
+    }
+
+    ObservableTableModel<DiagnosticsLogRecordRow> tableModel() {
+        return tableModel;
+    }
+
+    int columnIndex(ColumnKey<DiagnosticsLogRecordRow, ?> key) {
+        for (int index = 0; index < tableModel.getColumnCount(); index++) {
+            if (tableModel.descriptor()
+                          .column(index)
+                          .descriptor()
+                          .key()
+                          .equals(key)) {
+                return index;
+            }
+        }
+        throw new IllegalArgumentException("Unknown diagnostics table column: " + key);
     }
 
     InternalLogRecord recordAt(int rowIndex) {
-        return records.get(rowIndex);
+        return rows.get(rowIndex)
+                   .record();
     }
 
     boolean hasStackTrace(int rowIndex) {
-        return !records.get(rowIndex)
-                       .throwableText()
-                       .isBlank();
+        return rows.get(rowIndex)
+                   .hasStackTrace();
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
     public int getRowCount() {
-        return records.size();
+        return tableModel.getRowCount();
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
     public int getColumnCount() {
-        return Column.values().length;
+        return tableModel.getColumnCount();
     }
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
     public String getColumnName(int columnIndex) {
-        return column(columnIndex).title;
+        return tableModel.getColumnName(columnIndex);
     }
 
-    private static Column column(int columnIndex) {
-        return Column.values()[columnIndex];
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
     public Class<?> getColumnClass(int columnIndex) {
-        return column(columnIndex).valueClass;
+        return tableModel.getColumnClass(columnIndex);
     }
 
-    @Override
     public Object getValueAt(int rowIndex, int columnIndex) {
-        InternalLogRecord record = records.get(rowIndex);
-        return switch (column(columnIndex)) {
-            case TIMESTAMP -> TIMESTAMP_FORMATTER.format(record.timestamp());
-            case LEVEL -> record.level();
-            case MESSAGE -> record.message();
-        };
+        return tableModel.getValueAt(rowIndex, columnIndex);
     }
 
-    /**
-     * Enumerates column values used by desktop application behavior.
-     */
-    private enum Column {
-        TIMESTAMP("Time", String.class),
-        LEVEL("Level", InternalLogLevel.class),
-        MESSAGE("Message", String.class);
-
-        private final String title;
-        private final Class<?> valueClass;
-
-        Column(String title, Class<?> valueClass) {
-            this.title = title;
-            this.valueClass = valueClass;
-        }
+    private static DiagnosticsLogRecordRow row(InternalLogRecord record) {
+        return new DiagnosticsLogRecordRow(
+                record,
+                TIMESTAMP_FORMATTER.format(record.timestamp()),
+                record.level(),
+                record.message());
     }
 
 }

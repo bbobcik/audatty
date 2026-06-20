@@ -31,4 +31,5 @@ dependencies {
     testImplementation project(':support:test-utils')
     testImplementation libs.bundles.jsonLibs
     testImplementation libs.logback.classic
+    testCompileOnly libs.corusco.annotations
 }

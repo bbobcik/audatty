@@ -4,6 +4,13 @@ import cz.auderis.audatty.app.logging.InternalLogBuffer;
 import cz.auderis.audatty.app.logging.InternalLogBufferSnapshot;
 import cz.auderis.audatty.app.logging.InternalLogLevel;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
+import cz.auderis.corusco.core.key.ResourceKey;
+import cz.auderis.corusco.core.resource.Resources;
+import cz.auderis.corusco.core.table.ColumnDescriptor;
+import cz.auderis.corusco.swing.binding.BindingScope;
+import cz.auderis.corusco.swing.command.CommandResources;
+import cz.auderis.corusco.swing.command.SwingActionAdapter;
+import cz.auderis.corusco.swing.table.TableHeaderTooltipBinding;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
@@ -21,6 +28,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.table.DefaultTableCellRenderer;
+import javax.swing.table.TableColumn;
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -34,6 +42,7 @@ import java.awt.RenderingHints;
 import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.Map;
 
 /**
  * Provides diagnostics dialog behavior for desktop application code.
@@ -43,9 +52,19 @@ import java.awt.event.MouseEvent;
 final class DiagnosticsDialog extends JDialog {
 
     private static final long serialVersionUID = 1L;
+    private static final Resources RESOURCES = Resources.of(Map.ofEntries(
+            resource(DiagnosticsLogRecordRowTableResources.TIME_HEADER, "Time"),
+            resource(DiagnosticsLogRecordRowTableResources.LEVEL_HEADER, "Level"),
+            resource(DiagnosticsLogRecordRowTableResources.MESSAGE_HEADER, "Message"),
+            resource(DiagnosticsDialogActionsActions.REFRESH_TEXT, "Refresh"),
+            resource(DiagnosticsDialogActionsActions.SHOW_DETAILS_TEXT, "Details"),
+            resource(DiagnosticsDialogActionsActions.CLOSE_TEXT, "Close")
+    ));
+    private static final CommandResources COMMAND_RESOURCES = key -> RESOURCES.resolve(key, key.id());
 
     private final transient InternalLogBuffer buffer;
-    private final DiagnosticsLogTableModel tableModel;
+    private final transient BindingScope bindings;
+    private final transient DiagnosticsLogTableModel tableModel;
     private final JTable table;
     private final JComboBox<InternalLogLevel> thresholdSelector;
     private final JLabel summaryLabel;
@@ -53,8 +72,9 @@ final class DiagnosticsDialog extends JDialog {
     DiagnosticsDialog(JFrame owner, InternalLogBuffer buffer) {
         super(owner, "Diagnostics", true);
         this.buffer = buffer;
-        this.tableModel = new DiagnosticsLogTableModel();
-        this.table = new JTable(tableModel);
+        this.bindings = new BindingScope();
+        this.table = new JTable();
+        this.tableModel = new DiagnosticsLogTableModel(table, bindings);
         this.thresholdSelector = new JComboBox<>(InternalLogLevel.values());
         this.summaryLabel = new JLabel();
 
@@ -64,6 +84,12 @@ final class DiagnosticsDialog extends JDialog {
         setSize(new Dimension(1100, 650));
         setLocationRelativeTo(owner);
         refresh();
+    }
+
+    @Override
+    public void dispose() {
+        bindings.close();
+        super.dispose();
     }
 
     static void showDialog(JFrame owner, InternalLogBuffer buffer) {
@@ -90,6 +116,10 @@ final class DiagnosticsDialog extends JDialog {
                 + ")";
     }
 
+    private static Map.Entry<String, Object> resource(ResourceKey<String> key, String value) {
+        return Map.entry(key.id(), value);
+    }
+
     /**
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
@@ -103,14 +133,18 @@ final class DiagnosticsDialog extends JDialog {
         filters.add(new JLabel("Level threshold"));
         filters.add(thresholdSelector, "growx");
         filters.add(summaryLabel, "growx");
-        JButton refreshButton = new JButton("Refresh");
-        refreshButton.addActionListener(event -> refresh());
+        DiagnosticsDialogActions actions = new DiagnosticsDialogActions(this::refresh, this::showSelectedDetail, this::dispose);
+        JButton refreshButton = new JButton(new SwingActionAdapter(
+                DiagnosticsDialogActionsActions.refreshCommand(actions),
+                COMMAND_RESOURCES));
         filters.add(refreshButton);
 
-        JButton detailsButton = new JButton("Details");
-        detailsButton.addActionListener(event -> showSelectedDetail());
-        JButton closeButton = new JButton("Close");
-        closeButton.addActionListener(event -> dispose());
+        JButton detailsButton = new JButton(new SwingActionAdapter(
+                DiagnosticsDialogActionsActions.showDetailsCommand(actions),
+                COMMAND_RESOURCES));
+        JButton closeButton = new JButton(new SwingActionAdapter(
+                DiagnosticsDialogActionsActions.closeCommand(actions),
+                COMMAND_RESOURCES));
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
         buttons.add(detailsButton);
@@ -133,17 +167,10 @@ final class DiagnosticsDialog extends JDialog {
         final int preferredRowHeight = table.getRowHeight() + 4;
         final int rowHeight = Math.max(22, preferredRowHeight);
         table.setRowHeight(rowHeight);
+        applyTableResources();
+        int levelColumn = table.convertColumnIndexToView(tableModel.columnIndex(DiagnosticsLogRecordRowColumns.LEVEL_KEY));
         table.getColumnModel()
-             .getColumn(0)
-             .setPreferredWidth(170);
-        table.getColumnModel()
-             .getColumn(1)
-             .setPreferredWidth(90);
-        table.getColumnModel()
-             .getColumn(2)
-             .setPreferredWidth(700);
-        table.getColumnModel()
-             .getColumn(1)
+             .getColumn(levelColumn)
              .setCellRenderer(new LevelCellRenderer(tableModel));
         table.addMouseListener(new MouseAdapter() {
 
@@ -157,6 +184,26 @@ final class DiagnosticsDialog extends JDialog {
                 }
             }
         });
+    }
+
+    private void applyTableResources() {
+        for (int view = 0; view < table.getColumnModel()
+                                       .getColumnCount(); view++) {
+            TableColumn column = table.getColumnModel()
+                                      .getColumn(view);
+            int modelIndex = column.getModelIndex();
+            ColumnDescriptor<DiagnosticsLogRecordRow, ?> descriptor = tableModel.tableModel()
+                                                                               .descriptor()
+                                                                               .column(modelIndex)
+                                                                               .descriptor();
+            column.setHeaderValue(RESOURCES.resolve(descriptor.headerKey(), descriptor.headerKey()
+                                                                               .id()));
+            column.setPreferredWidth(descriptor.defaults()
+                                               .width());
+        }
+        table.getTableHeader()
+             .repaint();
+        bindings.add(TableHeaderTooltipBinding.install(table, tableModel.tableModel(), RESOURCES));
     }
 
     private void refresh() {
@@ -325,8 +372,12 @@ final class DiagnosticsDialog extends JDialog {
             textPanel.add(new JLabel("Stack trace"), "wrap");
             textPanel.add(new JScrollPane(throwableArea), "grow");
 
-            JButton closeButton = new JButton("Close");
-            closeButton.addActionListener(event -> dispose());
+            DiagnosticsDialogActions actions = new DiagnosticsDialogActions(() -> {
+            }, () -> {
+            }, this::dispose);
+            JButton closeButton = new JButton(new SwingActionAdapter(
+                    DiagnosticsDialogActionsActions.closeCommand(actions),
+                    COMMAND_RESOURCES));
             JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
             buttons.add(closeButton);
 

@@ -1,7 +1,14 @@
 package cz.auderis.audatty.app;
 
-import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
+import cz.auderis.audatty.settings.CursorStyle;
+import cz.auderis.audatty.settings.FontRenderingMode;
+import cz.auderis.audatty.settings.McpAuthorizationMode;
+import cz.auderis.audatty.settings.McpSettings;
+import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.corusco.core.value.ChangeOrigin;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -11,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PreferencesDialogTest {
 
     @Test
-    void shouldAssembleApplicationTabsThroughConfigurationAssembler() {
+    void shouldAssembleApplicationTabsThroughCoruscoView() {
         // Given
         PreferencesDialog dialog = new PreferencesDialog();
 
@@ -26,6 +33,73 @@ class PreferencesDialogTest {
                 "Shell integration",
                 "Presentation",
                 "AI integration");
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            5, false
+            6, true
+            72, true
+            73, false
+            """)
+    void shouldValidateGeneratedVisualFontSizeRange(String rawFontSize, boolean expectedCommittable) {
+        // Given
+        ApplicationVisualPreferencesEditFormModel model = new ApplicationVisualPreferencesEditFormModel(
+                new ApplicationVisualPreferencesEdit(
+                        "Monospaced",
+                        14,
+                        CursorStyle.BLOCK,
+                        FontRenderingMode.ANTIALIAS,
+                        1_000));
+
+        // When
+        model.terminalFontSize.setRawText(rawFontSize, ChangeOrigin.USER);
+
+        // Then
+        assertThat(model.isCommittable()).isEqualTo(expectedCommittable);
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            127.0.0.1, true
+            0.0.0.0, false
+            localhost, false
+            """)
+    void shouldValidateGeneratedMcpBindAddress(String bindAddress, boolean expectedCommittable) {
+        // Given
+        ApplicationMcpPreferencesEditFormModel model = new ApplicationMcpPreferencesEditFormModel(
+                new ApplicationMcpPreferencesEdit(
+                        true,
+                        McpSettings.DEFAULT_BIND_ADDRESS,
+                        McpSettings.DEFAULT_PORT,
+                        McpAuthorizationMode.APPROVAL_DIALOG,
+                        "",
+                        McpSettings.DEFAULT_ACCESS_TOKEN_HTTP_HEADER));
+
+        // When
+        model.bindAddress.setRawText(bindAddress, ChangeOrigin.USER);
+
+        // Then
+        assertThat(model.isCommittable()).isEqualTo(expectedCommittable);
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            CONFIRM_MULTILINE
+            PASTE_IMMEDIATELY
+            REJECT_MULTILINE
+            """)
+    void shouldCommitGeneratedShellPastePolicy(PastePolicy pastePolicy) {
+        // Given
+        ApplicationShellPreferencesEditFormModel model =
+                new ApplicationShellPreferencesEditFormModel(new ApplicationShellPreferencesEdit(PastePolicy.CONFIRM_MULTILINE));
+
+        // When
+        model.pastePolicy.setValue(pastePolicy, ChangeOrigin.USER);
+
+        // Then
+        assertThat(model.toResult()
+                        .pastePolicy()).isEqualTo(pastePolicy);
     }
 
     private String[] tabTitles(javax.swing.JTabbedPane tabs) {

@@ -11,7 +11,7 @@ picocli = "4.7.7"
 slf4j = "2.0.18"
 sshd = "2.18.0"
 bouncycastle = "1.84"
-corusco = "1.0.0"
+corusco = "1.1.0"
 testcontainers = "2.0.5"
 
 [libraries]
