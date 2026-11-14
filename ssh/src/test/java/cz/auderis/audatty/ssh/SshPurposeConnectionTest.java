@@ -8,6 +8,7 @@ import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
 import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeStatus;
+import cz.auderis.audatty.ssh.probe.StandardProbeCatalog;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.apache.sshd.agent.local.AgentImpl;
 import org.apache.sshd.certificate.OpenSshCertificateBuilder;
@@ -300,6 +301,38 @@ class SshPurposeConnectionTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"true,true,true,true", "true,false,true,false", "false,true,true,false", "true,true,false,false"})
+    void pinnedProbeRequiresCurrentSavedAndReviewedIdentity(boolean pinned, boolean reviewed, boolean approvalCurrent, boolean allowed)
+            throws Exception {
+        try (var fixture = new Fixture()) {
+            var prompts = new AtomicInteger();
+            var policy = new HostKeyPolicy(fixture.pins, identity -> {
+                prompts.incrementAndGet();
+                return HostKeyDecision.TRUST_AND_STORE;
+            });
+            if (pinned) {
+                fixture.pins.store(HostKeyIdentity.fromPublicKey(HOST, fixture.parameters.port(), fixture.hostPublicKey));
+            }
+            var probe = new ApacheMinaSshProbeExecutor(fixture.clients, policy);
+            var definition = StandardProbeCatalog.definitions().getFirst();
+            var fingerprint = reviewed ? fixture.hostFingerprint : "SHA256:different";
+            var checks = new AtomicInteger();
+            java.util.function.BooleanSupplier approval = () -> approvalCurrent || checks.incrementAndGet() < 3;
+            if (allowed) {
+                var result = probe.executePinned(fixture.parameters, definition, fingerprint, approval);
+                assertThat(StandardProbeCatalog.hasPositiveEvidence(definition, result, ACCOUNT)).isTrue();
+                assertThat(fixture.commandStarted.getCount()).isZero();
+            } else {
+                assertThatThrownBy(() -> probe.executePinned(fixture.parameters, definition, fingerprint, approval))
+                        .isInstanceOf(IOException.class);
+                assertThat(fixture.commandStarted.getCount()).isOne();
+            }
+            assertThat(prompts).hasValue(0);
+            assertThat(fixture.authenticated).hasValue(allowed ? 1 : 0);
+        }
+    }
+
     @Test
     void cancellingAnOpenProbeReleasesItsCommandAndTransport() throws Exception {
         try (var fixture = new Fixture(false)) {
@@ -340,6 +373,7 @@ class SshPurposeConnectionTest {
         private final SshConnectionParameters parameters;
         private final String userFingerprint;
         private final String hostFingerprint;
+        private final PublicKey hostPublicKey;
 
         Fixture() throws Exception {
             this(true);
@@ -359,7 +393,8 @@ class SshPurposeConnectionTest {
             var generator = java.security.KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
             KeyPair hostKey = generator.generateKeyPair();
-            hostFingerprint = KeyUtils.getFingerPrint(hostKey.getPublic());
+            hostPublicKey = hostKey.getPublic();
+            hostFingerprint = KeyUtils.getFingerPrint(hostPublicKey);
             server.setKeyPairProvider(KeyPairProvider.wrap(hostKey));
             if (acceptsWithoutAuthentication) {
                 server.setUserAuthFactories(List.of(UserAuthNoneFactory.INSTANCE));
@@ -389,7 +424,7 @@ class SshPurposeConnectionTest {
             server.setFileSystemFactory(new VirtualFileSystemFactory(remote));
             server.setSubsystemFactories(List.of(new SftpSubsystemFactory.Builder().build()));
             server.setShellFactory(_ -> new FixtureCommand(false));
-            server.setCommandFactory((_, _) -> new FixtureCommand(exitOnStart));
+            server.setCommandFactory((_, command) -> new FixtureCommand(exitOnStart, command));
             server.setHost(HOST);
             server.setPort(0);
             server.start();
@@ -427,16 +462,27 @@ class SshPurposeConnectionTest {
 
         private final class FixtureCommand implements Command {
             private final boolean exitOnStart;
+            private final String command;
             private ExitCallback callback;
+            private OutputStream output;
 
             FixtureCommand(boolean exitOnStart) {
+                this(exitOnStart, "");
+            }
+
+            FixtureCommand(boolean exitOnStart, String command) {
                 this.exitOnStart = exitOnStart;
+                this.command = command;
             }
 
             @Override
-            public void start(ChannelSession channel, Environment environment) {
+            public void start(ChannelSession channel, Environment environment) throws IOException {
                 commandStarted.countDown();
                 if (exitOnStart) {
+                    if ("whoami".equals(command)) {
+                        output.write((ACCOUNT + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        output.flush();
+                    }
                     callback.onExit(0);
                 }
             }
@@ -455,7 +501,9 @@ class SshPurposeConnectionTest {
             public void setInputStream(InputStream input) {}
 
             @Override
-            public void setOutputStream(OutputStream output) {}
+            public void setOutputStream(OutputStream output) {
+                this.output = output;
+            }
 
             @Override
             public void setErrorStream(OutputStream error) {}

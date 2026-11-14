@@ -37,6 +37,7 @@ class MainMenuFactoryTest {
                 action("Command History"),
                 action("Set Profile Environment"),
                 action("Connection Probes"),
+                action("Canary Probes"),
                 action("Named Tunnels"),
                 action("Find Across Sessions"),
                 action("Save Workspace Profiles"),
@@ -55,6 +56,7 @@ class MainMenuFactoryTest {
 
         // Then
         JMenu helpMenu = menuBar.getMenu(3);
+        assertThat(menuBar.getMenu(0).getItem(7).getText()).isEqualTo("Canary Probes");
         assertThat(helpMenu.getText()).isEqualTo("Help");
         assertThat(helpMenu.getItem(0).getText()).isEqualTo("Diagnostics");
         assertThat(helpMenu.getItem(3).getText()).isEqualTo("Credential Migration");

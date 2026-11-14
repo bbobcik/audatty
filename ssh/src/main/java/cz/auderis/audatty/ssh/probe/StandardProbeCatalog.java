@@ -32,6 +32,24 @@ public final class StandardProbeCatalog {
         return ENTRIES.stream().map(Entry::definition).toList();
     }
 
+    /** Requires the full fixed projection and a clean, affirmative result before releasing a batch. */
+    public static boolean hasPositiveEvidence(SshProbeDefinition definition, SshProbeResult result, String account) {
+        if (!definition.id().equals(result.probeId()) || result.status() != SshProbeStatus.SUCCEEDED
+                || result.exitCode().orElse(-1) != 0 || result.stdoutBytes() == 0 || result.stderrBytes() != 0) {
+            return false;
+        }
+        return ENTRIES.stream().filter(entry -> entry.definition().equals(definition)).anyMatch(entry -> {
+            var facts = result.parsedFields();
+            String value = facts.get(entry.field());
+            return facts.size() == 1 && value != null && entry.pattern().matcher(value).matches()
+                    && switch (definition.id()) {
+                        case "whoami" -> value.equals(account);
+                        case "ssh-service" -> "active".equals(value);
+                        default -> true;
+                    };
+        });
+    }
+
     static boolean parses(SshProbeDefinition definition) {
         return ENTRIES.stream().anyMatch(entry -> entry.definition().equals(definition));
     }

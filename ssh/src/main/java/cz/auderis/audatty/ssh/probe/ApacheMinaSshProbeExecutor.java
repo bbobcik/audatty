@@ -19,6 +19,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeoutException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BooleanSupplier;
 
 /**
  * Provides apache mina ssh probe executor behavior for SSH probe code.
@@ -44,17 +45,35 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
 
     @Override
     public SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition,
-                                  java.util.function.BooleanSupplier permitted) throws IOException {
-        if (!permitted.getAsBoolean()) {
-            throw new InterruptedIOException("Probe authorization is no longer current");
+                                  BooleanSupplier permitted) throws IOException {
+        return execute(parameters, definition, null, permitted);
+    }
+
+    @Override
+    public SshProbeResult executePinned(SshConnectionParameters parameters, SshProbeDefinition definition,
+                                        String hostFingerprint, BooleanSupplier permitted) throws IOException {
+        Objects.requireNonNull(hostFingerprint, "hostFingerprint");
+        if (!StandardProbeCatalog.parses(definition)) {
+            throw new IllegalArgumentException("Select a fixed catalog probe");
         }
+        return execute(parameters, definition, hostFingerprint, permitted);
+    }
+
+    private SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition,
+                                   String hostFingerprint, BooleanSupplier permitted) throws IOException {
+        requirePermission(permitted);
         long startedAt = System.nanoTime();
         log.info("SSH probe started id={} host={} port={} username={}", definition.id(), parameters.host(), parameters.port(), parameters.username());
-        try (var lease = connections.openProbe(parameters, definition.command())) {
-            if (!permitted.getAsBoolean()) {
-                throw new InterruptedIOException("Probe authorization is no longer current");
-            }
+        try (var lease = hostFingerprint == null ? connections.openProbe(parameters, definition.command())
+                : connections.openPinnedProbe(parameters, definition.command(), hostFingerprint, permitted)) {
+            requirePermission(permitted);
             return executeCommand(lease.channel(), definition, startedAt);
+        }
+    }
+
+    private static void requirePermission(BooleanSupplier permitted) throws InterruptedIOException {
+        if (!permitted.getAsBoolean()) {
+            throw new InterruptedIOException("Probe authorization is no longer current");
         }
     }
 

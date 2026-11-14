@@ -20,4 +20,10 @@ public interface SshProbeExecutor {
         return execute(parameters, definition);
     }
 
+    /** Executes a catalog probe using an exact, previously reviewed host-key pin. */
+    default SshProbeResult executePinned(SshConnectionParameters parameters, SshProbeDefinition definition,
+                                        String hostFingerprint, java.util.function.BooleanSupplier permitted) throws IOException {
+        throw new IOException("Pinned probes are unavailable");
+    }
+
 }

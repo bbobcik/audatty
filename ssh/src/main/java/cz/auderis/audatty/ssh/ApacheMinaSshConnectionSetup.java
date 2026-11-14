@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Opens one freshly verified transport per purpose and owns failed setup through cleanup. */
@@ -27,6 +28,7 @@ import java.util.function.Supplier;
 public final class ApacheMinaSshConnectionSetup {
     private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration AUTH_TIMEOUT = Duration.ofSeconds(15);
+    private static final BooleanSupplier UNCONDITIONAL = () -> true;
 
     private final Supplier<SshClient> clientFactory;
     private final HostKeyPolicy hostKeyPolicy;
@@ -51,6 +53,17 @@ public final class ApacheMinaSshConnectionSetup {
 
     public ChannelLease<ChannelExec> openProbe(SshConnectionParameters parameters, String command) throws IOException {
         return openChannel(parameters, SshSessionAuthentication.Purpose.PROBE, session -> session.createExecChannel(command));
+    }
+
+    /** Opens a direct probe only after verifying the already-reviewed saved host fingerprint. */
+    public ChannelLease<ChannelExec> openPinnedProbe(SshConnectionParameters parameters, String command,
+                                                     String hostFingerprint, BooleanSupplier permitted) throws IOException {
+        if (parameters.reviewedRoute() != null || hostFingerprint == null || !hostFingerprint.startsWith("SHA256:")) {
+            throw new IllegalArgumentException("A pinned probe requires a direct connection and a reviewed host fingerprint");
+        }
+        var transport = authenticate(parameters, SshSessionAuthentication.Purpose.PROBE, ShellConnectionEvents.NONE,
+                null, true, hostFingerprint, permitted, null, null);
+        return openChannel(transport, session -> session.createExecChannel(command));
     }
 
     public ChannelLease<AutoCloseable> openForwarding(SshConnectionParameters parameters, SshPortForwardingRule rule) throws IOException {
@@ -87,7 +100,11 @@ public final class ApacheMinaSshConnectionSetup {
 
     private <C extends AutoCloseable> ChannelLease<C> openChannel(
             SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose, OpenChannel<C> opener) throws IOException {
-        ApacheMinaSshTransport transport = authenticate(parameters, purpose, ShellConnectionEvents.NONE);
+        return openChannel(authenticate(parameters, purpose, ShellConnectionEvents.NONE), opener);
+    }
+
+    private <C extends AutoCloseable> ChannelLease<C> openChannel(ApacheMinaSshTransport transport, OpenChannel<C> opener)
+            throws IOException {
         C channel = null;
         try {
             checkInterrupted();
@@ -110,13 +127,15 @@ public final class ApacheMinaSshConnectionSetup {
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
                                                ShellConnectionEvents events, String expectedFingerprint,
                                                boolean requireKnownHost) throws IOException {
-        return authenticate(parameters, purpose, events, expectedFingerprint, requireKnownHost, null, null);
+        return authenticate(parameters, purpose, events, expectedFingerprint, requireKnownHost, null, UNCONDITIONAL, null, null);
     }
 
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
                                                ShellConnectionEvents events, String expectedFingerprint,
-                                               boolean requireKnownHost, RoutedHop routed, ChannelDirectTcpip channel) throws IOException {
+                                               boolean requireKnownHost, String hostFingerprint, BooleanSupplier permitted,
+                                               RoutedHop routed, ChannelDirectTcpip channel) throws IOException {
         checkInterrupted();
+        requireApproval(permitted);
         SshClient client = clientFactory.get();
         ClientSession session = null;
         var verification = new AtomicReference<HostKeyVerificationResult>();
@@ -128,6 +147,7 @@ public final class ApacheMinaSshConnectionSetup {
             }
             client.setServerKeyVerifier((_, _, key) -> {
                 try {
+                    requireApproval(permitted);
                     var result = requireKnownHost
                             ? hostKeyPolicy.verifyKnownHost(parameters.host(), parameters.port(), key)
                             : hostKeyPolicy.verify(parameters.host(), parameters.port(), key);
@@ -139,6 +159,9 @@ public final class ApacheMinaSshConnectionSetup {
                     }
                     if (routed != null && !routed.route().stillApproved().getAsBoolean()) {
                         phase.set(SshRouteException.Stage.CANCELLED);
+                        return false;
+                    }
+                    if (hostFingerprint != null && !hostFingerprint.equals(result.identity().keyDetails().fingerprint())) {
                         return false;
                     }
                     return result.accepted() && (!requireKnownHost || result.status() == HostKeyVerificationStatus.KNOWN_MATCH);
@@ -158,6 +181,7 @@ public final class ApacheMinaSshConnectionSetup {
             session = client.connect(direct).verify(CONNECT_TIMEOUT).getSession();
             events.connected(session);
             checkInterrupted();
+            requireApproval(permitted);
             if (routed != null) {
                 requireApproved(routed);
             }
@@ -232,7 +256,7 @@ public final class ApacheMinaSshConnectionSetup {
                 }
                 boolean last = index == targets.size() - 1;
                 var transport = authenticate(last ? destination : hop.target().connectionParameters(), purpose,
-                        last ? events : ShellConnectionEvents.NONE, null, true, hop, channel);
+                        last ? events : ShellConnectionEvents.NONE, null, true, null, UNCONDITIONAL, hop, channel);
                 resources.add(transport);
                 verified.add(transport.binding().verifiedPath().getFirst());
                 if (last) {
@@ -248,6 +272,12 @@ public final class ApacheMinaSshConnectionSetup {
         } catch (IOException | RuntimeException failure) {
             ApacheMinaSshTransport.releaseAfterFailure(failure, resources.reversed().toArray(AutoCloseable[]::new));
             throw failure;
+        }
+    }
+
+    private static void requireApproval(BooleanSupplier permitted) throws InterruptedIOException {
+        if (!permitted.getAsBoolean()) {
+            throw new InterruptedIOException("SSH connection approval is no longer current");
         }
     }
 

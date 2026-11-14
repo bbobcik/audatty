@@ -64,6 +64,10 @@ work.
 - `Terminal > Session Diagnostics` opens a live inspector showing the connection and shell observations with their source and time.
   Review a recent shell-reported directory before opening SFTP there, or open SFTP with manual navigation.
 - `Connection > Connection Probes` runs explicit read-only checks on a reviewed profile over a separate SSH connection and compares checked facts with recent observations.
+- `Connection > Canary Probes` runs one fixed read-only probe on two to four explicitly selected saved profiles with pinned SSH host keys.
+  Choose the canary, review the command and target order, and run the canary.
+  A verified result allows you to approve the remaining profiles, which run one at a time.
+  A failed or uncertain result, a changed profile or pin, or cancellation stops the run and leaves later profiles unstarted.
 - `Help > Diagnostics > Export Incident Evidence` previews evidence selected from the active session and saves it as a local text file.
   Review the automatic redactions and use `Redact Selection` to remove any remaining private information before saving.
   Terminal excerpts are unavailable after reconnecting or sending sensitive text because the terminal can retain earlier output.

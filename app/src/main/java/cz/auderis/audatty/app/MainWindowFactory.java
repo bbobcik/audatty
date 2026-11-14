@@ -372,6 +372,7 @@ public final class MainWindowFactory {
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
         final Action probesAction = action("Connection Probes…", () -> showConnectionProbes(frame));
+        final Action canaryProbesAction = action("Canary Probes…", () -> showCanaryProbes(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
                 frame, () -> Set.copyOf(sessions), session -> {
@@ -399,6 +400,7 @@ public final class MainWindowFactory {
                 commandHistoryAction,
                 environmentAction,
                 probesAction,
+                canaryProbesAction,
                 tunnelAction,
                 searchSessionsAction,
                 saveWorkspaceAction,
@@ -1717,6 +1719,34 @@ public final class MainWindowFactory {
                 reviewed.port(), reviewed.username());
         HumanProbeDialog.show(frame, target, probeExecutor, probeHistory, () -> connectionParameters(frame, source),
                 () -> shutdown.acceptsSessions() && findNode(source) != null && source.profile == reviewed);
+    }
+
+    private void showCanaryProbes(JFrame frame) {
+        CanaryProbeDialog.show(frame, ConnectionInventory.capture(rootTreeNode), selected ->
+                ConnectionInventory.resolve(rootTreeNode, selected).flatMap(node -> {
+                    var server = (ServerNode) node.getUserObject();
+                    var profile = server.profile();
+                    var effective = effectiveSettings(server);
+                    var pin = probeHostFingerprint(profile);
+                    if (profile.username().isBlank() || pin.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    var destination = new HumanProbeDialog.Target(selected.key().externalForm(), profile.host(),
+                            profile.port(), profile.username());
+                    var target = new CanaryProbeRun.Target(destination, selected.name(), pin.orElseThrow());
+                    return Optional.of(new CanaryProbeDialog.Reviewed(target, () -> shutdown.acceptsSessions()
+                            && ConnectionInventory.resolve(rootTreeNode, selected).filter(current -> current == node).isPresent()
+                            && server.profile() == profile && effectiveSettings(server).equals(effective)
+                            && probeHostFingerprint(profile).equals(pin), permitted -> connectionParameters(frame, server, permitted)));
+                }), probeExecutor);
+    }
+
+    private Optional<String> probeHostFingerprint(SavedServerProfile profile) {
+        try {
+            return knownHosts.find(profile.host(), profile.port()).map(pin -> pin.keyDetails().fingerprint());
+        } catch (IOException | RuntimeException unavailable) {
+            return Optional.empty();
+        }
     }
 
     private void showNamedTunnels(JFrame frame) {
