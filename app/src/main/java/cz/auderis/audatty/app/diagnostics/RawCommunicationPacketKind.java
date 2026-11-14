@@ -8,7 +8,8 @@ public enum RawCommunicationPacketKind {
     INCOMING_HIDDEN("IN"),
     OUTGOING_KEYBOARD("OUT"),
     OUTGOING_MOUSE("OUT"),
-    OUTGOING_OTHER("OUT");
+    OUTGOING_OTHER("OUT"),
+    OUTGOING_SENSITIVE("OUT");
 
     private final String label;
 
@@ -28,7 +29,7 @@ public enum RawCommunicationPacketKind {
      */
     public boolean outgoing() {
         return switch (this) {
-            case OUTGOING_KEYBOARD, OUTGOING_MOUSE, OUTGOING_OTHER -> true;
+            case OUTGOING_KEYBOARD, OUTGOING_MOUSE, OUTGOING_OTHER, OUTGOING_SENSITIVE -> true;
             case INCOMING_DISPLAYED, INCOMING_HIDDEN -> false;
         };
     }

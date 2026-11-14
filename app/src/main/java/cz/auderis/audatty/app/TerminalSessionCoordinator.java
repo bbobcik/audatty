@@ -637,7 +637,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         byte[] bytes = encodeSensitiveText(text);
         try {
-            boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_OTHER);
+            boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_SENSITIVE);
             if (emitted) {
                 Map<String, String> attributes = new LinkedHashMap<>();
                 attributes.put("characters", Integer.toString(text.length));

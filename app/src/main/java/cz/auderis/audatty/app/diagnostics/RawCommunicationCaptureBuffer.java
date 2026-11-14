@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.diagnostics;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -59,7 +60,12 @@ public final class RawCommunicationCaptureBuffer {
         if (!kind.outgoing()) {
             throw new IllegalArgumentException("Raw communication outgoing capture requires an outgoing packet kind");
         }
-        capture(kind, bytes);
+        if (kind == RawCommunicationPacketKind.OUTGOING_SENSITIVE && bytes != null && bytes.length > 0) {
+            String marker = "[sensitive outgoing bytes redacted: " + bytes.length + " byte(s)]";
+            capture(kind, marker.getBytes(StandardCharsets.US_ASCII));
+        } else {
+            capture(kind, bytes);
+        }
     }
 
     /**

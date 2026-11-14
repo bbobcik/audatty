@@ -131,6 +131,7 @@ public final class LiveCommunicationDialog extends JDialog {
         configureStyle(document, RawCommunicationPacketKind.OUTGOING_KEYBOARD, new Color(190, 35, 35));
         configureStyle(document, RawCommunicationPacketKind.OUTGOING_MOUSE, new Color(170, 35, 170));
         configureStyle(document, RawCommunicationPacketKind.OUTGOING_OTHER, Color.GRAY);
+        configureStyle(document, RawCommunicationPacketKind.OUTGOING_SENSITIVE, Color.GRAY);
     }
 
     private void configureStyle(StyledDocument document, RawCommunicationPacketKind kind, Color color) {

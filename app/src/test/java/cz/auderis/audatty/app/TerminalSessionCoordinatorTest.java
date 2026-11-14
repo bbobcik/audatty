@@ -569,6 +569,10 @@ class TerminalSessionCoordinatorTest {
         if (connected) {
             awaitWrites(coordinator);
             assertThat(connector.session.writes).containsExactly("secret\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            assertThat(coordinator.rawCommunicationCapture().snapshot()).singleElement()
+                    .satisfies(packet -> assertThat(new String(packet.bytes(), StandardCharsets.US_ASCII))
+                            .contains("redacted", "7 byte")
+                            .doesNotContain("secret"));
             assertThat(coordinator.semanticStateSource()
                                   .snapshot()
                                   .recentLocalActivities())

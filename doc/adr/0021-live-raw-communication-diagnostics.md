@@ -51,7 +51,8 @@ incoming displayed bytes are black, incoming hidden bytes are gray, outgoing key
 bytes are magenta, and other outgoing bytes are gray.
 The view may be cleared locally without clearing the underlying session buffer.
 
-This feature intentionally performs no redaction.
+Outgoing bytes from the dedicated sensitive-send action are replaced by a byte-count marker before capture.
+Other traffic, including any remote echo of sensitive input, is captured as received.
 It also does not persist raw bytes, expose raw bytes through MCP, export transcripts, or write raw traffic to the normal
 application log.
 
