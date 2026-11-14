@@ -46,6 +46,7 @@ public final class ConnectDialog {
     }
 
     private static final class View implements ConnectEditView {
+        private final Frame owner;
         private final JDialog dialog;
         private final ConnectEditFormModel form;
         private final JTextField host = new JTextField(26);
@@ -53,6 +54,7 @@ public final class ConnectDialog {
         private final JTextField username = new JTextField(22);
         private final JTextField privateKey = new JTextField(20);
         private final JCheckBox useKey = new JCheckBox("Use a private key");
+        private final JCheckBox useChallenge = new JCheckBox("Use keyboard-interactive login");
         private final JLabel status = new JLabel(" ");
         private final JButton connect;
         private final JButton check;
@@ -61,6 +63,7 @@ public final class ConnectDialog {
         private SshConnectionParameters selection;
 
         View(Frame owner, ConnectEditFormModel form, boolean keySelected) {
+            this.owner = owner;
             this.form = form;
             dialog = new JDialog(owner, "Connect", true);
             useKey.setSelected(keySelected);
@@ -70,7 +73,18 @@ public final class ConnectDialog {
             check = new JButton(new SwingActionAdapter(ConnectActionsActions.validateKeyCommand(commands), key -> "Validate key"));
             var cancel = new JButton(new SwingActionAdapter(ConnectActionsActions.cancelCommand(commands), key -> "Cancel"));
             browse.addActionListener(event -> chooseKeyFile());
-            useKey.addActionListener(event -> syncFields());
+            useKey.addActionListener(event -> {
+                if (useKey.isSelected()) {
+                    useChallenge.setSelected(false);
+                }
+                syncFields();
+            });
+            useChallenge.addActionListener(event -> {
+                if (useChallenge.isSelected()) {
+                    useKey.setSelected(false);
+                }
+                syncFields();
+            });
             dialog.setContentPane(content(cancel));
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             dialog.addWindowListener(new WindowAdapter() {
@@ -93,6 +107,7 @@ public final class ConnectDialog {
             panel.add(new JLabel("Username"));
             panel.add(username, "growx, wrap");
             panel.add(useKey, "span 2, wrap");
+            panel.add(useChallenge, "span 2, wrap");
             panel.add(new JLabel("Private key"));
             panel.add(privateKey, "split 3, growx");
             panel.add(browse);
@@ -110,6 +125,7 @@ public final class ConnectDialog {
             port.setEnabled(idle);
             username.setEnabled(idle);
             useKey.setEnabled(idle);
+            useChallenge.setEnabled(idle);
             privateKey.setEnabled(key);
             browse.setEnabled(key);
             check.setEnabled(key);
@@ -143,6 +159,10 @@ public final class ConnectDialog {
             }
             if (useKey.isSelected()) {
                 checkKey(true);
+                return;
+            }
+            if (useChallenge.isSelected()) {
+                accept(new SshAuthentication.KeyboardInteractive(SwingSshAuthPrompt.challenge(owner)), requestedPort);
                 return;
             }
             String destination = form.username.value().strip() + "@" + form.host.value().strip();
@@ -185,8 +205,11 @@ public final class ConnectDialog {
                     try {
                         SshPrivateKeyValidationResult result = get();
                         status.setText(result.valid() ? "Private key is ready." : result.message());
-                        if (result.valid() && acceptOnSuccess) {
-                            accept(new SshAuthentication.PublicKeyFile(path), Integer.parseInt(port.getText().strip()));
+                        if ((result.valid() || result.needsPassphrase()) && acceptOnSuccess) {
+                            var auth = result.needsPassphrase()
+                                    ? new SshAuthentication.PublicKeyFile(path, SwingSshAuthPrompt.passphrase(owner))
+                                    : new SshAuthentication.PublicKeyFile(path);
+                            accept(auth, Integer.parseInt(port.getText().strip()));
                         }
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();

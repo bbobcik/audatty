@@ -568,9 +568,11 @@ Private key paths and startup command contents are hidden in the explanation.
     - Saved server: `SavedServerProfile.authentication`.
 - Inherited: Yes.
 - Application default: Password authentication.
-- Values: `PASSWORD`, `PUBLIC_KEY`.
+- Values: `PASSWORD`, `PUBLIC_KEY`, `KEYBOARD_INTERACTIVE`.
 - UI sections: Group / Authentication, Saved server / Authentication.
 - Notes: Empty group or saved-server value inherits from ancestor/application.
+- Keyboard-interactive login asks for each SSH challenge on the reviewed destination and account.
+- The answers apply only to that SSH login and are entered again for a new connection.
 
 ### Private Key File
 
@@ -586,8 +588,8 @@ Private key paths and startup command contents are hidden in the explanation.
     - Used when effective authentication method is public key.
     - File selector is provided.
     - OpenSSH private-key files and PuTTY `.ppk` key files are supported.
-    - Field is hidden when effective authentication is password, but its contents
-      are retained.
+    - The key path remains saved when another authentication method is selected.
+    - Encrypted keys prompt for the passphrase locally, with up to three attempts per connection.
     - Passwords and private-key passphrases are intentionally not stored.
     - Password authentication prompts use transient sensitive-entry dialogs with
       a show toggle.

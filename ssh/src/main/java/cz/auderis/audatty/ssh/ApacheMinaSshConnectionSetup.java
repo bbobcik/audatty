@@ -112,7 +112,8 @@ public final class ApacheMinaSshConnectionSetup {
                     return false;
                 }
             });
-            var selected = SshSessionAuthentication.configure(client, parameters.authentication(), expectedFingerprint);
+            var selected = SshSessionAuthentication.configure(client, parameters.authentication(), expectedFingerprint,
+                    SshAuthPrompt.Destination.from(parameters, purpose));
             client.start();
             events.connecting();
             checkInterrupted();

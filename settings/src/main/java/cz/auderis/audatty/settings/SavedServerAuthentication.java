@@ -6,5 +6,6 @@ package cz.auderis.audatty.settings;
 
 public enum SavedServerAuthentication {
     PASSWORD,
-    PUBLIC_KEY
+    PUBLIC_KEY,
+    KEYBOARD_INTERACTIVE
 }

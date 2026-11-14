@@ -3,6 +3,7 @@ package cz.auderis.audatty.ssh;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.auth.keyboard.UserAuthKeyboardInteractiveFactory;
+import org.apache.sshd.client.auth.keyboard.UserInteraction;
 import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
 import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
 import org.apache.sshd.client.auth.pubkey.PublicKeyAuthenticationReporter;
@@ -32,16 +33,23 @@ public final class SshSessionAuthentication {
 
     public enum Purpose { SHELL, SFTP, PROBE, KEY_VERIFICATION }
 
-    static KeyPair configure(SshClient client, SshAuthentication authentication, String expectedFingerprint) throws IOException {
+    static KeyPair configure(SshClient client, SshAuthentication authentication, String expectedFingerprint,
+                             SshAuthPrompt.Destination destination) throws IOException {
         client.setAgentFactory(null);
-        if (authentication instanceof SshAuthentication.PublicKeyFile(var path)) {
-            KeyPair selected = new SshPrivateKeyValidator().loadSelectedKey(path);
+        if (authentication instanceof SshAuthentication.PublicKeyFile key) {
+            KeyPair selected = new SshPrivateKeyValidator().loadSelectedKey(key, destination);
             if (expectedFingerprint != null && !expectedFingerprint.equals(fingerprint(selected))) {
                 throw new SshAuthenticationException("The private key does not match the selected public-key fingerprint");
             }
             client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(selected));
             client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
             return selected;
+        } else if (authentication instanceof SshAuthentication.KeyboardInteractive interactive) {
+            client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+            client.setUserAuthFactories(List.of(UserAuthKeyboardInteractiveFactory.INSTANCE));
+            client.getProperties().put(UserInteraction.AUTO_DETECT_PASSWORD_PROMPT, false);
+            client.setUserInteraction(new SshLoginChallenge(interactive.challengePrompt(), destination));
+            return null;
         } else {
             client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
             client.setUserAuthFactories(List.of(UserAuthPasswordFactory.INSTANCE, UserAuthKeyboardInteractiveFactory.INSTANCE));
@@ -89,7 +97,12 @@ public final class SshSessionAuthentication {
             throws IOException {
         log.info("SSH authentication purpose={} status=STARTED", purpose);
         try {
-            verify(session, authentication, timeout);
+            if (authentication instanceof SshAuthentication.KeyboardInteractive
+                    && session.getUserInteraction() instanceof SshLoginChallenge challenge) {
+                verifyChallenge(session, timeout, challenge);
+            } else {
+                verify(session, authentication, timeout);
+            }
         } catch (IOException | RuntimeException failure) {
             Reason reason = classify(failure);
             log.warn("SSH authentication purpose={} status=FAILED reason={}", purpose, reason);
@@ -99,6 +112,21 @@ public final class SshSessionAuthentication {
             throw new SshAuthenticationException(reason.message);
         }
         log.info("SSH authentication purpose={} status=SUCCEEDED", purpose);
+    }
+
+    private static void verifyChallenge(ClientSession session, Duration timeout, SshLoginChallenge challenge)
+            throws IOException {
+        try {
+            session.auth().verify(timeout);
+            if (!challenge.responded()) {
+                throw new SshAuthenticationException("SSH login completed without a keyboard-interactive response");
+            }
+        } finally {
+            challenge.finish();
+            if (challenge.cancelled()) {
+                throw new InterruptedIOException("SSH login challenge was cancelled");
+            }
+        }
     }
 
     private static void verify(ClientSession session, SshAuthentication authentication, Duration timeout) throws IOException {

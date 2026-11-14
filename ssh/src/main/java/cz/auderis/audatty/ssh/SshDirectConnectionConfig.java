@@ -51,7 +51,7 @@ final class SshDirectConnectionConfig {
         if (identities.isEmpty()) {
             return false;
         }
-        if (identities.size() != 1 || !(authentication instanceof SshAuthentication.PublicKeyFile(var selectedKey))) {
+        if (identities.size() != 1 || !(authentication instanceof SshAuthentication.PublicKeyFile(var selectedKey, _))) {
             return true;
         }
         try {

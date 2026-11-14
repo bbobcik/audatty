@@ -2,18 +2,21 @@ package cz.auderis.audatty.ssh;
 
 import org.apache.sshd.common.NamedResource;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
+import org.apache.sshd.common.session.SessionContext;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.putty.PuttyKeyUtils;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.security.KeyPair;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 
@@ -30,9 +33,15 @@ public final class SshPrivateKeyValidator {
     public SshPrivateKeyValidationResult validate(Path path) {
         log.trace("Validating SSH private key path={}", path);
         try {
-            List<KeyPair> loaded = loadKeyPairs(path);
+            var request = new KeyPassphrase(null, null, path);
+            List<KeyPair> loaded = loadKeyPairs(path, request);
+            if (loaded.size() != 1) {
+                return SshPrivateKeyValidationResult.invalid("Select a private key file with exactly one identity");
+            }
             log.info("SSH private key validation succeeded path={} identityCount={}", path, loaded.size());
             return SshPrivateKeyValidationResult.valid("Loaded " + loaded.size() + " private key identity from " + path);
+        } catch (PassphraseRequired required) {
+            return SshPrivateKeyValidationResult.encrypted();
         } catch (IOException exception) {
             log.warn("SSH private key validation failed path={}", path, exception);
             return SshPrivateKeyValidationResult.invalid(exception.getMessage());
@@ -43,6 +52,10 @@ public final class SshPrivateKeyValidator {
      * Handles the load key pairs operation.
      */
     public List<KeyPair> loadKeyPairs(Path path) throws IOException {
+        return loadKeyPairs(path, FilePasswordProvider.EMPTY);
+    }
+
+    private List<KeyPair> loadKeyPairs(Path path, FilePasswordProvider passwordProvider) throws IOException {
         log.trace("Loading SSH private key identities path={}", path);
         if (path == null) {
             throw new IOException("Private key file is not selected");
@@ -57,14 +70,14 @@ public final class SshPrivateKeyValidator {
                 .toString()
                 .toLowerCase(java.util.Locale.ROOT)
                 .endsWith(".ppk")) {
-            return loadPuttyKeyPairs(path);
+            return loadPuttyKeyPairs(path, passwordProvider);
         }
         try (InputStream input = Files.newInputStream(path)) {
             Iterable<KeyPair> identities = SecurityUtils.loadKeyPairIdentities(
                     null,
                     NamedResource.ofName(path.toString()),
                     input,
-                    FilePasswordProvider.EMPTY);
+                    passwordProvider);
             List<KeyPair> loaded = new ArrayList<>();
             identities.forEach(loaded::add);
             if (loaded.isEmpty()) {
@@ -72,13 +85,20 @@ public final class SshPrivateKeyValidator {
             }
             log.debug("OpenSSH private key identities loaded path={} identityCount={}", path, loaded.size());
             return List.copyOf(loaded);
+        } catch (PassphraseRequired | InterruptedIOException control) {
+            throw control;
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
             throw new IOException("Unable to read private key");
         }
     }
 
-    KeyPair loadSelectedKey(Path path) throws IOException {
-        List<KeyPair> identities = loadKeyPairs(path);
+    KeyPair loadSelectedKey(SshAuthentication.PublicKeyFile key, SshAuthPrompt.Destination destination) throws IOException {
+        List<KeyPair> identities;
+        try {
+            identities = loadKeyPairs(key.privateKeyFile(), new KeyPassphrase(key.passphrasePrompt(), destination, key.privateKeyFile()));
+        } catch (PassphraseRequired required) {
+            throw new SshAuthenticationException("The selected private key needs an interactive passphrase");
+        }
         KeyPair selected = identities.getFirst();
         if (identities.size() != 1 || selected.getPublic() == null || selected.getPrivate() == null) {
             throw new SshAuthenticationException("The selected private key file must contain exactly one usable identity");
@@ -89,19 +109,21 @@ public final class SshPrivateKeyValidator {
     /**
      * Loads the load putty key pairs state into the current view.
      */
-    private List<KeyPair> loadPuttyKeyPairs(Path path) throws IOException {
+    private List<KeyPair> loadPuttyKeyPairs(Path path, FilePasswordProvider passwordProvider) throws IOException {
         try {
             List<String> lines = Files.readAllLines(path, StandardCharsets.UTF_8);
             Collection<KeyPair> identities = PuttyKeyUtils.DEFAULT_INSTANCE.loadKeyPairs(
                     null,
                     NamedResource.ofName(path.toString()),
-                    FilePasswordProvider.EMPTY,
+                    passwordProvider,
                     lines);
             if (identities.isEmpty()) {
                 throw new IOException("No PuTTY private key identities found in " + path);
             }
             log.debug("PuTTY private key identities loaded path={} identityCount={}", path, identities.size());
             return List.copyOf(identities);
+        } catch (PassphraseRequired | InterruptedIOException control) {
+            throw control;
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
             throw new IOException("Unable to read private key as PuTTY PPK");
         }
@@ -112,5 +134,39 @@ public final class SshPrivateKeyValidator {
      */
     public void requireValid(Path path) throws IOException {
         loadKeyPairs(path);
+    }
+
+    private record KeyPassphrase(SshAuthPrompt.Passphrase prompt, SshAuthPrompt.Destination destination, Path path)
+            implements FilePasswordProvider {
+        private static final int MAX_ATTEMPTS = 3;
+
+        @Override
+        public String getPassword(SessionContext session, NamedResource resource, int retryIndex) throws IOException {
+            if (prompt == null) {
+                throw new PassphraseRequired();
+            }
+            ApacheMinaSshConnectionSetup.checkInterrupted();
+            char[] chars = prompt.request(destination, path, retryIndex + 1);
+            if (chars == null) {
+                throw new InterruptedIOException("SSH private-key passphrase entry was cancelled");
+            }
+            try {
+                ApacheMinaSshConnectionSetup.checkInterrupted();
+                return new String(chars);
+            } finally {
+                Arrays.fill(chars, '\0');
+            }
+        }
+
+        @Override
+        public ResourceDecodeResult handleDecodeAttemptResult(SessionContext session, NamedResource resource,
+                                                              int retryIndex, String password, Exception failure) {
+            return failure != null && retryIndex + 1 < MAX_ATTEMPTS && !Thread.currentThread().isInterrupted()
+                    ? ResourceDecodeResult.RETRY : ResourceDecodeResult.TERMINATE;
+        }
+    }
+
+    private static final class PassphraseRequired extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 }

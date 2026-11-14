@@ -986,7 +986,9 @@ public final class MainWindowFactory {
             return;
         }
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
-        Optional<SshConnectionParameters> parameters = explicitParameters.isPresent() ? explicitParameters : connectionParameters(frame, serverNode);
+        BooleanSupplier loginPermitted = () -> shutdown.acceptsSessions() && permitted.getAsBoolean();
+        Optional<SshConnectionParameters> parameters = explicitParameters.isPresent()
+                ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted);
         if (parameters.isEmpty() || !shutdown.acceptsSessions() || findNode(serverNode) == null || !permitted.getAsBoolean()) {
             log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
             return;
@@ -1089,6 +1091,10 @@ public final class MainWindowFactory {
      * Coordinates the connection parameters helper behavior for the surrounding workflow.
      */
     private Optional<SshConnectionParameters> connectionParameters(JFrame frame, ServerNode serverNode) {
+        return connectionParameters(frame, serverNode, shutdown::acceptsSessions);
+    }
+
+    private Optional<SshConnectionParameters> connectionParameters(JFrame frame, ServerNode serverNode, BooleanSupplier loginPermitted) {
         SavedServerProfile profile = serverNode.profile;
         EffectiveConnectionSettings effective = effectiveSettings(serverNode);
         SshAuthentication authentication;
@@ -1100,14 +1106,21 @@ public final class MainWindowFactory {
                 return Optional.empty();
             }
             final Path privateKeyPath = Path.of(effective.privateKeyFile());
-            authentication = new SshAuthentication.PublicKeyFile(privateKeyPath);
+            authentication = new SshAuthentication.PublicKeyFile(privateKeyPath, SwingSshAuthPrompt.passphrase(frame, loginPermitted));
+        } else if (effective.authentication() == SavedServerAuthentication.KEYBOARD_INTERACTIVE) {
+            authentication = new SshAuthentication.KeyboardInteractive(SwingSshAuthPrompt.challenge(frame, loginPermitted));
         } else {
             Optional<char[]> password = SensitiveTextDialog.promptPassword(frame, "SSH Password", "Password for " + profile.username() + "@" + profile.host());
             if (password.isEmpty()) {
                 log.debug("Connection parameters cancelled while requesting password serverId={} name={}", profile.id(), profile.name());
                 return Optional.empty();
             }
-            authentication = new SshAuthentication.Password(password.get());
+            char[] value = password.get();
+            try {
+                authentication = new SshAuthentication.Password(value);
+            } finally {
+                Arrays.fill(value, '\0');
+            }
         }
         log.debug("Connection parameters resolved serverId={} host={} port={} username={} authentication={}", profile.id(), profile.host(), profile.port(), profile.username(), authentication.getClass()
                                                                                                                                                                                               .getSimpleName());
@@ -1620,7 +1633,8 @@ public final class MainWindowFactory {
             return;
         }
         var snapshot = session.coordinator.semanticStateSource().snapshot();
-        connectionParameters(frame, server).filter(parameters -> live.getAsBoolean() && shutdown.acceptsSessions())
+        connectionParameters(frame, server, () -> live.getAsBoolean() && shutdown.acceptsSessions())
+                .filter(parameters -> live.getAsBoolean() && shutdown.acceptsSessions())
                 .filter(parameters -> snapshot.identity().filter(identity -> identity.remoteHost().equalsIgnoreCase(parameters.host())
                         && identity.remotePort() == parameters.port() && identity.username().equals(parameters.username())).isPresent())
                 .ifPresent(parameters -> {
@@ -2320,6 +2334,7 @@ public final class MainWindowFactory {
     private String privateKeyFile(SshConnectionParameters parameters) {
         return switch (parameters.authentication()) {
             case SshAuthentication.Password ignored -> "";
+            case SshAuthentication.KeyboardInteractive ignored -> "";
             case SshAuthentication.PublicKeyFile publicKey -> publicKey.privateKeyFile()
                                                                        .toString();
         };
@@ -2331,6 +2346,7 @@ public final class MainWindowFactory {
     private SavedServerAuthentication authentication(SshConnectionParameters parameters) {
         return switch (parameters.authentication()) {
             case SshAuthentication.Password ignored -> SavedServerAuthentication.PASSWORD;
+            case SshAuthentication.KeyboardInteractive ignored -> SavedServerAuthentication.KEYBOARD_INTERACTIVE;
             case SshAuthentication.PublicKeyFile ignored -> SavedServerAuthentication.PUBLIC_KEY;
         };
     }

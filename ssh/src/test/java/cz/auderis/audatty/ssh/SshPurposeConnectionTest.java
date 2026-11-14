@@ -11,6 +11,8 @@ import cz.auderis.audatty.ssh.probe.SshProbeStatus;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext;
+import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.common.session.Session;
@@ -35,6 +37,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -52,6 +55,54 @@ class SshPurposeConnectionTest {
     private static final SshProbeDefinition PROBE = SshProbeDefinition.readOnly("fixture", "Fixture", "", "fixture", List.of());
     @TempDir
     Path directory;
+
+    @ParameterizedTest
+    @ValueSource(ints = {0, 1, 3})
+    void encryptedKeyUnlockIsBoundedAndWipesTransientAnswers(int correctAttempt) throws Exception {
+        try (var fixture = new Fixture()) {
+            Path encrypted = directory.resolve("encrypted-key");
+            var context = new OpenSSHKeyEncryptionContext();
+            context.setCipherType("256");
+            context.setPassword("synthetic-protected-key");
+            var unencrypted = (SshAuthentication.PublicKeyFile) fixture.parameters.authentication();
+            var key = new SshPrivateKeyValidator().loadKeyPairs(unencrypted.privateKeyFile()).getFirst();
+            try (OutputStream output = Files.newOutputStream(encrypted)) {
+                OpenSSHKeyPairResourceWriter.INSTANCE.writePrivateKey(key, "", context, output);
+            }
+            assertThat(new SshPrivateKeyValidator().validate(encrypted).needsPassphrase()).isTrue();
+            var requests = new ArrayList<Integer>();
+            var responses = new ArrayList<char[]>();
+            var authentication = new SshAuthentication.PublicKeyFile(encrypted, (destination, path, attempt) -> {
+                assertThat(destination.host()).isEqualTo(HOST);
+                assertThat(destination.account()).isEqualTo(ACCOUNT);
+                assertThat(destination.purpose()).isEqualTo(SshSessionAuthentication.Purpose.KEY_VERIFICATION);
+                assertThat(path).isEqualTo(encrypted);
+                requests.add(attempt);
+                char[] answer = (attempt == correctAttempt ? "synthetic-protected-key" : "synthetic-wrong-key").toCharArray();
+                responses.add(answer);
+                return answer;
+            });
+            var parameters = new SshConnectionParameters(HOST, fixture.parameters.port(), ACCOUNT, authentication);
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            if (correctAttempt == 0) {
+                assertThatThrownBy(() -> setup.verifySelectedKey(parameters, fixture.userFingerprint))
+                        .isInstanceOf(IOException.class).hasMessage("Unable to read private key");
+                assertThat(fixture.authenticated).hasValue(0);
+            } else {
+                setup.verifySelectedKey(parameters, fixture.userFingerprint);
+                assertThat(fixture.authenticated).hasValue(1);
+            }
+            assertThat(requests).containsExactlyElementsOf(correctAttempt == 1 ? List.of(1) : List.of(1, 2, 3));
+            assertThat(responses).allSatisfy(answer -> assertThat(answer).containsOnly('\0'));
+
+            var cancelled = new SshConnectionParameters(HOST, fixture.parameters.port(), ACCOUNT,
+                    new SshAuthentication.PublicKeyFile(encrypted, (_, _, _) -> null));
+            assertThatThrownBy(() -> setup.verifySelectedKey(cancelled, fixture.userFingerprint))
+                    .isInstanceOf(InterruptedIOException.class).hasMessageContaining("cancelled");
+            Thread.interrupted();
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
