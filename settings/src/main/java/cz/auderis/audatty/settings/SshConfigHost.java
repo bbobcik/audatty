@@ -2,6 +2,7 @@ package cz.auderis.audatty.settings;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -14,12 +15,26 @@ public record SshConfigHost(
         int port,
         String identityFile,
         List<String> unsupportedDirectives,
-        Set<String> explicitFields
+        Set<String> explicitFields,
+        SshConfigCompatibility.Resolution compatibility
 ) {
+
+    public SshConfigHost(String pattern, String hostName, String user, int port, String identityFile,
+                         List<String> unsupportedDirectives, Set<String> explicitFields) {
+        this(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields, null);
+    }
 
     public SshConfigHost(String pattern, String hostName, String user, int port, String identityFile,
                          List<String> unsupportedDirectives) {
         this(pattern, hostName, user, port, identityFile, unsupportedDirectives, Set.of());
+    }
+
+    public Optional<SshConfigCompatibility.Resolution> review() {
+        return Optional.ofNullable(compatibility);
+    }
+
+    SshConfigHost withReview(SshConfigCompatibility.Resolution resolution) {
+        return new SshConfigHost(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields, resolution);
     }
 
     public SshConfigHost {

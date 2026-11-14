@@ -562,6 +562,8 @@ Private key paths and startup command contents are hidden in the explanation.
 
 ## Authentication
 
+See [OpenSSH compatibility](openssh-compatibility.md) for the imported directive matrix and the difference between review and launch values.
+
 ### Authentication Method
 
 - Appears in: Group, Saved server.

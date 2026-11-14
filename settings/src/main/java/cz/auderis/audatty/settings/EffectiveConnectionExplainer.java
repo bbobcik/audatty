@@ -73,6 +73,9 @@ public final class EffectiveConnectionExplainer {
                         + " enabled / " + profile.portForwardingRules().size() + " configured", profileSettings));
         entries.add(entry("presentation.title", "Presentation title", profile.presentationTitle(), profileSettings));
         entries.add(entry("mcp.access.preset", "MCP access", profile.mcpAccessPreset(), profileSettings));
+        if (imported != null) {
+            imported.review().ifPresent(review -> addOpenSshReview(review, profile, external, entries));
+        }
         for (TerminalOption option : TerminalOption.values()) {
             entries.add(entry(option.id, option.label, option.value.apply(resolved.terminalPreferences()),
                     terminalOrigins.getOrDefault(option, APPLICATION)));
@@ -80,8 +83,15 @@ public final class EffectiveConnectionExplainer {
 
         var unsupported = new ArrayList<UnsupportedDirective>(sourceDirectives);
         if (imported != null) {
+            boolean reviewed = imported.review().isPresent();
+            if (reviewed) {
+                unsupported.removeIf(directive -> reviewedDirective(directive.name()));
+            }
             for (String raw : imported.unsupportedDirectives()) {
                 SshConfigParser.directiveName(raw).ifPresent(name -> {
+                    if (reviewed && reviewedDirective(name)) {
+                        return;
+                    }
                     Reason reason = switch (name.toLowerCase(Locale.ROOT)) {
                         case "match" -> Reason.CONDITIONAL_SCOPE_UNSUPPORTED;
                         case "port" -> raw.indexOf('=') >= 0 ? Reason.UNSUPPORTED : Reason.INVALID;
@@ -94,6 +104,42 @@ public final class EffectiveConnectionExplainer {
         return new EffectiveConnectionExplanation(identity, profile.name(),
                 imported == null ? SourceState.LOCAL : SourceState.IMPORTED_SNAPSHOT,
                 entries, unsupported.stream().distinct().toList());
+    }
+
+    private static boolean reviewedDirective(String name) {
+        return name.equalsIgnoreCase("Match") || name.equalsIgnoreCase("Include");
+    }
+
+    private static void addOpenSshReview(SshConfigCompatibility.Resolution review, SavedServerProfile profile,
+                                        Origin external, List<Entry> entries) {
+        addReviewedValue(entries, external, "host", "Host", review.host(), profile.host());
+        addReviewedValue(entries, external, "port", "Port", review.port(), Integer.toString(profile.port()));
+        addReviewedValue(entries, external, "user", "User", review.user(), profile.username());
+        int i = 0;
+        for (var identity : review.identityFiles()) {
+            entries.add(entry("openssh.review.identity." + ++i, "OpenSSH review · Identity file",
+                    review.identityDiffers() ? "Configured path hidden · differs from Audatty launch" : "Configured path hidden",
+                    reviewOrigin(external, identity)));
+        }
+        if (review.identityDiffers() && review.identityFiles().isEmpty()) {
+            entries.add(entry("openssh.review.identity", "OpenSSH review · Identity file",
+                    "No configured key · differs from Audatty launch", external));
+        }
+        for (var diagnostic : review.diagnostics()) {
+            entries.add(entry("openssh.review.diagnostic." + ++i, "OpenSSH review · " + diagnostic.directive(),
+                    diagnostic.detail(), reviewOrigin(external, diagnostic.origin())));
+        }
+    }
+
+    private static void addReviewedValue(List<Entry> entries, Origin external, String key, String label,
+                                         SshConfigCompatibility.Value reviewed, String launch) {
+        String evaluated = reviewed.value().equals(launch) ? reviewed.value() : "Differs: " + reviewed.value();
+        entries.add(entry("openssh.review." + key, "OpenSSH review · " + label,
+                evaluated, reviewOrigin(external, reviewed.origin())));
+    }
+
+    private static Origin reviewOrigin(Origin external, SshConfigCompatibility.Location location) {
+        return new Origin(external.layer(), external.sourceId(), external.targetId(), location.label(), external.ownership());
     }
 
     private static Origin importedOrigin(SshConfigHost imported, String field, Origin external, Origin local) {

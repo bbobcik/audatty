@@ -9,9 +9,10 @@ import cz.auderis.audatty.settings.EffectiveConnectionExplainer;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.SavedServerProfile;
-import cz.auderis.audatty.settings.SshConfigParser;
+import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.imageio.ImageIO;
@@ -37,10 +38,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Exercises the actual saved-server configuration panels using only synthetic configuration. */
 class EffectiveSettingsAcceptanceTest {
 
+    @TempDir
+    Path directory;
+
     @ParameterizedTest
     @CsvSource({"true, 760", "true, 440", "false, 760", "false, 440"})
     void rendersReadOnlySettingsAndSource(boolean imported, int width) throws Exception {
-        var fixture = onEdt(() -> create(imported, width));
+        Path config = Files.writeString(directory.resolve("config"), """
+                Host fixture
+                  HostName fixture.example.test
+                  User fixture-user
+                  ProxyJump ignored.example.test
+                Host *
+                  Port 2244
+                """);
+        var fixture = onEdt(() -> create(imported, width, config));
         try {
             onEdt(() -> {
                 var component = fixture.getContentPane();
@@ -61,6 +73,13 @@ class EffectiveSettingsAcceptanceTest {
                 assertThat(table.getValueAt(0, 1)).isEqualTo("fixture.example.test");
                 assertThat(table.getValueAt(0, 2)).isEqualTo(imported ? "OpenSSH config (read-only)" : "Saved profile");
                 assertThat(table.isCellEditable(0, 1)).isFalse();
+                if (imported) {
+                    int row = java.util.stream.IntStream.range(0, table.getRowCount())
+                            .filter(i -> table.getValueAt(i, 0).equals("OpenSSH review · Port")).findFirst().orElseThrow();
+                    assertThat(table.getValueAt(row, 1)).isEqualTo("Differs: 2244");
+                    assertThat(table.getValueAt(row, 2)).isEqualTo("OpenSSH config line 6 (read-only)");
+                    table.scrollRectToVisible(table.getCellRect(row, 0, true));
+                }
                 saveEvidence(component, (imported ? "imported-" : "local-") + width);
                 return null;
             });
@@ -72,16 +91,10 @@ class EffectiveSettingsAcceptanceTest {
         }
     }
 
-    private static JFrame create(boolean imported, int width) {
+    private static JFrame create(boolean imported, int width, Path config) throws Exception {
         var previousLookAndFeel = UIManager.getLookAndFeel();
         new LookAndFeelInstaller().install();
-        var parsed = SshConfigParser.inspect("""
-                Host fixture
-                  HostName fixture.example.test
-                  User fixture-user
-                  ProxyJump ignored.example.test
-                """);
-        var host = parsed.hosts().getFirst();
+        var host = new SshConfigVirtualSource(config).load().getFirst();
         String source = imported ? "ssh-config" : "internal";
         var server = new Server(host.toProfile(null), !imported, source);
         var settings = ApplicationSettings.defaults();

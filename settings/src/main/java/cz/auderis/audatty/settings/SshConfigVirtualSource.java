@@ -1,7 +1,6 @@
 package cz.auderis.audatty.settings;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
@@ -35,11 +34,28 @@ public final class SshConfigVirtualSource {
 
     /** Reads the startup snapshot. An unavailable file never supplies cached hosts. */
     public Snapshot inspect() throws IOException {
+        String text;
         try {
-            return new Snapshot(true, SshConfigParser.inspect(Files.readString(path)));
+            text = SshConfigIncludes.read(path);
         } catch (NoSuchFileException missing) {
             return new Snapshot(false, SshConfigParser.inspect(""));
         }
+        var legacy = SshConfigParser.inspect(text);
+        String localUser = System.getProperty("user.name");
+        Path userHome = Path.of(System.getProperty("user.home"));
+        var includes = new SshConfigIncludes(path.toAbsolutePath().getParent(), userHome);
+        var files = includes.snapshot(text, path);
+        var hosts = legacy.hosts().stream().map(host -> review(host, localUser, files)).toList();
+        return new Snapshot(true, new SshConfigParser.Inspection(hosts, legacy.outOfScope()));
+    }
+
+    private static SshConfigHost review(SshConfigHost host, String localUser, List<SshConfigReview.Entry> files) {
+        if (!host.pattern().matches("[a-zA-Z0-9_.:-]+")) {
+            return host;
+        }
+        var resolver = new SshConfigReview(host.pattern(), localUser);
+        resolver.apply(files);
+        return host.withReview(resolver.result(host));
     }
 
     public record Snapshot(boolean present, SshConfigParser.Inspection configuration) { }
