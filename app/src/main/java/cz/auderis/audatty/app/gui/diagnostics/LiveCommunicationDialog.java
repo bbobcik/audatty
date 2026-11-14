@@ -59,7 +59,6 @@ public final class LiveCommunicationDialog extends JDialog {
         this.outputPane = new JTextPane();
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPanel());
-        setMinimumSize(new Dimension(760, 420));
         pack();
         setLocationRelativeTo(owner);
         installListenerLifecycle();

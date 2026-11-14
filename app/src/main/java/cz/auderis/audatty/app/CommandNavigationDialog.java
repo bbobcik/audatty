@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.terminal.core.TerminalCapture;
 import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import net.miginfocom.swing.MigLayout;
@@ -111,6 +112,6 @@ final class CommandNavigationDialog {
         panel.add(reveal, "split 3");
         panel.add(failures);
         panel.add(preview, "wrap");
-        JOptionPane.showMessageDialog(owner, panel, "Command History", JOptionPane.PLAIN_MESSAGE);
+        ResizableOptionPane.showMessageDialog(owner, panel, "Command History", JOptionPane.PLAIN_MESSAGE);
     }
 }

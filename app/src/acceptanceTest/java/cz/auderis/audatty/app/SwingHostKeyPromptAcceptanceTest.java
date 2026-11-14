@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.imageio.ImageIO;
 import javax.swing.JDialog;
+import javax.swing.JButton;
 import javax.swing.JFrame;
 import javax.swing.JTextArea;
 import javax.swing.LookAndFeel;
@@ -83,6 +84,21 @@ class SwingHostKeyPromptAcceptanceTest {
                 var content = textArea(dialog);
                 assertThat(content.getText()).contains("[2001:db8:0:0:0:0:0:1]:2222", "ssh-ed25519", FINGERPRINT);
                 assertThat(dialog.getRootPane().getDefaultButton().getText()).isEqualTo("Cancel");
+                assertThat(dialog.isResizable()).isTrue();
+                var originalSize = dialog.getSize();
+                dialog.setSize(originalSize.width + 100, originalSize.height + 45);
+                dialog.validate();
+                assertThat(dialog.getWidth()).isGreaterThan(originalSize.width);
+                assertActionsFit(dialog, "Cancel", "Trust and Save");
+                dialog.setSize(originalSize.width - 30, originalSize.height + 45);
+                dialog.validate();
+                assertThat(dialog.getWidth()).isLessThan(originalSize.width);
+                assertActionsFit(dialog, "Cancel", "Trust and Save");
+                dialog.setSize(originalSize);
+                dialog.validate();
+                assertActionsFit(dialog, "Cancel", "Trust and Save");
+                var lastLine = content.modelToView2D(content.getDocument().getLength());
+                assertThat(content.getVisibleRect().contains(lastLine)).isTrue();
                 saveEvidence(dialog, "first-use-" + ownerWidth);
                 if (pressDefault) {
                     dialog.getRootPane().getDefaultButton().doClick();
@@ -116,6 +132,7 @@ class SwingHostKeyPromptAcceptanceTest {
                 assertThat(content.getText()).contains("Connection", "blocked", "Saved key", FINGERPRINT,
                         "Presented key", HostKeyIdentity.fromPublicKey(HOST, PORT, presented).keyDetails().fingerprint());
                 assertThat(dialog.getRootPane().getDefaultButton().getText()).isEqualTo("Close");
+                assertActionsFit(dialog, "Close");
                 saveEvidence(dialog, "changed-key");
                 dialog.getRootPane().getDefaultButton().doClick();
                 return null;
@@ -127,6 +144,27 @@ class SwingHostKeyPromptAcceptanceTest {
         } finally {
             dispose(parent, "SSH host key changed");
         }
+    }
+
+    private static void assertActionsFit(JDialog dialog, String... labels) {
+        var pane = dialog.getRootPane();
+        for (String label : labels) {
+            var button = findButton(pane, label);
+            assertThat(button).as(label).isNotNull();
+            var bounds = SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), pane);
+            assertThat(pane.getVisibleRect().contains(bounds)).as("fully visible %s button", label).isTrue();
+        }
+    }
+
+    private static JButton findButton(Container parent, String label) {
+        for (var component : parent.getComponents()) {
+            if (component instanceof JButton button && label.equals(button.getText())) return button;
+            if (component instanceof Container child) {
+                var button = findButton(child, label);
+                if (button != null) return button;
+            }
+        }
+        return null;
     }
 
     private static void saveEvidence(JDialog dialog, String name) throws Exception {

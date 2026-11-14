@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
@@ -149,7 +151,7 @@ final class IncidentEvidenceDialog {
         pane.add(new JScrollPane(text), "grow, wrap");
         pane.add(redact, "align left");
         Object[] actions = {"Save As…", "Back", "Cancel"};
-        int action = JOptionPane.showOptionDialog(owner, pane, "Review Incident Evidence", JOptionPane.DEFAULT_OPTION,
+        int action = ResizableOptionPane.showOptionDialog(owner, pane, "Review Incident Evidence", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, actions, actions[1]);
         if (action == 0) {
             save(owner, text.getText(), targetCurrent);
@@ -158,7 +160,7 @@ final class IncidentEvidenceDialog {
     }
 
     private static void save(Component owner, String reviewed, BooleanSupplier targetCurrent) {
-        var chooser = new JFileChooser();
+        var chooser = new ResizableFileChooser();
         chooser.setSelectedFile(new File("incident-evidence.txt"));
         if (chooser.showSaveDialog(owner) == JFileChooser.APPROVE_OPTION) {
             if (!targetCurrent.getAsBoolean()) {
@@ -196,11 +198,11 @@ final class IncidentEvidenceDialog {
 
     private static int choose(Component owner, JPanel pane, String title, String first) {
         Object[] actions = {first, "Cancel"};
-        return JOptionPane.showOptionDialog(owner, pane, title, JOptionPane.DEFAULT_OPTION,
+        return ResizableOptionPane.showOptionDialog(owner, pane, title, JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, actions, actions[1]);
     }
 
     private static void message(Component owner, String text) {
-        JOptionPane.showMessageDialog(owner, text, TITLE, JOptionPane.INFORMATION_MESSAGE);
+        ResizableOptionPane.showMessageDialog(owner, text, TITLE, JOptionPane.INFORMATION_MESSAGE);
     }
 }

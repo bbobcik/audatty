@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.ssh.SshKeyEnrollmentService;
 import cz.auderis.audatty.ssh.SshKeyEnrollmentService.Destination;
@@ -88,7 +90,7 @@ final class KeyEnrollmentDialog {
 
     private void choose(boolean create) {
         if (create) {
-            int choice = JOptionPane.showOptionDialog(dialog,
+            int choice = ResizableOptionPane.showOptionDialog(dialog,
                     "Create an Ed25519 key in an owner-only local file. The key will have no passphrase.",
                     "Generate SSH key", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, new String[]{"Cancel", "Choose File…"}, "Cancel");
@@ -96,7 +98,7 @@ final class KeyEnrollmentDialog {
                 return;
             }
         }
-        var chooser = new JFileChooser();
+        var chooser = new ResizableFileChooser();
         chooser.setDialogTitle(create ? "Create protected OpenSSH private key" : "Choose an existing private key");
         int result = create ? chooser.showSaveDialog(dialog) : chooser.showOpenDialog(dialog);
         if (result != JFileChooser.APPROVE_OPTION) {

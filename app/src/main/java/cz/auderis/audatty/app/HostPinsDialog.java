@@ -76,7 +76,8 @@ final class HostPinsDialog {
             }.execute();
         });
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        dialog.setSize(700, 340);
+        dialog.getContentPane().setPreferredSize(new java.awt.Dimension(700, 340));
+        dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
         refresh.doClick(0);

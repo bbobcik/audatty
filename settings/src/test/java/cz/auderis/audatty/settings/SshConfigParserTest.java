@@ -32,6 +32,7 @@ class SshConfigParserTest {
         assertThat(hosts)
                 .extracting(SshConfigHost::pattern)
                 .containsExactly("prod", "bastion");
+        assertThat(hosts).extracting(SshConfigHost::secondaryAlias).containsExactly(false, true);
         assertThat(hosts)
                 .allSatisfy(host -> {
                     assertThat(host.hostName()).isEqualTo("prod.example.test");

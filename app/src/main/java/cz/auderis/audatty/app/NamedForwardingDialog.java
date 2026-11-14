@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import lombok.extern.slf4j.Slf4j;
@@ -66,7 +67,7 @@ final class NamedForwardingDialog {
             var rule = key.rule();
             var target = rule.targetHost().isBlank() ? "SOCKS endpoint" : rule.targetHost() + ":" + rule.targetPort();
             Object[] choices = { "Start", "Cancel" };
-            if (JOptionPane.showOptionDialog(dialog, destination + "\n" + key + "\nTarget " + target,
+            if (ResizableOptionPane.showOptionDialog(dialog, destination + "\n" + key + "\nTarget " + target,
                     "Review Tunnel", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
                 resolve.get().ifPresent(parameters -> {
                     boolean started = manager.start(key, parameters, current);
@@ -89,7 +90,7 @@ final class NamedForwardingDialog {
             Object[] choices = { "Open HTTPS", "Open HTTP", "Cancel" };
             var endpoint = new JLabel(selected.key().toString());
             endpoint.putClientProperty("html.disable", true);
-            int choice = JOptionPane.showOptionDialog(dialog, new Object[]{endpoint, "Open this local web endpoint in the browser?"},
+            int choice = ResizableOptionPane.showOptionDialog(dialog, new Object[]{endpoint, "Open this local web endpoint in the browser?"},
                     "Review Web Endpoint", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[2]);
             if ((choice == 0 || choice == 1) && manager.isReady(selected)) {
                 webEndpoint(selected, choice == 0).ifPresent(uri -> {
@@ -132,7 +133,8 @@ final class NamedForwardingDialog {
             @Override public void windowClosed(WindowEvent event) { timer.stop(); }
         });
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        dialog.setSize(750, 300);
+        dialog.getContentPane().setPreferredSize(new java.awt.Dimension(750, 300));
+        dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
     }

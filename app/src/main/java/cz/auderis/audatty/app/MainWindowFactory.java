@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.dialog.TerminalFindDialog;
 
 import com.google.inject.Inject;
@@ -195,6 +196,7 @@ public final class MainWindowFactory {
     private PresentationPalettePanel presentationPalettePanel;
     JTree connectionTree;
     DefaultTreeModel treeModel;
+    private OpenSshAliasTreeModel aliasTreeModel;
     private ConnectionManagerModel connectionManagerModel;
     private DefaultMutableTreeNode rootTreeNode;
     private DefaultMutableTreeNode internalRootTreeNode;
@@ -253,7 +255,7 @@ public final class MainWindowFactory {
 
     private boolean confirmApplicationExit(JFrame frame) {
         Object[] choices = { "Exit Audatty", "Keep Open" };
-        return JOptionPane.showOptionDialog(frame,
+        return ResizableOptionPane.showOptionDialog(frame,
                 "Audatty has open or closing sessions, tunnels, or SFTP operations. Close them and exit?",
                 "Exit Audatty", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                 null, choices, choices[1]) == 0;
@@ -323,9 +325,11 @@ public final class MainWindowFactory {
         rootTreeNode = new DefaultMutableTreeNode(new ApplicationNode(settings.applicationName()));
         internalRootTreeNode = toTree(settings.rootGroup());
         rootTreeNode.add(internalRootTreeNode);
-        addSshConfigVirtualGroup(rootTreeNode);
+        var openSshSource = addSshConfigVirtualGroup(rootTreeNode);
         publishMcpProfileAuthority();
-        connectionManagerModel = new ConnectionManagerModel(rootTreeNode, this::connectionNodeKey);
+        aliasTreeModel = new OpenSshAliasTreeModel(rootTreeNode, openSshSource,
+                settings.uiLayoutSettings().showFirstOpenSshAliasOnly());
+        connectionManagerModel = new ConnectionManagerModel(rootTreeNode, this::connectionNodeKey, aliasTreeModel);
         treeModel = connectionManagerModel.treeModel();
         connectionTree = new JTree(treeModel);
         connectionTree.setRootVisible(true);
@@ -345,6 +349,12 @@ public final class MainWindowFactory {
                 connectionTree,
                 layoutSettings.rememberConnectionTreeExpansion(),
                 layoutSettings.expandedConnectionNodeKeys());
+        try {
+            connectionManagerModel.findNode(ConnectionNodeKey.parse(layoutSettings.selectedConnectionNodeKey()))
+                    .ifPresent(aliasTreeModel::reveal);
+        } catch (IllegalArgumentException ignored) {
+            // Selection restore falls back to the application root for unknown keys.
+        }
         connectionManagerModel.restoreSelection(connectionTree, layoutSettings.selectedConnectionNodeKey());
         refreshActionState();
         return shellPanel;
@@ -391,7 +401,7 @@ public final class MainWindowFactory {
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
-        final Action aboutAction = action("About Audatty", () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
+        final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
         final Action exitAction = action("Exit", shutdown::request);
         MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
         return mainMenuFactory.create(
@@ -570,7 +580,7 @@ public final class MainWindowFactory {
                 + System.lineSeparator() + System.lineSeparator() + String.join(System.lineSeparator(), findingLines);
         Object[] options = { "Cancel", "Paste", "Strip final newline", "Paste line by line", "Open in editor" };
         JOptionPane pane = new JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[0]);
-        showSessionPrompt(session, pane.createDialog(frame, "Review Paste"));
+        showSessionPrompt(session, ResizableOptionPane.createDialog(pane, frame, "Review Paste"));
         if (!isCurrent.getAsBoolean()) {
             return Optional.of(PasteInspectionAction.CANCEL);
         }
@@ -615,7 +625,7 @@ public final class MainWindowFactory {
         } catch (IOException exception) {
             log.warn("Unable to save input sequences", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -703,7 +713,8 @@ public final class MainWindowFactory {
             recordSelectedSession("");
             workspacePanel.showContent(groupNode.persisted
                     ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController())
-                    : configurationPanelFactory.virtualGroupPanel(groupNode));
+                    : configurationPanelFactory.virtualGroupPanel(groupNode, settings.uiLayoutSettings().showFirstOpenSshAliasOnly(),
+                            firstOnly -> saveOpenSshAliasView(frame, firstOnly)));
             statusBarPanel.setStatusText("GROUP: " + groupNode.name());
         } else if (selected instanceof ApplicationNode applicationNode) {
             log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name());
@@ -849,7 +860,7 @@ public final class MainWindowFactory {
                 }
                 var effective = effectiveSettings(server);
                 if (effective.authentication() != SavedServerAuthentication.PUBLIC_KEY || effective.privateKeyFile().isBlank()) {
-                    JOptionPane.showMessageDialog(frame, "Choose a private key for the destination profile first.",
+                    ResizableOptionPane.showMessageDialog(frame, "Choose a private key for the destination profile first.",
                             "SSH route", JOptionPane.WARNING_MESSAGE);
                     return;
                 }
@@ -857,7 +868,7 @@ public final class MainWindowFactory {
                 try {
                     keyFile = Path.of(effective.privateKeyFile());
                 } catch (java.nio.file.InvalidPathException invalid) {
-                    JOptionPane.showMessageDialog(frame, "The destination private key path is invalid.", "SSH route",
+                    ResizableOptionPane.showMessageDialog(frame, "The destination private key path is invalid.", "SSH route",
                             JOptionPane.WARNING_MESSAGE);
                     return;
                 }
@@ -875,7 +886,7 @@ public final class MainWindowFactory {
             public void reviewKeyEnrollment(JFrame frame, ServerConfigurationModel server) {
                 var profile = server.profile();
                 if (profile.username().isBlank()) {
-                    JOptionPane.showMessageDialog(frame, "Set an SSH user on this profile first.", "SSH key enrollment",
+                    ResizableOptionPane.showMessageDialog(frame, "Set an SSH user on this profile first.", "SSH key enrollment",
                             JOptionPane.WARNING_MESSAGE);
                     return;
                 }
@@ -924,7 +935,7 @@ public final class MainWindowFactory {
         } catch (IOException exception) {
             log.warn("Unable to load settings for ad-hoc connect flow", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -1053,14 +1064,14 @@ public final class MainWindowFactory {
                 return;
             }
             if (!(userObject instanceof ActiveSessionNode) && hasActiveSessionDescendant(node)) {
-                int result = JOptionPane.showConfirmDialog(frame, "Selected item contains active sessions. Close them and delete it?", "Confirm Delete", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                int result = ResizableOptionPane.showConfirmDialog(frame, "Selected item contains active sessions. Close them and delete it?", "Confirm Delete", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (result != JOptionPane.YES_OPTION) {
                     log.debug("Connection tree node delete cancelled for node with active descendants");
                     return;
                 }
                 closeActiveSessionDescendants(node);
             }
-            if (!(userObject instanceof ActiveSessionNode) && JOptionPane.showConfirmDialog(frame, "Delete selected item?", "Confirm Delete", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
+            if (!(userObject instanceof ActiveSessionNode) && ResizableOptionPane.showConfirmDialog(frame, "Delete selected item?", "Confirm Delete", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
                 log.debug("Connection tree node delete cancelled");
                 return;
             }
@@ -1152,7 +1163,7 @@ public final class MainWindowFactory {
         coordinator.setDiagnosticConsumer(diagnostic -> {
             if (sessions.contains(sessionNode) && shutdown.acceptsSessions()) {
                 JOptionPane pane = new JOptionPane(diagnostic.message(), JOptionPane.ERROR_MESSAGE);
-                showSessionDialog(sessionNode, pane.createDialog(frame, diagnostic.title()));
+                showSessionDialog(sessionNode, ResizableOptionPane.createDialog(pane, frame, diagnostic.title()));
             }
         });
         terminalPanel.addTitleListener(remoteTitle -> {
@@ -1174,6 +1185,7 @@ public final class MainWindowFactory {
         });
 
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
+        aliasTreeModel.reveal(serverTreeNode);
         DefaultMutableTreeNode sessionTreeNode = new DefaultMutableTreeNode(sessionNode);
         serverTreeNode.add(sessionTreeNode);
         treeModel.nodesWereInserted(serverTreeNode, new int[] { serverTreeNode.getIndex(sessionTreeNode) });
@@ -1208,7 +1220,7 @@ public final class MainWindowFactory {
             if (effective.privateKeyFile()
                          .isBlank()) {
                 log.warn("Connection parameters rejected: private key file required serverId={} name={}", profile.id(), profile.name());
-                JOptionPane.showMessageDialog(frame, "Private key file is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, "Private key file is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
                 return Optional.empty();
             }
             final Path privateKeyPath = Path.of(effective.privateKeyFile());
@@ -1255,11 +1267,11 @@ public final class MainWindowFactory {
         if (uri.isEmpty()) {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.uri.invalid", activation);
             log.warn("Hyperlink activation denied: invalid URI rawUri={}", activation.uri());
-            JOptionPane.showMessageDialog(frame, "The hyperlink target is not a valid HTTP or HTTPS URI.", "Hyperlink", JOptionPane.WARNING_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, "The hyperlink target is not a valid HTTP or HTTPS URI.", "Hyperlink", JOptionPane.WARNING_MESSAGE);
             return true;
         }
         log.info("Hyperlink activation confirmation requested uri={}", uri.get());
-        int result = JOptionPane.showConfirmDialog(frame, "Open hyperlink?\n\n" + uri.get(), "Open Hyperlink", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
+        int result = ResizableOptionPane.showConfirmDialog(frame, "Open hyperlink?\n\n" + uri.get(), "Open Hyperlink", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
         if (result != JOptionPane.YES_OPTION) {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.cancelled", activation);
             log.debug("Hyperlink activation cancelled uri={}", uri.get());
@@ -1274,7 +1286,7 @@ public final class MainWindowFactory {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.failed", activation);
             log.warn("Hyperlink activation failed uri={}", uri.get(), exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Hyperlink Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Hyperlink Error", JOptionPane.ERROR_MESSAGE);
         }
         return true;
     }
@@ -1298,7 +1310,7 @@ public final class MainWindowFactory {
                         %s""".formatted(request.selection()
                                                .isBlank() ? "default" : request.selection(), request.characterCount(), request.lineCount(),
                         preview), JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
-        showSessionPrompt(session, pane.createDialog(frame, "Remote Clipboard Request"));
+        showSessionPrompt(session, ResizableOptionPane.createDialog(pane, frame, "Remote Clipboard Request"));
         if (!Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue())
                 || !sessions.contains(session) || !isCurrent.getAsBoolean()) {
             log.info("OSC 52 clipboard request denied selection={} characterCount={}", request.selection(), request.characterCount());
@@ -1506,7 +1518,7 @@ public final class MainWindowFactory {
      */
     private boolean confirmClose(JFrame frame, ActiveSessionNode session) {
         if (session.coordinator.hasPendingCleanup() || session.pendingConnection) {
-            int result = JOptionPane.showConfirmDialog(frame, "Close active session " + session.title + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            int result = ResizableOptionPane.showConfirmDialog(frame, "Close active session " + session.title + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (result != JOptionPane.YES_OPTION) {
                 log.debug("Close active SSH session prompt declined sessionId={} title={}", session.id, session.title);
                 return false;
@@ -1567,13 +1579,13 @@ public final class MainWindowFactory {
                                                                   } catch (IOException exception) {
                                                                       log.warn("Unable to save application preferences", exception);
                                                                       final String errorMessage = exception.getMessage();
-                                                                      JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+                                                                      ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
                                                                   }
                                                               });
         } catch (IOException exception) {
             log.warn("Unable to load application preferences", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -1592,14 +1604,14 @@ public final class MainWindowFactory {
                 && settings.mcpSettings().authorizationMode() == cz.auderis.audatty.settings.McpAuthorizationMode.TOKEN
                 && status.state() != cz.auderis.audatty.mcp.api.McpRuntimeState.RUNNING) {
             Object[] choices = {"Enter Token", "Close"};
-            if (JOptionPane.showOptionDialog(frame, details, "MCP Status", JOptionPane.DEFAULT_OPTION,
+            if (ResizableOptionPane.showOptionDialog(frame, details, "MCP Status", JOptionPane.DEFAULT_OPTION,
                     JOptionPane.INFORMATION_MESSAGE, null, choices, choices[1]) == 0) {
                 SensitiveTextDialog.promptSensitiveText(frame, "Start MCP Token Mode",
                         "Enter the token for this run. The client must use the same token.", "Token")
                         .ifPresent(token -> startMcpWithToken(frame, token));
             }
         } else {
-            JOptionPane.showMessageDialog(frame, details, "MCP Status", JOptionPane.INFORMATION_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, details, "MCP Status", JOptionPane.INFORMATION_MESSAGE);
         }
         if (statusBarPanel != null) {
             statusBarPanel.setMcpStatusText(mcpStatusText());
@@ -1626,7 +1638,7 @@ public final class MainWindowFactory {
                         var status = mcpRuntime.status();
                         updateMcpStatus(status);
                         if (status.state() != cz.auderis.audatty.mcp.api.McpRuntimeState.RUNNING) {
-                            JOptionPane.showMessageDialog(frame, status.message(), "MCP Status", JOptionPane.WARNING_MESSAGE);
+                            ResizableOptionPane.showMessageDialog(frame, status.message(), "MCP Status", JOptionPane.WARNING_MESSAGE);
                         }
                     }
                 });
@@ -1669,7 +1681,7 @@ public final class MainWindowFactory {
                 existingDialog.dispose();
             }
             if (!session.coordinator.beginRawCapture()) {
-                JOptionPane.showMessageDialog(frame, "Live communication is available on a connected session before sensitive text is sent.",
+                ResizableOptionPane.showMessageDialog(frame, "Live communication is available on a connected session before sensitive text is sent.",
                         "Live Communication", JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
@@ -1703,7 +1715,7 @@ public final class MainWindowFactory {
         log.info("Reset AI access requested from Help menu");
         mcpAccessControl.resetApprovals();
         mcpSessionRegistry.resetControlGrants();
-        JOptionPane.showMessageDialog(frame, "AI access approval has been reset. MCP clients must request access again.", "Reset AI Access", JOptionPane.INFORMATION_MESSAGE);
+        ResizableOptionPane.showMessageDialog(frame, "AI access approval has been reset. MCP clients must request access again.", "Reset AI Access", JOptionPane.INFORMATION_MESSAGE);
     }
 
     /**
@@ -1752,7 +1764,7 @@ public final class MainWindowFactory {
             }
         }
         if (server == null) {
-            JOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
+            ResizableOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
                     "Connection Probes", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
@@ -1879,7 +1891,7 @@ public final class MainWindowFactory {
         } catch (IOException exception) {
             log.warn("Unable to save sensitive text entries", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -1992,18 +2004,18 @@ public final class MainWindowFactory {
         }
         if (node == null || !(node.getUserObject() instanceof ServerNode server)
                 || (!server.persisted() && "internal".equals(server.sourceId()))) {
-            JOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
+            ResizableOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
                     "Profile Environment", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        Object choice = JOptionPane.showInputDialog(frame, "Environment for the selected profile",
+        Object choice = ResizableOptionPane.showInputDialog(frame, "Environment for the selected profile",
                 "Profile Environment", JOptionPane.QUESTION_MESSAGE, null,
                 ExecutionContext.Environment.values(), localEnvironment(server));
         if (choice instanceof ExecutionContext.Environment environment) {
             try {
                 LocalEnvironmentSettings.write(connectionNodeKey(server).externalForm(), environment);
             } catch (IOException | RuntimeException exception) {
-                JOptionPane.showMessageDialog(frame, "The environment could not be saved.",
+                ResizableOptionPane.showMessageDialog(frame, "The environment could not be saved.",
                         "Profile Environment", JOptionPane.ERROR_MESSAGE);
                 return;
             }
@@ -2019,6 +2031,7 @@ public final class MainWindowFactory {
     private void showConnectionInventory(JFrame frame) {
         ConnectionInventoryDialog.show(frame, () -> ConnectionInventory.capture(rootTreeNode), result ->
                 ConnectionInventory.resolve(rootTreeNode, result).map(node -> {
+                    aliasTreeModel.reveal(node);
                     var path = new TreePath(node.getPath());
                     connectionTree.setSelectionPath(path);
                     connectionTree.scrollPathToVisible(path);
@@ -2032,18 +2045,19 @@ public final class MainWindowFactory {
                 .filter(node -> node.getUserObject() instanceof ServerNode server && connectionNodeKey(server).equals(intent.profile()))
                 .toList();
         if (nodes.size() != 1 || !shutdown.acceptsSessions()) {
-            JOptionPane.showMessageDialog(frame, "The connection reference is unavailable or ambiguous.",
+            ResizableOptionPane.showMessageDialog(frame, "The connection reference is unavailable or ambiguous.",
                     "Open Saved Connection", JOptionPane.WARNING_MESSAGE);
             return;
         }
         var node = nodes.getFirst();
         var server = (ServerNode) node.getUserObject();
         var profile = server.profile;
+        aliasTreeModel.reveal(node);
         var path = new TreePath(node.getPath());
         connectionTree.setSelectionPath(path);
         connectionTree.scrollPathToVisible(path);
         Object[] options = { "Connect", "Cancel" };
-        if (JOptionPane.showOptionDialog(frame, "Connect to " + profile.username() + "@" + profile.host() + ":" + profile.port() + "?",
+        if (ResizableOptionPane.showOptionDialog(frame, "Connect to " + profile.username() + "@" + profile.host() + ":" + profile.port() + "?",
                 "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0
                 && findNode(server) == node && server.profile == profile && shutdown.acceptsSessions()) {
             openSession(frame, server);
@@ -2058,15 +2072,15 @@ public final class MainWindowFactory {
                 .filter(server -> server.persisted() || !"internal".equals(server.sourceId()))
                 .map(server -> new ConnectionOpenIntent(connectionNodeKey(server))).distinct().toList();
         if (keys.isEmpty()) {
-            JOptionPane.showMessageDialog(frame, "Open a saved connection to add it to the workspace.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, "Open a saved connection to add it to the workspace.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        String name = JOptionPane.showInputDialog(frame, "Name for the currently open saved connections", "Workspace", JOptionPane.PLAIN_MESSAGE);
+        String name = ResizableOptionPane.showInputDialog(frame, "Name for the currently open saved connections", "Workspace", JOptionPane.PLAIN_MESSAGE);
         if (name != null) {
             try {
                 new WorkspaceBookmarks(ApplicationPaths.audattyHome()).save(name.strip(), keys);
             } catch (IOException failure) {
-                JOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
             }
         }
     }
@@ -2075,16 +2089,16 @@ public final class MainWindowFactory {
         try {
             var bookmarks = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read();
             if (bookmarks.isEmpty()) {
-                JOptionPane.showMessageDialog(frame, "Save a workspace before restoring profiles.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, "Save a workspace before restoring profiles.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
-            Object choice = JOptionPane.showInputDialog(frame, "Choose workspace profiles to review", "Workspace",
+            Object choice = ResizableOptionPane.showInputDialog(frame, "Choose workspace profiles to review", "Workspace",
                     JOptionPane.PLAIN_MESSAGE, null, bookmarks.keySet().toArray(), bookmarks.keySet().iterator().next());
             if (choice instanceof String name) {
                 reviewSavedWorkspace(frame, name);
             }
         } catch (IOException failure) {
-            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
         }
     }
 
@@ -2092,14 +2106,14 @@ public final class MainWindowFactory {
         try {
             var profiles = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read().get(name);
             if (profiles == null || !shutdown.acceptsSessions()) {
-                JOptionPane.showMessageDialog(frame, "The saved workspace is unavailable.", "Workspace", JOptionPane.WARNING_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, "The saved workspace is unavailable.", "Workspace", JOptionPane.WARNING_MESSAGE);
                 return;
             }
             Object[] options = { "Review Connections", "Cancel" };
             var workspaceName = new javax.swing.JTextField(name);
             workspaceName.setEditable(false);
             Object[] summary = { workspaceName, "Review each of the " + profiles.size() + " saved connections?" };
-            if (JOptionPane.showOptionDialog(frame, summary, "Workspace", JOptionPane.DEFAULT_OPTION,
+            if (ResizableOptionPane.showOptionDialog(frame, summary, "Workspace", JOptionPane.DEFAULT_OPTION,
                     JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0) {
                 for (var profile : profiles) {
                     if (!shutdown.acceptsSessions()) {
@@ -2109,7 +2123,7 @@ public final class MainWindowFactory {
                 }
             }
         } catch (IOException failure) {
-            JOptionPane.showMessageDialog(frame, "The saved workspace could not be read.", "Workspace", JOptionPane.WARNING_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, "The saved workspace could not be read.", "Workspace", JOptionPane.WARNING_MESSAGE);
         }
     }
 
@@ -2381,13 +2395,13 @@ public final class MainWindowFactory {
         return node;
     }
 
-    private void addSshConfigVirtualGroup(DefaultMutableTreeNode parent) {
+    private DefaultMutableTreeNode addSshConfigVirtualGroup(DefaultMutableTreeNode parent) {
         boolean enabled = settings.configurationTree()
                                   .sources()
                                   .stream()
                                   .anyMatch(source -> source.type() == ConfigurationSourceType.SSH_CONFIG && source.enabled());
         if (!enabled) {
-            return;
+            return null;
         }
         GroupNode group = new GroupNode("ssh-config", "OpenSSH config", InheritableTerminalPreferences.empty(),
                 InheritableAuthenticationSettings.empty(), ConfigurationSourceType.SSH_CONFIG, false);
@@ -2417,6 +2431,30 @@ public final class MainWindowFactory {
             group.sourceStatus(OperationDiagnostics.report(log, "Import OpenSSH profiles", exception.getClass().getSimpleName(),
                     "The OpenSSH config could not be read. Check that ~/.ssh/config is readable and correctly formatted, then restart Audatty."));
         }
+        return groupNode;
+    }
+
+    private boolean saveOpenSshAliasView(JFrame frame, boolean firstOnly) {
+        var candidate = settings.withUiLayoutSettings(currentUiLayoutSettings(frame).withShowFirstOpenSshAliasOnly(firstOnly));
+        try {
+            settingsStore.save(candidate);
+        } catch (IOException failure) {
+            String guidance = OperationDiagnostics.forFailure(log, "Save OpenSSH alias display", failure,
+                    "The alias display preference could not be saved. Check that Audatty's settings are writable and Credential Migration is complete, then try again.");
+            ResizableOptionPane.showMessageDialog(frame, guidance, "OpenSSH Alias Display", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        settings = candidate;
+        var selected = connectionTree.getSelectionPath();
+        var expanded = connectionManagerModel.expandedKeys(connectionTree);
+        aliasTreeModel.setFirstOnly(firstOnly);
+        connectionManagerModel.restoreExpansion(connectionTree, true, expanded);
+        if (selected != null) {
+            connectionTree.setSelectionPath(selected);
+            connectionTree.expandPath(selected);
+        }
+        log.info("OpenSSH alias display saved firstOnly={}", firstOnly);
+        return true;
     }
 
     /**
@@ -2543,7 +2581,7 @@ public final class MainWindowFactory {
         } catch (IOException exception) {
             log.warn("Unable to save connection profile settings", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -2601,7 +2639,8 @@ public final class MainWindowFactory {
                 dividerLocation,
                 true,
                 expandedKeys,
-                selectedConnectionNodeKey());
+                selectedConnectionNodeKey(),
+                fallback.showFirstOpenSshAliasOnly());
     }
 
     /**
@@ -2615,7 +2654,7 @@ public final class MainWindowFactory {
         } catch (IOException exception) {
             log.warn("Unable to load application settings; using defaults", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
             return ApplicationSettings.defaults();
         }
     }

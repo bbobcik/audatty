@@ -16,12 +16,22 @@ public record SshConfigHost(
         String identityFile,
         List<String> unsupportedDirectives,
         Set<String> explicitFields,
-        SshConfigCompatibility.Resolution compatibility
+        SshConfigCompatibility.Resolution compatibility,
+        boolean secondaryAlias
 ) {
+    static boolean isLiteralAlias(String pattern) {
+        return pattern.matches("[a-zA-Z0-9_.:-]+");
+    }
+
 
     public SshConfigHost(String pattern, String hostName, String user, int port, String identityFile,
                          List<String> unsupportedDirectives, Set<String> explicitFields) {
-        this(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields, null);
+        this(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields, false);
+    }
+
+    public SshConfigHost(String pattern, String hostName, String user, int port, String identityFile,
+                         List<String> unsupportedDirectives, Set<String> explicitFields, boolean secondaryAlias) {
+        this(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields, null, secondaryAlias);
     }
 
     public SshConfigHost(String pattern, String hostName, String user, int port, String identityFile,
@@ -34,7 +44,8 @@ public record SshConfigHost(
     }
 
     SshConfigHost withReview(SshConfigCompatibility.Resolution resolution) {
-        return new SshConfigHost(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields, resolution);
+        return new SshConfigHost(pattern, hostName, user, port, identityFile, unsupportedDirectives, explicitFields,
+                resolution, secondaryAlias);
     }
 
     public SshConfigHost {

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.logging.InternalLogBuffer;
 import cz.auderis.audatty.app.logging.InternalLogBufferSnapshot;
 import cz.auderis.audatty.app.logging.InternalLogLevel;
@@ -80,8 +81,8 @@ final class DiagnosticsDialog extends JDialog {
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPane());
-        setMinimumSize(new Dimension(900, 520));
-        setSize(new Dimension(1100, 650));
+        getContentPane().setPreferredSize(new Dimension(1100, 650));
+        pack();
         setLocationRelativeTo(owner);
         refresh();
     }
@@ -220,7 +221,7 @@ final class DiagnosticsDialog extends JDialog {
     private void showSelectedDetail() {
         int selectedRow = table.getSelectedRow();
         if (selectedRow < 0) {
-            JOptionPane.showMessageDialog(this, "Select a log record first.", "Diagnostics", JOptionPane.INFORMATION_MESSAGE);
+            ResizableOptionPane.showMessageDialog(this, "Select a log record first.", "Diagnostics", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         int modelRow = table.convertRowIndexToModel(selectedRow);
@@ -336,8 +337,8 @@ final class DiagnosticsDialog extends JDialog {
             super(owner, "Log Record Detail", ModalityType.APPLICATION_MODAL);
             setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
             setContentPane(contentPane(record));
-            setMinimumSize(new Dimension(760, 440));
-            setSize(new Dimension(900, 600));
+            getContentPane().setPreferredSize(new Dimension(900, 600));
+            pack();
             setLocationRelativeTo(owner);
         }
 

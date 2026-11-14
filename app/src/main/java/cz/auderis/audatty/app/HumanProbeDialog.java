@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
@@ -211,7 +212,7 @@ final class HumanProbeDialog {
                 review.add(baseLabel, "wrap");
                 review.add(selection, "growx");
                 Object[] actions = { "Compare", "Cancel" };
-                int choice = javax.swing.JOptionPane.showOptionDialog(dialog, review, "Review Probe Comparison",
+                int choice = ResizableOptionPane.showOptionDialog(dialog, review, "Review Probe Comparison",
                         javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE, null, actions, actions[1]);
                 if (choice == 0 && selection.getSelectedIndex() >= 0 && current.getAsBoolean() && baseline == observation) {
                     var other = options.get(selection.getSelectedIndex());

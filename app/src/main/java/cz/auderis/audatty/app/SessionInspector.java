@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
@@ -82,7 +83,7 @@ final class SessionInspector {
                 + safe(directory.path()), 4, 52);
         description.setEditable(false);
         Object[] choices = { "Open SFTP", "Cancel" };
-        return JOptionPane.showOptionDialog(owner, new JScrollPane(description), "Review SFTP Directory",
+        return ResizableOptionPane.showOptionDialog(owner, new JScrollPane(description), "Review SFTP Directory",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0;
     }
 

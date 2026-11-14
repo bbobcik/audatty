@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.SensitiveTextEntry;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
@@ -56,7 +57,7 @@ final class SensitiveTextDialog {
         panel.add(show, "wrap");
 
         try {
-            int result = JOptionPane.showConfirmDialog(owner, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            int result = ResizableOptionPane.showConfirmDialog(owner, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             return result == JOptionPane.OK_OPTION ? Optional.of(field.getPassword()) : Optional.empty();
         } finally {
             field.setText("");
@@ -171,7 +172,7 @@ final class SensitiveTextDialog {
         JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
                 null, new Object[] { "Send Typed Value", "Send Remembered Value", "Cancel" }, "Cancel");
         try {
-            showPrompt.accept(pane.createDialog(owner, title));
+            showPrompt.accept(ResizableOptionPane.createDialog(pane, owner, title));
             if (!isCurrent.getAsBoolean()) {
                 return Optional.empty();
             }
@@ -179,7 +180,7 @@ final class SensitiveTextDialog {
             if ("Send Remembered Value".equals(pane.getValue())) {
                 Optional<char[]> recalled = credentials.recall(selected);
                 if (recalled.isEmpty()) {
-                    JOptionPane.showMessageDialog(owner, "No remembered value for this connection and purpose. Enter the value again.",
+                    ResizableOptionPane.showMessageDialog(owner, "No remembered value for this connection and purpose. Enter the value again.",
                             title, JOptionPane.INFORMATION_MESSAGE);
                 }
                 return recalled;

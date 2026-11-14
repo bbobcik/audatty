@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import lombok.extern.slf4j.Slf4j;
@@ -99,7 +100,7 @@ final class ConnectionInfoPanel extends JComponent {
                 parameters.host(),
                 parameters.port(),
                 parameters.username());
-        JOptionPane.showMessageDialog(
+        ResizableOptionPane.showMessageDialog(
                 this,
                 /* language=text */ """
                         Host: %s

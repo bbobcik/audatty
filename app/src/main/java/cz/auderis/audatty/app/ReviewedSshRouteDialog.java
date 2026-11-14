@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -49,7 +51,7 @@ final class ReviewedSshRouteDialog {
         var editor = new JScrollPane(dialog.editor);
         editor.setPreferredSize(new java.awt.Dimension(560, 365));
         while (currentProfile.getAsBoolean()) {
-            if (JOptionPane.showOptionDialog(owner, editor, "SSH route", JOptionPane.DEFAULT_OPTION,
+            if (ResizableOptionPane.showOptionDialog(owner, editor, "SSH route", JOptionPane.DEFAULT_OPTION,
                     JOptionPane.PLAIN_MESSAGE, null, new String[]{"Cancel", "Review Path"}, "Cancel") != 1) {
                 return Optional.empty();
             }
@@ -61,12 +63,12 @@ final class ReviewedSshRouteDialog {
                 path.setWrapStyleWord(true);
                 path.setText(format(route));
                 path.setCaretPosition(0);
-                if (JOptionPane.showOptionDialog(owner, new JScrollPane(path), "Review SSH route", JOptionPane.DEFAULT_OPTION,
+                if (ResizableOptionPane.showOptionDialog(owner, new JScrollPane(path), "Review SSH route", JOptionPane.DEFAULT_OPTION,
                         JOptionPane.PLAIN_MESSAGE, null, new String[]{"Back", "Open Route"}, "Back") == 1) {
                     return currentProfile.getAsBoolean() ? Optional.of(destination.withReviewedRoute(route)) : Optional.empty();
                 }
             } catch (IllegalArgumentException invalid) {
-                JOptionPane.showMessageDialog(owner, invalid.getMessage(), "SSH route", JOptionPane.WARNING_MESSAGE);
+                ResizableOptionPane.showMessageDialog(owner, invalid.getMessage(), "SSH route", JOptionPane.WARNING_MESSAGE);
             }
         }
         return Optional.empty();
@@ -127,7 +129,7 @@ final class ReviewedSshRouteDialog {
         HopEditor() {
             var browse = new JButton("Choose Key…");
             browse.addActionListener(event -> {
-                var chooser = new JFileChooser();
+                var chooser = new ResizableFileChooser();
                 if (chooser.showOpenDialog(panel) == JFileChooser.APPROVE_OPTION) {
                     key.setText(chooser.getSelectedFile().toString());
                 }

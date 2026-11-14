@@ -1,15 +1,20 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPrompt;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JOptionPane;
+import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.UIManager;
 import java.awt.KeyboardFocusManager;
+import java.awt.Dimension;
+import java.awt.GraphicsEnvironment;
+import java.awt.Toolkit;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
@@ -59,15 +64,28 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
     }
 
     private static int show(String title, String message, String... options) {
+        var owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        var display = owner == null ? GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
+                .getDefaultConfiguration() : owner.getGraphicsConfiguration();
+        var bounds = display.getBounds();
+        var insets = Toolkit.getDefaultToolkit().getScreenInsets(display);
+        int width = Math.min(500, Math.max(160, bounds.width - insets.left - insets.right - 110));
+        int height = Math.max(100, bounds.height - insets.top - insets.bottom - 180);
         var body = new JTextArea(message.stripTrailing());
         body.setFont(UIManager.getFont("Label.font"));
-        body.setColumns(32);
         body.setLineWrap(true);
         body.setWrapStyleWord(true);
         body.setEditable(false);
         body.setOpaque(false);
-        var owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
-        return JOptionPane.showOptionDialog(owner, body, title, JOptionPane.DEFAULT_OPTION,
+        body.setSize(width, Short.MAX_VALUE);
+        int wrappedHeight = body.getPreferredSize().height;
+        var scroll = new JScrollPane(body, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(null);
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        scroll.setPreferredSize(new Dimension(width, Math.min(wrappedHeight, height)));
+        body.setCaretPosition(0);
+        return ResizableOptionPane.showOptionDialog(owner, scroll, title, JOptionPane.DEFAULT_OPTION,
                 JOptionPane.WARNING_MESSAGE, null, options, options[0]);
     }
 

@@ -35,6 +35,8 @@ Use named logical components; avoid raw widget assembly in top-level factories.
 
 ## Layout Persistence
 
+- Initialize dialogs from their preferred dimensions and allow the user to resize them without application-imposed window size limits.
+- Use the shared resizable Swing option pane for confirmations, messages, and text input.
 - Persist implicit layout state through settings records.
 - Do not add preferences controls for implicit layout unless requested.
 - Use stable logical keys for dividers, component sizes, tree expansion, and restored selections.

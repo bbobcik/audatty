@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
 import lombok.extern.slf4j.Slf4j;
 
@@ -40,7 +41,7 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
     }
 
     private boolean showApproval(String remoteAddress) {
-        int result = JOptionPane.showConfirmDialog(
+        int result = ResizableOptionPane.showConfirmDialog(
                 null,
                 "Allow MCP access from " + remoteAddress + "?",
                 "MCP Access Request",

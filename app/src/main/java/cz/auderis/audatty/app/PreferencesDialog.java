@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.McpSettings;
@@ -46,7 +47,6 @@ import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
-import javax.swing.JColorChooser;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -128,10 +128,9 @@ public final class PreferencesDialog {
             ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
             ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 
-            shell.dialog()
-                 .setMinimumSize(new Dimension(680, 500));
-            shell.dialog()
-                 .setSize(new Dimension(760, 560));
+            shell.dialog().getContentPane().setPreferredSize(new Dimension(760, 560));
+            shell.dialog().setResizable(true);
+            shell.dialog().pack();
             shell.dialog()
                  .setLocationRelativeTo(owner);
 
@@ -153,7 +152,7 @@ public final class PreferencesDialog {
     }
 
     private static CancelConfirmation confirmDiscard(Frame owner) {
-        return () -> JOptionPane.YES_OPTION == JOptionPane.showConfirmDialog(
+        return () -> JOptionPane.YES_OPTION == ResizableOptionPane.showConfirmDialog(
                 owner,
                 "Discard unsaved preference changes?",
                 DIALOG_TITLE,
@@ -635,7 +634,7 @@ public final class PreferencesDialog {
                     .getAvailableFontFamilyNames());
             String currentFont = target.getText();
             fonts.setSelectedItem(currentFont.isBlank() ? Font.MONOSPACED : currentFont);
-            int result = JOptionPane.showConfirmDialog(
+            int result = ResizableOptionPane.showConfirmDialog(
                     target,
                     fonts,
                     "Choose Font",
@@ -648,7 +647,7 @@ public final class PreferencesDialog {
 
         private static void chooseColor(JTextField target) {
             Color current = parseColor(target.getText()).orElse(Color.WHITE);
-            Color selected = JColorChooser.showDialog(target, "Choose Color", current);
+            Color selected = ResizableOptionPane.chooseColor(target, "Choose Color", current);
             if (selected != null) {
                 target.setText(String.format("#%02X%02X%02X", selected.getRed(), selected.getGreen(), selected.getBlue()));
             }

@@ -20,8 +20,13 @@ public final class ConnectionManagerModel {
     private final List<ConnectionManagerListener> listeners = new ArrayList<>();
 
     public ConnectionManagerModel(DefaultMutableTreeNode rootNode, Function<Object, ConnectionNodeKey> keyResolver) {
+        this(rootNode, keyResolver, new DefaultTreeModel(rootNode));
+    }
+
+    public ConnectionManagerModel(DefaultMutableTreeNode rootNode, Function<Object, ConnectionNodeKey> keyResolver,
+                                  DefaultTreeModel treeModel) {
         this.rootNode = rootNode;
-        this.treeModel = new DefaultTreeModel(rootNode);
+        this.treeModel = treeModel;
         this.keyResolver = keyResolver;
     }
 
@@ -126,8 +131,8 @@ public final class ConnectionManagerModel {
         if (keys.contains(key(node))) {
             tree.expandPath(new TreePath(node.getPath()));
         }
-        for (int i = 0; i < node.getChildCount(); i++) {
-            restoreExpansion(tree, (DefaultMutableTreeNode) node.getChildAt(i), keys);
+        for (int i = 0; i < treeModel.getChildCount(node); i++) {
+            restoreExpansion(tree, (DefaultMutableTreeNode) treeModel.getChild(node, i), keys);
         }
     }
 
@@ -137,8 +142,8 @@ public final class ConnectionManagerModel {
         if (tree.isExpanded(path) && !key.runtimeOnly()) {
             result.add(key.externalForm());
         }
-        for (int i = 0; i < node.getChildCount(); i++) {
-            collectExpandedKeys(tree, (DefaultMutableTreeNode) node.getChildAt(i), result);
+        for (int i = 0; i < treeModel.getChildCount(node); i++) {
+            collectExpandedKeys(tree, (DefaultMutableTreeNode) treeModel.getChild(node, i), result);
         }
     }
 

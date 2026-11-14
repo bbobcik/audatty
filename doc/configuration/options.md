@@ -65,6 +65,9 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Notes:
     - Internal sources are Audatty-owned and fully editable.
     - Virtual sources are externally-owned and provide read-only connection fields.
+    - Select the OpenSSH source in the connection tree to set `uiLayoutSettings.showFirstOpenSshAliasOnly`.
+    - It defaults to `false`, which shows all aliases.
+    - Setting it to `true` shows the first literal alias per `Host` entry in the tree.
 
 ### Configuration Source Type
 

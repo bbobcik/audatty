@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
@@ -91,7 +92,7 @@ final class CanaryProbeDialog {
 
     private static int ask(JFrame owner, JPanel panel, String action) {
         Object[] actions = {action, "Cancel"};
-        return JOptionPane.showOptionDialog(owner, panel, TITLE, JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
+        return ResizableOptionPane.showOptionDialog(owner, panel, TITLE, JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
                 null, actions, actions[1]);
     }
 
@@ -102,7 +103,7 @@ final class CanaryProbeDialog {
     }
 
     private static void notice(JFrame owner, String message) {
-        JOptionPane.showMessageDialog(owner, message, TITLE, JOptionPane.INFORMATION_MESSAGE);
+        ResizableOptionPane.showMessageDialog(owner, message, TITLE, JOptionPane.INFORMATION_MESSAGE);
     }
 
     private static boolean currentOnEdt(BooleanSupplier predicate) {

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import lombok.extern.slf4j.Slf4j;
 
 import cz.auderis.audatty.terminal.core.TerminalCapture;
@@ -72,7 +74,7 @@ final class TerminalCaptureDialog {
             panel.add(new JLabel("Scrollback exceeds the capture limit. Select a smaller range."), "span 2");
         }
         Object[] choices = { "Copy", "Export…", "Cancel" };
-        int action = JOptionPane.showOptionDialog(owner, panel, "Capture Terminal", JOptionPane.DEFAULT_OPTION,
+        int action = ResizableOptionPane.showOptionDialog(owner, panel, "Capture Terminal", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, choices, choices[2]);
         var value = captured.get(source.getSelectedItem());
         if (value == null || action < 0 || action == 2) {
@@ -87,11 +89,11 @@ final class TerminalCaptureDialog {
             } catch (IllegalStateException unavailable) {
                 String guidance = OperationDiagnostics.report(log, "Copy terminal capture", "CLIPBOARD_BUSY",
                         "The clipboard is temporarily busy. Close any clipboard dialog and try Copy again.");
-                JOptionPane.showMessageDialog(owner, guidance, "Capture Terminal", JOptionPane.ERROR_MESSAGE);
+                ResizableOptionPane.showMessageDialog(owner, guidance, "Capture Terminal", JOptionPane.ERROR_MESSAGE);
             }
             return;
         }
-        var chooser = new JFileChooser();
+        var chooser = new ResizableFileChooser();
         chooser.setSelectedFile(new java.io.File(html == null ? "terminal.txt" : "terminal.html"));
         if (chooser.showSaveDialog(owner) == JFileChooser.APPROVE_OPTION) {
             var path = chooser.getSelectedFile().toPath();
@@ -109,7 +111,7 @@ final class TerminalCaptureDialog {
                     } catch (java.util.concurrent.ExecutionException exception) {
                         String guidance = OperationDiagnostics.forFailure(log, "Save terminal capture", exception,
                                 "The capture could not be saved. Choose a new file name in a writable directory.");
-                        JOptionPane.showMessageDialog(owner, guidance,
+                        ResizableOptionPane.showMessageDialog(owner, guidance,
                                 "Capture Terminal", JOptionPane.ERROR_MESSAGE);
                     }
                 }

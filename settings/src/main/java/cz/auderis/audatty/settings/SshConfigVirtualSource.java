@@ -50,7 +50,7 @@ public final class SshConfigVirtualSource {
     }
 
     private static SshConfigHost review(SshConfigHost host, String localUser, List<SshConfigReview.Entry> files) {
-        if (!host.pattern().matches("[a-zA-Z0-9_.:-]+")) {
+        if (!SshConfigHost.isLiteralAlias(host.pattern())) {
             return host;
         }
         var resolver = new SshConfigReview(host.pattern(), localUser);

@@ -82,6 +82,8 @@ class IncidentEvidenceAcceptanceTest {
                                 .filter(JFileChooser.class::isInstance).map(JFileChooser.class::cast)
                                 .findFirst().orElse(null);
                         if (chooser == null) return;
+                        assertThat(javax.swing.SwingUtilities.getWindowAncestor(chooser)).isInstanceOfSatisfying(
+                                JDialog.class, window -> assertThat(window.isResizable()).isTrue());
                         chooser.setSelectedFile(export.toFile());
                         phase[0]++;
                         chooser.approveSelection();

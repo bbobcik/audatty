@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.LegacyCredentialReport;
 
@@ -19,7 +20,7 @@ final class CredentialMigrationDialog {
         try {
             var pending = store.inspectLegacyCredentials();
             if (pending.isEmpty()) {
-                JOptionPane.showMessageDialog(frame, "The active settings file has no known legacy credentials.",
+                ResizableOptionPane.showMessageDialog(frame, "The active settings file has no known legacy credentials.",
                         "Credential Migration", JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
@@ -39,7 +40,7 @@ final class CredentialMigrationDialog {
                     Use private storage for any copies you retain. You will need to re-enter credentials after migration.
                     """;
             if (!report.canMigrate()) {
-                JOptionPane.showMessageDialog(frame, inventory + "\n" + recovery + """
+                ResizableOptionPane.showMessageDialog(frame, inventory + "\n" + recovery + """
 
                         Restrict profile and settings access, remove embedded credentials from other fields,
                         and account for possible backup files before returning here.
@@ -48,16 +49,16 @@ final class CredentialMigrationDialog {
                 return;
             }
             Object[] choices = {"I've recovered the credentials and reviewed the commands", "Keep Legacy Settings"};
-            int choice = JOptionPane.showOptionDialog(frame, inventory + "\n" + recovery,
+            int choice = ResizableOptionPane.showOptionDialog(frame, inventory + "\n" + recovery,
                     "Credential Migration", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                     null, choices, choices[1]);
             if (choice == 0 && appActive.getAsBoolean()) {
                 store.migrateLegacyCredentials(report);
-                JOptionPane.showMessageDialog(frame, "Migration committed. Restart Audatty to reload settings.",
+                ResizableOptionPane.showMessageDialog(frame, "Migration committed. Restart Audatty to reload settings.",
                         "Credential Migration", JOptionPane.INFORMATION_MESSAGE);
             }
         } catch (IOException exception) {
-            JOptionPane.showMessageDialog(frame, exception.getMessage(), "Credential Migration", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, exception.getMessage(), "Credential Migration", JOptionPane.ERROR_MESSAGE);
         }
     }
 }

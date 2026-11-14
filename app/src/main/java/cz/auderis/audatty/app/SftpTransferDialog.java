@@ -145,7 +145,8 @@ final class SftpTransferDialog {
         panel.add(progress, "growx, wrap");
         panel.add(status, "growx");
         dialog.setContentPane(panel);
-        dialog.setSize(980, 620);
+        panel.setPreferredSize(new java.awt.Dimension(980, 620));
+        dialog.pack();
         dialog.setLocationRelativeTo(owner);
 
         Runnable load = () -> {

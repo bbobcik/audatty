@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.PortForwardingRuleLineCodec;
 import cz.auderis.audatty.app.config.ConfigurationEditorContext;
@@ -31,7 +33,6 @@ import net.miginfocom.swing.MigLayout;
 import javax.swing.Icon;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JColorChooser;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JFileChooser;
@@ -91,10 +92,12 @@ public final class MainWindowConfigurationPanelFactory {
     /**
      * Builds a tabbed read-only overview for a virtual group.
      */
-    public JComponent virtualGroupPanel(GroupConfigurationModel group) {
+    public JComponent virtualGroupPanel(GroupConfigurationModel group, boolean firstAliasOnly,
+                                        java.util.function.Predicate<Boolean> saveAliasView) {
         ConfigurationEditorContext context = new ConfigurationEditorContext(null, virtualGroupTarget(group), new SwitchingConfigurationTabModel(Map.of(
                 "virtual-group.overview", ignored -> new VirtualGroupOverviewPanel(group.name(), group.sourceType()
-                                                                                                      .toString(), group.sourceStatus()))));
+                                                                                                      .toString(), group.sourceStatus(),
+                        firstAliasOnly, saveAliasView))));
         return configurationPanelAssembler.assemble(context);
     }
 
@@ -170,7 +173,7 @@ public final class MainWindowConfigurationPanelFactory {
                                    .trim();
             if (name.isEmpty()) {
                 log.warn("Connection group save rejected: name is blank groupId={}", group.id());
-                JOptionPane.showMessageDialog(frame, "Group name is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, "Group name is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
                 return;
             }
             group.name(name);
@@ -362,7 +365,7 @@ public final class MainWindowConfigurationPanelFactory {
             } catch (RuntimeException exception) {
                 log.warn("Saved server connection settings validation failed serverId={}", profile.id(), exception);
                 final String errorMessage = exception.getMessage();
-                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         model.registerRevertAction(tabId, () -> {
@@ -424,7 +427,7 @@ public final class MainWindowConfigurationPanelFactory {
             } catch (RuntimeException exception) {
                 log.warn("Saved server authentication settings validation failed serverId={}", profile.id(), exception);
                 final String errorMessage = exception.getMessage();
-                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         model.registerRevertAction(tabId, () -> {
@@ -483,7 +486,7 @@ public final class MainWindowConfigurationPanelFactory {
                 log.warn("Saved server network settings validation failed serverId={}", server.profile()
                                                                                               .id(), exception);
                 final String errorMessage = exception.getMessage();
-                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
+                ResizableOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
             }
         });
         model.registerRevertAction(tabId, () -> {
@@ -763,7 +766,7 @@ public final class MainWindowConfigurationPanelFactory {
         JPanel panel = new JPanel(GuiLayouts.inlineField());
         JButton browseButton = new JButton("Browse");
         browseButton.addActionListener(event -> {
-            JFileChooser chooser = new JFileChooser();
+            JFileChooser chooser = new ResizableFileChooser();
             if (!field.getText()
                       .isBlank()) {
                 final String selectedPathText = field.getText();
@@ -788,7 +791,7 @@ public final class MainWindowConfigurationPanelFactory {
         JButton chooseButton = new JButton("Choose");
         chooseButton.addActionListener(event -> {
             Color initial = parseColor(field.getText()).orElse(Color.BLACK);
-            Color selected = JColorChooser.showDialog(frame, "Terminal Color", initial);
+            Color selected = ResizableOptionPane.chooseColor(frame, "Terminal Color", initial);
             if (selected != null) {
                 field.setText(toHex(selected));
                 log.debug("Color selected value={}", field.getText());

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -143,7 +144,7 @@ public final class ConnectDialog {
         }
 
         private void chooseKeyFile() {
-            var chooser = new JFileChooser();
+            var chooser = new ResizableFileChooser();
             if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
                 privateKey.setText(chooser.getSelectedFile().toString());
                 checkKey(false);
@@ -151,7 +152,7 @@ public final class ConnectDialog {
         }
 
         private void chooseCertificate() {
-            var chooser = new JFileChooser();
+            var chooser = new ResizableFileChooser();
             if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
                 certificate.setText(chooser.getSelectedFile().toString());
             }

@@ -11,7 +11,6 @@ import javax.swing.JTextArea;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
-import java.awt.Dimension;
 
 /**
  * Provides command editor dialog behavior for desktop application code.
@@ -36,7 +35,6 @@ final class CommandEditorDialog extends JDialog {
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setContentPane(contentPane());
         pack();
-        setMinimumSize(new Dimension(520, 280));
         setLocationRelativeTo(owner);
     }
 

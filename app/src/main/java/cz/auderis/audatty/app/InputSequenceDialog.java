@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.InputSequence;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
@@ -58,8 +59,8 @@ final class InputSequenceDialog extends JDialog {
 
         setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
         setContentPane(contentPane());
-        setMinimumSize(new Dimension(720, 420));
-        setSize(new Dimension(820, 520));
+        getContentPane().setPreferredSize(new Dimension(820, 520));
+        pack();
         setLocationRelativeTo(owner);
         if (!listModel.isEmpty()) {
             sequenceList.setSelectedIndex(0);
@@ -154,7 +155,7 @@ final class InputSequenceDialog extends JDialog {
         } catch (IllegalArgumentException exception) {
             log.warn("Input sequence validation failed", exception);
             final String errorMessage = exception.getMessage();
-            JOptionPane.showMessageDialog(this, errorMessage, "Input Sequence", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(this, errorMessage, "Input Sequence", JOptionPane.ERROR_MESSAGE);
             return false;
         }
     }
@@ -195,7 +196,7 @@ final class InputSequenceDialog extends JDialog {
         java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
         try {
             for (var parameter : ProcedureParameters.parameters(template)) {
-                String value = JOptionPane.showInputDialog(this, parameter.label(), "Procedure Parameter", JOptionPane.QUESTION_MESSAGE);
+                String value = ResizableOptionPane.showInputDialog(this, parameter.label(), "Procedure Parameter", JOptionPane.QUESTION_MESSAGE);
                 if (value == null || !stillCurrent.getAsBoolean()) {
                     return;
                 }
@@ -203,20 +204,20 @@ final class InputSequenceDialog extends JDialog {
             }
             var expanded = ProcedureParameters.expand(template, values);
             if (expanded.isEmpty()) {
-                JOptionPane.showMessageDialog(this, "A value did not match its parameter type.",
+                ResizableOptionPane.showMessageDialog(this, "A value did not match its parameter type.",
                         "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
                 return;
             }
             var preview = new JTextArea(destination + "\n\n" + expanded.get(), 10, 58);
             preview.setEditable(false);
             Object[] choices = { "Replay", "Cancel" };
-            if (JOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
+            if (ResizableOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0
                     && stillCurrent.getAsBoolean()) {
                 coordinator.replayInputSequence(expanded.get());
             }
         } catch (IllegalArgumentException exception) {
-            JOptionPane.showMessageDialog(this, exception.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
+            ResizableOptionPane.showMessageDialog(this, exception.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
         }
     }
 

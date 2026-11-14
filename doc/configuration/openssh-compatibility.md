@@ -1,6 +1,10 @@
 # OpenSSH compatibility
 
 Audatty reads OpenSSH configuration at startup as an external source.
+Select the **OpenSSH config** group in the connection tree to choose **Show all aliases** or **Show first alias per Host entry**.
+The compact view keeps the first literal alias on each `Host` line and keeps open sessions visible.
+**Find Saved Connections** can still find and reveal any imported alias.
+Separate `Host` entries keep their own rows, even when they point to the same server.
 The Effective Settings view shows the profile Audatty will use alongside the results of a read-only OpenSSH review.
 Review values that differ are marked in the view.
 Existing source-qualified IDs, overlays, destinations, and host-key checks stay on the established launch path.

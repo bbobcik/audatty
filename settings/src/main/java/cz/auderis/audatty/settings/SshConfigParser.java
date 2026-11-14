@@ -164,12 +164,15 @@ public final class SshConfigParser {
 
         private void addTo(List<SshConfigHost> hosts, List<UnsupportedDirective> outOfScope) {
             int previousHostCount = hosts.size();
+            boolean hasPrimaryAlias = false;
             for (String pattern : patterns) {
                 if (pattern.isBlank() || pattern.equals("*") || pattern.startsWith("!")) {
                     continue;
                 }
+                boolean literal = SshConfigHost.isLiteralAlias(pattern);
                 hosts.add(new SshConfigHost(pattern, hostName.isBlank() ? pattern : hostName, user, port, identityFile,
-                        unsupported, explicitFields));
+                        unsupported, explicitFields, literal && hasPrimaryAlias));
+                hasPrimaryAlias |= literal;
             }
             if (previousHostCount == hosts.size()) {
                 directiveNames.forEach(name -> outOfScope.add(new UnsupportedDirective(name, Reason.OUT_OF_SCOPE)));

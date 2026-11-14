@@ -8,12 +8,14 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import javax.swing.JComponent;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JList;
 import javax.swing.JTextField;
 import javax.swing.JTree;
 import javax.swing.KeyStroke;
 import javax.swing.tree.DefaultMutableTreeNode;
+import javax.swing.tree.TreePath;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Window;
@@ -31,6 +33,83 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ConnectionInventoryAcceptanceTest {
     @TempDir Path home;
+
+    @Test
+    void savesTheAliasViewAndFindsHiddenAliasesByTheirOriginalProfile() throws Exception {
+        var previousHome = System.getProperty("user.home");
+        System.setProperty("user.home", home.toString());
+        try {
+            prepareProfiles();
+            var config = home.resolve(".ssh/config");
+            String source = """
+                    Host deploy deploy-alias
+                      HostName remote.example
+                      User remote
+                    Host other
+                      HostName remote.example
+                      User other
+                    """;
+            Files.writeString(config, source);
+            var injector = Guice.createInjector(new AudattyModule(home.resolve(".audatty")));
+            var settingsStore = injector.getInstance(ApplicationSettingsStore.class);
+            SwingTestSupport.runOnEdtAndWait(() -> {
+                injector.getInstance(LookAndFeelInstaller.class).install();
+                var owner = injector.getInstance(MainWindowFactory.class).create();
+                owner.setVisible(true);
+                try {
+                    var tree = findComponent(owner, JTree.class);
+                    var model = tree.getModel();
+                    var root = (DefaultMutableTreeNode) model.getRoot();
+                    var group = (DefaultMutableTreeNode) root.getChildAt(1);
+                    assertThat(model.getChildCount(group)).isEqualTo(3);
+                    tree.setSelectionPath(new TreePath(group.getPath()));
+                    var modes = findComponent(owner, JComboBox.class);
+                    modes.setSelectedIndex(1);
+                    assertThat(model.getChildCount(group)).isEqualTo(2);
+                    assertThat(model.getChild(group, 0).toString()).isEqualTo("deploy");
+                    assertThat(model.getChild(group, 1).toString()).isEqualTo("other");
+                    assertThat(firstAliasOnly(settingsStore)).isTrue();
+                    render(owner, "first-alias");
+
+                    owner.getJMenuBar().getMenu(0).getItem(0).doClick(0);
+                    var dialog = Arrays.stream(owner.getOwnedWindows()).filter(JDialog.class::isInstance)
+                            .map(JDialog.class::cast).filter(window -> window.isShowing() && window.getTitle().equals("Find Saved Connections"))
+                            .findFirst().orElseThrow();
+                    var query = findComponent(dialog, JTextField.class);
+                    query.setText("deploy-alias");
+                    assertThat(findComponent(dialog, JList.class).getModel().getSize()).isEqualTo(1);
+                    query.postActionEvent();
+                    assertThat(tree.getLastSelectedPathComponent().toString()).isEqualTo("deploy-alias");
+                    assertThat(model.getIndexOfChild(group, tree.getLastSelectedPathComponent())).isEqualTo(1);
+
+                    tree.setSelectionPath(new TreePath(group.getPath()));
+                    findComponent(owner, JComboBox.class).setSelectedIndex(0);
+                    assertThat(model.getChildCount(group)).isEqualTo(3);
+                    assertThat(firstAliasOnly(settingsStore)).isFalse();
+                    render(owner, "all-aliases");
+                } finally {
+                    Arrays.stream(owner.getOwnedWindows()).forEach(Window::dispose);
+                    owner.dispose();
+                }
+            });
+            assertThat(Files.readString(config)).isEqualTo(source);
+        } finally {
+            System.setProperty("user.home", previousHome);
+        }
+    }
+
+    private static <T extends Component> T findComponent(Component root, Class<T> type) {
+        return components(root).filter(Component::isShowing).filter(type::isInstance)
+                .map(type::cast).findFirst().orElseThrow();
+    }
+
+    private static boolean firstAliasOnly(ApplicationSettingsStore store) {
+        try {
+            return store.load().uiLayoutSettings().showFirstOpenSshAliasOnly();
+        } catch (IOException failure) {
+            throw new AssertionError(failure);
+        }
+    }
 
     @Test
     void opensAnExactSameNamedProfileFromTheProductionMenuWithKeyboardActions() throws Exception {
@@ -116,13 +195,18 @@ class ConnectionInventoryAcceptanceTest {
     }
 
     private static void render(JDialog dialog) {
-        var image = new BufferedImage(dialog.getWidth(), dialog.getHeight(), BufferedImage.TYPE_INT_RGB);
+        render(dialog, "duplicate-profile-names");
+    }
+
+    private static void render(Window window, String name) {
+        window.validate();
+        var image = new BufferedImage(window.getWidth(), window.getHeight(), BufferedImage.TYPE_INT_RGB);
         var graphics = image.createGraphics();
         try {
-            dialog.printAll(graphics);
+            window.printAll(graphics);
             var dir = Path.of("build", "reports", "connection-inventory");
             Files.createDirectories(dir);
-            ImageIO.write(image, "png", dir.resolve("duplicate-profile-names.png").toFile());
+            ImageIO.write(image, "png", dir.resolve(name + ".png").toFile());
         } catch (IOException error) {
             throw new AssertionError(error);
         } finally {

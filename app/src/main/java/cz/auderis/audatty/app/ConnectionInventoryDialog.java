@@ -102,7 +102,6 @@ final class ConnectionInventoryDialog {
         view.add(close);
         dialog.setContentPane(view);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        dialog.setMinimumSize(new Dimension(560, 270));
         search.update();
         dialog.pack();
         dialog.setLocationRelativeTo(owner);

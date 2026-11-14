@@ -3,10 +3,8 @@ package cz.auderis.audatty.settings;
 import java.util.List;
 
 /**
- * Persisted implicit layout state for the desktop user interface.
+ * Persisted display preferences and remembered layout for the desktop user interface.
  *
- * <p>These values are remembered automatically by the application and are not
- * exposed as explicit preferences.</p>
  */
 public record UiLayoutSettings(
         int mainWindowWidth,
@@ -14,13 +12,25 @@ public record UiLayoutSettings(
         int connectionManagerDividerLocation,
         boolean rememberConnectionTreeExpansion,
         List<String> expandedConnectionNodeKeys,
-        String selectedConnectionNodeKey
+        String selectedConnectionNodeKey,
+        boolean showFirstOpenSshAliasOnly
 ) {
 
     public static final int DEFAULT_MAIN_WINDOW_WIDTH = 1_100;
     public static final int DEFAULT_MAIN_WINDOW_HEIGHT = 720;
     public static final int DEFAULT_CONNECTION_MANAGER_DIVIDER_LOCATION = 280;
     public static final String APPLICATION_NODE_KEY = "application";
+
+    public UiLayoutSettings(int mainWindowWidth, int mainWindowHeight, int connectionManagerDividerLocation,
+                            boolean rememberConnectionTreeExpansion, List<String> expandedConnectionNodeKeys, String selectedConnectionNodeKey) {
+        this(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation, rememberConnectionTreeExpansion,
+                expandedConnectionNodeKeys, selectedConnectionNodeKey, false);
+    }
+
+    public UiLayoutSettings withShowFirstOpenSshAliasOnly(boolean firstOnly) {
+        return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
+                rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey, firstOnly);
+    }
 
     public UiLayoutSettings {
         if (mainWindowWidth <= 0) {
