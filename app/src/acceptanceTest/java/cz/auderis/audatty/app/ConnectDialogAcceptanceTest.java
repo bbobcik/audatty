@@ -1,6 +1,13 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.ssh.SshAuthentication;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import org.apache.sshd.certificate.OpenSshCertificateBuilder;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
+import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -30,6 +37,64 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ConnectDialogAcceptanceTest {
 
+    @Test
+    void acceptsAnExplicitUserCertificateForTheSelectedKey(@TempDir Path temporary) throws Exception {
+        var generator = java.security.KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        var key = generator.generateKeyPair();
+        Path keyFile = temporary.resolve("fixture_key");
+        try (var output = Files.newOutputStream(keyFile)) {
+            OpenSSHKeyPairResourceWriter.INSTANCE.writePrivateKey(key, "", null, output);
+        }
+        var certificate = OpenSshCertificateBuilder.userCertificate().publicKey(key.getPublic())
+                .id("fixture").principals(List.of("operator")).sign(generator.generateKeyPair());
+        Path certificateFile = Files.writeString(temporary.resolve("fixture-cert.pub"), PublicKeyEntry.toString(certificate));
+        var accepted = new AtomicReference<SshConnectionParameters>();
+        var failure = new AtomicReference<Throwable>();
+        var done = new CountDownLatch(1);
+        SwingUtilities.invokeLater(() -> {
+            var owner = new JFrame();
+            var next = new Timer(40, null);
+            next.addActionListener(event -> Arrays.stream(owner.getOwnedWindows()).filter(Window::isShowing)
+                    .filter(JDialog.class::isInstance).map(JDialog.class::cast)
+                    .filter(dialog -> dialog.getTitle().equals("Connect")).findFirst().ifPresent(dialog -> {
+                        next.stop();
+                        try {
+                            var values = components(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast).toList();
+                            values.get(0).setText("certificate-fixture.example");
+                            values.get(1).setText("2200");
+                            values.get(2).setText("operator");
+                            components(dialog).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
+                                    .findFirst().orElseThrow().doClick(0);
+                            values.get(3).setText(keyFile.toString());
+                            values.get(4).setText(certificateFile.toString());
+                            button(dialog, "Connect").doClick(0);
+                        } catch (Throwable error) {
+                            failure.set(error);
+                            dialog.dispose();
+                        }
+                    }));
+            var timeout = new Timer(6_000, event -> Arrays.stream(owner.getOwnedWindows()).forEach(Window::dispose));
+            timeout.setRepeats(false);
+            try {
+                next.start();
+                timeout.start();
+                accepted.set(new ConnectDialog().show(owner, ApplicationSettings.defaults()).orElseThrow());
+            } catch (Throwable error) {
+                failure.compareAndSet(null, error);
+            } finally {
+                timeout.stop();
+                next.stop();
+                owner.dispose();
+                done.countDown();
+            }
+        });
+        assertThat(done.await(10, TimeUnit.SECONDS)).isTrue();
+        assertThat(failure.get()).isNull();
+        assertThat(accepted.get().username()).isEqualTo("operator");
+        assertThat(accepted.get().authentication()).isEqualTo(new SshAuthentication.PublicKeyFile(keyFile, null, certificateFile));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 440, 850 })
     void rendersValidationAndCancelsKeyCheck(int ownerWidth) throws Exception {
@@ -47,7 +112,8 @@ class ConnectDialogAcceptanceTest {
                         try {
                             List<JTextField> values = components(dialog).filter(JTextField.class::isInstance)
                                     .map(JTextField.class::cast).toList();
-                            assertThat(values).hasSize(4);
+                            assertThat(values).hasSize(5);
+                            assertThat(values.get(4).isEnabled()).isFalse();
                             values.get(0).setText("app.example.test");
                             values.get(1).setText("70000");
                             values.get(2).setText("operator");
@@ -67,6 +133,7 @@ class ConnectDialogAcceptanceTest {
                             values.get(1).setText("22");
                             components(dialog).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
                                     .findFirst().orElseThrow().doClick(0);
+                            assertThat(values.get(4).isEnabled()).isTrue();
                             values.get(3).setText(report.resolve("missing-key").toAbsolutePath().toString());
                             button(dialog, "Validate key").doClick(0);
                             assertThat(button(dialog, "Connect").isEnabled()).isFalse();

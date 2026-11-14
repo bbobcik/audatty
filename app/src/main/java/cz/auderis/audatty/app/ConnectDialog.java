@@ -56,9 +56,11 @@ public final class ConnectDialog {
         private final JCheckBox useKey = new JCheckBox("Use a private key");
         private final JCheckBox useChallenge = new JCheckBox("Use keyboard-interactive login");
         private final JLabel status = new JLabel(" ");
+        private final JTextField certificate = new JTextField(20);
         private final JButton connect;
         private final JButton check;
         private final JButton browse = new JButton("Browse…");
+        private final JButton browseCertificate = new JButton("Choose Certificate…");
         private SwingWorker<SshPrivateKeyValidationResult, Void> worker;
         private SshConnectionParameters selection;
 
@@ -73,6 +75,7 @@ public final class ConnectDialog {
             check = new JButton(new SwingActionAdapter(ConnectActionsActions.validateKeyCommand(commands), key -> "Validate key"));
             var cancel = new JButton(new SwingActionAdapter(ConnectActionsActions.cancelCommand(commands), key -> "Cancel"));
             browse.addActionListener(event -> chooseKeyFile());
+            browseCertificate.addActionListener(event -> chooseCertificate());
             useKey.addActionListener(event -> {
                 if (useKey.isSelected()) {
                     useChallenge.setSelected(false);
@@ -112,6 +115,11 @@ public final class ConnectDialog {
             panel.add(privateKey, "split 3, growx");
             panel.add(browse);
             panel.add(check, "wrap");
+            var certificateLabel = new JLabel("User certificate (optional)");
+            certificateLabel.setLabelFor(certificate);
+            panel.add(certificateLabel);
+            panel.add(certificate, "split 2, growx");
+            panel.add(browseCertificate, "wrap");
             panel.add(status, "span 2, growx, wrap");
             panel.add(connect, "span 2, split 2, right");
             panel.add(cancel);
@@ -129,6 +137,8 @@ public final class ConnectDialog {
             privateKey.setEnabled(key);
             browse.setEnabled(key);
             check.setEnabled(key);
+            certificate.setEnabled(key);
+            browseCertificate.setEnabled(key);
             connect.setEnabled(idle);
         }
 
@@ -137,6 +147,13 @@ public final class ConnectDialog {
             if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
                 privateKey.setText(chooser.getSelectedFile().toString());
                 checkKey(false);
+            }
+        }
+
+        private void chooseCertificate() {
+            var chooser = new JFileChooser();
+            if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
+                certificate.setText(chooser.getSelectedFile().toString());
             }
         }
 
@@ -180,6 +197,7 @@ public final class ConnectDialog {
                 return;
             }
             Path path;
+            Path certificatePath;
             try {
                 if (form.privateKey.value().isBlank()) {
                     status.setText("Choose a private key file.");
@@ -188,6 +206,12 @@ public final class ConnectDialog {
                 path = Path.of(form.privateKey.value().strip());
             } catch (InvalidPathException exception) {
                 status.setText("Enter a valid private key path.");
+                return;
+            }
+            try {
+                certificatePath = certificate.getText().isBlank() ? null : Path.of(certificate.getText().strip());
+            } catch (InvalidPathException exception) {
+                status.setText("Enter a valid user certificate path.");
                 return;
             }
             status.setText("Checking private key…");
@@ -206,9 +230,8 @@ public final class ConnectDialog {
                         SshPrivateKeyValidationResult result = get();
                         status.setText(result.valid() ? "Private key is ready." : result.message());
                         if ((result.valid() || result.needsPassphrase()) && acceptOnSuccess) {
-                            var auth = result.needsPassphrase()
-                                    ? new SshAuthentication.PublicKeyFile(path, SwingSshAuthPrompt.passphrase(owner))
-                                    : new SshAuthentication.PublicKeyFile(path);
+                            var prompt = result.needsPassphrase() ? SwingSshAuthPrompt.passphrase(owner) : null;
+                            var auth = new SshAuthentication.PublicKeyFile(path, prompt, certificatePath);
                             accept(auth, Integer.parseInt(port.getText().strip()));
                         }
                     } catch (InterruptedException exception) {

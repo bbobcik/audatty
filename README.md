@@ -34,6 +34,8 @@ work.
   A matching OpenSSH rule that changes the reviewed destination, route, or authentication settings causes the connection to stop with an explanation.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
 - `Connection > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
+- Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.
+- `Help > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
 - Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
   Downloads stage complete bytes inside the selected local directory and publish them under one platform-safe name.
   Without overwrite, an existing file is preserved even if it appears during the download.
