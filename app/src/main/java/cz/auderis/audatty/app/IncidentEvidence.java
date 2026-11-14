@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
+import cz.auderis.audatty.ssh.SshConnectionBinding;
 import cz.auderis.audatty.ssh.probe.SshProbeResult;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 
@@ -69,6 +70,18 @@ final class IncidentEvidence {
                 .forEach(step -> summary.append('\n').append(step.observedAt()).append("  ")
                         .append(step.step()).append("  ").append(step.status()));
         return new Item("Session diagnostics", snapshot.updatedAt(), summary.toString());
+    }
+
+    static Item verifiedSshPath(SshConnectionBinding binding, Instant observedAt) {
+        var summary = new StringBuilder("Verified SSH path for attempt ").append(binding.attemptId());
+        var path = binding.verifiedPath();
+        for (int index = 0; index < path.size(); index++) {
+            var hop = path.get(index);
+            summary.append("\nHop ").append(index + 1).append(index == path.size() - 1 ? " (destination)" : " (bastion)")
+                    .append("  ").append(hop.account()).append('@').append(hop.host()).append(", port ").append(hop.port())
+                    .append("  ").append(hop.hostKeyFingerprint());
+        }
+        return new Item("Verified SSH path", observedAt, summary.toString());
     }
 
     static Optional<Item> command(TerminalScreen screen, CommandRanges.Block block, int number) {

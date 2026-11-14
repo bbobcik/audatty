@@ -50,6 +50,9 @@ final class IncidentEvidenceDialog {
         var choices = new ArrayList<Choice>();
         choices.add(new Choice("Connection context", () -> Optional.of(IncidentEvidence.connection(snapshot, identity))));
         choices.add(new Choice("Session diagnostics", () -> Optional.of(IncidentEvidence.diagnostics(snapshot))));
+        coordinator.executionContext().binding().ifPresent(binding -> choices.add(new Choice("Verified SSH path",
+                () -> coordinator.executionContext().binding().filter(current -> current.attemptId().equals(binding.attemptId()))
+                        .map(current -> IncidentEvidence.verifiedSshPath(current, snapshot.updatedAt())))));
         boolean allowTerminal = coordinator.terminalEvidenceAvailable();
         if (allowTerminal) {
             choices.add(new Choice("Terminal selection", () -> coordinator.terminalEvidenceAvailable()

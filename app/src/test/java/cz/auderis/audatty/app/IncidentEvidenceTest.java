@@ -1,6 +1,11 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionIdentity;
+import cz.auderis.audatty.ssh.SshConnectionBinding;
+import cz.auderis.audatty.ssh.SshSessionAuthentication;
+import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
+import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult;
+import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
 import cz.auderis.audatty.ssh.probe.SshProbeResult;
 import cz.auderis.audatty.ssh.probe.SshProbeStatus;
 import cz.auderis.audatty.terminal.core.TerminalParser;
@@ -29,6 +34,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class IncidentEvidenceTest {
     private static final Instant OBSERVED = Instant.parse("2026-01-02T03:04:05Z");
+
+    @Test
+    void includesOrderedVerifiedEndpointsWithoutTheFreeFormRouteName() throws Exception {
+        var generator = java.security.KeyPairGenerator.getInstance("Ed25519");
+        var key = HostKeyIdentity.fromPublicKey("target.example", 22, generator.generateKeyPair().getPublic());
+        String fingerprint = key.keyDetails().fingerprint();
+        var attempt = new java.util.UUID(0, 1);
+        var binding = new SshConnectionBinding(attempt, SshSessionAuthentication.Purpose.SHELL,
+                "target.example", 22, "operator", java.net.InetSocketAddress.createUnresolved("first.example", 2200),
+                HostKeyVerificationResult.accepted(key, HostKeyVerificationStatus.KNOWN_MATCH), List.of(
+                new SshConnectionBinding.Hop("first.example", 2200, "bastion-user", fingerprint),
+                new SshConnectionBinding.Hop("target.example", 22, "operator", fingerprint)), "private route name");
+        String preview = IncidentEvidence.preview(List.of(IncidentEvidence.verifiedSshPath(binding, OBSERVED)), "", OBSERVED);
+        assertThat(preview).containsSubsequence(attempt.toString(), "Hop 1 (bastion)  bastion-user@first.example, port 2200",
+                        fingerprint, "Hop 2 (destination)  operator@target.example, port 22", fingerprint)
+                .doesNotContain("private route name", key.encodedKey());
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {
