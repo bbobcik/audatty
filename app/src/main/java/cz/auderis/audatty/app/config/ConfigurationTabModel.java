@@ -12,6 +12,10 @@ public interface ConfigurationTabModel {
      */
     JComponent createTabContent(String tabId, ConfigurationEditorContext context);
 
+    default boolean isReadOnly(String tabId) {
+        return false;
+    }
+
     /**
      * Applies all pending edits owned by the model.
      */

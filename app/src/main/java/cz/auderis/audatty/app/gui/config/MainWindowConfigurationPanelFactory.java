@@ -88,7 +88,7 @@ public final class MainWindowConfigurationPanelFactory {
     public JComponent virtualGroupPanel(GroupConfigurationModel group) {
         ConfigurationEditorContext context = new ConfigurationEditorContext(null, virtualGroupTarget(group), new SwitchingConfigurationTabModel(Map.of(
                 "virtual-group.overview", ignored -> new VirtualGroupOverviewPanel(group.name(), group.sourceType()
-                                                                                                      .toString()))));
+                                                                                                      .toString(), group.sourceStatus()))));
         return configurationPanelAssembler.assemble(context);
     }
 
@@ -98,6 +98,7 @@ public final class MainWindowConfigurationPanelFactory {
     public JComponent serverPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
         model.registerTab("server.main", ignored -> serverMainPanel(frame, server, controller, model, "server.main"));
+        model.registerReadOnlyTab("server.effective", ignored -> new EffectiveSettingsPanel(() -> controller.explainEffectiveSettings(server)));
         model.registerTab("server.connection", ignored -> serverConnectionPanel(frame, server, controller, model, "server.connection"));
         model.registerTab("server.authentication", ignored -> serverAuthenticationPanel(frame, server, controller, model, "server.authentication"));
         model.registerTab("server.network", ignored -> serverNetworkPanel(frame, server, controller, model, "server.network"));
@@ -114,6 +115,7 @@ public final class MainWindowConfigurationPanelFactory {
     public JComponent virtualServerPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
         model.registerTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId(), () -> controller.openSession(frame, server)));
+        model.registerReadOnlyTab("server.effective", ignored -> new EffectiveSettingsPanel(() -> controller.explainEffectiveSettings(server)));
         model.registerTab("virtual-server.presentation", ignored -> serverPresentationPanel(frame, server, controller, model, "virtual-server.presentation"));
         model.registerTab("virtual-server.visual", ignored -> terminalVisualPanel(frame, server, controller, model, "virtual-server.visual"));
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);

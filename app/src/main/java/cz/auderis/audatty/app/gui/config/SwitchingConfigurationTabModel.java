@@ -5,7 +5,9 @@ import cz.auderis.audatty.app.config.ConfigurationTabModel;
 
 import javax.swing.JComponent;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 
 /**
@@ -16,6 +18,7 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
     private final Map<String, Function<ConfigurationEditorContext, JComponent>> factories = new HashMap<>();
     private final Map<String, Runnable> saveActions = new HashMap<>();
     private final Map<String, Runnable> revertActions = new HashMap<>();
+    private final Set<String> readOnlyTabs = new HashSet<>();
 
     public SwitchingConfigurationTabModel(Map<String, Function<ConfigurationEditorContext, JComponent>> factories) {
         this.factories.putAll(factories);
@@ -29,6 +32,16 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
      */
     public void registerTab(String tabId, Function<ConfigurationEditorContext, JComponent> factory) {
         factories.put(tabId, factory);
+    }
+
+    public void registerReadOnlyTab(String tabId, Function<ConfigurationEditorContext, JComponent> factory) {
+        registerTab(tabId, factory);
+        readOnlyTabs.add(tabId);
+    }
+
+    @Override
+    public boolean isReadOnly(String tabId) {
+        return readOnlyTabs.contains(tabId);
     }
 
     /**

@@ -2,6 +2,10 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.config.ServerConfigurationModel;
 import cz.auderis.audatty.settings.SavedServerProfile;
+import cz.auderis.audatty.settings.SshConfigHost;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation.UnsupportedDirective;
+
+import java.util.List;
 
 /**
  * Provides server node behavior for the surrounding package.
@@ -9,6 +13,8 @@ import cz.auderis.audatty.settings.SavedServerProfile;
 final class ServerNode implements ServerConfigurationModel {
     private final boolean persisted;
     private final String sourceId;
+    final SshConfigHost importedHost;
+    final List<UnsupportedDirective> sourceDirectives;
     SavedServerProfile profile;
 
     ServerNode(SavedServerProfile profile) {
@@ -20,9 +26,16 @@ final class ServerNode implements ServerConfigurationModel {
     }
 
     ServerNode(SavedServerProfile profile, boolean persisted, String sourceId) {
+        this(profile, persisted, sourceId, null, List.of());
+    }
+
+    ServerNode(SavedServerProfile profile, boolean persisted, String sourceId, SshConfigHost importedHost,
+               List<UnsupportedDirective> sourceDirectives) {
         this.profile = profile;
         this.persisted = persisted;
         this.sourceId = sourceId == null ? "" : sourceId;
+        this.importedHost = importedHost;
+        this.sourceDirectives = List.copyOf(sourceDirectives);
     }
 
     @Override

@@ -19,6 +19,16 @@ final class GroupNode implements GroupConfigurationModel {
     private String name;
     private InheritableTerminalPreferences terminalPreferences;
     private InheritableAuthenticationSettings authenticationSettings;
+    private String sourceStatus = "";
+
+    void sourceStatus(String status) {
+        this.sourceStatus = status;
+    }
+
+    @Override
+    public String sourceStatus() {
+        return sourceStatus;
+    }
 
     GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings) {
         this(id, name, terminalPreferences, authenticationSettings, ConfigurationSourceType.INTERNAL, true);

@@ -35,6 +35,8 @@ public final class AppConfigurationTabModule extends AbstractModule {
                 contribution("group.shell", "Shell integration", 40, "group.shell", "Shell integration inheritance", ConfigurationScopes.internalGroupsOnly()),
                 contribution("virtual-group.overview", "Overview", 10, "virtual-group.overview", "Virtual source overview", ConfigurationScopes.virtualGroupsOnly()),
                 contribution("server.main", "Main", 10, "server.summary", "Server summary", ConfigurationScopes.internalServersOnly()),
+                contribution("server.effective", "Effective settings", 15, "server.effective", "Effective settings",
+                        Set.of(cz.auderis.audatty.settings.ConfigurationScope.INTERNAL_SERVER, cz.auderis.audatty.settings.ConfigurationScope.VIRTUAL_SERVER)),
                 contribution("server.connection", "Connection", 20, "server.connection", "Connection identity", ConfigurationScopes.internalServersOnly()),
                 contribution("server.authentication", "Authentication", 30, "server.authentication", "Authentication", ConfigurationScopes.internalServersOnly()),
                 contribution("server.network", "Network", 40, "server.network", "Network behavior", ConfigurationScopes.internalServersOnly()),

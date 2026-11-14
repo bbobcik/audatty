@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.gui.config;
 
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.TerminalPreferences;
 
 import javax.swing.JFrame;
@@ -39,6 +40,8 @@ public interface MainWindowConfigurationController {
      * Returns inherited effective connection settings that apply before this server.
      */
     EffectiveConnectionSettings ancestorEffectiveSettings(ServerConfigurationModel server);
+
+    EffectiveConnectionExplanation explainEffectiveSettings(ServerConfigurationModel server);
 
     /**
      * Opens a terminal session for the selected server model.

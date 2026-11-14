@@ -2,6 +2,7 @@ package cz.auderis.audatty.settings;
 
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Read-only server definition discovered from an OpenSSH client configuration file.
@@ -12,8 +13,14 @@ public record SshConfigHost(
         String user,
         int port,
         String identityFile,
-        List<String> unsupportedDirectives
+        List<String> unsupportedDirectives,
+        Set<String> explicitFields
 ) {
+
+    public SshConfigHost(String pattern, String hostName, String user, int port, String identityFile,
+                         List<String> unsupportedDirectives) {
+        this(pattern, hostName, user, port, identityFile, unsupportedDirectives, Set.of());
+    }
 
     public SshConfigHost {
         if (pattern == null || pattern.isBlank()) {
@@ -32,6 +39,7 @@ public record SshConfigHost(
             identityFile = "";
         }
         unsupportedDirectives = unsupportedDirectives == null ? List.of() : List.copyOf(unsupportedDirectives);
+        explicitFields = explicitFields == null ? Set.of() : Set.copyOf(explicitFields);
     }
 
     /**

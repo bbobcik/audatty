@@ -9,6 +9,10 @@ import cz.auderis.audatty.settings.InheritableTerminalPreferences;
  */
 public interface GroupConfigurationModel {
 
+    default String sourceStatus() {
+        return "";
+    }
+
     /**
      * Returns the stable group identifier.
      */

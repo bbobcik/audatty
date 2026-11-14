@@ -320,6 +320,12 @@ These settings define the remote endpoint or saved-server identity. They are
 saved-server-only and should not be inherited.
 For virtual saved servers from OpenSSH config, these fields are read-only in Audatty.
 
+The **Effective settings** tab shows resolved values and their sources for a saved server.
+The OpenSSH view shows the startup snapshot and lists directive limitations by name.
+Audatty reports an unavailable source in the OpenSSH group and does not load cached hosts.
+Duplicate IDs within one source are marked ambiguous in the explanation.
+Private key paths and startup command contents are hidden in the explanation.
+
 ### Saved Server ID
 
 - Appears in: Saved server.

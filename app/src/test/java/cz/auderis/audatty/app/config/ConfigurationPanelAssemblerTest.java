@@ -94,8 +94,8 @@ class ConfigurationPanelAssemblerTest {
             APPLICATION, 5, Application|Visual|Shell integration|Presentation|AI integration
             INTERNAL_GROUP, 4, Main|Authentication|Visual|Shell integration
             VIRTUAL_GROUP, 1, Overview
-            INTERNAL_SERVER, 7, Main|Connection|Authentication|Network|Shell integration|Presentation|Visual
-            VIRTUAL_SERVER, 3, Main|Presentation|Visual
+            INTERNAL_SERVER, 8, Main|Effective settings|Connection|Authentication|Network|Shell integration|Presentation|Visual
+            VIRTUAL_SERVER, 4, Main|Effective settings|Presentation|Visual
             """)
     void shouldAssembleStandardInjectedTabsByTargetScope(ConfigurationScope scope, int count, String expectedTitles) {
         // Given

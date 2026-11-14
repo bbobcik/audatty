@@ -38,6 +38,14 @@ public final class ConfigurationEditorPanel extends JPanel {
         saveButton.addActionListener(event -> saveSelectedTab());
         panel.add(revertButton, "skip");
         panel.add(saveButton);
+        Runnable updateAvailability = () -> {
+            int index = tabs.getSelectedIndex();
+            boolean editable = index >= 0 && !context.model(ConfigurationTabModel.class).isReadOnly(tabIds.get(index));
+            revertButton.setEnabled(editable);
+            saveButton.setEnabled(editable);
+        };
+        tabs.addChangeListener(event -> updateAvailability.run());
+        updateAvailability.run();
         return panel;
     }
 

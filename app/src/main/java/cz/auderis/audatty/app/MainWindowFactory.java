@@ -37,6 +37,8 @@ import cz.auderis.audatty.settings.ConfigurationSourceType;
 import cz.auderis.audatty.settings.ConnectionGroup;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
+import cz.auderis.audatty.settings.EffectiveConnectionExplainer;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
@@ -733,6 +735,11 @@ public final class MainWindowFactory {
             @Override
             public EffectiveConnectionSettings ancestorEffectiveSettings(ServerConfigurationModel server) {
                 return MainWindowFactory.this.ancestorEffectiveSettings((ServerNode) server);
+            }
+
+            @Override
+            public EffectiveConnectionExplanation explainEffectiveSettings(ServerConfigurationModel server) {
+                return MainWindowFactory.this.explainEffectiveSettings((ServerNode) server);
             }
 
             @Override
@@ -1904,16 +1911,38 @@ public final class MainWindowFactory {
      * Coordinates the effective settings helper behavior for the surrounding workflow.
      */
     private EffectiveConnectionSettings effectiveSettings(ServerNode serverNode) {
-        DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
-        List<ConnectionGroup> groups = new ArrayList<>();
-        TreePath path = new TreePath(serverTreeNode.getPath());
-        for (Object component : path.getPath()) {
-            DefaultMutableTreeNode treeNode = (DefaultMutableTreeNode) component;
-            if (treeNode.getUserObject() instanceof GroupNode groupNode) {
-                groups.add(toConnectionGroup(groupNode, treeNode));
+        return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), serverNode.profile);
+    }
+
+    private EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server) {
+        var nodes = rootTreeNode.preorderEnumeration();
+        List<ServerNode> candidates = new ArrayList<>();
+        while (nodes.hasMoreElements()) {
+            if (((DefaultMutableTreeNode) nodes.nextElement()).getUserObject() instanceof ServerNode candidate) {
+                candidates.add(candidate);
             }
         }
-        return EffectiveConnectionSettings.resolve(settings, groups, serverNode.profile);
+        return explainEffectiveSettings(settings, findNode(server) == null ? List.of() : ancestorGroups(server),
+                server, candidates);
+    }
+
+    static EffectiveConnectionExplanation explainEffectiveSettings(ApplicationSettings settings, List<ConnectionGroup> ancestors,
+                                                                    ServerNode server, List<ServerNode> candidates) {
+        var identity = new EffectiveConnectionExplanation.ProfileIdentity(server.sourceId(), server.profile.id());
+        if (!candidates.contains(server)) {
+            return new EffectiveConnectionExplanation(identity, server.profile.name(),
+                    EffectiveConnectionExplanation.SourceState.UNAVAILABLE, List.of(), List.of());
+        }
+        long matching = candidates.stream().filter(candidate -> candidate.sourceId().equals(identity.sourceId())
+                && candidate.profile.id().equals(identity.profileId())).limit(2).count();
+        if (matching > 1) {
+            return new EffectiveConnectionExplanation(identity, server.profile.name(),
+                    EffectiveConnectionExplanation.SourceState.AMBIGUOUS, List.of(), server.sourceDirectives);
+        }
+        boolean overlay = server.importedHost != null && settings.configurationTree()
+                .overlay(server.sourceId(), server.importedHost.pattern()).isPresent();
+        return EffectiveConnectionExplainer.explain(settings, ancestors, server.profile,
+                server.sourceId(), server.importedHost, overlay, server.sourceDirectives);
     }
 
     private TerminalPreferences ancestorTerminalPreferences(ServerNode serverNode) {
@@ -1989,23 +2018,26 @@ public final class MainWindowFactory {
         if (!enabled) {
             return;
         }
+        GroupNode group = new GroupNode("ssh-config", "OpenSSH config", InheritableTerminalPreferences.empty(),
+                InheritableAuthenticationSettings.empty(), ConfigurationSourceType.SSH_CONFIG, false);
+        DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(group);
+        parent.add(groupNode);
         try {
-            List<SshConfigHost> hosts = SshConfigVirtualSource.userDefault()
-                                                              .load();
-            if (hosts.isEmpty()) {
-                return;
-            }
-            GroupNode group = new GroupNode("ssh-config", "OpenSSH config", InheritableTerminalPreferences.empty(), InheritableAuthenticationSettings.empty(), ConfigurationSourceType.SSH_CONFIG, false);
-            DefaultMutableTreeNode groupNode = new DefaultMutableTreeNode(group);
-            for (SshConfigHost host : hosts) {
+            var snapshot = SshConfigVirtualSource.userDefault().inspect();
+            var configuration = snapshot.configuration();
+            group.sourceStatus(snapshot.present()
+                    ? configuration.hosts().isEmpty() ? "No supported hosts in the startup snapshot" : "Read at application startup"
+                    : "OpenSSH config file was unavailable at startup");
+            for (SshConfigHost host : configuration.hosts()) {
                 VirtualServerOverlay overlay = settings.configurationTree()
                                                        .overlay("ssh-config", host.pattern())
                                                        .orElseGet(() -> VirtualServerOverlay.empty("ssh-config", host.pattern()));
-                groupNode.add(new DefaultMutableTreeNode(new ServerNode(host.toProfile(overlay), false, "ssh-config")));
+                groupNode.add(new DefaultMutableTreeNode(new ServerNode(host.toProfile(overlay), false, "ssh-config",
+                        host, configuration.outOfScope())));
             }
-            parent.add(groupNode);
-            log.info("OpenSSH config virtual group loaded hostCount={}", hosts.size());
+            log.info("OpenSSH config virtual group loaded hostCount={}", configuration.hosts().size());
         } catch (IOException exception) {
+            group.sourceStatus("OpenSSH config file could not be read at startup");
             log.warn("Unable to load OpenSSH config virtual group", exception);
         }
     }

@@ -2,6 +2,7 @@ package cz.auderis.audatty.settings;
 
 import java.io.IOException;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.util.List;
 
@@ -29,10 +30,17 @@ public final class SshConfigVirtualSource {
      * Loads all supported host entries from the configured file.
      */
     public List<SshConfigHost> load() throws IOException {
-        if (!Files.exists(path)) {
-            return List.of();
-        }
-        final String configText = Files.readString(path);
-        return SshConfigParser.parse(configText);
+        return inspect().configuration().hosts();
     }
+
+    /** Reads the startup snapshot. An unavailable file never supplies cached hosts. */
+    public Snapshot inspect() throws IOException {
+        try {
+            return new Snapshot(true, SshConfigParser.inspect(Files.readString(path)));
+        } catch (NoSuchFileException missing) {
+            return new Snapshot(false, SshConfigParser.inspect(""));
+        }
+    }
+
+    public record Snapshot(boolean present, SshConfigParser.Inspection configuration) { }
 }
