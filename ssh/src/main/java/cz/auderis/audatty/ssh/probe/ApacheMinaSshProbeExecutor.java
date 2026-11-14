@@ -11,12 +11,14 @@ import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ClientChannelEvent;
 import org.apache.sshd.client.session.ClientSession;
 
-import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.time.Duration;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.Objects;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /**
  * Provides apache mina ssh probe executor behavior for SSH probe code.
@@ -79,8 +81,8 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
     }
 
     private SshProbeResult executeCommand(ClientSession session, SshProbeDefinition definition, long startedAt) throws IOException {
-        ByteArrayOutputStream stdout = new ByteArrayOutputStream();
-        ByteArrayOutputStream stderr = new ByteArrayOutputStream();
+        CountingOutput stdout = new CountingOutput();
+        CountingOutput stderr = new CountingOutput();
         try (ChannelExec channel = session.createExecChannel(definition.command())) {
             channel.setOut(stdout);
             channel.setErr(stderr);
@@ -108,6 +110,30 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
                     stdout.size(),
                     stderr.size(),
                     Map.of());
+        }
+    }
+
+    /** Counts stream bytes without buffering payloads. */
+    static final class CountingOutput extends OutputStream {
+        private final AtomicInteger bytes = new AtomicInteger();
+
+        @Override
+        public void write(int value) {
+            count(1);
+        }
+
+        @Override
+        public void write(byte[] buffer, int offset, int length) {
+            Objects.checkFromIndexSize(offset, length, buffer.length);
+            count(length);
+        }
+
+        private void count(int length) {
+            bytes.updateAndGet(current -> (int) Math.min((long) current + length, Integer.MAX_VALUE));
+        }
+
+        int size() {
+            return bytes.get();
         }
     }
 

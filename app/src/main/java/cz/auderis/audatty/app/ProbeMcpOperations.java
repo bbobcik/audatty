@@ -21,11 +21,14 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.Clock;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.UUID;
 
 /**
  * Provides probe mcp operations behavior for desktop application code.
@@ -41,12 +44,25 @@ final class ProbeMcpOperations implements McpOperations {
 
     private final ApplicationSettingsStore settingsStore;
     private final SshProbeExecutor probeExecutor;
-    private final Map<String, McpProbeRunResult> results = new ConcurrentHashMap<>();
+    private static final int MAX_RETAINED_RESULTS = 128;
+    private static final long MAX_RETAINED_BYTES = 256 * 1024L;
+    private static final Duration RETENTION = Duration.ofMinutes(15);
+
+    private record RetainedProbe(McpProbeRunResult result, Instant expiresAt, long bytes) {}
+
+    private final LinkedHashMap<String, RetainedProbe> results = new LinkedHashMap<>();
+    private final Clock clock;
+    private long retainedBytes;
 
     @Inject
     ProbeMcpOperations(ApplicationSettingsStore settingsStore, SshProbeExecutor probeExecutor) {
+        this(settingsStore, probeExecutor, Clock.systemUTC());
+    }
+
+    ProbeMcpOperations(ApplicationSettingsStore settingsStore, SshProbeExecutor probeExecutor, Clock clock) {
         this.settingsStore = settingsStore;
         this.probeExecutor = probeExecutor;
+        this.clock = clock;
     }
 
     /**
@@ -92,7 +108,7 @@ final class ProbeMcpOperations implements McpOperations {
             idempotentHint = false,
             openWorldHint = true)
     McpProbeRunResult runProbe(McpProbeRunRequest request) {
-        String operationId = operationId(request.profileId(), request.probeId());
+        String operationId = UUID.randomUUID().toString();
         log.info("MCP probe run tool invoked operationId={} profileId={} probeId={} clientId={}",
                 operationId,
                 request.profileId(),
@@ -100,24 +116,24 @@ final class ProbeMcpOperations implements McpOperations {
                 request.clientId());
         Optional<SshProbeDefinition> definition = probe(request.probeId());
         if (definition.isEmpty()) {
-            return remember(new McpProbeRunResult(false, "PROBE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of()));
+            return new McpProbeRunResult(false, "PROBE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
+                    "NOT_RUN", null, null, 0, 0, Map.of());
         }
         Optional<SavedServerProfile> profile = profile(request.profileId());
         if (profile.isEmpty()) {
-            return remember(new McpProbeRunResult(false, "PROFILE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of()));
+            return new McpProbeRunResult(false, "PROFILE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
+                    "NOT_RUN", null, null, 0, 0, Map.of());
         }
         if (!profile.get()
                     .mcpAccessPreset()
                     .allowsProbes()) {
-            return remember(new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of()));
+            return new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, request.profileId(), request.probeId(),
+                    "NOT_RUN", null, null, 0, 0, Map.of());
         }
         Optional<SshConnectionParameters> parameters = connectionParameters(profile.get());
         if (parameters.isEmpty()) {
-            return remember(new McpProbeRunResult(false, "AUTHENTICATION_UNAVAILABLE", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of()));
+            return new McpProbeRunResult(false, "AUTHENTICATION_UNAVAILABLE", operationId, request.profileId(), request.probeId(),
+                    "NOT_RUN", null, null, 0, 0, Map.of());
         }
         try {
             SshProbeResult result = probeExecutor.execute(parameters.get(), definition.get());
@@ -144,8 +160,12 @@ final class ProbeMcpOperations implements McpOperations {
             openWorldHint = false)
     McpProbeRunResult readProbeResult(McpProbeResultRequest request) {
         log.info("MCP probe result read tool invoked operationId={}", request.operationId());
-        return results.getOrDefault(request.operationId(), new McpProbeRunResult(false, "OPERATION_NOT_FOUND",
-                request.operationId(), "", "", "NOT_RUN", null, null, 0, 0, Map.of()));
+        McpProbeRunResult result = retained(request.operationId());
+        if (result != null && profile(result.profileId()).filter(value -> value.mcpAccessPreset().allowsProbes()).isPresent()) {
+            return result;
+        }
+        return new McpProbeRunResult(false, "OPERATION_NOT_FOUND",
+                request.operationId(), "", "", "NOT_RUN", null, null, 0, 0, Map.of());
     }
 
     private Optional<SshProbeDefinition> probe(String probeId) {
@@ -227,13 +247,44 @@ final class ProbeMcpOperations implements McpOperations {
                 result.parsedFields());
     }
 
-    private McpProbeRunResult remember(McpProbeRunResult result) {
-        results.put(result.operationId(), result);
+    private synchronized McpProbeRunResult remember(McpProbeRunResult result) {
+        Instant now = clock.instant();
+        expire(now);
+        long bytes = retainedBytes(result);
+        if (bytes > MAX_RETAINED_BYTES) {
+            return result;
+        }
+        while (results.size() >= MAX_RETAINED_RESULTS || retainedBytes + bytes > MAX_RETAINED_BYTES) {
+            retainedBytes -= results.pollFirstEntry().getValue().bytes();
+        }
+        results.put(result.operationId(), new RetainedProbe(result, now.plus(RETENTION), bytes));
+        retainedBytes += bytes;
         return result;
     }
 
-    private String operationId(String profileId, String probeId) {
-        return "probe-" + (profileId == null ? "" : profileId) + "-" + (probeId == null ? "" : probeId) + "-" + Instant.now()
-                                                                                                                       .toEpochMilli();
+    private synchronized McpProbeRunResult retained(String operationId) {
+        expire(clock.instant());
+        RetainedProbe probe = results.get(operationId);
+        return probe == null ? null : probe.result();
+    }
+
+    private void expire(Instant now) {
+        var iterator = results.values().iterator();
+        while (iterator.hasNext()) {
+            var probe = iterator.next();
+            if (!now.isBefore(probe.expiresAt())) {
+                retainedBytes -= probe.bytes();
+                iterator.remove();
+            }
+        }
+    }
+
+    private static long retainedBytes(McpProbeRunResult result) {
+        long bytes = 256 + 4L * (result.operationId().length() + (long) result.profileId().length()
+                + result.probeId().length() + result.reasonCode().length() + result.status().length());
+        for (var entry : result.parsedFields().entrySet()) {
+            bytes += 64 + 4L * (entry.getKey().length() + (long) entry.getValue().length());
+        }
+        return bytes;
     }
 }

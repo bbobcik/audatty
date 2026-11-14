@@ -20,6 +20,10 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 
@@ -33,6 +37,31 @@ class ProbeMcpOperationsTest {
 
     @TempDir
     Path tempDir;
+
+    @Test
+    void shouldEvictOldAndExpiredResults() throws Exception {
+        ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);
+        var time = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-01-01T00:00:00Z"));
+        Clock clock = new Clock() {
+            @Override public ZoneId getZone() { return ZoneOffset.UTC; }
+            @Override public Clock withZone(ZoneId zone) { return Clock.fixed(time.get(), zone); }
+            @Override public Instant instant() { return time.get(); }
+        };
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor(), clock);
+        McpProbeRunRequest request = new McpProbeRunRequest("server-1", "whoami", "agent-a");
+        McpProbeRunResult first = operations.runProbe(request);
+        McpProbeRunResult last = first;
+        for (int index = 0; index < 128; index++) {
+            last = operations.runProbe(request);
+        }
+
+        assertThat(operations.readProbeResult(new McpProbeResultRequest(first.operationId())).reasonCode())
+                .isEqualTo("OPERATION_NOT_FOUND");
+        McpProbeResultRequest latest = new McpProbeResultRequest(last.operationId());
+        assertThat(operations.readProbeResult(latest)).isEqualTo(last);
+        time.set(time.get().plus(Duration.ofMinutes(15)));
+        assertThat(operations.readProbeResult(latest).reasonCode()).isEqualTo("OPERATION_NOT_FOUND");
+    }
 
     @Test
     void shouldRunProbeOnlyForControlAndProbesPreset() throws Exception {
@@ -113,6 +142,8 @@ class ProbeMcpOperationsTest {
         assertThat(result.reasonCode()).isEqualTo("CAPABILITY_DENIED");
         assertThat(result.stdoutBytes()).isZero();
         assertThat(result.stderrBytes()).isZero();
+        assertThat(operations.readProbeResult(new McpProbeResultRequest(result.operationId())).reasonCode())
+                .isEqualTo("OPERATION_NOT_FOUND");
     }
 
     /**
