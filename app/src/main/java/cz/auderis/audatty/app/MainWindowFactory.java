@@ -1759,10 +1759,10 @@ public final class MainWindowFactory {
         var rules = reviewed.portForwardingRules().stream()
                 .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), toSshPortForwardingKind(rule.kind()),
                         rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort())).toList();
+        BooleanSupplier current = () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile == reviewed;
         NamedForwardingDialog.show(frame, namedForwarding, connectionNodeKey(server).externalForm(),
                 reviewed.username() + "@" + reviewed.host() + ":" + reviewed.port(), rules,
-                () -> connectionParameters(frame, server),
-                () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile == reviewed);
+                () -> connectionParameters(frame, server, current), current);
     }
 
     private static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {
