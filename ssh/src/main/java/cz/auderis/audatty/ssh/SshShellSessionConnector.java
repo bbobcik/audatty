@@ -14,6 +14,14 @@ public interface SshShellSessionConnector {
         return SshTerminalIdentity.conservativeDefault();
     }
 
+    /**
+     * Opens a shell and transfers ownership of its handle to the caller.
+     * Output may arrive before this call returns; deliver it from an independent producer so
+     * backpressure cannot prevent handle delivery. Deliver EOF or failure after preceding output.
+     * A caller may interrupt a pending connect; a failed connect must release the resources it acquired.
+     *
+     * @throws SshConnectCleanupException if releasing a failed connection also fails
+     */
     SshShellSession connect(
             SshConnectionParameters parameters,
             TerminalSize initialSize,

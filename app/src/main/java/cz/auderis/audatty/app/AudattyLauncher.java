@@ -10,6 +10,7 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Provides audatty launcher behavior for desktop application code.
@@ -26,26 +27,43 @@ public final class AudattyLauncher {
     /**
      * Handles the launch operation.
      */
-    public void launch() {
+    public CompletableFuture<Void> launch() {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("Audatty UI must be launched on the Swing event dispatch thread");
         }
         log.info("Audatty launcher starting runtime services");
-        mcpRuntime.start();
         JFrame frame = createMainWindow();
+        CompletableFuture<Void> lifetime = new CompletableFuture<>();
         frame.addWindowListener(new WindowAdapter() {
-
-            /**
-             * {@inheritDoc}
-             */
             @Override
             public void windowClosed(WindowEvent event) {
-                log.info("Audatty main window closed; stopping runtime services");
-                mcpRuntime.stop();
+                lifetime.complete(null);
             }
         });
-        frame.setVisible(true);
-        log.info("Audatty main window launched");
+        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime));
+        return lifetime;
+    }
+
+    private void startRuntime(JFrame frame, CompletableFuture<Void> lifetime) {
+        try {
+            mcpRuntime.start();
+            var status = mcpRuntime.status();
+            SwingUtilities.invokeLater(() -> {
+                mainWindowFactory.updateMcpStatus(status);
+                frame.setVisible(true);
+                log.info("Audatty main window launched");
+            });
+        } catch (RuntimeException failure) {
+            try {
+                mcpRuntime.stop();
+            } catch (RuntimeException cleanup) {
+                failure.addSuppressed(cleanup);
+            }
+            SwingUtilities.invokeLater(() -> {
+                lifetime.completeExceptionally(failure);
+                frame.dispose();
+            });
+        }
     }
 
     /**

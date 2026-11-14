@@ -643,6 +643,13 @@ public final class TerminalScreen {
      * Scrollback is retained.
      */
     public void reset() {
+        resetConnectionState();
+        buffer = new TerminalBuffer(size, currentStyle);
+        cursor = TerminalCursor.home();
+    }
+
+    /** Resets protocol state without clearing main screen contents or scrollback. */
+    public void resetConnectionState() {
         setAlternateScreen(false);
         softReset();
         bracketedPaste = false;
@@ -654,8 +661,6 @@ public final class TerminalScreen {
         cursorShape = TerminalCursorShape.DEFAULT;
         tabStops = defaultTabStops(size.columns());
         lastPrintedCodePoint = -1;
-        buffer = new TerminalBuffer(size, currentStyle);
-        cursor = TerminalCursor.home();
     }
 
     /**

@@ -6,6 +6,8 @@ import lombok.Getter;
 import lombok.Setter;
 
 import javax.swing.JDialog;
+import java.util.HashSet;
+import java.util.Set;
 
 /**
  * Provides active session node behavior for desktop application code.
@@ -18,7 +20,9 @@ final class ActiveSessionNode {
     final String presentationTitle;
     final TerminalPanel terminalPanel;
     final TerminalSessionCoordinator coordinator;
-    TerminalSessionStatus status;
+    volatile TerminalSessionStatus status;
+    boolean pendingConnection;
+    final Set<JDialog> dialogs = new HashSet<>();
     volatile String remoteTitle = "";
     JDialog liveCommunicationDialog;
 

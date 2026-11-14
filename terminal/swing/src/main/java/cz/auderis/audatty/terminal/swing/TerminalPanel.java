@@ -52,6 +52,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Swing terminal component that joins the terminal core model with user input,
@@ -126,7 +128,8 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
     private final transient List<Consumer<String>> specialKeyPresentationListeners;
     private final transient List<Consumer<Boolean>> focusStateListeners;
-    private final transient TerminalStreamParser parser;
+    private final transient TerminalParserPlugin parserPlugin;
+    private transient TerminalStreamParser parser;
     private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
     private final transient List<Consumer<Boolean>> specialKeyModeListeners;
@@ -139,6 +142,7 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalPasteConfirmation pasteConfirmation;
     private transient TerminalPasteInspector pasteInspector;
     private transient TerminalPasteReviewer pasteReviewer;
+    private transient Supplier<BooleanSupplier> pasteTargetGuard = () -> () -> true;
     private transient TerminalPastePolicyEvaluator pastePolicyEvaluator;
     private transient TerminalHyperlinkActivationHandler hyperlinkActivationHandler;
     private transient SelectionPoint selectionAnchor;
@@ -184,15 +188,10 @@ public final class TerminalPanel extends JComponent {
         this.pasteActivityListeners = new ArrayList<>();
         this.specialKeyPresentationListeners = new ArrayList<>();
         this.focusStateListeners = new ArrayList<>();
-        TerminalParserPlugin selectedParserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
+        this.parserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
         this.titleListeners = new ArrayList<>();
         this.bellListeners = new ArrayList<>();
-        this.parser = selectedParserPlugin.createParser(
-                screen,
-                TerminalParserOptions.defaults(),
-                this::emitTerminalSemanticEvent,
-                this::observeTerminalOperation,
-                new PanelHostResponder());
+        this.parser = newConnectionParser();
         this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();
@@ -232,11 +231,30 @@ public final class TerminalPanel extends JComponent {
         installFocusHandling();
         installResizeHandling();
         log.debug("Terminal panel created parserPlugin={} columns={} rows={}",
-                selectedParserPlugin.id(),
+                this.parserPlugin.id(),
                 screen.size()
                       .columns(),
                 screen.size()
                       .rows());
+    }
+
+    /**
+     * Starts a new protocol stream while keeping the main screen and scrollback.
+     * Call on the EDT between connections.
+     */
+    public void resetConnectionState() {
+        parser = newConnectionParser();
+        screen.resetConnectionState();
+        repaintImmediately();
+    }
+
+    private TerminalStreamParser newConnectionParser() {
+        return parserPlugin.createParser(
+                screen,
+                TerminalParserOptions.defaults(),
+                this::emitTerminalSemanticEvent,
+                this::observeTerminalOperation,
+                new PanelHostResponder());
     }
 
     /**
@@ -524,6 +542,11 @@ public final class TerminalPanel extends JComponent {
                                                                                                       .getName());
     }
 
+    /** Captures a validity check for the input target before entering paste review. */
+    public void setPasteTargetGuard(Supplier<BooleanSupplier> pasteTargetGuard) {
+        this.pasteTargetGuard = pasteTargetGuard;
+    }
+
     /**
      * Default paste policy used when the application has not installed a custom
      * evaluator.
@@ -649,6 +672,7 @@ public final class TerminalPanel extends JComponent {
         if (text == null || text.isEmpty()) {
             return false;
         }
+        BooleanSupplier isCurrent = pasteTargetGuard.get();
         PasteInspectionResult inspectionResult = pasteInspector.inspect(text);
         TerminalPastePolicyContext policyContext = new TerminalPastePolicyContext(
                 preferences.pastePolicy(),
@@ -675,6 +699,9 @@ public final class TerminalPanel extends JComponent {
         Optional<PasteInspectionAction> selectedPasteAction = Optional.of(PasteInspectionAction.PASTE_AS_IS);
         if (policyDecision.outcome() == TerminalPastePolicyOutcome.REVIEW) {
             Optional<PasteInspectionAction> action = pasteReviewer.reviewPaste(new TerminalPasteReviewRequest(text, inspectionResult));
+            if (!isCurrent.getAsBoolean()) {
+                return false;
+            }
             if (action.isEmpty() || action.get() == PasteInspectionAction.CANCEL) {
                 emitPasteActivity(policyDecision, Optional.of(PasteInspectionAction.CANCEL), text, "", policyDecision.findingCodes());
                 log.info(
@@ -692,6 +719,9 @@ public final class TerminalPanel extends JComponent {
                 log.info("Terminal paste cancelled because selected action produced empty text action={}", action.orElse(null));
                 return false;
             }
+        }
+        if (!isCurrent.getAsBoolean()) {
+            return false;
         }
         emitPasteActivity(policyDecision, selectedPasteAction, text, textToPaste, policyDecision.findingCodes());
         log.info(

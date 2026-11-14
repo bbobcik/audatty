@@ -16,4 +16,8 @@ public interface SshShellSession extends Closeable {
     void write(byte[] bytes) throws IOException;
 
     void resize(TerminalSize size) throws IOException;
+
+    /** Releases transport resources and waits for the output producer to stop. */
+    @Override
+    void close() throws IOException;
 }

@@ -102,7 +102,8 @@ class MultiSessionCoordinatorTest {
         assertThat(closed).isTrue();
         assertThat(coordinator.sessions()).containsExactly(second);
         assertThat(coordinator.selectedSession()).contains(second);
-        assertThat(coordinators.getFirst().disconnectCount).isEqualTo(1);
+        assertThat(coordinators.getFirst().closeCount).isEqualTo(1);
+        assertThat(coordinators.get(1).closeCount).isZero();
     }
 
     /**
@@ -110,6 +111,7 @@ class MultiSessionCoordinatorTest {
      */
     private static final class FakeTerminalSessionCoordinator extends TerminalSessionCoordinator {
         private int disconnectCount;
+        private int closeCount;
         private int reconnectCount;
         private String connectedHost;
 
@@ -136,6 +138,12 @@ class MultiSessionCoordinatorTest {
         @Override
         public void reconnect() {
             reconnectCount++;
+        }
+
+        @Override
+        public void close() {
+            closeCount++;
+            super.close();
         }
     }
 }

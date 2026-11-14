@@ -16,16 +16,22 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Provides apache mina ssh shell session connector it behavior for SSH transport code.
@@ -88,7 +94,8 @@ final class ApacheMinaSshShellSessionConnectorIT {
                                 + " 'UsePAM no'"
                                 + " >> /etc/ssh/sshd_config")
                         .expose(22)
-                        .cmd("/usr/sbin/sshd", "-D", "-e")
+                        .cmd("/usr/sbin/sshd", "-D", "-e", "-o", "AllowTcpForwarding=local",
+                                "-o", "PermitOpen=127.0.0.1:22")
                         .build());
     }
 
@@ -127,13 +134,25 @@ final class ApacheMinaSshShellSessionConnectorIT {
                 SSH_SERVER.getHost(),
                 SSH_SERVER.getMappedPort(22),
                 sshCase.username(),
-                sshCase.authentication(tempDir));
+                sshCase.authentication(tempDir),
+                null,
+                null,
+                List.of(new SshPortForwardingRule("integration-check", SshPortForwardingKind.LOCAL, true,
+                        "127.0.0.1", freeLocalPort(), "127.0.0.1", 22)));
+        int forwardPort = parameters.portForwardingRules().getFirst().bindPort();
 
         SshShellSession session = null;
         try {
             // When
             session = connector.connect(parameters, new TerminalSize(80, 24), outputProbe);
-            session.write(("printf '" + READY_PREFIX + "%s\\n' \"$SHELL\"; exit\n").getBytes(StandardCharsets.UTF_8));
+            try (Socket forwarded = new Socket()) {
+                forwarded.connect(new InetSocketAddress("127.0.0.1", forwardPort), 5_000);
+                forwarded.setSoTimeout(5_000);
+                assertThat(new String(forwarded.getInputStream().readNBytes(4), StandardCharsets.US_ASCII)).isEqualTo("SSH-");
+            }
+            boolean exitRemotely = sshCase.authenticationKind() == AuthenticationKind.PASSWORD;
+            String command = "printf '" + READY_PREFIX + "%s\\n' \"$SHELL\"" + (exitRemotely ? "; exit\n" : "\n");
+            session.write(command.getBytes(StandardCharsets.UTF_8));
 
             // Then
             assertThat(outputProbe.await(Duration.ofSeconds(10)))
@@ -141,12 +160,30 @@ final class ApacheMinaSshShellSessionConnectorIT {
                     .isTrue();
             assertThat(outputProbe.failure()).isNull();
             assertThat(outputProbe.output()).contains(expectedResponse);
+            if (exitRemotely) {
+                assertThat(outputProbe.remoteClosed.await(10, TimeUnit.SECONDS)).isTrue();
+                assertThat(outputProbe.released.await(10, TimeUnit.SECONDS)).isTrue();
+            } else {
+                session.close();
+            }
+            assertThatThrownBy(() -> {
+                try (Socket forwarded = new Socket()) {
+                    forwarded.connect(new InetSocketAddress("127.0.0.1", forwardPort), 1_000);
+                }
+            }).isInstanceOf(java.net.ConnectException.class);
+            session.close();
             assertThat(Files.readString(knownHostsFile, StandardCharsets.UTF_8))
                     .contains(SSH_SERVER.getHost() + ":" + SSH_SERVER.getMappedPort(22));
         } finally {
             if (session != null) {
                 session.close();
             }
+        }
+    }
+
+    private static int freeLocalPort() throws IOException {
+        try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            return socket.getLocalPort();
         }
     }
 
@@ -194,6 +231,8 @@ final class ApacheMinaSshShellSessionConnectorIT {
 
         private final String token;
         private final CountDownLatch ready = new CountDownLatch(1);
+        private final CountDownLatch remoteClosed = new CountDownLatch(1);
+        private final CountDownLatch released = new CountDownLatch(1);
         private final StringBuffer output = new StringBuffer();
         private final AtomicReference<String> failure = new AtomicReference<>();
 
@@ -214,6 +253,10 @@ final class ApacheMinaSshShellSessionConnectorIT {
             } else if (event.type() == SshShellSessionEventType.FAILURE) {
                 failure.set(event.message());
                 ready.countDown();
+            } else if (event.type() == SshShellSessionEventType.CLOSED) {
+                remoteClosed.countDown();
+            } else if (event.type() == SshShellSessionEventType.STATE && "DISCONNECTED".equals(event.message())) {
+                released.countDown();
             }
         }
 

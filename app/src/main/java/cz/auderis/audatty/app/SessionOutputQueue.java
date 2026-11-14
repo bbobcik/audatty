@@ -17,34 +17,77 @@ final class SessionOutputQueue implements AutoCloseable {
     private final Runnable afterBatch;
     private boolean scheduled;
     private boolean closed;
+    private boolean open;
+    private Runnable afterDrain;
 
     SessionOutputQueue(Consumer<byte[]> consume, Runnable afterBatch) {
         this.consume = consume;
         this.afterBatch = afterBatch;
     }
 
-    synchronized void accept(byte[] bytes) {
+    void accept(byte[] bytes) {
         if (bytes.length == 0) {
             return;
         }
-        while (!closed && pending.size() >= MAX_PENDING_CHUNKS) {
-            if (SwingUtilities.isEventDispatchThread()) {
-                throw new IllegalStateException("SSH output must be produced off the EDT");
+        boolean schedule;
+        synchronized (this) {
+            while (!closed && afterDrain == null && pending.size() >= MAX_PENDING_CHUNKS) {
+                if (SwingUtilities.isEventDispatchThread()) {
+                    throw new IllegalStateException("SSH output must be produced off the EDT");
+                }
+                try {
+                    wait();
+                } catch (InterruptedException exception) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
-            try {
-                wait();
-            } catch (InterruptedException exception) {
-                Thread.currentThread().interrupt();
+            if (closed || afterDrain != null) {
                 return;
             }
-        }
-        if (!closed) {
             pending.addLast(bytes);
-            if (!scheduled) {
-                scheduled = true;
-                SwingUtilities.invokeLater(this::drain);
-            }
+            schedule = scheduleDrain();
         }
+        if (schedule) {
+            SwingUtilities.invokeLater(this::drain);
+        }
+    }
+
+    boolean open() {
+        boolean finished;
+        boolean schedule;
+        synchronized (this) {
+            finished = afterDrain != null;
+            open = true;
+            schedule = scheduleDrain();
+        }
+        if (schedule) {
+            SwingUtilities.invokeLater(this::drain);
+        }
+        return !finished;
+    }
+
+    void finish(Runnable completion) {
+        boolean schedule;
+        synchronized (this) {
+            if (closed || afterDrain != null) {
+                return;
+            }
+            afterDrain = completion;
+            notifyAll();
+            schedule = scheduleDrain();
+        }
+        if (schedule) {
+            SwingUtilities.invokeLater(this::drain);
+        }
+    }
+
+    private boolean scheduleDrain() {
+        if (scheduled || closed || !open || (pending.isEmpty() && afterDrain == null)) {
+            return false;
+        }
+        scheduled = true;
+        return true;
     }
 
     private void drain() {
@@ -62,13 +105,26 @@ final class SessionOutputQueue implements AutoCloseable {
             }
             afterBatch.run();
         } finally {
-            synchronized (this) {
-                if (pending.isEmpty()) {
-                    scheduled = false;
-                } else {
-                    SwingUtilities.invokeLater(this::drain);
-                }
+            finishTurn();
+        }
+    }
+
+    private void finishTurn() {
+        Runnable completion = null;
+        boolean schedule;
+        synchronized (this) {
+            scheduled = false;
+            if (!closed && pending.isEmpty() && afterDrain != null) {
+                closed = true;
+                completion = afterDrain;
+                afterDrain = null;
             }
+            schedule = scheduleDrain();
+        }
+        if (completion != null) {
+            completion.run();
+        } else if (schedule) {
+            SwingUtilities.invokeLater(this::drain);
         }
     }
 
@@ -82,6 +138,7 @@ final class SessionOutputQueue implements AutoCloseable {
     public synchronized void close() {
         closed = true;
         pending.clear();
+        afterDrain = null;
         notifyAll();
     }
 }

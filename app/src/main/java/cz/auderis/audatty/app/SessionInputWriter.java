@@ -59,7 +59,7 @@ final class SessionInputWriter implements AutoCloseable {
         final byte[] copy = bytes.clone();
         final boolean accepted = submit(() -> {
             try {
-                if (session.state() == SshConnectionState.CONNECTED) {
+                if (!executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
                     session.write(copy);
                 } else {
                     log.trace("Skipping queued SSH write because session is {}", session.state());
@@ -82,7 +82,9 @@ final class SessionInputWriter implements AutoCloseable {
     boolean resize(SshShellSession session, TerminalSize size) {
         return submit(() -> {
             try {
-                session.resize(size);
+                if (!executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
+                    session.resize(size);
+                }
             } catch (IOException exception) {
                 failureHandler.accept(session, exception);
             }
@@ -121,14 +123,15 @@ final class SessionInputWriter implements AutoCloseable {
     }
 
     /**
-     * Stops accepting writes; already queued writes still run.
+     * Interrupts the current write and discards queued transport work. Running discarded
+     * tasks after shutdown only wipes their private input copies.
      */
     @Override
     public void close() {
-        executor.shutdown();
+        executor.shutdownNow().forEach(Runnable::run);
     }
 
-    boolean isClosed() {
-        return executor.isShutdown();
+    void awaitStopped() throws InterruptedException {
+        executor.awaitTermination(Long.MAX_VALUE, TimeUnit.NANOSECONDS);
     }
 }

@@ -92,6 +92,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.WindowConstants;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
@@ -103,6 +104,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
+import java.awt.Window;
 import java.awt.datatransfer.StringSelection;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
@@ -117,8 +119,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.HashSet;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 
 /**
  * Provides main window factory behavior for desktop application code.
@@ -180,6 +187,9 @@ public final class MainWindowFactory {
     private TerminalFindDialog terminalFindDialog;
     private ActiveSessionNode searchSession;
     private ActiveSessionNode presentingSession;
+    private final Set<ActiveSessionNode> sessions = new HashSet<>();
+    private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
+    private ApplicationShutdown shutdown;
 
     /**
      * Creates the create result.
@@ -187,31 +197,27 @@ public final class MainWindowFactory {
     public JFrame create() {
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
-        frame.setDefaultCloseOperation(WindowConstants.EXIT_ON_CLOSE);
+        frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         settings = loadSettings(frame);
+        shutdown = new ApplicationShutdown(
+                () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
+                        || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone()),
+                () -> confirmApplicationExit(frame),
+                () -> beginShutdown(frame),
+                SwingUtilities::invokeLater,
+                this::startShutdownTimer,
+                frame::dispose,
+                () -> statusBarPanel.setShutdownStatus("Closing Audatty…", null),
+                message -> statusBarPanel.setShutdownStatus(message, shutdown::request),
+                message -> statusBarPanel.setShutdownStatus(message, null));
         mcpSessionLifecycleService.install(new SwingSessionLifecycleDelegate(this, frame));
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
         frame.setMinimumSize(new Dimension(920, 560));
         frame.addWindowListener(new WindowAdapter() {
-            private boolean saved;
-
             @Override
             public void windowClosing(WindowEvent event) {
-                saveOnce();
-            }
-
-            @Override
-            public void windowClosed(WindowEvent event) {
-                saveOnce();
-            }
-
-            private void saveOnce() {
-                if (saved) {
-                    return;
-                }
-                saved = true;
-                persistMainWindowLayout(frame);
+                shutdown.request();
             }
         });
         frame.setLocationByPlatform(true);
@@ -222,6 +228,66 @@ public final class MainWindowFactory {
         frame.setSize(mainWindowWidth, mainWindowHeight);
         log.info("Main application window created");
         return frame;
+    }
+
+    private boolean confirmApplicationExit(JFrame frame) {
+        Object[] choices = { "Exit Audatty", "Keep Open" };
+        return JOptionPane.showOptionDialog(frame,
+                "Audatty has sessions that are open or still closing. Close them and exit?",
+                "Exit Audatty", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                null, choices, choices[1]) == 0;
+    }
+
+    private Runnable startShutdownTimer(Runnable onTimeout) {
+        Timer timer = new Timer(15_000, _ -> onTimeout.run());
+        timer.setRepeats(false);
+        timer.start();
+        return timer::stop;
+    }
+
+    private CompletionStage<Void> beginShutdown(JFrame frame) {
+        mcpSessionLifecycleService.install(null);
+        ApplicationSettings finalSettings = settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
+        for (ActiveSessionNode session : List.copyOf(sessions)) {
+            retireSession(session);
+        }
+        for (Window dialog : frame.getOwnedWindows()) {
+            dialog.dispose();
+        }
+        CompletableFuture<?>[] cleanup = retiringSessions.stream()
+                .map(CompletionStage::toCompletableFuture).toArray(CompletableFuture[]::new);
+        CompletableFuture<Void> shutdownComplete = new CompletableFuture<>();
+        CompletableFuture<Void> layoutSaved = new CompletableFuture<>();
+        Thread.ofVirtual().name("audatty-save-layout").start(() -> {
+            try {
+                persistMainWindowLayout(finalSettings);
+                layoutSaved.complete(null);
+            } catch (RuntimeException failure) {
+                layoutSaved.completeExceptionally(failure);
+            }
+        });
+        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved).whenComplete((_, failure) ->
+                Thread.ofVirtual().name("audatty-shutdown").start(() -> stopRuntime(failure, shutdownComplete)));
+        refreshActionState();
+        return shutdownComplete;
+    }
+
+    private void stopRuntime(Throwable failure, CompletableFuture<Void> shutdownComplete) {
+        try {
+            mcpRuntime.stop();
+            if (failure == null) {
+                shutdownComplete.complete(null);
+            } else {
+                shutdownComplete.completeExceptionally(failure);
+            }
+        } catch (RuntimeException error) {
+            log.warn("MCP runtime stop failed type={}", error.getClass().getSimpleName());
+            shutdownComplete.completeExceptionally(error);
+        }
+    }
+
+    boolean acceptsSessionRequests() {
+        return shutdown.acceptsSessions();
     }
 
     /**
@@ -261,8 +327,15 @@ public final class MainWindowFactory {
     }
 
     private String mcpStatusText() {
-        return "MCP: " + mcpRuntime.status()
-                                   .state();
+        return mcpStatusText(mcpRuntime.status());
+    }
+
+    private static String mcpStatusText(McpRuntimeStatus status) {
+        return "MCP: " + status.state();
+    }
+
+    void updateMcpStatus(McpRuntimeStatus status) {
+        statusBarPanel.setMcpStatusText(mcpStatusText(status));
     }
 
     /**
@@ -277,7 +350,7 @@ public final class MainWindowFactory {
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> JOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
-        final Action exitAction = action("Exit", frame::dispose);
+        final Action exitAction = action("Exit", shutdown::request);
         MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
         return mainMenuFactory.create(
                 actionSet,
@@ -402,18 +475,26 @@ public final class MainWindowFactory {
     /**
      * Shows the show command editor UI or diagnostic view.
      */
-    private void showCommandEditor(JFrame frame, String text) {
+    private void showCommandEditor(JFrame frame, ActiveSessionNode session, BooleanSupplier isCurrent, String text) {
         log.info("Command editor requested with initial text lineCount={} characterCount={}", lineCount(text), text == null ? 0 : text.length());
-        if (commandEditorDialog == null) {
-            commandEditorDialog = new CommandEditorDialog(frame, commandText -> selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(commandText)));
-        }
-        commandEditorDialog.replaceTextAndShow(text);
+        CommandEditorDialog editor = new CommandEditorDialog(frame, commandText -> {
+            if (isCurrent.getAsBoolean()) {
+                session.terminalPanel.emitPasteText(commandText);
+            }
+        });
+        trackSessionDialog(session, editor);
+        editor.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        editor.replaceTextAndShow(text);
     }
 
     /**
      * Coordinates the review paste helper behavior for the surrounding workflow.
      */
-    private Optional<PasteInspectionAction> reviewPaste(JFrame frame, TerminalPasteReviewRequest request) {
+    private Optional<PasteInspectionAction> reviewPaste(JFrame frame, ActiveSessionNode session, TerminalPasteReviewRequest request) {
+        BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
+        if (!isCurrent.getAsBoolean()) {
+            return Optional.of(PasteInspectionAction.CANCEL);
+        }
         log.info("Paste inspection review requested findingCount={} characterCount={}", request.inspectionResult()
                                                                                                .findings()
                                                                                                .size(), request.text()
@@ -426,13 +507,18 @@ public final class MainWindowFactory {
                                            .toList();
         String message = "Review paste before sending it to the terminal." + System.lineSeparator() + System.lineSeparator() + String.join(System.lineSeparator(), findingLines);
         Object[] options = { "Cancel", "Paste", "Strip final newline", "Paste line by line", "Open in editor" };
-        int choice = JOptionPane.showOptionDialog(frame, message, "Review Paste", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+        JOptionPane pane = new JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[0]);
+        showSessionPrompt(session, pane.createDialog(frame, "Review Paste"));
+        if (!isCurrent.getAsBoolean()) {
+            return Optional.of(PasteInspectionAction.CANCEL);
+        }
+        int choice = Arrays.asList(options).indexOf(pane.getValue());
         Optional<PasteInspectionAction> action = switch (choice) {
             case 1 -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
             case 2 -> Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE);
             case 3 -> Optional.of(PasteInspectionAction.PASTE_LINE_BY_LINE);
             case 4 -> {
-                showCommandEditor(frame, request.text());
+                showCommandEditor(frame, session, isCurrent, request.text());
                 yield Optional.of(PasteInspectionAction.OPEN_IN_COMMAND_EDITOR);
             }
             default -> Optional.of(PasteInspectionAction.CANCEL);
@@ -456,6 +542,9 @@ public final class MainWindowFactory {
      * Persists the save input sequences state from the current view.
      */
     private void saveInputSequences(JFrame frame, List<InputSequence> sequences) {
+        if (!shutdown.acceptsSessions()) {
+            return;
+        }
         try {
             settings = settings.withInputSequences(sequences);
             settingsStore.save(settings);
@@ -538,11 +627,12 @@ public final class MainWindowFactory {
      * Shows the show selected node UI or diagnostic view.
      */
     private void showSelectedNode(JFrame frame) {
+        if (!shutdown.acceptsSessions()) {
+            return;
+        }
         Object selected = selectedUserObject().orElse(null);
         if (terminalFindDialog != null && selected != searchSession) {
-            terminalFindDialog.dispose();
-            terminalFindDialog = null;
-            searchSession = null;
+            closeFindDialog();
         }
         if (selected instanceof GroupNode groupNode) {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
@@ -575,6 +665,14 @@ public final class MainWindowFactory {
             recordSelectedSession(sessionNode.id);
         }
         refreshActionState();
+    }
+
+    private void closeFindDialog() {
+        if (terminalFindDialog != null) {
+            terminalFindDialog.dispose();
+            terminalFindDialog = null;
+            searchSession = null;
+        }
     }
 
     private void showTerminalFindDialog(JFrame frame, ActiveSessionNode session) {
@@ -644,6 +742,9 @@ public final class MainWindowFactory {
             ApplicationSettings current = settingsStore.load();
             new ConnectDialog().show(frame, current)
                                .ifPresent(parameters -> {
+                                   if (!shutdown.acceptsSessions()) {
+                                       return;
+                                   }
                                    try {
                                        settings = new ApplicationSettings(current.applicationName(), parameters.host(), parameters.port(), parameters.username(), privateKeyFile(parameters), current.scrollbackSize(), current.terminalPreferences(), current.configurationTree()
                                                                                                                                                                                                                                                               .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
@@ -824,9 +925,12 @@ public final class MainWindowFactory {
      * Opens the open session flow after validating prerequisites.
      */
     private void openSession(JFrame frame, ServerNode serverNode, Optional<SshConnectionParameters> explicitParameters) {
+        if (!shutdown.acceptsSessions()) {
+            return;
+        }
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
         Optional<SshConnectionParameters> parameters = explicitParameters.isPresent() ? explicitParameters : connectionParameters(frame, serverNode);
-        if (parameters.isEmpty()) {
+        if (parameters.isEmpty() || !shutdown.acceptsSessions() || findNode(serverNode) == null) {
             log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
             return;
         }
@@ -840,14 +944,16 @@ public final class MainWindowFactory {
         TerminalPanel terminalPanel = new TerminalPanel(terminalScreen, parserPlugin);
         terminalPanel.applyPreferences(toTerminalPanelPreferences(effective.terminalPreferences()));
         terminalPanel.setPastePolicyEvaluator(terminalFeaturePolicyService::decidePaste);
-        terminalPanel.setPasteReviewer(request -> reviewPaste(frame, request));
 
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, coordinator, activation));
-        coordinator.setClipboardRequestHandler(request -> approveClipboardRequest(frame, request));
         final String sessionId = UUID.randomUUID()
                                      .toString();
         ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
+        terminalPanel.setPasteReviewer(request -> reviewPaste(frame, sessionNode, request));
+        coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(frame, sessionNode, request, isCurrent));
+        sessions.add(sessionNode);
+        sessionNode.pendingConnection = true;
         final SshConnectionParameters connectionParameters = parameters.get();
         log.info("SSH session node created sessionId={} title={} host={} port={} username={}", sessionNode.id, sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
         coordinator.recordIdentity(new SessionIdentity(sessionNode.id, serverNode.profile.id(), sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username()));
@@ -870,21 +976,20 @@ public final class MainWindowFactory {
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
             mcpSessionRegistry.updateStatus(sessionNode.id, status.connectionState(), status.alternateScreen(), sessionNode.terminalPanel.specialKeysSentToServer());
-            SwingUtilities.invokeLater(() -> {
-                DefaultMutableTreeNode sessionTreeNode = findNode(sessionNode);
-                if (sessionTreeNode != null) {
-                    treeModel.nodeChanged(sessionTreeNode);
-                }
-                if (selectedSession().filter(session -> session == sessionNode)
-                                     .isPresent()) {
-                    updateStatus(sessionNode);
-                    refreshActionState();
-                }
-            });
+            DefaultMutableTreeNode sessionTreeNode = findNode(sessionNode);
+            if (sessionTreeNode != null) {
+                treeModel.nodeChanged(sessionTreeNode);
+            }
+            if (shutdown.acceptsSessions() && selectedSession().filter(session -> session == sessionNode).isPresent()) {
+                updateStatus(sessionNode);
+                refreshActionState();
+            }
         });
         coordinator.setDiagnosticConsumer(diagnostic -> {
-            log.warn("Session diagnostic shown title={} message={}", diagnostic.title(), diagnostic.message());
-            JOptionPane.showMessageDialog(frame, diagnostic.message(), diagnostic.title(), JOptionPane.ERROR_MESSAGE);
+            if (sessions.contains(sessionNode) && shutdown.acceptsSessions()) {
+                JOptionPane pane = new JOptionPane(diagnostic.message(), JOptionPane.ERROR_MESSAGE);
+                showSessionDialog(sessionNode, pane.createDialog(frame, diagnostic.title()));
+            }
         });
         terminalPanel.addTitleListener(remoteTitle -> {
             sessionNode.remoteTitle = remoteTitle;
@@ -911,7 +1016,10 @@ public final class MainWindowFactory {
         connectionTree.expandPath(new TreePath(serverTreeNode.getPath()));
         connectionTree.setSelectionPath(new TreePath(sessionTreeNode.getPath()));
         SwingUtilities.invokeLater(() -> {
-            terminalPanel.currentTerminalSize();
+            sessionNode.pendingConnection = false;
+            if (!shutdown.acceptsSessions() || !sessions.contains(sessionNode)) {
+                return;
+            }
             log.info("Connecting SSH session sessionId={} host={} port={} username={}", sessionNode.id, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
             coordinator.connect(connectionParameters);
         });
@@ -989,11 +1097,12 @@ public final class MainWindowFactory {
     /**
      * Returns whether approve clipboard request is true for the current state.
      */
-    private boolean approveClipboardRequest(JFrame frame, TerminalClipboardRequest request) {
+    private boolean approveClipboardRequest(JFrame frame, ActiveSessionNode session, TerminalClipboardRequest request,
+                                            BooleanSupplier isCurrent) {
         String preview = request.text()
                                 .length() > 500 ? request.text()
                                                          .substring(0, 500) + "\n..." : request.text();
-        int result = JOptionPane.showConfirmDialog(frame,
+        JOptionPane pane = new JOptionPane(
                 /* language=text */ """
                         Allow remote application to write the local clipboard?
                         
@@ -1002,8 +1111,11 @@ public final class MainWindowFactory {
                         Lines: %d
                         
                         %s""".formatted(request.selection()
-                                               .isBlank() ? "default" : request.selection(), request.characterCount(), request.lineCount(), preview), "Remote Clipboard Request", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (result != JOptionPane.YES_OPTION) {
+                                               .isBlank() ? "default" : request.selection(), request.characterCount(), request.lineCount(),
+                        preview), JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
+        showSessionPrompt(session, pane.createDialog(frame, "Remote Clipboard Request"));
+        if (!Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue())
+                || !sessions.contains(session) || !isCurrent.getAsBoolean()) {
             log.info("OSC 52 clipboard request denied selection={} characterCount={}", request.selection(), request.characterCount());
             return false;
         }
@@ -1196,25 +1308,53 @@ public final class MainWindowFactory {
                 return;
             }
             log.info("Close selected SSH session accepted sessionId={} title={}", session.id, session.title);
-            mcpSessionRegistry.remove(session.id);
-            session.coordinator.close();
-            selectedTreeNode().ifPresent(treeModel::removeNodeFromParent);
-            refreshActionState();
+            closeSession(session);
         });
+    }
+
+    void closeSession(ActiveSessionNode session) {
+        retireSession(session);
+        DefaultMutableTreeNode node = findNode(session);
+        if (node != null) {
+            treeModel.removeNodeFromParent(node);
+        }
+        refreshActionState();
+    }
+
+    private void retireSession(ActiveSessionNode session) {
+        if (!sessions.remove(session)) {
+            return;
+        }
+        mcpSessionRegistry.remove(session.id);
+        CompletionStage<Void> cleanup = session.coordinator.closeAsync();
+        retiringSessions.add(cleanup);
+        cleanup.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
+            if (failure == null) {
+                retiringSessions.remove(cleanup);
+            }
+        }));
+        if (searchSession == session) {
+            closeFindDialog();
+        }
+        if (presentingSession == session) {
+            PresentationWindow.stopPresenting();
+        }
+        for (JDialog dialog : List.copyOf(session.dialogs)) {
+            dialog.dispose();
+        }
     }
 
     /**
      * Returns whether confirm close is true for the current state.
      */
     private boolean confirmClose(JFrame frame, ActiveSessionNode session) {
-        if (session.coordinator.canDisconnect()) {
+        if (session.coordinator.hasPendingCleanup() || session.pendingConnection) {
             int result = JOptionPane.showConfirmDialog(frame, "Close active session " + session.title + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (result != JOptionPane.YES_OPTION) {
                 log.debug("Close active SSH session prompt declined sessionId={} title={}", session.id, session.title);
                 return false;
             }
             log.info("Close active SSH session confirmed sessionId={} title={}", session.id, session.title);
-            session.coordinator.disconnect();
         }
         return true;
     }
@@ -1240,8 +1380,7 @@ public final class MainWindowFactory {
             DefaultMutableTreeNode child = (DefaultMutableTreeNode) node.getChildAt(i);
             if (child.getUserObject() instanceof ActiveSessionNode session) {
                 log.info("Closing active descendant SSH session sessionId={} title={}", session.id, session.title);
-                mcpSessionRegistry.remove(session.id);
-                session.coordinator.close();
+                retireSession(session);
             }
             closeActiveSessionDescendants(child);
         }
@@ -1256,6 +1395,9 @@ public final class MainWindowFactory {
             ApplicationSettings current = settingsStore.load();
             new PreferencesDialog().show(frame, current)
                                                               .ifPresent(updatedSettings -> {
+                                                                  if (!shutdown.acceptsSessions()) {
+                                                                      return;
+                                                                  }
                                                                   try {
                                                                       settings = new ApplicationSettings(updatedSettings.applicationName(), updatedSettings.lastHost(), updatedSettings.lastPort(), updatedSettings.lastUsername(), updatedSettings.lastPrivateKeyFile(), updatedSettings.scrollbackSize(), updatedSettings.terminalPreferences(), updatedSettings.configurationTree()
                                                                                                                                                                                                                                                                                                                                                                   .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
@@ -1326,7 +1468,7 @@ public final class MainWindowFactory {
                     session.liveCommunicationDialog = null;
                 }
             });
-            dialog.setVisible(true);
+            showSessionDialog(session, dialog);
         });
     }
 
@@ -1351,29 +1493,64 @@ public final class MainWindowFactory {
             textArea.setEditable(false);
             textArea.setCaretPosition(0);
             textArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-            JOptionPane.showMessageDialog(frame, new JScrollPane(textArea), "Session Diagnostics", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane pane = new JOptionPane(new JScrollPane(textArea), JOptionPane.INFORMATION_MESSAGE);
+            showSessionDialog(session, pane.createDialog(frame, "Session Diagnostics"));
         });
+    }
+
+    private static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {
+        trackSessionDialog(session, dialog);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setModal(false);
+        dialog.setVisible(true);
+    }
+
+    private static void trackSessionDialog(ActiveSessionNode session, JDialog dialog) {
+        session.dialogs.add(dialog);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                session.dialogs.remove(dialog);
+            }
+        });
+    }
+
+    private static void showSessionPrompt(ActiveSessionNode session, JDialog dialog) {
+        session.dialogs.add(dialog);
+        try {
+            dialog.setVisible(true);
+        } finally {
+            session.dialogs.remove(dialog);
+            dialog.dispose();
+        }
     }
 
     /**
      * Coordinates the send sensitive text helper behavior for the surrounding workflow.
      */
     private void sendSensitiveText(JFrame frame) {
-        selectedSession().ifPresent(session -> SensitiveTextDialog.promptStoredSensitiveText(frame, "Send Sensitive Text", "Send sensitive text to " + session.title + ". The value is not logged.", settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries))
-                                                                  .ifPresent(text -> {
-                                                                      try {
-                                                                          log.info("Sending sensitive text to session sessionId={} title={} characterCount={}", session.id, session.title, text.length);
-                                                                          session.coordinator.sendSensitiveText(text);
-                                                                      } finally {
-                                                                          Arrays.fill(text, '\0');
-                                                                      }
-                                                                  }));
+        selectedSession().ifPresent(session -> {
+            BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
+            SensitiveTextDialog.promptStoredSensitiveText(frame, "Send Sensitive Text",
+                    "Send sensitive text to " + session.title + ". The value is not logged.",
+                    settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
+                    dialog -> showSessionPrompt(session, dialog)).ifPresent(text -> {
+                        try {
+                            session.coordinator.sendSensitiveText(text, isCurrent);
+                        } finally {
+                            Arrays.fill(text, '\0');
+                        }
+                    });
+        });
     }
 
     /**
      * Persists the save sensitive text entries state from the current view.
      */
     private void saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
+        if (!shutdown.acceptsSessions()) {
+            return;
+        }
         try {
             settings = settings.withSensitiveTextEntries(entries);
             settingsStore.save(settings);
@@ -1389,7 +1566,16 @@ public final class MainWindowFactory {
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
     void refreshActionState() {
-        if (connectAction == null) {
+        if (connectAction == null || !shutdown.acceptsSessions()) {
+            if (connectAction != null) {
+                for (Action action : List.of(connectAction, disconnectAction, reconnectAction, closeSessionAction,
+                        copyAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
+                        sessionDiagnosticsAction, specialKeyModeAction, presentationModeAction, addGroupAction,
+                        addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
+                        liveCommunicationAction)) {
+                    action.setEnabled(false);
+                }
+            }
             return;
         }
         Optional<ActiveSessionNode> selectedSession = selectedSession();
@@ -1749,6 +1935,9 @@ public final class MainWindowFactory {
      * Persists the save settings state from the current view.
      */
     private void saveSettings(JFrame frame) {
+        if (!shutdown.acceptsSessions()) {
+            return;
+        }
         try {
             settings = new ApplicationSettings(settings.applicationName(), settings.lastHost(), settings.lastPort(), settings.lastUsername(), settings.lastPrivateKeyFile(), settings.scrollbackSize(), settings.terminalPreferences(), settings.configurationTree()
                                                                                                                                                                                                                                                 .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
@@ -1767,16 +1956,15 @@ public final class MainWindowFactory {
         }
     }
 
-    private void persistMainWindowLayout(JFrame frame) {
+    private void persistMainWindowLayout(ApplicationSettings finalSettings) {
         try {
-            settings = settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
-            settingsStore.save(settings);
+            settingsStore.save(finalSettings);
             log.info("Main window layout saved width={} height={} dividerLocation={}",
-                    settings.uiLayoutSettings()
+                    finalSettings.uiLayoutSettings()
                             .mainWindowWidth(),
-                    settings.uiLayoutSettings()
+                    finalSettings.uiLayoutSettings()
                             .mainWindowHeight(),
-                    settings.uiLayoutSettings()
+                    finalSettings.uiLayoutSettings()
                             .connectionManagerDividerLocation());
         } catch (IOException exception) {
             log.warn("Unable to save main window layout", exception);

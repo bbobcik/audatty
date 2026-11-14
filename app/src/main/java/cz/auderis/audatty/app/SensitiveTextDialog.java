@@ -8,6 +8,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JOptionPane;
@@ -66,7 +67,8 @@ final class SensitiveTextDialog {
             String title,
             String prompt,
             List<SensitiveTextEntry> entries,
-            Consumer<List<SensitiveTextEntry>> saver
+            Consumer<List<SensitiveTextEntry>> saver,
+            Consumer<JDialog> showPrompt
     ) {
         log.trace("Showing stored sensitive text dialog title={}", title);
         DefaultListModel<SensitiveTextEntry> listModel = new DefaultListModel<>();
@@ -135,22 +137,20 @@ final class SensitiveTextDialog {
         panel.add(saveButton);
         panel.add(deleteButton, "wrap");
 
-        int result = JOptionPane.showOptionDialog(
-                owner,
-                panel,
-                title,
-                JOptionPane.OK_CANCEL_OPTION,
-                JOptionPane.PLAIN_MESSAGE,
-                null,
-                new Object[] { "Send", "Cancel" },
-                "Send");
-        if (result != 0) {
-            log.debug("Stored sensitive text dialog cancelled title={}", title);
-            return Optional.empty();
+        JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
+                null, new Object[] { "Send", "Cancel" }, "Send");
+        try {
+            showPrompt.accept(pane.createDialog(owner, title));
+            if (!"Send".equals(pane.getValue())) {
+                log.debug("Stored sensitive text dialog cancelled title={}", title);
+                return Optional.empty();
+            }
+            char[] value = valueField.getPassword();
+            log.info("Stored sensitive text selected for sending title={} characterCount={}", title, value.length);
+            return Optional.of(value);
+        } finally {
+            valueField.setText("");
         }
-        char[] value = valueField.getPassword();
-        log.info("Stored sensitive text selected for sending title={} characterCount={}", title, value.length);
-        return Optional.of(value);
     }
 
     /**

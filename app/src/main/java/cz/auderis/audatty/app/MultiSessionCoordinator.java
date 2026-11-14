@@ -41,7 +41,7 @@ public final class MultiSessionCoordinator {
         String id = UUID.randomUUID()
                         .toString();
         TerminalSessionCoordinator coordinator = coordinatorFactory.apply(id, terminalPanel);
-        ManagedSession session = new ManagedSession(id, title, terminalPanel, coordinator, parameters);
+        ManagedSession session = new ManagedSession(id, title, terminalPanel, coordinator);
         sessions.put(id, session);
         selectedSessionId = id;
         coordinator.connect(parameters);
@@ -114,8 +114,7 @@ public final class MultiSessionCoordinator {
             String id,
             String title,
             TerminalPanel terminalPanel,
-            TerminalSessionCoordinator coordinator,
-            SshConnectionParameters parameters
+            TerminalSessionCoordinator coordinator
     ) {
     }
 }

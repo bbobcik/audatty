@@ -2,17 +2,20 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshConnectCleanupException;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshPortForwardingRule;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
+import cz.auderis.audatty.ssh.SshShellSessionEventType;
 import cz.auderis.audatty.ssh.SshShellSessionListener;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.api.Test;
@@ -26,16 +29,344 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Provides terminal session coordinator test behavior for desktop application code.
  */
 
 class TerminalSessionCoordinatorTest {
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldReplaceReconnectParametersOnSuccessfulEarlyEof(boolean keyAuthentication) throws Exception {
+        var observed = new LinkedBlockingQueue<SshConnectionParameters>();
+        var attempts = new AtomicInteger();
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            observed.add(parameters);
+            if (attempts.incrementAndGet() <= 2) {
+                listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
+            }
+            return new FakeSession();
+        };
+        var first = new SshConnectionParameters("first", 22, "user", new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("first_key")));
+        var replacement = new SshConnectionParameters("replacement", 2222, "user",
+                keyAuthentication ? new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("replacement_key"))
+                                  : new SshAuthentication.Password(new char[0]));
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            for (var parameters : List.of(first, replacement)) {
+                CountDownLatch ended = new CountDownLatch(1);
+                coordinator.setStatusConsumer(status -> {
+                    if ("REMOTE CLOSED".equals(status.message())) {
+                        ended.countDown();
+                    }
+                });
+                coordinator.connect(parameters);
+                assertThat(observed.poll(5, TimeUnit.SECONDS)).isEqualTo(parameters);
+                assertThat(ended.await(5, TimeUnit.SECONDS)).isTrue();
+            }
+            assertThat(coordinator.canReconnect()).isEqualTo(keyAuthentication);
+            coordinator.reconnect();
+            if (keyAuthentication) {
+                assertThat(observed.poll(5, TimeUnit.SECONDS)).isEqualTo(replacement);
+            } else {
+                SwingUtilities.invokeAndWait(() -> {});
+                assertThat(observed).isEmpty();
+            }
+        }
+    }
+
+    @Test
+    void shouldRejectReviewedPasteAndSensitiveSendAfterTheTargetIsReplaced() throws Exception {
+        var oldSession = new FakeSession();
+        var replacement = new FakeSession();
+        var listeners = new LinkedBlockingQueue<SshShellSessionListener>();
+        var connects = new AtomicInteger();
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            listeners.add(listener);
+            return connects.getAndIncrement() == 0 ? oldSession : replacement;
+        };
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            var key = new SshConnectionParameters("host", 22, "user", new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa")));
+            coordinator.connect(key);
+            assertThat(listeners.poll(5, TimeUnit.SECONDS)).isNotNull();
+            awaitCondition(coordinator::canDisconnect);
+            var sensitiveTarget = coordinator.captureInputTarget();
+            var reviewed = new AtomicBoolean();
+            AtomicBoolean pasted = new AtomicBoolean();
+            var reviewFinished = new CountDownLatch(1);
+            SwingUtilities.invokeLater(() -> {
+                panel.setPasteReviewer(request -> {
+                    reviewed.set(true);
+                    var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
+                    coordinator.setStatusConsumer(status -> {
+                        if (status.connectionState() == SshConnectionState.CONNECTED) {
+                            loop.exit();
+                        }
+                    });
+                    coordinator.reconnect();
+                    javax.swing.Timer deadline = new javax.swing.Timer(5000, _ -> loop.exit());
+                    deadline.setRepeats(false);
+                    deadline.start();
+                    loop.enter();
+                    deadline.stop();
+                    return java.util.Optional.of(PasteInspectionAction.PASTE_AS_IS);
+                });
+                pasted.set(panel.emitPasteText("old\npaste"));
+                reviewFinished.countDown();
+            });
+            assertThat(listeners.poll(5, TimeUnit.SECONDS)).isNotNull();
+            assertThat(reviewFinished.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(reviewed.get()).isTrue();
+            assertThat(pasted.get()).isFalse();
+            assertThat(coordinator.sendSensitiveText("old secret".toCharArray(), sensitiveTarget)).isFalse();
+            assertThat(coordinator.sendSensitiveText("current".toCharArray())).isTrue();
+            awaitWrites(coordinator);
+            assertThat(oldSession.writes).isEmpty();
+            assertThat(replacement.writes).containsExactly("current".getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    @Test
+    void shouldExposeFailedPartialDisposalAfterConnectCancellation() throws Exception {
+        CountDownLatch connecting = new CountDownLatch(1);
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            connecting.countDown();
+            try {
+                new CountDownLatch(1).await(5, TimeUnit.SECONDS);
+                throw new IOException("Pending connect was not interrupted");
+            } catch (InterruptedException cancellation) {
+                throw new SshConnectCleanupException(cancellation, new IOException("fixture could not release a resource"));
+            }
+        };
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        var diagnostics = new ArrayList<UserDiagnostic>();
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setDiagnosticConsumer(diagnostics::add);
+            coordinator.connect(parameters());
+            assertThat(connecting.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThatThrownBy(() -> coordinator.closeAsync().toCompletableFuture().get(5, TimeUnit.SECONDS))
+                    .isInstanceOf(ExecutionException.class).hasRootCauseMessage("fixture could not release a resource");
+            assertThat(diagnostics).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldInterruptBlockedConnectAndDisposeLateHandleOnClose() throws Exception {
+        CountDownLatch started = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CountDownLatch disposed = new CountDownLatch(1);
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            started.countDown();
+            while (true) {
+                try {
+                    release.await();
+                    break;
+                } catch (InterruptedException exception) {
+                    interrupted.countDown();
+                }
+            }
+            return new SshShellSession() {
+                public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+                public void write(byte[] bytes) { }
+                public void resize(TerminalSize terminalSize) { }
+                public void close() { disposed.countDown(); }
+            };
+        };
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        try {
+            coordinator.connect(parameters());
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            var cleanup = coordinator.closeAsync();
+            coordinator.close();
+            assertThat(interrupted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(cleanup.toCompletableFuture()).isNotDone();
+            release.countDown();
+            cleanup.toCompletableFuture().get(5, TimeUnit.SECONDS);
+        } finally {
+            release.countDown();
+        }
+        assertThat(disposed.await(5, TimeUnit.SECONDS)).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void shouldDeliverStartupOutputAfterHandlePublicationAndNeverConnectAfterEarlyEof(boolean earlyEof) throws Exception {
+        CountDownLatch emitted = new CountDownLatch(1);
+        CountDownLatch returnHandle = new CountDownLatch(1);
+        CountDownLatch remoteClosed = new CountDownLatch(1);
+        FakeSession session = new FakeSession();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(25, 2), 10));
+        var states = new java.util.concurrent.CopyOnWriteArrayList<SshConnectionState>();
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
+            listener.onEvent(SshShellSessionEvent.output("startup\u001B[5n".getBytes(StandardCharsets.US_ASCII)));
+            if (earlyEof) {
+                listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
+            }
+            emitted.countDown();
+            awaitLatch(returnHandle);
+            return session;
+        };
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setStatusConsumer(status -> {
+                states.add(status.connectionState());
+                if ("REMOTE CLOSED".equals(status.message())) {
+                    remoteClosed.countDown();
+                }
+            });
+            coordinator.connect(parameters());
+            assertThat(emitted.await(5, TimeUnit.SECONDS)).isTrue();
+            SwingUtilities.invokeAndWait(() -> assertThat(panel.visibleText()).doesNotContain("startup"));
+            assertThat(states).containsExactly(SshConnectionState.CONNECTING);
+            returnHandle.countDown();
+            if (earlyEof) {
+                assertThat(remoteClosed.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(states).containsExactly(SshConnectionState.CONNECTING, SshConnectionState.DISCONNECTED);
+            } else {
+                awaitCondition(coordinator::canDisconnect);
+                SwingUtilities.invokeAndWait(() -> {});
+                awaitWrites(coordinator);
+                assertThat(session.writes).containsExactly("\u001B[0n".getBytes(StandardCharsets.US_ASCII));
+            }
+            SwingUtilities.invokeAndWait(() -> assertThat(panel.visibleText()).contains("startup"));
+        } finally {
+            returnHandle.countDown();
+        }
+    }
+
+    @Test
+    void shouldIgnoreOldCallbacksAndWriteFailureAfterReconnect() throws Exception {
+        CountDownLatch blockedWrite = new CountDownLatch(1);
+        CountDownLatch failWrite = new CountDownLatch(1);
+        CountDownLatch writeFailed = new CountDownLatch(1);
+        CountDownLatch connectedAgain = new CountDownLatch(2);
+        CountDownLatch remoteClosed = new CountDownLatch(1);
+        FakeSession oldSession = new FakeSession() {
+            @Override
+            public void write(byte[] bytes) throws IOException {
+                blockedWrite.countDown();
+                while (true) {
+                    try {
+                        failWrite.await();
+                        break;
+                    } catch (InterruptedException ignored) {
+                        // Deliver the old failure after the replacement is installed.
+                    }
+                }
+                writeFailed.countDown();
+                throw new IOException("stale write");
+            }
+        };
+        FakeSession replacement = new FakeSession();
+        var listeners = new java.util.concurrent.LinkedBlockingQueue<SshShellSessionListener>();
+        var connectCount = new java.util.concurrent.atomic.AtomicInteger();
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            listeners.add(listener);
+            return connectCount.getAndIncrement() == 0 ? oldSession : replacement;
+        };
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(45, 2), 10));
+        List<UserDiagnostic> diagnostics = new java.util.concurrent.CopyOnWriteArrayList<>();
+        var key = new SshConnectionParameters("host", 22, "user", new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa")));
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setDiagnosticConsumer(diagnostics::add);
+            coordinator.setStatusConsumer(status -> {
+                if (status.connectionState() == SshConnectionState.CONNECTED) {
+                    connectedAgain.countDown();
+                } else if ("REMOTE CLOSED".equals(status.message())) {
+                    remoteClosed.countDown();
+                }
+            });
+            coordinator.connect(key);
+            SshShellSessionListener oldListener = listeners.poll(5, TimeUnit.SECONDS);
+            assertThat(oldListener).isNotNull();
+            awaitCondition(coordinator::canDisconnect);
+            assertThat(coordinator.sendMcpText("old")).isTrue();
+            assertThat(blockedWrite.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(coordinator.sendMcpText("discard")).isTrue();
+            oldListener.onEvent(SshShellSessionEvent.output("kept\u001B[".getBytes(StandardCharsets.US_ASCII)));
+            oldListener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
+            assertThat(remoteClosed.await(5, TimeUnit.SECONDS)).isTrue();
+
+            coordinator.reconnect();
+            SshShellSessionListener newListener = listeners.poll(5, TimeUnit.SECONDS);
+            assertThat(newListener).isNotNull();
+            assertThat(connectedAgain.await(5, TimeUnit.SECONDS)).isTrue();
+            oldListener.onEvent(SshShellSessionEvent.output("STALE".getBytes(StandardCharsets.US_ASCII)));
+            oldListener.onEvent(SshShellSessionEvent.failure(new IOException("stale read")));
+            oldListener.onEvent(SshShellSessionEvent.state(SshConnectionState.DISCONNECTED));
+            failWrite.countDown();
+            assertThat(writeFailed.await(5, TimeUnit.SECONDS)).isTrue();
+            newListener.onEvent(SshShellSessionEvent.output("new".getBytes(StandardCharsets.US_ASCII)));
+            assertThat(coordinator.sendMcpText("only new")).isTrue();
+            awaitWrites(coordinator);
+            SwingUtilities.invokeAndWait(() -> assertThat(panel.visibleText()).contains("keptnew").doesNotContain("STALE"));
+            assertThat(replacement.writes).containsExactly("only new".getBytes(StandardCharsets.UTF_8));
+            assertThat(diagnostics).isEmpty();
+            assertThat(coordinator.canDisconnect()).isTrue();
+        } finally {
+            failWrite.countDown();
+        }
+    }
+
+    private static void awaitLatch(CountDownLatch latch) throws IOException {
+        try {
+            if (!latch.await(5, TimeUnit.SECONDS)) {
+                throw new IOException("Test gate did not open");
+            }
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            throw new IOException("Test gate interrupted", failure);
+        }
+    }
+
+    @Test
+    void shouldReleaseReaderBlockedByStartupOutputBeforeTheConnectorReturns() throws Exception {
+        CountDownLatch readerStarted = new CountDownLatch(1);
+        CountDownLatch readerFinished = new CountDownLatch(1);
+        FakeSession session = new FakeSession();
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            Thread.ofVirtual().start(() -> {
+                byte[] chunk = {'x'};
+                for (int i = 0; i < 128; i++) {
+                    listener.onEvent(SshShellSessionEvent.output(chunk));
+                }
+                readerStarted.countDown();
+                listener.onEvent(SshShellSessionEvent.output(chunk));
+                readerFinished.countDown();
+            });
+            try {
+                if (!readerFinished.await(5, TimeUnit.SECONDS)) {
+                    throw new IOException("Output producer did not stop");
+                }
+            } catch (InterruptedException expected) {
+                awaitLatch(readerFinished);
+            }
+            return session;
+        };
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            assertThat(readerStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            SwingUtilities.invokeAndWait(() -> assertThat(panel.visibleText()).doesNotContain("x"));
+            assertThat(readerFinished.getCount()).isOne();
+            coordinator.closeAsync().toCompletableFuture().get(5, TimeUnit.SECONDS);
+            assertThat(readerFinished.getCount()).isZero();
+            assertThat(session.closed).isTrue();
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({"1", "16"})
@@ -263,7 +594,6 @@ class TerminalSessionCoordinatorTest {
         }
 
         // Then
-        awaitWrites(coordinator);
         assertThat(connector.session.writes).isEmpty();
     }
 
@@ -387,7 +717,7 @@ class TerminalSessionCoordinatorTest {
      * Coordinates the should aggregate connection steps into semantic snapshot helper behavior for the surrounding workflow.
      */
     @Test
-    void shouldAggregateConnectionStepsIntoSemanticSnapshot() throws InterruptedException {
+    void shouldAggregateConnectionStepsIntoSemanticSnapshot() throws Exception {
         // Given
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
@@ -397,6 +727,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         connector.listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
+        SwingUtilities.invokeAndWait(() -> {});
 
         // Then
         assertThat(coordinator.semanticStateSource()
@@ -414,7 +745,7 @@ class TerminalSessionCoordinatorTest {
      * Coordinates the should track reconnect requests in connection health helper behavior for the surrounding workflow.
      */
     @Test
-    void shouldTrackReconnectRequestsInConnectionHealth() throws InterruptedException {
+    void shouldTrackReconnectRequestsInConnectionHealth() throws Exception {
         // Given
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
@@ -428,6 +759,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         coordinator.reconnect();
+        SwingUtilities.invokeAndWait(() -> {});
 
         // Then
         assertThat(coordinator.semanticStateSource()
@@ -440,14 +772,16 @@ class TerminalSessionCoordinatorTest {
      * Coordinates the should aggregate paste activity into semantic snapshot helper behavior for the surrounding workflow.
      */
     @Test
-    void shouldAggregatePasteActivityIntoSemanticSnapshot() {
+    void shouldAggregatePasteActivityIntoSemanticSnapshot() throws Exception {
         // Given
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector, coordinator);
 
         // When
-        panel.emitPasteText("line\n");
+        SwingUtilities.invokeAndWait(() -> panel.emitPasteText("line\n"));
 
         // Then
         assertThat(coordinator.semanticStateSource()
@@ -725,7 +1059,7 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource()
                               .snapshot()
                               .recentLocalActivities()
-                              .get(1)
+                .get(3)
                               .attributes())
                 .containsEntry("feature", "clipboard")
                 .containsEntry("outcome", "DENY")
@@ -735,7 +1069,7 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.semanticStateSource()
                               .snapshot()
                               .recentLocalActivities()
-                              .get(2)
+                              .get(1)
                               .attributes())
                 .containsEntry("feature", "hyperlink")
                 .containsEntry("outcome", "IGNORE")
@@ -957,7 +1291,7 @@ class TerminalSessionCoordinatorTest {
     /**
      * Provides fake session behavior for desktop application code.
      */
-    private static final class FakeSession implements SshShellSession {
+    private static class FakeSession implements SshShellSession {
         private final List<byte[]> writes = java.util.Collections.synchronizedList(new ArrayList<>());
         private final List<String> writerThreads = java.util.Collections.synchronizedList(new ArrayList<>());
         private volatile boolean closed;
@@ -974,7 +1308,7 @@ class TerminalSessionCoordinatorTest {
          * {@inheritDoc}
          */
         @Override
-        public void write(byte[] bytes) {
+        public void write(byte[] bytes) throws IOException {
             writes.add(bytes.clone());
             writerThreads.add(Thread.currentThread()
                                     .getName());

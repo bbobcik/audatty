@@ -14,6 +14,7 @@ import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
+import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
@@ -39,16 +40,19 @@ import java.nio.CharBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
-import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.time.Duration;
+import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -61,18 +65,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     private final TerminalPanel terminalPanel;
     private final SshShellSessionConnector connector;
-    private final ExecutorService connectionExecutor;
     private final ScheduledExecutorService antiIdleExecutor;
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
-    private final SessionInputWriter inputWriter;
-    private final SessionOutputQueue outputQueue;
-    private final AtomicBoolean closed = new AtomicBoolean(false);
-    private final List<String> failedForwardingRules = new CopyOnWriteArrayList<>();
-    private volatile SshShellSession activeSession;
-    private volatile SshConnectionParameters pendingParameters;
+    private final Set<SessionConnectionAttempt> attempts = new HashSet<>();
+    private final CompletableFuture<Void> disposal = new CompletableFuture<>();
+    private final Set<String> failedForwardingRules = new HashSet<>();
+    private Exception cleanupFailure;
+    private boolean hasAttemptedConnection;
+    private volatile boolean closed;
+    private volatile SessionConnectionAttempt currentAttempt;
     private volatile SshConnectionParameters reconnectParameters;
     private volatile ScheduledFuture<?> antiIdleTask;
     private volatile Consumer<TerminalSessionStatus> statusConsumer = ignored -> {
@@ -101,14 +105,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 ? new DefaultTerminalFeaturePolicyService()
                 : terminalFeaturePolicyService;
         this.rawCommunicationCapture = new RawCommunicationCaptureBuffer();
-        this.connectionExecutor = Executors.newSingleThreadExecutor(Thread.ofVirtual()
-                                                                          .name("audatty-connector-", 0)
-                                                                          .factory());
+        terminalPanel.setPasteTargetGuard(() -> captureInputTarget());
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual()
                                                                                  .name("audatty-anti-idle-", 0)
                                                                                  .factory());
-        this.inputWriter = new SessionInputWriter(SessionInputWriter.DEFAULT_CAPACITY, this::handleWriteFailure);
-        this.outputQueue = new SessionOutputQueue(this::applyOutput, this::publishOutputState);
         terminalPanel.addInputListener(new TerminalInputListener() {
 
             /**
@@ -133,31 +133,21 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 SessionLocalActivityType.PASTE,
                 "terminal-panel",
                 pasteActivityAttributes(activity)));
-        terminalPanel.addSizeListener(size -> {
+        terminalPanel.addSizeListener(size -> onEdt(() -> {
             semanticModel.recordTerminalSize(size);
-            SshShellSession session = activeSession;
-            if (session != null) {
-                inputWriter.resize(session, size);
+            SessionConnectionAttempt attempt = currentAttempt;
+            if (attempt != null && attempt.handle != null) {
+                attempt.input.resize(attempt.handle, size);
             }
-        });
+        }));
     }
 
     /**
      * Reports a failed queued write unless the session was already replaced or
      * closed.
      */
-    private void handleWriteFailure(SshShellSession session, IOException exception) {
-        if (session != activeSession) {
-            log.debug("Ignoring SSH write failure for inactive session", exception);
-            return;
-        }
-        SshConnectionParameters parameters = reconnectParameters;
-        log.error("Writing terminal input to SSH failed host={} port={} username={}",
-                parameters == null ? "" : parameters.host(),
-                parameters == null ? -1 : parameters.port(),
-                parameters == null ? "" : parameters.username(),
-                exception);
-        reportFailure(exception);
+    private void handleWriteFailure(SessionConnectionAttempt attempt, IOException exception) {
+        attempt.output.finish(() -> finishAttempt(attempt, diagnosticMapper.map(exception)));
     }
 
     /**
@@ -278,87 +268,90 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the connect operation.
      */
     public void connect(SshConnectionParameters parameters) {
-        if (closed.get()) {
-            log.debug("Ignoring connect request for closed session coordinator");
+        onEdt(() -> startAttempt(parameters));
+    }
+
+    private void startAttempt(SshConnectionParameters parameters) {
+        if (!canConnect()) {
             return;
         }
-        if (currentState == SshConnectionState.CONNECTING || currentState == SshConnectionState.DISCONNECTING) {
-            log.debug("Ignoring connect request while state is {}", currentState);
-            return;
+        if (hasAttemptedConnection) {
+            terminalPanel.resetConnectionState();
         }
-        pendingParameters = parameters;
+        hasAttemptedConnection = true;
+        SessionConnectionAttempt attempt = new SessionConnectionAttempt(
+                this::applyOutput, this::publishOutputState, this::handleWriteFailure);
+        currentAttempt = attempt;
+        attempts.add(attempt);
+        attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> onDisposed(attempt, failure)));
+        // Only the connector worker receives credentials. Its EDT handoff captures
+        // key-only reconnect data and policy metadata.
+        SshConnectionParameters reusable = reconnectableParameters(parameters);
+        ForwardingSummary forwarding = ForwardingSummary.from(parameters.portForwardingRules());
+        SshAntiIdlePolicy antiIdle = parameters.antiIdlePolicy();
+        TerminalSize initialSize = terminalPanel.currentTerminalSize();
+        semanticModel.recordTerminalSize(initialSize);
         semanticModel.setRemoteHost(parameters.host());
-        reportStatus(SshConnectionState.CONNECTING, "CONNECTING");
-        log.info(
-                "SSH session connect requested host={} port={} username={} authentication={}",
-                parameters.host(),
-                parameters.port(),
-                parameters.username(),
-                authenticationKind(parameters));
-        log.trace("Queueing SSH connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         failedForwardingRules.clear();
-        connectionExecutor.submit(() -> {
-            try {
-                TerminalSize initialSize = terminalPanel.currentTerminalSize();
-                semanticModel.recordTerminalSize(initialSize);
-                SshShellSession session = connector.connect(parameters, initialSize, this::handleEvent);
-                activeSession = session;
-                if (closed.get()) {
-                    log.info("Closing SSH session that finished connecting after its coordinator was closed");
-                    activeSession = null;
-                    session.close();
-                }
-            } catch (Exception exception) {
-                log.error("SSH connection failed host={} port={} username={}",
-                        parameters.host(),
-                        parameters.port(),
-                        parameters.username(),
-                        exception);
-                reportFailure(exception);
+        reportStatus(SshConnectionState.CONNECTING, "CONNECTING");
+        attempt.start(connector, parameters, initialSize, event -> handleEvent(attempt, event),
+                session -> installHandle(attempt, session, initialSize, reusable, forwarding, antiIdle),
+                failure -> connectFailed(attempt, failure));
+    }
+
+    private void installHandle(SessionConnectionAttempt attempt, SshShellSession session, TerminalSize initialSize,
+                               SshConnectionParameters reusable, ForwardingSummary forwarding, SshAntiIdlePolicy antiIdle) {
+        if (attempt != currentAttempt) {
+            return;
+        }
+        attempt.handle = session;
+        reconnectParameters = reusable;
+        if (attempt.output.open()) {
+            TerminalSize currentSize = terminalPanel.currentTerminalSize();
+            if (!initialSize.equals(currentSize)) {
+                attempt.input.resize(session, currentSize);
             }
-        });
+            recordPortForwardingActivity(forwarding);
+            startAntiIdle(attempt, antiIdle);
+            terminalPanel.requestFocusInWindow();
+            reportStatus(SshConnectionState.CONNECTED, "CONNECTED");
+        }
+    }
+
+    private void connectFailed(SessionConnectionAttempt attempt, Exception failure) {
+        if (attempt != currentAttempt) {
+            return;
+        }
+        attempt.output.finish(() -> finishAttempt(attempt, diagnosticMapper.map(failure)));
+        attempt.output.open();
     }
 
     /**
      * Handles the reconnect operation.
      */
     public void reconnect() {
+        onEdt(this::reconnectOnEdt);
+    }
+
+    private void reconnectOnEdt() {
         SshConnectionParameters parameters = reconnectParameters;
         if (parameters == null || !canReconnect()) {
             log.debug("SSH reconnect requested without suitable previous connection");
             return;
         }
         semanticModel.recordReconnectRequested();
-        SshShellSession session = activeSession;
-        if (session == null) {
-            connect(parameters);
+        if (currentAttempt == null) {
+            startAttempt(parameters);
             return;
         }
-        stopAntiIdle();
-        reportStatus(SshConnectionState.DISCONNECTING, "DISCONNECTING");
-        connectionExecutor.submit(() -> {
-            try {
-                session.close();
-                activeSession = null;
-                if (!closed.get()) {
-                    SwingUtilities.invokeLater(() -> connect(parameters));
-                }
-            } catch (Exception exception) {
-                log.error("SSH reconnect disconnect step failed host={} port={} username={}",
-                        parameters.host(),
-                        parameters.port(),
-                        parameters.username(),
-                        exception);
-                reportFailure(exception);
-            }
-        });
+        disconnectAttempt(() -> startAttempt(parameters));
     }
 
     /**
      * Returns whether can reconnect is true for the current state.
      */
     public boolean canReconnect() {
-        return reconnectParameters != null
+        return !closed && reconnectParameters != null
                 && currentState != SshConnectionState.CONNECTING
                 && currentState != SshConnectionState.DISCONNECTING;
     }
@@ -367,7 +360,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Returns whether can connect is true for the current state.
      */
     public boolean canConnect() {
-        return currentState != SshConnectionState.CONNECTING
+        return !closed && currentState != SshConnectionState.CONNECTING
                 && currentState != SshConnectionState.DISCONNECTING
                 && currentState != SshConnectionState.CONNECTED;
     }
@@ -376,13 +369,21 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Returns whether can disconnect is true for the current state.
      */
     public boolean canDisconnect() {
-        return activeSession != null && currentState == SshConnectionState.CONNECTED;
+        return !closed && currentState == SshConnectionState.CONNECTED;
+    }
+
+    boolean hasPendingCleanup() {
+        return !attempts.isEmpty();
     }
 
     /**
      * Returns whether replay input sequence is true for the current state.
      */
     public boolean replayInputSequence(String text) {
+        return withCurrentAttempt(() -> replayInputSequenceOnEdt(text));
+    }
+
+    private boolean replayInputSequenceOnEdt(String text) {
         boolean emitted = terminalPanel.emitPasteText(text);
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
@@ -467,6 +468,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Coordinates the process clipboard request helper behavior for the surrounding workflow.
      */
     private void processClipboardRequest(TerminalSemanticEvent event) {
+        SessionConnectionAttempt attempt = currentAttempt;
         String encodedPayload = event.attributes()
                                      .getOrDefault("encodedPayload", "");
         try {
@@ -478,11 +480,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                     text,
                     parseInteger(event.attributes()
                                       .get("encodedBytes")));
-            boolean approved = clipboardRequestHandler.approve(request);
-            recordClipboardRequestActivity(
-                    approved ? "ALLOW" : "DENY",
-                    approved ? "clipboard.remote-write.approved" : "clipboard.remote-write.rejected",
-                    request);
+            // Never enter a modal Swing loop inside the parser: another attempt may start there.
+            SwingUtilities.invokeLater(() -> approveClipboardRequest(attempt, request));
         } catch (IllegalArgumentException exception) {
             recordClipboardRequestActivity(
                     "DENY",
@@ -493,6 +492,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                             "",
                             parseInteger(event.attributes()
                                               .get("encodedBytes"))));
+        }
+    }
+
+    private void approveClipboardRequest(SessionConnectionAttempt attempt, TerminalClipboardRequest request) {
+        if (attempt != currentAttempt) {
+            return;
+        }
+        boolean approved = clipboardRequestHandler.approve(request, () -> attempt == currentAttempt);
+        if (attempt == currentAttempt) {
+            recordClipboardRequestActivity(
+                    approved ? "ALLOW" : "DENY",
+                    approved ? "clipboard.remote-write.approved" : "clipboard.remote-write.rejected",
+                    request);
         }
     }
 
@@ -527,65 +539,94 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the disconnect operation.
      */
     public void disconnect() {
-        SshShellSession session = activeSession;
-        if (session == null) {
-            log.debug("SSH session disconnect requested with no active session");
+        onEdt(() -> disconnectAttempt(() -> {}));
+    }
+
+    private void disconnectAttempt(Runnable afterDisconnect) {
+        SessionConnectionAttempt attempt = currentAttempt;
+        if (attempt == null) {
             return;
         }
-        log.info("SSH session disconnect requested host={} port={} username={}",
-                reconnectParameters == null ? "" : reconnectParameters.host(),
-                reconnectParameters == null ? -1 : reconnectParameters.port(),
-                reconnectParameters == null ? "" : reconnectParameters.username());
+        currentAttempt = null;
+        attempt.handle = null;
+        attempt.stop();
         stopAntiIdle();
         reportStatus(SshConnectionState.DISCONNECTING, "DISCONNECTING");
-        connectionExecutor.submit(() -> {
-            try {
-                session.close();
-                activeSession = null;
-                reportStatus(SshConnectionState.DISCONNECTED, "DISCONNECTED");
-            } catch (Exception exception) {
-                SshConnectionParameters parameters = reconnectParameters;
-                log.error("SSH disconnect failed host={} port={} username={}",
-                        parameters == null ? "" : parameters.host(),
-                        parameters == null ? -1 : parameters.port(),
-                        parameters == null ? "" : parameters.username(),
-                        exception);
-                reportFailure(exception);
+        attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
+            if (closed) {
+                return;
             }
-        });
+            if (failure == null) {
+                reportStatus(SshConnectionState.DISCONNECTED, "DISCONNECTED");
+                afterDisconnect.run();
+            } else {
+                publishFailure(diagnosticMapper.mapMessage("SSH transport cleanup failed"));
+            }
+        }));
     }
 
     /**
-     * Disconnects the active session and releases the coordinator's connection,
-     * anti-idle, and input-writer threads.
-     * Queued disconnect work still completes; later connect requests are
-     * ignored.
+     * Stops the current attempt and rejects future ones.
+     * {@link #closeAsync()} exposes completion for application shutdown.
      */
     @Override
     public void close() {
-        if (!closed.compareAndSet(false, true)) {
-            return;
+        closeAsync();
+    }
+
+    CompletionStage<Void> closeAsync() {
+        onEdt(() -> {
+            if (closed) {
+                return;
+            }
+            closed = true;
+            if (currentAttempt != null) {
+                currentAttempt.handle = null;
+                currentAttempt = null;
+            }
+            reconnectParameters = null;
+            stopAntiIdle();
+            antiIdleExecutor.shutdownNow();
+            attempts.forEach(SessionConnectionAttempt::stop);
+            completeDisposal();
+        });
+        return disposal.minimalCompletionStage();
+    }
+
+    private void onDisposed(SessionConnectionAttempt attempt, Throwable failure) {
+        attempts.remove(attempt);
+        if (failure != null) {
+            log.warn("SSH attempt cleanup failed type={}", failure.getClass().getSimpleName());
+            cleanupFailure = new IllegalStateException("An SSH transport did not finish cleanup", failure);
         }
-        log.info("Terminal session coordinator closing");
-        outputQueue.close();
-        disconnect();
-        connectionExecutor.shutdown();
-        antiIdleExecutor.shutdownNow();
-        inputWriter.close();
+        completeDisposal();
+    }
+
+    private void completeDisposal() {
+        if (closed && attempts.isEmpty()) {
+            currentState = SshConnectionState.DISCONNECTED;
+            semanticModel.recordConnectionState(currentState.name());
+            if (cleanupFailure == null) {
+                disposal.complete(null);
+            } else {
+                disposal.completeExceptionally(cleanupFailure);
+            }
+        }
     }
 
     /**
      * Returns whether {@link #close()} was called.
      */
     public boolean isClosed() {
-        return closed.get();
+        return closed;
     }
 
     /**
      * Waits until previously queued terminal input was written to the session.
      */
     boolean awaitInputWritten(Duration timeout) {
-        return inputWriter.awaitIdle(timeout);
+        SessionConnectionAttempt attempt = currentAttempt;
+        return attempt != null && attempt.input.awaitIdle(timeout);
     }
 
     /**
@@ -605,33 +646,71 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Coordinates the report status helper behavior for the surrounding workflow.
      */
     private void reportStatus(SshConnectionState state, String message) {
-        currentState = state;
         semanticModel.recordConnectionState(state.name());
-        SwingUtilities.invokeLater(() -> {
-            lastAlternateScreen = terminalPanel.alternateScreen();
-            semanticModel.recordAlternateScreen(lastAlternateScreen);
-            statusConsumer.accept(new TerminalSessionStatus(state, message, lastAlternateScreen));
-        });
+        lastAlternateScreen = terminalPanel.alternateScreen();
+        semanticModel.recordAlternateScreen(lastAlternateScreen);
+        currentState = state;
+        statusConsumer.accept(new TerminalSessionStatus(state, message, lastAlternateScreen));
     }
 
     /**
      * Coordinates the report failure helper behavior for the surrounding workflow.
      */
-    private void reportFailure(Exception exception) {
-        stopAntiIdle();
-        UserDiagnostic diagnostic = diagnosticMapper.map(exception);
-        reportDiagnostic(diagnostic);
+    private void publishFailure(UserDiagnostic diagnostic) {
         reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
+        reportDiagnostic(diagnostic);
     }
 
     private void reportDiagnostic(UserDiagnostic diagnostic) {
-        SwingUtilities.invokeLater(() -> diagnosticConsumer.accept(diagnostic));
+        diagnosticConsumer.accept(diagnostic);
+    }
+
+    private static void onEdt(Runnable work) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            work.run();
+        } else {
+            SwingUtilities.invokeLater(work);
+        }
+    }
+
+    private boolean withCurrentAttempt(Supplier<Boolean> work) {
+        if (SwingUtilities.isEventDispatchThread()) {
+            return work.get();
+        }
+        SessionConnectionAttempt expected = currentAttempt;
+        if (expected == null) {
+            return false;
+        }
+        CompletableFuture<Boolean> result = new CompletableFuture<>();
+        SwingUtilities.invokeLater(() -> {
+            try {
+                result.complete(currentAttempt == expected && work.get());
+            } catch (RuntimeException | Error failure) {
+                result.completeExceptionally(failure);
+            }
+        });
+        return result.join();
+    }
+
+    /** Captures the target before showing UI that may allow another connection to start. */
+    final BooleanSupplier captureInputTarget() {
+        SessionConnectionAttempt attempt = currentAttempt;
+        boolean installed = attempt != null && currentState == SshConnectionState.CONNECTED;
+        return () -> installed && attempt == currentAttempt;
     }
 
     /**
      * Returns whether send sensitive text is true for the current state.
      */
     public boolean sendSensitiveText(char[] text) {
+        return sendSensitiveText(text, captureInputTarget());
+    }
+
+    boolean sendSensitiveText(char[] text, BooleanSupplier isCurrent) {
+        return withCurrentAttempt(() -> isCurrent.getAsBoolean() && sendSensitiveTextOnEdt(text));
+    }
+
+    private boolean sendSensitiveTextOnEdt(char[] text) {
         if (text == null || text.length == 0) {
             return false;
         }
@@ -665,15 +744,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Writes the write input data to the current target.
      */
     private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind) {
-        SshShellSession session = activeSession;
-        if (session == null || session.state() != SshConnectionState.CONNECTED) {
-            log.trace(
-                    "Dropping {} byte(s) of terminal input because session is {}",
-                    bytes.length,
-                    session == null ? "absent" : session.state());
+        SessionConnectionAttempt attempt = currentAttempt;
+        if (attempt == null || attempt.handle == null) {
             return false;
         }
-        if (!inputWriter.write(session, bytes)) {
+        if (!attempt.input.write(attempt.handle, bytes)) {
             log.warn("Dropping {} byte(s) of terminal input because the SSH input queue is full or closed", bytes.length);
             return false;
         }
@@ -712,6 +787,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     @Override
     public boolean sendMcpText(String text) {
+        return withCurrentAttempt(() -> sendMcpTextOnEdt(text));
+    }
+
+    private boolean sendMcpTextOnEdt(String text) {
         if (text == null || text.isEmpty()) {
             log.debug("MCP terminal text input rejected because text is empty");
             return false;
@@ -737,6 +816,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     @Override
     public boolean sendMcpKeys(List<String> keyNames) {
+        return withCurrentAttempt(() -> sendMcpKeysOnEdt(keyNames));
+    }
+
+    private boolean sendMcpKeysOnEdt(List<String> keyNames) {
         if (keyNames == null || keyNames.isEmpty()) {
             log.debug("MCP terminal key input rejected because no keys were provided");
             return false;
@@ -807,7 +890,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
-        return writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
+        return withCurrentAttempt(() -> writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source)));
     }
 
     private RawCommunicationPacketKind packetKind(TerminalInputSource source) {
@@ -821,53 +904,57 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     /**
      * Handles the handle event event for the current state.
      */
-    private void handleEvent(SshShellSessionEvent event) {
-        if (event.type() == SshShellSessionEventType.OUTPUT) {
-            outputQueue.accept(event.bytes());
-        } else if (event.type() == SshShellSessionEventType.STATE) {
-            log.info("SSH session state changed to {}", event.message());
-            SshConnectionState state = parseState(event.message());
-            reportStatus(state, state.name());
-            if (SshConnectionState.CONNECTED.name()
-                                            .equals(event.message())) {
-                reconnectParameters = reconnectableParameters(pendingParameters);
-                recordPortForwardingActivity(pendingParameters);
-                startAntiIdle(pendingParameters);
-                SwingUtilities.invokeLater(terminalPanel::requestFocusInWindow);
-            }
-        } else if (event.type() == SshShellSessionEventType.CONNECTION_STEP) {
-            recordForwardingFailure(event);
-            semanticModel.recordConnectionStep(
-                    event.attributes()
-                         .getOrDefault("step", event.message()),
-                    event.attributes()
-                         .getOrDefault("status", ""),
-                    "ssh-session",
-                    event.attributes()
-                         .getOrDefault("detail", ""));
-        } else if (event.type() == SshShellSessionEventType.FAILURE) {
-            log.warn("SSH session failure reported: {}", event.message());
-            stopAntiIdle();
-            UserDiagnostic diagnostic = diagnosticMapper.mapMessage(event.message());
-            reportDiagnostic(diagnostic);
-            reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
-        } else if (event.type() == SshShellSessionEventType.CLOSED) {
-            log.info("SSH session channel closed");
-            stopAntiIdle();
-            activeSession = null;
-            reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
+    private void handleEvent(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
+        switch (event.type()) {
+            case OUTPUT -> attempt.output.accept(event.bytes());
+            case CLOSED -> attempt.output.finish(() -> finishAttempt(attempt, null));
+            case FAILURE -> attempt.output.finish(() -> finishAttempt(attempt, diagnosticMapper.mapMessage(event.message())));
+            case CONNECTION_STEP -> SwingUtilities.invokeLater(() -> recordConnectionStep(attempt, event));
+            case STATE -> { /* Handle publication and queue completion own public state. */ }
         }
     }
 
-    private void applyOutput(byte[] bytes) {
-        semanticModel.recordBytesReceived(bytes.length);
-        final boolean outputDisplayed = terminalPanel.acceptOutput(bytes);
-        rawCommunicationCapture.captureIncoming(bytes, outputDisplayed);
+    private void finishAttempt(SessionConnectionAttempt attempt, UserDiagnostic failure) {
+        if (attempt != currentAttempt) {
+            return;
+        }
+        currentAttempt = null;
+        attempt.handle = null;
+        stopAntiIdle();
+        attempt.stop();
+        if (failure == null) {
+            reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
+        } else {
+            publishFailure(failure);
+        }
     }
 
-    private void publishOutputState() {
+    private void recordConnectionStep(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
+        if (attempt != currentAttempt) {
+            return;
+        }
+        semanticModel.recordConnectionStep(
+                event.attributes().getOrDefault("step", event.message()),
+                event.attributes().getOrDefault("status", ""),
+                "ssh-session",
+                event.attributes().getOrDefault("detail", ""));
+        recordForwardingFailure(attempt, event);
+    }
+
+    private void applyOutput(SessionConnectionAttempt attempt, byte[] bytes) {
+        if (attempt != currentAttempt) {
+            return;
+        }
+        semanticModel.recordBytesReceived(bytes.length);
+        final boolean outputDisplayed = terminalPanel.acceptOutput(bytes);
+        if (attempt == currentAttempt) {
+            rawCommunicationCapture.captureIncoming(bytes, outputDisplayed);
+        }
+    }
+
+    private void publishOutputState(SessionConnectionAttempt attempt) {
         boolean alternateScreen = terminalPanel.alternateScreen();
-        if (!closed.get() && alternateScreen != lastAlternateScreen) {
+        if (attempt == currentAttempt && alternateScreen != lastAlternateScreen) {
             lastAlternateScreen = alternateScreen;
             semanticModel.recordAlternateScreen(alternateScreen);
             statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), alternateScreen));
@@ -878,7 +965,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Surfaces a port-forwarding rule that could not be started as a
      * non-fatal diagnostic for that rule.
      */
-    private void recordForwardingFailure(SshShellSessionEvent event) {
+    private void recordForwardingFailure(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
         final Map<String, String> attributes = event.attributes();
         if (!SshShellSessionEvent.PORT_FORWARDING_STEP.equals(attributes.get("step"))
                 || !"FAILED".equals(attributes.get("status"))) {
@@ -886,47 +973,35 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         final String rule = attributes.getOrDefault("rule", "");
         failedForwardingRules.add(rule);
-        reportDiagnostic(new UserDiagnostic(
-                "Port Forwarding Failure",
-                "Forwarding rule '" + rule + "' could not be started: " + attributes.getOrDefault("detail", "")));
+        SwingUtilities.invokeLater(() -> {
+            if (attempt == currentAttempt) {
+                reportDiagnostic(new UserDiagnostic(
+                        "Port Forwarding Failure",
+                        "Forwarding rule '" + rule + "' could not be started: " + attributes.getOrDefault("detail", "")));
+            }
+        });
     }
 
     /**
      * Coordinates the start anti idle helper behavior for the surrounding workflow.
      */
-    private void startAntiIdle(SshConnectionParameters parameters) {
-        stopAntiIdle();
-        if (parameters == null || !parameters.antiIdlePolicy()
-                                             .canEmit()) {
+    private void startAntiIdle(SessionConnectionAttempt attempt, SshAntiIdlePolicy policy) {
+        if (!policy.canEmit()) {
             log.debug("SSH shell anti-idle disabled for current session");
             return;
         }
-        long intervalSeconds = parameters.antiIdlePolicy()
-                                         .interval()
-                                         .toSeconds();
-        byte[] bytes = parameters.antiIdlePolicy()
-                                 .encodedSequence();
+        long intervalSeconds = policy.interval().toSeconds();
+        byte[] bytes = policy.encodedSequence();
         log.info("SSH shell anti-idle started intervalSeconds={} bytes={}", intervalSeconds, bytes.length);
         antiIdleTask = antiIdleExecutor.scheduleAtFixedRate(
-                () -> emitAntiIdle(bytes),
+                () -> SwingUtilities.invokeLater(() -> {
+                    if (attempt == currentAttempt && attempt.handle != null && attempt.input.write(attempt.handle, bytes)) {
+                        rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
+                    }
+                }),
                 intervalSeconds,
                 intervalSeconds,
                 TimeUnit.SECONDS);
-    }
-
-    /**
-     * Emits the emit anti idle event after applying bounds and policy rules.
-     */
-    private void emitAntiIdle(byte[] bytes) {
-        SshShellSession session = activeSession;
-        if (session == null || session.state() != SshConnectionState.CONNECTED) {
-            log.debug("Skipping SSH shell anti-idle because session is {}", session == null ? "absent" : session.state());
-            return;
-        }
-        log.trace("Emitting SSH shell anti-idle bytes={}", bytes.length);
-        if (inputWriter.write(session, bytes)) {
-            rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
-        }
     }
 
     /**
@@ -952,22 +1027,15 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     /**
      * Records the record port forwarding activity observation for diagnostics and semantic state.
      */
-    private void recordPortForwardingActivity(SshConnectionParameters parameters) {
-        if (parameters == null) {
-            return;
-        }
-        long enabledRules = parameters.portForwardingRules()
-                                      .stream()
-                                      .filter(SshPortForwardingRule::enabled)
-                                      .count();
-        if (enabledRules == 0) {
+    private void recordPortForwardingActivity(ForwardingSummary forwarding) {
+        if (forwarding.enabled() == 0) {
             return;
         }
         Map<String, String> attributes = new LinkedHashMap<>();
-        attributes.put("enabledRules", Long.toString(enabledRules));
-        attributes.put("localRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.LOCAL)));
-        attributes.put("remoteRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.REMOTE)));
-        attributes.put("dynamicRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.DYNAMIC)));
+        attributes.put("enabledRules", Long.toString(forwarding.enabled()));
+        attributes.put("localRules", Long.toString(forwarding.local()));
+        attributes.put("remoteRules", Long.toString(forwarding.remote()));
+        attributes.put("dynamicRules", Long.toString(forwarding.dynamic()));
         attributes.put("failedRules", Integer.toString(failedForwardingRules.size()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PORT_FORWARDING, "ssh-session", attributes);
     }
@@ -1006,15 +1074,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         semanticModel.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "terminal-policy", attributes);
     }
 
-    /**
-     * Coordinates the count forwarding rules helper behavior for the surrounding workflow.
-     */
-    private long countForwardingRules(SshConnectionParameters parameters, SshPortForwardingKind kind) {
-        return parameters.portForwardingRules()
-                         .stream()
-                         .filter(SshPortForwardingRule::enabled)
-                         .filter(rule -> rule.kind() == kind)
-                         .count();
+    private record ForwardingSummary(long local, long remote, long dynamic) {
+        private static ForwardingSummary from(List<SshPortForwardingRule> rules) {
+            return new ForwardingSummary(count(rules, SshPortForwardingKind.LOCAL),
+                    count(rules, SshPortForwardingKind.REMOTE), count(rules, SshPortForwardingKind.DYNAMIC));
+        }
+
+        private static long count(List<SshPortForwardingRule> rules, SshPortForwardingKind kind) {
+            return rules.stream().filter(rule -> rule.enabled() && rule.kind() == kind).count();
+        }
+
+        private long enabled() {
+            return local + remote + dynamic;
+        }
     }
 
     /**
@@ -1029,28 +1101,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         } catch (NumberFormatException exception) {
             log.trace("Ignoring non-numeric terminal event attribute value={}", value, exception);
             return 0;
-        }
-    }
-
-    /**
-     * Coordinates the authentication kind helper behavior for the surrounding workflow.
-     */
-    private String authenticationKind(SshConnectionParameters parameters) {
-        return switch (parameters.authentication()) {
-            case SshAuthentication.Password ignored -> "password";
-            case SshAuthentication.PublicKeyFile ignored -> "public-key";
-        };
-    }
-
-    /**
-     * Parses the parse state value from user or protocol input.
-     */
-    private SshConnectionState parseState(String message) {
-        try {
-            return SshConnectionState.valueOf(message);
-        } catch (IllegalArgumentException exception) {
-            log.debug("Mapping unknown SSH connection state to FAILED message={}", message, exception);
-            return SshConnectionState.FAILED;
         }
     }
 

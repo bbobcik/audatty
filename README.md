@@ -28,6 +28,10 @@ work.
   explicit overwrite control.
 - Saved servers expose MCP through coarse access presets: off, read-only, or control and probes.
 - Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
+- Exit and the window close button use the same confirmation when sessions are open or still closing.
+  Audatty waits for terminal sessions to finish closing.
+  If it takes more than 15 seconds, Retry keeps waiting for the same cleanup.
+  Closing an SFTP dialog interrupts its worker. Wait for active SFTP transfers to finish before exiting to ensure they complete.
 - Active session close asks for confirmation when the session can still disconnect.
 - `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active
   session.

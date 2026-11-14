@@ -24,6 +24,9 @@ final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleServi
      */
     @Override
     public McpSessionOperationResult open(String profileId, String clientId) {
+        if (!mainWindowFactory.acceptsSessionRequests()) {
+            return new McpSessionOperationResult(false, "LIFECYCLE_UNAVAILABLE", "", "", profileId, "");
+        }
         Optional<ServerNode> server = mainWindowFactory.findServerById(profileId);
         if (server.isEmpty()) {
             return new McpSessionOperationResult(false, "PROFILE_NOT_FOUND", "", "", profileId, "");
@@ -49,15 +52,7 @@ final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleServi
         if (session.isEmpty()) {
             return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
         }
-        SwingUtilities.invokeLater(() -> {
-            session.get().coordinator.close();
-            mainWindowFactory.mcpSessionRegistry.remove(session.get().id);
-            DefaultMutableTreeNode node = mainWindowFactory.findNode(session.get());
-            if (node != null) {
-                mainWindowFactory.treeModel.removeNodeFromParent(node);
-                mainWindowFactory.refreshActionState();
-            }
-        });
+        SwingUtilities.invokeLater(() -> mainWindowFactory.closeSession(session.get()));
         return new McpSessionOperationResult(true, "CLOSE_REQUESTED", operationId("close", sessionId), sessionId, "", session.get().status.connectionState()
                                                                                                                                           .name());
     }
@@ -75,7 +70,11 @@ final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleServi
             return new McpSessionOperationResult(false, "RECONNECT_UNAVAILABLE", "", sessionId, "", session.get().status.connectionState()
                                                                                                                         .name());
         }
-        SwingUtilities.invokeLater(() -> session.get().coordinator.reconnect());
+        SwingUtilities.invokeLater(() -> {
+            if (mainWindowFactory.acceptsSessionRequests()) {
+                session.get().coordinator.reconnect();
+            }
+        });
         return new McpSessionOperationResult(true, "RECONNECT_REQUESTED", operationId("reconnect", sessionId), sessionId, "", session.get().status.connectionState()
                                                                                                                                                   .name());
     }

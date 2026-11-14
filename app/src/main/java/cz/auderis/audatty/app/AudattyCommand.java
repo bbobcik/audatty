@@ -8,6 +8,7 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Provides audatty command behavior for desktop application code.
@@ -66,18 +67,22 @@ final class AudattyCommand implements Callable<Integer> {
     }
 
     private void launchGui() {
-        log.info("Scheduling Audatty GUI launch on EDT");
+        CompletableFuture<Void> lifetime = new CompletableFuture<>();
         SwingUtilities.invokeLater(() -> {
             try {
-                log.info("Audatty GUI launch started on EDT");
                 var injector = AudattyApplication.createInjector();
                 AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
-                log.info("Audatty launcher resolved from injector");
-                launcher.launch();
+                launcher.launch().whenComplete((_, failure) -> {
+                    if (failure == null) {
+                        lifetime.complete(null);
+                    } else {
+                        lifetime.completeExceptionally(failure);
+                    }
+                });
             } catch (RuntimeException exception) {
-                log.error("Audatty GUI launch failed", exception);
-                throw exception;
+                lifetime.completeExceptionally(exception);
             }
         });
+        lifetime.join();
     }
 }

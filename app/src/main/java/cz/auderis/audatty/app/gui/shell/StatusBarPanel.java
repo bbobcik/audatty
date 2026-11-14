@@ -4,6 +4,7 @@ import com.google.inject.Inject;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JLabel;
+import javax.swing.JButton;
 import javax.swing.JPanel;
 
 /**
@@ -15,11 +16,14 @@ public final class StatusBarPanel extends JPanel {
 
     private final JLabel statusLabel = new JLabel("DISCONNECTED");
     private final JLabel mcpStatusLabel = new JLabel("MCP: STOPPED");
+    private final JButton retryShutdown = new JButton("Retry");
 
     @Inject
     public StatusBarPanel() {
-        super(new MigLayout("fillx, insets 4 8 4 8", "[grow][]", ""));
+        super(new MigLayout("fillx, insets 4 8 4 8", "[grow][][]", ""));
         add(statusLabel, "growx");
+        retryShutdown.setVisible(false);
+        add(retryShutdown);
         add(mcpStatusLabel);
     }
 
@@ -35,5 +39,17 @@ public final class StatusBarPanel extends JPanel {
      */
     public void setMcpStatusText(String text) {
         mcpStatusLabel.setText(text);
+    }
+
+    /** Shows shutdown progress and, when provided, offers to resume watching it. */
+    public void setShutdownStatus(String text, Runnable retry) {
+        setStatusText(text);
+        for (var listener : retryShutdown.getActionListeners()) {
+            retryShutdown.removeActionListener(listener);
+        }
+        if (retry != null) {
+            retryShutdown.addActionListener(_ -> retry.run());
+        }
+        retryShutdown.setVisible(retry != null);
     }
 }

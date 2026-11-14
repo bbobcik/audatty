@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import java.util.function.BooleanSupplier;
+
 /**
  * Defines the contract for terminal clipboard request handler integrations in desktop application code.
  */
@@ -7,8 +9,8 @@ package cz.auderis.audatty.app;
 @FunctionalInterface
 interface TerminalClipboardRequestHandler {
 
-    TerminalClipboardRequestHandler DENY = request -> false;
+    TerminalClipboardRequestHandler DENY = (request, isCurrent) -> false;
 
-    boolean approve(TerminalClipboardRequest request);
+    boolean approve(TerminalClipboardRequest request, BooleanSupplier isCurrent);
 
 }
