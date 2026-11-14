@@ -6,6 +6,9 @@ import cz.auderis.audatty.app.gui.dialog.TerminalFindDialog;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
+import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
+import cz.auderis.audatty.app.config.ConfigurationTarget;
+import cz.auderis.audatty.app.gui.config.ConfigurationDraft;
 import cz.auderis.audatty.app.gui.config.GroupConfigurationModel;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationController;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationPanelFactory;
@@ -66,7 +69,6 @@ import cz.auderis.audatty.settings.SshConfigHost;
 import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
-import cz.auderis.audatty.settings.TerminalVisualPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
@@ -228,6 +230,8 @@ public final class MainWindowFactory {
     private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
     private final Set<ServerNode> pendingProfileRemovals = new HashSet<>();
     private DefaultMutableTreeNode closingSessionGroup;
+    private Object workspaceOwner;
+    private boolean checkingEditorNavigation;
     private ApplicationShutdown shutdown;
     private CompletableFuture<Void> tokenStart = CompletableFuture.completedFuture(null);
 
@@ -259,7 +263,7 @@ public final class MainWindowFactory {
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
-                shutdown.request();
+                requestExit();
             }
         });
         frame.setLocationByPlatform(true);
@@ -270,6 +274,10 @@ public final class MainWindowFactory {
         frame.setSize(mainWindowWidth, mainWindowHeight);
         log.info("Main application window created");
         return frame;
+    }
+
+    private void requestExit() {
+        if (canLeaveEditor()) shutdown.request();
     }
 
     private boolean confirmApplicationExit(JFrame frame) {
@@ -436,7 +444,7 @@ public final class MainWindowFactory {
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
-        final Action exitAction = action("Exit", shutdown::request);
+        final Action exitAction = action("Exit", this::requestExit);
         MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
         return mainMenuFactory.create(
                 actionSet,
@@ -741,10 +749,26 @@ public final class MainWindowFactory {
      * Shows the show selected node UI or diagnostic view.
      */
     private void showSelectedNode(JFrame frame) {
-        if (!shutdown.acceptsSessions()) {
+        if (!shutdown.acceptsSessions() || checkingEditorNavigation) {
             return;
         }
         Object selected = selectedUserObject().orElse(null);
+        var editor = currentEditor();
+        if (editor != null && editor.isDirty()) {
+            if (selected == workspaceOwner) return;
+            checkingEditorNavigation = true;
+            try {
+                if (!editor.canLeave()) {
+                    var editorNode = findNode(workspaceOwner);
+                    if (editorNode != null) connectionTree.setSelectionPath(new TreePath(editorNode.getPath()));
+                    refreshActionState();
+                    return;
+                }
+            } finally {
+                checkingEditorNavigation = false;
+            }
+        }
+        workspaceOwner = selected;
         if (terminalFindDialog != null && selected != searchSession) {
             closeFindDialog();
         }
@@ -757,7 +781,7 @@ public final class MainWindowFactory {
                         fileSources.current(source.id(), Path.of(source.location())), () -> refreshFileInventory(frame, source))));
             } else {
                 workspacePanel.showContent(groupNode.persisted
-                        ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController())
+                        ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController(groupNode))
                         : configurationPanelFactory.virtualGroupPanel(groupNode, settings.uiLayoutSettings().showFirstOpenSshAliasOnly(),
                                 firstOnly -> saveOpenSshAliasView(frame, firstOnly)));
             }
@@ -776,8 +800,8 @@ public final class MainWindowFactory {
                 workspacePanel.showContent(fileInventoryProfilePanel(frame, serverNode));
             } else {
                 workspacePanel.showContent(serverNode.persisted()
-                        ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController())
-                        : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController()));
+                        ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController(serverNode))
+                        : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController(serverNode)));
             }
             statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
@@ -796,6 +820,16 @@ public final class MainWindowFactory {
             recordSelectedSession(sessionNode.id);
         }
         refreshActionState();
+    }
+
+    private ConfigurationEditorPanel currentEditor() {
+        return workspacePanel != null && workspacePanel.getComponentCount() > 0
+                && workspacePanel.getComponent(0) instanceof ConfigurationEditorPanel editor ? editor : null;
+    }
+
+    private boolean canLeaveEditor() {
+        var editor = currentEditor();
+        return editor == null || editor.canLeave();
     }
 
     private void closeFindDialog() {
@@ -820,21 +854,11 @@ public final class MainWindowFactory {
         return new ApplicationOverviewPanel(applicationNode.name(), rootTreeNode.getChildCount(), () -> showPreferencesDialog(frame));
     }
 
-    private MainWindowConfigurationController configurationController() {
+    private MainWindowConfigurationController configurationController(Object editorOwner) {
         return new MainWindowConfigurationController() {
             @Override
-            public void saveSettings(JFrame frame) {
-                MainWindowFactory.this.saveSettings(frame);
-            }
-
-            @Override
-            public void refreshCurrentWorkspace(JFrame frame) {
-                showSelectedNode(frame);
-            }
-
-            @Override
-            public void selectedNodeChanged() {
-                selectedTreeNode().ifPresent(treeModel::nodeChanged);
+            public boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate) {
+                return commitConfigurationDraft(frame, editorOwner, target, baseline, candidate);
             }
 
             @Override
@@ -868,37 +892,6 @@ public final class MainWindowFactory {
             }
 
             @Override
-            public void saveTerminalVisual(JFrame frame, GroupConfigurationModel group, TerminalVisualPreferences visual) throws IOException {
-                if (!shutdown.acceptsSessions() || !canEditTerminalVisual(group)) {
-                    throw new IOException("This group can no longer be edited.");
-                }
-                var previous = group.terminalPreferences();
-                var updated = visual.applyTo(previous);
-                if (!updated.equals(previous)) {
-                    saveLocalTerminalVisual(frame, () -> group.terminalPreferences(updated),
-                            () -> group.terminalPreferences(previous));
-                }
-            }
-
-            @Override
-            public void saveTerminalVisual(JFrame frame, ServerConfigurationModel model, TerminalVisualPreferences visual) throws IOException {
-                if (!shutdown.acceptsSessions() || !canEditTerminalVisual(model)) {
-                    throw new IOException("This profile can no longer be edited.");
-                }
-                var server = (ServerNode) model;
-                var previous = server.profile();
-                var updated = previous.withTerminalPreferences(visual.applyTo(previous.terminalPreferences()));
-                if (updated.equals(previous)) {
-                    return;
-                }
-                if (server.persisted()) {
-                    saveLocalTerminalVisual(frame, () -> server.profile(updated), () -> server.profile(previous));
-                } else {
-                    saveImportedTerminalVisual(frame, server, updated);
-                }
-            }
-
-            @Override
             public void openSession(JFrame frame, ServerConfigurationModel server) {
                 MainWindowFactory.this.openSession(frame, (ServerNode) server);
             }
@@ -910,6 +903,7 @@ public final class MainWindowFactory {
 
             @Override
             public void reviewSshRoute(JFrame frame, ServerConfigurationModel selected) {
+                if (!canLeaveEditor()) return;
                 ServerNode server = (ServerNode) selected;
                 var profile = server.profile();
                 if (!shutdown.acceptsSessions() || profile.username().isBlank()) {
@@ -959,6 +953,7 @@ public final class MainWindowFactory {
      * Shows the show connect flow UI or diagnostic view.
      */
     private void showConnectFlow(JFrame frame) {
+        if (!canLeaveEditor()) return;
         log.info("Ad-hoc connect flow requested");
         try {
             ApplicationSettings current = settingsStore.load();
@@ -1148,6 +1143,8 @@ public final class MainWindowFactory {
         var affected = activeSessions(node);
         var names = affected.stream().map(ActiveSessionNode::toString).collect(java.util.stream.Collectors.joining("\n"));
         String detail = affected.isEmpty() ? "" : "\n\nSessions to close:\n" + names;
+        var editor = workspaceOwner == server ? currentEditor() : null;
+        if (editor != null && editor.isDirty()) detail += "\n\nThis also discards unsaved profile changes.";
         Object[] options = { "Remove Profile", "Cancel" };
         if (ResizableOptionPane.showOptionDialog(frame, "Remove " + reviewed.name() + "?" + detail,
                 "Remove Profile", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) != 0) {
@@ -1164,6 +1161,7 @@ public final class MainWindowFactory {
             pendingProfileRemovals.add(server);
             try {
                 commitConnectionEdit(frame, frame, base, candidate, () -> {
+                    if (editor != null) editor.discardDraft();
                     affected.forEach(session -> {
                         var child = findNode(session);
                         if (child != null) moveToClosingGroup(child);
@@ -1193,7 +1191,7 @@ public final class MainWindowFactory {
     }
 
     void openSession(JFrame frame, ServerNode serverNode) {
-        openSession(frame, serverNode, Optional.empty());
+        if (canLeaveEditor()) openSession(frame, serverNode, Optional.empty());
     }
 
     private GroupIdentity groupIdentity(GroupNode group) {
@@ -3446,28 +3444,53 @@ public final class MainWindowFactory {
                 profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules());
     }
 
-    private void saveLocalTerminalVisual(JFrame frame, Runnable apply, Runnable revert) throws IOException {
-        requireConnectionSettingsWritable();
-        var root = (GroupNode) internalRootTreeNode.getUserObject();
-        ApplicationSettings candidate;
-        apply.run();
-        try {
-            candidate = settings.withConfigurationTree(settings.configurationTree()
-                    .withInternalRoot(toConnectionGroup(root, internalRootTreeNode)))
-                    .withUiLayoutSettings(currentUiLayoutSettings(frame));
-        } finally {
-            revert.run();
+    private boolean commitConfigurationDraft(JFrame frame, Object editorOwner, ConfigurationTarget target,
+                                             ConfigurationDraft baseline, ConfigurationDraft candidate) {
+        var base = settings;
+        var node = findNode(editorOwner);
+        if (node != null) {
+            try {
+                if (editorOwner instanceof ServerNode server && baseline instanceof ConfigurationDraft.Profile(var previous)
+                        && candidate instanceof ConfigurationDraft.Profile(var next)
+                        && target.sourceId().equals(server.sourceId()) && target.nodeId().equals(next.id())
+                        && previous.equals(server.profile()) && isEditableVisualProfile(server)) {
+                    var tree = server.persisted()
+                            ? GroupEdits.replaceProfile(base.configurationTree(),
+                                    new EffectiveConnectionExplanation.ProfileIdentity(target.sourceId(), target.nodeId()), previous, next)
+                            : withImportedProfileOverlay(base.configurationTree(), server, next);
+                    return commitConnectionEdit(frame, frame, base, tree, () -> {
+                        server.profile(next);
+                        treeModel.nodeChanged(node);
+                        if (workspaceOwner == server) statusBarPanel.setStatusText("SERVER: " + next.name());
+                    });
+                }
+                if (editorOwner instanceof GroupNode group && baseline instanceof ConfigurationDraft.Group previous
+                        && candidate instanceof ConfigurationDraft.Group next && isUniqueLocalGroup(group)
+                        && target.nodeId().equals(group.id())
+                        && previous.equals(new ConfigurationDraft.Group(group.name(), group.authenticationSettings(), group.terminalPreferences()))) {
+                    var tree = GroupEdits.replaceGroupSettings(base.configurationTree(), groupIdentity(group),
+                            next.name(), next.authentication(), next.terminal());
+                    return commitConnectionEdit(frame, frame, base, tree, () -> {
+                        group.name(next.name());
+                        group.authenticationSettings(next.authentication());
+                        group.terminalPreferences(next.terminal());
+                        treeModel.nodeChanged(node);
+                        if (workspaceOwner == group) statusBarPanel.setStatusText("GROUP: " + next.name());
+                    });
+                }
+            } catch (IllegalArgumentException failure) {
+                log.debug("Configuration draft no longer matches its source");
+            }
         }
-        settingsStore.save(candidate);
-        apply.run();
-        settings = candidate;
+        configurationProblem(frame, "Save configuration", "EDIT_STALE",
+                "This configuration target changed or is unavailable. Reopen its editor before saving.");
+        return false;
     }
 
-    private void saveImportedTerminalVisual(JFrame frame, ServerNode server, SavedServerProfile profile) throws IOException {
-        requireConnectionSettingsWritable();
+    private static ConfigurationTree withImportedProfileOverlay(ConfigurationTree tree, ServerNode server, SavedServerProfile profile) {
         var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
         var overlay = overlayFor(address, profile);
-        var overlays = new ArrayList<>(settings.configurationTree().virtualServerOverlays());
+        var overlays = new ArrayList<>(tree.virtualServerOverlays());
         for (int index = 0; index < overlays.size(); index++) {
             if (overlayMatches(overlays.get(index), address.sourceId(), address.serverKey())) {
                 overlays.set(index, overlay);
@@ -3478,11 +3501,7 @@ public final class MainWindowFactory {
         if (overlay != null) {
             overlays.add(overlay);
         }
-        var candidate = settings.withConfigurationTree(settings.configurationTree().withVirtualServerOverlays(overlays))
-                .withUiLayoutSettings(currentUiLayoutSettings(frame));
-        settingsStore.save(candidate);
-        server.profile(profile);
-        settings = candidate;
+        return tree.withVirtualServerOverlays(overlays);
     }
 
     /**

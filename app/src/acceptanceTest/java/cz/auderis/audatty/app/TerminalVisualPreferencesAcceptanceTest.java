@@ -87,8 +87,8 @@ class TerminalVisualPreferencesAcceptanceTest {
                         otherDraft.setText("Unsaved group name");
                     }
                     tabs.setSelectedIndex(tabs.indexOfTab("Visual"));
-                    var save = find(frame, JButton.class, button -> "Save".equals(button.getText()));
-                    var revert = find(frame, JButton.class, button -> "Revert".equals(button.getText()));
+                    var save = find(frame, JButton.class, button -> "Save All".equals(button.getText()));
+                    var revert = find(frame, JButton.class, button -> "Revert All".equals(button.getText()));
                     if (target == Target.DUPLICATE_PROFILE) {
                         assertThat(save.isEnabled()).isFalse();
                         assertThat(revert.isEnabled()).isFalse();
@@ -109,15 +109,27 @@ class TerminalVisualPreferencesAcceptanceTest {
                     font.setText("New font");
                     if (target == Target.FAILED_SAVE) {
                         write(settingsPath, "{");
+                        var dismissed = new java.util.concurrent.atomic.AtomicBoolean();
+                        var dismissFailure = new javax.swing.Timer(20, event -> {
+                            for (var window : java.awt.Window.getWindows()) {
+                                if (window instanceof javax.swing.JDialog dialog && dialog.isShowing()
+                                        && "Save configuration".equals(dialog.getTitle())) {
+                                    dismissed.set(true);
+                                    dialog.dispose();
+                                }
+                            }
+                        });
                         try {
+                            dismissFailure.start();
                             save.doClick(0);
-                            find(visual, JLabel.class, label -> label.getText().startsWith("Cannot read settings."));
+                            assertThat(dismissed).isTrue();
                             assertThat(font.getText()).isEqualTo("New font");
                             var node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
                             var selected = (ServerNode) node.getUserObject();
                             assertThat(selected.profile().terminalPreferences().fontFamily()).isEqualTo(originalFont);
                             assertContents(settingsPath, "{");
                         } finally {
+                            dismissFailure.stop();
                             write(settingsPath, before);
                         }
                     }
@@ -126,7 +138,7 @@ class TerminalVisualPreferencesAcceptanceTest {
                     assertThat(tabs.getSelectedComponent()).isSameAs(visual);
                     find(visual, JLabel.class, label -> label.getText().startsWith("New font "));
                     if (otherDraft != null) {
-                        assertThat(otherDraft.getText()).isEqualTo("Unsaved group name");
+                        assertThat(otherDraft.getText()).isEqualTo("Team");
                         tabs.setSelectedIndex(tabs.indexOfTab("Shell integration"));
                         var pastePolicy = find(tabs.getSelectedComponent(), JComboBox.class, box -> true);
                         pastePolicy.setSelectedItem(PastePolicy.REJECT_MULTILINE);

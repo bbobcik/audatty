@@ -68,7 +68,7 @@ class EffectiveSettingsAcceptanceTest {
                 var tabs = first(component, JTabbedPane.class);
                 var table = first(tabs.getSelectedComponent(), JTable.class);
                 var buttons = descendants(component).filter(JButton.class::isInstance).map(JButton.class::cast)
-                        .filter(button -> List.of("Save", "Revert").contains(button.getText())).toList();
+                        .filter(button -> List.of("Save All", "Revert All").contains(button.getText())).toList();
                 assertThat(buttons).hasSize(2).allMatch(button -> !button.isEnabled());
                 assertThat(table.getRowCount()).isGreaterThan(20);
                 assertThat(table.getValueAt(0, 1)).isEqualTo("fixture.example.test");
@@ -100,9 +100,10 @@ class EffectiveSettingsAcceptanceTest {
         var server = new Server(host.toProfile(null), !imported, source);
         var settings = ApplicationSettings.defaults();
         var fixture = new MainWindowConfigurationController() {
-            @Override public void saveSettings(JFrame frame) { throw new AssertionError("Unexpected write"); }
-            @Override public void refreshCurrentWorkspace(JFrame frame) { }
-            @Override public void selectedNodeChanged() { }
+            @Override public boolean commitDraft(JFrame frame, cz.auderis.audatty.app.config.ConfigurationTarget target,
+                                                 ConfigurationDraft baseline, ConfigurationDraft candidate) {
+                throw new AssertionError("Unexpected write");
+            }
             @Override public TerminalPreferences ancestorTerminalPreferences(GroupConfigurationModel group) { return settings.terminalPreferences(); }
             @Override public TerminalPreferences ancestorTerminalPreferences(ServerConfigurationModel server) { return settings.terminalPreferences(); }
             @Override public EffectiveConnectionSettings ancestorEffectiveSettings(ServerConfigurationModel server) {
@@ -114,12 +115,6 @@ class EffectiveSettingsAcceptanceTest {
             }
             @Override public boolean canEditTerminalVisual(GroupConfigurationModel group) { return false; }
             @Override public boolean canEditTerminalVisual(ServerConfigurationModel server) { return false; }
-            @Override public void saveTerminalVisual(JFrame frame, GroupConfigurationModel group, TerminalVisualPreferences visual) {
-                throw new AssertionError("Unexpected write");
-            }
-            @Override public void saveTerminalVisual(JFrame frame, ServerConfigurationModel server, TerminalVisualPreferences visual) {
-                throw new AssertionError("Unexpected write");
-            }
             @Override public void openSession(JFrame frame, ServerConfigurationModel server) { throw new AssertionError("Unexpected launch"); }
             @Override public void openSftpTransfer(JFrame frame, ServerConfigurationModel server) { throw new AssertionError("Unexpected transfer"); }
         };

@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.config;
 
 import javax.swing.JComponent;
+import java.util.function.BiConsumer;
 
 /**
  * Target-specific model that supplies data and commands to configuration tab components.
@@ -16,29 +17,11 @@ public interface ConfigurationTabModel {
         return false;
     }
 
-    /**
-     * Applies all pending edits owned by the model.
-     */
-    default void save(ConfigurationEditorContext context) {
-    }
+    default boolean isDirty(String tabId) { return false; }
 
-    /**
-     * Applies pending edits owned by the identified tab.
-     */
-    default void save(String tabId, ConfigurationEditorContext context) {
-        save(context);
-    }
+    default void addDraftListener(Runnable listener) { }
 
-    /**
-     * Restores editor state from the current backing model.
-     */
-    default void revert(ConfigurationEditorContext context) {
-    }
+    default boolean saveAll(ConfigurationEditorContext context, BiConsumer<String, String> invalid) { return true; }
 
-    /**
-     * Restores editor state owned by the identified tab.
-     */
-    default void revert(String tabId, ConfigurationEditorContext context) {
-        revert(context);
-    }
+    default void revertAll() { }
 }

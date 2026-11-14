@@ -82,6 +82,33 @@ public final class GroupEdits {
         return withRoot(tree, source, updated).withOrganization(tree.organization().withoutProfileMemberships(profile));
     }
 
+    public static ConfigurationTree replaceProfile(ConfigurationTree tree, ProfileIdentity identity,
+                                                   SavedServerProfile expected, SavedServerProfile candidate) {
+        var source = editableSource(tree, identity.sourceId());
+        var root = source.rootGroup();
+        var matches = new ArrayList<LocatedProfile>();
+        findProfiles(root, identity.profileId(), matches);
+        if (matches.size() != 1 || !matches.getFirst().profile().equals(expected)
+                || !candidate.id().equals(identity.profileId())
+                || matches.getFirst().parent().sourceType() != ConfigurationSourceType.INTERNAL) {
+            throw new IllegalArgumentException("The selected local profile changed. Reopen its editor.");
+        }
+        var located = matches.getFirst();
+        return withRoot(tree, source, rewrite(root, located.parent(), parent -> copy(parent, parent.name(),
+                parent.groups(), parent.servers().stream().map(profile -> profile == located.profile() ? candidate : profile).toList())));
+    }
+
+    public static ConfigurationTree replaceGroupSettings(ConfigurationTree tree, GroupIdentity identity,
+                                                         String name, InheritableAuthenticationSettings authentication,
+                                                         InheritableTerminalPreferences terminal) {
+        var source = editableSource(tree, identity);
+        var root = source.rootGroup();
+        var group = writableGroup(root, identity.groupId());
+        var label = checkedName(name);
+        return withRoot(tree, source, rewrite(root, group, current -> new ConnectionGroup(current.id(), label,
+                terminal, authentication, current.groups(), current.servers(), current.sourceType())));
+    }
+
     /** Removes a group and reparents its direct content to the explicitly reviewed destination. */
     public static ConfigurationTree remove(ConfigurationTree tree, GroupIdentity target, GroupIdentity destination) {
         var source = editableSource(tree, target);

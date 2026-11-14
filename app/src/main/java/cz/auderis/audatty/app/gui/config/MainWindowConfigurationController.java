@@ -3,30 +3,16 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.TerminalPreferences;
-import cz.auderis.audatty.settings.TerminalVisualPreferences;
+import cz.auderis.audatty.app.config.ConfigurationTarget;
 
 import javax.swing.JFrame;
-import java.io.IOException;
 
 /**
  * Supplies main-window behavior needed by modular configuration tab components.
  */
 public interface MainWindowConfigurationController {
 
-    /**
-     * Persists the current settings tree and implicit layout state.
-     */
-    void saveSettings(JFrame frame);
-
-    /**
-     * Refreshes the currently selected workspace content after a structural edit.
-     */
-    void refreshCurrentWorkspace(JFrame frame);
-
-    /**
-     * Notifies the connection manager that the selected tree node label changed.
-     */
-    void selectedNodeChanged();
+    boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate);
 
     /**
      * Returns inherited terminal defaults that apply before this group.
@@ -48,10 +34,6 @@ public interface MainWindowConfigurationController {
     boolean canEditTerminalVisual(GroupConfigurationModel group);
 
     boolean canEditTerminalVisual(ServerConfigurationModel server);
-
-    void saveTerminalVisual(JFrame frame, GroupConfigurationModel group, TerminalVisualPreferences visual) throws IOException;
-
-    void saveTerminalVisual(JFrame frame, ServerConfigurationModel server, TerminalVisualPreferences visual) throws IOException;
 
     /**
      * Opens a terminal session for the selected server model.

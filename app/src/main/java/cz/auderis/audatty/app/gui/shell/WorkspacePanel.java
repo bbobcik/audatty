@@ -15,7 +15,7 @@ public final class WorkspacePanel extends JPanel {
 
     @Inject
     public WorkspacePanel() {
-        super(new MigLayout("insets 0, fill", "[grow,fill]", "[grow,fill]"));
+        super(new MigLayout("insets 0, fill", "[0,grow,fill]", "[0,grow,fill]"));
     }
 
     /**
@@ -23,7 +23,7 @@ public final class WorkspacePanel extends JPanel {
      */
     public void showContent(JComponent content) {
         removeAll();
-        add(content, "grow");
+        add(content, "grow, wmin 0, hmin 0");
         revalidate();
         repaint();
     }

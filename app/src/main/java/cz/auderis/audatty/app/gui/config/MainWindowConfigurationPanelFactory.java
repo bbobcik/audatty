@@ -18,7 +18,6 @@ import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.settings.PastePolicy;
-import cz.auderis.audatty.settings.PortForwardingRule;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
@@ -38,7 +37,6 @@ import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
@@ -55,14 +53,12 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
-import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.Consumer;
 import java.util.function.Supplier;
 
 /**
@@ -79,12 +75,14 @@ public final class MainWindowConfigurationPanelFactory {
      */
     public JComponent groupPanel(JFrame frame, GroupConfigurationModel group, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
-        model.registerTab("group.main", ignored -> groupMainPanel(frame, group, controller, model, "group.main"));
-        model.registerTab("group.authentication", ignored -> groupAuthenticationPanel(frame, group, controller, model, "group.authentication"));
+        model.beginDraft(new ConfigurationDraft.Group(group.name(), group.authenticationSettings(), group.terminalPreferences()), controller);
+        model.registerTab("group.main", ignored -> groupMainPanel(group, model, "group.main"));
+        model.registerTab("group.authentication", ignored -> groupAuthenticationPanel(frame, group, model, "group.authentication"));
         registerTerminalVisual(model, "group.visual", controller.canEditTerminalVisual(group),
                 "Saved to this group in Audatty.", frame, group::terminalPreferences,
-                () -> controller.ancestorTerminalPreferences(group), visual -> controller.saveTerminalVisual(frame, group, visual));
-        model.registerTab("group.shell", ignored -> groupShellIntegrationPanel(frame, group, controller, model, "group.shell"));
+                () -> controller.ancestorTerminalPreferences(group));
+        model.registerTab("group.shell", ignored -> terminalShellIntegrationPanel(group::terminalPreferences,
+                controller.ancestorTerminalPreferences(group), model, "group.shell"));
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
         return configurationPanelAssembler.assembleEditor(context);
     }
@@ -106,13 +104,14 @@ public final class MainWindowConfigurationPanelFactory {
      */
     public JComponent serverPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
+        model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
         model.registerTab("server.main", ignored -> serverMainPanel(frame, server, controller, model, "server.main"));
-        model.registerReadOnlyTab("server.effective", ignored -> new EffectiveSettingsPanel(() -> controller.explainEffectiveSettings(server)));
-        model.registerTab("server.connection", ignored -> serverConnectionPanel(frame, server, controller, model, "server.connection"));
+        registerEffectiveSettings(model, server, controller);
+        model.registerTab("server.connection", ignored -> serverConnectionPanel(server, model, "server.connection"));
         model.registerTab("server.authentication", ignored -> serverAuthenticationPanel(frame, server, controller, model, "server.authentication"));
-        model.registerTab("server.network", ignored -> serverNetworkPanel(frame, server, controller, model, "server.network"));
-        model.registerTab("server.shell", ignored -> serverShellIntegrationPanel(frame, server, controller, model, "server.shell"));
-        model.registerTab("server.presentation", ignored -> serverPresentationPanel(frame, server, controller, model, "server.presentation"));
+        model.registerTab("server.network", ignored -> serverNetworkPanel(server, model, "server.network"));
+        model.registerTab("server.shell", ignored -> serverShellIntegrationPanel(server, controller, model, "server.shell"));
+        model.registerTab("server.presentation", ignored -> serverPresentationPanel(server, model, "server.presentation"));
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         return configurationPanelAssembler.assembleEditor(context);
@@ -123,9 +122,14 @@ public final class MainWindowConfigurationPanelFactory {
      */
     public JComponent virtualServerPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
-        model.registerTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId(), () -> controller.openSession(frame, server)));
-        model.registerReadOnlyTab("server.effective", ignored -> new EffectiveSettingsPanel(() -> controller.explainEffectiveSettings(server)));
-        model.registerTab("virtual-server.presentation", ignored -> serverPresentationPanel(frame, server, controller, model, "virtual-server.presentation"));
+        model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
+        model.registerReadOnlyTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId(), () -> controller.openSession(frame, server)));
+        registerEffectiveSettings(model, server, controller);
+        if (controller.canEditTerminalVisual(server)) {
+            model.registerTab("virtual-server.presentation", ignored -> serverPresentationPanel(server, model, "virtual-server.presentation"));
+        } else {
+            model.registerReadOnlyTab("virtual-server.presentation", ignored -> new JLabel(server.profile().presentationTitle()));
+        }
         registerServerTerminalVisual(model, "virtual-server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         return configurationPanelAssembler.assembleEditor(context);
@@ -138,6 +142,15 @@ public final class MainWindowConfigurationPanelFactory {
                 group.id(),
                 group.name(),
                 Set.of(ConfigurationEditCapability.GROUP_SETTINGS, ConfigurationEditCapability.AUDATTY_OVERLAY_SETTINGS));
+    }
+
+    private static void registerEffectiveSettings(SwitchingConfigurationTabModel model, ServerConfigurationModel server,
+                                                  MainWindowConfigurationController controller) {
+        model.registerReadOnlyTab("server.effective", ignored -> {
+            var panel = new EffectiveSettingsPanel(() -> controller.explainEffectiveSettings(server));
+            model.afterSave(panel::refresh);
+            return panel;
+        });
     }
 
     private ConfigurationTarget virtualGroupTarget(GroupConfigurationModel group) {
@@ -158,9 +171,7 @@ public final class MainWindowConfigurationPanelFactory {
     }
 
     private JPanel groupMainPanel(
-            JFrame frame,
             GroupConfigurationModel group,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -168,27 +179,22 @@ public final class MainWindowConfigurationPanelFactory {
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
         panel.add(new JLabel("Group name"), "");
         panel.add(nameField, "growx, wrap");
-        model.registerSaveAction(tabId, () -> {
-            String name = nameField.getText()
-                                   .trim();
-            if (name.isEmpty()) {
-                log.warn("Connection group save rejected: name is blank groupId={}", group.id());
-                ResizableOptionPane.showMessageDialog(frame, "Group name is required.", "Validation Error", JOptionPane.ERROR_MESSAGE);
-                return;
+        model.registerDraft(tabId, () -> {
+            String name = nameField.getText().trim();
+            if (name.isEmpty() || name.codePoints().anyMatch(Character::isISOControl)) {
+                throw new IllegalArgumentException("Enter a valid group name.");
             }
-            group.name(name);
-            controller.selectedNodeChanged();
-            log.info("Connection group saved groupId={} name={}", group.id(), group.name());
-            controller.saveSettings(frame);
-        });
-        model.registerRevertAction(tabId, () -> nameField.setText(group.name()));
+            return draft -> {
+                var groupDraft = (ConfigurationDraft.Group) draft;
+                return new ConfigurationDraft.Group(name, groupDraft.authentication(), groupDraft.terminal());
+            };
+        }, () -> nameField.setText(group.name()), nameField);
         return panel;
     }
 
     private JPanel groupAuthenticationPanel(
             JFrame frame,
             GroupConfigurationModel group,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -202,40 +208,20 @@ public final class MainWindowConfigurationPanelFactory {
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
         addInheritedRow(panel, "Authentication", authenticationBox, "Application default: PASSWORD", () -> authenticationBox.setSelectedItem(null));
         addInheritedRow(panel, "Private key file", keyPanel, "Application default: none", () -> keyField.setText(""));
-        model.registerSaveAction(tabId, () -> {
-            final SavedServerAuthentication authentication = selectedNullable(authenticationBox);
-            final String privateKeyFile = keyField.getText()
-                                                  .trim();
-            group.authenticationSettings(new InheritableAuthenticationSettings(authentication, privateKeyFile));
-            log.info("Connection group authentication settings saved groupId={} authentication={}", group.id(), group.authenticationSettings()
-                                                                                                                     .authentication());
-            controller.saveSettings(frame);
-        });
-        model.registerRevertAction(tabId, () -> {
+        model.registerDraft(tabId, () -> {
+            var authentication = new InheritableAuthenticationSettings(selectedNullable(authenticationBox), keyField.getText().trim());
+            return draft -> {
+                var groupDraft = (ConfigurationDraft.Group) draft;
+                return new ConfigurationDraft.Group(groupDraft.name(), authentication, groupDraft.terminal());
+            };
+        }, () -> {
             authenticationBox.setSelectedItem(group.authenticationSettings()
                                                    .authentication());
             keyField.setText(group.authenticationSettings()
                                   .privateKeyFile());
             keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY);
-        });
+        }, authenticationBox, keyField);
         return panel;
-    }
-
-    private JPanel groupShellIntegrationPanel(
-            JFrame frame,
-            GroupConfigurationModel group,
-            MainWindowConfigurationController controller,
-            SwitchingConfigurationTabModel model,
-            String tabId
-    ) {
-        return terminalShellIntegrationPanel(
-                frame,
-                group::terminalPreferences,
-                controller.ancestorTerminalPreferences(group),
-                preferences -> group.terminalPreferences(preferences),
-                controller,
-                model,
-                tabId);
     }
 
     private JPanel serverMainPanel(
@@ -250,11 +236,19 @@ public final class MainWindowConfigurationPanelFactory {
                                               .mcpAccessPreset());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
         panel.add(new JLabel("Saved server"), "");
-        final SavedServerProfile profile = server.profile();
-        panel.add(new JLabel(profile.name()), "growx, wrap");
+        var profileName = new JLabel(server.profile().name());
+        panel.add(profileName, "growx, wrap");
         panel.add(new JLabel("Endpoint"), "");
-        final String endpoint = profile.username() + "@" + profile.host() + ":" + profile.port();
-        panel.add(new JLabel(endpoint), "growx, wrap");
+        var endpoint = new JLabel();
+        Runnable reload = () -> {
+            var saved = server.profile();
+            profileName.setText(saved.name());
+            endpoint.setText(saved.username() + "@" + saved.host() + ":" + saved.port());
+            endpoint.setToolTipText(endpoint.getText());
+            mcpAccessPreset.setSelectedItem(saved.mcpAccessPreset());
+        };
+        reload.run();
+        panel.add(endpoint, "wmin 0, growx, wrap");
         panel.add(new JLabel("MCP access"), "");
         panel.add(mcpAccessPreset, "growx, wrap");
         JButton connectButton = new JButton("Open Session");
@@ -265,18 +259,12 @@ public final class MainWindowConfigurationPanelFactory {
         enrollmentButton.addActionListener(event -> controller.reviewKeyEnrollment(frame, server));
         JButton routeButton = new JButton("Open via Route…");
         routeButton.addActionListener(event -> controller.reviewSshRoute(frame, server));
-        model.registerSaveAction(tabId, () -> {
-            SavedServerProfile old = server.profile();
-            final McpAccessPreset selectedAccessPreset = (McpAccessPreset) mcpAccessPreset.getSelectedItem();
-            server.profile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), selectedAccessPreset, old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
-            log.info("Saved server main settings saved serverId={} name={} mcpAccessPreset={}", server.profile()
-                                                                                                      .id(), server.profile()
-                                                                                                                   .name(), server.profile()
-                                                                                                                                  .mcpAccessPreset());
-            controller.saveSettings(frame);
-        });
-        model.registerRevertAction(tabId, () -> mcpAccessPreset.setSelectedItem(server.profile()
-                                                                                      .mcpAccessPreset()));
+        model.registerDraft(tabId, () -> {
+            var preset = (McpAccessPreset) mcpAccessPreset.getSelectedItem();
+            return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
+                    old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(),
+                    old.terminalPreferences(), preset, old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+        }, reload, mcpAccessPreset);
         panel.add(connectButton, "skip, split 2, right");
         panel.add(sftpButton, "right, wrap");
         panel.add(routeButton, "skip, split 2, right");
@@ -285,9 +273,7 @@ public final class MainWindowConfigurationPanelFactory {
     }
 
     private JPanel serverPresentationPanel(
-            JFrame frame,
             ServerConfigurationModel server,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -296,27 +282,18 @@ public final class MainWindowConfigurationPanelFactory {
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
         panel.add(new JLabel("Presentation title"), "");
         panel.add(presentationTitleField, "growx, wrap");
-        model.registerSaveAction(tabId, () -> {
-            SavedServerProfile old = server.profile();
-            final String presentationTitle = presentationTitleField.getText()
-                                                                   .trim();
-            server.profile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), presentationTitle, old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
-            log.info("Saved server presentation settings saved serverId={} name={} hasTitle={}", server.profile()
-                                                                                                       .id(), server.profile()
-                                                                                                                    .name(), !server.profile()
-                                                                                                                                    .presentationTitle()
-                                                                                                                                    .isBlank());
-            controller.saveSettings(frame);
-        });
-        model.registerRevertAction(tabId, () -> presentationTitleField.setText(server.profile()
-                                                                                     .presentationTitle()));
+        model.registerDraft(tabId, () -> {
+            String title = presentationTitleField.getText().trim();
+            return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
+                    old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), title,
+                    old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+        }, () -> presentationTitleField.setText(server.profile()
+                                                                                     .presentationTitle()), presentationTitleField);
         return panel;
     }
 
     private JPanel serverConnectionPanel(
-            JFrame frame,
             ServerConfigurationModel server,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -339,43 +316,25 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(userField, "growx, wrap");
         panel.add(new JLabel("Startup command"), "");
         panel.add(startupField, "growx, wrap");
-        model.registerSaveAction(tabId, () -> {
-            try {
-                final String name = nameField.getText()
-                                             .trim();
-                final String host = hostField.getText()
-                                             .trim();
-                final String portText = portField.getText()
-                                                 .trim();
-                final int port = Integer.parseInt(portText);
-                final String username = userField.getText()
-                                                 .trim();
-                final String startupCommand = startupField.getText()
-                                                          .trim();
-                server.profile(new SavedServerProfile(profile.id(), name, host, port, username, profile.authentication(), profile.privateKeyFile(), startupCommand, profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules()));
-                controller.selectedNodeChanged();
-                log.info("Saved server connection settings saved serverId={} name={} host={} port={} username={}", server.profile()
-                                                                                                                         .id(), server.profile()
-                                                                                                                                      .name(), server.profile()
-                                                                                                                                                     .host(), server.profile()
-                                                                                                                                                                    .port(), server.profile()
-                                                                                                                                                                                   .username());
-                controller.saveSettings(frame);
-                controller.refreshCurrentWorkspace(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Saved server connection settings validation failed serverId={}", profile.id(), exception);
-                final String errorMessage = exception.getMessage();
-                ResizableOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
-            }
-        });
-        model.registerRevertAction(tabId, () -> {
+        model.registerDraft(tabId, () -> {
+            String name = nameField.getText().trim();
+            String host = hostField.getText().trim();
+            String user = userField.getText().trim();
+            String startup = startupField.getText().trim();
+            if (name.isEmpty()) throw new IllegalArgumentException("Enter a saved server name.");
+            if (host.isEmpty()) throw new IllegalArgumentException("Enter a host name.");
+            int port = validatedPort(portField.getText());
+            return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), name, host, port, user,
+                    old.authentication(), old.privateKeyFile(), startup, old.presentationTitle(), old.terminalPreferences(),
+                    old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+        }, () -> {
             SavedServerProfile currentProfile = server.profile();
             nameField.setText(currentProfile.name());
             hostField.setText(currentProfile.host());
             portField.setText(Integer.toString(currentProfile.port()));
             userField.setText(currentProfile.username());
             startupField.setText(currentProfile.startupCommand());
-        });
+        }, nameField, hostField, portField, userField, startupField);
         return panel;
     }
 
@@ -410,39 +369,23 @@ public final class MainWindowConfigurationPanelFactory {
         });
         addInheritedRow(panel, "Private key file", keyPanel, ancestor.privateKeyFile()
                                                                      .isBlank() ? "Ancestor value: none" : "Ancestor value: " + ancestor.privateKeyFile(), () -> keyField.setText(""));
-        model.registerSaveAction(tabId, () -> {
-            try {
-                SavedServerProfile old = server.profile();
-                final SavedServerAuthentication authentication = selectedNullable(authenticationBox);
-                final String privateKeyFile = keyField.getText()
-                                                      .trim();
-                server.profile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), authentication, privateKeyFile, old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
-                controller.selectedNodeChanged();
-                log.info("Saved server authentication settings saved serverId={} name={} authentication={}", server.profile()
-                                                                                                                   .id(), server.profile()
-                                                                                                                                .name(), server.profile()
-                                                                                                                                               .authentication());
-                controller.saveSettings(frame);
-                controller.refreshCurrentWorkspace(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Saved server authentication settings validation failed serverId={}", profile.id(), exception);
-                final String errorMessage = exception.getMessage();
-                ResizableOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
-            }
-        });
-        model.registerRevertAction(tabId, () -> {
+        model.registerDraft(tabId, () -> {
+            var authentication = selectedNullable(authenticationBox);
+            String privateKeyFile = keyField.getText().trim();
+            return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
+                    old.username(), authentication, privateKeyFile, old.startupCommand(), old.presentationTitle(),
+                    old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
+        }, () -> {
             SavedServerProfile currentProfile = server.profile();
             authenticationBox.setSelectedItem(currentProfile.authentication());
             keyField.setText(currentProfile.privateKeyFile());
             updateVisibility.run();
-        });
+        }, authenticationBox, keyField);
         return panel;
     }
 
     private JPanel serverNetworkPanel(
-            JFrame frame,
             ServerConfigurationModel server,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -464,44 +407,25 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(new JScrollPane(forwardingRules), "growx, wrap");
         panel.add(new JLabel("Note"), "");
         panel.add(new JLabel("Forwarding syntax: LOCAL ENABLED name bindHost bindPort targetHost targetPort; DYNAMIC ENABLED name bindHost bindPort."), "growx, wrap");
-        model.registerSaveAction(tabId, () -> {
-            try {
-                SavedServerProfile old = server.profile();
-                final boolean keepaliveEnabled = keepaliveEnabledBox.isSelected();
-                final Number keepaliveIntervalValue = (Number) keepaliveIntervalSpinner.getValue();
-                final int keepaliveIntervalSeconds = keepaliveIntervalValue.intValue();
-                final SshKeepaliveSettings keepaliveSettings = new SshKeepaliveSettings(keepaliveEnabled, keepaliveIntervalSeconds);
-                final String forwardingRuleText = forwardingRules.getText();
-                final List<PortForwardingRule> portForwardingRules = PortForwardingRuleLineCodec.parse(forwardingRuleText);
-                server.profile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), keepaliveSettings, portForwardingRules));
-                log.info("Saved server network settings saved serverId={} name={} keepaliveEnabled={} forwardingRuleCount={}", server.profile()
-                                                                                                                                     .id(), server.profile()
-                                                                                                                                                  .name(), server.profile()
-                                                                                                                                                                 .keepaliveSettings()
-                                                                                                                                                                 .enabled(), server.profile()
-                                                                                                                                                                                   .portForwardingRules()
-                                                                                                                                                                                   .size());
-                controller.saveSettings(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Saved server network settings validation failed serverId={}", server.profile()
-                                                                                              .id(), exception);
-                final String errorMessage = exception.getMessage();
-                ResizableOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
-            }
-        });
-        model.registerRevertAction(tabId, () -> {
+        model.registerDraft(tabId, () -> {
+            var keepaliveSettings = new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(),
+                    spinnerValue(keepaliveIntervalSpinner, "Enter an SSH keepalive interval from 1 to 86400 seconds."));
+            var rules = PortForwardingRuleLineCodec.parse(forwardingRules.getText());
+            return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
+                    old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(),
+                    old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), keepaliveSettings, rules));
+        }, () -> {
             SshKeepaliveSettings currentKeepalive = server.profile()
                                                           .keepaliveSettings();
             keepaliveEnabledBox.setSelected(currentKeepalive.enabled());
             keepaliveIntervalSpinner.setValue(currentKeepalive.intervalSeconds());
             forwardingRules.setText(PortForwardingRuleLineCodec.format(server.profile()
                                                                              .portForwardingRules()));
-        });
+        }, keepaliveEnabledBox, (JSpinner.DefaultEditor) keepaliveIntervalSpinner.getEditor(), forwardingRules);
         return panel;
     }
 
     private JPanel serverShellIntegrationPanel(
-            JFrame frame,
             ServerConfigurationModel server,
             MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
@@ -528,27 +452,16 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(sequenceField, "growx, wrap");
         panel.add(new JLabel("Note"), "");
         panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "growx, wrap");
-        model.registerSaveAction(tabId, () -> {
-            SavedServerProfile old = server.profile();
-            InheritableTerminalPreferences oldPreferences = old.terminalPreferences();
-            final PastePolicy pastePolicy = selectedNullable(pasteBox);
-            InheritableTerminalPreferences updatedPreferences = new InheritableTerminalPreferences(oldPreferences.fontFamily(), oldPreferences.fontSize(), oldPreferences.theme(), oldPreferences.cursorStyle(), oldPreferences.fontRenderingMode(), oldPreferences.scrollbackSize(), pastePolicy, oldPreferences.borderColor(), oldPreferences.borderSize(), oldPreferences.tintColor(), oldPreferences.tintStrength(), oldPreferences.parserPluginId());
-            final boolean antiIdleEnabled = enabledBox.isSelected();
-            final Number intervalValue = (Number) intervalSpinner.getValue();
-            final int intervalSeconds = intervalValue.intValue();
-            final String antiIdleSequence = sequenceField.getText();
-            final AntiIdleSettings antiIdleSettings = new AntiIdleSettings(antiIdleEnabled, intervalSeconds, antiIdleSequence);
-            server.profile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), updatedPreferences, old.mcpAccessPreset(), antiIdleSettings, old.keepaliveSettings(), old.portForwardingRules()));
-            log.info("Saved server shell integration settings saved serverId={} name={} antiIdleEnabled={} pastePolicy={}", server.profile()
-                                                                                                                                  .id(), server.profile()
-                                                                                                                                               .name(), server.profile()
-                                                                                                                                                              .antiIdleSettings()
-                                                                                                                                                              .enabled(), server.profile()
-                                                                                                                                                                                .terminalPreferences()
-                                                                                                                                                                                .pastePolicy());
-            controller.saveSettings(frame);
-        });
-        model.registerRevertAction(tabId, () -> {
+        model.registerDraft(tabId, () -> {
+            var pastePolicy = selectedNullable(pasteBox);
+            var antiIdleSettings = new AntiIdleSettings(enabledBox.isSelected(),
+                    spinnerValue(intervalSpinner, "Enter a shell anti-idle interval from 1 to 86400 seconds."),
+                    sequenceField.getText());
+            return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
+                    old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(),
+                    withPastePolicy(old.terminalPreferences(), pastePolicy), old.mcpAccessPreset(), antiIdleSettings,
+                    old.keepaliveSettings(), old.portForwardingRules()));
+        }, () -> {
             SavedServerProfile currentProfile = server.profile();
             AntiIdleSettings currentAntiIdle = currentProfile.antiIdleSettings();
             pasteBox.setSelectedItem(currentProfile.terminalPreferences()
@@ -556,7 +469,7 @@ public final class MainWindowConfigurationPanelFactory {
             enabledBox.setSelected(currentAntiIdle.enabled());
             intervalSpinner.setValue(currentAntiIdle.intervalSeconds());
             sequenceField.setText(currentAntiIdle.sequence());
-        });
+        }, pasteBox, enabledBox, (JSpinner.DefaultEditor) intervalSpinner.getEditor(), sequenceField);
         return panel;
     }
 
@@ -565,13 +478,12 @@ public final class MainWindowConfigurationPanelFactory {
         String owner = server.persisted() ? "Saved to this profile in Audatty."
                 : "Saved to this profile’s Audatty overlay. OpenSSH fields are read-only.";
         registerTerminalVisual(model, tabId, controller.canEditTerminalVisual(server), owner,
-                frame, () -> server.profile().terminalPreferences(), () -> controller.ancestorTerminalPreferences(server),
-                visual -> controller.saveTerminalVisual(frame, server, visual));
+                frame, () -> server.profile().terminalPreferences(), () -> controller.ancestorTerminalPreferences(server));
     }
 
     private void registerTerminalVisual(SwitchingConfigurationTabModel model, String tabId, boolean editable, String owner,
                                         JFrame frame, Supplier<InheritableTerminalPreferences> current,
-                                        Supplier<TerminalPreferences> ancestor, SaveTerminalVisual save) {
+                                        Supplier<TerminalPreferences> ancestor) {
         if (!editable) {
             model.registerReadOnlyTab(tabId, ignored -> {
                 JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
@@ -580,12 +492,7 @@ public final class MainWindowConfigurationPanelFactory {
             });
             return;
         }
-        model.registerTab(tabId, ignored -> terminalVisualPanel(frame, owner, current, ancestor.get(), save, model, tabId));
-    }
-
-    @FunctionalInterface
-    private interface SaveTerminalVisual {
-        void save(TerminalVisualPreferences visual) throws IOException;
+        model.registerTab(tabId, ignored -> terminalVisualPanel(frame, owner, current, ancestor.get(), model, tabId));
     }
 
     private JPanel terminalVisualPanel(
@@ -593,7 +500,6 @@ public final class MainWindowConfigurationPanelFactory {
             String owner,
             Supplier<InheritableTerminalPreferences> current,
             TerminalPreferences ancestor,
-            SaveTerminalVisual save,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -678,58 +584,68 @@ public final class MainWindowConfigurationPanelFactory {
             visualPreview.repaint();
         };
         reload.run();
-        model.registerSaveAction(tabId, () -> {
+        model.registerDraft(tabId, () -> {
             try {
-                final String fontFamily = blankToNull(fontField.getText());
-                final Integer fontSize = optionalInteger(fontSizeField.getText());
-                final TerminalThemeName theme = selectedNullable(themeBox);
-                final CursorStyle cursorStyle = selectedNullable(cursorBox);
-                final FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
-                final Integer scrollbackSize = optionalInteger(scrollbackField.getText());
-                final String borderColor = blankToNull(borderColorField.getText());
-                final Integer borderSize = optionalInteger(borderSizeField.getText());
-                final String tintColor = blankToNull(tintColorField.getText());
-                final Integer tintStrength = optionalInteger(tintStrengthField.getText());
-                save.save(new TerminalVisualPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
-                        scrollbackSize, borderColor, borderSize, tintColor, tintStrength));
-                reload.run();
-            } catch (NumberFormatException exception) {
-                status.setText("Font size, scrollback, border size, and tint strength require whole numbers.");
-            } catch (IllegalArgumentException | IOException exception) {
-                status.setText(exception.getMessage());
+                var visual = new TerminalVisualPreferences(blankToNull(fontField.getText()), optionalInteger(fontSizeField.getText()),
+                        selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
+                        optionalInteger(scrollbackField.getText()), blankToNull(borderColorField.getText()),
+                        optionalInteger(borderSizeField.getText()), blankToNull(tintColorField.getText()),
+                        optionalInteger(tintStrengthField.getText()));
+                return draft -> draft.editTerminal(visual::applyTo);
+            } catch (NumberFormatException failure) {
+                throw new IllegalArgumentException("Font size, scrollback, border size, and tint strength require whole numbers.");
             }
-        });
-        model.registerRevertAction(tabId, reload);
+        }, reload, fontField, fontSizeField, themeBox, cursorBox, fontRenderingBox,
+                scrollbackField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         return panel;
     }
 
     private JPanel terminalShellIntegrationPanel(
-            JFrame frame,
             Supplier<InheritableTerminalPreferences> current,
             TerminalPreferences ancestor,
-            Consumer<InheritableTerminalPreferences> saveConsumer,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
         JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), current.get().pastePolicy());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
-        model.registerSaveAction(tabId, () -> {
-            final PastePolicy pastePolicy = selectedNullable(pasteBox);
-            var preferences = current.get();
-            InheritableTerminalPreferences updated = new InheritableTerminalPreferences(preferences.fontFamily(), preferences.fontSize(), preferences.theme(), preferences.cursorStyle(), preferences.fontRenderingMode(), preferences.scrollbackSize(), pastePolicy, preferences.borderColor(), preferences.borderSize(), preferences.tintColor(), preferences.tintStrength(), preferences.parserPluginId());
-            saveConsumer.accept(updated);
-            log.info("Terminal shell integration settings saved pastePolicy={}", updated.pastePolicy());
-            controller.saveSettings(frame);
-            controller.refreshCurrentWorkspace(frame);
-        });
-        model.registerRevertAction(tabId, () -> pasteBox.setSelectedItem(current.get().pastePolicy()));
+        model.registerDraft(tabId, () -> {
+            var policy = selectedNullable(pasteBox);
+            return draft -> draft.editTerminal(terminal -> withPastePolicy(terminal, policy));
+        }, () -> pasteBox.setSelectedItem(current.get().pastePolicy()), pasteBox);
         return panel;
     }
 
     private JPanel editorPanel(String columns) {
         return new JPanel(GuiLayouts.settingsForm(columns));
+    }
+
+    private static int validatedPort(String text) {
+        try {
+            int port = Integer.parseInt(text.trim());
+            if (port >= 1 && port <= 65_535) return port;
+        } catch (NumberFormatException ignored) {
+            // Both malformed numbers and out-of-range ports have the same recovery.
+        }
+        throw new IllegalArgumentException("Enter a port from 1 to 65535.");
+    }
+
+    private static int spinnerValue(JSpinner spinner, String recovery) {
+        var field = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+        if (field.isEditValid()) {
+            try {
+                return ((Number) field.getFormatter().stringToValue(field.getText())).intValue();
+            } catch (java.text.ParseException ignored) {
+                // Keep the invalid text available for correction.
+            }
+        }
+        throw new IllegalArgumentException(recovery);
+    }
+
+    private static InheritableTerminalPreferences withPastePolicy(InheritableTerminalPreferences p, PastePolicy policy) {
+        return new InheritableTerminalPreferences(p.fontFamily(), p.fontSize(), p.theme(), p.cursorStyle(),
+                p.fontRenderingMode(), p.scrollbackSize(), policy, p.borderColor(), p.borderSize(), p.tintColor(),
+                p.tintStrength(), p.parserPluginId());
     }
 
     private <T> JComboBox<T> nullableCombo(T[] values, T selected) {
@@ -853,7 +769,7 @@ public final class MainWindowConfigurationPanelFactory {
     }
 
     @FunctionalInterface
-    private interface SimpleDocumentListener extends DocumentListener {
+    interface SimpleDocumentListener extends DocumentListener {
         @Override
         default void insertUpdate(DocumentEvent event) {
             update();

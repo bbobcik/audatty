@@ -1,8 +1,12 @@
 package cz.auderis.audatty.app.config;
 
 import net.miginfocom.swing.MigLayout;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JTabbedPane;
 import java.util.List;
@@ -10,6 +14,7 @@ import java.util.List;
 /**
  * Modeless configuration editor shell with central save and revert actions.
  */
+@Slf4j
 public final class ConfigurationEditorPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
@@ -17,53 +22,92 @@ public final class ConfigurationEditorPanel extends JPanel {
     private final transient ConfigurationEditorContext context;
     private final JTabbedPane tabs;
     private final transient List<String> tabIds;
+    private final transient List<String> titles;
+    private final transient ConfigurationTabModel model;
+    private final JLabel feedback = new JLabel(" ");
+    private boolean confirmingLeave;
 
     /**
      * Creates an editor shell around the supplied tabbed content.
      */
     public ConfigurationEditorPanel(ConfigurationEditorContext context, JTabbedPane tabs, List<String> tabIds) {
-        super(new MigLayout("insets 0, fill", "[grow]", "[grow][]"));
+        super(new MigLayout("insets 0, fill", "[0,grow,fill]", "[0,grow][]"));
         this.context = context;
         this.tabs = tabs;
         this.tabIds = List.copyOf(tabIds);
-        add(tabs, "grow, wrap");
+        this.titles = java.util.stream.IntStream.range(0, tabs.getTabCount()).mapToObj(tabs::getTitleAt).toList();
+        this.model = context.model(ConfigurationTabModel.class);
+        add(tabs, "grow, wmin 0, hmin 0, wrap");
         add(buttonRow(), "growx");
     }
 
     private JPanel buttonRow() {
-        JPanel panel = new JPanel(new MigLayout("insets 8 0 0 0, fillx", "[grow][][]", ""));
-        JButton revertButton = new JButton("Revert");
-        revertButton.addActionListener(event -> revertSelectedTab());
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> saveSelectedTab());
-        panel.add(revertButton, "skip");
+        JPanel panel = new JPanel(new MigLayout("insets 6 6 6 6, fillx", "[0,grow,fill][][]", ""));
+        JButton revertButton = new JButton("Revert All");
+        revertButton.addActionListener(event -> discardDraft());
+        JButton saveButton = new JButton("Save All");
+        saveButton.addActionListener(event -> saveAll());
+        panel.add(feedback);
+        panel.add(revertButton);
         panel.add(saveButton);
         Runnable updateAvailability = () -> {
-            int index = tabs.getSelectedIndex();
-            boolean editable = index >= 0 && !context.model(ConfigurationTabModel.class).isReadOnly(tabIds.get(index));
-            revertButton.setEnabled(editable);
-            saveButton.setEnabled(editable);
+            boolean dirty = isDirty();
+            revertButton.setEnabled(dirty);
+            saveButton.setEnabled(dirty);
+            for (int index = 0; index < tabIds.size(); index++) {
+                tabs.setTitleAt(index, titles.get(index) + (model.isDirty(tabIds.get(index)) ? " *" : ""));
+            }
         };
-        tabs.addChangeListener(event -> updateAvailability.run());
+        model.addDraftListener(updateAvailability);
         updateAvailability.run();
         return panel;
     }
 
-    private void saveSelectedTab() {
-        int selectedIndex = tabs.getSelectedIndex();
-        if (selectedIndex >= 0) {
-            String selectedTabId = tabIds.get(selectedIndex);
-            context.model(ConfigurationTabModel.class)
-                   .save(selectedTabId, context);
+    public boolean isDirty() {
+        return tabIds.stream().anyMatch(model::isDirty);
+    }
+
+    public void discardDraft() {
+        model.revertAll();
+        setFeedback(" ");
+    }
+
+    public boolean canLeave() {
+        if (!isDirty()) return true;
+        if (confirmingLeave) return false;
+        confirmingLeave = true;
+        try {
+            Object[] options = {"Save All", "Discard", "Stay"};
+            int choice = ResizableOptionPane.showOptionDialog(this, "Save the changes to this editor before leaving?",
+                    "Unsaved Changes", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                    null, options, options[2]);
+            if (choice == 0) return saveAll();
+            if (choice == 1) {
+                discardDraft();
+                return true;
+            }
+            return false;
+        } finally {
+            confirmingLeave = false;
         }
     }
 
-    private void revertSelectedTab() {
-        int selectedIndex = tabs.getSelectedIndex();
-        if (selectedIndex >= 0) {
-            String selectedTabId = tabIds.get(selectedIndex);
-            context.model(ConfigurationTabModel.class)
-                   .revert(selectedTabId, context);
-        }
+    private boolean saveAll() {
+        setFeedback(" ");
+        return model.saveAll(context, (tab, message) -> {
+            int index = tabIds.indexOf(tab);
+            tabs.setSelectedIndex(index);
+            String recovery = "Check the fields on the " + titles.get(index) + " tab and try again.";
+            log.warn("Save configuration CONFIGURATION_DRAFT_INVALID {}", recovery);
+            setFeedback(recovery);
+            ResizableOptionPane.showMessageDialog(this, message + "\n" + recovery,
+                    "Check Configuration", JOptionPane.WARNING_MESSAGE);
+            tabs.getSelectedComponent().requestFocusInWindow();
+        });
+    }
+
+    private void setFeedback(String text) {
+        feedback.setText(text);
+        feedback.setToolTipText(text);
     }
 }

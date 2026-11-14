@@ -1,0 +1,115 @@
+package cz.auderis.audatty.app;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import javax.swing.JComboBox;
+import javax.swing.JTabbedPane;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import java.awt.Rectangle;
+import java.nio.file.Files;
+import java.nio.file.Path;
+
+import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ConfigurationDraftAcceptanceTest {
+    @TempDir Path home;
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Connection", "Authentication", "Effective settings"})
+    void shouldCommitAndRevertAllEditableTabs(String saveFrom) throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            var tabs = edt(() -> tabs(app));
+            int saveTab = edt(() -> tabs.indexOfTab(saveFrom));
+            SwingUtilities.invokeLater(() -> {
+                tabs.setSelectedIndex(tabs.indexOfTab("Connection"));
+                textField(tabs, "gateway.example.test").setText("new.example.test");
+                tabs.setSelectedIndex(tabs.indexOfTab("Authentication"));
+                authenticationField(tabs).setSelectedItem(cz.auderis.audatty.settings.SavedServerAuthentication.PASSWORD);
+                tabs.setSelectedIndex(saveTab);
+                saveButton(app).doClick(0);
+            });
+            await(() -> "new.example.test".equals(app.profile("gateway").profile.host()));
+            assertThat(edt(() -> app.profile("gateway").profile.authentication()))
+                    .isEqualTo(cz.auderis.audatty.settings.SavedServerAuthentication.PASSWORD);
+            byte[] saved = Files.readAllBytes(app.settingsFile);
+            edt(() -> {
+                tabs.setSelectedIndex(tabs.indexOfTab("Connection"));
+                var host = textField(tabs, "new.example.test");
+                host.setText("draft.example.test");
+                tabs.setSelectedIndex(tabs.indexOfTab("Authentication"));
+                var auth = authenticationField(tabs);
+                auth.setSelectedItem(cz.auderis.audatty.settings.SavedServerAuthentication.KEYBOARD_INTERACTIVE);
+                buttons(app.frame).filter(button -> "Revert All".equals(button.getText())).findFirst().orElseThrow().doClick(0);
+                assertThat(host.getText()).isEqualTo("new.example.test");
+                assertThat(auth.getSelectedItem()).isEqualTo(cz.auderis.audatty.settings.SavedServerAuthentication.PASSWORD);
+            });
+            assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(saved);
+        }
+    }
+
+    @Test
+    void shouldProtectDirtyEditorOnNavigation() throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            byte[] baseline = Files.readAllBytes(app.settingsFile);
+            edt(() -> {
+                var tabs = tabs(app);
+                tabs.setSelectedIndex(tabs.indexOfTab("Connection"));
+                textField(tabs, "gateway.example.test").setText("draft.example.test");
+            });
+            SwingUtilities.invokeLater(() -> app.select(app.profile("staging")));
+            app.answer(app.dialog("Unsaved Changes"), "Stay");
+            await(() -> ((javax.swing.tree.DefaultMutableTreeNode) app.factory.connectionTree.getLastSelectedPathComponent())
+                    .getUserObject() == app.profile("gateway"));
+            assertThat(edt(() -> textField(tabs(app), "draft.example.test").getText())).isEqualTo("draft.example.test");
+            SwingUtilities.invokeLater(() -> app.select(app.profile("staging")));
+            app.answer(app.dialog("Unsaved Changes"), "Discard");
+            await(() -> children(tabs(app)).filter(javax.swing.JLabel.class::isInstance)
+                    .map(javax.swing.JLabel.class::cast).anyMatch(label -> "operator@staging.example.test:22".equals(label.getText())));
+            assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(baseline);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {920, 1100})
+    void shouldKeepCommitActionsInsideTheProfileEditor(int width) throws Exception {
+        try (var app = fixture()) {
+            edt(() -> app.frame.setSize(width, width == 920 ? 560 : 720));
+            app.select(edt(() -> app.profile("gateway")));
+            Rectangle action = edt(() -> {
+                var save = saveButton(app);
+                return SwingUtilities.convertRectangle(save.getParent(), save.getBounds(), app.frame.getRootPane());
+            });
+            assertThat(edt(() -> app.frame.getRootPane().getVisibleRect().contains(action))).isTrue();
+        }
+    }
+
+    private GuiWorkspaceFixture fixture() throws java.io.IOException {
+        return new GuiWorkspaceFixture(home, (p, size, listener) -> { throw new AssertionError("Unexpected connection"); });
+    }
+
+    private static JTextField textField(JTabbedPane tabs, String value) {
+        return children(tabs.getSelectedComponent()).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                .filter(field -> value.equals(field.getText())).findFirst().orElseThrow();
+    }
+
+    private static JTabbedPane tabs(GuiWorkspaceFixture app) {
+        return children(app.frame).filter(JTabbedPane.class::isInstance).map(JTabbedPane.class::cast).findFirst().orElseThrow();
+    }
+
+    private static JComboBox<?> authenticationField(JTabbedPane tabs) {
+        return children(tabs.getSelectedComponent()).filter(JComboBox.class::isInstance)
+                .map(JComboBox.class::cast).findFirst().orElseThrow();
+    }
+
+    private static javax.swing.AbstractButton saveButton(GuiWorkspaceFixture app) {
+        return buttons(app.frame).filter(button -> button.isShowing() && button.getText().startsWith("Save"))
+                .findFirst().orElseThrow();
+    }
+}

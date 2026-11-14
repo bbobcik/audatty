@@ -65,7 +65,7 @@ public final class EffectiveSettingsPanel extends JPanel {
         });
     }
 
-    private void refresh() {
+    void refresh() {
         var explanation = source.get();
         var key = explanation.profile();
         String detail = switch (explanation.sourceState()) {
