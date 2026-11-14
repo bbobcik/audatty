@@ -265,16 +265,27 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      */
     public McpTerminalInputResult runCommand(String sessionId, String clientId, String command) {
         String safeCommand = command == null ? "" : command;
+        String safeSessionId = normalize(sessionId);
+        SessionState state = visibleSession(safeSessionId);
+        if (state == null) {
+            return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
+        }
+        BooleanSupplier permitted = controlGuard(safeSessionId, clientId(clientId));
+        if (!permitted.getAsBoolean() || state.terminalInputTarget() == null || safeCommand.isBlank()) {
+            return new McpTerminalInputResult(false, "COMMAND_NOT_SUBMITTED", safeSessionId, 0, 0);
+        }
         String submittedCommand = safeCommand.endsWith("\r") || safeCommand.endsWith("\n")
                 ? safeCommand
                 : safeCommand + "\r";
-        McpTerminalInputResult result = sendText(sessionId, clientId, submittedCommand);
+        String operationId = java.util.UUID.randomUUID().toString();
+        boolean submitted = state.terminalInputTarget().submitMcpCommand(submittedCommand, operationId, permitted);
         return new McpTerminalInputResult(
-                result.accepted(),
-                result.accepted() ? "SUBMITTED_NO_COMPLETION_WAIT" : result.reasonCode(),
-                result.sessionId(),
+                submitted,
+                submitted ? "SUBMITTED" : "COMMAND_NOT_SUBMITTED",
+                safeSessionId,
                 safeCommand.length(),
-                result.byteCount());
+                submitted ? submittedCommand.getBytes(java.nio.charset.StandardCharsets.UTF_8).length : 0,
+                submitted ? operationId : "");
     }
 
     /**
@@ -332,32 +343,46 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      * Sends the send paste payload through the configured path.
      */
     public McpTerminalInputResult sendPaste(String sessionId, String clientId, String text) {
-        return sendText(sessionId, clientId, text);
+        String safeSessionId = normalize(sessionId);
+        SessionState state = visibleSession(safeSessionId);
+        if (state == null) {
+            return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
+        }
+        BooleanSupplier permitted = controlGuard(safeSessionId, clientId(clientId));
+        if (!permitted.getAsBoolean()) {
+            return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
+        }
+        if (state.terminalInputTarget() == null) {
+            return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
+        }
+        String safeText = text == null ? "" : text;
+        boolean accepted = state.terminalInputTarget().sendMcpPaste(safeText, permitted);
+        return new McpTerminalInputResult(accepted, accepted ? "SENT" : "PASTE_NOT_SENT", safeSessionId, safeText.length(), 0);
     }
 
     /**
      * Waits for wait for command state and returns a bounded result.
      */
-    public McpCommandWaitResult waitForCommand(String sessionId, int timeoutMillis) {
+    public McpCommandWaitResult waitForCommand(String sessionId, String operationId, int timeoutMillis) {
         String safeSessionId = normalize(sessionId);
         long deadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMillis));
         while (true) {
-            McpSessionSemanticSnapshot snapshot = semanticSnapshot(safeSessionId);
-            if (snapshot.sessionId().isEmpty()) {
+            SessionState state = visibleSession(safeSessionId);
+            if (state == null || state.terminalInputTarget() == null) {
                 return new McpCommandWaitResult(false, "SESSION_NOT_FOUND", safeSessionId, "LOW", null, null);
             }
-            if ("COMMAND_FINISHED".equals(snapshot.shellState()) || snapshot.lastExitStatus() != null) {
+            var completion = state.terminalInputTarget().commandCompletion(operationId);
+            if (completion.isPresent()) {
                 return new McpCommandWaitResult(
                         true,
                         "COMMAND_COMPLETED",
                         safeSessionId,
-                        confidence(snapshot.lastExitStatusConfidence()),
-                        snapshot.lastExitStatus(),
-                        snapshot.lastExitStatusObservedAt());
+                        "MEDIUM",
+                        completion.get().exitStatus(),
+                        completion.get().observedAt());
             }
             if (System.nanoTime() >= deadlineNanos || Thread.currentThread().isInterrupted()) {
-                return new McpCommandWaitResult(false, "TIMEOUT", safeSessionId, confidence(snapshot.shellStateConfidence()),
-                        snapshot.lastExitStatus(), snapshot.updatedAt());
+                return new McpCommandWaitResult(false, "UNKNOWN", safeSessionId, "LOW", null, null);
             }
             sleepBriefly();
         }

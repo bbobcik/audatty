@@ -142,7 +142,7 @@ class AppMcpLifecycleAuthorityTest {
         assertThat(diagnostics.readConnectionDiagnostics(request).sessionId()).isEmpty();
         assertThat(diagnostics.readTerminalHealth(request).sessionId()).isEmpty();
         assertThat(fixture.registry.waitForState("session-1", "CONNECTED", 10).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
-        assertThat(fixture.registry.waitForCommand("session-1", 10).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
+        assertThat(fixture.registry.waitForCommand("session-1", "operation", 10).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
         assertThat(fixture.lifecycle.close("session-1", "agent-a").reasonCode()).isEqualTo("SESSION_NOT_FOUND");
         assertThat(fixture.lifecycle.open("profile-1", "agent-b").reasonCode()).isEqualTo("PROFILE_NOT_FOUND");
         assertThat(fixture.lifecycle.select("session-2", "agent-b").reasonCode()).isEqualTo("CAPABILITY_DENIED");

@@ -9,6 +9,8 @@ import cz.auderis.audatty.mcp.api.McpArgument;
 record McpCommandWaitRequest(
         @McpArgument(description = "Active session identifier.", required = true)
         String sessionId,
+        @McpArgument(description = "Operation ID returned by terminal.command.run.", required = true)
+        String operationId,
         @McpArgument(description = "Maximum wait time in milliseconds.")
         Integer timeoutMillis
 ) {

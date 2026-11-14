@@ -677,10 +677,19 @@ public final class TerminalPanel extends JComponent {
      * encoded for the terminal input listeners.
      */
     public boolean emitPasteText(String text) {
+        return emitPasteText(text, () -> true, bytes -> emitInput(TerminalInputSource.OTHER, bytes));
+    }
+
+    /** Applies the shared paste review and sends the resulting bytes through the supplied guarded writer. */
+    public boolean emitPasteText(String text, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
         if (text == null || text.isEmpty()) {
             return false;
         }
-        BooleanSupplier isCurrent = pasteTargetGuard.get();
+        BooleanSupplier currentTarget = pasteTargetGuard.get();
+        BooleanSupplier isCurrent = () -> currentTarget.getAsBoolean() && permitted.getAsBoolean();
+        if (!isCurrent.getAsBoolean()) {
+            return false;
+        }
         PasteInspectionResult inspectionResult = pasteInspector.inspect(text);
         TerminalPastePolicyContext policyContext = new TerminalPastePolicyContext(
                 preferences.pastePolicy(),
@@ -739,19 +748,19 @@ public final class TerminalPanel extends JComponent {
                 screen.bracketedPaste(),
                 inspectionResult.findings()
                                 .size());
-        return sendComposedText(textToPaste, false);
+        return sendComposedText(textToPaste, false, writer);
     }
 
     /** Sends text explicitly submitted from the local Command Editor. */
     public boolean sendEditorText(String text, boolean enter) {
-        return text != null && !text.isEmpty() && sendComposedText(text, enter);
+        return text != null && !text.isEmpty() && sendComposedText(text, enter, bytes -> emitInput(TerminalInputSource.OTHER, bytes));
     }
 
-    private boolean sendComposedText(String text, boolean enter) {
+    private boolean sendComposedText(String text, boolean enter, java.util.function.Predicate<byte[]> writer) {
         scrollToBottom();
         final byte[] pasteBytes = inputEncoder.encodePaste(text, screen.bracketedPaste(), enter);
         try {
-            return emitInput(TerminalInputSource.OTHER, pasteBytes);
+            return writer.test(pasteBytes);
         } finally {
             java.util.Arrays.fill(pasteBytes, (byte) 0);
         }

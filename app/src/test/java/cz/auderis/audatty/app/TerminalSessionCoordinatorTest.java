@@ -1193,6 +1193,52 @@ class TerminalSessionCoordinatorTest {
     /**
      * Coordinates the should record policy decisions for clipboard and hyperlink events helper behavior for the surrounding workflow.
      */
+    @Test
+    void shouldAssociateOnlyTheNextPairedMarkersWithTheSubmittedCommand() throws Exception {
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            connector.listener.onEvent(SshShellSessionEvent.output(
+                    "\u001B]133;D;2\u0007\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(StandardCharsets.UTF_8)));
+            awaitCondition(() -> coordinator.semanticStateSource().snapshot().shellState() == SessionShellState.PROMPT_IDLE);
+
+            assertThat(coordinator.submitMcpCommand("true\r", "operation-1", () -> true)).isTrue();
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
+            assertThat(coordinator.commandCompletion("operation-1")).isEmpty();
+            connector.listener.onEvent(SshShellSessionEvent.output(
+                    "\u001B]133;C\u0007done\r\n\u001B]133;D;7\u0007".getBytes(StandardCharsets.UTF_8)));
+            awaitCondition(() -> coordinator.commandCompletion("operation-1").isPresent());
+            assertThat(coordinator.commandCompletion("operation-1").orElseThrow().exitStatus()).isEqualTo(7);
+            assertThat(coordinator.commandCompletion("operation-2")).isEmpty();
+        }
+    }
+
+    @Test
+    void shouldRecheckMcpPasteAuthorityAfterReview() throws Exception {
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            var current = new java.util.concurrent.atomic.AtomicBoolean(true);
+            var reviewed = new java.util.concurrent.atomic.AtomicBoolean();
+            SwingUtilities.invokeAndWait(() -> {
+                panel.setPastePolicyEvaluator(_ -> new cz.auderis.audatty.terminal.swing.TerminalPastePolicyDecision(
+                        cz.auderis.audatty.terminal.swing.TerminalPastePolicyOutcome.REVIEW, "test", java.util.List.of()));
+                panel.setPasteReviewer(_ -> {
+                    reviewed.set(true);
+                    current.set(false);
+                    return java.util.Optional.of(cz.auderis.audatty.terminal.core.paste.PasteInspectionAction.PASTE_AS_IS);
+                });
+            });
+            assertThat(coordinator.sendMcpPaste("line 1\nline 2", current::get)).isFalse();
+            assertThat(reviewed.get()).isTrue();
+            assertThat(connector.session.writes).isEmpty();
+        }
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
     void shouldKeepInputBoundUntilExplicitRetarget(boolean editor) throws Exception {

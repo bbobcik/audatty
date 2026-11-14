@@ -220,7 +220,7 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal command wait tool invoked sessionId={} timeoutMillis={}",
                 request.sessionId(),
                 request.timeoutMillis());
-        return sessionRegistry.waitForCommand(request.sessionId(), timeoutMillis(request.timeoutMillis()));
+        return sessionRegistry.waitForCommand(request.sessionId(), request.operationId(), timeoutMillis(request.timeoutMillis()));
     }
 
     @McpTool(

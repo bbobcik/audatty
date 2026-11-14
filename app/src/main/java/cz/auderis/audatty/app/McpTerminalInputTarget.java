@@ -13,6 +13,20 @@ interface McpTerminalInputTarget {
      */
     boolean sendMcpText(String text, BooleanSupplier permitted);
 
+    default boolean sendMcpPaste(String text, BooleanSupplier permitted) {
+        return false;
+    }
+
+    default boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted) {
+        return sendMcpText(text, permitted);
+    }
+
+    default java.util.Optional<CommandCompletion> commandCompletion(String operationId) {
+        return java.util.Optional.empty();
+    }
+
+    record CommandCompletion(Integer exitStatus, java.time.Instant observedAt) {}
+
     /**
      * Sends normalized key names through the normal terminal input path.
      */

@@ -165,7 +165,8 @@ class AppMcpTerminalControlTest {
 
         // Then
         assertThat(result.accepted()).isTrue();
-        assertThat(result.reasonCode()).isEqualTo("SUBMITTED_NO_COMPLETION_WAIT");
+        assertThat(result.reasonCode()).isEqualTo("SUBMITTED");
+        assertThat(result.operationId()).isNotBlank();
         assertThat(result.characterCount()).isEqualTo(6);
         assertThat(inputTarget.textInputs).containsExactly("uptime\r");
     }

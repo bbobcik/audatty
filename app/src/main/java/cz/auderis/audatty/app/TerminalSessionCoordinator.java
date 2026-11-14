@@ -70,6 +70,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final CommandRanges commandRanges = new CommandRanges();
+    private PendingMcpCommand pendingMcpCommand;
+    private String runningMcpCommand;
+    private final java.util.LinkedHashMap<String, McpTerminalInputTarget.CommandCompletion> mcpCompletions =
+            new java.util.LinkedHashMap<>();
+
+    private record PendingMcpCommand(String id, long expiresAt, java.util.concurrent.atomic.AtomicBoolean sent) {}
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
     private SessionConnectionAttempt captureAttempt;
@@ -174,6 +180,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
         if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
             commandRanges.observe(event);
+            observeMcpCommand(event);
         }
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
@@ -195,6 +202,31 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     List<CommandRanges.Block> commandRanges() {
         return commandRanges.snapshot();
+    }
+
+    private void observeMcpCommand(TerminalSemanticEvent event) {
+        String marker = event.attributes().get("marker");
+        if ("C".equals(marker)) {
+            runningMcpCommand = pendingMcpCommand != null && pendingMcpCommand.sent().get()
+                    && monotonicNanos.getAsLong() < pendingMcpCommand.expiresAt() ? pendingMcpCommand.id() : null;
+            pendingMcpCommand = null;
+        } else if ("D".equals(marker) && runningMcpCommand != null) {
+            String completed = runningMcpCommand;
+            runningMcpCommand = null;
+            String rawStatus = event.attributes().getOrDefault("parameters", "").split(";", 2)[0];
+            try {
+                int status = Integer.parseInt(rawStatus);
+                mcpCompletions.put(completed, new McpTerminalInputTarget.CommandCompletion(status, java.time.Instant.now()));
+                while (mcpCompletions.size() > 16) {
+                    mcpCompletions.pollFirstEntry();
+                }
+            } catch (NumberFormatException ignored) {
+                // Missing or malformed status has no correlated completion.
+            }
+        } else if ("A".equals(marker)) {
+            pendingMcpCommand = null;
+            runningMcpCommand = null;
+        }
     }
 
     /**
@@ -327,6 +359,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             terminalPanel.resetConnectionState();
             commandRanges.reset();
             semanticModel.resetShellObservations();
+            pendingMcpCommand = null;
+            runningMcpCommand = null;
+            mcpCompletions.clear();
         }
         endRawCapture();
         sensitiveAttempt = null;
@@ -915,7 +950,71 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     @Override
     public boolean sendMcpText(String text, BooleanSupplier permitted) {
-        return withCurrentAttempt(() -> permitted.getAsBoolean() && sendMcpTextOnEdt(text, permitted));
+        return withCurrentAttempt(() -> {
+            if (!permitted.getAsBoolean()) {
+                return false;
+            }
+            invalidateMcpCommand();
+            return sendMcpTextOnEdt(text, permitted);
+        });
+    }
+
+    @Override
+    public boolean sendMcpPaste(String text, BooleanSupplier permitted) {
+        return withCurrentAttempt(() -> terminalPanel.emitPasteText(text, permitted,
+                bytes -> {
+                    invalidateMcpCommand();
+                    return writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER, permitted);
+                }));
+    }
+
+    @Override
+    public boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted) {
+        return withCurrentAttempt(() -> {
+            if (!permitted.getAsBoolean()) {
+                return false;
+            }
+            var snapshot = semanticModel.snapshot();
+            var observed = snapshot.shellState();
+            if (pendingMcpCommand != null && monotonicNanos.getAsLong() >= pendingMcpCommand.expiresAt()) {
+                pendingMcpCommand = null;
+            }
+            if (runningMcpCommand != null || pendingMcpCommand != null || text == null || text.isEmpty()) {
+                return false;
+            }
+            int last = text.length() - 1;
+            boolean singleLine = (text.charAt(last) == '\r' || text.charAt(last) == '\n')
+                    && text.substring(0, text.length() - 1).chars().noneMatch(Character::isISOControl);
+            if (singleLine && observed == cz.auderis.audatty.app.semantic.SessionShellState.PROMPT_IDLE) {
+                var sent = new java.util.concurrent.atomic.AtomicBoolean();
+                pendingMcpCommand = new PendingMcpCommand(operationId, monotonicNanos.getAsLong()
+                        + TimeUnit.SECONDS.toNanos(10), sent);
+                boolean submitted = sendMcpTextOnEdt(text, () -> {
+                    boolean allowed = permitted.getAsBoolean();
+                    if (allowed) {
+                        sent.set(true);
+                    }
+                    return allowed;
+                });
+                if (!submitted) {
+                    pendingMcpCommand = null;
+                }
+                return submitted;
+            }
+            return sendMcpTextOnEdt(text, permitted);
+        });
+    }
+
+    @Override
+    public java.util.Optional<McpTerminalInputTarget.CommandCompletion> commandCompletion(String operationId) {
+        var value = new java.util.concurrent.atomic.AtomicReference<McpTerminalInputTarget.CommandCompletion>();
+        withCurrentAttempt(() -> {
+            if (captureInputTarget().getAsBoolean()) {
+                value.set(mcpCompletions.get(operationId));
+            }
+            return true;
+        });
+        return java.util.Optional.ofNullable(value.get());
     }
 
     private boolean sendMcpTextOnEdt(String text, BooleanSupplier permitted) {
@@ -944,7 +1043,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     @Override
     public boolean sendMcpKeys(List<String> keyNames, BooleanSupplier permitted) {
-        return withCurrentAttempt(() -> permitted.getAsBoolean() && sendMcpKeysOnEdt(keyNames, permitted));
+        return withCurrentAttempt(() -> {
+            if (!permitted.getAsBoolean()) {
+                return false;
+            }
+            invalidateMcpCommand();
+            return sendMcpKeysOnEdt(keyNames, permitted);
+        });
     }
 
     private boolean sendMcpKeysOnEdt(List<String> keyNames, BooleanSupplier permitted) {
@@ -1018,7 +1123,17 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
-        return withCurrentAttempt(() -> writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source)));
+        return withCurrentAttempt(() -> {
+            if (source != TerminalInputSource.TERMINAL_REPLY) {
+                invalidateMcpCommand();
+            }
+            return writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
+        });
+    }
+
+    private void invalidateMcpCommand() {
+        pendingMcpCommand = null;
+        runningMcpCommand = null;
     }
 
     private RawCommunicationPacketKind packetKind(TerminalInputSource source) {
