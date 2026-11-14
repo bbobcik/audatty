@@ -340,7 +340,14 @@ public final class TerminalInputEncoder {
      * end markers when the remote application enabled bracketed paste mode.
      */
     public byte[] encodePaste(String text, boolean bracketedPaste) {
+        return encodePaste(text, bracketedPaste, false);
+    }
+
+    byte[] encodePaste(String text, boolean bracketedPaste, boolean enter) {
         String value = bracketedPaste ? "\u001B[200~" + text + "\u001B[201~" : text;
+        if (enter) {
+            value += '\r';
+        }
         return value.getBytes(StandardCharsets.UTF_8);
     }
 }

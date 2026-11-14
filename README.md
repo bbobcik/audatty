@@ -35,6 +35,8 @@ work.
 - Active session close asks for confirmation when the session can still disconnect.
 - `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active
   session.
+  Editor sends skip paste review because you submit the text explicitly from the editor.
+  `Send + Enter` sends Enter after the text and any bracketed-paste closing marker.
 - `Terminal > Input Sequences` manages persisted manual snippets and replays them to the selected active session.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
 - Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.

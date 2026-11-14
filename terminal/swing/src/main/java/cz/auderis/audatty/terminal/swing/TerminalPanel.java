@@ -731,8 +731,17 @@ public final class TerminalPanel extends JComponent {
                 screen.bracketedPaste(),
                 inspectionResult.findings()
                                 .size());
+        return sendComposedText(textToPaste, false);
+    }
+
+    /** Sends text explicitly submitted from the local Command Editor. */
+    public boolean sendEditorText(String text, boolean enter) {
+        return text != null && !text.isEmpty() && sendComposedText(text, enter);
+    }
+
+    private boolean sendComposedText(String text, boolean enter) {
         scrollToBottom();
-        final byte[] pasteBytes = inputEncoder.encodePaste(textToPaste, screen.bracketedPaste());
+        final byte[] pasteBytes = inputEncoder.encodePaste(text, screen.bracketedPaste(), enter);
         try {
             return emitInput(TerminalInputSource.OTHER, pasteBytes);
         } finally {

@@ -32,6 +32,23 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalPanelTest {
+    @ParameterizedTest
+    @CsvSource({"false,false", "false,true", "true,false", "true,true"})
+    void sendsEditorTextWithoutPasteReviewAndWithEnterOutsideTheMarkers(boolean bracketed, boolean enter) {
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));
+        if (bracketed) {
+            panel.acceptOutput("\u001B[?2004h".getBytes(StandardCharsets.UTF_8));
+        }
+        panel.setPastePolicyEvaluator(context -> { throw new AssertionError("Editor send requested paste policy"); });
+        List<String> writes = new ArrayList<>();
+        panel.addInputListener(bytes -> writes.add(new String(bytes, StandardCharsets.UTF_8)));
+
+        String text = "echo one\necho two\n";
+        String payload = bracketed ? "\u001B[200~" + text + "\u001B[201~" : text;
+        assertThat(panel.sendEditorText(text, enter)).isTrue();
+        assertThat(writes).containsExactly(payload + (enter ? "\r" : ""));
+    }
+
     @Test
     void pasteReportsListenerRejection() {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));

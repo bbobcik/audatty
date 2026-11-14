@@ -467,7 +467,8 @@ public final class MainWindowFactory {
     private void showCommandEditor(JFrame frame) {
         log.info("Command editor requested");
         if (commandEditorDialog == null) {
-            commandEditorDialog = new CommandEditorDialog(frame, text -> selectedSession().ifPresent(session -> session.terminalPanel.emitPasteText(text)));
+            commandEditorDialog = new CommandEditorDialog(frame, (text, enter) -> selectedSession()
+                    .ifPresent(session -> session.terminalPanel.sendEditorText(text, enter)));
         }
         commandEditorDialog.showDialog();
     }
@@ -477,9 +478,9 @@ public final class MainWindowFactory {
      */
     private void showCommandEditor(JFrame frame, ActiveSessionNode session, BooleanSupplier isCurrent, String text) {
         log.info("Command editor requested with initial text lineCount={} characterCount={}", lineCount(text), text == null ? 0 : text.length());
-        CommandEditorDialog editor = new CommandEditorDialog(frame, commandText -> {
+        CommandEditorDialog editor = new CommandEditorDialog(frame, (commandText, enter) -> {
             if (isCurrent.getAsBoolean()) {
-                session.terminalPanel.emitPasteText(commandText);
+                session.terminalPanel.sendEditorText(commandText, enter);
             }
         });
         trackSessionDialog(session, editor);

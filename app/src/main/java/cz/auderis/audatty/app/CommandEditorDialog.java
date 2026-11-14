@@ -12,7 +12,7 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 
 /**
  * Provides command editor dialog behavior for desktop application code.
@@ -22,12 +22,12 @@ final class CommandEditorDialog extends JDialog {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient Consumer<String> sender;
+    private final transient BiConsumer<String, Boolean> sender;
     private final JTextArea editor;
     private final JButton sendButton;
     private final JButton sendEnterButton;
 
-    CommandEditorDialog(JFrame owner, Consumer<String> sender) {
+    CommandEditorDialog(JFrame owner, BiConsumer<String, Boolean> sender) {
         super(owner, "Command Editor", false);
         this.sender = sender;
         this.editor = new JTextArea(12, 72);
@@ -49,16 +49,8 @@ final class CommandEditorDialog extends JDialog {
         editor.getDocument()
               .addDocumentListener((SimpleDocumentListener) event -> updateButtons());
 
-        sendButton.addActionListener(event -> {
-            final String editorText = editor.getText();
-            final String commandText = CommandEditorModel.exact(editorText);
-            send(commandText);
-        });
-        sendEnterButton.addActionListener(event -> {
-            final String editorText = editor.getText();
-            final String commandText = CommandEditorModel.withEnter(editorText);
-            send(commandText);
-        });
+        sendButton.addActionListener(event -> send(false));
+        sendEnterButton.addActionListener(event -> send(true));
         JButton clearButton = new JButton("Clear");
         clearButton.addActionListener(event -> editor.setText(""));
 
@@ -83,11 +75,12 @@ final class CommandEditorDialog extends JDialog {
     /**
      * Coordinates the send helper behavior for the surrounding workflow.
      */
-    private void send(String text) {
+    private void send(boolean enter) {
+        String text = editor.getText();
         if (!CommandEditorModel.canSend(text)) {
             return;
         }
-        sender.accept(text);
+        sender.accept(text, enter);
     }
 
     void replaceTextAndShow(String text) {
