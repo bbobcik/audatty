@@ -814,11 +814,12 @@ public final class MainWindowFactory {
                             JOptionPane.WARNING_MESSAGE);
                     return;
                 }
-                var parameters = new SshConnectionParameters(profile.host(), profile.port(), profile.username(),
-                        new SshAuthentication.PublicKeyFile(keyFile), toSshAntiIdlePolicy(profile.antiIdleSettings()),
-                        toSshKeepalivePolicy(profile.keepaliveSettings()), toSshPortForwardingRules(profile.portForwardingRules()));
                 BooleanSupplier currentProfile = () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile() == profile
                         && effectiveSettings(server).equals(effective);
+                var parameters = new SshConnectionParameters(profile.host(), profile.port(), profile.username(),
+                        new SshAuthentication.PublicKeyFile(keyFile, SwingSshAuthPrompt.passphrase(frame, currentProfile)),
+                        toSshAntiIdlePolicy(profile.antiIdleSettings()), toSshKeepalivePolicy(profile.keepaliveSettings()),
+                        toSshPortForwardingRules(profile.portForwardingRules()));
                 ReviewedSshRouteDialog.show(frame, parameters, currentProfile)
                         .ifPresent(approved -> MainWindowFactory.this.openSession(frame, server, Optional.of(approved), currentProfile));
             }

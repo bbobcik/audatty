@@ -54,7 +54,7 @@ final class ReviewedSshRouteDialog {
                 return Optional.empty();
             }
             try {
-                var route = dialog.build(destination);
+                var route = dialog.build(owner, destination, currentProfile);
                 var path = new JTextArea(8, 46);
                 path.setEditable(false);
                 path.setLineWrap(true);
@@ -81,10 +81,10 @@ final class ReviewedSshRouteDialog {
         return path.append("Destination\n").append(route.destination()).toString();
     }
 
-    private SshReviewedRoute build(SshConnectionParameters destination) {
+    private SshReviewedRoute build(JFrame owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
         var target = new SshReviewedRoute.Hop(destination.host(), destination.port(), destination.username(),
                 destinationPin.getText().strip(), destination.authentication());
-        return new SshReviewedRoute(name.getText().strip(), bastions.stream().map(HopEditor::read).toList(), target, () -> true);
+        return new SshReviewedRoute(name.getText().strip(), bastions.stream().map(hop -> hop.read(owner, currentProfile)).toList(), target, () -> true);
     }
 
     private void addHop() {
@@ -151,7 +151,7 @@ final class ReviewedSshRouteDialog {
             panel.add(field, "growx, wrap");
         }
 
-        SshReviewedRoute.Hop read() {
+        SshReviewedRoute.Hop read(JFrame owner, BooleanSupplier currentProfile) {
             int sshPort;
             try {
                 sshPort = Integer.parseInt(port.getText().strip());
@@ -162,7 +162,8 @@ final class ReviewedSshRouteDialog {
                 throw new IllegalArgumentException("Choose a private key for each bastion.");
             }
             return new SshReviewedRoute.Hop(host.getText().strip(), sshPort, account.getText().strip(),
-                    fingerprint.getText().strip(), new SshAuthentication.PublicKeyFile(Path.of(key.getText())));
+                    fingerprint.getText().strip(), new SshAuthentication.PublicKeyFile(Path.of(key.getText()),
+                    SwingSshAuthPrompt.passphrase(owner, currentProfile)));
         }
     }
 }
