@@ -238,6 +238,8 @@ class TerminalSessionCoordinatorTest {
             assertThat(listeners.poll(5, TimeUnit.SECONDS)).isNotNull();
             awaitCondition(coordinator::canDisconnect);
             var sensitiveTarget = coordinator.captureInputTarget();
+            var evidenceTarget = coordinator.captureEvidenceTarget();
+            assertThat(coordinator.terminalEvidenceAvailable()).isTrue();
             var reviewed = new AtomicBoolean();
             AtomicBoolean pasted = new AtomicBoolean();
             var reviewFinished = new CountDownLatch(1);
@@ -265,6 +267,8 @@ class TerminalSessionCoordinatorTest {
             assertThat(reviewFinished.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(reviewed.get()).isTrue();
             assertThat(pasted.get()).isFalse();
+            assertThat(evidenceTarget.getAsBoolean()).isFalse();
+            assertThat(coordinator.terminalEvidenceAvailable()).isFalse();
             assertThat(coordinator.sendSensitiveText("old secret".toCharArray(), sensitiveTarget)).isFalse();
             assertThat(coordinator.sendSensitiveText("current".toCharArray())).isTrue();
             awaitWrites(coordinator);
@@ -1082,6 +1086,7 @@ class TerminalSessionCoordinatorTest {
             coordinator.connect(parameters());
             awaitConnection(connector, coordinator);
             SwingUtilities.invokeAndWait(() -> assertThat(coordinator.beginRawCapture()).isTrue());
+            assertThat(coordinator.terminalEvidenceAvailable()).isTrue();
         }
 
         // When
@@ -1095,6 +1100,7 @@ class TerminalSessionCoordinatorTest {
             connector.listener.onEvent(SshShellSessionEvent.output("secret\n".getBytes(StandardCharsets.UTF_8)));
             SwingUtilities.invokeAndWait(() -> assertThat(coordinator.beginRawCapture()).isFalse());
             assertThat(coordinator.rawCommunicationCapture().snapshot()).isEmpty();
+            assertThat(coordinator.terminalEvidenceAvailable()).isFalse();
             assertThat(coordinator.semanticStateSource()
                                   .snapshot()
                                   .recentLocalActivities())

@@ -10,6 +10,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,7 +48,7 @@ class CommandRangesTest {
     private static TerminalParser parser(TerminalScreen screen, CommandRanges ranges) {
         return new TerminalParser(screen, TerminalParserOptions.defaults(), event -> {
             if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
-                ranges.observe(event);
+                ranges.observe(event, Instant.EPOCH);
             }
         });
     }

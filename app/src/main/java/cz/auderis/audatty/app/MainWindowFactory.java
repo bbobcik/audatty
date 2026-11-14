@@ -172,6 +172,7 @@ public final class MainWindowFactory {
     private Action inputSequencesAction;
     private Action sensitiveInputAction;
     private Action sessionDiagnosticsAction;
+    private Action incidentEvidenceAction;
     private Action specialKeyModeAction;
     private Action presentationModeAction;
     private Action addGroupAction;
@@ -394,6 +395,7 @@ public final class MainWindowFactory {
                 focusTreeAction,
                 diagnosticsAction,
                 liveCommunicationAction,
+                incidentEvidenceAction,
                 mcpStatusAction,
                 resetAccessAction,
                 action("Credential Migration", () -> CredentialMigrationDialog.show(frame, settingsStore, shutdown::acceptsSessions)),
@@ -430,6 +432,7 @@ public final class MainWindowFactory {
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
         sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
         sessionDiagnosticsAction = action("Session Diagnostics", () -> showSessionDiagnostics(frame));
+        incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
         addGroupAction = action("Add Group", () -> addGroup(frame));
         addServerAction = action("Add Server", () -> addServer(frame));
@@ -1573,6 +1576,22 @@ public final class MainWindowFactory {
         DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer());
     }
 
+    private void showIncidentEvidence(JFrame frame) {
+        selectedSession().ifPresent(session -> {
+            DefaultMutableTreeNode node = findNode(session);
+            if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
+                    && parent.getUserObject() instanceof ServerNode server) {
+                String profileKey = connectionNodeKey(server).externalForm();
+                var identity = session.coordinator.semanticStateSource().snapshot().identity();
+                var summaries = identity.map(target -> probeHistory.forTarget(new HumanProbeDialog.Target(
+                        profileKey, target.remoteHost(), target.remotePort(), target.username())).stream()
+                        .map(value -> new IncidentEvidence.ProbeSummary(profileKey, target.remoteHost(), target.remotePort(),
+                                target.username(), value.observedAt(), value.result())).toList()).orElseGet(List::of);
+                IncidentEvidenceDialog.show(frame, session, profileKey, summaries);
+            }
+        });
+    }
+
     private void showLiveCommunication(JFrame frame) {
         log.info("Live communication diagnostics requested");
         selectedSession().ifPresent(session -> {
@@ -1766,7 +1785,7 @@ public final class MainWindowFactory {
             if (connectAction != null) {
                 for (Action action : List.of(connectAction, disconnectAction, reconnectAction, closeSessionAction,
                         copyAction, captureAction, commandHistoryAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
-                        sessionDiagnosticsAction, specialKeyModeAction, presentationModeAction, addGroupAction,
+                        sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction)) {
                     action.setEnabled(false);
@@ -1791,6 +1810,7 @@ public final class MainWindowFactory {
         sensitiveInputAction.setEnabled(selectedSession.map(session -> session.coordinator.canDisconnect())
                                                        .orElse(false));
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
+        incidentEvidenceAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
         presentationModeAction.setEnabled(hasSelectedSession || PresentationWindow.isPresenting());
         if (liveCommunicationAction != null) {

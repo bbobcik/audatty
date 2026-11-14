@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.terminal.core.TerminalCapture;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 
+import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
@@ -17,13 +18,13 @@ final class CommandRanges {
         }
     }
 
-    record Block(Position command, Position output, Position end, Integer exitCode) {}
+    record Block(Position command, Position output, Position end, Integer exitCode, Instant completedAt) {}
 
     private final ArrayDeque<Block> completed = new ArrayDeque<>();
     private Position command;
     private Position output;
 
-    void observe(TerminalSemanticEvent event) {
+    void observe(TerminalSemanticEvent event, Instant observedAt) {
         Map<String, String> values = event.attributes();
         Position position = parsePosition(values);
         switch (values.getOrDefault("marker", "")) {
@@ -43,7 +44,7 @@ final class CommandRanges {
                         && (position.line() > output.line()
                         || (position.line() == output.line() && position.column() > output.column()))) {
                     completed.addLast(new Block(command != null && command.epoch() == output.epoch() ? command : null,
-                            output, position, exitCode(values.get("parameters"))));
+                            output, position, exitCode(values.get("parameters")), observedAt));
                     if (completed.size() > LIMIT) {
                         completed.removeFirst();
                     }

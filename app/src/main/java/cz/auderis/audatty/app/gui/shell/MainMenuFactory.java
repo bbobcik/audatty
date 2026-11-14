@@ -34,6 +34,7 @@ public final class MainMenuFactory {
             Action focusConnectionTreeAction,
             Action diagnosticsAction,
             Action liveCommunicationAction,
+            Action incidentEvidenceAction,
             Action mcpStatusAction,
             Action resetMcpAccessAction,
             Action credentialMigrationAction,
@@ -82,6 +83,7 @@ public final class MainMenuFactory {
         JMenu diagnostics = new JMenu("Diagnostics");
         diagnostics.add(new JMenuItem(diagnosticsAction));
         diagnostics.add(new JMenuItem(liveCommunicationAction));
+        diagnostics.add(new JMenuItem(incidentEvidenceAction));
 
         JMenu help = new JMenu("Help");
         help.add(diagnostics);

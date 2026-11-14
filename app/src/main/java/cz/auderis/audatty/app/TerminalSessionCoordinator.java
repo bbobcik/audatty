@@ -85,7 +85,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final CompletableFuture<Void> disposal = new CompletableFuture<>();
     private final Set<String> failedForwardingRules = new HashSet<>();
     private Exception cleanupFailure;
-    private boolean hasAttemptedConnection;
+    private long connectionAttemptsStarted;
+    private boolean evidenceTerminalSensitive;
     private volatile boolean closed;
     private volatile ExecutionContext.Environment environment = ExecutionContext.Environment.UNSPECIFIED;
     private volatile SessionConnectionAttempt currentAttempt;
@@ -182,7 +183,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
         if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
-            commandRanges.observe(event);
+            commandRanges.observe(event, java.time.Instant.now());
             observeMcpCommand(event);
         }
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
@@ -205,6 +206,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     List<CommandRanges.Block> commandRanges() {
         return commandRanges.snapshot();
+    }
+
+    /** Screen rows and frozen selections can outlive the attempt that produced them. */
+    boolean terminalEvidenceAvailable() {
+        return connectionAttemptsStarted == 1 && !evidenceTerminalSensitive;
+    }
+
+    BooleanSupplier captureEvidenceTarget() {
+        long expected = connectionAttemptsStarted;
+        return () -> !closed && expected == connectionAttemptsStarted;
     }
 
     private void observeMcpCommand(TerminalSemanticEvent event) {
@@ -358,7 +369,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (!canConnect()) {
             return;
         }
-        if (hasAttemptedConnection) {
+        if (connectionAttemptsStarted > 0) {
             terminalPanel.resetConnectionState();
             commandRanges.reset();
             semanticModel.resetShellObservations();
@@ -368,7 +379,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         endRawCapture();
         sensitiveAttempt = null;
-        hasAttemptedConnection = true;
+        connectionAttemptsStarted++;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
                 this::applyOutput, this::publishOutputState, this::handleWriteFailure);
         currentAttempt = attempt;
@@ -875,6 +886,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_SENSITIVE);
             if (emitted) {
                 sensitiveAttempt = currentAttempt;
+                evidenceTerminalSensitive = true;
                 endRawCapture();
                 Map<String, String> attributes = new LinkedHashMap<>();
                 attributes.put("characters", Integer.toString(text.length));

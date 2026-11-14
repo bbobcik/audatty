@@ -22,6 +22,7 @@ class MainMenuFactoryTest {
     @CsvSource(textBlock = """
             0, Application log
             1, Live communication
+            2, Export Incident Evidence
             """)
     void shouldPlaceDiagnosticActionsUnderDiagnosticsSubmenu(int menuIndex, String expectedText) {
         // Given
@@ -42,6 +43,7 @@ class MainMenuFactoryTest {
                 action("Focus Connection Tree"),
                 action("Application log"),
                 action("Live communication"),
+                action("Export Incident Evidence"),
                 action("MCP Status"),
                 action("Reset AI access"),
                 action("Credential Migration"),
