@@ -19,6 +19,7 @@ import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeStatus;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.server.Environment;
@@ -168,7 +169,12 @@ class SshTelemetrySinksTest {
                 var pins = new FileKnownHostsStore(home.resolve("fixture-known-hosts"));
                 pins.store(HostKeyIdentity.fromPublicKey(LOOPBACK, port, hostKey.getPublic()));
                 var hostPolicy = new HostKeyPolicy(pins, _ -> HostKeyDecision.REJECT);
-                var clients = new SshClientFactory();
+                var clients = new SshClientFactory() {
+                    @Override
+                    protected HostConfigEntryResolver hostConfigResolver() {
+                        return HostConfigEntryResolver.EMPTY;
+                    }
+                };
                 var good = parameters(port, MARKER);
                 var bad = parameters(port, REJECTED_MARKER);
 

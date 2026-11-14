@@ -1,0 +1,259 @@
+package cz.auderis.audatty.ssh;
+
+import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
+import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
+import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
+import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
+import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
+import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
+import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
+import cz.auderis.audatty.ssh.probe.SshProbeStatus;
+import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
+import org.apache.sshd.common.keyprovider.KeyPairProvider;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.SessionListener;
+import org.apache.sshd.server.Environment;
+import org.apache.sshd.server.ExitCallback;
+import org.apache.sshd.server.SshServer;
+import org.apache.sshd.server.channel.ChannelSession;
+import org.apache.sshd.server.command.Command;
+import org.apache.sshd.sftp.server.SftpSubsystemFactory;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.InterruptedIOException;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.security.KeyPair;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static java.util.concurrent.TimeUnit.SECONDS;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+class SshPurposeConnectionTest {
+    private static final String HOST = "127.0.0.1";
+    private static final String ACCOUNT = "fixture-user";
+    private static final SshProbeDefinition PROBE = SshProbeDefinition.readOnly("fixture", "Fixture", "", "fixture", List.of());
+    @TempDir
+    Path directory;
+
+    @ParameterizedTest
+    @EnumSource(SshSessionAuthentication.Purpose.class)
+    void honorsTrustAndSelectedPublicKeyForEveryPurpose(SshSessionAuthentication.Purpose purpose) throws Exception {
+        try (var fixture = new Fixture()) {
+            var rejected = new AtomicInteger();
+            assertThatThrownBy(() -> fixture.run(purpose,
+                    new HostKeyPolicy(fixture.pins, _ -> {
+                        rejected.incrementAndGet();
+                        return HostKeyDecision.REJECT;
+                    }))).isInstanceOf(IOException.class);
+            assertThat(rejected).hasValue(1);
+            assertThat(fixture.authenticated).hasValue(0);
+
+            var accepted = new AtomicInteger();
+            var policy = new HostKeyPolicy(fixture.pins, _ -> {
+                accepted.incrementAndGet();
+                return HostKeyDecision.TRUST_AND_STORE;
+            });
+            fixture.run(purpose, policy);
+            fixture.run(purpose, policy);
+            assertThat(accepted).hasValue(1);
+            assertThat(fixture.authenticated).hasValue(2);
+            assertThat(fixture.pins.find(HOST, fixture.parameters.port())).isPresent();
+        }
+    }
+
+    @Test
+    void newerOperationsRecheckTrustAndHaveIndependentAttempts() throws Exception {
+        try (var fixture = new Fixture()) {
+            var policy = new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE);
+            var connector = new ApacheMinaSshShellSessionConnector(fixture.clients, policy);
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients, policy);
+            try (var shell = connector.connect(fixture.parameters, new TerminalSize(80, 24), _ -> {});
+                 var sftp = setup.openSftp(fixture.parameters)) {
+                SshConnectionBinding shellBinding = shell.connectionBinding().orElseThrow();
+                assertThat(shellBinding.host()).isEqualTo(HOST);
+                assertThat(shellBinding.port()).isEqualTo(fixture.parameters.port());
+                assertThat(shellBinding.account()).isEqualTo(ACCOUNT);
+                assertThat(shellBinding.hostKey().status()).isEqualTo(HostKeyVerificationStatus.TRUSTED_NEW_KEY);
+                assertThat(sftp.binding().purpose()).isEqualTo(SshSessionAuthentication.Purpose.SFTP);
+                try (var probe = setup.openProbe(fixture.parameters, PROBE.command())) {
+                    assertThat(probe.binding().purpose()).isEqualTo(SshSessionAuthentication.Purpose.PROBE);
+                    assertThat(probe.binding().hostKey().status()).isEqualTo(HostKeyVerificationStatus.KNOWN_MATCH);
+                    assertThat(Set.of(shellBinding.attemptId(), sftp.binding().attemptId(), probe.binding().attemptId())).hasSize(3);
+                    assertThat(fixture.live).hasSize(3);
+                }
+
+                assertThat(sftp.channel().stat("/fixture.txt").getSize()).isEqualTo(7);
+                assertThat(shell.state()).isEqualTo(SshConnectionState.CONNECTED);
+
+                // Change the accepted pin while the shell and SFTP leases remain open.
+                KeyPair differentKey = java.security.KeyPairGenerator.getInstance("RSA").generateKeyPair();
+                Files.delete(directory.resolve("known-hosts"));
+                fixture.pins.store(HostKeyIdentity.fromPublicKey(HOST, fixture.parameters.port(), differentKey.getPublic()));
+                assertThatThrownBy(() -> setup.openProbe(fixture.parameters, PROBE.command())).isInstanceOf(IOException.class);
+                assertThat(fixture.authenticated).hasValue(3);
+            }
+        }
+    }
+
+    @Test
+    void cancellingAnOpenProbeReleasesItsCommandAndTransport() throws Exception {
+        try (var fixture = new Fixture(false)) {
+            var policy = new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE);
+            var probe = new ApacheMinaSshProbeExecutor(fixture.clients, policy);
+            var result = new CompletableFuture<Throwable>();
+            Thread worker = Thread.ofVirtual().start(() -> {
+                try {
+                    probe.execute(fixture.parameters, PROBE);
+                    result.complete(null);
+                } catch (IOException failure) {
+                    result.complete(failure);
+                }
+            });
+            assertThat(fixture.commandStarted.await(5, SECONDS)).isTrue();
+            worker.interrupt();
+            assertThat(result.get(4, SECONDS)).isInstanceOf(InterruptedIOException.class);
+            assertThat(fixture.commandDestroyed.await(5, SECONDS)).isTrue();
+            assertThat(fixture.transportClosed.await(5, SECONDS)).isTrue();
+        }
+    }
+
+    private final class Fixture implements AutoCloseable {
+        private final AtomicInteger authenticated = new AtomicInteger();
+        private final Set<Session> live = ConcurrentHashMap.newKeySet();
+        private final SshClientFactory clients = new SshClientFactory() {
+            @Override
+            protected HostConfigEntryResolver hostConfigResolver() {
+                return HostConfigEntryResolver.EMPTY;
+            }
+        };
+        private final FileKnownHostsStore pins = new FileKnownHostsStore(directory.resolve("known-hosts"));
+        private final SshServer server = SshServer.setUpDefaultServer();
+        private final CountDownLatch commandStarted = new CountDownLatch(1);
+        private final CountDownLatch commandDestroyed = new CountDownLatch(1);
+        private final CountDownLatch transportClosed = new CountDownLatch(1);
+        private final SshConnectionParameters parameters;
+
+        Fixture() throws Exception {
+            this(true);
+        }
+
+        Fixture(boolean exitOnStart) throws Exception {
+            Path key = directory.resolve("fixture-key");
+            try (InputStream source = getClass().getResourceAsStream("/ssh/id_rsa_test")) {
+                Files.copy(source, key);
+            }
+            KeyPair selected = new SshPrivateKeyValidator().loadKeyPairs(key).getFirst();
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            server.setKeyPairProvider(KeyPairProvider.wrap(generator.generateKeyPair()));
+            server.setPublickeyAuthenticator((account, presented, _) ->
+                    ACCOUNT.equals(account) && KeyUtils.compareKeys(selected.getPublic(), presented));
+            server.addSessionListener(new SessionListener() {
+                @Override
+                public void sessionEvent(Session session, Event event) {
+                    if (event == Event.Authenticated) {
+                        live.add(session);
+                        authenticated.incrementAndGet();
+                    }
+                }
+
+                @Override
+                public void sessionClosed(Session session) {
+                    if (live.remove(session)) {
+                        transportClosed.countDown();
+                    }
+                }
+            });
+            var remote = Files.createDirectory(directory.resolve("remote"));
+            Files.writeString(remote.resolve("fixture.txt"), "fixture");
+            server.setFileSystemFactory(new VirtualFileSystemFactory(remote));
+            server.setSubsystemFactories(List.of(new SftpSubsystemFactory.Builder().build()));
+            server.setShellFactory(_ -> new FixtureCommand(false));
+            server.setCommandFactory((_, _) -> new FixtureCommand(exitOnStart));
+            server.setHost(HOST);
+            server.setPort(0);
+            server.start();
+            parameters = new SshConnectionParameters(HOST, server.getPort(), ACCOUNT, new SshAuthentication.PublicKeyFile(key));
+        }
+
+        void run(SshSessionAuthentication.Purpose purpose, HostKeyPolicy policy) throws Exception {
+            switch (purpose) {
+                case SHELL -> {
+                    var connector = new ApacheMinaSshShellSessionConnector(clients, policy);
+                    try (var session = connector.connect(parameters, new TerminalSize(80, 24), _ -> {})) {
+                        assertThat(session.connectionBinding().orElseThrow().purpose()).isEqualTo(purpose);
+                    }
+                }
+                case SFTP -> {
+                    var sftp = new ApacheMinaSftpTransferService(clients, policy);
+                    try {
+                        assertThat(sftp.list(parameters, ".")).extracting(SftpFileEntry::name).containsExactly("fixture.txt");
+                    } finally {
+                        sftp.closeAsync().toCompletableFuture().get(5, SECONDS);
+                    }
+                }
+                case PROBE -> {
+                    var probe = new ApacheMinaSshProbeExecutor(clients, policy);
+                    assertThat(probe.execute(parameters, PROBE).status()).isEqualTo(SshProbeStatus.SUCCEEDED);
+                }
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            server.close();
+        }
+
+        private final class FixtureCommand implements Command {
+            private final boolean exitOnStart;
+            private ExitCallback callback;
+
+            FixtureCommand(boolean exitOnStart) {
+                this.exitOnStart = exitOnStart;
+            }
+
+            @Override
+            public void start(ChannelSession channel, Environment environment) {
+                commandStarted.countDown();
+                if (exitOnStart) {
+                    callback.onExit(0);
+                }
+            }
+
+            @Override
+            public void destroy(ChannelSession channel) {
+                commandDestroyed.countDown();
+            }
+
+            @Override
+            public void setExitCallback(ExitCallback value) {
+                callback = value;
+            }
+
+            @Override
+            public void setInputStream(InputStream input) {}
+
+            @Override
+            public void setOutputStream(OutputStream output) {}
+
+            @Override
+            public void setErrorStream(OutputStream error) {}
+        }
+    }
+}

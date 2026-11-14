@@ -1,5 +1,7 @@
 package cz.auderis.audatty.ssh;
 
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
+
 import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
 import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
@@ -46,7 +48,13 @@ final class RealTuiAcceptanceIT {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(initial, 100));
         Object changed = new Object();
         AtomicReference<String> failure = new AtomicReference<>();
-        var connector = new ApacheMinaSshShellSessionConnector(new SshClientFactory(),
+        var clients = new SshClientFactory() {
+            @Override
+            protected HostConfigEntryResolver hostConfigResolver() {
+                return HostConfigEntryResolver.EMPTY;
+            }
+        };
+        var connector = new ApacheMinaSshShellSessionConnector(clients,
                 new HostKeyPolicy(new FileKnownHostsStore(tempDir.resolve("known_hosts")), identity -> HostKeyDecision.TRUST_AND_STORE));
         var parameters = new SshConnectionParameters(SSH.getHost(), SSH.getMappedPort(22), "audatty_bash",
                 new SshAuthentication.Password("secret".toCharArray()));

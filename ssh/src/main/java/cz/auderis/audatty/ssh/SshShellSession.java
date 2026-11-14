@@ -4,6 +4,7 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 
 import java.io.Closeable;
 import java.io.IOException;
+import java.util.Optional;
 
 /**
  * Defines the contract for ssh shell session integrations in SSH transport code.
@@ -12,6 +13,11 @@ import java.io.IOException;
 public interface SshShellSession extends Closeable {
 
     SshConnectionState state();
+
+    /** Verification evidence for this attempt when the underlying transport exposes it. */
+    default Optional<SshConnectionBinding> connectionBinding() {
+        return Optional.empty();
+    }
 
     void write(byte[] bytes) throws IOException;
 

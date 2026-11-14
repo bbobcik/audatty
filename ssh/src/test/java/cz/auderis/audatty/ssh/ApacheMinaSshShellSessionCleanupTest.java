@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -20,6 +21,39 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ApacheMinaSshShellSessionCleanupTest {
+
+    @Test
+    void cancellationBeforeTransportOpenStopsTheClient() throws Exception {
+        var clientStarted = new CountDownLatch(1);
+        var stopped = new AtomicInteger();
+        var connector = new ApacheMinaSshShellSessionConnector(() -> new SshClient() {
+            @Override
+            public void start() {
+                clientStarted.countDown();
+                Thread.currentThread().interrupt();
+            }
+
+            @Override
+            public void stop() {
+                assertThat(Thread.currentThread().isInterrupted()).isFalse();
+                stopped.incrementAndGet();
+            }
+        }, null, SshTerminalIdentity.conservativeDefault());
+        var parameters = new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
+        var closed = new CompletableFuture<Throwable>();
+        Thread.ofVirtual().start(() -> {
+            try {
+                connector.connect(parameters, new TerminalSize(80, 24), _ -> {});
+                closed.complete(null);
+            } catch (IOException | RuntimeException failure) {
+                closed.complete(failure);
+            }
+        });
+
+        await(clientStarted);
+        assertThat(closed.get(5, TimeUnit.SECONDS)).isInstanceOf(InterruptedIOException.class);
+        assertThat(stopped).hasValue(1);
+    }
 
     @Test
     void shouldReportCleanupFailureFromAConnectionThatNeverDeliveredAHandle() {
@@ -71,7 +105,8 @@ class ApacheMinaSshShellSessionCleanupTest {
                 stopped.incrementAndGet();
             }
         };
-        var session = new ApacheMinaSshShellSessionConnector.ApacheMinaSshShellSession(client, null, channel, _ -> {}, List.of(() -> {
+        var transport = new ApacheMinaSshTransport(client, null, null);
+        var session = new ApacheMinaSshShellSessionConnector.ApacheMinaSshShellSession(transport, channel, _ -> {}, List.of(() -> {
             resourceReleasing.countDown();
             await(releaseResource);
         }));

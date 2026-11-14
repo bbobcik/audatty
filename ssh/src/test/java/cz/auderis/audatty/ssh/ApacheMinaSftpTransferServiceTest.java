@@ -5,6 +5,7 @@ import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.server.SshServer;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
@@ -138,7 +139,13 @@ class ApacheMinaSftpTransferServiceTest {
             try {
                 var pins = new FileKnownHostsStore(tempDir.resolve("known-hosts"));
                 pins.store(HostKeyIdentity.fromPublicKey(HOST, server.getPort(), key.getPublic()));
-                service = new ApacheMinaSftpTransferService(new SshClientFactory(),
+                var clients = new SshClientFactory() {
+                    @Override
+                    protected HostConfigEntryResolver hostConfigResolver() {
+                        return HostConfigEntryResolver.EMPTY;
+                    }
+                };
+                service = new ApacheMinaSftpTransferService(clients,
                         new HostKeyPolicy(pins, _ -> HostKeyDecision.REJECT));
                 parameters = new SshConnectionParameters(HOST, server.getPort(), USER,
                         new SshAuthentication.Password(PASSWORD.toCharArray()));

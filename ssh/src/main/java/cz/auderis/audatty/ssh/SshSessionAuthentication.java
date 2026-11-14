@@ -2,6 +2,9 @@ package cz.auderis.audatty.ssh;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.sshd.client.SshClient;
+import org.apache.sshd.client.auth.keyboard.UserAuthKeyboardInteractiveFactory;
+import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
+import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.SshConstants;
 import org.apache.sshd.common.SshException;
@@ -12,6 +15,7 @@ import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.TimeoutException;
 
 /** Handles authentication for shell, SFTP and probe connections. */
@@ -27,6 +31,10 @@ public final class SshSessionAuthentication {
         if (authentication instanceof SshAuthentication.PublicKeyFile(var path)) {
             var keys = new SshPrivateKeyValidator().loadKeyPairs(path);
             client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keys));
+            client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
+        } else {
+            client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+            client.setUserAuthFactories(List.of(UserAuthPasswordFactory.INSTANCE, UserAuthKeyboardInteractiveFactory.INSTANCE));
         }
     }
 

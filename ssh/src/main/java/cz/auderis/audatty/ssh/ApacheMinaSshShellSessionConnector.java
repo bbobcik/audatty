@@ -19,6 +19,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
 import java.util.Arrays;
@@ -31,12 +32,9 @@ import java.util.function.Supplier;
 @Slf4j
 public final class ApacheMinaSshShellSessionConnector implements SshShellSessionConnector {
 
-    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(15);
-    private static final Duration AUTH_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration OPEN_TIMEOUT = Duration.ofSeconds(15);
 
-    private final Supplier<SshClient> clientFactory;
-    private final HostKeyPolicy hostKeyPolicy;
+    private final ApacheMinaSshConnectionSetup connections;
     private final SshTerminalIdentity terminalIdentity;
 
     @Inject
@@ -57,8 +55,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             HostKeyPolicy hostKeyPolicy,
             SshTerminalIdentity terminalIdentity
     ) {
-        this.clientFactory = clientFactory;
-        this.hostKeyPolicy = hostKeyPolicy;
+        this.connections = new ApacheMinaSshConnectionSetup(clientFactory, hostKeyPolicy);
         this.terminalIdentity = Objects.requireNonNullElseGet(terminalIdentity, SshTerminalIdentity::conservativeDefault);
     }
 
@@ -78,78 +75,63 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     ) throws IOException {
         log.trace("Starting SSH shell connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTING));
-        SshClient client = clientFactory.get();
-        ClientSession session = null;
+        ApacheMinaSshTransport transport = null;
         ChannelShell channel = null;
-        List<AutoCloseable> forwardingTrackers = List.of();
+        List<AutoCloseable> forwardingTrackers = new ArrayList<>();
         try {
-            log.info("SSH transport connect started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            configureHostKeyPolicy(client, parameters.host(), parameters.port());
-            SshSessionAuthentication.configure(client, parameters.authentication());
-            client.start();
-            log.trace("SSH client started, opening TCP/SSH connection");
-            listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTING", "STARTED", ""));
-            session = client.connect(parameters.username(), parameters.host(), parameters.port())
-                            .verify(CONNECT_TIMEOUT)
-                            .getSession();
-            listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTED", "SUCCEEDED", ""));
-            log.info("SSH transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            configureKeepalive(session, parameters.keepalivePolicy());
-            log.trace("SSH transport connected, authenticating");
-            listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "STARTED", ""));
-            try {
-                SshSessionAuthentication.authenticate(session, parameters.authentication(), AUTH_TIMEOUT,
-                        SshSessionAuthentication.Purpose.SHELL);
-            } catch (SshAuthenticationException exception) {
-                listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "FAILED", exception.getMessage()));
-                throw exception;
-            }
-            listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
-            forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules(), listener);
+            transport = connections.openShell(parameters, new ApacheMinaSshConnectionSetup.ShellConnectionEvents() {
+                @Override
+                public void connecting() {
+                    listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTING", "STARTED", ""));
+                }
+
+                @Override
+                public void connected(ClientSession session) {
+                    listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTED", "SUCCEEDED", ""));
+                    configureKeepalive(session, parameters.keepalivePolicy());
+                }
+
+                @Override
+                public void authenticating() {
+                    listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "STARTED", ""));
+                }
+
+                @Override
+                public void authenticationFailed(SshAuthenticationException failure) {
+                    listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "FAILED", failure.getMessage()));
+                }
+
+                @Override
+                public void authenticated() {
+                    listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
+                }
+            });
+            ClientSession session = transport.session();
+            startPortForwarding(session, parameters.portForwardingRules(), listener, forwardingTrackers);
+            ApacheMinaSshConnectionSetup.checkInterrupted();
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
             channel = session.createShellChannel(pty(initialSize), terminalIdentity.environment());
             channel.setRedirectErrorStream(true);
             channel.open()
                    .verify(OPEN_TIMEOUT);
+            ApacheMinaSshConnectionSetup.checkInterrupted();
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENED", "SUCCEEDED", ""));
-            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(client, session, channel, listener, forwardingTrackers);
+            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(transport, channel, listener, forwardingTrackers);
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
             shellSession.startOutputReader();
             log.info("SSH shell channel opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             log.trace("SSH shell channel connected");
             return shellSession;
         } catch (IOException | RuntimeException exception) {
-            boolean cancelled = Thread.interrupted() || exception instanceof java.io.InterruptedIOException;
-            try {
-                releaseResources(client, session, channel, forwardingTrackers);
-            } catch (IOException cleanup) {
-                log.warn("SSH connection cleanup failed type={}", cleanup.getClass().getSimpleName());
-                throw new SshConnectCleanupException(exception, cleanup);
-            } finally {
-                if (cancelled) {
-                    Thread.currentThread().interrupt();
-                }
-            }
+            boolean cancelled = Thread.currentThread().isInterrupted() || exception instanceof java.io.InterruptedIOException;
+            ApacheMinaSshTransport.releaseAfterFailure(exception, resources(transport, channel, forwardingTrackers));
             if (!cancelled) {
                 log.warn("SSH shell connection failed type={}", exception.getClass().getSimpleName());
                 listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass().getSimpleName()));
             }
             throw exception;
         }
-    }
-
-    private void configureHostKeyPolicy(SshClient client, String host, int port) {
-        client.setServerKeyVerifier((session, remoteAddress, serverKey) -> {
-            try {
-                var result = hostKeyPolicy.verify(host, port, serverKey);
-                log.trace("SSH host-key verification result for {}:{}: {}", host, port, result.status());
-                return result.accepted();
-            } catch (IOException exception) {
-                log.error("SSH host-key verification failed host={} port={}", host, port, exception);
-                return false;
-            }
-        });
     }
 
     /**
@@ -166,32 +148,12 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                                                                    .toSeconds());
     }
 
-    private static void releaseResources(SshClient client, ClientSession session, ChannelShell channel,
-                                         List<AutoCloseable> forwardingTrackers) throws IOException {
-        IOException failure = null;
-        for (AutoCloseable tracker : forwardingTrackers) {
-            failure = releaseResource(tracker, failure);
-        }
-        failure = releaseResource(channel, failure);
-        failure = releaseResource(session, failure);
-        failure = releaseResource(client::stop, failure);
-        if (failure != null) {
-            throw failure;
-        }
-    }
-
-    private static IOException releaseResource(AutoCloseable resource, IOException earlierFailure) {
-        if (resource != null) {
-            try {
-                resource.close();
-            } catch (Exception failure) {
-                if (earlierFailure == null) {
-                    return new IOException("Releasing SSH resources failed", failure);
-                }
-                earlierFailure.addSuppressed(failure);
-            }
-        }
-        return earlierFailure;
+    private static AutoCloseable[] resources(ApacheMinaSshTransport transport, ChannelShell channel,
+                                             List<AutoCloseable> forwardingTrackers) {
+        List<AutoCloseable> resources = new ArrayList<>(forwardingTrackers);
+        resources.add(channel);
+        resources.add(transport);
+        return resources.toArray(AutoCloseable[]::new);
     }
 
     /**
@@ -205,11 +167,17 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             List<SshPortForwardingRule> rules,
             SshShellSessionListener listener
     ) {
+        List<AutoCloseable> trackers = new ArrayList<>();
+        startPortForwarding(session, rules, listener, trackers);
+        return List.copyOf(trackers);
+    }
+
+    private static void startPortForwarding(ClientSession session, List<SshPortForwardingRule> rules,
+                                            SshShellSessionListener listener, List<AutoCloseable> trackers) {
         if (rules == null || rules.isEmpty()) {
             log.debug("No SSH port forwarding rules configured for session");
-            return List.of();
+            return;
         }
-        List<AutoCloseable> trackers = new ArrayList<>();
         for (SshPortForwardingRule rule : rules) {
             if (!rule.enabled()) {
                 log.debug("Skipping disabled SSH port forwarding rule name={} kind={}", rule.name(), rule.kind());
@@ -231,7 +199,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             }
         }
         log.info("Started {} SSH port forwarding rule(s)", trackers.size());
-        return List.copyOf(trackers);
     }
 
     /**
@@ -266,8 +233,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
      */
     static final class ApacheMinaSshShellSession implements SshShellSession {
 
-        private final SshClient client;
-        private final ClientSession session;
+        private final ApacheMinaSshTransport transport;
         private final ChannelShell channel;
         private final SshShellSessionListener listener;
         private final List<AutoCloseable> forwardingTrackers;
@@ -278,14 +244,12 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         private IOException cleanupFailure;
 
         ApacheMinaSshShellSession(
-                SshClient client,
-                ClientSession session,
+                ApacheMinaSshTransport transport,
                 ChannelShell channel,
                 SshShellSessionListener listener,
                 List<AutoCloseable> forwardingTrackers
         ) {
-            this.client = client;
-            this.session = session;
+            this.transport = transport;
             this.channel = channel;
             this.listener = listener;
             this.forwardingTrackers = forwardingTrackers == null ? List.of() : List.copyOf(forwardingTrackers);
@@ -304,6 +268,11 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         /**
          * {@inheritDoc}
          */
+        @Override
+        public Optional<SshConnectionBinding> connectionBinding() {
+            return Optional.ofNullable(transport.binding());
+        }
+
         @Override
         public void write(byte[] bytes) throws IOException {
             log.trace("Writing {} byte(s) to SSH shell channel", bytes.length);
@@ -329,7 +298,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             Thread outputReader = reader;
             if (closed.compareAndSet(false, true)) {
                 state = SshConnectionState.DISCONNECTING;
-                if (outputReader != Thread.currentThread()) {
+                if (outputReader != null && outputReader != Thread.currentThread()) {
                     outputReader.interrupt();
                 }
                 release(SshConnectionState.DISCONNECTED);
@@ -340,7 +309,9 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             }
             try {
                 released.await();
-                outputReader.join();
+                if (outputReader != null) {
+                    outputReader.join();
+                }
             } catch (InterruptedException failure) {
                 Thread.currentThread().interrupt();
                 throw new IOException("Interrupted while waiting for SSH cleanup", failure);
@@ -352,7 +323,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
         private void release(SshConnectionState finalState) {
             try {
-                releaseResources(client, session, channel, forwardingTrackers);
+                ApacheMinaSshTransport.release(resources(transport, channel, forwardingTrackers));
             } catch (IOException | RuntimeException failure) {
                 cleanupFailure = new IOException("Releasing SSH resources failed", failure);
                 log.warn("SSH resource cleanup failed type={}", failure.getClass().getSimpleName());

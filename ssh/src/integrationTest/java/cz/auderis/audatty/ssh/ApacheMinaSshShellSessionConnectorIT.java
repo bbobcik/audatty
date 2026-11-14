@@ -1,5 +1,7 @@
 package cz.auderis.audatty.ssh;
 
+import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
+
 import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
 import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
@@ -126,7 +128,12 @@ final class ApacheMinaSshShellSessionConnectorIT {
                 new FileKnownHostsStore(knownHostsFile),
                 identity -> HostKeyDecision.TRUST_AND_STORE);
         ApacheMinaSshShellSessionConnector connector = new ApacheMinaSshShellSessionConnector(
-                new SshClientFactory(),
+                new SshClientFactory() {
+                    @Override
+                    protected HostConfigEntryResolver hostConfigResolver() {
+                        return HostConfigEntryResolver.EMPTY;
+                    }
+                },
                 hostKeyPolicy);
         String expectedResponse = READY_PREFIX + sshCase.expectedShell();
         OutputProbe outputProbe = new OutputProbe(expectedResponse);
