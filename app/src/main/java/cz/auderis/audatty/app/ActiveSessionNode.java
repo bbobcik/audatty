@@ -8,6 +8,7 @@ import lombok.Setter;
 import javax.swing.JDialog;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.concurrent.CompletionStage;
 
 /**
  * Provides active session node behavior for desktop application code.
@@ -22,6 +23,8 @@ final class ActiveSessionNode {
     final TerminalSessionCoordinator coordinator;
     volatile TerminalSessionStatus status;
     boolean pendingConnection;
+    CompletionStage<Void> retirement;
+    boolean retirementFailed;
     final Set<JDialog> dialogs = new HashSet<>();
     volatile String remoteTitle = "";
     JDialog liveCommunicationDialog;
@@ -40,6 +43,11 @@ final class ActiveSessionNode {
      */
     @Override
     public String toString() {
-        return title + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + status.connectionState() + "]";
+        String state = isRetiring() ? retirementFailed ? "CLOSE FAILED" : "CLOSING" : status.connectionState().name();
+        return title + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + state + "]";
+    }
+
+    boolean isRetiring() {
+        return retirement != null;
     }
 }

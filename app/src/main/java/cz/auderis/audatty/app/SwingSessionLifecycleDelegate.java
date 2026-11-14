@@ -26,7 +26,7 @@ final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleServi
         mainWindowFactory.findSessionById(sessionId).ifPresent(session -> {
             switch (action) {
                 case CLOSE -> mainWindowFactory.closeSession(session);
-                case RECONNECT -> session.coordinator.reconnect(permitted);
+                case RECONNECT -> mainWindowFactory.reconnectSession(session, permitted);
                 case SELECT -> {
                     var node = mainWindowFactory.findNode(session);
                     if (node != null) {

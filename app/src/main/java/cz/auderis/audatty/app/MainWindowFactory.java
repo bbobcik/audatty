@@ -226,6 +226,8 @@ public final class MainWindowFactory {
     private final Set<ActiveSessionNode> sessions = new HashSet<>();
     private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
     private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
+    private final Set<ServerNode> pendingProfileRemovals = new HashSet<>();
+    private DefaultMutableTreeNode closingSessionGroup;
     private ApplicationShutdown shutdown;
     private CompletableFuture<Void> tokenStart = CompletableFuture.completedFuture(null);
 
@@ -780,6 +782,13 @@ public final class MainWindowFactory {
             statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
             log.debug("Connection tree selection changed nodeType=session title={} sessionId={}", sessionNode.title, sessionNode.id);
+            if (sessionNode.isRetiring()) {
+                statusBarPanel.setStatusText(sessionNode.toString());
+                mcpSessionRegistry.select("");
+                recordSelectedSession("");
+                refreshActionState();
+                return;
+            }
             workspacePanel.showContent(sessionNode.terminalPanel);
             sessionNode.terminalPanel.requestFocusInWindow();
             updateStatus(sessionNode);
@@ -1125,27 +1134,62 @@ public final class MainWindowFactory {
                 removeConnectionGroup(frame);
                 return;
             }
-            if (userObject instanceof ActiveSessionNode session && !confirmClose(frame, session)) {
-                log.debug("Connection tree node delete cancelled for active session sessionId={}", session.id);
-                return;
+            if (userObject instanceof ActiveSessionNode session) {
+                requestCloseSession(frame, session);
+            } else if (userObject instanceof ServerNode server && server.persisted()) {
+                removeProfile(frame, node, server);
             }
-            if (!(userObject instanceof ActiveSessionNode) && hasActiveSessionDescendant(node)) {
-                int result = ResizableOptionPane.showConfirmDialog(frame, "Selected item contains active sessions. Close them and delete it?", "Confirm Delete", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-                if (result != JOptionPane.YES_OPTION) {
-                    log.debug("Connection tree node delete cancelled for node with active descendants");
-                    return;
-                }
-                closeActiveSessionDescendants(node);
-            }
-            if (!(userObject instanceof ActiveSessionNode) && ResizableOptionPane.showConfirmDialog(frame, "Delete selected item?", "Confirm Delete", JOptionPane.YES_NO_OPTION) != JOptionPane.YES_OPTION) {
-                log.debug("Connection tree node delete cancelled");
-                return;
-            }
-            log.info("Connection tree node deleted nodeType={}", userObject.getClass()
-                                                                           .getSimpleName());
-            treeModel.removeNodeFromParent(node);
-            saveSettings(frame);
         });
+    }
+
+    private void removeProfile(JFrame frame, DefaultMutableTreeNode node, ServerNode server) {
+        var base = settings;
+        var reviewed = server.profile;
+        var affected = activeSessions(node);
+        var names = affected.stream().map(ActiveSessionNode::toString).collect(java.util.stream.Collectors.joining("\n"));
+        String detail = affected.isEmpty() ? "" : "\n\nSessions to close:\n" + names;
+        Object[] options = { "Remove Profile", "Cancel" };
+        if (ResizableOptionPane.showOptionDialog(frame, "Remove " + reviewed.name() + "?" + detail,
+                "Remove Profile", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) != 0) {
+            return;
+        }
+        if (findNode(server) != node || server.profile != reviewed || !activeSessions(node).equals(affected)) {
+            configurationProblem(frame, "Remove profile", "PROFILE_REMOVAL_STALE",
+                    "The profile or its sessions changed. Review the current profile and try again.");
+            return;
+        }
+        try {
+            var candidate = GroupEdits.removeProfile(base.configurationTree(),
+                    new EffectiveConnectionExplanation.ProfileIdentity(server.sourceId(), reviewed.id()));
+            pendingProfileRemovals.add(server);
+            try {
+                commitConnectionEdit(frame, frame, base, candidate, () -> {
+                    affected.forEach(session -> {
+                        var child = findNode(session);
+                        if (child != null) moveToClosingGroup(child);
+                        closeSession(session);
+                    });
+                    treeModel.removeNodeFromParent(node);
+                });
+            } finally {
+                pendingProfileRemovals.remove(server);
+            }
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Remove profile", "PROFILE_REMOVAL_REJECTED",
+                    "Choose an unambiguous Audatty-owned profile and try again.");
+        }
+    }
+
+    private void moveToClosingGroup(DefaultMutableTreeNode node) {
+        if (closingSessionGroup == null) {
+            closingSessionGroup = new DefaultMutableTreeNode(new GroupNode("runtime-closing", "Closing sessions",
+                    InheritableTerminalPreferences.empty(), InheritableAuthenticationSettings.empty(),
+                    ConfigurationSourceType.INTERNAL, false));
+            treeModel.insertNodeInto(closingSessionGroup, rootTreeNode, rootTreeNode.getChildCount());
+        }
+        treeModel.removeNodeFromParent(node);
+        treeModel.insertNodeInto(node, closingSessionGroup, closingSessionGroup.getChildCount());
+        connectionTree.expandPath(new TreePath(closingSessionGroup.getPath()));
     }
 
     void openSession(JFrame frame, ServerNode serverNode) {
@@ -1331,14 +1375,15 @@ public final class MainWindowFactory {
 
     private void openSession(JFrame frame, ServerNode serverNode, Optional<SshConnectionParameters> explicitParameters,
                              BooleanSupplier permitted) {
-        if (!shutdown.acceptsSessions() || !permitted.getAsBoolean()) {
+        if (!shutdown.acceptsSessions() || pendingProfileRemovals.contains(serverNode) || !permitted.getAsBoolean()) {
             return;
         }
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
         if (!inventoryAdmission(frame, serverNode)) {
             return;
         }
-        BooleanSupplier loginPermitted = () -> shutdown.acceptsSessions() && permitted.getAsBoolean()
+        BooleanSupplier loginPermitted = () -> shutdown.acceptsSessions() && !pendingProfileRemovals.contains(serverNode)
+                && permitted.getAsBoolean()
                 && inventoryCurrent(serverNode);
         Optional<SshConnectionParameters> parameters = explicitParameters.isPresent()
                 ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted);
@@ -1708,44 +1753,69 @@ public final class MainWindowFactory {
     private void reconnectSelectedSession() {
         selectedSession().ifPresent(session -> {
             log.info("Reconnect selected SSH session requested sessionId={} title={}", session.id, session.title);
-            session.coordinator.reconnect();
+            reconnectSession(session, () -> true);
         });
+    }
+
+    void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted) {
+        var node = findNode(session);
+        if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
+                && parent.getUserObject() instanceof ServerNode server && !pendingProfileRemovals.contains(server)) {
+            session.coordinator.reconnect(() -> sessions.contains(session)
+                    && !pendingProfileRemovals.contains(server) && permitted.getAsBoolean());
+        }
     }
 
     /**
      * Closes the close selected session flow and updates related state.
      */
     private void closeSelectedSession(JFrame frame) {
-        selectedSession().ifPresent(session -> {
-            if (!confirmClose(frame, session)) {
-                log.debug("Close selected SSH session cancelled sessionId={} title={}", session.id, session.title);
-                return;
-            }
-            log.info("Close selected SSH session accepted sessionId={} title={}", session.id, session.title);
-            closeSession(session);
-        });
+        selectedSession().ifPresent(session -> requestCloseSession(frame, session));
     }
 
-    void closeSession(ActiveSessionNode session) {
-        retireSession(session);
-        DefaultMutableTreeNode node = findNode(session);
-        if (node != null) {
-            treeModel.removeNodeFromParent(node);
-        }
+    boolean requestCloseSession(JFrame frame, ActiveSessionNode session) {
+        if (!sessions.contains(session) || !confirmClose(frame, session) || !sessions.contains(session)) return false;
+        closeSession(session);
+        return true;
+    }
+
+    CompletionStage<Void> closeSession(ActiveSessionNode session) {
+        var cleanup = retireSession(session);
         refreshActionState();
+        return cleanup;
     }
 
-    private void retireSession(ActiveSessionNode session) {
+    private CompletionStage<Void> retireSession(ActiveSessionNode session) {
         if (!sessions.remove(session)) {
-            return;
+            return session.retirement == null ? CompletableFuture.completedFuture(null) : session.retirement;
         }
         mcpSessionRegistry.remove(session.id);
         CompletionStage<Void> cleanup = session.coordinator.closeAsync();
+        session.retirement = cleanup;
+        var closing = findNode(session);
+        if (closing != null) treeModel.nodeChanged(closing);
         retiringSessions.add(cleanup);
         cleanup.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
+            var node = findNode(session);
             if (failure == null) {
                 retiringSessions.remove(cleanup);
+                if (node != null) {
+                    boolean selected = selectedTreeNode().orElse(null) == node;
+                    treeModel.removeNodeFromParent(node);
+                    if (closingSessionGroup != null && closingSessionGroup.getChildCount() == 0) {
+                        treeModel.removeNodeFromParent(closingSessionGroup);
+                        closingSessionGroup = null;
+                    }
+                    if (selected && shutdown.acceptsSessions()) selectApplicationRoot();
+                }
+            } else {
+                session.retirementFailed = true;
+                if (node != null) treeModel.nodeChanged(node);
+                String message = OperationDiagnostics.report(log, "Close session " + session.id, "SESSION_CLEANUP_FAILED",
+                        "The session could not finish closing. Check the application log before exiting.");
+                if (selectedTreeNode().orElse(null) == node && statusBarPanel != null) statusBarPanel.setStatusText(message);
             }
+            refreshActionState();
         }));
         if (searchSession == session) {
             closeFindDialog();
@@ -1756,6 +1826,11 @@ public final class MainWindowFactory {
         for (JDialog dialog : List.copyOf(session.dialogs)) {
             dialog.dispose();
         }
+        return cleanup;
+    }
+
+    private void selectApplicationRoot() {
+        connectionTree.setSelectionPath(new TreePath(rootTreeNode.getPath()));
     }
 
     /**
@@ -1771,33 +1846,6 @@ public final class MainWindowFactory {
             log.info("Close active SSH session confirmed sessionId={} title={}", session.id, session.title);
         }
         return true;
-    }
-
-    /**
-     * Returns whether has active session descendant is true for the current state.
-     */
-    private boolean hasActiveSessionDescendant(DefaultMutableTreeNode node) {
-        for (int i = 0; i < node.getChildCount(); i++) {
-            DefaultMutableTreeNode child = (DefaultMutableTreeNode) node.getChildAt(i);
-            if (child.getUserObject() instanceof ActiveSessionNode || hasActiveSessionDescendant(child)) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    /**
-     * Closes the close active session descendants flow and updates related state.
-     */
-    private void closeActiveSessionDescendants(DefaultMutableTreeNode node) {
-        for (int i = 0; i < node.getChildCount(); i++) {
-            DefaultMutableTreeNode child = (DefaultMutableTreeNode) node.getChildAt(i);
-            if (child.getUserObject() instanceof ActiveSessionNode session) {
-                log.info("Closing active descendant SSH session sessionId={} title={}", session.id, session.title);
-                retireSession(session);
-            }
-            closeActiveSessionDescendants(child);
-        }
     }
 
     /**
@@ -2205,10 +2253,15 @@ public final class MainWindowFactory {
                                                          .isPresent());
         moveUpAction.setEnabled(canMoveSelectedNode(-1));
         moveDownAction.setEnabled(canMoveSelectedNode(1));
-        deleteNodeAction.setEnabled(selectedTreeNode().filter(node -> !isProtectedRootNode(node))
-                                                      .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
-                                                      .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
-                                                      .isPresent());
+        Object row = selectedUserObject().orElse(null);
+        deleteNodeAction.putValue(Action.NAME, row instanceof ActiveSessionNode ? "Close Session…"
+                : row instanceof GroupNode ? "Remove Group…" : "Remove Profile…");
+        deleteNodeAction.setEnabled(switch (row) {
+            case ActiveSessionNode session -> !session.isRetiring();
+            case ServerNode server -> server.persisted() && !pendingProfileRemovals.contains(server);
+            case GroupNode group -> group.persisted && selectedTreeNode().filter(node -> !isProtectedRootNode(node)).isPresent();
+            default -> false;
+        });
     }
 
     /**
@@ -3043,7 +3096,8 @@ public final class MainWindowFactory {
 
     private Optional<ActiveSessionNode> selectedSession() {
         return selectedUserObject().filter(ActiveSessionNode.class::isInstance)
-                                   .map(ActiveSessionNode.class::cast);
+                                   .map(ActiveSessionNode.class::cast)
+                                   .filter(session -> !session.isRetiring());
     }
 
     DefaultMutableTreeNode findNode(Object userObject) {
@@ -3089,7 +3143,8 @@ public final class MainWindowFactory {
     }
 
     Optional<ActiveSessionNode> findSessionById(String sessionId) {
-        return findSessionById(rootTreeNode, sessionId == null ? "" : sessionId.trim());
+        return findSessionById(rootTreeNode, sessionId == null ? "" : sessionId.trim())
+                .filter(session -> !session.isRetiring());
     }
 
     /**

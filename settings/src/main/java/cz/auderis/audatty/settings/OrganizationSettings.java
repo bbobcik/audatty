@@ -143,6 +143,11 @@ public record OrganizationSettings(
                 groupMemberships.stream().filter(membership -> !membership.group().equals(group)).toList());
     }
 
+    OrganizationSettings withoutProfileMemberships(ProfileIdentity profile) {
+        return withMemberships(profileMemberships.stream().filter(member -> !member.profile().equals(profile)).toList(),
+                groupMemberships);
+    }
+
     private OrganizationSettings withMemberships(List<ProfileMembership> profiles, List<GroupMembership> groups) {
         return new OrganizationSettings(tags, profiles, groups, views);
     }

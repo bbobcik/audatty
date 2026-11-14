@@ -68,6 +68,20 @@ public final class GroupEdits {
                 parent -> append(parent, List.of(), List.of(located.profile()))));
     }
 
+    public static ConfigurationTree removeProfile(ConfigurationTree tree, ProfileIdentity profile) {
+        var source = editableSource(tree, profile.sourceId());
+        var root = source.rootGroup();
+        var matches = new ArrayList<LocatedProfile>();
+        findProfiles(root, profile.profileId(), matches);
+        if (matches.size() != 1 || matches.getFirst().parent().sourceType() != ConfigurationSourceType.INTERNAL) {
+            throw new IllegalArgumentException("The selected local profile is missing or ambiguous. Select it again.");
+        }
+        var located = matches.getFirst();
+        var updated = rewrite(root, located.parent(), parent -> copy(parent, parent.name(), parent.groups(),
+                parent.servers().stream().filter(server -> server != located.profile()).toList()));
+        return withRoot(tree, source, updated).withOrganization(tree.organization().withoutProfileMemberships(profile));
+    }
+
     /** Removes a group and reparents its direct content to the explicitly reviewed destination. */
     public static ConfigurationTree remove(ConfigurationTree tree, GroupIdentity target, GroupIdentity destination) {
         var source = editableSource(tree, target);
@@ -99,7 +113,11 @@ public final class GroupEdits {
     }
 
     private static ConfigurationSourceSettings editableSource(ConfigurationTree tree, GroupIdentity target) {
-        var matching = tree.sources().stream().filter(source -> source.id().equals(target.sourceId())).toList();
+        return editableSource(tree, target.sourceId());
+    }
+
+    private static ConfigurationSourceSettings editableSource(ConfigurationTree tree, String sourceId) {
+        var matching = tree.sources().stream().filter(source -> source.id().equals(sourceId)).toList();
         if (matching.size() != 1) {
             throw new IllegalArgumentException("The selected source is missing or ambiguous. Select it again.");
         }

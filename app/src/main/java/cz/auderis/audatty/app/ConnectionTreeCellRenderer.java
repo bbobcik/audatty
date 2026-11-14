@@ -58,6 +58,11 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     }
 
     private Icon sessionIcon(ActiveSessionNode session) {
+        if (session.isRetiring()) {
+            return session.retirementFailed
+                    ? new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_RECONNECT_FAILED)
+                    : new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
+        }
         if (session.status.connectionState() == SshConnectionState.FAILED && session.coordinator.canReconnect()) {
             return new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_RECONNECT_FAILED);
         }
