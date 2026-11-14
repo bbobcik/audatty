@@ -12,6 +12,7 @@ import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.McpSettings;
+import cz.auderis.audatty.settings.McpAuthorizationMode;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
@@ -38,7 +39,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
     private McpRuntimeStatus status = new McpRuntimeStatus(McpRuntimeState.STOPPED, "", 0, "");
     private HttpServer server;
     private ExecutorService executorService;
-    private McpSettings activeSettings;
+    private McpTokenVerifier tokenVerifier;
 
     @Inject
     public DefaultMcpRuntime(
@@ -57,7 +58,12 @@ public final class DefaultMcpRuntime implements McpRuntime {
      * {@inheritDoc}
      */
     @Override
-    public synchronized void start() {
+    public void start() {
+        startWithToken(null);
+    }
+
+    @Override
+    public synchronized void startWithToken(char[] token) {
         if (server != null) {
             return;
         }
@@ -70,16 +76,29 @@ public final class DefaultMcpRuntime implements McpRuntime {
             return;
         }
         McpSettings mcpSettings = applicationSettings.mcpSettings();
-        activeSettings = mcpSettings;
         if (!mcpSettings.enabled()) {
             status = new McpRuntimeStatus(McpRuntimeState.DISABLED, mcpSettings.bindAddress(), mcpSettings.port(), "");
             log.info("MCP server disabled");
             return;
         }
+        if (mcpSettings.authorizationMode() == McpAuthorizationMode.TOKEN) {
+            if (token == null) {
+                status = new McpRuntimeStatus(McpRuntimeState.STOPPED, mcpSettings.bindAddress(), mcpSettings.port(),
+                        "Enter a token for this run from Help > MCP Status.");
+                return;
+            }
+            try {
+                tokenVerifier = new McpTokenVerifier(token);
+            } catch (IllegalArgumentException exception) {
+                status = new McpRuntimeStatus(McpRuntimeState.FAILED, mcpSettings.bindAddress(), mcpSettings.port(), exception.getMessage());
+                return;
+            }
+        }
+        McpTokenVerifier runningToken = tokenVerifier;
         status = new McpRuntimeStatus(McpRuntimeState.STARTING, mcpSettings.bindAddress(), mcpSettings.port(), "");
         try {
             server = HttpServer.create(new InetSocketAddress(mcpSettings.bindAddress(), mcpSettings.port()), 0);
-            server.createContext("/mcp", this::handle);
+            server.createContext("/mcp", exchange -> handle(exchange, mcpSettings, runningToken));
             executorService = Executors.newVirtualThreadPerTaskExecutor();
             server.setExecutor(executorService);
             server.start();
@@ -87,6 +106,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
             log.info("MCP server listening on {}:{}", mcpSettings.bindAddress(), mcpSettings.port());
         } catch (IOException exception) {
             server = null;
+            clearToken();
             status = new McpRuntimeStatus(
                     McpRuntimeState.FAILED,
                     mcpSettings.bindAddress(),
@@ -96,7 +116,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
         }
     }
 
-    private void handle(HttpExchange exchange) throws IOException {
+    private void handle(HttpExchange exchange, McpSettings settings, McpTokenVerifier token) throws IOException {
         try (exchange) {
             log.info("MCP HTTP request received method={} remote={}", exchange.getRequestMethod(), exchange.getRemoteAddress());
             if (!"POST".equals(exchange.getRequestMethod())) {
@@ -104,7 +124,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
                 send(exchange, 405, Map.of("error", "MCP endpoint accepts POST only"));
                 return;
             }
-            if (!authorizationService.isAuthorized(exchange, activeSettings)) {
+            if (!authorizationService.isAuthorized(exchange, settings, token)) {
                 log.info("MCP HTTP request rejected method={} status=403", exchange.getRequestMethod());
                 send(exchange, 403, Map.of("error", "MCP request is not authorized"));
                 return;
@@ -145,6 +165,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
      */
     @Override
     public synchronized void stop() {
+        clearToken();
         if (server != null) {
             server.stop(0);
             server = null;
@@ -157,6 +178,13 @@ public final class DefaultMcpRuntime implements McpRuntime {
             status = new McpRuntimeStatus(McpRuntimeState.STOPPED, status.bindAddress(), status.port(), "");
         }
         log.info("MCP server stopped");
+    }
+
+    private void clearToken() {
+        if (tokenVerifier != null) {
+            tokenVerifier.close();
+            tokenVerifier = null;
+        }
     }
 
     /**

@@ -191,6 +191,7 @@ public final class MainWindowFactory {
     private final Set<ActiveSessionNode> sessions = new HashSet<>();
     private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
     private ApplicationShutdown shutdown;
+    private CompletableFuture<Void> tokenStart = CompletableFuture.completedFuture(null);
 
     /**
      * Creates the create result.
@@ -269,7 +270,7 @@ public final class MainWindowFactory {
                 layoutSaved.completeExceptionally(failure);
             }
         });
-        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, sftpClosed.toCompletableFuture()).whenComplete((_, failure) ->
+        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, sftpClosed.toCompletableFuture(), tokenStart).whenComplete((_, failure) ->
                 Thread.ofVirtual().name("audatty-shutdown").start(() -> stopRuntime(failure, shutdownComplete)));
         refreshActionState();
         return shutdownComplete;
@@ -367,6 +368,7 @@ public final class MainWindowFactory {
                 liveCommunicationAction,
                 mcpStatusAction,
                 resetAccessAction,
+                action("Credential Migration", () -> CredentialMigrationDialog.show(frame, settingsStore, shutdown::acceptsSessions)),
                 aboutAction,
                 exitAction);
     }
@@ -1457,14 +1459,53 @@ public final class MainWindowFactory {
         log.info("MCP status requested state={} bindAddress={} port={}", status.state(), status.bindAddress(), status.port());
         String endpoint = status.bindAddress()
                                 .isBlank() ? "not available" : "http://" + status.bindAddress() + ":" + status.port() + "/mcp";
-        JOptionPane.showMessageDialog(frame,
-                /* language=text */ """
+        String details = /* language=text */ """
                         State: %s
-                        Endpoint: %s%s""".formatted(status.state(), endpoint, status.message()
-                                                                                    .isBlank() ? "" : "\nMessage: " + status.message()), "MCP Status", JOptionPane.INFORMATION_MESSAGE);
+                        Endpoint: %s%s""".formatted(status.state(), endpoint, status.message().isBlank() ? "" : "\nMessage: " + status.message());
+        if (shutdown.acceptsSessions() && tokenStart.isDone() && settings.mcpSettings().enabled()
+                && settings.mcpSettings().authorizationMode() == cz.auderis.audatty.settings.McpAuthorizationMode.TOKEN
+                && status.state() != cz.auderis.audatty.mcp.api.McpRuntimeState.RUNNING) {
+            Object[] choices = {"Enter Token", "Close"};
+            if (JOptionPane.showOptionDialog(frame, details, "MCP Status", JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.INFORMATION_MESSAGE, null, choices, choices[1]) == 0) {
+                SensitiveTextDialog.promptSensitiveText(frame, "Start MCP Token Mode",
+                        "Enter the token for this run. The client must use the same token.", "Token")
+                        .ifPresent(token -> startMcpWithToken(frame, token));
+            }
+        } else {
+            JOptionPane.showMessageDialog(frame, details, "MCP Status", JOptionPane.INFORMATION_MESSAGE);
+        }
         if (statusBarPanel != null) {
             statusBarPanel.setMcpStatusText(mcpStatusText());
         }
+    }
+
+    private void startMcpWithToken(JFrame frame, char[] token) {
+        if (!shutdown.acceptsSessions()) {
+            Arrays.fill(token, '\0');
+            return;
+        }
+        CompletableFuture<Void> started = new CompletableFuture<>();
+        tokenStart = started;
+        Thread.ofVirtual().name("audatty-mcp-token-start").start(() -> {
+            try {
+                mcpRuntime.startWithToken(token);
+                started.complete(null);
+            } catch (RuntimeException exception) {
+                started.completeExceptionally(exception);
+            } finally {
+                Arrays.fill(token, '\0');
+                SwingUtilities.invokeLater(() -> {
+                    if (shutdown.acceptsSessions()) {
+                        var status = mcpRuntime.status();
+                        updateMcpStatus(status);
+                        if (status.state() != cz.auderis.audatty.mcp.api.McpRuntimeState.RUNNING) {
+                            JOptionPane.showMessageDialog(frame, status.message(), "MCP Status", JOptionPane.WARNING_MESSAGE);
+                        }
+                    }
+                });
+            }
+        });
     }
 
     private void showDiagnostics(JFrame frame) {
@@ -1477,8 +1518,17 @@ public final class MainWindowFactory {
         selectedSession().ifPresent(session -> {
             JDialog existingDialog = session.liveCommunicationDialog;
             if (existingDialog != null && existingDialog.isDisplayable()) {
-                existingDialog.toFront();
-                existingDialog.requestFocus();
+                if (session.coordinator.isRawCaptureActive()) {
+                    existingDialog.toFront();
+                    existingDialog.requestFocus();
+                    return;
+                }
+                session.liveCommunicationDialog = null;
+                existingDialog.dispose();
+            }
+            if (!session.coordinator.beginRawCapture()) {
+                JOptionPane.showMessageDialog(frame, "Live communication is available on a connected session before sensitive text is sent.",
+                        "Live Communication", JOptionPane.INFORMATION_MESSAGE);
                 return;
             }
             final RawCommunicationCaptureBuffer captureBuffer = session.coordinator.rawCommunicationCapture();
@@ -1494,7 +1544,10 @@ public final class MainWindowFactory {
                  */
                 @Override
                 public void windowClosed(WindowEvent event) {
-                    session.liveCommunicationDialog = null;
+                    if (session.liveCommunicationDialog == dialog) {
+                        session.liveCommunicationDialog = null;
+                        session.coordinator.endRawCapture();
+                    }
                 }
             });
             showSessionDialog(session, dialog);
@@ -1579,12 +1632,15 @@ public final class MainWindowFactory {
     private void sendSensitiveText(JFrame frame) {
         selectedSession().ifPresent(session -> {
             BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
-            SensitiveTextDialog.promptStoredSensitiveText(frame, "Send Sensitive Text",
-                    "Send sensitive text to " + session.title + ". The value is not logged.",
+            SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
+                    "Send sensitive text to " + session.title + ". Save labels separately for later use.",
                     settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
                     dialog -> showSessionPrompt(session, dialog)).ifPresent(text -> {
                         try {
-                            session.coordinator.sendSensitiveText(text, isCurrent);
+                            if (session.coordinator.sendSensitiveText(text, isCurrent)
+                                    && session.liveCommunicationDialog != null) {
+                                session.liveCommunicationDialog.dispose();
+                            }
                         } finally {
                             Arrays.fill(text, '\0');
                         }
@@ -1600,8 +1656,9 @@ public final class MainWindowFactory {
             return;
         }
         try {
-            settings = settings.withSensitiveTextEntries(entries);
-            settingsStore.save(settings);
+            ApplicationSettings updated = settings.withSensitiveTextEntries(entries);
+            settingsStore.save(updated);
+            settings = updated;
             log.info("Sensitive text entries saved entryCount={}", entries.size());
         } catch (IOException exception) {
             log.warn("Unable to save sensitive text entries", exception);

@@ -52,7 +52,6 @@ import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JPasswordField;
 import javax.swing.JRadioButton;
 import javax.swing.JRootPane;
 import javax.swing.JTabbedPane;
@@ -84,7 +83,6 @@ public final class PreferencesDialog {
             resource(ApplicationMcpPreferencesEditResources.BIND_ADDRESS_LABEL, "Bind address"),
             resource(ApplicationMcpPreferencesEditResources.PORT_LABEL, "Port"),
             resource(ApplicationMcpPreferencesEditResources.AUTHORIZATION_MODE_LABEL, "Authorization"),
-            resource(ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_LABEL, "Access token"),
             resource(ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_HTTP_HEADER_LABEL, "Token HTTP header"),
             resource(ApplicationPreferencesActionsActions.CHOOSE_TERMINAL_FONT_TEXT, "Choose"),
             resource(ApplicationPreferencesActionsActions.CHOOSE_TITLE_FONT_TEXT, "Choose"),
@@ -257,7 +255,6 @@ public final class PreferencesDialog {
                             mcpSettings.bindAddress(),
                             mcpSettings.port(),
                             mcpSettings.authorizationMode(),
-                            mcpSettings.accessToken(),
                             mcpSettings.accessTokenHttpHeader())));
         }
 
@@ -313,7 +310,6 @@ public final class PreferencesDialog {
                     trim(mcpResult.bindAddress()),
                     mcpResult.port(),
                     mcpResult.authorizationMode(),
-                    mcpResult.accessToken(),
                     trim(mcpResult.accessTokenHttpHeader()));
             return new ApplicationSettings(
                     trim(identityResult.applicationName()),
@@ -363,7 +359,6 @@ public final class PreferencesDialog {
         private final JTextField mcpBindAddress = new JTextField(16);
         private final JTextField mcpPort = new JTextField(6);
         private final JComponent mcpAuthorizationMode = radioPanel(ApplicationMcpPreferencesEditOptions.AUTHORIZATION_MODE_DESCRIPTORS);
-        private final JPasswordField mcpAccessToken = new JPasswordField(24);
         private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
         private final JButton saveButton = new JButton(resolve(FormDialog.OK_TEXT));
         private final JButton cancelButton = new JButton(resolve(FormDialog.CANCEL_TEXT));
@@ -427,7 +422,6 @@ public final class PreferencesDialog {
             targets.put(ApplicationMcpPreferencesEditFields.BIND_ADDRESS.asFieldKey(), mcpBindAddress);
             targets.put(ApplicationMcpPreferencesEditFields.PORT.asFieldKey(), mcpPort);
             targets.put(ApplicationMcpPreferencesEditFields.AUTHORIZATION_MODE, mcpAuthorizationMode);
-            targets.put(ApplicationMcpPreferencesEditFields.ACCESS_TOKEN.asFieldKey(), mcpAccessToken);
             targets.put(ApplicationMcpPreferencesEditFields.ACCESS_TOKEN_HTTP_HEADER.asFieldKey(), mcpAccessTokenHttpHeader);
             return ProblemFocusResolver.fieldTargets(targets);
         }
@@ -513,11 +507,6 @@ public final class PreferencesDialog {
         }
 
         @Override
-        public JTextField accessTokenField() {
-            return mcpAccessToken;
-        }
-
-        @Override
         public JTextField accessTokenHttpHeaderField() {
             return mcpAccessTokenHttpHeader;
         }
@@ -564,10 +553,11 @@ public final class PreferencesDialog {
             addRow(panel, ApplicationMcpPreferencesEditResources.BIND_ADDRESS_LABEL, mcpBindAddress);
             addRow(panel, ApplicationMcpPreferencesEditResources.PORT_LABEL, mcpPort);
             addRow(panel, ApplicationMcpPreferencesEditResources.AUTHORIZATION_MODE_LABEL, mcpAuthorizationMode);
-            addRow(panel, ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_LABEL, mcpAccessToken);
             addRow(panel, ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_HTTP_HEADER_LABEL, mcpAccessTokenHttpHeader);
             panel.add(new JLabel("Restart"));
             panel.add(new JLabel("Changes take effect after application restart."), "growx");
+            panel.add(new JLabel("Token mode"), "newline");
+            panel.add(new JLabel("Enter a token for this run from Help > MCP Status."), "growx");
             return panel;
         }
 

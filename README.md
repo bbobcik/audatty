@@ -18,8 +18,9 @@ work.
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Password authentication uses transient sensitive-entry dialogs with a show toggle.
-- `Terminal > Send Sensitive Text` can send stored sensitive text entries through a redacted send path; entries are
-  stored in Audatty settings JSON, not an OS credential vault.
+- `Terminal > Send Sensitive Text` sends values entered for the current attempt.
+  Audatty saves only the entry labels.
+- Use `Help > Credential Migration` to review legacy plaintext settings before replacing them.
 - Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by
   default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.

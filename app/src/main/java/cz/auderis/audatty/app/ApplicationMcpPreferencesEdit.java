@@ -32,14 +32,6 @@ record ApplicationMcpPreferencesEdit(
         @CoruscoForm.DependsOn(field = "enabled", values = "true")
         McpAuthorizationMode authorizationMode,
         @TextField
-        @CoruscoForm.ComponentState
-        @CoruscoForm.DependsOn(field = "enabled", values = "true")
-        @CoruscoForm.DependsOn(
-                field = "authorizationMode",
-                values = "TOKEN",
-                effect = CoruscoForm.DependencyEffect.VISIBLE)
-        String accessToken,
-        @TextField
         @Required
         @CoruscoForm.ComponentState
         @CoruscoForm.DependsOn(field = "enabled", values = "true")

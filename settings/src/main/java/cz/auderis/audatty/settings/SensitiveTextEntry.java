@@ -6,7 +6,7 @@ import java.util.UUID;
  * Carries sensitive text entry data across persisted settings boundaries.
  */
 
-public record SensitiveTextEntry(String id, String name, String text) {
+public record SensitiveTextEntry(String id, String name) {
 
     public SensitiveTextEntry {
         if (id == null || id.isBlank()) {
@@ -16,15 +16,12 @@ public record SensitiveTextEntry(String id, String name, String text) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Sensitive text entry name must be specified");
         }
-        if (text == null) {
-            text = "";
-        }
     }
 
     /**
-     * Handles the with name and text operation.
+     * Renames the entry without changing its identity.
      */
-    public SensitiveTextEntry withNameAndText(String newName, String newText) {
-        return new SensitiveTextEntry(id, newName, newText);
+    public SensitiveTextEntry withName(String newName) {
+        return new SensitiveTextEntry(id, newName);
     }
 }

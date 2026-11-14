@@ -60,6 +60,9 @@ class SustainedOutputAcceptanceTest {
         var viewerRef = new AtomicReference<LiveCommunicationDialog>();
         var paneRef = new AtomicReference<JTextPane>();
         var renderedHigh = new AtomicInteger();
+        var digest = MessageDigest.getInstance("SHA-256");
+        var delivered = new CountDownLatch(1);
+        int[] received = {0};
         SwingUtilities.invokeAndWait(() -> {
             var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 100));
             var coordinator = new TerminalSessionCoordinator(panel, connector);
@@ -88,14 +91,17 @@ class SustainedOutputAcceptanceTest {
         var heartbeat = Executors.newSingleThreadScheduledExecutor();
         try {
             assertThat(connected.await(10, TimeUnit.SECONDS)).isTrue();
-            var digest = MessageDigest.getInstance("SHA-256");
-            var delivered = new CountDownLatch(1);
-            int[] received = {0};
-            coordinator.rawCommunicationCapture().addListener(packet -> {
-                byte[] bytes = packet.bytes();
-                digest.update(bytes); received[0] += bytes.length;
-                if (received[0] == total) delivered.countDown();
-            });
+            if (viewerOpen) {
+                SwingUtilities.invokeAndWait(() -> {
+                    assertThat(coordinator.beginRawCapture()).isTrue();
+                    coordinator.rawCommunicationCapture().addListener(packet -> {
+                        byte[] bytes = packet.bytes();
+                        digest.update(bytes);
+                        received[0] += bytes.length;
+                        if (received[0] == total) delivered.countDown();
+                    });
+                });
+            }
             List<Long> delays = Collections.synchronizedList(new ArrayList<>());
             var outstanding = new AtomicBoolean();
             heartbeat.scheduleAtFixedRate(() -> {
@@ -113,13 +119,24 @@ class SustainedOutputAcceptanceTest {
                     listenerRef.get().onEvent(new SshShellSessionEvent(SshShellSessionEventType.OUTPUT, bytes, ""));
                 }
             });
-            assertThat(delivered.await(180, TimeUnit.SECONDS)).isTrue();
+            if (viewerOpen) {
+                assertThat(delivered.await(180, TimeUnit.SECONDS)).isTrue();
+            } else {
+                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(180);
+                while (coordinator.semanticStateSource().snapshot().connectionHealth().bytesReceived() < total
+                        && System.nanoTime() < deadline) {
+                    Thread.sleep(20);
+                }
+            }
             producer.join();
             long duration = System.nanoTime() - start;
             SwingUtilities.invokeAndWait(() -> {});
             heartbeat.shutdownNow();
-            assertThat(received[0]).isEqualTo(total);
-            assertThat(digest.digest()).isEqualTo(expected.digest());
+            assertThat(coordinator.semanticStateSource().snapshot().connectionHealth().bytesReceived()).isEqualTo(total);
+            if (viewerOpen) {
+                assertThat(received[0]).isEqualTo(total);
+                assertThat(digest.digest()).isEqualTo(expected.digest());
+            }
             assertThat(coordinator.outputHighWaterBytes()).isLessThanOrEqualTo(1_048_576);
             assertThat(coordinator.rawCommunicationCapture().highWaterBytes()).isLessThanOrEqualTo(1_048_576);
             List<Long> sorted = new ArrayList<>(delays);
@@ -145,6 +162,8 @@ class SustainedOutputAcceptanceTest {
                 assertThat(found).as("viewer tail, rendered high water %d", renderedHigh.get()).isTrue();
                 assertThat(renderedHigh.get()).isLessThanOrEqualTo(256_000);
                 catchupMs = (System.nanoTime() - start - duration) / 1e6;
+            } else {
+                assertThat(coordinator.rawCommunicationCapture().highWaterBytes()).isZero();
             }
             System.out.printf(Locale.ROOT, "sustained viewer=%s durationMs=%.1f samples=%d p50Ms=%.2f p95Ms=%.2f inboundHigh=%d captureHigh=%d renderedHigh=%d catchupMs=%.1f%n",
                     viewerOpen, duration / 1e6, sorted.size(), sorted.get(sorted.size() / 2) / 1e6,

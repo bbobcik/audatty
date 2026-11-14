@@ -1,12 +1,21 @@
 package cz.auderis.audatty.settings;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Arrays;
+import java.util.Optional;
+
+import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 /**
  * Provides application settings store behavior for persisted settings code.
@@ -14,12 +23,15 @@ import java.nio.file.StandardCopyOption;
 
 @Slf4j
 public final class ApplicationSettingsStore {
+    private static final Object WRITES = new Object();
+    private static final int MAX_SETTINGS_BYTES = 16 * 1024 * 1024;
 
     private final Path path;
     private final ObjectMapper objectMapper;
+    private boolean migrated;
 
     public ApplicationSettingsStore(Path path, SettingsJsonMapper mapper) {
-        this.path = path.toAbsolutePath();
+        this.path = path.toAbsolutePath().normalize();
         this.objectMapper = mapper.objectMapper();
     }
 
@@ -28,11 +40,19 @@ public final class ApplicationSettingsStore {
      */
     public ApplicationSettings load() throws IOException {
         log.trace("Loading application settings path={}", path);
-        if (!Files.exists(path)) {
+        var document = readDocument();
+        if (document == null) {
             log.info("Application settings file is not present; using defaults path={}", path);
             return ApplicationSettings.defaults();
         }
-        ApplicationSettings settings = objectMapper.readValue(path.toFile(), ApplicationSettings.class);
+        if (document.matchingFields() != 0) {
+            throw new IOException("Legacy credentials also appear in other settings fields. Review the local file before loading it.");
+        }
+        if ((document.entries() != 0 || document.mcpToken())
+                && (!SettingsFileAccess.privateToCurrentUser(path.getParent()) || !SettingsFileAccess.privateToCurrentUser(path))) {
+            throw new IOException("Legacy settings need private access. Review Credential Migration.");
+        }
+        ApplicationSettings settings = toSettings(document.settings());
         log.debug("Application settings loaded path={}", path);
         return settings;
     }
@@ -42,20 +62,126 @@ public final class ApplicationSettingsStore {
      */
     public void save(ApplicationSettings settings) throws IOException {
         log.trace("Saving application settings path={}", path);
-        Path parent = Files.createDirectories(path.getParent());
-        Path temporary = Files.createTempFile(parent, ".audatty-settings-", ".tmp");
+        synchronized (WRITES) {
+            if (migrated) {
+                throw new IOException("Restart Audatty before saving settings after credential migration.");
+            }
+            LegacySettingsDocument document = readDocument();
+            if (document != null && (document.entries() != 0 || document.mcpToken())) {
+                throw new IOException("Legacy credentials remain. Review credential migration before saving settings.");
+            }
+            ObjectNode data;
+            try {
+                data = objectMapper.valueToTree(settings);
+            } catch (RuntimeException failure) {
+                throw new IOException("Cannot prepare settings for writing.");
+            }
+            write(data, document != null && document.migrated());
+        }
+        log.info("Application settings saved path={}", path);
+    }
+
+    public Optional<LegacyCredentialReport> inspectLegacyCredentials() throws IOException {
+        LegacySettingsDocument document = readDocument();
+        if (document == null || (document.entries() == 0 && !document.mcpToken())) {
+            return Optional.empty();
+        }
+        return Optional.of(report(document));
+    }
+
+    /** Applies an explicitly reviewed report. Callers hold the application profile lock. */
+    public void migrateLegacyCredentials(LegacyCredentialReport reviewed) throws IOException {
+        synchronized (WRITES) {
+            LegacySettingsDocument document = readDocument();
+            if (document == null || reviewed == null || !reviewed.canMigrate()) {
+                throw new IOException("Review credential migration before making changes.");
+            }
+            LegacyCredentialReport current = report(document);
+            if (!reviewed.matches(current) || !current.canMigrate()) {
+                throw new IOException("The settings or profile access changed. Review credential migration again.");
+            }
+            toSettings(document.settings());
+            write(document.settings(), true);
+            migrated = true;
+        }
+        log.info("Legacy settings credentials removed; re-entry required");
+    }
+
+    private LegacyCredentialReport report(LegacySettingsDocument document) throws IOException {
+        return new LegacyCredentialReport(document.revision(), document.entries(), document.mcpToken(),
+                document.reviewFields(), document.matchingFields(), SettingsFileAccess.backupCount(path),
+                SettingsFileAccess.privateToCurrentUser(path.getParent()) && SettingsFileAccess.privateToCurrentUser(path));
+    }
+
+    private LegacySettingsDocument readDocument() throws IOException {
+        byte[] bytes;
         try {
-            objectMapper.writerWithDefaultPrettyPrinter()
-                        .writeValue(temporary.toFile(), settings);
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile() || !Files.isDirectory(path.getParent(), NOFOLLOW_LINKS)) {
+                throw new IOException("Settings must be a regular file inside the profile directory.");
+            }
+            if (attributes.size() > MAX_SETTINGS_BYTES) {
+                throw new IOException("Settings file exceeds 16 MiB.");
+            }
+            try (var stream = Files.newInputStream(path, NOFOLLOW_LINKS)) {
+                bytes = stream.readNBytes(MAX_SETTINGS_BYTES + 1);
+            }
+        } catch (NoSuchFileException exception) {
+            return null;
+        }
+        try {
+            if (bytes.length > MAX_SETTINGS_BYTES) {
+                throw new IOException("Settings file exceeds 16 MiB.");
+            }
+            return LegacySettingsDocument.parse(objectMapper, bytes);
+        } catch (IOException | RuntimeException exception) {
+            throw new IOException("Cannot read settings. Check the JSON format and settings version locally.");
+        } finally {
+            Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    private ApplicationSettings toSettings(ObjectNode data) throws IOException {
+        try {
+            return objectMapper.treeToValue(data, ApplicationSettings.class);
+        } catch (IOException | RuntimeException exception) {
+            throw new IOException("Cannot load settings. Check the settings values locally.");
+        }
+    }
+
+    private void write(ObjectNode document, boolean migratedDocument) throws IOException {
+        document.put(LegacySettingsDocument.VERSION_KEY, LegacySettingsDocument.VERSION);
+        if (migratedDocument) {
+            document.put(LegacySettingsDocument.MIGRATED_KEY, true);
+        }
+        Path parent = Files.createDirectories(path.getParent());
+        if (!Files.isDirectory(parent, NOFOLLOW_LINKS)) {
+            throw new IOException("Settings require a regular profile directory.");
+        }
+        Path temporary = SettingsFileAccess.createTempFile(parent);
+        try {
+            if (migratedDocument && (!SettingsFileAccess.privateToCurrentUser(parent)
+                    || !SettingsFileAccess.privateToCurrentUser(temporary))) {
+                throw new IOException("Replacement settings must have private access.");
+            }
+            try (var output = Files.newOutputStream(temporary, NOFOLLOW_LINKS)) {
+                objectMapper.writerWithDefaultPrettyPrinter().writeValue(output, document);
+            }
+            if (Files.size(temporary) > MAX_SETTINGS_BYTES) {
+                throw new IOException("Settings file exceeds 16 MiB.");
+            }
+            try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE, NOFOLLOW_LINKS)) {
+                channel.force(true);
+            }
             Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
         } catch (IOException | RuntimeException failure) {
+            IOException reported = new IOException("Cannot replace settings. The previous settings remain in place.");
             try {
                 Files.deleteIfExists(temporary);
             } catch (IOException cleanupFailure) {
-                failure.addSuppressed(cleanupFailure);
+                reported.addSuppressed(new IOException("A temporary settings file could not be removed."));
             }
-            throw failure;
+            throw reported;
         }
-        log.info("Application settings saved path={}", path);
     }
 }

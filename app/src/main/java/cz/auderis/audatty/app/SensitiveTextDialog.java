@@ -52,17 +52,15 @@ final class SensitiveTextDialog {
         panel.add(field, "split 2, growx");
         panel.add(show, "wrap");
 
-        int result = JOptionPane.showConfirmDialog(owner, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (result != JOptionPane.OK_OPTION) {
-            log.debug("Sensitive text prompt cancelled title={}", title);
-            return Optional.empty();
+        try {
+            int result = JOptionPane.showConfirmDialog(owner, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            return result == JOptionPane.OK_OPTION ? Optional.of(field.getPassword()) : Optional.empty();
+        } finally {
+            field.setText("");
         }
-        char[] value = field.getPassword();
-        log.info("Sensitive text prompt accepted title={} characterCount={}", title, value.length);
-        return Optional.of(value);
     }
 
-    static Optional<char[]> promptStoredSensitiveText(
+    static Optional<char[]> promptLabeledSensitiveText(
             Component owner,
             String title,
             String prompt,
@@ -70,7 +68,6 @@ final class SensitiveTextDialog {
             Consumer<List<SensitiveTextEntry>> saver,
             Consumer<JDialog> showPrompt
     ) {
-        log.trace("Showing stored sensitive text dialog title={}", title);
         DefaultListModel<SensitiveTextEntry> listModel = new DefaultListModel<>();
         (entries == null ? List.<SensitiveTextEntry>of() : entries).forEach(listModel::addElement);
         JList<SensitiveTextEntry> entryList = new JList<>(listModel);
@@ -82,19 +79,19 @@ final class SensitiveTextDialog {
         show.addActionListener(event -> valueField.setEchoChar(show.isSelected() ? (char) 0 : echoChar));
 
         JButton addButton = new JButton("Add");
-        JButton saveButton = new JButton("Save Entry");
+        JButton saveButton = new JButton("Save Label");
         JButton deleteButton = new JButton("Delete");
         entryList.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting()) {
                 SensitiveTextEntry selected = entryList.getSelectedValue();
                 if (selected != null) {
                     nameField.setText(selected.name());
-                    valueField.setText(selected.text());
+                    valueField.setText("");
                 }
             }
         });
         addButton.addActionListener(event -> {
-            SensitiveTextEntry entry = new SensitiveTextEntry("", "New Sensitive Text", "");
+            SensitiveTextEntry entry = new SensitiveTextEntry("", "New Sensitive Text");
             listModel.addElement(entry);
             entryList.setSelectedValue(entry, true);
             log.debug("Sensitive text entry added entryCount={}", listModel.size());
@@ -104,14 +101,16 @@ final class SensitiveTextDialog {
             int index = entryList.getSelectedIndex();
             final String entryName = nameField.getText()
                                               .trim();
-            final String entryText = String.valueOf(valueField.getPassword());
+            if (entryName.isEmpty()) {
+                return;
+            }
             if (index < 0) {
-                SensitiveTextEntry entry = new SensitiveTextEntry("", entryName, entryText);
+                SensitiveTextEntry entry = new SensitiveTextEntry("", entryName);
                 listModel.addElement(entry);
                 entryList.setSelectedValue(entry, true);
             } else {
                 listModel.set(index, listModel.get(index)
-                                              .withNameAndText(entryName, entryText));
+                                              .withName(entryName));
             }
             log.debug("Sensitive text entry saved selectedIndex={} entryCount={}", entryList.getSelectedIndex(), listModel.size());
             persist(listModel, saver);
@@ -128,9 +127,9 @@ final class SensitiveTextDialog {
         JPanel panel = new JPanel(new MigLayout("fill, insets 0", "[180!][grow]", "[][grow][][]"));
         panel.add(new JLabel(prompt), "span 2, growx, wrap");
         panel.add(new JScrollPane(entryList), "grow, spany 3");
-        panel.add(new JLabel("Name"), "");
+        panel.add(new JLabel("Label (saved)"), "");
         panel.add(nameField, "growx, wrap");
-        panel.add(new JLabel("Sensitive text"), "");
+        panel.add(new JLabel("Sensitive text (enter each time)"), "");
         panel.add(valueField, "split 2, growx");
         panel.add(show, "wrap");
         panel.add(addButton, "split 3");
@@ -142,12 +141,9 @@ final class SensitiveTextDialog {
         try {
             showPrompt.accept(pane.createDialog(owner, title));
             if (!"Send".equals(pane.getValue())) {
-                log.debug("Stored sensitive text dialog cancelled title={}", title);
                 return Optional.empty();
             }
-            char[] value = valueField.getPassword();
-            log.info("Stored sensitive text selected for sending title={} characterCount={}", title, value.length);
-            return Optional.of(value);
+            return Optional.of(valueField.getPassword());
         } finally {
             valueField.setText("");
         }

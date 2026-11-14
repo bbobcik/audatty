@@ -161,10 +161,9 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Current default: empty list.
 - UI section: Terminal / Send Sensitive Text.
 - Notes:
-    - Entries are persisted in Audatty settings JSON.
-    - Sending an entry uses the redacted sensitive-input path.
-    - Entry values are not logged or exposed through MCP summaries.
-    - This is not an operating-system credential vault.
+    - Audatty saves entry labels and IDs in settings JSON.
+    - Enter the value each time you send sensitive text.
+    - Use **Help > Credential Migration** for legacy settings with saved values.
 
 ## MCP
 
@@ -212,15 +211,15 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - UI section: Application preferences / AI integration.
 - Notes: Approval-dialog mode is defined but the first endpoint slice denies requests until UI approval is implemented.
 
-### Access Token
+### Token for This Run
 
 - Appears in: Application.
-- Code field: `McpSettings.accessToken`.
 - Inherited: No.
-- Validation: Null becomes empty string.
-- Current default: empty.
-- UI section: Application preferences / AI integration.
-- Notes: Used only when authorization mode is `TOKEN`.
+- Validation: Enter 1 to 1024 visible ASCII characters.
+- UI section: Help / MCP Status.
+- Notes: In `TOKEN` mode, MCP starts listening after you enter this run's token.
+  Audatty keeps a verifier in memory until the listener stops.
+  Use the same token in the configured HTTP header on the client.
 
 ### Access Token HTTP Header
 

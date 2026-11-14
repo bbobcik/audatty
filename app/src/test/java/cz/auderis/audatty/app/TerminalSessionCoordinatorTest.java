@@ -149,6 +149,7 @@ class TerminalSessionCoordinatorTest {
             });
             coordinator.connect(parameters());
             awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.beginRawCapture()).isTrue());
             Thread producer = Thread.ofVirtual().start(() -> connector.listener.onEvent(SshShellSessionEvent.output(input)));
             assertThat(delivered.await(20, TimeUnit.SECONDS)).isTrue();
             producer.join();
@@ -1072,7 +1073,7 @@ class TerminalSessionCoordinatorTest {
             true,  true
             false, false
             """)
-    void shouldSendSensitiveTextThroughRedactedPath(boolean connected, boolean expectedEmitted) throws InterruptedException {
+    void shouldSendSensitiveTextThroughRedactedPath(boolean connected, boolean expectedEmitted) throws Exception {
         // Given
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
@@ -1080,6 +1081,7 @@ class TerminalSessionCoordinatorTest {
         if (connected) {
             coordinator.connect(parameters());
             awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.beginRawCapture()).isTrue());
         }
 
         // When
@@ -1090,10 +1092,9 @@ class TerminalSessionCoordinatorTest {
         if (connected) {
             awaitWrites(coordinator);
             assertThat(connector.session.writes).containsExactly("secret\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            assertThat(coordinator.rawCommunicationCapture().snapshot()).singleElement()
-                    .satisfies(packet -> assertThat(new String(packet.bytes(), StandardCharsets.US_ASCII))
-                            .contains("redacted", "7 byte")
-                            .doesNotContain("secret"));
+            connector.listener.onEvent(SshShellSessionEvent.output("secret\n".getBytes(StandardCharsets.UTF_8)));
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.beginRawCapture()).isFalse());
+            assertThat(coordinator.rawCommunicationCapture().snapshot()).isEmpty();
             assertThat(coordinator.semanticStateSource()
                                   .snapshot()
                                   .recentLocalActivities())

@@ -64,7 +64,7 @@ class SettingsJsonMapperTest {
                 settings.mcpSettings(),
                 settings.inputSequences(),
                 settings.presentationSettings(),
-                List.of(new SensitiveTextEntry("secret-1", "Root password", "correct horse battery staple")),
+                List.of(new SensitiveTextEntry("secret-1", "Root password")),
                 new UiLayoutSettings(1280, 800, 340, true, List.of("application", "group:internal:root"), "server:internal:server-1"));
 
         // When

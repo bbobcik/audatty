@@ -38,15 +38,14 @@ class DefaultMcpHttpAuthorizationServiceTest {
                 "127.0.0.1",
                 37701,
                 McpAuthorizationMode.APPROVAL_DIALOG,
-                "",
                 "X-Audatty-MCP-Token");
         HttpExchange exchange = new FakeHttpExchange("127.0.0.1");
 
         // When
-        boolean firstAuthorization = service.isAuthorized(exchange, settings);
-        boolean reusedAuthorization = service.isAuthorized(exchange, settings);
+        boolean firstAuthorization = service.isAuthorized(exchange, settings, null);
+        boolean reusedAuthorization = service.isAuthorized(exchange, settings, null);
         service.resetApprovals();
-        boolean renewedAuthorization = service.isAuthorized(exchange, settings);
+        boolean renewedAuthorization = service.isAuthorized(exchange, settings, null);
 
         // Then
         assertThat(firstAuthorization).isTrue();

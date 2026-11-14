@@ -4,6 +4,8 @@
 
 Accepted
 
+[ADR 0024](0024-transient-credentials-and-settings-migration.md) supersedes the capture lifetime and sensitive-send handling below.
+
 ## Date
 
 2026-05-31

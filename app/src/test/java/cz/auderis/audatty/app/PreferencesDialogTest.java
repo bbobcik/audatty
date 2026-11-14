@@ -161,7 +161,6 @@ class PreferencesDialogTest {
                         McpSettings.DEFAULT_BIND_ADDRESS,
                         McpSettings.DEFAULT_PORT,
                         McpAuthorizationMode.APPROVAL_DIALOG,
-                        "",
                         McpSettings.DEFAULT_ACCESS_TOKEN_HTTP_HEADER));
 
         // When

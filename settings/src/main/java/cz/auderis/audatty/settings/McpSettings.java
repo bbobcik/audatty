@@ -11,7 +11,6 @@ public record McpSettings(
         String bindAddress,
         int port,
         McpAuthorizationMode authorizationMode,
-        String accessToken,
         String accessTokenHttpHeader
 ) {
 
@@ -32,9 +31,6 @@ public record McpSettings(
         if (authorizationMode == null) {
             authorizationMode = McpAuthorizationMode.APPROVAL_DIALOG;
         }
-        if (accessToken == null) {
-            accessToken = "";
-        }
         if (accessTokenHttpHeader == null || accessTokenHttpHeader.isBlank()) {
             accessTokenHttpHeader = DEFAULT_ACCESS_TOKEN_HTTP_HEADER;
         }
@@ -49,7 +45,6 @@ public record McpSettings(
                 DEFAULT_BIND_ADDRESS,
                 DEFAULT_PORT,
                 McpAuthorizationMode.APPROVAL_DIALOG,
-                "",
                 DEFAULT_ACCESS_TOKEN_HTTP_HEADER);
     }
 }

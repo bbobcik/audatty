@@ -39,6 +39,7 @@ class MainMenuFactoryTest {
                 action("Live communication"),
                 action("MCP Status"),
                 action("Reset AI access"),
+                action("Credential Migration"),
                 action("About Audatty"),
                 action("Exit"));
 
@@ -46,6 +47,7 @@ class MainMenuFactoryTest {
         JMenu helpMenu = menuBar.getMenu(3);
         assertThat(helpMenu.getText()).isEqualTo("Help");
         assertThat(helpMenu.getItem(0).getText()).isEqualTo("Diagnostics");
+        assertThat(helpMenu.getItem(3).getText()).isEqualTo("Credential Migration");
         JMenu diagnosticsMenu = (JMenu) helpMenu.getItem(0);
         assertThat(diagnosticsMenu.getItem(menuIndex).getText()).isEqualTo(expectedText);
     }

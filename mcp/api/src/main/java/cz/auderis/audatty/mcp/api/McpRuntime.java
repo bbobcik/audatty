@@ -7,6 +7,10 @@ package cz.auderis.audatty.mcp.api;
 public interface McpRuntime {
 
     void start();
+    /** Starts token mode with a caller-owned value that the caller clears after return. */
+    default void startWithToken(char[] token) {
+        throw new UnsupportedOperationException("This MCP runtime does not support token mode.");
+    }
 
     void stop();
 

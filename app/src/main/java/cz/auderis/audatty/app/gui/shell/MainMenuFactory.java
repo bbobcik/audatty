@@ -31,6 +31,7 @@ public final class MainMenuFactory {
             Action liveCommunicationAction,
             Action mcpStatusAction,
             Action resetMcpAccessAction,
+            Action credentialMigrationAction,
             Action aboutAction,
             Action exitAction
     ) {
@@ -76,6 +77,7 @@ public final class MainMenuFactory {
         help.add(diagnostics);
         help.add(new JMenuItem(mcpStatusAction));
         help.add(new JMenuItem(resetMcpAccessAction));
+        help.add(new JMenuItem(credentialMigrationAction));
         help.add(new JMenuItem(aboutAction));
 
         menuBar.add(connection);

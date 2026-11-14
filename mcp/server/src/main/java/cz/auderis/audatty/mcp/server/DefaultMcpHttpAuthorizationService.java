@@ -40,29 +40,13 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
      * {@inheritDoc}
      */
     @Override
-    public boolean isAuthorized(HttpExchange exchange, McpSettings settings) {
+    public boolean isAuthorized(HttpExchange exchange, McpSettings settings, McpTokenVerifier token) {
         log.trace("Authorizing MCP HTTP request remote={} mode={}", exchange.getRemoteAddress(), settings.authorizationMode());
         return switch (settings.authorizationMode()) {
             case NONE -> true;
-            case TOKEN -> isTokenAuthorized(exchange, settings);
+            case TOKEN -> token != null && token.matches(exchange.getRequestHeaders().get(settings.accessTokenHttpHeader()));
             case APPROVAL_DIALOG -> isApproved(exchange);
         };
-    }
-
-    private boolean isTokenAuthorized(HttpExchange exchange, McpSettings settings) {
-        String expectedToken = settings.accessToken();
-        if (expectedToken == null || expectedToken.isBlank()) {
-            log.warn("MCP token authorization rejected because expected token is not configured remote={}", exchange.getRemoteAddress());
-            return false;
-        }
-        String actualToken = exchange.getRequestHeaders()
-                                     .getFirst(settings.accessTokenHttpHeader());
-        boolean authorized = expectedToken.equals(actualToken);
-        log.info("MCP token authorization completed remote={} authorized={} headerPresent={}",
-                exchange.getRemoteAddress(),
-                authorized,
-                actualToken != null);
-        return authorized;
     }
 
     /**

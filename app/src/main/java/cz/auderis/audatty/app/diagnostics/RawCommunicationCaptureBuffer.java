@@ -103,6 +103,13 @@ public final class RawCommunicationCaptureBuffer {
         }
     }
 
+    public void clear() {
+        synchronized (monitor) {
+            packets.clear();
+            retainedBytes = 0;
+        }
+    }
+
     /** Returns a small slice from retained capture, skipping entries already evicted. */
     public Slice read(long sequence, int offset, int limit) {
         synchronized (monitor) {

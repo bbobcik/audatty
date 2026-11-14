@@ -72,6 +72,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final CommandRanges commandRanges = new CommandRanges();
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
+    private SessionConnectionAttempt captureAttempt;
+    private SessionConnectionAttempt sensitiveAttempt;
     private final LongSupplier monotonicNanos;
     private final Set<SessionConnectionAttempt> attempts = new HashSet<>();
     private final CompletableFuture<Void> disposal = new CompletableFuture<>();
@@ -231,6 +233,25 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return rawCommunicationCapture;
     }
 
+    boolean beginRawCapture() {
+        SessionConnectionAttempt attempt = currentAttempt;
+        if (attempt == null || attempt == sensitiveAttempt || !captureInputTarget().getAsBoolean()) {
+            return false;
+        }
+        rawCommunicationCapture.clear();
+        captureAttempt = attempt;
+        return true;
+    }
+
+    void endRawCapture() {
+        captureAttempt = null;
+        rawCommunicationCapture.clear();
+    }
+
+    boolean isRawCaptureActive() {
+        return captureAttempt != null;
+    }
+
     int outputHighWaterBytes() {
         return currentAttempt == null ? 0 : currentAttempt.output.highWaterBytes();
     }
@@ -307,6 +328,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             commandRanges.reset();
             semanticModel.resetShellObservations();
         }
+        endRawCapture();
+        sensitiveAttempt = null;
         hasAttemptedConnection = true;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
                 this::applyOutput, this::publishOutputState, this::handleWriteFailure);
@@ -608,6 +631,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         currentAttempt = null;
+        endRawCapture();
+        sensitiveAttempt = null;
         attempt.handle = null;
         attempt.stop();
         stopAntiIdle();
@@ -640,6 +665,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 return;
             }
             closed = true;
+            endRawCapture();
+            sensitiveAttempt = null;
             if (currentAttempt != null) {
                 currentAttempt.handle = null;
                 currentAttempt = null;
@@ -778,6 +805,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         try {
             boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_SENSITIVE);
             if (emitted) {
+                sensitiveAttempt = currentAttempt;
+                endRawCapture();
                 Map<String, String> attributes = new LinkedHashMap<>();
                 attributes.put("characters", Integer.toString(text.length));
                 attributes.put("lines", Integer.toString(lineCount(text)));
@@ -796,7 +825,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private byte[] encodeSensitiveText(char[] text) {
         ByteBuffer byteBuffer = StandardCharsets.UTF_8.encode(CharBuffer.wrap(text));
         byte[] bytes = new byte[byteBuffer.remaining()];
-        byteBuffer.get(bytes);
+        try {
+            byteBuffer.get(bytes);
+        } finally {
+            if (byteBuffer.hasArray()) {
+                Arrays.fill(byteBuffer.array(), (byte) 0);
+            }
+        }
         return bytes;
     }
 
@@ -825,7 +860,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             }
             return false;
         }
-        rawCommunicationCapture.captureOutgoing(packetKind, bytes);
+        if (captureAttempt == attempt && packetKind != RawCommunicationPacketKind.OUTGOING_SENSITIVE) {
+            rawCommunicationCapture.captureOutgoing(packetKind, bytes);
+        }
         semanticModel.recordBytesSent(bytes.length);
         if (commandEditingCandidate) {
             semanticModel.recordTerminalInput(bytes.length);
@@ -992,6 +1029,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         currentAttempt = null;
+        endRawCapture();
+        sensitiveAttempt = null;
         attempt.handle = null;
         stopAntiIdle();
         attempt.stop();
@@ -1020,7 +1059,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         semanticModel.recordBytesReceived(bytes.length);
         final boolean outputDisplayed = terminalPanel.acceptOutput(bytes);
-        if (attempt == currentAttempt) {
+        if (attempt == currentAttempt && attempt == captureAttempt) {
             rawCommunicationCapture.captureIncoming(bytes, outputDisplayed);
         }
     }
@@ -1069,7 +1108,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         antiIdleTask = antiIdleExecutor.scheduleAtFixedRate(
                 () -> SwingUtilities.invokeLater(() -> {
                     if (attempt == currentAttempt && attempt.handle != null && attempt.input.write(attempt.handle, bytes)) {
-                        rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
+                        if (attempt == captureAttempt) {
+                            rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
+                        }
                     }
                 }),
                 intervalSeconds,

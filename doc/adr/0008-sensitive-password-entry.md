@@ -4,6 +4,8 @@
 
 Accepted
 
+[ADR 0024](0024-transient-credentials-and-settings-migration.md) supersedes the JSON-backed sensitive entry decision.
+
 ## Date
 
 2026-05-28

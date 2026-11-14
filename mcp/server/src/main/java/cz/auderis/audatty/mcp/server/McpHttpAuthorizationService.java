@@ -9,5 +9,5 @@ import cz.auderis.audatty.settings.McpSettings;
 
 interface McpHttpAuthorizationService {
 
-    boolean isAuthorized(HttpExchange exchange, McpSettings settings);
+    boolean isAuthorized(HttpExchange exchange, McpSettings settings, McpTokenVerifier token);
 }
