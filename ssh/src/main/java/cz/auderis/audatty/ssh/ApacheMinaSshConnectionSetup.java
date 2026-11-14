@@ -259,7 +259,7 @@ public final class ApacheMinaSshConnectionSetup {
 
     private record RoutedHop(SshReviewedRoute route, int index, SshReviewedRoute.Hop target) {
         SshRouteException failure(SshRouteException.Stage stage) {
-            return new SshRouteException(route.name(), index, target, stage);
+            return new SshRouteException(index, stage);
         }
     }
 

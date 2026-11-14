@@ -77,6 +77,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTING));
         ApacheMinaSshTransport transport = null;
         ChannelShell channel = null;
+        boolean openingChannel = false;
         List<AutoCloseable> forwardingTrackers = new ArrayList<>();
         try {
             transport = connections.openShell(parameters, new ApacheMinaSshConnectionSetup.ShellConnectionEvents() {
@@ -111,11 +112,13 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             ApacheMinaSshConnectionSetup.checkInterrupted();
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
+            openingChannel = true;
             channel = session.createShellChannel(pty(initialSize), terminalIdentity.environment());
             channel.setRedirectErrorStream(true);
             channel.open()
                    .verify(OPEN_TIMEOUT);
             ApacheMinaSshConnectionSetup.checkInterrupted();
+            openingChannel = false;
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENED", "SUCCEEDED", ""));
             ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(transport, channel, listener, forwardingTrackers);
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
@@ -125,10 +128,26 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             return shellSession;
         } catch (IOException | RuntimeException exception) {
             boolean cancelled = Thread.currentThread().isInterrupted() || exception instanceof java.io.InterruptedIOException;
-            ApacheMinaSshTransport.releaseAfterFailure(exception, resources(transport, channel, forwardingTrackers));
-            if (!cancelled) {
+            var routeFailure = openingChannel && parameters.reviewedRoute() != null
+                    ? new SshRouteException(transport.binding().verifiedPath().size() - 1, cancelled
+                            ? SshRouteException.Stage.CANCELLED : SshRouteException.Stage.CHANNEL)
+                    : SshRouteException.fromConnectionFailure(exception);
+            boolean channelFailure = openingChannel && routeFailure != null;
+            if (channelFailure && cancelled && exception instanceof java.io.InterruptedIOException) {
+                Thread.currentThread().interrupt();
+            }
+            var reported = channelFailure ? routeFailure : exception;
+            ApacheMinaSshTransport.releaseAfterFailure(reported, resources(transport, channel, forwardingTrackers));
+            if (routeFailure != null) {
+                String status = routeFailure.stage() == SshRouteException.Stage.CANCELLED ? "CANCELLED" : "FAILED";
+                listener.onEvent(SshShellSessionEvent.connectionStep(
+                        routeFailure.stage().name(), status, routeFailure.getMessage()));
+            } else if (!cancelled) {
                 log.warn("SSH shell connection failed type={}", exception.getClass().getSimpleName());
                 listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass().getSimpleName()));
+            }
+            if (channelFailure) {
+                throw routeFailure;
             }
             throw exception;
         }

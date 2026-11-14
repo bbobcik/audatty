@@ -1,14 +1,30 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector;
+import cz.auderis.audatty.ssh.SshAuthentication;
+import cz.auderis.audatty.ssh.SshClientFactory;
+import cz.auderis.audatty.ssh.SshConnectCleanupException;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshReviewedRoute;
+import cz.auderis.audatty.ssh.SshRouteException;
+import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
+import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
+import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.io.IOException;
 import java.net.ConnectException;
 import java.net.UnknownHostException;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * Provides user diagnostic mapper test behavior for desktop application code.
@@ -41,6 +57,27 @@ class UserDiagnosticMapperTest {
     void shouldMapExceptions(Throwable failure, String expectedTitle) {
         assertThat(mapper.map(failure)
                          .title()).isEqualTo(expectedTitle);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void mapsTheRouteCancellationThroughWrappersWithoutLeakingDetails(boolean cleanupFailed, @TempDir Path directory) {
+        var credentials = new SshAuthentication.Password("credential-sentinel".toCharArray());
+        var hop = new SshReviewedRoute.Hop("destination-sentinel", 22, "account-sentinel",
+                "SHA256:" + "A".repeat(43), credentials);
+        var parameters = new SshConnectionParameters(hop.host(), hop.port(), hop.account(), credentials)
+                .withReviewedRoute(new SshReviewedRoute("<html>route-sentinel</html>", List.of(), hop, () -> false));
+        var policy = new HostKeyPolicy(new FileKnownHostsStore(directory.resolve("known_hosts")),
+                _ -> { throw new AssertionError("Unapproved route must stop before verification"); });
+        var connector = new ApacheMinaSshShellSessionConnector(new SshClientFactory(), policy);
+        var cancelled = assertThrows(SshRouteException.class,
+                () -> connector.connect(parameters, new TerminalSize(80, 24), _ -> {}));
+        var failure = cleanupFailed
+                ? new SshConnectCleanupException(cancelled, new IOException("cleanup-payload-sentinel"))
+                : cancelled;
+
+        assertThat(mapper.map(new IOException("wrapper-payload-sentinel", failure)))
+                .isEqualTo(new UserDiagnostic("SSH Route Cancelled", "SSH route cancelled at hop 1."));
     }
 
     /**

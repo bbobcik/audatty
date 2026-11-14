@@ -21,6 +21,11 @@ public final class UserDiagnosticMapper {
      */
     public UserDiagnostic map(Throwable failure) {
         Throwable root = rootCause(failure);
+        var route = SshRouteException.fromConnectionFailure(root);
+        if (route != null) {
+            String title = route.stage() == SshRouteException.Stage.CANCELLED ? "SSH Route Cancelled" : "SSH Route Failure";
+            return new UserDiagnostic(title, route.getMessage());
+        }
         String detail = root.getMessage() == null || root.getMessage()
                                                          .isBlank()
                 ? root.getClass()
@@ -54,7 +59,8 @@ public final class UserDiagnosticMapper {
      */
     private Throwable rootCause(Throwable failure) {
         Throwable result = failure;
-        while (result.getCause() != null && result.getCause() != result) {
+        while (SshRouteException.fromConnectionFailure(result) == null
+                && result.getCause() != null && result.getCause() != result) {
             result = result.getCause();
         }
         return result;

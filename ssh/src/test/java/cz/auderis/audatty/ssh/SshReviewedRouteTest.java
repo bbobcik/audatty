@@ -3,6 +3,7 @@ package cz.auderis.audatty.ssh;
 import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
+import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
@@ -21,6 +22,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.security.KeyPairGenerator;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SshReviewedRouteTest {
     private static final String HOST = "127.0.0.1";
     private static final String WRONG_PIN = "SHA256:" + "A".repeat(43);
+    private static final String ROUTE_LABEL = "<html>route-label-sentinel</html>";
 
     @TempDir Path directory;
 
@@ -79,13 +82,15 @@ class SshReviewedRouteTest {
 
     @ParameterizedTest
     @CsvSource({
-            "changed-key, 0, HOST_KEY",
-            "failed-auth, 0, AUTHENTICATION",
-            "denied-forward, 1, FORWARDING",
-            "unapproved-middle, 0, CANCELLED",
-            "destination-pin, 1, HOST_KEY"
+            "changed-key, 0, HOST_KEY, SSH route failed at hop 1 during host-key verification.",
+            "failed-auth, 0, AUTHENTICATION, SSH route failed at hop 1 during authentication.",
+            "denied-forward, 1, FORWARDING, SSH route failed at hop 2 during opening the connection from the previous hop.",
+            "unapproved-middle, 0, CANCELLED, SSH route cancelled at hop 1.",
+            "destination-pin, 1, HOST_KEY, SSH route failed at hop 2 during host-key verification.",
+            "denied-shell, 1, CHANNEL, SSH route failed at hop 2 during opening the shell channel."
     })
-    void reportsWhichHopFailedAndNeverFallsBackToDirect(String scenario, int index, SshRouteException.Stage stage) throws Exception {
+    void reportsWhichHopFailedAndNeverFallsBackToDirect(String scenario, int index, SshRouteException.Stage stage,
+            String expectedMessage) throws Exception {
         var pins = new FileKnownHostsStore(directory.resolve("known_hosts"));
         try (var destination = new Fixture("destination", pins, null);
              var first = new Fixture("bastion", pins, scenario.equals("denied-forward") ? null : destination)) {
@@ -105,16 +110,44 @@ class SshReviewedRouteTest {
             if (scenario.equals("unapproved-middle")) {
                 first.afterAuthentication = () -> approved.set(false);
             }
-            var parameters = withRoute(destination, List.of(initial), target, approved::get);
-            assertThatThrownBy(() -> setup(pins).openSftp(parameters))
+            if (scenario.equals("denied-shell")) {
+                destination.server.setChannelFactories(List.of());
+            }
+            var parameters = new SshConnectionParameters(HOST, destination.port(), target.account(), target.authentication())
+                    .withReviewedRoute(new SshReviewedRoute(ROUTE_LABEL, List.of(initial), target, approved::get));
+            var events = new ArrayList<SshShellSessionEvent>();
+            var connector = new ApacheMinaSshShellSessionConnector(SshReviewedRouteTest::client, policy(pins),
+                    SshTerminalIdentity.conservativeDefault());
+            assertThatThrownBy(() -> connector.connect(parameters, new TerminalSize(80, 24), events::add))
                     .isInstanceOfSatisfying(SshRouteException.class, failure -> {
                         assertThat(failure.hopIndex()).isEqualTo(index);
                         assertThat(failure.stage()).isEqualTo(stage);
-                        assertThat(failure.getMessage()).doesNotContain("fixture-password", "incorrect");
+                        assertThat(failure.getMessage()).isEqualTo(expectedMessage);
+                        assertThat(failure.getCause()).isNull();
                     });
-            assertThat(destination.authenticated).hasValue(0);
+            assertThat(events).filteredOn(event -> event.type() == SshShellSessionEventType.CONNECTION_STEP)
+                    .extracting(SshShellSessionEvent::attributes)
+                    .anySatisfy(attributes -> {
+                        assertThat(attributes).containsEntry("step", stage.name());
+                        assertThat(attributes).containsEntry("status", stage == SshRouteException.Stage.CANCELLED
+                                ? "CANCELLED" : "FAILED");
+                        assertThat(attributes).containsEntry("detail", expectedMessage);
+                    });
+            assertThat(destination.authenticated).hasValue(stage == SshRouteException.Stage.CHANNEL ? 1 : 0);
             assertThat(first.closed.await(5, TimeUnit.SECONDS)).isTrue();
         }
+    }
+
+    @Test
+    void retainsOnlyTheSafeRouteFailureWhenResourceCleanupAlsoFails() {
+        var failure = new SshRouteException(1, SshRouteException.Stage.HOST_KEY);
+        var cleanup = new IOException("cleanup-payload-sentinel");
+        var first = new SshConnectCleanupException(failure, cleanup);
+        var second = new SshConnectCleanupException(first, cleanup);
+
+        assertThat(SshRouteException.fromConnectionFailure(second)).isSameAs(failure);
+        assertThat(second).hasNoCause();
+        assertThat(second.getSuppressed()).containsExactly(failure);
     }
 
     @Test
@@ -138,11 +171,17 @@ class SshReviewedRouteTest {
     }
 
     private static ApacheMinaSshConnectionSetup setup(FileKnownHostsStore pins) {
-        return new ApacheMinaSshConnectionSetup(() -> {
-            var client = SshClient.setUpDefaultClient();
-            client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
-            return client;
-        }, new HostKeyPolicy(pins, _ -> { throw new AssertionError("Reviewed routes must not prompt"); }));
+        return new ApacheMinaSshConnectionSetup(SshReviewedRouteTest::client, policy(pins));
+    }
+
+    private static SshClient client() {
+        var client = SshClient.setUpDefaultClient();
+        client.setHostConfigEntryResolver(HostConfigEntryResolver.EMPTY);
+        return client;
+    }
+
+    private static HostKeyPolicy policy(FileKnownHostsStore pins) {
+        return new HostKeyPolicy(pins, _ -> { throw new AssertionError("Reviewed routes must not prompt"); });
     }
 
     private static final class Fixture implements AutoCloseable {
