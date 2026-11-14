@@ -28,6 +28,8 @@ public final class MainMenuFactory {
             Action environmentAction,
             Action probesAction,
             Action searchSessionsAction,
+            Action saveWorkspaceAction,
+            Action restoreWorkspaceAction,
             Action preferencesAction,
             Action focusConnectionTreeAction,
             Action diagnosticsAction,
@@ -73,6 +75,8 @@ public final class MainMenuFactory {
         JMenu view = new JMenu("View");
         view.add(new JMenuItem(preferencesAction));
         view.add(new JMenuItem(focusConnectionTreeAction));
+        view.add(new JMenuItem(saveWorkspaceAction));
+        view.add(new JMenuItem(restoreWorkspaceAction));
         view.add(new JCheckBoxMenuItem(actions.presentationMode()));
 
         JMenu diagnostics = new JMenu("Diagnostics");

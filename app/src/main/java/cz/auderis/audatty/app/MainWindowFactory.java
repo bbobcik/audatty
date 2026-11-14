@@ -371,6 +371,8 @@ public final class MainWindowFactory {
                         connectionTree.scrollPathToVisible(path);
                     }
                 }));
+        final Action saveWorkspaceAction = action("Save Workspace Profiles…", () -> saveWorkspaceProfiles(frame));
+        final Action restoreWorkspaceAction = action("Restore Workspace Profiles…", () -> restoreWorkspaceProfiles(frame));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
@@ -386,6 +388,8 @@ public final class MainWindowFactory {
                 environmentAction,
                 probesAction,
                 searchSessionsAction,
+                saveWorkspaceAction,
+                restoreWorkspaceAction,
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
@@ -1907,6 +1911,53 @@ public final class MainWindowFactory {
                 "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0
                 && findNode(server) == node && server.profile == profile && shutdown.acceptsSessions()) {
             openSession(frame, server);
+        }
+    }
+
+    private void saveWorkspaceProfiles(JFrame frame) {
+        var keys = sessions.stream().map(this::findNode).filter(java.util.Objects::nonNull)
+                .map(DefaultMutableTreeNode::getParent).filter(DefaultMutableTreeNode.class::isInstance)
+                .map(DefaultMutableTreeNode.class::cast).map(DefaultMutableTreeNode::getUserObject)
+                .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
+                .filter(server -> server.persisted() || !"internal".equals(server.sourceId()))
+                .map(server -> new ConnectionOpenIntent(connectionNodeKey(server))).distinct().toList();
+        if (keys.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, "Open a saved connection to add it to the workspace.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String name = JOptionPane.showInputDialog(frame, "Name for the currently open saved connections", "Workspace", JOptionPane.PLAIN_MESSAGE);
+        if (name != null) {
+            try {
+                new WorkspaceBookmarks(ApplicationPaths.audattyHome()).save(name.strip(), keys);
+            } catch (IOException failure) {
+                JOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
+            }
+        }
+    }
+
+    private void restoreWorkspaceProfiles(JFrame frame) {
+        try {
+            var bookmarks = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read();
+            if (bookmarks.isEmpty()) {
+                JOptionPane.showMessageDialog(frame, "Save a workspace before restoring profiles.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            Object choice = JOptionPane.showInputDialog(frame, "Choose workspace profiles to review", "Workspace",
+                    JOptionPane.PLAIN_MESSAGE, null, bookmarks.keySet().toArray(), bookmarks.keySet().iterator().next());
+            if (choice instanceof String name) {
+                var profiles = bookmarks.get(name);
+                Object[] options = { "Review Connections", "Cancel" };
+                if (JOptionPane.showOptionDialog(frame, "Review each of the " + profiles.size() + " saved connections?",
+                        "Workspace", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0) {
+                    profiles.forEach(profile -> {
+                        if (shutdown.acceptsSessions()) {
+                            reviewExternalConnection(frame, profile);
+                        }
+                    });
+                }
+            }
+        } catch (IOException failure) {
+            JOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
         }
     }
 

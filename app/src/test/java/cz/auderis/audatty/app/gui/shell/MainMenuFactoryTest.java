@@ -36,6 +36,8 @@ class MainMenuFactoryTest {
                 action("Set Profile Environment"),
                 action("Connection Probes"),
                 action("Find Across Sessions"),
+                action("Save Workspace Profiles"),
+                action("Restore Workspace Profiles"),
                 action("Application Preferences"),
                 action("Focus Connection Tree"),
                 action("Application log"),

@@ -95,6 +95,7 @@ The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptan
 On Windows, run `.\gradlew.bat :app:windowsAppImage` to build `app/build/windows-app-image/Audatty/Audatty.exe` and its bundled Java runtime.
 Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher with a fresh profile and without `JAVA_HOME`.
 When starting Audatty, pass `--open server:SOURCE:PROFILE` or `--open audatty://connection/v1/server:SOURCE:PROFILE` to review a saved connection.
+Use `View > Save Workspace Profiles` to remember open saved profiles and `Restore Workspace Profiles` to review their connections individually.
 The build verifies dependency checksums in `gradle/verification-metadata.xml`; verify new checksums against the configured repository before committing a dependency update.
 To check a Corusco release candidate before publication, supply `-PcandidateCoruscoVersion=VERSION -PcandidateCoruscoRepository=URI` to `build :app:swingAcceptanceTest` on a test desktop.
 Record the candidate artifact checksums in the test checkout's verification metadata before running the consumer check.
