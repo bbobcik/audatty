@@ -18,17 +18,24 @@ final class InputTargetControl extends JPanel {
     private record Binding(ActiveSessionNode session, BooleanSupplier current) {}
 
     private final JLabel label = new JLabel();
+    private transient Supplier<Optional<ActiveSessionNode>> selectedSession;
     private transient Binding binding;
     private transient Runnable stateChanged = () -> {};
 
     InputTargetControl(Supplier<Optional<ActiveSessionNode>> selectedSession) {
         super(new MigLayout("insets 8, fillx", "[grow][]"));
+        this.selectedSession = selectedSession;
         label.putClientProperty("html.disable", true);
         add(label, "growx");
         JButton retarget = new JButton("Use Selected Session");
         add(retarget);
-        retarget.addActionListener(event -> bind(selectedSession.get()));
+        retarget.addActionListener(event -> bind(this.selectedSession.get()));
         bind(selectedSession.get());
+    }
+
+    void selectFrom(Supplier<Optional<ActiveSessionNode>> selection, boolean retarget) {
+        selectedSession = selection;
+        if (retarget) bind(selection.get());
     }
 
     void bind(Optional<ActiveSessionNode> session) {

@@ -68,7 +68,7 @@ public final class MainMenuFactory {
         connections.add(new JMenuItem(saveWorkspaceAction));
         connections.add(new JMenuItem(restoreWorkspaceAction));
 
-        var session = menu("Session", actions.disconnect(), actions.reconnect(), actions.closeSession(), actions.sftp(),
+        var session = menu("Session", actions.disconnect(), actions.reconnect(), actions.closeSession(), actions.detachSession(), actions.sftp(),
                 actions.sessionDiagnostics(), actions.commandEditor(), actions.inputSequences(), actions.sensitiveInput());
         session.addSeparator();
         addItems(session, actions.copy(), actions.paste(), captureAction, commandHistoryAction);

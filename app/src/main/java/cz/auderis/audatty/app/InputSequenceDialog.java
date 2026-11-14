@@ -269,6 +269,10 @@ final class InputSequenceDialog extends JDialog {
         if (isShowing()) target.refresh();
     }
 
+    void selectFrom(java.util.function.Supplier<java.util.Optional<ActiveSessionNode>> selection, boolean retarget) {
+        target.selectFrom(selection, retarget);
+    }
+
     private record Draft(String id, String name, String text) {
         static Draft from(InputSequence saved) {
             return new Draft(saved.id(), saved.name(), saved.text());

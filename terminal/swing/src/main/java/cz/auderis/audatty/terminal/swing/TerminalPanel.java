@@ -153,6 +153,8 @@ public final class TerminalPanel extends JComponent {
     private boolean selectingWithMouse;
     private java.awt.Point pointerLocation;
     private int pointerModifiers;
+    private boolean viewportResizeSuspended;
+    private boolean pendingViewportNotification;
     private transient boolean specialKeysSentToServer;
     private transient PresentationKeystrokeMode presentationKeystrokeMode;
     private transient boolean presentationFollowingActive;
@@ -406,6 +408,7 @@ public final class TerminalPanel extends JComponent {
      * Coordinates the refresh terminal size helper behavior for the surrounding workflow.
      */
     private void refreshTerminalSize() {
+        if (viewportResizeSuspended) return;
         TerminalSize size = estimateTerminalSize();
         if (!size.equals(lastReportedSize)) {
             lastReportedSize = size;
@@ -415,6 +418,22 @@ public final class TerminalPanel extends JComponent {
             setScrollOffset(scrollOffset);
             log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
             resizeNotificationTimer.restart();
+        }
+    }
+
+    /**
+     * Coalesces viewport sizing across a move between Swing hosts.
+     */
+    public void setViewportResizeSuspended(boolean suspended) {
+        if (viewportResizeSuspended == suspended) return;
+        viewportResizeSuspended = suspended;
+        if (suspended) {
+            pendingViewportNotification = resizeNotificationTimer.isRunning();
+            resizeNotificationTimer.stop();
+        } else {
+            refreshTerminalSize();
+            if (pendingViewportNotification && !resizeNotificationTimer.isRunning()) resizeNotificationTimer.start();
+            pendingViewportNotification = false;
         }
     }
 

@@ -27,6 +27,7 @@ public record MainWindowActionSet(
         Action openProfile,
         Action editProfile,
         Action sftp,
-        Action removeProfile
+        Action removeProfile,
+        Action detachSession
 ) {
 }

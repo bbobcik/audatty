@@ -30,6 +30,7 @@ import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
 import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
+import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
@@ -191,6 +192,7 @@ public final class MainWindowFactory {
     private Action editProfileAction;
     private Action removeProfileAction;
     private Action sftpAction;
+    private Action detachSessionAction;
     private Action disconnectAction;
     private Action reconnectAction;
     private Action closeSessionAction;
@@ -222,6 +224,7 @@ public final class MainWindowFactory {
     private long nextSessionOrdinal;
     private MainWindowShellPanel shellPanel;
     private SessionOverviewWindow sessionOverview;
+    private JFrame mainFrame;
     private WindowPlacementSupport mainWindowPlacement;
     private Component focusBeforeOverview;
     private ActiveSessionNode sessionBeforeOverview;
@@ -266,6 +269,7 @@ public final class MainWindowFactory {
     public JFrame create() {
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
+        mainFrame = frame;
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         settings = loadSettings(frame);
         shutdown = new ApplicationShutdown(
@@ -447,7 +451,12 @@ public final class MainWindowFactory {
         switch (row.getUserObject()) {
             case ActiveSessionNode session when !session.isRetiring() -> {
                 menu.add(workspaceAction("Activate Session", () -> findSessionById(session.id).ifPresent(current -> activateSession(current, true))));
-                menu.add(action("Close Session…", () -> findSessionById(session.id).ifPresent(current -> requestCloseSession(frame, current))));
+                if (sessionWorkspace.detachedWindow(session).isPresent()) {
+                    menu.add(action("Return Session to Main Window", () -> reattachSession(session, true)));
+                } else {
+                    menu.add(action("Move Session to Separate Window", () -> detachSession(session, null, true)));
+                }
+                menu.add(action("Close Session…", () -> findSessionById(session.id).ifPresent(current -> requestCloseSession(windowFor(current), current))));
             }
             case ServerNode server when server.isTemporary() -> {
                 menu.add(action("Show Temporary Connection", () -> showEditor(frame, row)));
@@ -497,7 +506,10 @@ public final class MainWindowFactory {
     }
 
     private void refreshKeyboardCue() {
-        selectedSession().ifPresent(this::updateKeyboardCue);
+        if (sessionWorkspace == null) return;
+        for (var session : sessions) {
+            if (session.view().isShowing()) updateKeyboardCue(session);
+        }
     }
 
     private void updateKeyboardCue(ActiveSessionNode session) {
@@ -513,14 +525,14 @@ public final class MainWindowFactory {
             sessionOverview = new SessionOverviewWindow(frame, () -> sessions.stream()
                     .sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
                     .map(session -> new SessionOverviewWindow.Entry(session.id, session.displayLabel(), session.appearance(),
-                            session.stateLabel(), session.terminalPanel, selectedSession().orElse(null) == session)).toList(),
+                            session.stateLabel(), session.terminalPanel, sessionWorkspace.committedSession().orElse(null) == session)).toList(),
                     id -> findSessionById(id).filter(session -> activateSession(session, true)).isPresent(),
                     this::restoreOverviewFocus);
             sessionOverview.setPlacement(settings.uiLayoutSettings().overviewWindowPlacement());
         }
         if (!sessionOverview.isShowing()) {
             focusBeforeOverview = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-            sessionBeforeOverview = selectedSession().orElse(null);
+            sessionBeforeOverview = sessionWorkspace.committedSession().orElse(null);
         }
         sessionOverview.open();
     }
@@ -530,7 +542,7 @@ public final class MainWindowFactory {
         var originalSession = sessionBeforeOverview;
         focusBeforeOverview = null;
         sessionBeforeOverview = null;
-        if (previous != null && previous.isShowing() && selectedSession().orElse(null) == originalSession) {
+        if (previous != null && previous.isShowing() && sessionWorkspace.committedSession().orElse(null) == originalSession) {
             SwingUtilities.invokeLater(previous::requestFocusInWindow);
         }
     }
@@ -675,6 +687,8 @@ public final class MainWindowFactory {
             if (row.getUserObject() instanceof ServerNode server && server.persisted()) removeProfile(frame, row, server);
         }));
         sftpAction = action("Open SFTP…", () -> selectedSession().ifPresent(session -> openInspectorSftp(frame, session, null)));
+        detachSessionAction = workspaceAction("Move Session to Separate Window",
+                () -> selectedSession().ifPresent(session -> detachSession(session, null, true)));
         disconnectAction = action("Disconnect Selected Session", this::disconnectSelectedSession);
         reconnectAction = action("Reconnect Selected Session", this::reconnectSelectedSession);
         closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
@@ -741,7 +755,8 @@ public final class MainWindowFactory {
                 openProfileAction,
                 editProfileAction,
                 sftpAction,
-                removeProfileAction);
+                removeProfileAction,
+                detachSessionAction);
     }
 
     /**
@@ -869,11 +884,17 @@ public final class MainWindowFactory {
      * Shows the show input sequences UI or diagnostic view.
      */
     private void showInputSequences(JFrame frame) {
+        showInputSequences(frame, null);
+    }
+
+    private void showInputSequences(JFrame frame, ActiveSessionNode detachedTarget) {
         log.info("Input sequences requested");
         if (inputSequenceDialog == null) {
             inputSequenceDialog = new InputSequenceDialog(frame, settings.inputSequences(),
                     sequences -> saveInputSequences(frame, sequences), new InputTargetControl(this::selectedSession));
         }
+        inputSequenceDialog.selectFrom(detachedTarget == null ? this::selectedSession
+                : () -> sessions.contains(detachedTarget) ? Optional.of(detachedTarget) : Optional.empty(), detachedTarget != null);
         inputSequenceDialog.showDialog();
     }
 
@@ -994,7 +1015,7 @@ public final class MainWindowFactory {
         }
         workspaceOwner = selected;
         if (terminalFindDialog != null && selected != searchSession) closeFindDialog();
-        if (!(selected instanceof ActiveSessionNode)) publishSessionSelection("");
+        if (!(selected instanceof ActiveSessionNode)) publishSessionSelection(null);
         if (selected instanceof GroupNode groupNode) {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
             if (groupNode.sourceType == ConfigurationSourceType.FILE_INVENTORY) {
@@ -1037,6 +1058,13 @@ public final class MainWindowFactory {
 
     boolean activateSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
         if (!shutdown.acceptsSessions() || !sessions.contains(session)) return false;
+        var detached = sessionWorkspace.detachedWindow(session).orElse(null);
+        if (detached != null) {
+            commitSessionActivation(session);
+            if (requestKeyboardFocus) focusTerminal(detached, session);
+            refreshActionState();
+            return true;
+        }
         var editor = currentEditor();
         if (editor != null && editor.isDirty() && (!requestKeyboardFocus || !canLeaveEditor())) return false;
         var node = findNode(session);
@@ -1044,29 +1072,154 @@ public final class MainWindowFactory {
         if (!requestKeyboardFocus && selectedSession().filter(previous -> previous != session && previous.terminalPanel.isFocusOwner()).isPresent()) {
             connectionTree.requestFocusInWindow();
         }
-        if (searchSession != session) closeFindDialog();
+        if (searchSession != session && searchSession != null && windowFor(searchSession) == mainFrame) closeFindDialog();
         workspaceOwner = session;
         sessionWorkspace.showSession(session);
-        checkingEditorNavigation = true;
-        try {
-            revealConnectionNode(node);
-        } finally {
-            checkingEditorNavigation = false;
-        }
-        publishSessionSelection(session.id);
-        if (requestKeyboardFocus && !session.terminalPanel.requestFocusInWindow()) {
-            SwingUtilities.invokeLater(() -> {
-                if (selectedSession().orElse(null) == session) session.terminalPanel.requestFocusInWindow();
-            });
-        }
+        commitSessionActivation(session);
+        if (requestKeyboardFocus) focusTerminal(mainFrame, session);
         updateStatus(session);
         refreshActionState();
         return true;
     }
 
-    private void publishSessionSelection(String sessionId) {
+    private void commitSessionActivation(ActiveSessionNode session) {
+        var node = findNode(session);
+        checkingEditorNavigation = true;
+        try {
+            if (node != null) revealConnectionNode(node);
+        } finally {
+            checkingEditorNavigation = false;
+        }
+        publishSessionSelection(session);
+    }
+
+    private void focusTerminal(JFrame owner, ActiveSessionNode session) {
+        owner.setExtendedState(owner.getExtendedState() & ~java.awt.Frame.ICONIFIED);
+        if (!owner.isFocused()) owner.toFront();
+        if (!session.terminalPanel.requestFocusInWindow()) {
+            SwingUtilities.invokeLater(() -> {
+                if (sessions.contains(session) && windowFor(session) == owner && session.terminalPanel.isShowing()) {
+                    session.terminalPanel.requestFocusInWindow();
+                }
+            });
+        }
+    }
+
+    private void publishSessionSelection(ActiveSessionNode session) {
+        sessionWorkspace.commitSession(session);
+        String sessionId = session == null ? "" : session.id;
         mcpSessionRegistry.select(sessionId);
         recordSelectedSession(sessionId);
+    }
+
+    JFrame windowFor(ActiveSessionNode session) {
+        return sessionWorkspace.detachedWindow(session).map(JFrame.class::cast).orElse(mainFrame);
+    }
+
+    boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean requestKeyboardFocus) {
+        if (!canMoveSession(session) || sessionWorkspace.detachedWindow(session).isPresent()) return false;
+        boolean displayed = selectedSession().orElse(null) == session;
+        var window = new DetachedSessionWindow(mainFrame, session.view(),
+                workspaceAction("Return Session to Main Window", () -> reattachSession(session, true)),
+                workspaceAction("Close Session…", () -> requestCloseSession(windowFor(session), session)));
+        window.setTitle(session.displayLabel());
+        addDetachedSessionActions(window, session);
+        session.terminalPanel.setViewportResizeSuspended(true);
+        boolean moved = false;
+        try {
+            sessionWorkspace.registerDetached(session, window);
+            window.mount(session.view());
+            window.restore(placement);
+            window.setAutoRequestFocus(requestKeyboardFocus);
+            window.setVisible(true);
+            window.validate();
+            if (displayed) showDetachedPlaceholder(session);
+            moved = true;
+        } catch (RuntimeException failure) {
+            sessionWorkspace.removeDetached(session);
+            if (displayed) sessionWorkspace.showSession(session);
+            window.dispose();
+        } finally {
+            mainFrame.validate();
+            session.terminalPanel.setViewportResizeSuspended(false);
+        }
+        if (!moved) {
+            configurationProblem(mainFrame, "Move session", "SESSION_MOVE_FAILED",
+                    "The session is still in its previous location. Try moving it again.");
+            return false;
+        }
+        if (requestKeyboardFocus) {
+            commitSessionActivation(session);
+            focusTerminal(window, session);
+        }
+        refreshActionState();
+        return true;
+    }
+
+    boolean reattachSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
+        var window = sessionWorkspace.detachedWindow(session).orElse(null);
+        if (window == null || !canMoveSession(session) || !canLeaveEditor() || !canMoveSession(session)
+                || sessionWorkspace.detachedWindow(session).orElse(null) != window) return false;
+        var previousView = workspacePanel.getComponentCount() == 0 ? null : (JComponent) workspacePanel.getComponent(0);
+        var previousSession = selectedSession().orElse(null);
+        var previousOwner = workspaceOwner;
+        session.terminalPanel.setViewportResizeSuspended(true);
+        boolean moved = false;
+        try {
+            sessionWorkspace.removeDetached(session);
+            workspaceOwner = session;
+            sessionWorkspace.showSession(session);
+            mainFrame.validate();
+            window.dispose();
+            moved = true;
+        } catch (RuntimeException failure) {
+            workspaceOwner = previousOwner;
+            if (previousSession != null) sessionWorkspace.showSession(previousSession);
+            else if (previousView != null) sessionWorkspace.showConfiguration(previousView);
+            else sessionWorkspace.clear();
+            sessionWorkspace.registerDetached(session, window);
+            window.mount(session.view());
+            window.setVisible(true);
+            window.validate();
+        } finally {
+            session.terminalPanel.setViewportResizeSuspended(false);
+        }
+        if (!moved) {
+            configurationProblem(window, "Return session", "SESSION_RETURN_FAILED",
+                    "The session is still in its own window. Try returning it again.");
+            return false;
+        }
+        return activateSession(session, requestKeyboardFocus);
+    }
+
+    private boolean canMoveSession(ActiveSessionNode session) {
+        return shutdown.acceptsSessions() && sessions.contains(session)
+                && session.dialogs.stream().noneMatch(dialog -> dialog.isShowing() && dialog.isModal());
+    }
+
+    private void showDetachedPlaceholder(ActiveSessionNode session) {
+        var panel = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 12, fillx", "[0,grow,fill]", ""));
+        var label = new javax.swing.JLabel(session.targetLabel() + " is in a separate window");
+        label.putClientProperty("html.disable", true);
+        panel.add(label, "wrap");
+        panel.add(new javax.swing.JButton(workspaceAction("Show Session Window", () -> activateSession(session, true))), "left, split 2");
+        panel.add(new javax.swing.JButton(workspaceAction("Return Session to Main Window", () -> reattachSession(session, true))), "left");
+        sessionWorkspace.showConfiguration(panel);
+        statusBarPanel.setStatusText(session.displayLabel() + " · Separate window");
+    }
+
+    private void addDetachedSessionActions(DetachedSessionWindow window, ActiveSessionNode session) {
+        window.addSessionAction(workspaceAction("Disconnect Session", session.coordinator::disconnect));
+        window.addSessionAction(workspaceAction("Reconnect Session", () -> reconnectSession(session, () -> true)));
+        window.addSessionAction(workspaceAction("Copy", session.terminalPanel::copyVisibleTextToClipboard));
+        window.addSessionAction(workspaceAction("Paste", session.terminalPanel::pasteClipboardText));
+        window.addSessionAction(workspaceAction("Find in Terminal", () -> showTerminalFindDialog(window, session)));
+        window.addSessionAction(workspaceAction("Command Editor", () ->
+                showCommandEditor(window, session, session.coordinator.captureInputTarget(), "")));
+        window.addSessionAction(workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
+        window.addSessionAction(workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
+        window.addSessionAction(workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
+        window.addSessionAction(workspaceAction("Command History…", () -> CommandNavigationDialog.show(window, session)));
     }
 
     private ConfigurationEditorPanel currentEditor() {
@@ -1088,10 +1241,11 @@ public final class MainWindowFactory {
     }
 
     private void showTerminalFindDialog(JFrame frame, ActiveSessionNode session) {
-        if (terminalFindDialog != null && terminalFindDialog.isDisplayable()) {
+        if (terminalFindDialog != null && terminalFindDialog.isDisplayable() && searchSession == session) {
             terminalFindDialog.toFront();
             return;
         }
+        closeFindDialog();
         searchSession = session;
         terminalFindDialog = new TerminalFindDialog(frame, session.title, session.terminalPanel);
         terminalFindDialog.setVisible(true);
@@ -1695,9 +1849,18 @@ public final class MainWindowFactory {
                                      .toString();
         ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
                 serverNode.profile.presentationTitle(), terminalPanel, coordinator);
-        terminalPanel.setPasteReviewer(request -> reviewPaste(frame, sessionNode, request));
-        terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, sessionNode, activation));
-        coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(frame, sessionNode, request, isCurrent));
+        terminalPanel.setPasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
+        terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(windowFor(sessionNode), sessionNode, activation));
+        coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(windowFor(sessionNode), sessionNode, request, isCurrent));
+        terminalPanel.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mousePressed(java.awt.event.MouseEvent event) {
+                if (SwingUtilities.isLeftMouseButton(event) && sessions.contains(sessionNode)
+                        && sessionWorkspace.detachedWindow(sessionNode).isPresent()) {
+                    commitSessionActivation(sessionNode);
+                    refreshActionState();
+                }
+            }
+        });
         sessions.add(sessionNode);
         sessionNode.pendingConnection = true;
         final SshConnectionParameters connectionParameters = parameters.get();
@@ -1731,12 +1894,13 @@ public final class MainWindowFactory {
             if (sessionTreeNode != null) {
                 treeModel.nodeChanged(sessionTreeNode);
             }
+            if (sessionNode.view().isShowing()) updateKeyboardCue(sessionNode);
             if (shutdown.acceptsSessions() && selectedSession().filter(session -> session == sessionNode).isPresent()) {
                 updateStatus(sessionNode);
                 refreshActionState();
             }
         });
-        coordinator.setDiagnosticConsumer(diagnostic -> showSessionFailure(frame, sessionNode, diagnostic));
+        coordinator.setDiagnosticConsumer(diagnostic -> showSessionFailure(windowFor(sessionNode), sessionNode, diagnostic));
         terminalPanel.addTitleListener(remoteTitle -> {
             sessionNode.remoteTitle = remoteTitle;
             DefaultMutableTreeNode titledNode = findNode(sessionNode);
@@ -2094,20 +2258,25 @@ public final class MainWindowFactory {
             return session.retirement == null ? CompletableFuture.completedFuture(null) : session.retirement;
         }
         mcpSessionRegistry.remove(session.id);
+        boolean committed = sessionWorkspace.committedSession().orElse(null) == session;
         CompletionStage<Void> cleanup = session.coordinator.closeAsync();
         session.retirement = cleanup;
         refreshInputWindows(session);
         var closing = findNode(session);
         if (closing != null) treeModel.nodeChanged(closing);
+        var detached = sessionWorkspace.removeDetached(session);
+        if (detached != null) detached.dispose();
         if (workspaceOwner == session) {
             sessionWorkspace.clear();
             workspaceOwner = null;
-            publishSessionSelection("");
+            publishSessionSelection(null);
             if (shutdown.acceptsSessions()) {
                 var frame = (JFrame) SwingUtilities.getWindowAncestor(workspacePanel);
                 selectApplicationRoot();
                 showSelectedNode(frame);
             }
+        } else if (committed) {
+            publishSessionSelection(selectedSession().orElse(null));
         }
         retiringSessions.add(cleanup);
         cleanup.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
@@ -2340,11 +2509,15 @@ public final class MainWindowFactory {
      */
     private void showSessionDiagnostics(JFrame frame) {
         log.info("Session diagnostics requested");
-        selectedSession().ifPresent(session -> showSessionDialog(session,
+        selectedSession().ifPresent(session -> showSessionDiagnostics(frame, session));
+    }
+
+    private void showSessionDiagnostics(JFrame frame, ActiveSessionNode session) {
+        showSessionDialog(session,
                 SessionInspector.create(frame, session.targetLabel(), session.coordinator.semanticStateSource(),
                         () -> sessionSftpBlocker(session),
                         () -> openInspectorSftp(frame, session, null),
-                        directory -> openInspectorSftp(frame, session, directory))));
+                        directory -> openInspectorSftp(frame, session, directory)));
     }
 
     private Optional<ServerNode> serverFor(Object target) {
@@ -2494,7 +2667,7 @@ public final class MainWindowFactory {
         actions.add(dismiss);
         window.add(new JScrollPane(message), java.awt.BorderLayout.CENTER);
         window.add(actions, java.awt.BorderLayout.SOUTH);
-        window.setAutoRequestFocus(selectedSession().filter(current -> current == session).isPresent());
+        window.setAutoRequestFocus(session.terminalPanel.isFocusOwner());
         window.pack();
         window.setLocationRelativeTo(frame);
         log.warn("Session notification sessionId={} label={}. {}", session.id, session.displayLabel(), diagnostic.safeLogMessage());
@@ -2576,13 +2749,14 @@ public final class MainWindowFactory {
                         copyAction, captureAction, commandHistoryAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
-                        liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction)) {
+                        liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction)) {
                     action.setEnabled(false);
                 }
             }
             return;
         }
         Optional<ActiveSessionNode> selectedSession = selectedSession();
+        detachSessionAction.setEnabled(selectedSession.isPresent());
         boolean savedProfile = selectedUserObject().filter(ServerNode.class::isInstance).flatMap(this::profileFor).isPresent();
         openProfileAction.setEnabled(savedProfile);
         editProfileAction.setEnabled(savedProfile);

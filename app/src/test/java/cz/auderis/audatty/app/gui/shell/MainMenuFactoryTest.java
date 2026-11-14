@@ -97,6 +97,7 @@ class MainMenuFactoryTest {
                 action,
                 action,
                 action,
+                action,
                 action);
     }
 

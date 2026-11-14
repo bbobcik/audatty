@@ -28,6 +28,13 @@ The Swing focus request is asynchronous, so the label does not infer keyboard ow
 Session input and transport remain with the original terminal and coordinator until retirement completes.
 Retirement clears active input and MCP selection first, then removes the visible row after cleanup succeeds.
 
+Moving a session reparents its editable view and retains its transport, parser, screen, and input guards.
+The move pauses viewport size updates until Swing lays out the destination window.
+Closing a detached window returns the terminal to the main workspace.
+Closing a session retires the transport and disposes its window.
+Main-window actions apply to the main window's displayed terminal, while detached commands retain their own session target.
+The overview and MCP selection use the last deliberately activated live session across both types of window.
+
 ## References
 
 - [Java 25 focus requests](https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Component.html#requestFocusInWindow()).

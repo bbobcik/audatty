@@ -789,6 +789,26 @@ class TerminalPanelTest {
         assertThat(activations).isEmpty();
     }
 
+    @Test
+    void shouldPublishOnlyTheFinalViewportAfterReparenting() throws Exception {
+        var sizes = new java.util.concurrent.LinkedBlockingQueue<TerminalSize>();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 2), 10));
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            panel.addSizeListener(sizes::add);
+            panel.setViewportResizeSuspended(true);
+            panel.setSize(110, 60);
+        });
+        assertThat(sizes.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS)).isNull();
+        var expected = new java.util.concurrent.atomic.AtomicReference<TerminalSize>();
+        javax.swing.SwingUtilities.invokeAndWait(() -> {
+            panel.setSize(450, 140);
+            expected.set(panel.estimateTerminalSize());
+            panel.setViewportResizeSuspended(false);
+        });
+        assertThat(sizes.poll(2, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(expected.get());
+        assertThat(sizes.poll(300, java.util.concurrent.TimeUnit.MILLISECONDS)).isNull();
+    }
+
     /**
      * Coordinates the should emit cursor key through focused key binding helper behavior for the surrounding workflow.
      */
