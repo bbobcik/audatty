@@ -39,10 +39,12 @@ class TerminalSessionCoordinatorTest {
 
     @ParameterizedTest
     @CsvSource({"1", "16"})
-    void shouldReportOneScreenChangeForOutputAlreadyWaitingOnTheEdt(int chunks) throws Exception {
+    void shouldOnlyNotifyStatusListenersWhenOutputChangesScreenMode(int chunks) throws Exception {
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(40, 2), 10));
         List<TerminalSessionStatus> statuses = new ArrayList<>();
+        CountDownLatch endOfOutput = new CountDownLatch(1);
+        panel.addTitleListener(title -> endOfOutput.countDown());
         try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
             coordinator.setStatusConsumer(statuses::add);
             coordinator.connect(parameters());
@@ -53,11 +55,14 @@ class TerminalSessionCoordinatorTest {
                 for (int index = 0; index < chunks; index++) {
                     connector.listener.onEvent(SshShellSessionEvent.output(new byte[] {'x'}));
                 }
+                connector.listener.onEvent(SshShellSessionEvent.output("\u001B]2;done\u0007".getBytes(StandardCharsets.US_ASCII)));
             });
-            SwingUtilities.invokeAndWait(() -> {});
 
-            assertThat(panel.visibleText()).startsWith("x".repeat(chunks));
-            assertThat(statuses).singleElement().satisfies(status -> assertThat(status.alternateScreen()).isTrue());
+            assertThat(endOfOutput.await(5, TimeUnit.SECONDS)).isTrue();
+            SwingUtilities.invokeAndWait(() -> {
+                assertThat(panel.visibleText()).startsWith("x".repeat(chunks));
+                assertThat(statuses).singleElement().satisfies(status -> assertThat(status.alternateScreen()).isTrue());
+            });
         }
     }
 
