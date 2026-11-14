@@ -365,6 +365,9 @@ public final class MainWindowFactory {
         ensureActions(frame);
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
+        final Action findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
+        findProfilesAction.putValue(Action.ACCELERATOR_KEY,
+                javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
         final Action probesAction = action("Connection Probes…", () -> showConnectionProbes(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> showNamedTunnels(frame));
@@ -388,6 +391,7 @@ public final class MainWindowFactory {
         MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
         return mainMenuFactory.create(
                 actionSet,
+                findProfilesAction,
                 findAction,
                 captureAction,
                 commandHistoryAction,
@@ -1961,6 +1965,16 @@ public final class MainWindowFactory {
 
     private Optional<Object> selectedUserObject() {
         return selectedTreeNode().map(DefaultMutableTreeNode::getUserObject);
+    }
+
+    private void showConnectionInventory(JFrame frame) {
+        ConnectionInventoryDialog.show(frame, () -> ConnectionInventory.capture(rootTreeNode), result ->
+                ConnectionInventory.resolve(rootTreeNode, result).map(node -> {
+                    var path = new TreePath(node.getPath());
+                    connectionTree.setSelectionPath(path);
+                    connectionTree.scrollPathToVisible(path);
+                    return true;
+                }).orElse(false));
     }
 
     void reviewExternalConnection(JFrame frame, ConnectionOpenIntent intent) {

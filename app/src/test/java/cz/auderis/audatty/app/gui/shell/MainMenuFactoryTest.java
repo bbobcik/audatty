@@ -31,6 +31,7 @@ class MainMenuFactoryTest {
         // When
         JMenuBar menuBar = factory.create(
                 actions(),
+                action("Find Saved Connections"),
                 action("Find in Terminal"),
                 action("Capture Terminal"),
                 action("Command History"),

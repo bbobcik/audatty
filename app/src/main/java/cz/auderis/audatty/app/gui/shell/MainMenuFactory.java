@@ -22,6 +22,7 @@ public final class MainMenuFactory {
      */
     public JMenuBar create(
             MainWindowActionSet actions,
+            Action findProfilesAction,
             Action findAction,
             Action captureAction,
             Action commandHistoryAction,
@@ -46,6 +47,7 @@ public final class MainMenuFactory {
         JMenuBar menuBar = new JMenuBar();
 
         JMenu connection = new JMenu("Connection");
+        connection.add(new JMenuItem(findProfilesAction));
         connection.add(new JMenuItem(actions.connect()));
         connection.add(new JMenuItem(actions.disconnect()));
         connection.add(new JMenuItem(actions.reconnect()));

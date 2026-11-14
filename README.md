@@ -12,6 +12,10 @@ work.
 ## Current Behavior
 
 - The left-docked connection manager contains groups, saved servers, and active sessions.
+- Use `Connection > Find Saved Connections` or `Ctrl+Shift+P` to search profile names, accounts, hosts, groups, and source labels.
+  Use Up or Down to choose a result and Enter to show its settings in the connection manager.
+  The results distinguish saved Audatty profiles from OpenSSH profiles read at application startup.
+  Open the profile's `Effective settings` tab to see where inherited and imported values come from.
 - Selecting a group or saved server replaces the main panel with non-modal configuration.
 - Selecting an active session replaces the main panel with that session terminal.
 - Saved servers can be created, edited, duplicated, moved, deleted, and launched.
