@@ -776,6 +776,19 @@ class TerminalPanelTest {
                                });
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"\u001B[1;1HX", "\u001B[?1049hX", "\u001BcX"})
+    void shouldRejectHyperlinkAfterItsGlyphIsReplaced(String replacement) {
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 2), 10));
+        panel.setSize(240, 60);
+        var activations = new ArrayList<TerminalHyperlinkActivation>();
+        panel.setHyperlinkActivationHandler(activation -> activations.add(activation));
+        panel.acceptOutput(("\u001B]8;id=source;https://example.test\u0007link\u001B]8;;\u0007" + replacement)
+                .getBytes(StandardCharsets.UTF_8));
+        dispatchMouse(panel, MouseEvent.MOUSE_PRESSED, 1, 1, InputEvent.CTRL_DOWN_MASK);
+        assertThat(activations).isEmpty();
+    }
+
     /**
      * Coordinates the should emit cursor key through focused key binding helper behavior for the surrounding workflow.
      */

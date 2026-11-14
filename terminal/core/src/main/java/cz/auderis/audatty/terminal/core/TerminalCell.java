@@ -14,8 +14,11 @@ import java.util.Objects;
  * @param width display width in terminal cells; {@code 0} marks a continuation
  *              cell, {@code 1} a normal cell, and {@code 2} a wide leading cell
  * @param style style applied when the cell is rendered
+ * @param hyperlink link metadata for a glyph printed with OSC 8 active
  */
-public record TerminalCell(String text, int width, TerminalTextStyle style) {
+public record TerminalCell(String text, int width, TerminalTextStyle style, Hyperlink hyperlink) {
+
+    public record Hyperlink(String uri, String id) { }
 
     static final int MAX_TEXT_CODE_UNITS = 64;
 
@@ -36,6 +39,10 @@ public record TerminalCell(String text, int width, TerminalTextStyle style) {
      */
     public TerminalCell(char character, TerminalTextStyle style) {
         this(String.valueOf(character), 1, style);
+    }
+
+    public TerminalCell(String text, int width, TerminalTextStyle style) {
+        this(text, width, style, null);
     }
 
     /**
@@ -107,7 +114,7 @@ public record TerminalCell(String text, int width, TerminalTextStyle style) {
         if (text.length() + Character.charCount(codePoint) > MAX_TEXT_CODE_UNITS) {
             return this;
         }
-        return new TerminalCell(text + new String(Character.toChars(codePoint)), width, style);
+        return new TerminalCell(text + new String(Character.toChars(codePoint)), width, style, hyperlink);
     }
 
     /**
@@ -148,19 +155,6 @@ public record TerminalCell(String text, int width, TerminalTextStyle style) {
      */
     public char character() {
         return text.isEmpty() ? ' ' : text.charAt(0);
-    }
-
-    @Override
-    public boolean equals(Object other) {
-        if (this == other) {
-            return true;
-        }
-        if (!(other instanceof TerminalCell that)) {
-            return false;
-        }
-        return width == that.width
-                && text.equals(that.text)
-                && style.equals(that.style);
     }
 
     @Override

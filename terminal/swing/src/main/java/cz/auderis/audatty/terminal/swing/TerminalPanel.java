@@ -66,7 +66,7 @@ import java.util.function.Supplier;
  * mouse, and paste gestures are encoded by {@link TerminalInputEncoder} and
  * {@link TerminalMouseEncoder} and emitted to registered
  * {@link TerminalInputListener}s.
- * The panel also records semantic hyperlink ranges, emits semantic events to
+ * The panel also emits semantic events to
  * observers, tracks focus and special-key presentation state, and coordinates
  * paste inspection with UI/policy extension points.
  */
@@ -125,7 +125,6 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
-    private final transient List<TerminalHyperlinkRange> hyperlinkRanges;
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
     private final transient List<Consumer<String>> specialKeyPresentationListeners;
     private final transient List<Consumer<Boolean>> focusStateListeners;
@@ -152,7 +151,8 @@ public final class TerminalPanel extends JComponent {
     private boolean rectangularSelection;
     private boolean selectionAlternateScreen;
     private boolean selectingWithMouse;
-    private transient TerminalHyperlinkRange pendingHyperlink;
+    private java.awt.Point pointerLocation;
+    private int pointerModifiers;
     private transient boolean specialKeysSentToServer;
     private transient PresentationKeystrokeMode presentationKeystrokeMode;
     private transient boolean presentationFollowingActive;
@@ -189,7 +189,6 @@ public final class TerminalPanel extends JComponent {
     public TerminalPanel(TerminalScreen screen, TerminalParserPlugin parserPlugin) {
         this.screen = screen;
         this.semanticEventListeners = new ArrayList<>();
-        this.hyperlinkRanges = new ArrayList<>();
         this.pasteActivityListeners = new ArrayList<>();
         this.specialKeyPresentationListeners = new ArrayList<>();
         this.focusStateListeners = new ArrayList<>();
@@ -285,6 +284,7 @@ public final class TerminalPanel extends JComponent {
         boolean wasSynchronized = screen.synchronizedOutput();
         parser.accept(bytes);
         followOutputScroll();
+        if (pointerLocation != null && isLinkModifier(pointerModifiers)) refreshLinkCursor();
         if (screen.synchronizedOutput()) {
             synchronizedOutputRepaintTimer.restart();
         } else {
@@ -1052,13 +1052,13 @@ public final class TerminalPanel extends JComponent {
              */
             @Override
             public void mousePressed(MouseEvent event) {
-                requestFocusInWindow();
-                if (activateHyperlink(event)) {
+                if (javax.swing.SwingUtilities.isLeftMouseButton(event)) requestFocusInWindow();
+                if (emitMouseEvent(event)) return;
+                if (!javax.swing.SwingUtilities.isLeftMouseButton(event)) {
+                    showLocalPopup(event);
                     return;
                 }
-                if (emitMouseEvent(event)) {
-                    return;
-                }
+                if (activateHyperlink(event)) return;
                 selectingWithMouse = true;
                 frozenSelection = null;
                 rectangularSelection = event.isAltDown();
@@ -1086,7 +1086,12 @@ public final class TerminalPanel extends JComponent {
                 /**
                  * {@inheritDoc}
                  */
-                if (emitMouseEvent(event) || !selectingWithMouse) {
+                if (emitMouseEvent(event)) return;
+                if (!javax.swing.SwingUtilities.isLeftMouseButton(event)) {
+                    showLocalPopup(event);
+                    return;
+                }
+                if (!selectingWithMouse) {
                     return;
                 }
                 selectingWithMouse = false;
@@ -1095,6 +1100,10 @@ public final class TerminalPanel extends JComponent {
                 }
                 frozenSelection = sampleSelection().orElse(null);
                 repaint();
+            }
+
+            @Override public void mouseExited(MouseEvent event) {
+                updateLinkCursor(null, 0);
             }
         });
         addMouseMotionListener(new MouseAdapter() {
@@ -1117,11 +1126,8 @@ public final class TerminalPanel extends JComponent {
                 /**
                  * {@inheritDoc}
                  */
-                if (!emitMouseEvent(event)) {
-                    setCursor(hyperlinkAt(terminalPoint(event)).isPresent()
-                            ? Cursor.getPredefinedCursor(Cursor.HAND_CURSOR)
-                            : Cursor.getDefaultCursor());
-                }
+                emitMouseEvent(event);
+                updateLinkCursor(event.getPoint(), event.getModifiersEx());
             }
         });
         addMouseWheelListener(this::handleMouseWheel);
@@ -1136,7 +1142,12 @@ public final class TerminalPanel extends JComponent {
              */
             @Override
             public void keyPressed(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.VK_CONTROL) updateLinkCursor(pointerLocation, event.getModifiersEx());
                 handleKeyPressed(event);
+            }
+
+            @Override public void keyReleased(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.VK_CONTROL) updateLinkCursor(pointerLocation, event.getModifiersEx());
             }
         });
         getActionMap().put("copy-visible", new javax.swing.AbstractAction() {
@@ -1641,7 +1652,6 @@ public final class TerminalPanel extends JComponent {
 
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
         log.trace("Terminal semantic event received type={} payloadBytes={}", event.type(), event.payloadBytes());
-        recordHyperlinkEvent(event);
         if (event.type() == TerminalSemanticEventType.TITLE_CHANGED && !"icon".equals(event.attributes()
                                                                                           .get("target"))) {
             title = event.attributes()
@@ -1653,123 +1663,66 @@ public final class TerminalPanel extends JComponent {
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
     }
 
-    /**
-     * Maintains the panel's clickable hyperlink ranges from OSC 8 semantic
-     * events emitted by the parser.
-     * Start events create a pending range at the current cursor position; end
-     * events close that range and keep a bounded recent-history list.
-     */
-    private void recordHyperlinkEvent(TerminalSemanticEvent event) {
-        if (event.type() != TerminalSemanticEventType.HYPERLINK) {
-            return;
-        }
-        boolean active = Boolean.parseBoolean(event.attributes()
-                                                   .getOrDefault("active", "false"));
-        if (active) {
-            pendingHyperlink = new TerminalHyperlinkRange(
-                    event.attributes()
-                         .getOrDefault("uri", ""),
-                    event.attributes()
-                         .getOrDefault("id", ""),
-                    parsePosition(event.attributes()
-                                       .get("column")),
-                    parsePosition(event.attributes()
-                                       .get("row")),
-                    -1,
-                    -1);
-            log.debug("Terminal hyperlink range started uriPresent={} idPresent={}",
-                    !pendingHyperlink.uri()
-                                     .isBlank(),
-                    !pendingHyperlink.id()
-                                     .isBlank());
-            return;
-        }
-        if (pendingHyperlink == null) {
-            return;
-        }
-        hyperlinkRanges.add(new TerminalHyperlinkRange(
-                pendingHyperlink.uri(),
-                pendingHyperlink.id(),
-                pendingHyperlink.startColumn(),
-                pendingHyperlink.startRow(),
-                parsePosition(event.attributes()
-                                   .get("column")),
-                parsePosition(event.attributes()
-                                   .get("row"))));
-        while (hyperlinkRanges.size() > 100) {
-            hyperlinkRanges.removeFirst();
-        }
-        log.debug("Terminal hyperlink range recorded uriPresent={} startColumn={} startRow={} endColumn={} endRow={}",
-                !pendingHyperlink.uri()
-                                 .isBlank(),
-                pendingHyperlink.startColumn(),
-                pendingHyperlink.startRow(),
-                parsePosition(event.attributes()
-                                   .get("column")),
-                parsePosition(event.attributes()
-                                   .get("row")));
-        pendingHyperlink = null;
-    }
-
-    /**
-     * Handles the Ctrl+left-click hyperlink gesture.
-     *
-     * @return {@code true} when a hyperlink activation handler consumed the
-     * gesture
-     */
     private boolean activateHyperlink(MouseEvent event) {
-        if (event.getID() != MouseEvent.MOUSE_PRESSED
-                || event.getButton() != MouseEvent.BUTTON1
-                || event.getClickCount() != 1
-                || !event.isControlDown()) {
-            return false;
-        }
-        TerminalPoint point = terminalPoint(event);
-        Optional<TerminalHyperlinkRange> range = hyperlinkAt(point);
-        if (range.isEmpty()) {
-            return false;
-        }
-        log.info("Terminal hyperlink activation requested column={} row={} uriPresent={}",
-                point.column(),
-                point.row(),
-                !range.get()
-                      .uri()
-                      .isBlank());
-        return hyperlinkActivationHandler.activate(new TerminalHyperlinkActivation(
-                range.get()
-                     .uri(),
-                range.get()
-                     .id(),
-                point.column(),
-                point.row()));
+        if (event.getButton() != MouseEvent.BUTTON1 || event.getClickCount() != 1
+                || !isLinkModifier(event.getModifiersEx())) return false;
+        return linkAt(event.getPoint()).filter(hyperlinkActivationHandler::activate).isPresent();
     }
 
-    /**
-     * Coordinates the hyperlink at helper behavior for the surrounding workflow.
-     */
-    Optional<TerminalHyperlinkRange> hyperlinkAt(TerminalPoint point) {
-        for (int index = hyperlinkRanges.size() - 1; index >= 0; index--) {
-            TerminalHyperlinkRange range = hyperlinkRanges.get(index);
-            if (range.contains(point)) {
-                return Optional.of(range);
-            }
-        }
-        return Optional.empty();
+    private void showLocalPopup(MouseEvent event) {
+        if (!event.isPopupTrigger()) return;
+        var menu = new javax.swing.JPopupMenu();
+        menu.add(new javax.swing.JMenuItem("Copy")).addActionListener(action -> copyVisibleTextToClipboard());
+        menu.add(new javax.swing.JMenuItem("Paste")).addActionListener(action -> pasteClipboardText());
+        linkAt(event.getPoint()).ifPresent(activation ->
+                menu.add(new javax.swing.JMenuItem("Open Link…")).addActionListener(action -> hyperlinkActivationHandler.activate(activation)));
+        if (isShowing()) menu.show(this, event.getX(), event.getY());
+        event.consume();
     }
 
-    /**
-     * Parses the parse position value from user or protocol input.
-     */
-    private int parsePosition(String value) {
-        if (value == null || value.isBlank()) {
-            return -1;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException exception) {
-            log.trace("Terminal ignored malformed hyperlink coordinate value={}", value, exception);
-            return -1;
-        }
+    private void updateLinkCursor(java.awt.Point pointer, int modifiers) {
+        pointerLocation = pointer;
+        pointerModifiers = modifiers;
+        refreshLinkCursor();
+    }
+
+    private void refreshLinkCursor() {
+        boolean localMouse = screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE
+                || (pointerModifiers & KeyEvent.SHIFT_DOWN_MASK) != 0;
+        boolean link = localMouse && pointerLocation != null && isLinkModifier(pointerModifiers)
+                && linkAt(pointerLocation).isPresent();
+        int cursor = link ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;
+        if (getCursor().getType() != cursor) setCursor(Cursor.getPredefinedCursor(cursor));
+    }
+
+    private static boolean isLinkModifier(int modifiers) {
+        return (modifiers & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.ALT_GRAPH_DOWN_MASK | KeyEvent.META_DOWN_MASK))
+                == KeyEvent.CTRL_DOWN_MASK;
+    }
+
+    private Optional<TerminalHyperlinkActivation> linkAt(java.awt.Point position) {
+        var point = visibleCell(position);
+        if (point == null) return Optional.empty();
+        long top = viewTopLine();
+        long line = top + point.row();
+        var cell = screen.lineCellAt(point.column(), line);
+        var link = cell.hyperlink();
+        if (link == null) return Optional.empty();
+        long epoch = screen.captureEpoch();
+        return Optional.of(new TerminalHyperlinkActivation(link.uri(), link.id(), point.column(), point.row(),
+                () -> screen.captureEpoch() == epoch && viewTopLine() == top && point.equals(visibleCell(position))
+                        && screen.lineCellAt(point.column(), line) == cell));
+    }
+
+    private TerminalPoint visibleCell(java.awt.Point position) {
+        int border = outerBorderSize();
+        var metrics = getFontMetrics(getFont());
+        int x = position.x - border;
+        int y = position.y - border;
+        if (x < 0 || y < 0 || position.x >= contentAreaWidth() - border || position.y >= getHeight() - border) return null;
+        int column = x / Math.max(1, metrics.charWidth('W'));
+        int row = y / Math.max(1, metrics.getHeight());
+        return column < screen.size().columns() && row < screen.size().rows() ? new TerminalPoint(column, row) : null;
     }
 
     private void emitPasteActivity(

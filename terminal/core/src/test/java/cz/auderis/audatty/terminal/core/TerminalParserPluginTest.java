@@ -18,6 +18,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class TerminalParserPluginTest {
 
+    @Test
+    void shouldKeepOsc8MetadataOnWideGlyphsAndInScrollback() {
+        var screen = new TerminalScreen(new TerminalSize(8, 2), 4);
+        var parser = new DefaultTerminalParserPlugin().createParser(screen, TerminalParserOptions.defaults(),
+                TerminalSemanticEventListener.IGNORE, operation -> {});
+        parser.accept("\u001B]8;id=fixture;https://example.test\u0007界A\u001B]8;;\u0007B\r\nnext\r\nlast"
+                .getBytes(StandardCharsets.UTF_8));
+        assertThat(screen.scrolledLineCount()).isEqualTo(1);
+        var hyperlink = screen.lineCellAt(0, 0).hyperlink();
+        assertThat(hyperlink).isEqualTo(new TerminalCell.Hyperlink("https://example.test", "fixture"));
+        assertThat(screen.lineCellAt(1, 0).hyperlink()).isSameAs(hyperlink);
+        assertThat(screen.lineCellAt(2, 0).hyperlink()).isSameAs(hyperlink);
+        assertThat(screen.lineCellAt(3, 0).hyperlink()).isNull();
+    }
+
     /**
      * Coordinates the unsupported string control cases helper behavior for the surrounding workflow.
      */

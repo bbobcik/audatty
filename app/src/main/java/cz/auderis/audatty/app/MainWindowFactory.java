@@ -1664,12 +1664,12 @@ public final class MainWindowFactory {
         terminalPanel.applyPreferences(toTerminalPanelPreferences(effective.terminalPreferences()));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
         coordinator.setEnvironment(localEnvironment(serverNode));
-        terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, coordinator, activation));
         final String sessionId = UUID.randomUUID()
                                      .toString();
         ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
                 serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, sessionNode, request));
+        terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, sessionNode, activation));
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(frame, sessionNode, request, isCurrent));
         sessions.add(sessionNode);
         sessionNode.pendingConnection = true;
@@ -1813,31 +1813,47 @@ public final class MainWindowFactory {
     /**
      * Returns whether activate hyperlink is true for the current state.
      */
-    private boolean activateHyperlink(JFrame frame, TerminalSessionCoordinator coordinator, TerminalHyperlinkActivation activation) {
+    private boolean activateHyperlink(JFrame frame, ActiveSessionNode session, TerminalHyperlinkActivation activation) {
+        var coordinator = session.coordinator;
+        var current = coordinator.captureInputTarget();
+        if (!current.getAsBoolean() || !activation.stillVisible().getAsBoolean()) {
+            coordinator.recordHyperlinkActivation("DENY", "hyperlink.target.changed", activation);
+            configurationProblem(frame, "Open Link", "HYPERLINK_TARGET_CHANGED",
+                    "The displayed link or connection changed. Select it again.");
+            return true;
+        }
         Optional<URI> uri = hyperlinkUri(activation.uri());
         if (uri.isEmpty()) {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.uri.invalid", activation);
-            log.warn("Hyperlink activation denied: invalid URI rawUri={}", activation.uri());
-            ResizableOptionPane.showMessageDialog(frame, "The hyperlink target is not a valid HTTP or HTTPS URI.", "Hyperlink", JOptionPane.WARNING_MESSAGE);
+            configurationProblem(frame, "Open Link", "HYPERLINK_URI_INVALID", "Choose a valid HTTP or HTTPS link.");
             return true;
         }
-        log.info("Hyperlink activation confirmation requested uri={}", uri.get());
-        int result = ResizableOptionPane.showConfirmDialog(frame, "Open hyperlink?\n\n" + uri.get(), "Open Hyperlink", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
-        if (result != JOptionPane.YES_OPTION) {
+        var destination = new javax.swing.JTextField(uri.get().toString(), 42);
+        destination.setEditable(false);
+        Object[] options = {"Open Link", "Cancel"};
+        var prompt = new JOptionPane(new Object[]{"Open this link in your browser?", session.targetLabel(), destination},
+                JOptionPane.QUESTION_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[1]);
+        showSessionPrompt(session, ResizableOptionPane.createDialog(prompt, frame, "Open Link"));
+        if (!options[0].equals(prompt.getValue())) {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.cancelled", activation);
-            log.debug("Hyperlink activation cancelled uri={}", uri.get());
+            log.debug("Hyperlink review cancelled");
+            return true;
+        }
+        if (!current.getAsBoolean() || !sessions.contains(session) || !activation.stillVisible().getAsBoolean()) {
+            coordinator.recordHyperlinkActivation("DENY", "hyperlink.target.changed", activation);
+            configurationProblem(frame, "Open Link", "HYPERLINK_TARGET_CHANGED",
+                    "The displayed link or connection changed. Select it again.");
             return true;
         }
         try {
             Desktop.getDesktop()
                    .browse(uri.get());
             coordinator.recordHyperlinkActivation("ALLOW", "hyperlink.opened", activation);
-            log.info("Hyperlink opened uri={}", uri.get());
-        } catch (IOException | UnsupportedOperationException exception) {
+            log.info("Hyperlink opened");
+        } catch (IOException | UnsupportedOperationException | SecurityException exception) {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.open.failed", activation);
-            log.warn("Hyperlink activation failed uri={}", uri.get(), exception);
-            final String errorMessage = exception.getMessage();
-            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Hyperlink Error", JOptionPane.ERROR_MESSAGE);
+            configurationProblem(frame, "Open Link", "HYPERLINK_OPEN_FAILED",
+                    "Check the default browser and try opening the link again.");
         }
         return true;
     }
@@ -1884,12 +1900,12 @@ public final class MainWindowFactory {
         try {
             URI uri = new URI(rawUri);
             String scheme = uri.getScheme();
-            if (scheme == null || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
+            if (scheme == null || uri.getHost() == null || uri.getUserInfo() != null
+                    || (!scheme.equalsIgnoreCase("http") && !scheme.equalsIgnoreCase("https"))) {
                 return Optional.empty();
             }
             return Optional.of(uri);
         } catch (URISyntaxException exception) {
-            log.trace("Hyperlink URI parse failed rawUri={}", rawUri, exception);
             return Optional.empty();
         }
     }

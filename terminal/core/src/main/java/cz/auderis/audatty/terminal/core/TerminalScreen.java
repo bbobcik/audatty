@@ -39,6 +39,7 @@ public final class TerminalScreen {
     private TerminalBuffer buffer;
     private TerminalCursor cursor;
     private TerminalTextStyle currentStyle;
+    private TerminalCell.Hyperlink activeHyperlink;
     private TerminalBuffer mainBuffer;
     private TerminalCursor mainCursor;
     private TerminalTextStyle mainStyle;
@@ -117,6 +118,10 @@ public final class TerminalScreen {
      */
     public TerminalTextStyle currentStyle() {
         return currentStyle;
+    }
+
+    public void setActiveHyperlink(TerminalCell.Hyperlink link) {
+        activeHyperlink = link;
     }
 
     /**
@@ -429,9 +434,9 @@ public final class TerminalScreen {
             applyPendingWrap();
         }
         clearCellForWrite(cursor.column(), cursor.row());
-        buffer.put(cursor.column(), cursor.row(), new TerminalCell(cellText(codePoint), width, currentStyle));
+        buffer.put(cursor.column(), cursor.row(), new TerminalCell(cellText(codePoint), width, currentStyle, activeHyperlink));
         if (width == 2 && cursor.column() + 1 < size.columns()) {
-            buffer.put(cursor.column() + 1, cursor.row(), TerminalCell.continuation(currentStyle));
+            buffer.put(cursor.column() + 1, cursor.row(), new TerminalCell("", 0, currentStyle, activeHyperlink));
         }
         if (cursor.column() + width >= size.columns()) {
             pendingWrap = autoWrap;
@@ -653,6 +658,7 @@ public final class TerminalScreen {
      * charsets, text style, and the saved cursor without clearing the screen.
      */
     public void softReset() {
+        activeHyperlink = null;
         cursor = new TerminalCursor(cursor.column(), cursor.row(), true);
         insertMode = false;
         originMode = false;
@@ -705,7 +711,7 @@ public final class TerminalScreen {
         int column = pendingWrap ? size.columns() - 1 : cursor.column() - 1;
         int row = cursor.row();
         if (column < 0) {
-            buffer.put(cursor.column(), cursor.row(), new TerminalCell(cellText(codePoint), 1, currentStyle));
+            buffer.put(cursor.column(), cursor.row(), new TerminalCell(cellText(codePoint), 1, currentStyle, activeHyperlink));
             if (cursor.column() == size.columns() - 1) {
                 pendingWrap = true;
             } else {
