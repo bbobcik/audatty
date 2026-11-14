@@ -75,6 +75,8 @@ Synthetic AltGr events do not establish native Czech keyboard-layout behavior.
 
 The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptance, distribution install and launcher smoke test with a fresh profile, plus the two Docker gates on Linux.
 For a local Windows launcher smoke test, set `JAVA_OPTS` to `-Duser.home=<fresh-directory>` and run `app\build\install\app\bin\app.bat --smoke-test` after `:app:installDist`.
+Audatty permits one desktop or smoke-test instance per profile directory (`~/.audatty`); another instance reports that the profile is already in use.
+The profile lock is released when the application finishes closing.
 
 ## MCP Endpoint
 

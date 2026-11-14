@@ -7,6 +7,8 @@ import picocli.CommandLine.Option;
 import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.lang.reflect.InvocationTargetException;
+import java.io.IOException;
+import java.nio.file.Path;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 
@@ -32,24 +34,31 @@ final class AudattyCommand implements Callable<Integer> {
      * {@inheritDoc}
      */
     @Override
+    @SuppressWarnings("try")
     public Integer call() {
         log.info("Audatty command started smokeTest={}", smokeTest);
-        if (smokeTest) {
-            runSmokeTest();
-        } else {
-            launchGui();
+        Path profile = ApplicationPaths.audattyHome();
+        try (ProfileLock ignored = ProfileLock.acquire(profile)) {
+            if (smokeTest) {
+                runSmokeTest(profile);
+            } else {
+                launchGui(profile);
+            }
+            return 0;
+        } catch (IOException exception) {
+            System.err.println("Cannot start Audatty: " + exception.getMessage());
+            return 1;
         }
-        return 0;
     }
 
     /**
      * Coordinates the run smoke test helper behavior for the surrounding workflow.
      */
-    private void runSmokeTest() {
+    private void runSmokeTest(Path profile) {
         log.info("Audatty launch smoke test started");
         try {
             SwingUtilities.invokeAndWait(() -> {
-                var injector = AudattyApplication.createInjector();
+                var injector = AudattyApplication.createInjector(profile);
                 log.info("Audatty smoke-test injector created");
                 AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
                 log.info("Audatty smoke-test launcher resolved");
@@ -66,11 +75,11 @@ final class AudattyCommand implements Callable<Integer> {
         }
     }
 
-    private void launchGui() {
+    private void launchGui(Path profile) {
         CompletableFuture<Void> lifetime = new CompletableFuture<>();
         SwingUtilities.invokeLater(() -> {
             try {
-                var injector = AudattyApplication.createInjector();
+                var injector = AudattyApplication.createInjector(profile);
                 AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
                 launcher.launch().whenComplete((_, failure) -> {
                     if (failure == null) {

@@ -33,6 +33,15 @@ import java.nio.file.Path;
 
 @Slf4j
 public final class AudattyModule extends AbstractModule {
+    private final Path profile;
+
+    public AudattyModule() {
+        this(ApplicationPaths.audattyHome());
+    }
+
+    AudattyModule(Path profile) {
+        this.profile = profile;
+    }
 
     /**
      * {@inheritDoc}
@@ -65,16 +74,14 @@ public final class AudattyModule extends AbstractModule {
 
     @Provides
     ApplicationSettingsStore applicationSettingsStore(SettingsJsonMapper mapper) {
-        Path path = ApplicationPaths.audattyHome()
-                                    .resolve("settings.json");
+        Path path = profile.resolve("settings.json");
         log.debug("Providing ApplicationSettingsStore path={}", path);
         return new ApplicationSettingsStore(path, mapper);
     }
 
     @Provides
     KnownHostsStore knownHostsStore() {
-        Path path = ApplicationPaths.audattyHome()
-                                    .resolve("known_hosts");
+        Path path = profile.resolve("known_hosts");
         log.debug("Providing KnownHostsStore path={}", path);
         return new FileKnownHostsStore(path);
     }

@@ -11,6 +11,7 @@ import javax.swing.SwingUtilities;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Provides audatty launcher behavior for desktop application code.
@@ -34,36 +35,52 @@ public final class AudattyLauncher {
         log.info("Audatty launcher starting runtime services");
         JFrame frame = createMainWindow();
         CompletableFuture<Void> lifetime = new CompletableFuture<>();
+        AtomicBoolean startupFailed = new AtomicBoolean();
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent event) {
-                lifetime.complete(null);
+                if (!startupFailed.get()) lifetime.complete(null);
             }
         });
-        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime));
+        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime, startupFailed));
         return lifetime;
     }
 
-    private void startRuntime(JFrame frame, CompletableFuture<Void> lifetime) {
+    private void startRuntime(JFrame frame, CompletableFuture<Void> lifetime, AtomicBoolean startupFailed) {
         try {
             mcpRuntime.start();
             var status = mcpRuntime.status();
             SwingUtilities.invokeLater(() -> {
-                mainWindowFactory.updateMcpStatus(status);
-                frame.setVisible(true);
-                log.info("Audatty main window launched");
+                try {
+                    mainWindowFactory.updateMcpStatus(status);
+                    frame.setVisible(true);
+                    log.info("Audatty main window launched");
+                } catch (RuntimeException failure) {
+                    startupFailed.set(true);
+                    Thread.ofVirtual().name("audatty-startup-cleanup").start(() -> failStartup(frame, lifetime, failure));
+                }
             });
         } catch (RuntimeException failure) {
+            startupFailed.set(true);
+            failStartup(frame, lifetime, failure);
+        }
+    }
+
+    private void failStartup(JFrame frame, CompletableFuture<Void> lifetime, RuntimeException failure) {
+        try {
+            mcpRuntime.stop();
+        } catch (RuntimeException cleanup) {
+            failure.addSuppressed(cleanup);
+        }
+        SwingUtilities.invokeLater(() -> {
             try {
-                mcpRuntime.stop();
+                frame.dispose();
             } catch (RuntimeException cleanup) {
                 failure.addSuppressed(cleanup);
-            }
-            SwingUtilities.invokeLater(() -> {
+            } finally {
                 lifetime.completeExceptionally(failure);
-                frame.dispose();
-            });
-        }
+            }
+        });
     }
 
     /**

@@ -9,6 +9,7 @@ import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
 
 import java.util.Arrays;
+import java.nio.file.Path;
 
 /**
  * Provides audatty application behavior for desktop application code.
@@ -44,9 +45,13 @@ public final class AudattyApplication {
      * Creates the create injector result.
      */
     public static Injector createInjector() {
+        return createInjector(ApplicationPaths.audattyHome());
+    }
+
+    static Injector createInjector(Path profile) {
         log.info("Creating Audatty application injector");
         try {
-            Injector injector = Guice.createInjector(new AudattyModule());
+            Injector injector = Guice.createInjector(new AudattyModule(profile));
             log.info("Audatty application injector created");
             return injector;
         } catch (CreationException | ProvisionException exception) {
