@@ -1,6 +1,8 @@
 package cz.auderis.audatty.ssh;
 
 import java.util.Map;
+import java.util.Arrays;
+import java.util.Objects;
 
 /**
  * Carries ssh shell session event data across SSH transport boundaries.
@@ -94,5 +96,16 @@ public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, 
     @Override
     public byte[] bytes() {
         return bytes.clone();
+    }
+
+    /** Returns the payload length without copying it. */
+    public int byteCount() {
+        return bytes.length;
+    }
+
+    /** Returns a defensive copy of the requested payload range. */
+    public byte[] copyRange(int offset, int length) {
+        Objects.checkFromIndexSize(offset, length, bytes.length);
+        return Arrays.copyOfRange(bytes, offset, offset + length);
     }
 }

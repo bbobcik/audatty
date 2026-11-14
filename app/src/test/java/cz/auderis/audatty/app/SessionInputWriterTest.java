@@ -1,0 +1,158 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshShellSession;
+import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SessionInputWriterTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void transportFailureDiscardsSuffixAndDrainsInbound(boolean resizeFirst) throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch fail = new CountDownLatch(1);
+        CountDownLatch signalled = new CountDownLatch(1);
+        CountDownLatch drained = new CountDownLatch(1);
+        var operations = new java.util.concurrent.atomic.AtomicInteger();
+        var received = new java.io.ByteArrayOutputStream();
+        SshShellSession session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            private void failOperation() throws IOException {
+                operations.incrementAndGet();
+                entered.countDown();
+                try { fail.await(); } catch (InterruptedException e) { throw new IOException(e); }
+                throw new IOException("failure");
+            }
+            public void write(byte[] bytes) throws IOException { failOperation(); }
+            public void resize(TerminalSize size) throws IOException { failOperation(); }
+            public void close() {}
+        };
+        var attempt = new SessionConnectionAttempt((a, bytes) -> received.writeBytes(bytes), a -> {}, (a, failure) -> {
+            a.finish(drained::countDown, true);
+            signalled.countDown();
+        });
+        try {
+            attempt.output.accept("retained".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+            assertThat(resizeFirst ? attempt.input.resize(session, new TerminalSize(10, 2))
+                                   : attempt.input.write(session, new byte[] {1})).isTrue();
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(attempt.input.write(session, new byte[] {2})).isTrue();
+            fail.countDown();
+            assertThat(signalled.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(attempt.input.write(session, new byte[] {3})).isFalse();
+            assertThat(attempt.output.open()).isFalse();
+            assertThat(drained.await(2, TimeUnit.SECONDS)).isTrue();
+            attempt.input.awaitStopped();
+            assertThat(received.toString(java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("retained");
+            assertThat(operations.get()).isEqualTo(1);
+        } finally {
+            fail.countDown();
+            attempt.stop();
+        }
+    }
+    @Test
+    void failedWriteStopsQueuedAndFutureWritesBeforeFailureCallbackReturns() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch fail = new CountDownLatch(1);
+        CountDownLatch reported = new CountDownLatch(1);
+        CountDownLatch finishCallback = new CountDownLatch(1);
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        SshShellSession session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) throws IOException {
+                writes.incrementAndGet();
+                entered.countDown();
+                try { fail.await(); } catch (InterruptedException e) { throw new IOException(e); }
+                throw new IOException("failed");
+            }
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        SessionInputWriter writer = new SessionInputWriter(4, (s, e) -> {
+            reported.countDown();
+            try { finishCallback.await(); } catch (InterruptedException e1) { Thread.currentThread().interrupt(); }
+        });
+        try {
+            assertThat(writer.write(session, new byte[] {1})).isTrue();
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(writer.write(session, new byte[] {2})).isTrue();
+            fail.countDown();
+            assertThat(reported.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(writer.write(session, new byte[] {3})).isFalse();
+            assertThat(writer.resize(session, new TerminalSize(10, 2))).isFalse();
+            finishCallback.countDown();
+            writer.awaitStopped();
+            assertThat(writes.get()).isEqualTo(1);
+        } finally {
+            fail.countDown();
+            finishCallback.countDown();
+            writer.close();
+        }
+    }
+    @Test
+    void countLimitIncludesBlockedWriteAndCloseInterruptsIt() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch interrupted = new CountDownLatch(1);
+        AtomicReference<byte[]> privateCopy = new AtomicReference<>();
+        var failures = new java.util.concurrent.atomic.AtomicInteger();
+        SshShellSession session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) throws IOException {
+                privateCopy.set(bytes);
+                entered.countDown();
+                try { new CountDownLatch(1).await(); } catch (InterruptedException e) {
+                    interrupted.countDown();
+                    throw new IOException("cancelled", e);
+                }
+            }
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        SessionInputWriter writer = new SessionInputWriter(1, (s, e) -> failures.incrementAndGet());
+        try {
+            assertThat(writer.write(session, new byte[] {1})).isTrue();
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(writer.write(session, new byte[] {2})).isFalse();
+            writer.close();
+            assertThat(interrupted.await(2, TimeUnit.SECONDS)).isTrue();
+            writer.awaitStopped();
+            assertThat(privateCopy.get()).containsExactly((byte) 0);
+            assertThat(failures.get()).isZero();
+        } finally {
+            writer.close();
+        }
+    }
+    @Test
+    void rejectsBytesBeyondLimitIncludingInFlightWrite() throws Exception {
+        CountDownLatch entered = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        SshShellSession session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) throws IOException {
+                entered.countDown();
+                try { release.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+            }
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        SessionInputWriter writer = new SessionInputWriter(4, (s, e) -> {});
+        try {
+            assertThat(writer.write(session, new byte[600_000])).isTrue();
+            assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+            assertThat(writer.write(session, new byte[500_000])).isFalse();
+        } finally {
+            writer.close();
+            release.countDown();
+            writer.awaitStopped();
+        }
+    }
+}

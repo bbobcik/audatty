@@ -733,8 +733,11 @@ public final class TerminalPanel extends JComponent {
                                 .size());
         scrollToBottom();
         final byte[] pasteBytes = inputEncoder.encodePaste(textToPaste, screen.bracketedPaste());
-        emitInput(TerminalInputSource.OTHER, pasteBytes);
-        return true;
+        try {
+            return emitInput(TerminalInputSource.OTHER, pasteBytes);
+        } finally {
+            java.util.Arrays.fill(pasteBytes, (byte) 0);
+        }
     }
 
     /**
@@ -1460,9 +1463,12 @@ public final class TerminalPanel extends JComponent {
         }
     }
 
-    private void emitInput(TerminalInputSource source, byte[] bytes) {
-        byte[] copy = bytes.clone();
-        inputListeners.forEach(listener -> listener.onInput(source, copy.clone()));
+    private boolean emitInput(TerminalInputSource source, byte[] bytes) {
+        boolean accepted = true;
+        for (TerminalInputListener listener : inputListeners) {
+            accepted &= listener.acceptInput(source, bytes);
+        }
+        return accepted;
     }
 
     /**

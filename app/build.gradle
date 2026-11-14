@@ -20,6 +20,7 @@ tasks.register('swingAcceptanceTest', Test) {
     outputs.upToDateWhen { false }
     outputs.doNotCacheIf('Requires a live desktop display') { true }
     systemProperty 'java.awt.headless', 'false'
+    systemProperty 'audatty.sustained.strict', providers.gradleProperty('audatty.sustained.strict').getOrElse('false')
 }
 
 application {

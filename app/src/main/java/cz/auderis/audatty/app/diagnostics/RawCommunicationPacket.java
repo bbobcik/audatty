@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.diagnostics;
 
 import java.time.Instant;
+import java.util.Arrays;
 
 /**
  * Represents one raw byte chunk exchanged with a remote terminal session.
@@ -26,5 +27,14 @@ public record RawCommunicationPacket(Instant timestamp, RawCommunicationPacketKi
     @Override
     public byte[] bytes() {
         return bytes.clone();
+    }
+
+    /** Returns the number of captured bytes without copying them. */
+    public int byteCount() {
+        return bytes.length;
+    }
+
+    byte[] slice(int offset, int length) {
+        return Arrays.copyOfRange(bytes, offset, offset + length);
     }
 }

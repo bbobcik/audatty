@@ -13,6 +13,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Owns one connect operation, its queues, and the disposal of any handle it acquires. */
 final class SessionConnectionAttempt {
@@ -24,8 +25,36 @@ final class SessionConnectionAttempt {
     private final Object connectLock = new Object();
     private Thread connectingThread;
     private volatile boolean stopping;
+    // Publication and the first terminal signal have a single ordering, without holding a lock in Swing callbacks.
+    private final AtomicInteger lifecycle = new AtomicInteger();
+
+    boolean publishIfLive() {
+        return lifecycle.compareAndSet(0, 1);
+    }
+
+    boolean terminalSignalled() {
+        return lifecycle.get() == 2;
+    }
+
+    void finish(Runnable completion, boolean writerAlreadyClosed) {
+        if (lifecycle.getAndSet(2) == 2) {
+            return;
+        }
+        if (!writerAlreadyClosed) {
+            input.close();
+        }
+        output.finish(completion);
+    }
+
+    boolean isConnectingThread() {
+        synchronized (connectLock) {
+            return Thread.currentThread() == connectingThread;
+        }
+    }
     // Published on the EDT; read only there.
     SshShellSession handle;
+    boolean inputRejectionReported;
+    long inputRejectionReportedAt;
 
     SessionConnectionAttempt(BiConsumer<SessionConnectionAttempt, byte[]> consume,
                              Consumer<SessionConnectionAttempt> afterBatch,
@@ -88,6 +117,7 @@ final class SessionConnectionAttempt {
     }
 
     void stop() {
+        lifecycle.set(2);
         output.close();
         input.close();
         synchronized (connectLock) {

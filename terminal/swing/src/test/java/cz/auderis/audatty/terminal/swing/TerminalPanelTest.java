@@ -32,6 +32,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalPanelTest {
+    @Test
+    void pasteReportsListenerRejection() {
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        panel.addInputListener(new TerminalInputListener() {
+            public void onInput(byte[] bytes) {}
+            public boolean acceptInput(TerminalInputSource source, byte[] bytes) { return false; }
+        });
+        assertThat(panel.emitPasteText("abc")).isFalse();
+    }
 
     /**
      * Coordinates the should render accepted output into visible text helper behavior for the surrounding workflow.

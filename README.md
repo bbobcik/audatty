@@ -60,6 +60,9 @@ Prefer `project-compact:` recommendations when listed; they keep console output 
 - Run SSH container integration tests: `.\gradlew.bat :ssh:integrationTest --quiet --stacktrace` (requires Docker)
 - Run real TUI acceptance: `.\gradlew.bat :ssh:tuiAcceptanceTest --quiet --stacktrace` (requires Docker)
 - Run the Find dialog acceptance on a desktop: `.\gradlew.bat :app:swingAcceptanceTest --quiet --stacktrace`
+- Measure sustained synthetic terminal output on a visible desktop without a network session: `.\gradlew.bat :app:swingAcceptanceTest --tests '*SustainedOutputAcceptanceTest'`.
+  The test records delivery duration, a 10 ms EDT heartbeat sample count and p50/p95, and inbound, capture, and rendered high-water marks in the Gradle test report.
+  Timing is informational by default; add `'-Paudatty.sustained.strict=true'` in PowerShell to enforce the local p95 target of 100 ms.
 - Run the application: `.\gradlew.bat :app:run --quiet --stacktrace`
 - Run the terminal simulator: `.\gradlew.bat :terminal:sim:run --quiet --stacktrace`
 

@@ -55,6 +55,7 @@ import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.LongSupplier;
 
 /**
  * Provides terminal session coordinator behavior for desktop application code.
@@ -70,6 +71,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final DefaultSessionSemanticModel semanticModel;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
+    private final LongSupplier monotonicNanos;
     private final Set<SessionConnectionAttempt> attempts = new HashSet<>();
     private final CompletableFuture<Void> disposal = new CompletableFuture<>();
     private final Set<String> failedForwardingRules = new HashSet<>();
@@ -97,8 +99,14 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             SshShellSessionConnector connector,
             TerminalFeaturePolicyService terminalFeaturePolicyService
     ) {
+        this(terminalPanel, connector, terminalFeaturePolicyService, System::nanoTime);
+    }
+
+    TerminalSessionCoordinator(TerminalPanel terminalPanel, SshShellSessionConnector connector,
+                               TerminalFeaturePolicyService terminalFeaturePolicyService, LongSupplier monotonicNanos) {
         this.terminalPanel = terminalPanel;
         this.connector = connector;
+        this.monotonicNanos = monotonicNanos;
         this.diagnosticMapper = new UserDiagnosticMapper();
         this.semanticModel = new DefaultSessionSemanticModel();
         this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
@@ -126,6 +134,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             public void onInput(TerminalInputSource source, byte[] bytes) {
                 writeUserInput(source, bytes);
             }
+
+            @Override
+            public boolean acceptInput(TerminalInputSource source, byte[] bytes) {
+                return writeUserInput(source, bytes);
+            }
         });
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
@@ -147,7 +160,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * closed.
      */
     private void handleWriteFailure(SessionConnectionAttempt attempt, IOException exception) {
-        attempt.output.finish(() -> finishAttempt(attempt, diagnosticMapper.map(exception)));
+        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(exception)), true);
     }
 
     /**
@@ -206,6 +219,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     public RawCommunicationCaptureBuffer rawCommunicationCapture() {
         return rawCommunicationCapture;
+    }
+
+    int outputHighWaterBytes() {
+        return currentAttempt == null ? 0 : currentAttempt.output.highWaterBytes();
     }
 
     /**
@@ -306,7 +323,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         attempt.handle = session;
         reconnectParameters = reusable;
-        if (attempt.output.open()) {
+        if (attempt.output.open() && attempt.publishIfLive()) {
             TerminalSize currentSize = terminalPanel.currentTerminalSize();
             if (!initialSize.equals(currentSize)) {
                 attempt.input.resize(session, currentSize);
@@ -314,7 +331,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             recordPortForwardingActivity(forwarding);
             startAntiIdle(attempt, antiIdle);
             terminalPanel.requestFocusInWindow();
-            reportStatus(SshConnectionState.CONNECTED, "CONNECTED");
+            if (!attempt.terminalSignalled()) {
+                reportStatus(SshConnectionState.CONNECTED, "CONNECTED");
+            }
         }
     }
 
@@ -322,7 +341,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt != currentAttempt) {
             return;
         }
-        attempt.output.finish(() -> finishAttempt(attempt, diagnosticMapper.map(failure)));
+        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(failure)), true);
         attempt.output.open();
     }
 
@@ -745,11 +764,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind) {
         SessionConnectionAttempt attempt = currentAttempt;
-        if (attempt == null || attempt.handle == null) {
+        if (attempt == null || attempt.handle == null || attempt.terminalSignalled()) {
             return false;
         }
         if (!attempt.input.write(attempt.handle, bytes)) {
-            log.warn("Dropping {} byte(s) of terminal input because the SSH input queue is full or closed", bytes.length);
+            long now = monotonicNanos.getAsLong();
+            if (!attempt.inputRejectionReported || now - attempt.inputRejectionReportedAt >= TimeUnit.SECONDS.toNanos(5)) {
+                attempt.inputRejectionReported = true;
+                attempt.inputRejectionReportedAt = now;
+                String message = bytes.length > SessionInputWriter.MAX_PENDING_BYTES
+                        ? "Terminal input exceeds the 1 MiB limit and was not queued."
+                        : "Terminal input was not queued because the session is busy or closed.";
+                reportDiagnostic(new UserDiagnostic("Terminal input", message));
+            }
             return false;
         }
         rawCommunicationCapture.captureOutgoing(packetKind, bytes);
@@ -906,9 +933,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     private void handleEvent(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
         switch (event.type()) {
-            case OUTPUT -> attempt.output.accept(event.bytes());
-            case CLOSED -> attempt.output.finish(() -> finishAttempt(attempt, null));
-            case FAILURE -> attempt.output.finish(() -> finishAttempt(attempt, diagnosticMapper.mapMessage(event.message())));
+            case OUTPUT -> attempt.output.accept(event.byteCount(), event::copyRange, attempt.isConnectingThread());
+            case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null), false);
+            case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.mapMessage(event.message())), false);
             case CONNECTION_STEP -> SwingUtilities.invokeLater(() -> recordConnectionStep(attempt, event));
             case STATE -> { /* Handle publication and queue completion own public state. */ }
         }

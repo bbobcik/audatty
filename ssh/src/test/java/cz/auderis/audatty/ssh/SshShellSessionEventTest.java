@@ -11,6 +11,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class SshShellSessionEventTest {
+    @Test
+    void exposesDefensiveBoundedRanges() {
+        SshShellSessionEvent event = SshShellSessionEvent.output(new byte[] {1, 2, 3, 4});
+        byte[] range = event.copyRange(1, 2);
+        assertThat(event.byteCount()).isEqualTo(4);
+        assertThat(range).containsExactly((byte) 2, (byte) 3);
+        range[0] = 9;
+        assertThat(event.bytes()).containsExactly((byte) 1, (byte) 2, (byte) 3, (byte) 4);
+    }
 
     /**
      * Coordinates the should defensively copy output bytes helper behavior for the surrounding workflow.

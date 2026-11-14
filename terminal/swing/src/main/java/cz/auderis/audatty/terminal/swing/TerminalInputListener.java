@@ -18,4 +18,10 @@ public interface TerminalInputListener {
     default void onInput(TerminalInputSource source, byte[] bytes) {
         onInput(bytes);
     }
+
+    /** Delivers input and reports whether it was accepted for delivery. */
+    default boolean acceptInput(TerminalInputSource source, byte[] bytes) {
+        onInput(source, bytes.clone());
+        return true;
+    }
 }

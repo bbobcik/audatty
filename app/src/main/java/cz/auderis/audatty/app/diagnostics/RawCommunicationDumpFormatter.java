@@ -9,6 +9,7 @@ import java.time.format.DateTimeFormatter;
 public final class RawCommunicationDumpFormatter {
 
     private static final int BYTES_PER_ROW = 16;
+    private static final char[] HEX = "0123456789ABCDEF".toCharArray();
     private static final DateTimeFormatter TIMESTAMP_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss.SSS");
     private final ZoneId zoneId;
 
@@ -60,7 +61,7 @@ public final class RawCommunicationDumpFormatter {
         for (int index = 0; index < BYTES_PER_ROW; index++) {
             if (index < rowLength) {
                 final int unsignedByte = bytes[offset + index] & 0xFF;
-                builder.append(String.format("%02X", unsignedByte));
+                builder.append(HEX[unsignedByte >>> 4]).append(HEX[unsignedByte & 15]);
             } else {
                 builder.append("  ");
             }

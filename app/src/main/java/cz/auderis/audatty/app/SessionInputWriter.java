@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Single-writer, bounded queue that moves SSH channel writes off the caller
@@ -32,12 +33,18 @@ import java.util.function.BiConsumer;
 final class SessionInputWriter implements AutoCloseable {
 
     static final int DEFAULT_CAPACITY = 4_096;
+    static final int MAX_PENDING_BYTES = 1_048_576;
 
     private final ThreadPoolExecutor executor;
     private final BiConsumer<SshShellSession, IOException> failureHandler;
+    private final int capacity;
+    private final AtomicBoolean closed = new AtomicBoolean();
+    private int reservedBytes;
+    private int reservedCount;
 
     SessionInputWriter(int capacity, BiConsumer<SshShellSession, IOException> failureHandler) {
         this.failureHandler = failureHandler;
+        this.capacity = capacity;
         this.executor = new ThreadPoolExecutor(
                 1,
                 1,
@@ -56,39 +63,73 @@ final class SessionInputWriter implements AutoCloseable {
      * @return {@code false} when the queue is full or the writer was closed
      */
     boolean write(SshShellSession session, byte[] bytes) {
-        final byte[] copy = bytes.clone();
+        if (!reserve(bytes.length)) {
+            return false;
+        }
+        final byte[] copy;
+        try {
+            copy = bytes.clone();
+        } catch (Throwable failure) {
+            release(bytes.length);
+            throw failure;
+        }
         final boolean accepted = submit(() -> {
             try {
-                if (!executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
+                if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
                     session.write(copy);
                 } else {
-                    log.trace("Skipping queued SSH write because session is {}", session.state());
+                    log.trace("Skipping queued SSH write because the writer or session is closed");
                 }
             } catch (IOException exception) {
-                failureHandler.accept(session, exception);
+                fail(session, exception);
             } finally {
                 Arrays.fill(copy, (byte) 0);
+                release(copy.length);
             }
         });
         if (!accepted) {
             Arrays.fill(copy, (byte) 0);
+            release(copy.length);
         }
         return accepted;
+    }
+
+    private synchronized boolean reserve(int length) {
+        if (closed.get() || executor.isShutdown() || reservedCount >= capacity || length > MAX_PENDING_BYTES - reservedBytes) {
+            return false;
+        }
+        reservedBytes += length;
+        reservedCount++;
+        return true;
+    }
+
+    private synchronized void release(int length) {
+        reservedBytes -= length;
+        reservedCount--;
     }
 
     /**
      * Queues a terminal window-change request behind previously queued input.
      */
     boolean resize(SshShellSession session, TerminalSize size) {
-        return submit(() -> {
+        if (!reserve(0)) {
+            return false;
+        }
+        boolean accepted = submit(() -> {
             try {
-                if (!executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
+                if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
                     session.resize(size);
                 }
             } catch (IOException exception) {
-                failureHandler.accept(session, exception);
+                fail(session, exception);
+            } finally {
+                release(0);
             }
         });
+        if (!accepted) {
+            release(0);
+        }
+        return accepted;
     }
 
     private boolean submit(Runnable task) {
@@ -96,10 +137,21 @@ final class SessionInputWriter implements AutoCloseable {
             executor.execute(task);
             return true;
         } catch (RejectedExecutionException exception) {
-            log.warn("SSH input queue rejected a write queued={} shutdown={}", executor.getQueue()
-                                                                                      .size(), executor.isShutdown());
             return false;
         }
+    }
+
+    private void fail(SshShellSession session, IOException failure) {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        // The worker is already failing; do not interrupt it before reporting the failure.
+        executor.shutdown();
+        Runnable queued;
+        while ((queued = executor.getQueue().poll()) != null) {
+            queued.run();
+        }
+        failureHandler.accept(session, failure);
     }
 
     /**
@@ -128,6 +180,7 @@ final class SessionInputWriter implements AutoCloseable {
      */
     @Override
     public void close() {
+        closed.set(true);
         executor.shutdownNow().forEach(Runnable::run);
     }
 

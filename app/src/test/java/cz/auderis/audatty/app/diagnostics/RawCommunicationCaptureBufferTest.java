@@ -17,6 +17,34 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class RawCommunicationCaptureBufferTest {
 
+    @org.junit.jupiter.api.Test
+    void cursorContinuesInOrderAndSkipsEvictedEntries() {
+        RawCommunicationCaptureBuffer buffer = new RawCommunicationCaptureBuffer(CLOCK, 2);
+        buffer.captureIncoming(new byte[] {1, 2, 3}, true);
+        var first = buffer.read(1, 0, 2);
+        assertThat(first.packet().bytes()).containsExactly(1, 2);
+        var second = buffer.read(first.nextSequence(), first.nextOffset(), 2);
+        assertThat(second.packet().bytes()).containsExactly(3);
+        buffer.captureIncoming(new byte[] {4}, true);
+        buffer.captureIncoming(new byte[] {5}, true);
+        var afterEviction = buffer.read(1, 0, 2);
+        assertThat(afterEviction.packet().bytes()).containsExactly(4);
+        var last = buffer.read(afterEviction.nextSequence(), afterEviction.nextOffset(), 2);
+        assertThat(last.packet().bytes()).containsExactly(5);
+        assertThat(buffer.read(last.nextSequence(), last.nextOffset(), 2)).isNull();
+    }
+
+    @org.junit.jupiter.api.Test
+    void evictsOldestPacketsWhenRawByteLimitIsExceeded() {
+        RawCommunicationCaptureBuffer buffer = new RawCommunicationCaptureBuffer(CLOCK, 10);
+        buffer.captureIncoming(new byte[600_000], true);
+        buffer.captureIncoming(new byte[600_000], false);
+        assertThat(buffer.snapshot()).singleElement().satisfies(packet -> {
+            assertThat(packet.kind()).isEqualTo(RawCommunicationPacketKind.INCOMING_HIDDEN);
+            assertThat(packet.bytes()).hasSize(600_000);
+        });
+    }
+
     private static final Clock CLOCK = Clock.fixed(Instant.parse("2026-05-31T10:54:07.038Z"), ZoneOffset.UTC);
 
     /**
