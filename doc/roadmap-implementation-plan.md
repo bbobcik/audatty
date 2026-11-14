@@ -484,6 +484,21 @@ Prior findings in scope come from the roadmap, including its audit leads; no ext
 | A05/A09/B19/B20 fleet choices | Needs bounded investigation; no supported hardware, fleet inventory, realm, live gateway or cluster is assumed. | Respective owner obtains capability/fixture evidence, coordinator selects applicable slices and Astra arbitrates unclear boundaries. Close each adapter with an explicit capability matrix and appropriate fixture/live qualification, or leave the exact route open. |
 | M3 native input, hosted jobs and bundle | Needs execution evidence; local tool availability is established, but there is no configured Git remote or verified unattended display and no bundle task yet. | P00/P06 discover authorized routes and implement the bundle path. No substitute closes a missing native or hosted check; record its specific delivery impact. |
 
+### Gateway and workload qualification inputs
+
+The November Windows checkout has Azure CLI and `kubectl`, with zero configured Kubernetes contexts in the current environment.
+No disposable gateway tenant or managed node was supplied to qualify live operations.
+Provider documentation defines candidate transport modes, with product support still subject to an owned test environment and an explicit fleet choice.
+
+| Candidate | Transport and identity to qualify |
+|---|---|
+| Azure Bastion | The native tunnel is the first candidate on this machine because its CLI is present. Verify tenant, Azure resource ID and local listener ownership, then the VM's independent SSH key and account. [Azure Bastion native client documentation](https://learn.microsoft.com/en-us/azure/bastion/connect-native-client-windows) |
+| AWS Systems Manager | Verify the Session Manager client/plugin and managed node ID, then normal SSH host and account verification across the tunnel. Provider session logs do not supply SSH payload evidence. [AWS Session Manager documentation](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-sessions-start.html) |
+| Google Cloud IAP | Verify project, zone and instance scope plus authorization and tunnel liveness. Qualify the underlying SSH connection after IAP establishes TCP. [Google Cloud IAP documentation](https://docs.cloud.google.com/iap/docs/using-tcp-forwarding) |
+| Teleport | Verify cluster login expiry, proxy transport and endpoint-specific SSH host trust as distinct steps. [Teleport TLS routing documentation](https://goteleport.com/docs/reference/architecture/tls-routing/) |
+| Boundary | Verify the target and resolved host identity, and keep SSH peer trust scoped to that host while Boundary owns the proxy session. [Boundary SSH documentation](https://developer.hashicorp.com/boundary/docs/commands/connect/ssh) |
+| Kubernetes | Use the selected cluster, namespace and Pod UID as the review scope. A reused name can identify a new Pod. Qualify how the chosen adapter binds each shell, log request and forward to the reviewed workload across replacement. [Kubernetes object identity documentation](https://kubernetes.io/docs/concepts/overview/working-with-objects/names/) |
+
 ## Integrated acceptance and handoff
 
 At each integration checkpoint verify the returned changes against file ownership and the reviewed base, accept the focused evidence, and test any crossed boundary on the combined revision.
