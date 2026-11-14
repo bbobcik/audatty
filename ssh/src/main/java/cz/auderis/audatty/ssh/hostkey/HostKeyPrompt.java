@@ -8,4 +8,7 @@ package cz.auderis.audatty.ssh.hostkey;
 public interface HostKeyPrompt {
 
     HostKeyDecision decide(HostKeyIdentity identity);
+
+    /** Shows a rejected change for review. A review cannot authorize a key change. */
+    default void reviewChange(HostKeyIdentity saved, HostKeyIdentity presented) { }
 }

@@ -1,87 +1,113 @@
 package cz.auderis.audatty.ssh.hostkey;
 
-import lombok.extern.slf4j.Slf4j;
-
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.nio.channels.FileChannel;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
-import java.util.List;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
-/**
- * Provides file known hosts store behavior for host-key verification code.
- */
-
-@Slf4j
+/** Reads and atomically adds pins to the Audatty profile's known_hosts file. */
 public final class FileKnownHostsStore implements KnownHostsStore {
+
+    // FileChannel locks arbitrate across processes. Serialize JVM writers so their locks cannot overlap.
+    private static final Object WRITE_MONITOR = new Object();
 
     private final Path path;
 
     public FileKnownHostsStore(Path path) {
-        this.path = path;
+        this.path = path.toAbsolutePath().normalize();
     }
 
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public Optional<HostKeyIdentity> find(String host, int port) throws IOException {
-        log.trace("Looking up SSH known-host key host={} port={} path={}", host, port, path);
-        if (!Files.exists(path)) {
-            log.debug("SSH known-hosts file is not present path={}", path);
-            return Optional.empty();
-        }
-        for (String line : Files.readAllLines(path, StandardCharsets.UTF_8)) {
-            Optional<HostKeyIdentity> identity = parseLine(line);
-            if (identity.isPresent() && identity.orElseThrow()
-                                                .host()
-                                                .equals(host) && identity.orElseThrow()
-                                                                         .port() == port) {
-                log.debug("SSH known-host key found host={} port={} algorithm={}", host, port, identity.orElseThrow()
-                                                                                                       .algorithm());
-                return identity;
-            }
-        }
-        log.debug("SSH known-host key not found host={} port={}", host, port);
-        return Optional.empty();
+        return Optional.ofNullable(read().pins().get(new HostKeyAddress(host, port)));
     }
 
-    private Optional<HostKeyIdentity> parseLine(String line) {
-        if (line.isBlank() || line.startsWith("#")) {
-            return Optional.empty();
-        }
-        List<String> parts = List.of(line.trim()
-                                         .split("\\s+"));
-        if (parts.size() != 3) {
-            log.warn("Ignoring malformed SSH known-hosts line: expected 3 fields");
-            return Optional.empty();
-        }
-        String[] hostPort = parts.getFirst()
-                                 .split(":", 2);
-        if (hostPort.length != 2) {
-            log.warn("Ignoring malformed SSH known-hosts line: missing host:port");
-            return Optional.empty();
-        }
-        try {
-            final int port = Integer.parseInt(hostPort[1]);
-            final HostKeyIdentity identity = new HostKeyIdentity(hostPort[0], port, parts.get(1), parts.get(2));
-            return Optional.of(identity);
-        } catch (IllegalArgumentException exception) {
-            log.warn("Ignoring malformed SSH known-hosts line hostAndPort={}", parts.getFirst(), exception);
-            return Optional.empty();
-        }
-    }
-
-    /**
-     * {@inheritDoc}
-     */
     @Override
     public void store(HostKeyIdentity identity) throws IOException {
-        log.info("Storing SSH known-host key host={} algorithm={} path={}", identity.hostAndPort(), identity.algorithm(), path);
-        Files.createDirectories(path.getParent());
-        String line = String.join(" ", identity.hostAndPort(), identity.algorithm(), identity.encodedKey()) + System.lineSeparator();
-        Files.writeString(path, line, StandardCharsets.UTF_8, StandardOpenOption.CREATE, StandardOpenOption.APPEND);
+        synchronized (WRITE_MONITOR) {
+            Files.createDirectories(path.getParent());
+            Path lockPath = path.resolveSibling(path.getFileName() + ".lock");
+            try (var channel = FileChannel.open(lockPath, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
+                 var _ = channel.lock()) {
+                insert(identity);
+            }
+        }
     }
+
+    private void insert(HostKeyIdentity identity) throws IOException {
+        Snapshot snapshot = read();
+        HostKeyIdentity saved = snapshot.pins().get(identity.address());
+        if (saved != null) {
+            if (!saved.sameKey(identity)) {
+                throw new IOException("A different SSH host key is already pinned for " + identity.hostAndPort());
+            }
+            return;
+        }
+
+        String original = snapshot.contents();
+        String separator = original.isEmpty() || original.endsWith("\n") || original.endsWith("\r") ? "" : System.lineSeparator();
+        String row = String.join(" ", identity.hostAndPort(), identity.algorithm(), identity.encodedKey());
+        Path staging = Files.createTempFile(path.getParent(), ".audatty-known-hosts-", ".tmp");
+        try {
+            Files.writeString(staging, original + separator + row + System.lineSeparator());
+            Files.move(staging, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                Files.deleteIfExists(staging);
+            } catch (IOException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
+    }
+
+    private Snapshot read() throws IOException {
+        try {
+            if (!Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).isRegularFile()) {
+                throw new IOException("SSH known-hosts path is not a regular file");
+            }
+        } catch (NoSuchFileException missing) {
+            return new Snapshot("", Map.of());
+        }
+
+        String contents = Files.readString(path);
+        Map<HostKeyAddress, HostKeyIdentity> pins = new HashMap<>();
+        int lineNumber = 0;
+        for (String line : contents.lines().toList()) {
+            lineNumber++;
+            line = line.strip();
+            if (line.isEmpty() || line.startsWith("#")) {
+                continue;
+            }
+            HostKeyIdentity identity = parseLine(line, lineNumber);
+            HostKeyIdentity saved = pins.putIfAbsent(identity.address(), identity);
+            if (saved != null && !saved.sameKey(identity)) {
+                throw new IOException("Conflicting SSH known-hosts records at line " + lineNumber);
+            }
+        }
+        return new Snapshot(contents, pins);
+    }
+
+    private static HostKeyIdentity parseLine(String line, int lineNumber) throws IOException {
+        String[] fields = line.split("\\s+");
+        if (fields.length == 3) {
+            try {
+                HostKeyAddress address = HostKeyAddress.parseStored(fields[0]);
+                return new HostKeyIdentity(address.host(), address.port(), fields[1], fields[2]);
+            } catch (IllegalArgumentException invalid) {
+                // The record can contain untrusted data. Report only the line number.
+            }
+        }
+        throw new IOException("Invalid SSH known-hosts record at line " + lineNumber);
+    }
+
+    private record Snapshot(String contents, Map<HostKeyAddress, HostKeyIdentity> pins) { }
 }

@@ -83,6 +83,13 @@ For a local Windows launcher smoke test, set `JAVA_OPTS` to `-Duser.home=<fresh-
 Audatty permits one desktop or smoke-test instance per profile directory (`~/.audatty`); another instance reports that the profile is already in use.
 The profile lock is released when the application finishes closing.
 
+On a first SSH connection, compare the displayed key type and SHA-256 fingerprint with a trusted source before selecting **Trust and Save**.
+**Cancel** is the default and closing the dialog leaves the server untrusted.
+If a saved host key changes, Audatty shows both keys, rejects the connection, and keeps the original pin.
+Contact the server administrator to verify the change before making any trust-store changes.
+The profile's `known_hosts` file accepts legacy Audatty pins and stores new IPv6 destinations as `[address]:port`.
+If the file is unreadable or contains invalid or conflicting pins, verification is blocked until the file is repaired or restored from a trusted copy.
+
 ## MCP Endpoint
 
 Audatty includes an optional local MCP endpoint for read and bounded control integration.

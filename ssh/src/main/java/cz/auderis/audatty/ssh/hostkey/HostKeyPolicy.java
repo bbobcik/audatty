@@ -4,7 +4,6 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.security.PublicKey;
-import java.util.Optional;
 
 /**
  * Provides host key policy behavior for host-key verification code.
@@ -21,21 +20,21 @@ public final class HostKeyPolicy {
         this.prompt = prompt;
     }
 
-    /**
-     * Handles the verify operation.
-     */
     public HostKeyVerificationResult verify(String host, int port, PublicKey key) throws IOException {
         log.trace("Verifying SSH host key host={} port={}", host, port);
-        HostKeyIdentity identity = HostKeyIdentity.fromPublicKey(host, port, key);
-        Optional<HostKeyIdentity> knownIdentity = knownHostsStore.find(host, port);
+        HostKeyIdentity identity;
+        try {
+            identity = HostKeyIdentity.fromPublicKey(host, port, key);
+        } catch (IllegalArgumentException invalid) {
+            throw new IOException("Could not decode presented SSH host key or address", invalid);
+        }
+        var knownIdentity = knownHostsStore.find(host, port);
         if (knownIdentity.isEmpty()) {
             log.info("SSH host key is unknown host={} port={} algorithm={}", host, port, identity.algorithm());
             return handleUnknown(identity);
         }
         HostKeyIdentity expected = knownIdentity.orElseThrow();
-        if (expected.algorithm()
-                    .equals(identity.algorithm()) && expected.encodedKey()
-                                                             .equals(identity.encodedKey())) {
+        if (expected.sameKey(identity)) {
             log.debug("SSH host key accepted host={} port={} status={}", host, port, HostKeyVerificationStatus.KNOWN_MATCH);
             return HostKeyVerificationResult.accepted(identity, HostKeyVerificationStatus.KNOWN_MATCH);
         }
@@ -44,12 +43,10 @@ public final class HostKeyPolicy {
                 port,
                 expected.algorithm(),
                 identity.algorithm());
+        prompt.reviewChange(expected, identity);
         return HostKeyVerificationResult.rejected(identity, HostKeyVerificationStatus.CHANGED_KEY);
     }
 
-    /**
-     * Handles the handle unknown event for the current state.
-     */
     private HostKeyVerificationResult handleUnknown(HostKeyIdentity identity) throws IOException {
         HostKeyDecision decision = prompt.decide(identity);
         if (decision == HostKeyDecision.TRUST_AND_STORE) {
