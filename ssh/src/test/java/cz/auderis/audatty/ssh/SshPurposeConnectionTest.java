@@ -18,6 +18,7 @@ import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.ExitCallback;
 import org.apache.sshd.server.SshServer;
+import org.apache.sshd.server.auth.UserAuthNoneFactory;
 import org.apache.sshd.server.channel.ChannelSession;
 import org.apache.sshd.server.command.Command;
 import org.apache.sshd.sftp.server.SftpSubsystemFactory;
@@ -25,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -52,7 +54,33 @@ class SshPurposeConnectionTest {
     Path directory;
 
     @ParameterizedTest
-    @EnumSource(SshSessionAuthentication.Purpose.class)
+    @ValueSource(booleans = {false, true})
+    void selectedKeyVerificationRequiresTheSelectedSigner(boolean acceptsWithoutAuthentication) throws Exception {
+        try (var fixture = new Fixture(true, acceptsWithoutAuthentication)) {
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            if (acceptsWithoutAuthentication) {
+                assertThatThrownBy(() -> setup.verifySelectedKey(fixture.parameters, fixture.userFingerprint))
+                        .isInstanceOf(SshAuthenticationException.class).hasMessageContaining("proof");
+            } else {
+                assertThatThrownBy(() -> setup.verifySelectedKey(fixture.parameters, fixture.hostFingerprint))
+                        .isInstanceOf(SshAuthenticationException.class).hasMessageContaining("does not match");
+                assertThat(fixture.authenticated).hasValue(0);
+
+                var first = setup.verifySelectedKey(fixture.parameters, fixture.userFingerprint);
+                var second = setup.verifySelectedKey(fixture.parameters, fixture.userFingerprint);
+                assertThat(first.attemptId()).isNotEqualTo(second.attemptId());
+                assertThat(first.account()).isEqualTo(ACCOUNT);
+                assertThat(first.purpose()).isEqualTo(SshSessionAuthentication.Purpose.KEY_VERIFICATION);
+                assertThat(fixture.authenticated).hasValue(2);
+                assertThat(fixture.transportClosed.await(5, SECONDS)).isTrue();
+                assertThat(fixture.commandStarted.getCount()).isEqualTo(1);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = SshSessionAuthentication.Purpose.class, names = {"SHELL", "SFTP", "PROBE"})
     void honorsTrustAndSelectedPublicKeyForEveryPurpose(SshSessionAuthentication.Purpose purpose) throws Exception {
         try (var fixture = new Fixture()) {
             var rejected = new AtomicInteger();
@@ -148,20 +176,32 @@ class SshPurposeConnectionTest {
         private final CountDownLatch commandDestroyed = new CountDownLatch(1);
         private final CountDownLatch transportClosed = new CountDownLatch(1);
         private final SshConnectionParameters parameters;
+        private final String userFingerprint;
+        private final String hostFingerprint;
 
         Fixture() throws Exception {
             this(true);
         }
 
         Fixture(boolean exitOnStart) throws Exception {
+            this(exitOnStart, false);
+        }
+
+        Fixture(boolean exitOnStart, boolean acceptsWithoutAuthentication) throws Exception {
             Path key = directory.resolve("fixture-key");
             try (InputStream source = getClass().getResourceAsStream("/ssh/id_rsa_test")) {
                 Files.copy(source, key);
             }
             KeyPair selected = new SshPrivateKeyValidator().loadKeyPairs(key).getFirst();
+            userFingerprint = KeyUtils.getFingerPrint(selected.getPublic());
             var generator = java.security.KeyPairGenerator.getInstance("RSA");
             generator.initialize(2048);
-            server.setKeyPairProvider(KeyPairProvider.wrap(generator.generateKeyPair()));
+            KeyPair hostKey = generator.generateKeyPair();
+            hostFingerprint = KeyUtils.getFingerPrint(hostKey.getPublic());
+            server.setKeyPairProvider(KeyPairProvider.wrap(hostKey));
+            if (acceptsWithoutAuthentication) {
+                server.setUserAuthFactories(List.of(UserAuthNoneFactory.INSTANCE));
+            }
             server.setPublickeyAuthenticator((account, presented, _) ->
                     ACCOUNT.equals(account) && KeyUtils.compareKeys(selected.getPublic(), presented));
             server.addSessionListener(new SessionListener() {
@@ -212,6 +252,7 @@ class SshPurposeConnectionTest {
                     var probe = new ApacheMinaSshProbeExecutor(clients, policy);
                     assertThat(probe.execute(parameters, PROBE).status()).isEqualTo(SshProbeStatus.SUCCEEDED);
                 }
+                case KEY_VERIFICATION -> throw new AssertionError("Use the selected-key verification test");
             }
         }
 

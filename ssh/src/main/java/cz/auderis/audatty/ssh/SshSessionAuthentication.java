@@ -5,18 +5,23 @@ import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.auth.keyboard.UserAuthKeyboardInteractiveFactory;
 import org.apache.sshd.client.auth.password.UserAuthPasswordFactory;
 import org.apache.sshd.client.auth.pubkey.UserAuthPublicKeyFactory;
+import org.apache.sshd.client.auth.pubkey.PublicKeyAuthenticationReporter;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.SshConstants;
 import org.apache.sshd.common.SshException;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.digest.BuiltinDigests;
 import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
+import java.security.KeyPair;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Handles authentication for shell, SFTP and probe connections. */
 @Slf4j
@@ -25,17 +30,56 @@ public final class SshSessionAuthentication {
     private SshSessionAuthentication() {
     }
 
-    public enum Purpose { SHELL, SFTP, PROBE }
+    public enum Purpose { SHELL, SFTP, PROBE, KEY_VERIFICATION }
 
-    public static void configure(SshClient client, SshAuthentication authentication) throws IOException {
+    static KeyPair configure(SshClient client, SshAuthentication authentication, String expectedFingerprint) throws IOException {
+        client.setAgentFactory(null);
         if (authentication instanceof SshAuthentication.PublicKeyFile(var path)) {
-            var keys = new SshPrivateKeyValidator().loadKeyPairs(path);
-            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keys));
+            KeyPair selected = new SshPrivateKeyValidator().loadSelectedKey(path);
+            if (expectedFingerprint != null && !expectedFingerprint.equals(fingerprint(selected))) {
+                throw new SshAuthenticationException("The private key does not match the selected public-key fingerprint");
+            }
+            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(selected));
             client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
+            return selected;
         } else {
             client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
             client.setUserAuthFactories(List.of(UserAuthPasswordFactory.INSTANCE, UserAuthKeyboardInteractiveFactory.INSTANCE));
+            return null;
         }
+    }
+
+    static void authenticateSelectedKey(ClientSession session, KeyPair selected, Duration timeout, Purpose purpose)
+            throws IOException {
+        var signed = new AtomicBoolean();
+        var accepted = new AtomicBoolean();
+        session.setPublicKeyAuthenticationReporter(new PublicKeyAuthenticationReporter() {
+            @Override
+            public void signalSignatureAttempt(ClientSession ignored, String service, KeyPair identity, String algorithm, byte[] signature) {
+                signed.set(matches(identity));
+            }
+
+            @Override
+            public void signalAuthenticationSuccess(ClientSession ignored, String service, KeyPair identity) {
+                accepted.set(signed.get() && matches(identity));
+            }
+
+            private boolean matches(KeyPair identity) {
+                return identity != null && KeyUtils.compareKeys(identity.getPublic(), selected.getPublic());
+            }
+        });
+        try {
+            authenticate(session, null, timeout, purpose);
+            if (!accepted.get()) {
+                throw new SshAuthenticationException("SSH authentication completed without proof of the selected key");
+            }
+        } finally {
+            session.setPublicKeyAuthenticationReporter(null);
+        }
+    }
+
+    private static String fingerprint(KeyPair selected) {
+        return KeyUtils.getFingerPrint(BuiltinDigests.sha256, selected.getPublic());
     }
 
     /**

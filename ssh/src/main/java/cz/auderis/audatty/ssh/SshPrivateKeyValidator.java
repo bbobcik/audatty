@@ -77,6 +77,15 @@ public final class SshPrivateKeyValidator {
         }
     }
 
+    KeyPair loadSelectedKey(Path path) throws IOException {
+        List<KeyPair> identities = loadKeyPairs(path);
+        KeyPair selected = identities.getFirst();
+        if (identities.size() != 1 || selected.getPublic() == null || selected.getPrivate() == null) {
+            throw new SshAuthenticationException("The selected private key file must contain exactly one usable identity");
+        }
+        return selected;
+    }
+
     /**
      * Loads the load putty key pairs state into the current view.
      */

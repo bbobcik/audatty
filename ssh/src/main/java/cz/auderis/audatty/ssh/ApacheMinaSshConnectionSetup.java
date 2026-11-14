@@ -47,6 +47,19 @@ public final class ApacheMinaSshConnectionSetup {
         return openChannel(parameters, SshSessionAuthentication.Purpose.PROBE, session -> session.createExecChannel(command));
     }
 
+    /** Proves possession of the selected key using a fresh direct login with no session channel. */
+    public SshConnectionBinding verifySelectedKey(SshConnectionParameters parameters, String expectedFingerprint)
+            throws IOException {
+        if (!(parameters.authentication() instanceof SshAuthentication.PublicKeyFile)
+                || expectedFingerprint == null || !expectedFingerprint.startsWith("SHA256:")) {
+            throw new IllegalArgumentException("Selected-key verification requires a private key file and SHA-256 fingerprint");
+        }
+        try (var transport = authenticate(parameters, SshSessionAuthentication.Purpose.KEY_VERIFICATION,
+                ShellConnectionEvents.NONE, expectedFingerprint)) {
+            return transport.binding();
+        }
+    }
+
     private <C extends AutoCloseable> ChannelLease<C> openChannel(
             SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose, OpenChannel<C> opener) throws IOException {
         ApacheMinaSshTransport transport = authenticate(parameters, purpose, ShellConnectionEvents.NONE);
@@ -64,6 +77,11 @@ public final class ApacheMinaSshConnectionSetup {
 
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
                                                ShellConnectionEvents events) throws IOException {
+        return authenticate(parameters, purpose, events, null);
+    }
+
+    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
+                                               ShellConnectionEvents events, String expectedFingerprint) throws IOException {
         checkInterrupted();
         SshClient client = clientFactory.get();
         ClientSession session = null;
@@ -80,7 +98,7 @@ public final class ApacheMinaSshConnectionSetup {
                     return false;
                 }
             });
-            SshSessionAuthentication.configure(client, parameters.authentication());
+            var selected = SshSessionAuthentication.configure(client, parameters.authentication(), expectedFingerprint);
             client.start();
             events.connecting();
             checkInterrupted();
@@ -89,7 +107,11 @@ public final class ApacheMinaSshConnectionSetup {
             checkInterrupted();
             events.authenticating();
             try {
-                SshSessionAuthentication.authenticate(session, parameters.authentication(), AUTH_TIMEOUT, purpose);
+                if (selected == null) {
+                    SshSessionAuthentication.authenticate(session, parameters.authentication(), AUTH_TIMEOUT, purpose);
+                } else {
+                    SshSessionAuthentication.authenticateSelectedKey(session, selected, AUTH_TIMEOUT, purpose);
+                }
             } catch (SshAuthenticationException failure) {
                 events.authenticationFailed(failure);
                 throw failure;
