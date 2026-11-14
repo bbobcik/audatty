@@ -27,6 +27,7 @@ public final class MainMenuFactory {
             Action commandHistoryAction,
             Action environmentAction,
             Action probesAction,
+            Action tunnelAction,
             Action searchSessionsAction,
             Action saveWorkspaceAction,
             Action restoreWorkspaceAction,
@@ -50,6 +51,7 @@ public final class MainMenuFactory {
         connection.add(new JMenuItem(actions.closeSession()));
         connection.add(new JMenuItem(environmentAction));
         connection.add(new JMenuItem(probesAction));
+        connection.add(new JMenuItem(tunnelAction));
         connection.addSeparator();
         connection.add(new JMenuItem(actions.addGroup()));
         connection.add(new JMenuItem(actions.addServer()));

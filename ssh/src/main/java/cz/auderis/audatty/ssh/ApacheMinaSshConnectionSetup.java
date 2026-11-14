@@ -53,6 +53,14 @@ public final class ApacheMinaSshConnectionSetup {
         return openChannel(parameters, SshSessionAuthentication.Purpose.PROBE, session -> session.createExecChannel(command));
     }
 
+    public ChannelLease<AutoCloseable> openForwarding(SshConnectionParameters parameters, SshPortForwardingRule rule) throws IOException {
+        if (!rule.enabled() || !("127.0.0.1".equals(rule.bindHost()) || "::1".equals(rule.bindHost()))) {
+            throw new IOException("Named forwarding requires an enabled, explicit loopback bind");
+        }
+        return openChannel(parameters, SshSessionAuthentication.Purpose.FORWARDING,
+                session -> ApacheMinaSshShellSessionConnector.startPortForwardingRule(session, rule));
+    }
+
     /** Proves possession of the selected key using a fresh direct login with no session channel. */
     public SshConnectionBinding verifySelectedKey(SshConnectionParameters parameters, String expectedFingerprint)
             throws IOException {
@@ -293,6 +301,10 @@ public final class ApacheMinaSshConnectionSetup {
 
         public SshConnectionBinding binding() {
             return transport.binding();
+        }
+
+        public boolean isOpen() {
+            return transport.session().isOpen();
         }
 
         @Override

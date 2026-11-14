@@ -19,7 +19,7 @@ record ExecutionContext(Environment environment, Optional<SshConnectionBinding> 
     }
 
     String statusText() {
-        return binding.map(value -> value.account() + "@" + value.host() + ":" + value.port() + " | Direct | " + environment
+        return binding.map(value -> value.account() + "@" + value.host() + ":" + value.port() + " | " + value.routeName() + " | " + environment
                         + " | " + ("root".equals(value.account()) ? "SSH account root" : "Shell privilege unknown"))
                 .orElse("Destination not verified | " + environment + " | Shell privilege unknown");
     }

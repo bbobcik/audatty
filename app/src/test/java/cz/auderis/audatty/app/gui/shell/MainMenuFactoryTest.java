@@ -36,6 +36,7 @@ class MainMenuFactoryTest {
                 action("Command History"),
                 action("Set Profile Environment"),
                 action("Connection Probes"),
+                action("Named Tunnels"),
                 action("Find Across Sessions"),
                 action("Save Workspace Profiles"),
                 action("Restore Workspace Profiles"),

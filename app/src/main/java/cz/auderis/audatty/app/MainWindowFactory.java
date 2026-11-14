@@ -144,6 +144,7 @@ public final class MainWindowFactory {
 
     private final SshShellSessionConnector connector;
     private final SftpTransferService sftpTransferService;
+    private final NamedForwarding namedForwarding;
     private final cz.auderis.audatty.ssh.probe.SshProbeExecutor probeExecutor;
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
@@ -281,7 +282,8 @@ public final class MainWindowFactory {
                 layoutSaved.completeExceptionally(failure);
             }
         });
-        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, sftpClosed.toCompletableFuture(), tokenStart).whenComplete((_, failure) ->
+        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, sftpClosed.toCompletableFuture(), tokenStart,
+                namedForwarding.shutdown().toCompletableFuture()).whenComplete((_, failure) ->
                 Thread.ofVirtual().name("audatty-shutdown").start(() -> stopRuntime(failure, shutdownComplete)));
         refreshActionState();
         return shutdownComplete;
@@ -363,6 +365,7 @@ public final class MainWindowFactory {
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
         final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
         final Action probesAction = action("Connection Probes…", () -> showConnectionProbes(frame));
+        final Action tunnelAction = action("Named Tunnels…", () -> showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
                 frame, () -> Set.copyOf(sessions), session -> {
                     var node = findNode(session);
@@ -388,6 +391,7 @@ public final class MainWindowFactory {
                 commandHistoryAction,
                 environmentAction,
                 probesAction,
+                tunnelAction,
                 searchSessionsAction,
                 saveWorkspaceAction,
                 restoreWorkspaceAction,
@@ -1700,6 +1704,22 @@ public final class MainWindowFactory {
                 reviewed.port(), reviewed.username());
         HumanProbeDialog.show(frame, target, probeExecutor, probeHistory, () -> connectionParameters(frame, source),
                 () -> shutdown.acceptsSessions() && findNode(source) != null && source.profile == reviewed);
+    }
+
+    private void showNamedTunnels(JFrame frame) {
+        var server = selectedUserObject().filter(ServerNode.class::isInstance).map(ServerNode.class::cast).orElse(null);
+        if (server == null) {
+            NamedForwardingDialog.show(frame, namedForwarding, "", "", List.of(), Optional::empty, () -> false);
+            return;
+        }
+        var reviewed = server.profile;
+        var rules = reviewed.portForwardingRules().stream()
+                .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), toSshPortForwardingKind(rule.kind()),
+                        rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort())).toList();
+        NamedForwardingDialog.show(frame, namedForwarding, connectionNodeKey(server).externalForm(),
+                reviewed.username() + "@" + reviewed.host() + ":" + reviewed.port(), rules,
+                () -> connectionParameters(frame, server),
+                () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile == reviewed);
     }
 
     private static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {

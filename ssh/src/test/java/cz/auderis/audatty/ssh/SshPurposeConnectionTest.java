@@ -39,6 +39,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
@@ -62,6 +64,31 @@ class SshPurposeConnectionTest {
     private static final SshProbeDefinition PROBE = SshProbeDefinition.readOnly("fixture", "Fixture", "", "fixture", List.of());
     @TempDir
     Path directory;
+
+    @ParameterizedTest
+    @EnumSource(value = SshPortForwardingKind.class, names = {"LOCAL", "DYNAMIC"})
+    void namedForwardingRequiresLoopbackAndReleasesThePort(SshPortForwardingKind kind) throws Exception {
+        try (var fixture = new Fixture(); var occupied = new ServerSocket(0, 1, InetAddress.getByName(HOST))) {
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            int port = occupied.getLocalPort();
+            var unsafe = new SshPortForwardingRule("fixture", kind, true, "0.0.0.0", port, HOST, 80);
+            var rule = new SshPortForwardingRule("fixture", kind, true, HOST, port, HOST, 80);
+            assertThatThrownBy(() -> setup.openForwarding(fixture.parameters, unsafe))
+                    .isInstanceOf(IOException.class).hasMessageContaining("loopback");
+            assertThat(fixture.authenticated).hasValue(0);
+            assertThatThrownBy(() -> setup.openForwarding(fixture.parameters, rule)).isInstanceOf(IOException.class);
+            occupied.close();
+            try (var lease = setup.openForwarding(fixture.parameters, rule)) {
+                assertThat(lease.binding().purpose()).isEqualTo(SshSessionAuthentication.Purpose.FORWARDING);
+                assertThat(lease.isOpen()).isTrue();
+                assertThatThrownBy(() -> new ServerSocket(port, 1, InetAddress.getByName(HOST))).isInstanceOf(IOException.class);
+            }
+            try (var rebound = new ServerSocket(port, 1, InetAddress.getByName(HOST))) {
+                assertThat(rebound.isBound()).isTrue();
+            }
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({"false, true, true", "true, true, true", "true, false, true", "true, true, false"})

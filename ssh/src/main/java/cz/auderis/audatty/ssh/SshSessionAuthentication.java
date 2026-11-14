@@ -32,7 +32,7 @@ public final class SshSessionAuthentication {
     private SshSessionAuthentication() {
     }
 
-    public enum Purpose { SHELL, SFTP, PROBE, KEY_VERIFICATION }
+    public enum Purpose { SHELL, SFTP, PROBE, KEY_VERIFICATION, FORWARDING }
 
     static PublicKey configure(SshClient client, SshAuthentication authentication, String expectedFingerprint,
                              SshAuthPrompt.Destination destination) throws IOException {

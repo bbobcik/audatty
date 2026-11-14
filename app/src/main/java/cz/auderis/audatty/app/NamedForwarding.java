@@ -1,0 +1,135 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshPortForwardingRule;
+
+import javax.swing.SwingUtilities;
+import java.io.IOException;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
+
+/** Independently owned forwarding connections, keyed by the saved profile and reviewed rule. */
+final class NamedForwarding {
+    enum State { STARTING, READY, STOPPING, FAILED }
+
+    record Key(String profile, SshPortForwardingRule rule) {
+        @Override public String toString() {
+            return profile + " • " + rule.name() + " (" + rule.kind() + " " + rule.bindHost() + ":" + rule.bindPort() + ")";
+        }
+    }
+    record Status(Key key, State state, String reason) {}
+
+    private static final int MAX_TUNNELS = 24;
+    private final LinkedHashMap<Key, Running> entries = new LinkedHashMap<>();
+    private final ApacheMinaSshConnectionSetup ssh;
+    private boolean closed;
+
+    @com.google.inject.Inject
+    NamedForwarding(cz.auderis.audatty.ssh.SshClientFactory factory, cz.auderis.audatty.ssh.hostkey.HostKeyPolicy trust) {
+        ssh = new ApacheMinaSshConnectionSetup(factory, trust);
+    }
+
+    private static final class Running {
+        final Object gate = new Object();
+        final CompletableFuture<Void> stopped = new CompletableFuture<>();
+        volatile State state = State.STARTING;
+        String reason = "";
+        Thread worker;
+        boolean stop;
+
+        void requestStop() {
+            synchronized (gate) {
+                stop = true;
+                if (worker != null && state == State.STARTING) {
+                    worker.interrupt();
+                }
+                gate.notifyAll();
+            }
+        }
+    }
+
+    boolean start(Key key, SshConnectionParameters parameters, BooleanSupplier current) {
+        Running existing = entries.get(key);
+        if (closed || (existing != null && existing.state != State.FAILED) || !current.getAsBoolean()) {
+            return false;
+        }
+        entries.values().removeIf(value -> value.state == State.FAILED);
+        if (entries.size() >= MAX_TUNNELS) {
+            return false;
+        }
+        Running task = new Running();
+        entries.put(key, task);
+        task.worker = Thread.ofVirtual().unstarted(() -> run(key, parameters, task));
+        task.worker.start();
+        return true;
+    }
+
+    @SuppressWarnings("try")
+    private void run(Key key, SshConnectionParameters parameters, Running task) {
+        String reason = "";
+        try (var lease = ssh.openForwarding(parameters, key.rule())) {
+            SwingUtilities.invokeLater(() -> {
+                if (entries.get(key) == task && task.state == State.STARTING) {
+                    task.state = State.READY;
+                }
+            });
+            synchronized (task.gate) {
+                while (!task.stop && lease.isOpen()) {
+                    task.gate.wait(1_000);
+                }
+                if (!task.stop) {
+                    reason = "SSH connection closed";
+                }
+            }
+        } catch (InterruptedException failure) {
+            Thread.interrupted();
+        } catch (IOException | RuntimeException failure) {
+            if (failure instanceof java.net.BindException || failure.getCause() instanceof java.net.BindException) {
+                reason = "The requested port is already in use";
+            } else {
+                reason = "Forwarding could not start or close (" + failure.getClass().getSimpleName() + ")";
+            }
+        } finally {
+            String outcome = reason;
+            SwingUtilities.invokeLater(() -> {
+                if (entries.get(key) == task) {
+                    if (outcome.isEmpty()) {
+                        entries.remove(key);
+                    } else {
+                        task.state = State.FAILED;
+                        task.reason = outcome;
+                    }
+                }
+                task.stopped.complete(null);
+            });
+        }
+    }
+
+    void stop(Key key) {
+        Running task = entries.get(key);
+        if (task == null) {
+            return;
+        }
+        if (task.state == State.FAILED) {
+            entries.remove(key);
+            return;
+        }
+        task.requestStop();
+        task.state = State.STOPPING;
+    }
+
+    List<Status> status() {
+        return entries.entrySet().stream().map(entry -> new Status(entry.getKey(), entry.getValue().state, entry.getValue().reason)).toList();
+    }
+
+    CompletionStage<Void> shutdown() {
+        closed = true;
+        List<CompletableFuture<Void>> pending = entries.values().stream().map(value -> value.stopped).toList();
+        List.copyOf(entries.keySet()).forEach(this::stop);
+        return CompletableFuture.allOf(pending.toArray(CompletableFuture[]::new));
+    }
+}

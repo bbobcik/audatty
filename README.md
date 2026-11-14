@@ -29,6 +29,7 @@ work.
   Shell, SFTP, and diagnostic probes verify the selected destination and account on a separate SSH connection for each operation.
   A matching OpenSSH rule that changes the reviewed destination, route, or authentication settings causes the connection to stop with an explanation.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
+- `Connection > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
 - Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
   Downloads stage complete bytes inside the selected local directory and publish them under one platform-safe name.
   Without overwrite, an existing file is preserved even if it appears during the download.

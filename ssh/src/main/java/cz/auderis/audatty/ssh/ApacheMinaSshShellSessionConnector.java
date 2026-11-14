@@ -215,7 +215,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     /**
      * Coordinates the start port forwarding rule helper behavior for the surrounding workflow.
      */
-    private static AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
+    static AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
         SshdSocketAddress bindAddress = new SshdSocketAddress(rule.bindHost(), rule.bindPort());
         return switch (rule.kind()) {
             case LOCAL -> session.createLocalPortForwardingTracker(

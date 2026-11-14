@@ -1,0 +1,104 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshPortForwardingRule;
+import net.miginfocom.swing.MigLayout;
+
+import javax.swing.DefaultListModel;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JList;
+import javax.swing.JOptionPane;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.Timer;
+import java.awt.BorderLayout;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+/** Starts reviewed forwarding rules independently of terminal sessions. */
+final class NamedForwardingDialog {
+    private NamedForwardingDialog() {}
+
+    static void show(JFrame owner, NamedForwarding manager, String profile, String destination,
+                     List<SshPortForwardingRule> candidates, Supplier<Optional<SshConnectionParameters>> resolve,
+                     BooleanSupplier current) {
+        var dialog = new JDialog(owner, "Named Tunnels", false);
+        var keys = candidates.stream().filter(SshPortForwardingRule::enabled)
+                .map(rule -> new NamedForwarding.Key(profile, rule)).toArray(NamedForwarding.Key[]::new);
+        var rules = new JComboBox<>(keys);
+        var start = new JButton("Review and Start");
+        var stop = new JButton("Stop Selected");
+        var status = new JLabel(keys.length == 0 ? "Select a saved profile with enabled forwarding rules." : destination);
+        status.putClientProperty("html.disable", true);
+        var listModel = new DefaultListModel<NamedForwarding.Status>();
+        var list = new JList<>(listModel);
+        list.setCellRenderer((view, item, index, selected, focus) -> {
+            var label = new JLabel(item.key() + " — " + item.state() + (item.reason().isBlank() ? "" : " — " + item.reason()));
+            label.putClientProperty("html.disable", true);
+            label.setOpaque(selected);
+            if (selected) {
+                label.setBackground(view.getSelectionBackground());
+                label.setForeground(view.getSelectionForeground());
+            }
+            return label;
+        });
+        start.setEnabled(keys.length > 0);
+        start.addActionListener(event -> {
+            var key = (NamedForwarding.Key) rules.getSelectedItem();
+            if (key == null || !current.getAsBoolean()) {
+                return;
+            }
+            var rule = key.rule();
+            var target = rule.targetHost().isBlank() ? "SOCKS endpoint" : rule.targetHost() + ":" + rule.targetPort();
+            Object[] choices = { "Start", "Cancel" };
+            if (JOptionPane.showOptionDialog(dialog, destination + "\n" + key + "\nTarget " + target,
+                    "Review Tunnel", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
+                resolve.get().ifPresent(parameters -> {
+                    boolean started = manager.start(key, parameters, current);
+                    status.setText(started ? "Connecting…" : "Tunnel already active or target changed.");
+                });
+            }
+        });
+        stop.addActionListener(event -> {
+            var selected = list.getSelectedValue();
+            if (selected != null) {
+                manager.stop(selected.key());
+            }
+        });
+        var timer = new Timer(500, event -> {
+            var snapshot = manager.status();
+            if (!snapshot.equals(java.util.Collections.list(listModel.elements()))) {
+                var selected = list.getSelectedValue();
+                listModel.clear();
+                listModel.addAll(snapshot);
+                if (selected != null) {
+                    snapshot.stream().filter(item -> item.key().equals(selected.key())).findFirst()
+                            .ifPresent(item -> list.setSelectedValue(item, true));
+                }
+            }
+        });
+        var controls = new JPanel(new MigLayout("insets 8, fillx", "[grow][][]"));
+        controls.add(rules, "growx");
+        controls.add(start);
+        controls.add(stop, "wrap");
+        controls.add(status, "span 3");
+        dialog.add(controls, BorderLayout.NORTH);
+        dialog.add(new JScrollPane(list), BorderLayout.CENTER);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override public void windowOpened(WindowEvent event) { timer.start(); }
+            @Override public void windowClosed(WindowEvent event) { timer.stop(); }
+        });
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.setSize(670, 300);
+        dialog.setLocationRelativeTo(owner);
+        dialog.setVisible(true);
+    }
+}
