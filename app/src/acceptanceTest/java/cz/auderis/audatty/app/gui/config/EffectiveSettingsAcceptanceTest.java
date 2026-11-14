@@ -11,6 +11,7 @@ import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.TerminalPreferences;
+import cz.auderis.audatty.settings.TerminalVisualPreferences;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -110,6 +111,14 @@ class EffectiveSettingsAcceptanceTest {
             @Override public EffectiveConnectionExplanation explainEffectiveSettings(ServerConfigurationModel server) {
                 return EffectiveConnectionExplainer.explain(settings, List.of(), server.profile(), source,
                         imported ? host : null, false, List.of());
+            }
+            @Override public boolean canEditTerminalVisual(GroupConfigurationModel group) { return false; }
+            @Override public boolean canEditTerminalVisual(ServerConfigurationModel server) { return false; }
+            @Override public void saveTerminalVisual(JFrame frame, GroupConfigurationModel group, TerminalVisualPreferences visual) {
+                throw new AssertionError("Unexpected write");
+            }
+            @Override public void saveTerminalVisual(JFrame frame, ServerConfigurationModel server, TerminalVisualPreferences visual) {
+                throw new AssertionError("Unexpected write");
             }
             @Override public void openSession(JFrame frame, ServerConfigurationModel server) { throw new AssertionError("Unexpected launch"); }
             @Override public void openSftpTransfer(JFrame frame, ServerConfigurationModel server) { throw new AssertionError("Unexpected transfer"); }

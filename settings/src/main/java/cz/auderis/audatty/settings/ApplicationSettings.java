@@ -249,4 +249,10 @@ public record ApplicationSettings(
                 sensitiveTextEntries,
                 newUiLayoutSettings);
     }
+
+    public ApplicationSettings withConfigurationTree(ConfigurationTree tree) {
+        return new ApplicationSettings(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile,
+                scrollbackSize, terminalPreferences, tree, rootGroup, mcpSettings, inputSequences, presentationSettings,
+                sensitiveTextEntries, uiLayoutSettings);
+    }
 }

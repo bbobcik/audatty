@@ -28,6 +28,12 @@ public record SavedServerProfile(
         List<PortForwardingRule> portForwardingRules
 ) {
 
+    public SavedServerProfile withTerminalPreferences(InheritableTerminalPreferences preferences) {
+        return new SavedServerProfile(id, name, host, port, username, authentication, privateKeyFile, startupCommand,
+                presentationTitle, preferences, mcpAccessEnabled, mcpAccessPreset, antiIdleSettings, keepaliveSettings,
+                portForwardingRules);
+    }
+
     public SavedServerProfile(
             String id,
             String name,

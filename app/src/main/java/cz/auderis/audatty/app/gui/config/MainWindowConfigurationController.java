@@ -3,8 +3,10 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.TerminalPreferences;
+import cz.auderis.audatty.settings.TerminalVisualPreferences;
 
 import javax.swing.JFrame;
+import java.io.IOException;
 
 /**
  * Supplies main-window behavior needed by modular configuration tab components.
@@ -42,6 +44,14 @@ public interface MainWindowConfigurationController {
     EffectiveConnectionSettings ancestorEffectiveSettings(ServerConfigurationModel server);
 
     EffectiveConnectionExplanation explainEffectiveSettings(ServerConfigurationModel server);
+
+    boolean canEditTerminalVisual(GroupConfigurationModel group);
+
+    boolean canEditTerminalVisual(ServerConfigurationModel server);
+
+    void saveTerminalVisual(JFrame frame, GroupConfigurationModel group, TerminalVisualPreferences visual) throws IOException;
+
+    void saveTerminalVisual(JFrame frame, ServerConfigurationModel server, TerminalVisualPreferences visual) throws IOException;
 
     /**
      * Opens a terminal session for the selected server model.

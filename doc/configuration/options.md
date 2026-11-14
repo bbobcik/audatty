@@ -604,6 +604,13 @@ OS agent-backed identities, agent forwarding, security keys, smart cards, and GS
 
 ## Visual
 
+The Visual tab saves inherited visual overrides to the selected internal group or saved profile.
+For an OpenSSH profile it saves an Audatty overlay keyed by source and Host alias, leaving the OpenSSH file intact.
+Blank fields inherit from the ancestor or application defaults.
+Revert reloads the saved overrides without writing.
+An unavailable or ambiguous target cannot save visual overrides.
+Existing overlays are retained when their OpenSSH profiles are absent from the startup snapshot.
+
 These settings affect terminal rendering and interaction behavior. They can be
 defined at application level as defaults and inherited through groups and saved
 servers.

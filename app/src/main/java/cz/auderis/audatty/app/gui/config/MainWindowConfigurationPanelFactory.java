@@ -22,6 +22,7 @@ import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
+import cz.auderis.audatty.settings.TerminalVisualPreferences;
 import cz.auderis.audatty.terminal.swing.TerminalTheme;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,12 +54,15 @@ import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /**
  * Builds the configuration workspace panels used by the main window.
@@ -76,7 +80,9 @@ public final class MainWindowConfigurationPanelFactory {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
         model.registerTab("group.main", ignored -> groupMainPanel(frame, group, controller, model, "group.main"));
         model.registerTab("group.authentication", ignored -> groupAuthenticationPanel(frame, group, controller, model, "group.authentication"));
-        model.registerTab("group.visual", ignored -> groupVisualPanel(frame, group, controller, model, "group.visual"));
+        registerTerminalVisual(model, "group.visual", controller.canEditTerminalVisual(group),
+                "Saved to this group in Audatty.", frame, group::terminalPreferences,
+                () -> controller.ancestorTerminalPreferences(group), visual -> controller.saveTerminalVisual(frame, group, visual));
         model.registerTab("group.shell", ignored -> groupShellIntegrationPanel(frame, group, controller, model, "group.shell"));
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
         return configurationPanelAssembler.assembleEditor(context);
@@ -104,7 +110,7 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerTab("server.network", ignored -> serverNetworkPanel(frame, server, controller, model, "server.network"));
         model.registerTab("server.shell", ignored -> serverShellIntegrationPanel(frame, server, controller, model, "server.shell"));
         model.registerTab("server.presentation", ignored -> serverPresentationPanel(frame, server, controller, model, "server.presentation"));
-        model.registerTab("server.visual", ignored -> terminalVisualPanel(frame, server, controller, model, "server.visual"));
+        registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         return configurationPanelAssembler.assembleEditor(context);
     }
@@ -117,7 +123,7 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId(), () -> controller.openSession(frame, server)));
         model.registerReadOnlyTab("server.effective", ignored -> new EffectiveSettingsPanel(() -> controller.explainEffectiveSettings(server)));
         model.registerTab("virtual-server.presentation", ignored -> serverPresentationPanel(frame, server, controller, model, "virtual-server.presentation"));
-        model.registerTab("virtual-server.visual", ignored -> terminalVisualPanel(frame, server, controller, model, "virtual-server.visual"));
+        registerServerTerminalVisual(model, "virtual-server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         return configurationPanelAssembler.assembleEditor(context);
     }
@@ -212,23 +218,6 @@ public final class MainWindowConfigurationPanelFactory {
         return panel;
     }
 
-    private JPanel groupVisualPanel(
-            JFrame frame,
-            GroupConfigurationModel group,
-            MainWindowConfigurationController controller,
-            SwitchingConfigurationTabModel model,
-            String tabId
-    ) {
-        return terminalVisualPanel(
-                frame,
-                group.terminalPreferences(),
-                controller.ancestorTerminalPreferences(group),
-                preferences -> group.terminalPreferences(preferences),
-                controller,
-                model,
-                tabId);
-    }
-
     private JPanel groupShellIntegrationPanel(
             JFrame frame,
             GroupConfigurationModel group,
@@ -238,7 +227,7 @@ public final class MainWindowConfigurationPanelFactory {
     ) {
         return terminalShellIntegrationPanel(
                 frame,
-                group.terminalPreferences(),
+                group::terminalPreferences,
                 controller.ancestorTerminalPreferences(group),
                 preferences -> group.terminalPreferences(preferences),
                 controller,
@@ -568,29 +557,44 @@ public final class MainWindowConfigurationPanelFactory {
         return panel;
     }
 
-    private JPanel terminalVisualPanel(
-            JFrame frame,
-            ServerConfigurationModel server,
-            MainWindowConfigurationController controller,
-            SwitchingConfigurationTabModel model,
-            String tabId
-    ) {
-        return terminalVisualPanel(frame, server.profile()
-                                                .terminalPreferences(), controller.ancestorTerminalPreferences(server), updated -> {
-            SavedServerProfile old = server.profile();
-            server.profile(new SavedServerProfile(old.id(), old.name(), old.host(), old.port(), old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), updated, old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
-        }, controller, model, tabId);
+    private void registerServerTerminalVisual(SwitchingConfigurationTabModel model, String tabId, JFrame frame,
+                                              ServerConfigurationModel server, MainWindowConfigurationController controller) {
+        String owner = server.persisted() ? "Saved to this profile in Audatty."
+                : "Saved to this profile’s Audatty overlay. OpenSSH fields are read-only.";
+        registerTerminalVisual(model, tabId, controller.canEditTerminalVisual(server), owner,
+                frame, () -> server.profile().terminalPreferences(), () -> controller.ancestorTerminalPreferences(server),
+                visual -> controller.saveTerminalVisual(frame, server, visual));
+    }
+
+    private void registerTerminalVisual(SwitchingConfigurationTabModel model, String tabId, boolean editable, String owner,
+                                        JFrame frame, Supplier<InheritableTerminalPreferences> current,
+                                        Supplier<TerminalPreferences> ancestor, SaveTerminalVisual save) {
+        if (!editable) {
+            model.registerReadOnlyTab(tabId, ignored -> {
+                JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
+                panel.add(new JLabel("Visual settings are unavailable because this target cannot be uniquely addressed."), "span");
+                return panel;
+            });
+            return;
+        }
+        model.registerTab(tabId, ignored -> terminalVisualPanel(frame, owner, current, ancestor.get(), save, model, tabId));
+    }
+
+    @FunctionalInterface
+    private interface SaveTerminalVisual {
+        void save(TerminalVisualPreferences visual) throws IOException;
     }
 
     private JPanel terminalVisualPanel(
             JFrame frame,
-            InheritableTerminalPreferences preferences,
+            String owner,
+            Supplier<InheritableTerminalPreferences> current,
             TerminalPreferences ancestor,
-            Consumer<InheritableTerminalPreferences> saveConsumer,
-            MainWindowConfigurationController controller,
+            SaveTerminalVisual save,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
+        InheritableTerminalPreferences preferences = current.get();
         JTextField fontField = new JTextField(nullToEmpty(preferences.fontFamily()), 18);
         JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize()
                                                                                                    .toString(), 8);
@@ -611,8 +615,10 @@ public final class MainWindowConfigurationPanelFactory {
         tintStrengthSlider.setPaintLabels(true);
         TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, fontField, fontSizeField, themeBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         tintStrengthSlider.addChangeListener(event -> {
-            tintStrengthField.setText(Integer.toString(tintStrengthSlider.getValue()));
-            visualPreview.repaint();
+            int value = tintStrengthSlider.getValue();
+            if (!Integer.valueOf(value).equals(optionalIntegerOrNull(tintStrengthField.getText()))) {
+                tintStrengthField.setText(Integer.toString(value));
+            }
         });
         List<JTextField> previewFields = List.of(fontField, fontSizeField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         previewFields.forEach(field -> field.getDocument()
@@ -629,10 +635,12 @@ public final class MainWindowConfigurationPanelFactory {
                              visualPreview.repaint();
                          });
 
-        TerminalPreferences effective = preferences.applyTo(ancestor);
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
+        JLabel status = new JLabel(owner);
+        panel.add(status, "span, wrap");
+        JLabel effectiveFont = new JLabel();
         panel.add(new JLabel("Effective font"), "");
-        panel.add(new JLabel(effective.fontFamily() + " " + effective.fontSize()), "growx, wrap 2");
+        panel.add(effectiveFont, "growx, wrap 2");
         addInheritedRow(panel, "Font family", fontField, "Ancestor value: " + ancestor.fontFamily(), () -> fontField.setText(""));
         addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
         addInheritedRow(panel, "Theme", themeBox, "Ancestor value: " + ancestor.theme(), () -> themeBox.setSelectedItem(null));
@@ -643,11 +651,30 @@ public final class MainWindowConfigurationPanelFactory {
         addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
         addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), "Ancestor value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
         addInheritedRow(panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), "Ancestor value: " + valueLabel(ancestor.tintStrength()), () -> {
-            tintStrengthField.setText("");
             tintStrengthSlider.setValue(0);
+            tintStrengthField.setText("");
         });
         panel.add(new JLabel("Preview"), "");
         panel.add(visualPreview, "growx, h 96!, wrap 2");
+        Runnable reload = () -> {
+            InheritableTerminalPreferences saved = current.get();
+            fontField.setText(nullToEmpty(saved.fontFamily()));
+            fontSizeField.setText(Objects.toString(saved.fontSize(), ""));
+            themeBox.setSelectedItem(saved.theme());
+            cursorBox.setSelectedItem(saved.cursorStyle());
+            fontRenderingBox.setSelectedItem(saved.fontRenderingMode());
+            scrollbackField.setText(Objects.toString(saved.scrollbackSize(), ""));
+            borderColorField.setText(nullToEmpty(saved.borderColor()));
+            borderSizeField.setText(Objects.toString(saved.borderSize(), ""));
+            tintColorField.setText(nullToEmpty(saved.tintColor()));
+            tintStrengthSlider.setValue(saved.tintStrength() == null ? 0 : saved.tintStrength());
+            tintStrengthField.setText(Objects.toString(saved.tintStrength(), ""));
+            var effective = saved.applyTo(ancestor);
+            effectiveFont.setText(effective.fontFamily() + " " + effective.fontSize());
+            status.setText(owner);
+            visualPreview.repaint();
+        };
+        reload.run();
         model.registerSaveAction(tabId, () -> {
             try {
                 final String fontFamily = blankToNull(fontField.getText());
@@ -660,60 +687,41 @@ public final class MainWindowConfigurationPanelFactory {
                 final Integer borderSize = optionalInteger(borderSizeField.getText());
                 final String tintColor = blankToNull(tintColorField.getText());
                 final Integer tintStrength = optionalInteger(tintStrengthField.getText());
-                InheritableTerminalPreferences updated = new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, preferences.pastePolicy(), borderColor, borderSize, tintColor, tintStrength, preferences.parserPluginId());
-                saveConsumer.accept(updated);
-                log.info("Terminal visual settings saved fontFamily={} fontSize={} cursor={} rendering={}", updated.fontFamily(), updated.fontSize(), updated.cursorStyle(), updated.fontRenderingMode());
-                controller.saveSettings(frame);
-                controller.refreshCurrentWorkspace(frame);
-            } catch (RuntimeException exception) {
-                log.warn("Terminal visual settings validation failed", exception);
-                final String errorMessage = exception.getMessage();
-                JOptionPane.showMessageDialog(frame, errorMessage, "Validation Error", JOptionPane.ERROR_MESSAGE);
+                save.save(new TerminalVisualPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
+                        scrollbackSize, borderColor, borderSize, tintColor, tintStrength));
+                reload.run();
+            } catch (NumberFormatException exception) {
+                status.setText("Font size, scrollback, border size, and tint strength require whole numbers.");
+            } catch (IllegalArgumentException | IOException exception) {
+                status.setText(exception.getMessage());
             }
         });
-        model.registerRevertAction(tabId, () -> {
-            fontField.setText(nullToEmpty(preferences.fontFamily()));
-            fontSizeField.setText(preferences.fontSize() == null ? "" : preferences.fontSize()
-                                                                                   .toString());
-            themeBox.setSelectedItem(preferences.theme());
-            cursorBox.setSelectedItem(preferences.cursorStyle());
-            fontRenderingBox.setSelectedItem(preferences.fontRenderingMode());
-            scrollbackField.setText(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize()
-                                                                                           .toString());
-            borderColorField.setText(nullToEmpty(preferences.borderColor()));
-            borderSizeField.setText(preferences.borderSize() == null ? "" : preferences.borderSize()
-                                                                                       .toString());
-            tintColorField.setText(nullToEmpty(preferences.tintColor()));
-            final String tintStrength = preferences.tintStrength() == null ? "" : preferences.tintStrength()
-                                                                                             .toString();
-            tintStrengthField.setText(tintStrength);
-            tintStrengthSlider.setValue(preferences.tintStrength() == null ? 0 : preferences.tintStrength());
-            visualPreview.repaint();
-        });
+        model.registerRevertAction(tabId, reload);
         return panel;
     }
 
     private JPanel terminalShellIntegrationPanel(
             JFrame frame,
-            InheritableTerminalPreferences preferences,
+            Supplier<InheritableTerminalPreferences> current,
             TerminalPreferences ancestor,
             Consumer<InheritableTerminalPreferences> saveConsumer,
             MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
-        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), preferences.pastePolicy());
+        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), current.get().pastePolicy());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
         model.registerSaveAction(tabId, () -> {
             final PastePolicy pastePolicy = selectedNullable(pasteBox);
+            var preferences = current.get();
             InheritableTerminalPreferences updated = new InheritableTerminalPreferences(preferences.fontFamily(), preferences.fontSize(), preferences.theme(), preferences.cursorStyle(), preferences.fontRenderingMode(), preferences.scrollbackSize(), pastePolicy, preferences.borderColor(), preferences.borderSize(), preferences.tintColor(), preferences.tintStrength(), preferences.parserPluginId());
             saveConsumer.accept(updated);
             log.info("Terminal shell integration settings saved pastePolicy={}", updated.pastePolicy());
             controller.saveSettings(frame);
             controller.refreshCurrentWorkspace(frame);
         });
-        model.registerRevertAction(tabId, () -> pasteBox.setSelectedItem(preferences.pastePolicy()));
+        model.registerRevertAction(tabId, () -> pasteBox.setSelectedItem(current.get().pastePolicy()));
         return panel;
     }
 

@@ -55,6 +55,7 @@ import cz.auderis.audatty.settings.SshConfigHost;
 import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
+import cz.auderis.audatty.settings.TerminalVisualPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
@@ -125,6 +126,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Optional;
@@ -785,6 +787,47 @@ public final class MainWindowFactory {
             @Override
             public EffectiveConnectionExplanation explainEffectiveSettings(ServerConfigurationModel server) {
                 return MainWindowFactory.this.explainEffectiveSettings((ServerNode) server);
+            }
+
+            @Override
+            public boolean canEditTerminalVisual(GroupConfigurationModel group) {
+                return isUniqueLocalGroup((GroupNode) group);
+            }
+
+            @Override
+            public boolean canEditTerminalVisual(ServerConfigurationModel server) {
+                return isEditableVisualProfile((ServerNode) server);
+            }
+
+            @Override
+            public void saveTerminalVisual(JFrame frame, GroupConfigurationModel group, TerminalVisualPreferences visual) throws IOException {
+                if (!shutdown.acceptsSessions() || !canEditTerminalVisual(group)) {
+                    throw new IOException("This group can no longer be edited.");
+                }
+                var previous = group.terminalPreferences();
+                var updated = visual.applyTo(previous);
+                if (!updated.equals(previous)) {
+                    saveLocalTerminalVisual(frame, () -> group.terminalPreferences(updated),
+                            () -> group.terminalPreferences(previous));
+                }
+            }
+
+            @Override
+            public void saveTerminalVisual(JFrame frame, ServerConfigurationModel model, TerminalVisualPreferences visual) throws IOException {
+                if (!shutdown.acceptsSessions() || !canEditTerminalVisual(model)) {
+                    throw new IOException("This profile can no longer be edited.");
+                }
+                var server = (ServerNode) model;
+                var previous = server.profile();
+                var updated = previous.withTerminalPreferences(visual.applyTo(previous.terminalPreferences()));
+                if (updated.equals(previous)) {
+                    return;
+                }
+                if (server.persisted()) {
+                    saveLocalTerminalVisual(frame, () -> server.profile(updated), () -> server.profile(previous));
+                } else {
+                    saveImportedTerminalVisual(frame, server, updated);
+                }
             }
 
             @Override
@@ -2208,6 +2251,12 @@ public final class MainWindowFactory {
     }
 
     private EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server) {
+        List<ServerNode> candidates = configurationServers();
+        return explainEffectiveSettings(settings, findNode(server) == null ? List.of() : ancestorGroups(server),
+                server, candidates);
+    }
+
+    private List<ServerNode> configurationServers() {
         var nodes = rootTreeNode.preorderEnumeration();
         List<ServerNode> candidates = new ArrayList<>();
         while (nodes.hasMoreElements()) {
@@ -2215,8 +2264,7 @@ public final class MainWindowFactory {
                 candidates.add(candidate);
             }
         }
-        return explainEffectiveSettings(settings, findNode(server) == null ? List.of() : ancestorGroups(server),
-                server, candidates);
+        return candidates;
     }
 
     static EffectiveConnectionExplanation explainEffectiveSettings(ApplicationSettings settings, List<ConnectionGroup> ancestors,
@@ -2226,9 +2274,7 @@ public final class MainWindowFactory {
             return new EffectiveConnectionExplanation(identity, server.profile.name(),
                     EffectiveConnectionExplanation.SourceState.UNAVAILABLE, List.of(), List.of());
         }
-        long matching = candidates.stream().filter(candidate -> candidate.sourceId().equals(identity.sourceId())
-                && candidate.profile.id().equals(identity.profileId())).limit(2).count();
-        if (matching > 1) {
+        if (!isUniqueProfile(server, candidates)) {
             return new EffectiveConnectionExplanation(identity, server.profile.name(),
                     EffectiveConnectionExplanation.SourceState.AMBIGUOUS, List.of(), server.sourceDirectives);
         }
@@ -2236,6 +2282,38 @@ public final class MainWindowFactory {
                 .overlay(server.sourceId(), server.importedHost.pattern()).isPresent();
         return EffectiveConnectionExplainer.explain(settings, ancestors, server.profile,
                 server.sourceId(), server.importedHost, overlay, server.sourceDirectives);
+    }
+
+    private static boolean isUniqueProfile(ServerNode server, List<ServerNode> candidates) {
+        return candidates.stream().filter(candidate -> candidate.sourceId().equals(server.sourceId())
+                && candidate.profile.id().equals(server.profile.id())).limit(2).count() == 1;
+    }
+
+    private boolean isEditableVisualProfile(ServerNode server) {
+        if (findNode(server) == null || !isUniqueProfile(server, configurationServers())) {
+            return false;
+        }
+        if (server.persisted()) {
+            return true;
+        }
+        var host = server.importedHost;
+        return host != null && settings.configurationTree().virtualServerOverlays().stream()
+                .filter(overlay -> overlayMatches(overlay, server.sourceId(), host.pattern())).limit(2).count() <= 1;
+    }
+
+    private boolean isUniqueLocalGroup(GroupNode group) {
+        if (!group.persisted() || findNode(group) == null) {
+            return false;
+        }
+        int matches = 0;
+        var nodes = internalRootTreeNode.preorderEnumeration();
+        while (nodes.hasMoreElements()) {
+            if (((DefaultMutableTreeNode) nodes.nextElement()).getUserObject() instanceof GroupNode candidate
+                    && candidate.persisted() && candidate.id().equals(group.id()) && ++matches > 1) {
+                return false;
+            }
+        }
+        return matches == 1;
     }
 
     private TerminalPreferences ancestorTerminalPreferences(ServerNode serverNode) {
@@ -2354,20 +2432,87 @@ public final class MainWindowFactory {
     }
 
     private List<VirtualServerOverlay> virtualServerOverlays() {
-        List<VirtualServerOverlay> overlays = new ArrayList<>();
-        collectVirtualServerOverlays(rootTreeNode, overlays);
-        return overlays;
+        var stored = settings.configurationTree().virtualServerOverlays();
+        var updated = new LinkedHashMap<OverlayAddress, VirtualServerOverlay>();
+        var ambiguous = new HashSet<OverlayAddress>();
+        for (ServerNode server : configurationServers()) {
+            if (server.importedHost == null) {
+                continue;
+            }
+            var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
+            if (updated.putIfAbsent(address, overlayFor(address, server.profile())) != null) {
+                ambiguous.add(address);
+            }
+        }
+        var seen = new HashSet<OverlayAddress>();
+        for (VirtualServerOverlay overlay : stored) {
+            var address = new OverlayAddress(overlay.sourceId(), overlay.serverKey());
+            if (!seen.add(address)) {
+                ambiguous.add(address);
+            }
+        }
+        ambiguous.forEach(updated::remove);
+        List<VirtualServerOverlay> merged = new ArrayList<>();
+        for (VirtualServerOverlay overlay : stored) {
+            var address = new OverlayAddress(overlay.sourceId(), overlay.serverKey());
+            var replacement = updated.remove(address);
+            merged.add(replacement == null ? overlay : replacement);
+        }
+        updated.forEach((address, overlay) -> {
+            if (!overlay.equals(VirtualServerOverlay.empty(address.sourceId(), address.serverKey()))) {
+                merged.add(overlay);
+            }
+        });
+        return merged;
     }
 
-    private void collectVirtualServerOverlays(DefaultMutableTreeNode treeNode, List<VirtualServerOverlay> overlays) {
-        Object userObject = treeNode.getUserObject();
-        if (userObject instanceof ServerNode serverNode && !serverNode.persisted()) {
-            SavedServerProfile profile = serverNode.profile;
-            overlays.add(new VirtualServerOverlay(serverNode.sourceId(), profile.name(), profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessEnabled(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules()));
+    private static boolean overlayMatches(VirtualServerOverlay overlay, String sourceId, String serverKey) {
+        return overlay.sourceId().equals(sourceId) && overlay.serverKey().equals(serverKey);
+    }
+
+    private record OverlayAddress(String sourceId, String serverKey) { }
+
+    private static VirtualServerOverlay overlayFor(OverlayAddress address, SavedServerProfile profile) {
+        return new VirtualServerOverlay(address.sourceId(), address.serverKey(), profile.presentationTitle(),
+                profile.terminalPreferences(), profile.mcpAccessEnabled(), profile.mcpAccessPreset(),
+                profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules());
+    }
+
+    private void saveLocalTerminalVisual(JFrame frame, Runnable apply, Runnable revert) throws IOException {
+        var root = (GroupNode) internalRootTreeNode.getUserObject();
+        ApplicationSettings candidate;
+        apply.run();
+        try {
+            candidate = settings.withConfigurationTree(settings.configurationTree()
+                    .withInternalRoot(toConnectionGroup(root, internalRootTreeNode)))
+                    .withUiLayoutSettings(currentUiLayoutSettings(frame));
+        } finally {
+            revert.run();
         }
-        for (int i = 0; i < treeNode.getChildCount(); i++) {
-            collectVirtualServerOverlays((DefaultMutableTreeNode) treeNode.getChildAt(i), overlays);
+        settingsStore.save(candidate);
+        apply.run();
+        settings = candidate;
+    }
+
+    private void saveImportedTerminalVisual(JFrame frame, ServerNode server, SavedServerProfile profile) throws IOException {
+        var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
+        var overlay = overlayFor(address, profile);
+        var overlays = new ArrayList<>(settings.configurationTree().virtualServerOverlays());
+        for (int index = 0; index < overlays.size(); index++) {
+            if (overlayMatches(overlays.get(index), address.sourceId(), address.serverKey())) {
+                overlays.set(index, overlay);
+                overlay = null;
+                break;
+            }
         }
+        if (overlay != null) {
+            overlays.add(overlay);
+        }
+        var candidate = settings.withConfigurationTree(settings.configurationTree().withVirtualServerOverlays(overlays))
+                .withUiLayoutSettings(currentUiLayoutSettings(frame));
+        settingsStore.save(candidate);
+        server.profile(profile);
+        settings = candidate;
     }
 
     /**
