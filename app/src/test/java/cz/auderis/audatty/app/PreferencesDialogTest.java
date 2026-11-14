@@ -1,14 +1,26 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.PreferencesDialog.ApplicationPreferencesSession;
+import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.corusco.core.value.StandardChangeOrigin;
+import cz.auderis.corusco.swing.binding.SwingEdt;
+import cz.auderis.corusco.swing.dialog.FormDialog;
+import cz.auderis.corusco.swing.dialog.FormDialogLifecycle;
+import cz.auderis.corusco.swing.dialog.FormDialogValidationBinding;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,6 +45,82 @@ class PreferencesDialogTest {
                 "Shell integration",
                 "Presentation",
                 "AI integration");
+    }
+
+    @Test
+    void shouldRefreshSaveAndValidationAcrossPreferencesTabs() {
+        SwingEdt.runAndWait(() -> {
+            ApplicationSettings original = ApplicationSettings.defaults();
+            JLabel summary = new JLabel();
+            try (var session = ApplicationPreferencesSession.from(original);
+                 var lifecycle = FormDialogLifecycle.of(new FormDialog<>(session, new JPanel()))) {
+                var dialog = lifecycle.dialog();
+                lifecycle.addBinding(FormDialogValidationBinding.install(dialog, summary));
+                var fontSize = session.visual().terminalFontSize;
+                var bindAddress = session.mcp().bindAddress;
+                String originalFontSize = fontSize.rawText().value();
+                String originalBindAddress = bindAddress.rawText().value();
+
+                fontSize.setRawText("invalid", StandardChangeOrigin.USER);
+                assertThat(fontSize.rawText().value()).isEqualTo("invalid");
+                assertThat(dialog.okCommand().enabled().value()).isFalse();
+                assertThat(summary.getText()).isNotBlank();
+                assertThat(dialog.dirtyState().isDirty()).isTrue();
+
+                bindAddress.setRawText("0.0.0.0", StandardChangeOrigin.USER);
+                fontSize.setRawText(originalFontSize, StandardChangeOrigin.USER);
+                assertThat(dialog.okCommand().enabled().value()).isFalse();
+                assertThat(summary.getText()).isNotBlank();
+
+                bindAddress.setRawText(originalBindAddress, StandardChangeOrigin.USER);
+                assertThat(dialog.okCommand().enabled().value()).isTrue();
+                assertThat(summary.getText()).isEmpty();
+                assertThat(dialog.dirtyState().isDirty()).isFalse();
+            }
+        });
+    }
+
+    @Test
+    void shouldRetainEditsWhenDiscardIsDeclinedAndResetWhenConfirmed() {
+        SwingEdt.runAndWait(() -> {
+            AtomicBoolean confirmDiscard = new AtomicBoolean();
+            try (var session = ApplicationPreferencesSession.from(ApplicationSettings.defaults());
+                 var dialog = new FormDialog<>(session, new JPanel(), () -> session.state().value().dirty(), confirmDiscard::get)) {
+                var fontSize = session.visual().terminalFontSize;
+                String originalFontSize = fontSize.rawText().value();
+                fontSize.setRawText("invalid", StandardChangeOrigin.USER);
+
+                assertThat(dialog.cancel()).isFalse();
+                assertThat(fontSize.rawText().value()).isEqualTo("invalid");
+
+                confirmDiscard.set(true);
+                assertThat(dialog.cancel()).isTrue();
+                assertThat(dialog.result().acceptedValue()).isEmpty();
+                assertThat(fontSize.rawText().value()).isEqualTo(originalFontSize);
+                assertThat(dialog.dirtyState().isDirty()).isFalse();
+            }
+        });
+    }
+
+    @Test
+    void shouldSavePreferencesAndKeepStoredWindowLayout() {
+        SwingEdt.runAndWait(() -> {
+            UiLayoutSettings layout = new UiLayoutSettings(900, 600, 250, true, List.of("application"), "application");
+            ApplicationSettings original = ApplicationSettings.defaults().withUiLayoutSettings(layout);
+            try (var session = ApplicationPreferencesSession.from(original);
+                 var dialog = new FormDialog<>(session, new JPanel())) {
+                session.visual().terminalFontSize.setRawText("24", StandardChangeOrigin.USER);
+                session.shell().pastePolicy.setValue(PastePolicy.REJECT_MULTILINE, StandardChangeOrigin.USER);
+
+                assertThat(dialog.accept()).isTrue();
+                ApplicationSettings saved = dialog.result().acceptedValue().orElseThrow();
+                assertThat(saved.terminalPreferences().fontSize()).isEqualTo(24);
+                assertThat(saved.terminalPreferences().pastePolicy()).isEqualTo(PastePolicy.REJECT_MULTILINE);
+                assertThat(saved.uiLayoutSettings()).isEqualTo(layout);
+                assertThat(saved.mcpSettings()).isEqualTo(original.mcpSettings());
+                assertThat(dialog.dirtyState().isDirty()).isFalse();
+            }
+        });
     }
 
     @ParameterizedTest

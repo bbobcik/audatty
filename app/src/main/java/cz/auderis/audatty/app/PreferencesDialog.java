@@ -5,24 +5,18 @@ import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
-import cz.auderis.corusco.core.dialog.DialogResult;
-import cz.auderis.corusco.core.form.AbstractCompositeFormModel;
+import cz.auderis.corusco.core.form.AbstractObservableCompositeFormModel;
 import cz.auderis.corusco.core.key.FieldKey;
 import cz.auderis.corusco.core.key.ResourceKey;
-import cz.auderis.corusco.core.lifecycle.Subscription;
 import cz.auderis.corusco.core.meta.OptionDescriptor;
 import cz.auderis.corusco.core.resource.Resources;
-import cz.auderis.corusco.core.value.ReadableValue;
 import cz.auderis.corusco.swing.behavior.BehaviorScope;
 import cz.auderis.corusco.swing.binding.Binding;
 import cz.auderis.corusco.swing.binding.BindingFactory;
-import cz.auderis.corusco.swing.binding.BindingScope;
 import cz.auderis.corusco.swing.binding.SwingEdt;
 import cz.auderis.corusco.swing.command.CommandResources;
 import cz.auderis.corusco.swing.command.SwingActionAdapter;
 import cz.auderis.corusco.swing.dialog.CancelConfirmation;
-import cz.auderis.corusco.swing.dialog.DirtyState;
-import cz.auderis.corusco.swing.dialog.DirtyStates;
 import cz.auderis.corusco.swing.dialog.FormDialog;
 import cz.auderis.corusco.swing.dialog.FormDialogLifecycle;
 import cz.auderis.corusco.swing.dialog.FormDialogShell;
@@ -123,44 +117,31 @@ public final class PreferencesDialog {
         SwingEdt.requireEdt();
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
-        ApplicationPreferencesSession session = ApplicationPreferencesSession.from(effective);
         PreferencesView view = new PreferencesView(RESOURCES);
+        Optional<ApplicationSettings> accepted;
+        try (var session = ApplicationPreferencesSession.from(effective);
+             var controller = new FormDialog<>(session, view, () -> session.state().value().dirty(), confirmDiscard(owner));
+             var shell = FormDialogShell.create(owner, DIALOG_TITLE, controller);
+             var lifecycle = FormDialogLifecycle.of(controller)) {
+            BehaviorScope formScope = lifecycle.addBinding(new BehaviorScope());
+            ApplicationIdentityPreferencesEditBindings.install(view, session.identity(), formScope);
+            ApplicationVisualPreferencesEditBindings.install(view, session.visual(), formScope);
+            ApplicationShellPreferencesEditBindings.install(view, session.shell(), formScope);
+            ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
+            ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 
-        BehaviorScope formScope = new BehaviorScope();
-        ApplicationIdentityPreferencesEditBindings.install(view, session.identity(), formScope);
-        ApplicationVisualPreferencesEditBindings.install(view, session.visual(), formScope);
-        ApplicationShellPreferencesEditBindings.install(view, session.shell(), formScope);
-        ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
-        ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
+            shell.dialog()
+                 .setMinimumSize(new Dimension(680, 500));
+            shell.dialog()
+                 .setSize(new Dimension(760, 560));
+            shell.dialog()
+                 .setLocationRelativeTo(owner);
 
-        FormDialog<ApplicationPreferencesSession, ApplicationSettings> controller = new FormDialog<>(
-                session,
-                view,
-                session.dirtyState(),
-                confirmDiscard(owner));
-        FormDialogLifecycle lifecycle = FormDialogLifecycle.of(controller);
-        lifecycle.addBinding(formScope);
-
-        FormDialogShell<ApplicationPreferencesSession, ApplicationSettings> shell =
-                FormDialogShell.create(owner, DIALOG_TITLE, controller);
-        shell.dialog()
-             .setMinimumSize(new Dimension(680, 500));
-        shell.dialog()
-             .setSize(new Dimension(760, 560));
-        shell.dialog()
-             .setLocationRelativeTo(owner);
-
-        FormDialogValidationBinding validation =
-                lifecycle.addBinding(FormDialogValidationBinding.install(controller, view.validationSummary(), view.problemFocusResolver()));
-        view.installDialogBindings(shell, controller, validation, lifecycle);
-        session.observeChanges(lifecycle, () -> {
-            controller.refreshCommandState();
-            validation.refresh();
-        });
-
-        DialogResult<ApplicationSettings> dialogResult = shell.showModal();
-        lifecycle.close();
-        Optional<ApplicationSettings> accepted = dialogResult.acceptedValue();
+            FormDialogValidationBinding validation = lifecycle.addBinding(
+                    FormDialogValidationBinding.install(controller, view.validationSummary(), view.problemFocusResolver()));
+            view.installDialogBindings(shell, controller, validation, lifecycle);
+            accepted = shell.showModal().acceptedValue();
+        }
         accepted.ifPresent(updated -> log.info(
                 "Application preferences accepted mcpEnabled={} presentationSpecialKeys={} fontFamily={} fontSize={}",
                 updated.mcpSettings().enabled(),
@@ -225,7 +206,7 @@ public final class PreferencesDialog {
         return text == null ? "" : text.trim();
     }
 
-    private static final class ApplicationPreferencesSession extends AbstractCompositeFormModel<ApplicationSettings> {
+    static final class ApplicationPreferencesSession extends AbstractObservableCompositeFormModel<ApplicationSettings> {
 
         private final ApplicationSettings original;
         private final ApplicationIdentityPreferencesEditFormModel identity;
@@ -300,51 +281,6 @@ public final class PreferencesDialog {
             return mcp;
         }
 
-        DirtyState dirtyState() {
-            return DirtyStates.any(
-                    () -> identity.applicationName.isDirty(),
-                    () -> visual.terminalFontFamily.isDirty(),
-                    () -> visual.terminalFontSize.isDirty(),
-                    () -> visual.cursorStyle.isDirty(),
-                    () -> visual.fontRenderingMode.isDirty(),
-                    () -> visual.scrollbackSize.isDirty(),
-                    () -> shell.pastePolicy.isDirty(),
-                    () -> presentation.titleFontFamily.isDirty(),
-                    () -> presentation.titleFontSize.isDirty(),
-                    () -> presentation.titleForegroundColor.isDirty(),
-                    () -> presentation.titleBackgroundColor.isDirty(),
-                    () -> presentation.showSpecialKeys.isDirty(),
-                    () -> mcp.enabled.isDirty(),
-                    () -> mcp.bindAddress.isDirty(),
-                    () -> mcp.port.isDirty(),
-                    () -> mcp.authorizationMode.isDirty(),
-                    () -> mcp.accessToken.isDirty(),
-                    () -> mcp.accessTokenHttpHeader.isDirty());
-        }
-
-        void observeChanges(FormDialogLifecycle lifecycle, Runnable refresh) {
-            BindingScope scope = new BindingScope();
-            observe(scope, identity.applicationName.rawText(), refresh);
-            observe(scope, visual.terminalFontFamily.rawText(), refresh);
-            observe(scope, visual.terminalFontSize.rawText(), refresh);
-            observe(scope, visual.cursorStyle.value(), refresh);
-            observe(scope, visual.fontRenderingMode.value(), refresh);
-            observe(scope, visual.scrollbackSize.rawText(), refresh);
-            observe(scope, shell.pastePolicy.value(), refresh);
-            observe(scope, presentation.titleFontFamily.rawText(), refresh);
-            observe(scope, presentation.titleFontSize.rawText(), refresh);
-            observe(scope, presentation.titleForegroundColor.rawText(), refresh);
-            observe(scope, presentation.titleBackgroundColor.rawText(), refresh);
-            observe(scope, presentation.showSpecialKeys.value(), refresh);
-            observe(scope, mcp.enabled.value(), refresh);
-            observe(scope, mcp.bindAddress.rawText(), refresh);
-            observe(scope, mcp.port.rawText(), refresh);
-            observe(scope, mcp.authorizationMode.value(), refresh);
-            observe(scope, mcp.accessToken.rawText(), refresh);
-            observe(scope, mcp.accessTokenHttpHeader.rawText(), refresh);
-            lifecycle.addBinding(scope);
-        }
-
         @Override
         protected ApplicationSettings createResult() {
             ApplicationIdentityPreferencesEdit identityResult = identity.toResult();
@@ -393,11 +329,6 @@ public final class PreferencesDialog {
                     presentationSettings,
                     original.sensitiveTextEntries())
                     .withUiLayoutSettings(original.uiLayoutSettings());
-        }
-
-        private static <T> void observe(BindingScope scope, ReadableValue<T> value, Runnable refresh) {
-            Subscription subscription = value.subscribe(event -> refresh.run());
-            scope.add(subscription::close);
         }
 
     }
@@ -470,7 +401,6 @@ public final class PreferencesDialog {
             lifecycle.addBinding(BindingFactory.enabled(cancelButton, controller.cancelCommand().enabled()));
             addButtonAction(lifecycle, saveButton, event -> {
                 if (!shell.accept()) {
-                    validation.refresh();
                     validation.focusFirstProblem();
                 }
             });
