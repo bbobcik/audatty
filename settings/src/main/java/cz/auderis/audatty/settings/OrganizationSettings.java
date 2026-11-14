@@ -18,7 +18,8 @@ import java.util.function.Predicate;
 public record OrganizationSettings(
         List<TagDefinition> tags,
         List<ProfileMembership> profileMemberships,
-        List<GroupMembership> groupMemberships
+        List<GroupMembership> groupMemberships,
+        ViewOrganization views
 ) {
     private static final OrganizationSettings EMPTY = new OrganizationSettings(List.of(), List.of(), List.of());
     private static final Comparator<ProfileIdentity> PROFILE_ORDER =
@@ -30,6 +31,7 @@ public record OrganizationSettings(
         tags = tags == null ? List.of() : List.copyOf(tags);
         profileMemberships = profileMemberships == null ? List.of() : List.copyOf(profileMemberships);
         groupMemberships = groupMemberships == null ? List.of() : List.copyOf(groupMemberships);
+        views = views == null ? ViewOrganization.empty() : views;
         Set<String> ids = new HashSet<>();
         Set<String> labels = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
         for (TagDefinition tag : tags) {
@@ -39,6 +41,16 @@ public record OrganizationSettings(
         }
         validateMemberships(profileMemberships, ProfileMembership::tagId, ids);
         validateMemberships(groupMemberships, GroupMembership::tagId, ids);
+    }
+
+    public OrganizationSettings(List<TagDefinition> tags, List<ProfileMembership> profileMemberships,
+                                List<GroupMembership> groupMemberships) {
+        this(tags, profileMemberships, groupMemberships, null);
+    }
+
+    public OrganizationSettings withViews(ViewOrganization updated) {
+        updated.validate(tags.stream().map(TagDefinition::id).collect(java.util.stream.Collectors.toSet()));
+        return new OrganizationSettings(tags, profileMemberships, groupMemberships, updated);
     }
 
     private static <M> void validateMemberships(List<M> memberships, Function<M, String> tagId, Set<String> ids) {
@@ -60,21 +72,24 @@ public record OrganizationSettings(
         for (int i = 0; i < updated.size(); i++) {
             if (updated.get(i).id().equals(tag.id())) {
                 updated.set(i, tag);
-                return new OrganizationSettings(updated, profileMemberships, groupMemberships);
+                return new OrganizationSettings(updated, profileMemberships, groupMemberships, views);
             }
         }
         updated.add(tag);
-        return new OrganizationSettings(updated, profileMemberships, groupMemberships);
+        return new OrganizationSettings(updated, profileMemberships, groupMemberships, views);
     }
 
     public OrganizationSettings withoutTag(String tagId) {
         if (tags.stream().noneMatch(tag -> tag.id().equals(tagId))) {
             throw new IllegalArgumentException("Select an existing tag.");
         }
+        if (!views.dependencies(TagReference.Kind.TAG, tagId).isEmpty()) {
+            throw new IllegalArgumentException("Repair saved references before deleting this tag.");
+        }
         return new OrganizationSettings(
                 tags.stream().filter(tag -> !tag.id().equals(tagId)).toList(),
                 profileMemberships.stream().filter(membership -> !membership.tagId().equals(tagId)).toList(),
-                groupMemberships.stream().filter(membership -> !membership.tagId().equals(tagId)).toList());
+                groupMemberships.stream().filter(membership -> !membership.tagId().equals(tagId)).toList(), views);
     }
 
     /**
@@ -129,7 +144,7 @@ public record OrganizationSettings(
     }
 
     private OrganizationSettings withMemberships(List<ProfileMembership> profiles, List<GroupMembership> groups) {
-        return new OrganizationSettings(tags, profiles, groups);
+        return new OrganizationSettings(tags, profiles, groups, views);
     }
 
     public MembershipIndex membershipIndex() {
