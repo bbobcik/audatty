@@ -8,7 +8,6 @@ import cz.auderis.audatty.app.logging.AudattyLogging;
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine;
 
-import java.util.Arrays;
 import java.nio.file.Path;
 
 /**
@@ -29,7 +28,7 @@ public final class AudattyApplication {
      * Starts the Audatty command-line entry point.
      */
     static void main(String[] args) {
-        log.info("Audatty main started args={}", Arrays.toString(args));
+        log.info("Audatty main started argumentCount={}", args.length);
         int exitCode = execute(args);
         log.info("Audatty command execution finished exitCode={}", exitCode);
         if (exitCode != CommandLine.ExitCode.OK) {

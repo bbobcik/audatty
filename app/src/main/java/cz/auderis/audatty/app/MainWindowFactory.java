@@ -1886,6 +1886,30 @@ public final class MainWindowFactory {
         return selectedTreeNode().map(DefaultMutableTreeNode::getUserObject);
     }
 
+    void reviewExternalConnection(JFrame frame, ConnectionOpenIntent intent) {
+        var nodes = java.util.Collections.list(rootTreeNode.depthFirstEnumeration()).stream()
+                .filter(DefaultMutableTreeNode.class::isInstance).map(DefaultMutableTreeNode.class::cast)
+                .filter(node -> node.getUserObject() instanceof ServerNode server && connectionNodeKey(server).equals(intent.profile()))
+                .toList();
+        if (nodes.size() != 1 || !shutdown.acceptsSessions()) {
+            JOptionPane.showMessageDialog(frame, "The connection reference is unavailable or ambiguous.",
+                    "Open Saved Connection", JOptionPane.WARNING_MESSAGE);
+            return;
+        }
+        var node = nodes.getFirst();
+        var server = (ServerNode) node.getUserObject();
+        var profile = server.profile;
+        var path = new TreePath(node.getPath());
+        connectionTree.setSelectionPath(path);
+        connectionTree.scrollPathToVisible(path);
+        Object[] options = { "Connect", "Cancel" };
+        if (JOptionPane.showOptionDialog(frame, "Connect to " + profile.username() + "@" + profile.host() + ":" + profile.port() + "?",
+                "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0
+                && findNode(server) == node && server.profile == profile && shutdown.acceptsSessions()) {
+            openSession(frame, server);
+        }
+    }
+
     private ConnectionNodeKey connectionNodeKey(Object userObject) {
         if (userObject instanceof ApplicationNode) {
             return ConnectionNodeKey.application();

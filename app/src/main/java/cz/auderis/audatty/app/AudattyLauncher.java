@@ -29,6 +29,10 @@ public final class AudattyLauncher {
      * Handles the launch operation.
      */
     public CompletableFuture<Void> launch() {
+        return launch(null);
+    }
+
+    CompletableFuture<Void> launch(ConnectionOpenIntent intent) {
         if (!SwingUtilities.isEventDispatchThread()) {
             throw new IllegalStateException("Audatty UI must be launched on the Swing event dispatch thread");
         }
@@ -42,11 +46,11 @@ public final class AudattyLauncher {
                 if (!startupFailed.get()) lifetime.complete(null);
             }
         });
-        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime, startupFailed));
+        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime, startupFailed, intent));
         return lifetime;
     }
 
-    private void startRuntime(JFrame frame, CompletableFuture<Void> lifetime, AtomicBoolean startupFailed) {
+    private void startRuntime(JFrame frame, CompletableFuture<Void> lifetime, AtomicBoolean startupFailed, ConnectionOpenIntent intent) {
         try {
             mcpRuntime.start();
             var status = mcpRuntime.status();
@@ -54,6 +58,9 @@ public final class AudattyLauncher {
                 try {
                     mainWindowFactory.updateMcpStatus(status);
                     frame.setVisible(true);
+                    if (intent != null) {
+                        mainWindowFactory.reviewExternalConnection(frame, intent);
+                    }
                     log.info("Audatty main window launched");
                 } catch (RuntimeException failure) {
                     startupFailed.set(true);

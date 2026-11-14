@@ -30,6 +30,9 @@ final class AudattyCommand implements Callable<Integer> {
     )
     private boolean smokeTest;
 
+    @Option(names = "--open", description = "Review a source-qualified server reference or an Audatty connection link.")
+    private String open;
+
     /**
      * {@inheritDoc}
      */
@@ -37,12 +40,22 @@ final class AudattyCommand implements Callable<Integer> {
     @SuppressWarnings("try")
     public Integer call() {
         log.info("Audatty command started smokeTest={}", smokeTest);
+        ConnectionOpenIntent intent;
+        try {
+            if (smokeTest && open != null) {
+                throw new IllegalArgumentException("Choose either a smoke test or a saved connection.");
+            }
+            intent = open == null ? null : ConnectionOpenIntent.parse(open);
+        } catch (IllegalArgumentException exception) {
+            System.err.println("Invalid Audatty connection request.");
+            return 2;
+        }
         Path profile = ApplicationPaths.audattyHome();
         try (ProfileLock ignored = ProfileLock.acquire(profile)) {
             if (smokeTest) {
                 runSmokeTest(profile);
             } else {
-                launchGui(profile);
+                launchGui(profile, intent);
             }
             return 0;
         } catch (IOException exception) {
@@ -75,13 +88,13 @@ final class AudattyCommand implements Callable<Integer> {
         }
     }
 
-    private void launchGui(Path profile) {
+    private void launchGui(Path profile, ConnectionOpenIntent intent) {
         CompletableFuture<Void> lifetime = new CompletableFuture<>();
         SwingUtilities.invokeLater(() -> {
             try {
                 var injector = AudattyApplication.createInjector(profile);
                 AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);
-                launcher.launch().whenComplete((_, failure) -> {
+                launcher.launch(intent).whenComplete((_, failure) -> {
                     if (failure == null) {
                         lifetime.complete(null);
                     } else {
