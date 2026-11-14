@@ -9,7 +9,9 @@ import java.nio.file.Path;
 import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -28,6 +30,12 @@ public final class FileKnownHostsStore implements KnownHostsStore {
     @Override
     public Optional<HostKeyIdentity> find(String host, int port) throws IOException {
         return Optional.ofNullable(read().pins().get(new HostKeyAddress(host, port)));
+    }
+
+    @Override
+    public List<HostKeyIdentity> list() throws IOException {
+        return read().pins().values().stream().sorted(Comparator.comparing(HostKeyIdentity::host)
+                .thenComparingInt(HostKeyIdentity::port)).toList();
     }
 
     @Override

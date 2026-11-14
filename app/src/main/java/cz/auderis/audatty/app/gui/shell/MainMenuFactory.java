@@ -39,6 +39,7 @@ public final class MainMenuFactory {
             Action mcpStatusAction,
             Action resetMcpAccessAction,
             Action credentialMigrationAction,
+            Action hostPinsAction,
             Action aboutAction,
             Action exitAction
     ) {
@@ -92,6 +93,7 @@ public final class MainMenuFactory {
         help.add(new JMenuItem(mcpStatusAction));
         help.add(new JMenuItem(resetMcpAccessAction));
         help.add(new JMenuItem(credentialMigrationAction));
+        help.add(new JMenuItem(hostPinsAction));
         help.add(new JMenuItem(aboutAction));
 
         menuBar.add(connection);

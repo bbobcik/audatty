@@ -150,6 +150,7 @@ public final class MainWindowFactory {
     final AppMcpSessionRegistry mcpSessionRegistry;
     private final SshClientFactory keyEnrollmentClientFactory;
     private final HostKeyPolicy keyEnrollmentHostKeyPolicy;
+    private final cz.auderis.audatty.ssh.hostkey.KnownHostsStore knownHosts;
     private final AppMcpSessionLifecycleService mcpSessionLifecycleService;
     private final McpRuntime mcpRuntime;
     private final McpAccessControl mcpAccessControl;
@@ -403,6 +404,7 @@ public final class MainWindowFactory {
                 mcpStatusAction,
                 resetAccessAction,
                 action("Credential Migration", () -> CredentialMigrationDialog.show(frame, settingsStore, shutdown::acceptsSessions)),
+                action("SSH Host Pins…", () -> HostPinsDialog.show(frame, knownHosts)),
                 aboutAction,
                 exitAction);
     }

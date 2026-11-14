@@ -22,6 +22,23 @@ class FileKnownHostsStoreTest {
     @TempDir
     Path tempDir;
 
+    @Test
+    void listsPinsByAddressAndPortWithoutWriting() throws Exception {
+        Path file = tempDir.resolve("known_hosts");
+        var store = new FileKnownHostsStore(file);
+        assertThat(store.list()).isEmpty();
+        assertThat(file).doesNotExist();
+        var laterPort = new HostKeyIdentity("early.test", 2200, "EdDSA", ED25519_KEY);
+        var laterHost = pin("later.test", OTHER_ED25519_KEY);
+        var early = pin("early.test", ED25519_KEY);
+        store.store(laterPort);
+        store.store(laterHost);
+        store.store(early);
+        var contents = Files.readString(file);
+        assertThat(store.list()).containsExactly(early, laterPort, laterHost);
+        assertThat(Files.readString(file)).isEqualTo(contents);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "example.test:22, example.test",

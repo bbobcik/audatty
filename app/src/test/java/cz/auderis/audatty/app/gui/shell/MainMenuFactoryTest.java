@@ -48,6 +48,7 @@ class MainMenuFactoryTest {
                 action("MCP Status"),
                 action("Reset AI access"),
                 action("Credential Migration"),
+                action("SSH Host Pins"),
                 action("About Audatty"),
                 action("Exit"));
 
@@ -56,6 +57,7 @@ class MainMenuFactoryTest {
         assertThat(helpMenu.getText()).isEqualTo("Help");
         assertThat(helpMenu.getItem(0).getText()).isEqualTo("Diagnostics");
         assertThat(helpMenu.getItem(3).getText()).isEqualTo("Credential Migration");
+        assertThat(helpMenu.getItem(4).getText()).isEqualTo("SSH Host Pins");
         JMenu diagnosticsMenu = (JMenu) helpMenu.getItem(0);
         assertThat(diagnosticsMenu.getItem(menuIndex).getText()).isEqualTo(expectedText);
     }
