@@ -39,16 +39,37 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
      */
     @Override
     public SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition) throws IOException {
+        return execute(parameters, definition, () -> true);
+    }
+
+    @Override
+    public SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition,
+                                  java.util.function.BooleanSupplier permitted) throws IOException {
+        if (!permitted.getAsBoolean()) {
+            throw new InterruptedIOException("Probe authorization is no longer current");
+        }
         long startedAt = System.nanoTime();
         log.info("SSH probe started id={} host={} port={} username={}", definition.id(), parameters.host(), parameters.port(), parameters.username());
         try (var lease = connections.openProbe(parameters, definition.command())) {
+            if (!permitted.getAsBoolean()) {
+                throw new InterruptedIOException("Probe authorization is no longer current");
+            }
             return executeCommand(lease.channel(), definition, startedAt);
         }
     }
 
     private SshProbeResult executeCommand(ChannelExec channel, SshProbeDefinition definition, long startedAt) throws IOException {
-        CountingOutput stdout = new CountingOutput();
+        CountingOutput stdout = new CountingOutput(StandardProbeCatalog.parses(definition) ? 2048 : 0);
         CountingOutput stderr = new CountingOutput();
+        try {
+            return executeCommand(channel, definition, startedAt, stdout, stderr);
+        } finally {
+            stdout.clear();
+        }
+    }
+
+    private SshProbeResult executeCommand(ChannelExec channel, SshProbeDefinition definition, long startedAt,
+                                          CountingOutput stdout, CountingOutput stderr) throws IOException {
         channel.setOut(stdout);
         channel.setErr(stderr);
         channel.open().verify(definition.timeout());
@@ -67,24 +88,46 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
         }
 
         Integer exitStatus = channel.getExitStatus();
+        var parsed = StandardProbeCatalog.parses(definition) ? stdout.parse(definition) : java.util.Optional.of(Map.<String, String>of());
         int exitCode = exitStatus == null ? -1 : exitStatus;
         log.info("SSH probe completed id={} exitCode={} stdoutBytes={} stderrBytes={}",
                 definition.id(), exitCode, stdout.size(), stderr.size());
-        return SshProbeResult.completed(definition, exitCode, elapsedSince(startedAt), stdout.size(), stderr.size(), Map.of());
+        return new SshProbeResult(definition.id(),
+                exitStatus == null || parsed.isEmpty() ? SshProbeStatus.UNKNOWN
+                        : exitStatus == 0 ? SshProbeStatus.SUCCEEDED : SshProbeStatus.FAILED,
+                elapsedSince(startedAt), exitStatus == null ? java.util.OptionalInt.empty() : java.util.OptionalInt.of(exitStatus),
+                stdout.size(), stderr.size(), false, parsed.orElseGet(Map::of));
     }
 
     /** Counts stream bytes without buffering payloads. */
     static final class CountingOutput extends OutputStream {
         private final AtomicInteger bytes = new AtomicInteger();
+        private final byte[] prefix;
+
+        CountingOutput() {
+            this(0);
+        }
+
+        CountingOutput(int prefixSize) {
+            prefix = new byte[prefixSize];
+        }
 
         @Override
-        public void write(int value) {
+        public synchronized void write(int value) {
+            int position = size();
+            if (position < prefix.length) {
+                prefix[position] = (byte) value;
+            }
             count(1);
         }
 
         @Override
-        public void write(byte[] buffer, int offset, int length) {
+        public synchronized void write(byte[] buffer, int offset, int length) {
             Objects.checkFromIndexSize(offset, length, buffer.length);
+            int position = size();
+            if (position < prefix.length) {
+                System.arraycopy(buffer, offset, prefix, position, Math.min(prefix.length - position, length));
+            }
             count(length);
         }
 
@@ -94,6 +137,17 @@ public final class ApacheMinaSshProbeExecutor implements SshProbeExecutor {
 
         int size() {
             return bytes.get();
+        }
+
+        synchronized java.util.Optional<Map<String, String>> parse(SshProbeDefinition definition) {
+            if (size() > prefix.length) {
+                return java.util.Optional.empty();
+            }
+            return StandardProbeCatalog.parse(definition, new String(prefix, 0, size(), java.nio.charset.StandardCharsets.UTF_8));
+        }
+
+        synchronized void clear() {
+            java.util.Arrays.fill(prefix, (byte) 0);
         }
     }
 

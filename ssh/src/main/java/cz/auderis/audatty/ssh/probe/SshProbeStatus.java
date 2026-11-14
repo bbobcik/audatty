@@ -9,5 +9,6 @@ public enum SshProbeStatus {
     SUCCEEDED,
     WARNING,
     FAILED,
-    TIMED_OUT
+    TIMED_OUT,
+    UNKNOWN
 }

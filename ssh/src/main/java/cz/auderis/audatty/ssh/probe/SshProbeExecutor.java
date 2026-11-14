@@ -12,4 +12,12 @@ public interface SshProbeExecutor {
 
     SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition) throws IOException;
 
+    default SshProbeResult execute(SshConnectionParameters parameters, SshProbeDefinition definition,
+                                   java.util.function.BooleanSupplier permitted) throws IOException {
+        if (!permitted.getAsBoolean()) {
+            throw new java.io.InterruptedIOException("Probe authorization is no longer current");
+        }
+        return execute(parameters, definition);
+    }
+
 }

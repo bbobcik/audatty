@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpProbeRunResult;
+import cz.auderis.audatty.mcp.api.McpRequestContext;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConnectionGroup;
@@ -47,20 +48,20 @@ class ProbeMcpOperationsTest {
             @Override public Clock withZone(ZoneId zone) { return Clock.fixed(time.get(), zone); }
             @Override public Instant instant() { return time.get(); }
         };
-        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor(), clock);
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor(), authority(McpAccessPreset.CONTROL_AND_PROBES), clock);
         McpProbeRunRequest request = new McpProbeRunRequest("server-1", "whoami", "agent-a");
-        McpProbeRunResult first = operations.runProbe(request);
+        McpProbeRunResult first = run(operations, request);
         McpProbeRunResult last = first;
         for (int index = 0; index < 128; index++) {
-            last = operations.runProbe(request);
+            last = run(operations, request);
         }
 
-        assertThat(operations.readProbeResult(new McpProbeResultRequest(first.operationId())).reasonCode())
+        assertThat(read(operations, new McpProbeResultRequest(first.operationId())).reasonCode())
                 .isEqualTo("OPERATION_NOT_FOUND");
         McpProbeResultRequest latest = new McpProbeResultRequest(last.operationId());
-        assertThat(operations.readProbeResult(latest)).isEqualTo(last);
+        assertThat(read(operations, latest)).isEqualTo(last);
         time.set(time.get().plus(Duration.ofMinutes(15)));
-        assertThat(operations.readProbeResult(latest).reasonCode()).isEqualTo("OPERATION_NOT_FOUND");
+        assertThat(read(operations, latest).reasonCode()).isEqualTo("OPERATION_NOT_FOUND");
     }
 
     @Test
@@ -68,10 +69,10 @@ class ProbeMcpOperationsTest {
         // Given
         ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);
         RecordingProbeExecutor executor = new RecordingProbeExecutor();
-        ProbeMcpOperations operations = new ProbeMcpOperations(store, executor);
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, executor, authority(McpAccessPreset.CONTROL_AND_PROBES));
 
         // When
-        McpProbeRunResult result = operations.runProbe(new McpProbeRunRequest("server-1", "whoami", "agent-a"));
+        McpProbeRunResult result = run(operations, new McpProbeRunRequest("server-1", "whoami", "agent-a"));
 
         // Then
         assertThat(result.accepted()).isTrue();
@@ -132,18 +133,32 @@ class ProbeMcpOperationsTest {
     void shouldDenyProbeForReadOnlyPreset() throws Exception {
         // Given
         ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.READ_ONLY);
-        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor());
+        ProbeMcpOperations operations = new ProbeMcpOperations(store, new RecordingProbeExecutor(), authority(McpAccessPreset.READ_ONLY));
 
         // When
-        McpProbeRunResult result = operations.runProbe(new McpProbeRunRequest("server-1", "whoami", "agent-a"));
+        McpProbeRunResult result = run(operations, new McpProbeRunRequest("server-1", "whoami", "agent-a"));
 
         // Then
         assertThat(result.accepted()).isFalse();
         assertThat(result.reasonCode()).isEqualTo("CAPABILITY_DENIED");
         assertThat(result.stdoutBytes()).isZero();
         assertThat(result.stderrBytes()).isZero();
-        assertThat(operations.readProbeResult(new McpProbeResultRequest(result.operationId())).reasonCode())
+        assertThat(read(operations, new McpProbeResultRequest(result.operationId())).reasonCode())
                 .isEqualTo("OPERATION_NOT_FOUND");
+    }
+
+    private static AppMcpSessionRegistry authority(McpAccessPreset preset) {
+        var registry = new AppMcpSessionRegistry();
+        registry.replaceProfiles(Map.of("server-1", new AppMcpProfileAuthority.Target("prod.example.test", 22, "ops", preset)));
+        return registry;
+    }
+
+    private static McpProbeRunResult run(ProbeMcpOperations operations, McpProbeRunRequest request) {
+        return McpRequestContext.call(AppMcpAuthorityFixture.client("agent-a"), () -> operations.runProbe(request));
+    }
+
+    private static McpProbeRunResult read(ProbeMcpOperations operations, McpProbeResultRequest request) {
+        return McpRequestContext.call(AppMcpAuthorityFixture.client("agent-a"), () -> operations.readProbeResult(request));
     }
 
     /**
