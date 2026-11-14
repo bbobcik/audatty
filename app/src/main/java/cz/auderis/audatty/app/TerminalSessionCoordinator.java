@@ -69,6 +69,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final ScheduledExecutorService antiIdleExecutor;
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
+    private final CommandRanges commandRanges = new CommandRanges();
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
     private final LongSupplier monotonicNanos;
@@ -169,6 +170,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the handle terminal semantic event event for the current state.
      */
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
+        if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
+            commandRanges.observe(event);
+        }
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
             semanticModel.acceptTerminalEvent(sanitizedEvent);
@@ -185,6 +189,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         } else {
             semanticModel.acceptTerminalEvent(event);
         }
+    }
+
+    List<CommandRanges.Block> commandRanges() {
+        return commandRanges.snapshot();
     }
 
     /**
@@ -296,6 +304,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         if (hasAttemptedConnection) {
             terminalPanel.resetConnectionState();
+            commandRanges.reset();
+            semanticModel.resetShellObservations();
         }
         hasAttemptedConnection = true;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(

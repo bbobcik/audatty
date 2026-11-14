@@ -24,6 +24,7 @@ import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.io.IOException;
 import java.util.EnumMap;
+import java.util.Map;
 
 /** Samples one terminal on the EDT and previews the same selected content before writing it. */
 final class TerminalCaptureDialog {
@@ -34,7 +35,11 @@ final class TerminalCaptureDialog {
         for (var area : TerminalPanel.CaptureArea.values()) {
             terminal.capture(area).ifPresent(value -> captured.put(area, value));
         }
-        var source = new JComboBox<>(captured.keySet().toArray(TerminalPanel.CaptureArea[]::new));
+        show(owner, title, captured, !captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK));
+    }
+
+    static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured, boolean scrollbackUnavailable) {
+        var source = new JComboBox<>(new java.util.Vector<>(captured.keySet()));
         var join = new JCheckBox("Join soft wraps", true);
         var spaces = new JCheckBox("Keep trailing spaces");
         var rich = new JCheckBox("Rich text (HTML)");
@@ -60,7 +65,7 @@ final class TerminalCaptureDialog {
         panel.add(spaces);
         panel.add(rich, "wrap");
         panel.add(new JScrollPane(preview), "span 2, grow, wrap");
-        if (!captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK)) {
+        if (scrollbackUnavailable) {
             panel.add(new JLabel("Scrollback exceeds the capture limit. Select a smaller range."), "span 2");
         }
         Object[] choices = { "Copy", "Export…", "Cancel" };

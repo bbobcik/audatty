@@ -798,7 +798,11 @@ public final class TerminalParser implements TerminalStreamParser {
         String marker = delimiter < 0 ? value : value.substring(0, delimiter);
         String markerParameters = delimiter < 0 ? "" : value.substring(delimiter + 1);
         semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, markerParameters));
+                TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, markerParameters,
+                        screen.alternateScreen() ? Map.of() : Map.of(
+                                "screenEpoch", Long.toString(screen.captureEpoch()),
+                                "line", Long.toString(screen.scrolledLineCount() + screen.cursor().row()),
+                                "column", Integer.toString(screen.insertionColumn()))));
     }
 
     /**

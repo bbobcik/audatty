@@ -101,14 +101,21 @@ public record TerminalSemanticEvent(
             String marker,
             String parameters
     ) {
+        return shellIntegrationMarker(payloadBytes, marker, parameters, Map.of());
+    }
+
+    static TerminalSemanticEvent shellIntegrationMarker(
+            int payloadBytes, String marker, String parameters, Map<String, String> position
+    ) {
+        var attributes = new java.util.LinkedHashMap<>(position);
+        attributes.put("marker", marker);
+        attributes.put("parameters", parameters == null ? "" : parameters);
         return new TerminalSemanticEvent(
                 TerminalSemanticEventType.SHELL_INTEGRATION_MARKER,
                 TerminalStringControlKind.OSC,
                 payloadBytes,
                 "OSC 133 shell-integration marker",
-                Map.of(
-                        "marker", marker,
-                        "parameters", parameters == null ? "" : parameters));
+                attributes);
     }
 
     /**

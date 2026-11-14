@@ -54,6 +54,7 @@ public final class TerminalScreen {
     private boolean synchronizedOutput;
     private boolean alternateScrollMode;
     private long scrolledLineCount;
+    private long captureEpoch;
     private boolean autoWrap;
     private boolean originMode;
     private boolean insertMode;
@@ -185,6 +186,15 @@ public final class TerminalScreen {
      */
     public long scrolledLineCount() {
         return scrolledLineCount;
+    }
+
+    /** Changes when a live position may refer to different screen contents. */
+    public long captureEpoch() {
+        return captureEpoch;
+    }
+
+    int insertionColumn() {
+        return pendingWrap ? size.columns() : cursor.column();
     }
 
     /** Lower bound for captures on the current screen. */
@@ -622,6 +632,7 @@ public final class TerminalScreen {
      * Fills the screen with {@code E} for screen alignment (DECALN, {@code ESC # 8}).
      */
     public void fillWithAlignmentPattern() {
+        captureEpoch++;
         resetScrollRegion();
         for (int row = 0; row < size.rows(); row++) {
             for (int column = 0; column < size.columns(); column++) {
@@ -670,6 +681,7 @@ public final class TerminalScreen {
 
     /** Resets protocol state without clearing main screen contents or scrollback. */
     public void resetConnectionState() {
+        captureEpoch++;
         setAlternateScreen(false);
         softReset();
         bracketedPaste = false;
@@ -774,6 +786,8 @@ public final class TerminalScreen {
         if (!alternateScreen && scrollTop == 0 && scrollBottom == size.rows() - 1 && scrollbackLimit > 0) {
             scrollback.add(removed, softWrapped);
             scrolledLineCount++;
+        } else {
+            captureEpoch++;
         }
     }
 
@@ -799,6 +813,7 @@ public final class TerminalScreen {
      * Handles the reverse index operation.
      */
     public void reverseIndex() {
+        captureEpoch++;
         if (cursor.row() == scrollTop) {
             scrollDownWithinMargins();
         } else {
@@ -935,6 +950,7 @@ public final class TerminalScreen {
      * Handles the erase line operation.
      */
     public void eraseLine(int mode) {
+        captureEpoch++;
         switch (mode) {
             case 0 -> {
                 for (int column = cursor.column(); column < size.columns(); column++) {
@@ -965,6 +981,7 @@ public final class TerminalScreen {
      * Handles the erase characters operation.
      */
     public void eraseCharacters(int count) {
+        captureEpoch++;
         final int positiveCount = Math.max(0, count);
         int endColumn = Math.min(size.columns(), cursor.column() + positiveCount);
         for (int column = cursor.column(); column < endColumn; column++) {
@@ -977,6 +994,7 @@ public final class TerminalScreen {
      * Handles the insert characters operation.
      */
     public void insertCharacters(int count) {
+        captureEpoch++;
         int cells = Math.clamp(count, 0, size.columns() - cursor.column());
         if (cells == 0) {
             return;
@@ -994,6 +1012,7 @@ public final class TerminalScreen {
      * Handles the delete characters operation.
      */
     public void deleteCharacters(int count) {
+        captureEpoch++;
         int cells = Math.clamp(count, 0, size.columns() - cursor.column());
         if (cells == 0) {
             return;
@@ -1013,6 +1032,7 @@ public final class TerminalScreen {
      * region are left unchanged.
      */
     public void insertLines(int count) {
+        captureEpoch++;
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
             return;
         }
@@ -1033,6 +1053,7 @@ public final class TerminalScreen {
      * cleared with cells using the current style.
      */
     public void deleteLines(int count) {
+        captureEpoch++;
         if (cursor.row() < scrollTop || cursor.row() > scrollBottom) {
             return;
         }
@@ -1099,6 +1120,7 @@ public final class TerminalScreen {
      * Handles the erase display operation.
      */
     public void eraseDisplay(int mode) {
+        captureEpoch++;
         switch (mode) {
             case 0 -> {
                 eraseLine(0);
@@ -1147,6 +1169,7 @@ public final class TerminalScreen {
         if (enabled == alternateScreen) {
             return;
         }
+        captureEpoch++;
         log.info("Terminal alternate screen changed enabled={}", enabled);
         if (enabled) {
             mainBuffer = buffer;
@@ -1266,6 +1289,7 @@ public final class TerminalScreen {
      */
     public void resize(TerminalSize newSize) {
         if (!size.equals(newSize)) {
+            captureEpoch++;
             log.info("Terminal screen resized oldColumns={} oldRows={} newColumns={} newRows={}",
                     size.columns(),
                     size.rows(),

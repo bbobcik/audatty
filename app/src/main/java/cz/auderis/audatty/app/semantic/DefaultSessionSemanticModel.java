@@ -538,6 +538,15 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         }
     }
 
+    public synchronized void resetShellObservations() {
+        currentDirectory = null;
+        pendingCommand = null;
+        shellState = SessionShellState.UNKNOWN;
+        shellStateProvenance = null;
+        lastExitStatus = null;
+        lastExitStatusProvenance = null;
+    }
+
     private boolean hostMismatch(String announcedHost, String expectedHost) {
         return !announcedHost.isBlank()
                 && !expectedHost.isBlank()
@@ -689,7 +698,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         try {
             return Integer.parseInt(firstParameter);
         } catch (NumberFormatException exception) {
-            log.debug("Ignoring invalid command exit status value={}", firstParameter, exception);
+            log.debug("Ignoring invalid command exit status");
             return null;
         }
     }
