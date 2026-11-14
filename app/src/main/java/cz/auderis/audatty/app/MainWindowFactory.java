@@ -787,6 +787,36 @@ public final class MainWindowFactory {
             }
 
             @Override
+            public void reviewSshRoute(JFrame frame, ServerConfigurationModel selected) {
+                ServerNode server = (ServerNode) selected;
+                var profile = server.profile();
+                if (!shutdown.acceptsSessions() || profile.username().isBlank()) {
+                    return;
+                }
+                var effective = effectiveSettings(server);
+                if (effective.authentication() != SavedServerAuthentication.PUBLIC_KEY || effective.privateKeyFile().isBlank()) {
+                    JOptionPane.showMessageDialog(frame, "Choose a private key for the destination profile first.",
+                            "SSH route", JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                Path keyFile;
+                try {
+                    keyFile = Path.of(effective.privateKeyFile());
+                } catch (java.nio.file.InvalidPathException invalid) {
+                    JOptionPane.showMessageDialog(frame, "The destination private key path is invalid.", "SSH route",
+                            JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                var parameters = new SshConnectionParameters(profile.host(), profile.port(), profile.username(),
+                        new SshAuthentication.PublicKeyFile(keyFile), toSshAntiIdlePolicy(profile.antiIdleSettings()),
+                        toSshKeepalivePolicy(profile.keepaliveSettings()), toSshPortForwardingRules(profile.portForwardingRules()));
+                BooleanSupplier currentProfile = () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile() == profile
+                        && effectiveSettings(server).equals(effective);
+                ReviewedSshRouteDialog.show(frame, parameters, currentProfile)
+                        .ifPresent(approved -> MainWindowFactory.this.openSession(frame, server, Optional.of(approved), currentProfile));
+            }
+
+            @Override
             public void reviewKeyEnrollment(JFrame frame, ServerConfigurationModel server) {
                 var profile = server.profile();
                 if (profile.username().isBlank()) {

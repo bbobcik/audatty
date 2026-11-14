@@ -271,6 +271,8 @@ public final class MainWindowConfigurationPanelFactory {
         sftpButton.addActionListener(event -> controller.openSftpTransfer(frame, server));
         JButton enrollmentButton = new JButton("SSH Key Enrollment…");
         enrollmentButton.addActionListener(event -> controller.reviewKeyEnrollment(frame, server));
+        JButton routeButton = new JButton("Open via Route…");
+        routeButton.addActionListener(event -> controller.reviewSshRoute(frame, server));
         model.registerSaveAction(tabId, () -> {
             SavedServerProfile old = server.profile();
             final McpAccessPreset selectedAccessPreset = (McpAccessPreset) mcpAccessPreset.getSelectedItem();
@@ -285,7 +287,8 @@ public final class MainWindowConfigurationPanelFactory {
                                                                                       .mcpAccessPreset()));
         panel.add(connectButton, "skip, split 2, right");
         panel.add(sftpButton, "right, wrap");
-        panel.add(enrollmentButton, "skip, right");
+        panel.add(routeButton, "skip, split 2, right");
+        panel.add(enrollmentButton, "right");
         return panel;
     }
 

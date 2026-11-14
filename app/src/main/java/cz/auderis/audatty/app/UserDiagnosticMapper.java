@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshAuthenticationException;
+import cz.auderis.audatty.ssh.SshRouteException;
 
 import java.io.IOException;
 import java.net.ConnectException;
@@ -25,7 +26,9 @@ public final class UserDiagnosticMapper {
                 ? root.getClass()
                       .getSimpleName()
                 : root.getMessage();
-        if (root instanceof UnknownHostException) {
+        if (root instanceof SshRouteException route) {
+            return new UserDiagnostic("SSH Route Failure", route.getMessage());
+        } else if (root instanceof UnknownHostException) {
             return new UserDiagnostic("Network Failure", "Host could not be resolved: " + detail);
         } else if (root instanceof ConnectException) {
             return new UserDiagnostic("Network Failure", "Connection could not be opened: " + detail);

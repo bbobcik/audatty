@@ -55,4 +55,7 @@ public interface MainWindowConfigurationController {
 
     /** Reviews a public key and verifies a fresh selected-key login. */
     default void reviewKeyEnrollment(JFrame frame, ServerConfigurationModel server) { }
+
+    /** Reviews a named bastion path before opening the selected saved server. */
+    default void reviewSshRoute(JFrame frame, ServerConfigurationModel server) { }
 }

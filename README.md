@@ -141,6 +141,14 @@ Give the displayed public key to the server administrator or install it through 
 Keep existing access until **Verify Login** succeeds using the selected key and the saved SSH host pin.
 Direct remote installation and rotation require a qualified server backend that can enforce ownership and an atomic revision check.
 
+## Reviewed SSH routes
+
+Use **Open via Route…** in a saved server's **Main** tab to review a named direct path or an ordered chain of up to four SSH bastions.
+Choose a distinct private-key file as needed for each bastion and enter the fingerprint of each endpoint's existing host pin.
+The final review shows the entire route in connection order before opening the shell.
+The route is approved for one connection attempt.
+A new attempt requires another review.
+
 ## Project Layout
 
 - `app` - Swing entry point, main window bootstrap, Guice assembly, menus/actions, preferences UI, connect UI, and
