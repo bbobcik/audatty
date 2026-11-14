@@ -28,6 +28,8 @@ application {
     mainClass = 'cz.auderis.audatty.app.AudattyApplication'
 }
 
+apply from: rootProject.file('gradle/windows-app-image.gradle')
+
 dependencies {
     implementation project(':terminal:core')
     implementation project(':terminal:swing')

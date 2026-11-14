@@ -1,0 +1,70 @@
+import javax.inject.Inject
+import org.gradle.api.file.FileSystemOperations
+
+abstract class AudattyPackagingExec extends Exec {
+    @Inject abstract FileSystemOperations getFiles()
+}
+
+def jarName = tasks.named('jar', Jar).flatMap { it.archiveFileName }
+def appVersion = version.toString().replace('-SNAPSHOT', '')
+def mainClass = application.mainClass.get()
+def libraries = layout.buildDirectory.dir('install/app/lib')
+def jdk = javaToolchains.launcherFor(java.toolchain)
+def imageParent = layout.buildDirectory.dir('windows-app-image')
+def image = imageParent.map { it.dir('Audatty') }
+def packageTask = tasks.register('windowsAppImage', AudattyPackagingExec) {
+    group = 'distribution'
+    description = 'Builds the Windows Audatty application image with a bundled Java runtime.'
+    dependsOn tasks.named('installDist')
+    timeout = java.time.Duration.ofMinutes(3)
+    inputs.dir(libraries)
+    inputs.property('packagedVersion', appVersion)
+    inputs.property('packagedMainClass', mainClass)
+    inputs.property('packagingJdk', jdk.map {
+        "${it.metadata.vendor} ${it.metadata.javaRuntimeVersion} ${it.metadata.installationPath}"
+    })
+    outputs.dir(image)
+
+    doFirst {
+        if (!System.getProperty('os.name').startsWith('Windows')) {
+            throw new GradleException('Build the Windows app image on Windows.')
+        }
+        files.delete { delete image.get().asFile }
+        executable = jdk.get().metadata.installationPath.file('bin/jpackage.exe').asFile
+        args '--type', 'app-image', '--name', 'Audatty', '--app-version', appVersion,
+                '--dest', imageParent.get().asFile,
+                '--input', libraries.get().asFile,
+                '--main-jar', jarName.get(),
+                '--main-class', mainClass,
+                '--add-modules', 'java.compiler,java.desktop,java.management,java.naming,java.prefs,java.rmi,java.security.jgss,java.sql,jdk.crypto.ec,jdk.crypto.cryptoki,jdk.httpserver,jdk.naming.dns,jdk.security.auth,jdk.unsupported'
+    }
+}
+
+tasks.register('windowsAppImageSmoke', AudattyPackagingExec) {
+    group = 'verification'
+    description = 'Starts the bundled Windows launcher using a fresh profile and verifies startup.'
+    dependsOn packageTask
+    timeout = java.time.Duration.ofMinutes(1)
+    def profile = temporaryDir.toPath().resolve('profile').toFile()
+    doFirst {
+        files.delete { delete profile }
+        if (!profile.mkdirs()) {
+            throw new GradleException("Cannot create a clean smoke profile at ${profile}")
+        }
+        if (!image.get().file('runtime/bin/server/jvm.dll').asFile.isFile()) {
+            throw new GradleException('App image lacks a bundled Windows JVM.')
+        }
+        environment.remove('JAVA_HOME')
+        environment.remove('JDK_JAVA_OPTIONS')
+        environment.remove('_JAVA_OPTIONS')
+        environment 'JAVA_TOOL_OPTIONS', "-Duser.home=\"${profile.absolutePath}\""
+        executable = image.get().file('Audatty.exe').asFile
+        args '--smoke-test'
+    }
+    doLast {
+        def logs = new File(profile, '.audatty/logs').listFiles()
+        if (!logs?.any { it.isFile() && it.getText('UTF-8').contains('Audatty launch smoke test completed') }) {
+            throw new GradleException("The bundled launcher did not complete with the isolated profile at ${profile}")
+        }
+    }
+}
