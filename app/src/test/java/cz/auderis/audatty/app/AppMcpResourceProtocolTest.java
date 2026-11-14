@@ -255,6 +255,32 @@ class AppMcpResourceProtocolTest {
                 .contains("\"sessionId\":\"session-1\"");
     }
 
+    @Test
+    void exposesOnlyFixedRouteFactsToCurrentlyVisibleClients() {
+        var now = Instant.parse("2026-05-29T12:00:00Z");
+        var clock = Clock.fixed(now, ZoneOffset.UTC);
+        var registry = new AppMcpSessionRegistry(clock);
+        AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.READ_ONLY);
+        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
+        var model = new cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel(clock, 20);
+        model.recordIdentity(new cz.auderis.audatty.app.semantic.SessionIdentity(
+                "session-1", "profile-1", "prod", "prod.example.test", 22, "ops"));
+        model.recordConnectionStep("ROUTE_HOST_KEY_2", "FAILED", "ssh-session", "synthetic credential");
+        model.recordConnectionStep("ROUTE_HOST_KEY_1", "FAILED", "terminal-panel", "wrong source");
+        model.recordConnectionStep("ROUTE_OTHER_3", "FAILED", "ssh-session", "wrong stage");
+        model.recordConnectionStep("ROUTE_HOST_KEY_10", "FAILED", "ssh-session", "wrong hop");
+        registry.updateSemanticStateSource("session-1", model);
+        var service = new DefaultMcpProtocolService(new ContributionMcpMethodRegistry(Set.of(
+                new DiagnosticsMcpOperations_McpContribution(new DiagnosticsMcpOperations(registry)))),
+                new SettingsJsonMapper().objectMapper());
+        var request = Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call", "params", Map.of(
+                "name", "diagnostics.connection.read", "arguments", Map.of("sessionId", "session-1")));
+        assertThat(service.handle(request).toString()).contains("\"stage\":\"HOST_KEY\"", "\"hop\":2", now.toString())
+                .doesNotContain("synthetic credential", "wrong source", "wrong stage", "wrong hop", "\"hop\":1");
+        AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.OFF);
+        assertThat(service.handle(request).toString()).contains("\"recentRouteSteps\":[]").doesNotContain("HOST_KEY", "prod.example.test");
+    }
+
     /**
      * Provides fake application status source behavior for the surrounding package.
      */

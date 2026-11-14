@@ -522,6 +522,15 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      */
     public McpSessionDiagnostics connectionDiagnostics(String sessionId) {
         McpSessionSemanticSnapshot snapshot = semanticSnapshot(sessionId);
+        SessionState state = visibleSession(snapshot.sessionId());
+        List<McpSessionDiagnostics.RouteStep> routeSteps = List.of();
+        if (state != null && state.semanticStateSource() != null) {
+            var appSnapshot = state.semanticStateSource().snapshot();
+            if (visibleSession(sessionId) == state) {
+                routeSteps = appSnapshot.recentConnectionSteps().reversed().stream()
+                        .map(AppMcpSessionRegistry::routeStep).flatMap(java.util.Optional::stream).limit(12).toList();
+            }
+        }
         return new McpSessionDiagnostics(
                 snapshot.sessionId(),
                 snapshot.connectionState(),
@@ -529,7 +538,22 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 snapshot.currentDirectoryPath(),
                 snapshot.semanticDiscrepancyCount(),
                 snapshot.recentTerminalEventCount(),
-                snapshot.recentLocalActivityCount());
+                snapshot.recentLocalActivityCount(), routeSteps);
+    }
+
+    private static java.util.Optional<McpSessionDiagnostics.RouteStep> routeStep(cz.auderis.audatty.app.semantic.SessionConnectionStep step) {
+        if (!step.source().equals("ssh-session") || !step.step().matches("ROUTE_[A-Z_]{1,16}_[1-5]")) {
+            return java.util.Optional.empty();
+        }
+        String stage = step.step().substring(6, step.step().length() - 2);
+        boolean validStage = java.util.Arrays.stream(cz.auderis.audatty.ssh.SshRouteException.Stage.values())
+                .anyMatch(value -> value.name().equals(stage));
+        String expectedStatus = stage.equals("CANCELLED") ? "CANCELLED" : "FAILED";
+        if (!validStage || !step.status().equals(expectedStatus)) {
+            return java.util.Optional.empty();
+        }
+        return java.util.Optional.of(new McpSessionDiagnostics.RouteStep(stage,
+                step.step().charAt(step.step().length() - 1) - '0', expectedStatus, step.observedAt()));
     }
 
     /**

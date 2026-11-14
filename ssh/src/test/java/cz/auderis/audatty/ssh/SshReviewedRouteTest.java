@@ -128,7 +128,7 @@ class SshReviewedRouteTest {
             assertThat(events).filteredOn(event -> event.type() == SshShellSessionEventType.CONNECTION_STEP)
                     .extracting(SshShellSessionEvent::attributes)
                     .anySatisfy(attributes -> {
-                        assertThat(attributes).containsEntry("step", stage.name());
+                        assertThat(attributes).containsEntry("step", "ROUTE_" + stage.name() + "_" + (index + 1));
                         assertThat(attributes).containsEntry("status", stage == SshRouteException.Stage.CANCELLED
                                 ? "CANCELLED" : "FAILED");
                         assertThat(attributes).containsEntry("detail", expectedMessage);

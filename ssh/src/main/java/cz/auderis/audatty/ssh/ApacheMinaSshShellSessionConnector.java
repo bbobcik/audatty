@@ -141,7 +141,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             if (routeFailure != null) {
                 String status = routeFailure.stage() == SshRouteException.Stage.CANCELLED ? "CANCELLED" : "FAILED";
                 listener.onEvent(SshShellSessionEvent.connectionStep(
-                        routeFailure.stage().name(), status, routeFailure.getMessage()));
+                        "ROUTE_" + routeFailure.stage().name() + "_" + (routeFailure.hopIndex() + 1), status, routeFailure.getMessage()));
             } else if (!cancelled) {
                 log.warn("SSH shell connection failed type={}", exception.getClass().getSimpleName());
                 listener.onEvent(SshShellSessionEvent.connectionStep("CONNECT", "FAILED", exception.getClass().getSimpleName()));
