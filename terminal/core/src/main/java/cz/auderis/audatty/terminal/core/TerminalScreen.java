@@ -31,7 +31,10 @@ import java.util.List;
 public final class TerminalScreen {
 
     private final int scrollbackLimit;
-    private final List<List<TerminalCell>> scrollback;
+    private final TerminalScrollback scrollback;
+    private final java.util.BitSet damagedRows = new java.util.BitSet();
+    private TerminalBuffer damageTrackedBuffer;
+    private int damageCursorRow = -1;
     private TerminalSize size;
     private TerminalBuffer buffer;
     private TerminalCursor cursor;
@@ -85,7 +88,7 @@ public final class TerminalScreen {
         resetCharsets();
         this.cursorShape = TerminalCursorShape.DEFAULT;
         this.scrollbackLimit = scrollbackLimit;
-        this.scrollback = new ArrayList<>();
+        this.scrollback = new TerminalScrollback(scrollbackLimit);
         this.scrollTop = 0;
         this.scrollBottom = size.rows() - 1;
         log.debug("Terminal screen created columns={} rows={} scrollbackLimit={}",
@@ -136,9 +139,32 @@ public final class TerminalScreen {
      * Handles the scrollback operation.
      */
     public List<List<TerminalCell>> scrollback() {
-        return scrollback.stream()
-                         .map(List::copyOf)
-                         .toList();
+        List<List<TerminalCell>> lines = new ArrayList<>(scrollback.size());
+        for (int index = 0; index < scrollback.size(); index++) {
+            lines.add(List.of(scrollback.get(index)));
+        }
+        return Collections.unmodifiableList(lines);
+    }
+
+    /**
+     * Returns the visible rows changed since the previous call, including the
+     * rows the cursor left and entered, and clears the change record.
+     * All rows are reported after the visible buffer was replaced, for example
+     * by switching screens or resizing.
+     */
+    public java.util.BitSet consumeDamagedRows() {
+        java.util.BitSet result = new java.util.BitSet(size.rows());
+        if (damageTrackedBuffer != buffer) {
+            damageTrackedBuffer = buffer;
+            buffer.markAllDirty();
+        }
+        buffer.consumeDirtyRows(result);
+        if (damageCursorRow >= 0 && damageCursorRow < size.rows()) {
+            result.set(damageCursorRow);
+        }
+        damageCursorRow = cursor.row();
+        result.set(damageCursorRow);
+        return result;
     }
 
     /**
@@ -172,8 +198,8 @@ public final class TerminalScreen {
             return TerminalCell.blank(TerminalTextStyle.defaults());
         }
         if (line < scrolledLineCount) {
-            final List<TerminalCell> historic = scrollback.get((int) (line - firstRetained));
-            return column < historic.size() ? historic.get(column) : TerminalCell.blank(TerminalTextStyle.defaults());
+            final TerminalCell[] historic = scrollback.get((int) (line - firstRetained));
+            return column < historic.length ? historic[column] : TerminalCell.blank(TerminalTextStyle.defaults());
         }
         final long row = line - scrolledLineCount;
         if (row >= size.rows() || column >= size.columns()) {
@@ -196,8 +222,7 @@ public final class TerminalScreen {
     public String absoluteLineText(long line, int fromColumn, int toColumn) {
         final long firstRetained = scrolledLineCount - scrollback.size();
         final int lineColumns = line >= firstRetained && line < scrolledLineCount
-                ? scrollback.get((int) (line - firstRetained))
-                            .size()
+                ? scrollback.get((int) (line - firstRetained)).length
                 : size.columns();
         final int from = Math.max(0, fromColumn);
         final int to = Math.min(lineColumns - 1, toColumn);
@@ -345,7 +370,7 @@ public final class TerminalScreen {
             applyPendingWrap();
         }
         clearCellForWrite(cursor.column(), cursor.row());
-        buffer.put(cursor.column(), cursor.row(), new TerminalCell(new String(Character.toChars(codePoint)), width, currentStyle));
+        buffer.put(cursor.column(), cursor.row(), new TerminalCell(cellText(codePoint), width, currentStyle));
         if (width == 2 && cursor.column() + 1 < size.columns()) {
             buffer.put(cursor.column() + 1, cursor.row(), TerminalCell.continuation(currentStyle));
         }
@@ -354,6 +379,21 @@ public final class TerminalScreen {
         } else {
             cursor = new TerminalCursor(cursor.column() + width, cursor.row(), cursor.visible());
         }
+    }
+
+    private static final String[] ASCII_TEXT = createAsciiText();
+
+    private static String[] createAsciiText() {
+        String[] text = new String[128];
+        for (int codePoint = 0; codePoint < text.length; codePoint++) {
+            text[codePoint] = String.valueOf((char) codePoint)
+                                    .intern();
+        }
+        return text;
+    }
+
+    private static String cellText(int codePoint) {
+        return codePoint < ASCII_TEXT.length ? ASCII_TEXT[codePoint] : new String(Character.toChars(codePoint));
     }
 
     private void shiftCellsRight(int fromColumn, int row, int cells) {
@@ -599,7 +639,7 @@ public final class TerminalScreen {
         int column = pendingWrap ? size.columns() - 1 : cursor.column() - 1;
         int row = cursor.row();
         if (column < 0) {
-            buffer.put(cursor.column(), cursor.row(), new TerminalCell(new String(Character.toChars(codePoint)), 1, currentStyle));
+            buffer.put(cursor.column(), cursor.row(), new TerminalCell(cellText(codePoint), 1, currentStyle));
             if (cursor.column() == size.columns() - 1) {
                 pendingWrap = true;
             } else {
@@ -667,59 +707,19 @@ public final class TerminalScreen {
     }
 
     /**
-     * Coordinates the scroll up within margins helper behavior for the surrounding workflow.
+     * Scrolls the active margins up by one row; on the main screen with full
+     * margins the row leaving the screen is appended to scrollback.
      */
     private void scrollUpWithinMargins() {
-        if (!alternateScreen && scrollTop == 0 && scrollBottom == size.rows() - 1) {
-            addScrollbackLine(rowCells(0));
-        }
-        TerminalBuffer scrolled = new TerminalBuffer(size, currentStyle);
-        for (int row = 0; row < size.rows(); row++) {
-            copyRow(buffer, scrolled, row, row);
-        }
-        for (int row = scrollTop + 1; row <= scrollBottom; row++) {
-            copyRow(buffer, scrolled, row, row - 1);
-        }
-        clearRow(scrolled, scrollBottom);
-        buffer = scrolled;
-    }
-
-    /**
-     * Coordinates the add scrollback line helper behavior for the surrounding workflow.
-     */
-    private void addScrollbackLine(List<TerminalCell> line) {
-        if (scrollbackLimit == 0) {
-            return;
-        }
-        scrollback.add(line);
-        scrolledLineCount++;
-        while (scrollback.size() > scrollbackLimit) {
-            scrollback.removeFirst();
-        }
-    }
-
-    /**
-     * Coordinates the row cells helper behavior for the surrounding workflow.
-     */
-    private List<TerminalCell> rowCells(int row) {
-        validateRow(row);
-        List<TerminalCell> cells = new ArrayList<>(size.columns());
-        for (int column = 0; column < size.columns(); column++) {
-            cells.add(buffer.cellAt(column, row));
-        }
-        return Collections.unmodifiableList(cells);
-    }
-
-    private void copyRow(TerminalBuffer source, TerminalBuffer target, int sourceRow, int targetRow) {
-        for (int column = 0; column < size.columns(); column++) {
-            target.put(column, targetRow, source.cellAt(column, sourceRow));
+        final TerminalCell[] removed = buffer.scrollUp(scrollTop, scrollBottom, TerminalCell.blank(currentStyle));
+        if (!alternateScreen && scrollTop == 0 && scrollBottom == size.rows() - 1 && scrollbackLimit > 0) {
+            scrollback.add(removed);
+            scrolledLineCount++;
         }
     }
 
     private void clearRow(TerminalBuffer target, int row) {
-        for (int column = 0; column < size.columns(); column++) {
-            target.put(column, row, TerminalCell.blank(currentStyle));
-        }
+        target.clearRow(row, TerminalCell.blank(currentStyle));
     }
 
     private void validateRow(int row) {
@@ -749,18 +749,10 @@ public final class TerminalScreen {
     }
 
     /**
-     * Coordinates the scroll down within margins helper behavior for the surrounding workflow.
+     * Scrolls the active margins down by one row.
      */
     private void scrollDownWithinMargins() {
-        TerminalBuffer scrolled = new TerminalBuffer(size, currentStyle);
-        for (int row = 0; row < size.rows(); row++) {
-            copyRow(buffer, scrolled, row, row);
-        }
-        for (int row = scrollBottom - 1; row >= scrollTop; row--) {
-            copyRow(buffer, scrolled, row, row + 1);
-        }
-        clearRow(scrolled, scrollTop);
-        buffer = scrolled;
+        buffer.scrollDown(scrollTop, scrollBottom, TerminalCell.blank(currentStyle));
     }
 
     /**
@@ -969,17 +961,10 @@ public final class TerminalScreen {
         if (lines == 0) {
             return;
         }
-        TerminalBuffer shifted = new TerminalBuffer(size, currentStyle);
-        for (int row = 0; row < size.rows(); row++) {
-            copyRow(buffer, shifted, row, row);
+        final TerminalCell blank = TerminalCell.blank(currentStyle);
+        for (int line = 0; line < lines; line++) {
+            buffer.scrollDown(cursor.row(), scrollBottom, blank);
         }
-        for (int row = cursor.row(); row <= scrollBottom - lines; row++) {
-            copyRow(buffer, shifted, row, row + lines);
-        }
-        for (int row = cursor.row(); row < cursor.row() + lines; row++) {
-            clearRow(shifted, row);
-        }
-        buffer = shifted;
         pendingWrap = false;
     }
 
@@ -996,17 +981,10 @@ public final class TerminalScreen {
         if (lines == 0) {
             return;
         }
-        TerminalBuffer shifted = new TerminalBuffer(size, currentStyle);
-        for (int row = 0; row < size.rows(); row++) {
-            copyRow(buffer, shifted, row, row);
+        final TerminalCell blank = TerminalCell.blank(currentStyle);
+        for (int line = 0; line < lines; line++) {
+            buffer.scrollUp(cursor.row(), scrollBottom, blank);
         }
-        for (int row = cursor.row() + lines; row <= scrollBottom; row++) {
-            copyRow(buffer, shifted, row, row - lines);
-        }
-        for (int row = scrollBottom - lines + 1; row <= scrollBottom; row++) {
-            clearRow(shifted, row);
-        }
-        buffer = shifted;
         pendingWrap = false;
     }
 

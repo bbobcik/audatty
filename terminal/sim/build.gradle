@@ -15,3 +15,10 @@ dependencies {
 
     runtimeOnly libs.bundles.loggingRuntime
 }
+
+tasks.register('runThroughputBenchmark', JavaExec) {
+    group = 'verification'
+    description = 'Runs the developer terminal parser throughput benchmark.'
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'cz.auderis.audatty.terminal.sim.TerminalThroughputBenchmark'
+}
