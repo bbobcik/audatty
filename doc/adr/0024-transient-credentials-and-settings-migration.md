@@ -53,5 +53,10 @@ The Swing prompt would use AudaTTY's verified destination and account and treat 
 Send the value only after the operator approves this request and clear pending state on cancel, timeout or disconnect.
 An authenticated host can still misuse a released credential, and a process running as the remote user may impersonate the helper.
 Keep the default terminal flow available when the helper is absent, SSH policy prevents a second session channel, or PAM requires a conversation beyond askpass.
-The existing disposable SSH image lacks sudo, so end-to-end helper, PAM and simultaneous-session behavior remains unverified.
-The findings support a dedicated prototype before adding a companion to the distribution.
+A separate disposable Ubuntu 24.04 container verified the local sudo/PAM boundary with a synthetic account and a sudo policy limited to `/usr/bin/true`.
+With standard input closed and no TTY, the approved helper response succeeded, and the incorrect response, cancelled helper and absent helper all failed.
+The four cases ran without container networking and with sudo timestamp reuse disabled.
+This covers the helper's stdout contract with sudo and the fixture's PAM configuration.
+Qualify the dedicated SSH channel, Swing approval, concurrent request isolation and fallback against managed PAM policies in a separate prototype before distributing a companion.
+
+See the [`sudo.conf` manual](https://www.sudo.ws/docs/man/1.9.11/sudo.conf.man.pdf) for the helper interface and the [`sudoers` manual](https://www.sudo.ws/docs/man/1.9.14/sudoers.man.pdf) for `pam_askpass_service`.
