@@ -6,7 +6,7 @@ ADRs remain the source for design decisions within each area.
 
 ## 1. Finish the terminal and session baseline
 
-- The ATY-24 dependency changes pin Gradle 9.9.1 and Corusco 1.2.0 and update the SSH and cryptography libraries.
+- The ATY-24 dependency changes pin Gradle 9.9.1 and Corusco 1.4.0 and update the SSH and cryptography libraries.
 - The ATY-25 work adds terminal-local keyboard handling, scrollback navigation and search, VT parser and host replies, row rings, and bounded SSH input and output delivery.
 - Add a repeatable JDK 25 gate for the build, the Windows launcher, and the disposable OpenSSH fixture.
   Require all four OpenSSH cases to execute.
