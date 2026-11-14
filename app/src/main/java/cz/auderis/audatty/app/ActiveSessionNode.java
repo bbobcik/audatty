@@ -25,6 +25,7 @@ final class ActiveSessionNode {
     final TerminalPanel terminalPanel;
     final TerminalSessionCoordinator coordinator;
     private final SessionTerminalView view;
+    private String roleLabel = "";
     volatile TerminalSessionStatus status;
     boolean pendingConnection;
     CompletionStage<Void> retirement;
@@ -60,7 +61,17 @@ final class ActiveSessionNode {
     }
 
     String displayLabel() {
-        return title + " #" + ordinal;
+        return title + " #" + ordinal + (roleLabel.isBlank() ? "" : " · " + roleLabel);
+    }
+
+    String roleLabel() {
+        return roleLabel;
+    }
+
+    void setRoleLabel(String role) {
+        roleLabel = role;
+        String destination = destinationLabel();
+        view.setSessionLabel(displayLabel() + (destination.isBlank() ? "" : " · " + destination));
     }
 
     long ordinal() {

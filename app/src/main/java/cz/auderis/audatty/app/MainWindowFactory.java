@@ -77,6 +77,7 @@ import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
+import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
 import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
@@ -226,6 +227,7 @@ public final class MainWindowFactory {
     private SessionOverviewWindow sessionOverview;
     private JFrame mainFrame;
     private WindowPlacementSupport mainWindowPlacement;
+    private WindowPlacement overviewPlacement;
     private Component focusBeforeOverview;
     private ActiveSessionNode sessionBeforeOverview;
     private UiLayoutSettings.ChromeVisibility chromeBeforeCompact;
@@ -416,6 +418,7 @@ public final class MainWindowFactory {
                 presentationPalettePanel);
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
         chromeBeforeCompact = layoutSettings.chromeBeforeCompact();
+        overviewPlacement = layoutSettings.overviewWindowPlacement();
         shellPanel = new MainWindowShellPanel(managerPanel, workspacePanel, statusBarPanel, layoutSettings);
         connectionManagerModel.restoreExpansion(
                 connectionTree,
@@ -528,7 +531,7 @@ public final class MainWindowFactory {
                             session.stateLabel(), session.terminalPanel, sessionWorkspace.committedSession().orElse(null) == session)).toList(),
                     id -> findSessionById(id).filter(session -> activateSession(session, true)).isPresent(),
                     this::restoreOverviewFocus);
-            sessionOverview.setPlacement(settings.uiLayoutSettings().overviewWindowPlacement());
+            sessionOverview.setPlacement(overviewPlacement);
         }
         if (!sessionOverview.isShowing()) {
             focusBeforeOverview = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
@@ -621,6 +624,8 @@ public final class MainWindowFactory {
                 frame, () -> Set.copyOf(sessions), session -> activateSession(session, true)));
         final Action saveWorkspaceAction = action("Save Workspace Profiles…", () -> saveWorkspaceProfiles(frame));
         final Action restoreWorkspaceAction = action("Restore Workspace Profiles…", () -> restoreWorkspaceProfiles(frame));
+        final Action saveLayoutAction = workspaceAction("Save Workspace Layout…", () -> saveWorkspaceLayout(frame));
+        final Action restoreLayoutAction = workspaceAction("Restore Workspace Layout…", () -> chooseWorkspaceLayout(frame));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
@@ -668,7 +673,8 @@ public final class MainWindowFactory {
                                 + "Shift+F10   Show actions for the focused row",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
-                overviewAction, managerVisibilityAction, editingToolbarVisibilityAction, detailedStatusVisibilityAction, compactModeAction);
+                overviewAction, managerVisibilityAction, editingToolbarVisibilityAction, detailedStatusVisibilityAction, compactModeAction,
+                saveLayoutAction, restoreLayoutAction);
     }
 
     /**
@@ -3607,6 +3613,175 @@ public final class MainWindowFactory {
         }
     }
 
+    private void saveWorkspaceLayout(JFrame frame) {
+        var candidates = new ArrayList<WorkspaceLayoutDialog.ProposedSlot>();
+        var omitted = new ArrayList<String>();
+        var ordered = sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal)).toList();
+        for (var session : ordered) {
+            var profile = profileFor(session);
+            if (profile.isEmpty()) {
+                omitted.add(session.displayLabel() + " · no unique current saved profile");
+                continue;
+            }
+            if (candidates.size() == WorkspaceLayout.MAX_SLOTS) {
+                omitted.add(session.displayLabel() + " · layout limit of 32 slots");
+                continue;
+            }
+            try {
+                String reference = ConnectionOpenIntent.parse(connectionNodeKey(profile.get()).externalForm()).profile().externalForm();
+                var detached = sessionWorkspace.detachedPlacement(session).orElse(null);
+                if (detached == null && sessionWorkspace.detachedWindow(session).isPresent()) {
+                    omitted.add(session.displayLabel() + " · window position unavailable");
+                    continue;
+                }
+                String role = session.roleLabel().isBlank() ? defaultWorkspaceRole(session) : session.roleLabel();
+                candidates.add(new WorkspaceLayoutDialog.ProposedSlot(session.id, session.displayLabel(), role, reference, detached));
+            } catch (IllegalArgumentException unavailable) {
+                omitted.add(session.displayLabel() + " · saved profile reference unavailable");
+            }
+        }
+        if (candidates.isEmpty()) {
+            ResizableOptionPane.showMessageDialog(frame, "Open a session from a saved profile before saving a layout.",
+                    "Workspace Layout", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        var proposed = WorkspaceLayoutDialog.edit(frame, candidates, omitted,
+                selectedSession().map(session -> session.id).orElse(""), currentUiLayoutSettings(frame));
+        if (proposed.isEmpty()) return;
+        var store = workspaceLayoutStore();
+        var layouts = readWorkspaceLayouts(frame, store);
+        if (layouts.isEmpty()) return;
+        String name = proposed.get().name();
+        var layout = proposed.get().layout();
+        while (shutdown.acceptsSessions()) {
+            var reviewed = Optional.ofNullable(layouts.get().get(name));
+            switch (WorkspaceLayoutDialog.reviewSave(frame, new WorkspaceLayoutDialog.NamedLayout(name, layout), reviewed)) {
+                case CANCEL -> { return; }
+                case NEW_NAME -> {
+                    String entered = ResizableOptionPane.showInputDialog(frame, "Name for this layout",
+                            "New Workspace Layout Name", JOptionPane.PLAIN_MESSAGE);
+                    if (entered == null) return;
+                    if (WorkspaceBookmarks.validName(entered.strip())) name = entered.strip();
+                    else configurationProblem(frame, "Save workspace layout", "INVALID_LAYOUT_NAME",
+                            "Enter a name from 1 to 64 characters without control characters.");
+                }
+                case SAVE -> {
+                    writeWorkspaceLayout(frame, store, name, layout, reviewed);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static String defaultWorkspaceRole(ActiveSessionNode session) {
+        String title = session.title.codePoints().filter(code -> !Character.isISOControl(code))
+                .limit(20).collect(StringBuilder::new, StringBuilder::appendCodePoint, StringBuilder::append).toString().strip();
+        return (title.isBlank() ? "Session" : title) + " #" + session.ordinal;
+    }
+
+    private void writeWorkspaceLayout(JFrame frame, WorkspaceLayouts store, String name, WorkspaceLayout layout,
+                                      Optional<WorkspaceLayout> reviewed) {
+        if (!shutdown.acceptsSessions()) return;
+        try {
+            runWithProgress(frame, "Save Workspace Layout", "Saving the reviewed layout…", () -> {
+                store.save(name, layout, reviewed);
+                return null;
+            });
+            log.info("Workspace layout saved slotCount={}", layout.slots().size());
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            configurationProblem(frame, "Save workspace layout", "WORKSPACE_LAYOUT_WRITE_INTERRUPTED",
+                    "Reopen the layout list to check which version was saved.");
+        } catch (java.util.concurrent.ExecutionException failure) {
+            if (failure.getCause() instanceof WorkspaceLayouts.Conflict) {
+                configurationProblem(frame, "Save workspace layout", "WORKSPACE_LAYOUT_CHANGED",
+                        "The layout changed during review. Review the current layout and try again.");
+            } else {
+                configurationProblem(frame, "Save workspace layout", "WORKSPACE_LAYOUT_WRITE_FAILED",
+                        "Check the profile directory and workspace layout limits, then try again.");
+            }
+        }
+    }
+
+    private WorkspaceLayouts workspaceLayoutStore() {
+        return new WorkspaceLayouts(ApplicationPaths.audattyHome(), new SettingsJsonMapper());
+    }
+
+    private Optional<Map<String, WorkspaceLayout>> readWorkspaceLayouts(JFrame frame, WorkspaceLayouts store) {
+        try {
+            return Optional.of(runWithProgress(frame, "Read Workspace Layouts", "Reading saved layouts…", store::read));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException ignored) {
+            // Report the same safe recovery for an unreadable or invalid local layout file.
+        }
+        configurationProblem(frame, "Read workspace layouts", "WORKSPACE_LAYOUT_READ_FAILED",
+                "Check workspace-layouts-v1.json in the Audatty profile directory, then reopen the layout list.");
+        return Optional.empty();
+    }
+
+    private void chooseWorkspaceLayout(JFrame frame) {
+        var saved = readWorkspaceLayouts(frame, workspaceLayoutStore());
+        if (saved.isEmpty()) return;
+        var layouts = saved.get();
+        if (layouts.isEmpty()) {
+            ResizableOptionPane.showMessageDialog(frame, "Save a workspace layout before restoring one.",
+                    "Workspace Layout", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Object selected = ResizableOptionPane.showInputDialog(frame, "Choose a saved layout",
+                "Choose Workspace Layout", JOptionPane.PLAIN_MESSAGE, null, layouts.keySet().toArray(), layouts.keySet().iterator().next());
+        if (selected instanceof String name) restoreWorkspaceLayout(frame, name, layouts.get(name));
+    }
+
+    void restoreWorkspaceLayout(JFrame frame, String name, WorkspaceLayout layout) {
+        if (!WorkspaceLayoutDialog.reviewRestore(frame, name, layout) || !shutdown.acceptsSessions()) return;
+        boolean hadLiveContext = sessionWorkspace.committedSession().isPresent() || selectedSession().isPresent();
+        applyWorkspaceLayout(frame, layout);
+        var opened = new LinkedHashMap<String, ActiveSessionNode>();
+        var outcomes = new ArrayList<String>();
+        for (var slot : layout.slots()) {
+            if (!shutdown.acceptsSessions()) return;
+            var intent = ConnectionOpenIntent.parse(slot.profileReference());
+            var before = uniqueProfileRow(intent.profile()).map(row -> (ServerNode) row.getUserObject()).orElse(null);
+            if (before == null || !inventoryCurrent(before)) {
+                outcomes.add(slot.role() + " · profile unavailable. Refresh its source or use a current saved profile.");
+                continue;
+            }
+            var reviewedProfile = before.profile;
+            var admitted = reviewConnection(frame, intent, false);
+            if (admitted.isEmpty()) {
+                boolean current = uniqueProfileRow(intent.profile()).map(row -> row.getUserObject() == before)
+                        .orElse(false) && before.profile == reviewedProfile && inventoryCurrent(before);
+                outcomes.add(slot.role() + (current ? " · connection skipped after review." : " · profile changed during review."));
+                continue;
+            }
+            var session = admitted.get();
+            session.setRoleLabel(slot.role());
+            var row = findNode(session);
+            if (row != null) treeModel.nodeChanged(row);
+            opened.put(slot.role(), session);
+            boolean placed = slot.detachedPlacement() == null || detachSession(session, slot.detachedPlacement(), false);
+            outcomes.add(slot.role() + (placed ? " · opened " + session.displayLabel() : " · opened. Use Session to move it into a separate window."));
+        }
+        if (!hadLiveContext && sessionWorkspace.committedSession().isEmpty() && selectedSession().isEmpty()) {
+            var active = opened.get(layout.mainRole());
+            if (active != null) activateSession(active, false);
+        }
+        WorkspaceLayoutDialog.showRestoreResult(frame, outcomes);
+    }
+
+    private void applyWorkspaceLayout(JFrame frame, WorkspaceLayout layout) {
+        chromeBeforeCompact = layout.chromeBeforeCompact();
+        applyChrome(frame, layout.chromeVisibility());
+        shellPanel.setExpandedDividerLocation(layout.dividerLocation());
+        if (layout.mainPlacement() != null) mainWindowPlacement.restore(layout.mainPlacement(), frame.getSize());
+        if (layout.overviewPlacement() != null) {
+            overviewPlacement = layout.overviewPlacement();
+            if (sessionOverview != null) sessionOverview.setPlacement(overviewPlacement);
+        }
+    }
+
     private void restoreWorkspaceProfiles(JFrame frame) {
         try {
             var bookmarks = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read();
@@ -4208,8 +4383,8 @@ public final class MainWindowFactory {
         UiLayoutSettings fallback = settings.uiLayoutSettings();
         WindowPlacement main = mainWindowPlacement == null ? fallback.mainWindowPlacement()
                 : mainWindowPlacement.snapshot().orElse(fallback.mainWindowPlacement());
-        WindowPlacement overview = sessionOverview == null ? fallback.overviewWindowPlacement()
-                : sessionOverview.placement().orElse(fallback.overviewWindowPlacement());
+        WindowPlacement overview = sessionOverview == null ? overviewPlacement
+                : sessionOverview.placement().orElse(overviewPlacement);
         int width = main != null ? main.width() : frame == null || frame.getWidth() <= 0 ? fallback.mainWindowWidth() : frame.getWidth();
         int height = main != null ? main.height() : frame == null || frame.getHeight() <= 0 ? fallback.mainWindowHeight() : frame.getHeight();
         int dividerLocation = shellPanel == null || shellPanel.expandedDividerLocation() <= 0

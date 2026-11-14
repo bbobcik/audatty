@@ -156,6 +156,12 @@ Ctrl+Shift+L shows and focuses the connection tree.
 Audatty remembers the normal bounds of the main window and Session Overview in logical display coordinates.
 It restores the main window's maximized state and fits both windows to the usable display area.
 If a remembered display is unavailable, Audatty centers the window in the primary work area.
+Use Session > Move Session to Separate Window to place an existing terminal on another display.
+Closing the separate window returns the live terminal to the main window.
+Use View > Save Workspace Layout to name session roles and record the windows, divider, and visible controls.
+Restoring a layout reviews each saved profile before connecting and reports missing or declined roles.
+The layout file contains local placement and profile references.
+Profile bookmarks are still available through Connections and the `--workspace` launch option.
 
 - Appears in: Application.
 - Code field: `ApplicationSettings.uiLayoutSettings`.

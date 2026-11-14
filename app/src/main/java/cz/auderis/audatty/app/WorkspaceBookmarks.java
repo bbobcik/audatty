@@ -1,11 +1,8 @@
 package cz.auderis.audatty.app;
 
 import java.io.IOException;
-import java.nio.channels.FileChannel;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.StandardOpenOption;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +12,6 @@ import java.util.Optional;
 final class WorkspaceBookmarks {
     private static final int MAX_PROFILES = 32;
     private static final int MAX_BOOKMARKS = 32;
-    private static final int MAX_FILE_BYTES = 256 * 1024;
     private final Path file;
 
     WorkspaceBookmarks(Path home) {
@@ -27,7 +23,7 @@ final class WorkspaceBookmarks {
         if (!Files.exists(file)) {
             return result;
         }
-        if (Files.size(file) > MAX_FILE_BYTES) {
+        if (Files.size(file) > ReviewedWorkspaceFile.MAX_BYTES) {
             throw new IOException("Workspace bookmark file is too large");
         }
         for (String line : Files.readAllLines(file)) {
@@ -55,15 +51,7 @@ final class WorkspaceBookmarks {
         if (!validName(name) || profiles.isEmpty() || profiles.size() > MAX_PROFILES) {
             throw new IOException("Use a short name and include between 1 and 32 profiles");
         }
-        Files.createDirectories(file.getParent());
-        synchronized (WorkspaceBookmarks.class) {
-            Path lockFile = file.resolveSibling("workspace-bookmarks-v1.lock");
-            try (var channel = FileChannel.open(lockFile, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
-                 var lock = channel.lock()) {
-                if (!lock.isValid()) throw new IOException("Could not lock workspace bookmarks");
-                writeReviewed(name, profiles, expected);
-            }
-        }
+        ReviewedWorkspaceFile.whileLocked(file, () -> writeReviewed(name, profiles, expected));
     }
 
     private void writeReviewed(String name, List<ConnectionOpenIntent> profiles,
@@ -77,16 +65,8 @@ final class WorkspaceBookmarks {
         var lines = bookmarks.entrySet().stream().map(entry -> entry.getKey() + "\t" + entry.getValue().stream()
                 .map(profile -> profile.profile().externalForm())
                 .collect(java.util.stream.Collectors.joining("\t"))).toList();
-        if (String.join("\n", lines).getBytes(java.nio.charset.StandardCharsets.UTF_8).length > MAX_FILE_BYTES - 64) {
-            throw new IOException("Workspace bookmarks exceed the storage limit");
-        }
-        Path temporary = Files.createTempFile(file.getParent(), "workspace-", ".tmp");
-        try {
-            Files.write(temporary, lines);
-            Files.move(temporary, file, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally {
-            Files.deleteIfExists(temporary);
-        }
+        String content = String.join(System.lineSeparator(), lines) + System.lineSeparator();
+        ReviewedWorkspaceFile.replace(file, content.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     static final class Conflict extends IOException {
