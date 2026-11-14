@@ -57,13 +57,17 @@ import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
-import cz.auderis.audatty.ssh.SshAuthentication;
+import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
+import cz.auderis.audatty.ssh.SshAuthentication;
+import cz.auderis.audatty.ssh.SshClientFactory;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshKeyEnrollmentService;
 import cz.auderis.audatty.ssh.SshKeepalivePolicy;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshTerminalIdentity;
+import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -142,6 +146,8 @@ public final class MainWindowFactory {
     private final SftpTransferService sftpTransferService;
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
+    private final SshClientFactory keyEnrollmentClientFactory;
+    private final HostKeyPolicy keyEnrollmentHostKeyPolicy;
     private final AppMcpSessionLifecycleService mcpSessionLifecycleService;
     private final McpRuntime mcpRuntime;
     private final McpAccessControl mcpAccessControl;
@@ -753,6 +759,20 @@ public final class MainWindowFactory {
             @Override
             public void openSftpTransfer(JFrame frame, ServerConfigurationModel server) {
                 MainWindowFactory.this.openSftpTransfer(frame, (ServerNode) server);
+            }
+
+            @Override
+            public void reviewKeyEnrollment(JFrame frame, ServerConfigurationModel server) {
+                var profile = server.profile();
+                if (profile.username().isBlank()) {
+                    JOptionPane.showMessageDialog(frame, "Set an SSH user on this profile first.", "SSH key enrollment",
+                            JOptionPane.WARNING_MESSAGE);
+                    return;
+                }
+                var destination = new SshKeyEnrollmentService.Destination(profile.host(), profile.port(), profile.username());
+                var service = new SshKeyEnrollmentService(new ApacheMinaSshConnectionSetup(
+                        keyEnrollmentClientFactory, keyEnrollmentHostKeyPolicy));
+                new KeyEnrollmentDialog(frame, destination, service).show();
             }
         };
     }

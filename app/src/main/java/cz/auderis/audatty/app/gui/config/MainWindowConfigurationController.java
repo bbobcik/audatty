@@ -52,4 +52,7 @@ public interface MainWindowConfigurationController {
      * Opens an SFTP transfer dialog for the selected server model.
      */
     void openSftpTransfer(JFrame frame, ServerConfigurationModel server);
+
+    /** Reviews a public key and verifies a fresh selected-key login. */
+    default void reviewKeyEnrollment(JFrame frame, ServerConfigurationModel server) { }
 }

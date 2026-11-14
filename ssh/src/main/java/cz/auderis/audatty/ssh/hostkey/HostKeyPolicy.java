@@ -21,6 +21,15 @@ public final class HostKeyPolicy {
     }
 
     public HostKeyVerificationResult verify(String host, int port, PublicKey key) throws IOException {
+        return verify(host, port, key, true);
+    }
+
+    /** Checks the saved pin without offering trust changes during a verification-only login. */
+    public HostKeyVerificationResult verifyKnownHost(String host, int port, PublicKey key) throws IOException {
+        return verify(host, port, key, false);
+    }
+
+    private HostKeyVerificationResult verify(String host, int port, PublicKey key, boolean canPrompt) throws IOException {
         log.trace("Verifying SSH host key host={} port={}", host, port);
         HostKeyIdentity identity;
         try {
@@ -31,7 +40,8 @@ public final class HostKeyPolicy {
         var knownIdentity = knownHostsStore.find(host, port);
         if (knownIdentity.isEmpty()) {
             log.info("SSH host key is unknown host={} port={} algorithm={}", host, port, identity.algorithm());
-            return handleUnknown(identity);
+            return canPrompt ? handleUnknown(identity)
+                    : HostKeyVerificationResult.rejected(identity, HostKeyVerificationStatus.UNKNOWN_REJECTED);
         }
         HostKeyIdentity expected = knownIdentity.orElseThrow();
         if (expected.sameKey(identity)) {
@@ -43,7 +53,9 @@ public final class HostKeyPolicy {
                 port,
                 expected.algorithm(),
                 identity.algorithm());
-        prompt.reviewChange(expected, identity);
+        if (canPrompt) {
+            prompt.reviewChange(expected, identity);
+        }
         return HostKeyVerificationResult.rejected(identity, HostKeyVerificationStatus.CHANGED_KEY);
     }
 

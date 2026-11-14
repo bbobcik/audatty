@@ -2,6 +2,7 @@ package cz.auderis.audatty.ssh;
 
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult;
+import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelExec;
@@ -50,12 +51,22 @@ public final class ApacheMinaSshConnectionSetup {
     /** Proves possession of the selected key using a fresh direct login with no session channel. */
     public SshConnectionBinding verifySelectedKey(SshConnectionParameters parameters, String expectedFingerprint)
             throws IOException {
+        return verifySelectedKey(parameters, expectedFingerprint, false);
+    }
+
+    SshConnectionBinding verifySelectedKeyWithKnownHost(SshConnectionParameters parameters, String expectedFingerprint)
+            throws IOException {
+        return verifySelectedKey(parameters, expectedFingerprint, true);
+    }
+
+    private SshConnectionBinding verifySelectedKey(SshConnectionParameters parameters, String expectedFingerprint,
+                                                   boolean requireKnownHost) throws IOException {
         if (!(parameters.authentication() instanceof SshAuthentication.PublicKeyFile)
                 || expectedFingerprint == null || !expectedFingerprint.startsWith("SHA256:")) {
             throw new IllegalArgumentException("Selected-key verification requires a private key file and SHA-256 fingerprint");
         }
         try (var transport = authenticate(parameters, SshSessionAuthentication.Purpose.KEY_VERIFICATION,
-                ShellConnectionEvents.NONE, expectedFingerprint)) {
+                ShellConnectionEvents.NONE, expectedFingerprint, requireKnownHost)) {
             return transport.binding();
         }
     }
@@ -77,11 +88,12 @@ public final class ApacheMinaSshConnectionSetup {
 
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
                                                ShellConnectionEvents events) throws IOException {
-        return authenticate(parameters, purpose, events, null);
+        return authenticate(parameters, purpose, events, null, false);
     }
 
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
-                                               ShellConnectionEvents events, String expectedFingerprint) throws IOException {
+                                               ShellConnectionEvents events, String expectedFingerprint,
+                                               boolean requireKnownHost) throws IOException {
         checkInterrupted();
         SshClient client = clientFactory.get();
         ClientSession session = null;
@@ -90,9 +102,11 @@ public final class ApacheMinaSshConnectionSetup {
             var direct = SshDirectConnectionConfig.resolve(client, parameters);
             client.setServerKeyVerifier((_, _, key) -> {
                 try {
-                    var result = hostKeyPolicy.verify(parameters.host(), parameters.port(), key);
+                    var result = requireKnownHost
+                            ? hostKeyPolicy.verifyKnownHost(parameters.host(), parameters.port(), key)
+                            : hostKeyPolicy.verify(parameters.host(), parameters.port(), key);
                     verification.set(result);
-                    return result.accepted();
+                    return result.accepted() && (!requireKnownHost || result.status() == HostKeyVerificationStatus.KNOWN_MATCH);
                 } catch (IOException failure) {
                     log.warn("SSH host-key verification failed purpose={} type={}", purpose, failure.getClass().getSimpleName());
                     return false;

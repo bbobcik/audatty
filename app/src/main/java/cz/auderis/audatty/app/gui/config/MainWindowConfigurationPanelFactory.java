@@ -269,6 +269,8 @@ public final class MainWindowConfigurationPanelFactory {
         connectButton.addActionListener(event -> controller.openSession(frame, server));
         JButton sftpButton = new JButton("SFTP Transfer");
         sftpButton.addActionListener(event -> controller.openSftpTransfer(frame, server));
+        JButton enrollmentButton = new JButton("SSH Key Enrollment…");
+        enrollmentButton.addActionListener(event -> controller.reviewKeyEnrollment(frame, server));
         model.registerSaveAction(tabId, () -> {
             SavedServerProfile old = server.profile();
             final McpAccessPreset selectedAccessPreset = (McpAccessPreset) mcpAccessPreset.getSelectedItem();
@@ -282,7 +284,8 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerRevertAction(tabId, () -> mcpAccessPreset.setSelectedItem(server.profile()
                                                                                       .mcpAccessPreset()));
         panel.add(connectButton, "skip, split 2, right");
-        panel.add(sftpButton, "right");
+        panel.add(sftpButton, "right, wrap");
+        panel.add(enrollmentButton, "skip, right");
         return panel;
     }
 

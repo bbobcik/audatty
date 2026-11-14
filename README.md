@@ -124,6 +124,15 @@ Closing or reconnecting a session requires an active control grant for that sess
 The MCP diagnostics log contains connection state changes for currently visible sessions.
 Credentials, private key paths, raw terminal contents, raw probe output, and scrollback are not exposed.
 
+## SSH key enrollment
+
+Open **SSH Key Enrollment…** from the saved server's **Main** tab to review the host, port, and account.
+Choose one supported private key file or generate an Ed25519 key in a new owner-only local file.
+Generated files have no passphrase, and Audatty refuses generation if it cannot establish owner-only access.
+Give the displayed public key to the server administrator or install it through the account's approved process.
+Keep existing access until **Verify Login** succeeds using the selected key and the saved SSH host pin.
+Direct remote installation and rotation require a qualified server backend that can enforce ownership and an atomic revision check.
+
 ## Project Layout
 
 - `app` - Swing entry point, main window bootstrap, Guice assembly, menus/actions, preferences UI, connect UI, and
