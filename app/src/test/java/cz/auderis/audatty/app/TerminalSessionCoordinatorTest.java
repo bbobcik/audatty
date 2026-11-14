@@ -834,7 +834,7 @@ class TerminalSessionCoordinatorTest {
         FakeConnector connector = new FakeConnector();
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
-        List<TerminalSessionStatus> statuses = new ArrayList<>();
+        List<TerminalSessionStatus> statuses = new java.util.concurrent.CopyOnWriteArrayList<>();
         coordinator.setStatusConsumer(statuses::add);
         coordinator.connect(parameters());
         awaitConnection(connector, coordinator);
