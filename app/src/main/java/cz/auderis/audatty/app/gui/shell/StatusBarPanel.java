@@ -21,6 +21,7 @@ public final class StatusBarPanel extends JPanel {
     @Inject
     public StatusBarPanel() {
         super(new MigLayout("fillx, insets 4 8 4 8", "[grow][][]", ""));
+        statusLabel.putClientProperty("html.disable", true);
         add(statusLabel, "growx");
         retryShutdown.setVisible(false);
         add(retryShutdown);

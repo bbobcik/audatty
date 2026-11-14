@@ -33,6 +33,7 @@ class MainMenuFactoryTest {
                 action("Find in Terminal"),
                 action("Capture Terminal"),
                 action("Command History"),
+                action("Set Profile Environment"),
                 action("Application Preferences"),
                 action("Focus Connection Tree"),
                 action("Application log"),

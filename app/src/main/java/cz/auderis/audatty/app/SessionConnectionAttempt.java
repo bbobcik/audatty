@@ -56,6 +56,7 @@ final class SessionConnectionAttempt {
     }
     // Published on the EDT; read only there.
     SshShellSession handle;
+    volatile java.util.Optional<cz.auderis.audatty.ssh.SshConnectionBinding> verifiedBinding = java.util.Optional.empty();
     boolean inputRejectionReported;
     long inputRejectionReportedAt;
 

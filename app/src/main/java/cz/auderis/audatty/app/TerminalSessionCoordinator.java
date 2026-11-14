@@ -87,6 +87,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private Exception cleanupFailure;
     private boolean hasAttemptedConnection;
     private volatile boolean closed;
+    private volatile ExecutionContext.Environment environment = ExecutionContext.Environment.UNSPECIFIED;
     private volatile SessionConnectionAttempt currentAttempt;
     private volatile SshConnectionParameters reconnectParameters;
     private volatile ScheduledFuture<?> antiIdleTask;
@@ -124,6 +125,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 ? new DefaultTerminalFeaturePolicyService()
                 : terminalFeaturePolicyService;
         this.rawCommunicationCapture = new RawCommunicationCaptureBuffer();
+        terminalPanel.setPastePolicyEvaluator(context ->
+                this.terminalFeaturePolicyService.decidePaste(executionContext().pasteContext(context)));
         terminalPanel.setPasteTargetGuard(() -> captureInputTarget());
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual()
                                                                                  .name("audatty-anti-idle-", 0)
@@ -392,6 +395,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         attempt.handle = session;
+        attempt.verifiedBinding = session.connectionBinding();
         reconnectParameters = reusable;
         if (attempt.output.open() && attempt.publishIfLive()) {
             TerminalSize currentSize = terminalPanel.currentTerminalSize();
@@ -818,7 +822,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     final BooleanSupplier captureInputTarget() {
         SessionConnectionAttempt attempt = currentAttempt;
         boolean installed = attempt != null && currentState == SshConnectionState.CONNECTED;
-        return () -> installed && attempt == currentAttempt && !attempt.terminalSignalled();
+        ExecutionContext.Environment acceptedEnvironment = environment;
+        return () -> installed && attempt == currentAttempt && !attempt.terminalSignalled()
+                && acceptedEnvironment == environment;
+    }
+
+    void setEnvironment(ExecutionContext.Environment environment) {
+        this.environment = environment;
+    }
+
+    ExecutionContext executionContext() {
+        SessionConnectionAttempt attempt = currentAttempt;
+        return new ExecutionContext(environment, attempt == null || attempt.terminalSignalled()
+                ? java.util.Optional.empty() : attempt.verifiedBinding);
     }
 
     java.util.Optional<SessionCredentialCache> currentCredentialCache() {

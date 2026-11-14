@@ -752,6 +752,11 @@ servers.
 
 ## Active Session Runtime State
 
+Set a saved profile's local environment from `Connection > Set Profile Environment`.
+The application stores the classification under the profile directory using the source and profile identifiers.
+Production sessions review paste findings even when the profile normally allows the paste.
+An existing rule that rejects multiline paste still applies.
+
 Active sessions are runtime-only children of saved servers in the connection
 manager tree. They are not persisted.
 

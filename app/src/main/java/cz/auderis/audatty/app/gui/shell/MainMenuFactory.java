@@ -25,6 +25,7 @@ public final class MainMenuFactory {
             Action findAction,
             Action captureAction,
             Action commandHistoryAction,
+            Action environmentAction,
             Action preferencesAction,
             Action focusConnectionTreeAction,
             Action diagnosticsAction,
@@ -42,6 +43,7 @@ public final class MainMenuFactory {
         connection.add(new JMenuItem(actions.disconnect()));
         connection.add(new JMenuItem(actions.reconnect()));
         connection.add(new JMenuItem(actions.closeSession()));
+        connection.add(new JMenuItem(environmentAction));
         connection.addSeparator();
         connection.add(new JMenuItem(actions.addGroup()));
         connection.add(new JMenuItem(actions.addServer()));

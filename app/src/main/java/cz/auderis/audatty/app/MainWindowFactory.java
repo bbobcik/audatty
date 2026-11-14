@@ -352,6 +352,7 @@ public final class MainWindowFactory {
         ensureActions(frame);
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
+        final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
@@ -364,6 +365,7 @@ public final class MainWindowFactory {
                 findAction,
                 captureAction,
                 commandHistoryAction,
+                environmentAction,
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
@@ -520,7 +522,8 @@ public final class MainWindowFactory {
                                            .map(PasteInspectionFinding::explanation)
                                            .distinct()
                                            .toList();
-        String message = "Review paste before sending it to the terminal." + System.lineSeparator() + System.lineSeparator() + String.join(System.lineSeparator(), findingLines);
+        String message = "Review paste before sending it to " + session.coordinator.executionContext().statusText()
+                + System.lineSeparator() + System.lineSeparator() + String.join(System.lineSeparator(), findingLines);
         Object[] options = { "Cancel", "Paste", "Strip final newline", "Paste line by line", "Open in editor" };
         JOptionPane pane = new JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[0]);
         showSessionPrompt(session, pane.createDialog(frame, "Review Paste"));
@@ -973,9 +976,8 @@ public final class MainWindowFactory {
                                                                               .select(parserPluginId);
         TerminalPanel terminalPanel = new TerminalPanel(terminalScreen, parserPlugin);
         terminalPanel.applyPreferences(toTerminalPanelPreferences(effective.terminalPreferences()));
-        terminalPanel.setPastePolicyEvaluator(terminalFeaturePolicyService::decidePaste);
-
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
+        coordinator.setEnvironment(localEnvironment(serverNode));
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, coordinator, activation));
         final String sessionId = UUID.randomUUID()
                                      .toString();
@@ -1770,7 +1772,43 @@ public final class MainWindowFactory {
                                                    .snapshot()
                                                    .discrepancies()
                                                    .isEmpty() ? "" : " | SEMANTIC: CHECK";
-        statusBarPanel.setStatusText(session.status.displayText() + " | " + keyMode + semanticStatus);
+        statusBarPanel.setStatusText(session.status.displayText() + " | " + session.coordinator.executionContext().statusText()
+                + " | " + keyMode + semanticStatus);
+    }
+
+    private ExecutionContext.Environment localEnvironment(ServerNode server) {
+        if (!server.persisted() && "internal".equals(server.sourceId())) {
+            return ExecutionContext.Environment.UNSPECIFIED;
+        }
+        return LocalEnvironmentSettings.read(connectionNodeKey(server).externalForm());
+    }
+
+    private void chooseEnvironment(JFrame frame) {
+        var node = selectedTreeNode().orElse(null);
+        if (node != null && node.getUserObject() instanceof ActiveSessionNode
+                && node.getParent() instanceof DefaultMutableTreeNode parent) {
+            node = parent;
+        }
+        if (node == null || !(node.getUserObject() instanceof ServerNode server)
+                || (!server.persisted() && "internal".equals(server.sourceId()))) {
+            JOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
+                    "Profile Environment", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        Object choice = JOptionPane.showInputDialog(frame, "Environment for the selected profile",
+                "Profile Environment", JOptionPane.QUESTION_MESSAGE, null,
+                ExecutionContext.Environment.values(), localEnvironment(server));
+        if (choice instanceof ExecutionContext.Environment environment) {
+            try {
+                LocalEnvironmentSettings.write(connectionNodeKey(server).externalForm(), environment);
+            } catch (IOException | RuntimeException exception) {
+                JOptionPane.showMessageDialog(frame, "The environment could not be saved.",
+                        "Profile Environment", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            activeSessions(node).forEach(session -> session.coordinator.setEnvironment(environment));
+            selectedSession().ifPresent(this::updateStatus);
+        }
     }
 
     private Optional<Object> selectedUserObject() {
