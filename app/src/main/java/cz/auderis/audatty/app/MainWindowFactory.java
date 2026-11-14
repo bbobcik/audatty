@@ -277,7 +277,7 @@ public final class MainWindowFactory {
     }
 
     private void requestExit() {
-        if (canLeaveEditor()) shutdown.request();
+        if (canLeaveEditor() && (inputSequenceDialog == null || inputSequenceDialog.canClose())) shutdown.request();
     }
 
     private boolean confirmApplicationExit(JFrame frame) {
@@ -663,18 +663,20 @@ public final class MainWindowFactory {
     /**
      * Persists the save input sequences state from the current view.
      */
-    private void saveInputSequences(JFrame frame, List<InputSequence> sequences) {
+    private boolean saveInputSequences(JFrame frame, List<InputSequence> sequences) {
         if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
-            return;
+            return false;
         }
         try {
-            settings = settings.withInputSequences(sequences);
-            settingsStore.save(settings);
+            var candidate = settings.withInputSequences(sequences);
+            settingsStore.save(candidate);
+            settings = candidate;
             log.info("Input sequences saved sequenceCount={}", sequences.size());
+            return true;
         } catch (IOException exception) {
-            log.warn("Unable to save input sequences", exception);
-            final String errorMessage = exception.getMessage();
-            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            configurationProblem(inputSequenceDialog == null ? frame : inputSequenceDialog, "Save input sequences",
+                    "INPUT_SEQUENCE_WRITE_FAILED", "Check the Audatty profile directory and free disk space, then retry.");
+            return false;
         }
     }
 

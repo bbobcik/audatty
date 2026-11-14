@@ -2,7 +2,6 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.InputSequence;
-import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.DefaultListCellRenderer;
@@ -19,85 +18,96 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
 import javax.swing.WindowConstants;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 
-/**
- * Provides input sequence dialog behavior for desktop application code.
- */
-
-@Slf4j
+/** Edits saved input sequences and reviews a single draft for replay. */
 final class InputSequenceDialog extends JDialog {
-
     private static final long serialVersionUID = 1L;
 
-    private final transient Consumer<List<InputSequence>> saver;
+    private final transient Predicate<List<InputSequence>> saver;
     private final InputTargetControl target;
-    private final DefaultListModel<InputSequence> listModel;
-    private final JList<InputSequence> sequenceList;
-    private final JTextField nameField;
-    private final JTextArea textArea;
+    private final DefaultListModel<Draft> rows = new DefaultListModel<>();
+    private final JList<Draft> sequenceList = new JList<>(rows);
+    private final JTextField nameField = new JTextField(24);
+    private final JTextArea textArea = new JTextArea(12, 48);
+    private final JButton save = new JButton("Save");
+    private final JButton remove = new JButton("Remove");
+    private final JButton replay = new JButton("Replay");
+    private final JLabel status = new JLabel(" ");
+    private transient List<Draft> baseline;
+    private boolean loading;
+    private boolean reviewing;
+    private boolean closing;
 
-    InputSequenceDialog(
-            JFrame owner,
-            List<InputSequence> sequences,
-            Consumer<List<InputSequence>> saver,
-            InputTargetControl target
-    ) {
+    InputSequenceDialog(JFrame owner, List<InputSequence> sequences, Predicate<List<InputSequence>> saver,
+                        InputTargetControl target) {
         super(owner, "Input Sequences", false);
         this.saver = saver;
         this.target = target;
-        this.listModel = new DefaultListModel<>();
-        sequences.forEach(listModel::addElement);
-        this.sequenceList = new JList<>(listModel);
-        this.nameField = new JTextField(24);
-        this.textArea = new JTextArea(12, 48);
-
-        setDefaultCloseOperation(WindowConstants.HIDE_ON_CLOSE);
+        baseline = sequences.stream().map(Draft::from).toList();
+        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent event) {
+                if (canClose()) setVisible(false);
+            }
+        });
         setContentPane(contentPane());
         getContentPane().setPreferredSize(new Dimension(820, 520));
         pack();
         setLocationRelativeTo(owner);
-        if (!listModel.isEmpty()) {
-            sequenceList.setSelectedIndex(0);
-        }
+        resetDraft();
     }
 
-    /**
-     * Coordinates the content pane helper behavior for the surrounding workflow.
-     */
     private JPanel contentPane() {
         sequenceList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         sequenceList.setCellRenderer(new SequenceCellRenderer());
         sequenceList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
-                loadSelectedSequence();
-            }
+            if (!event.getValueIsAdjusting()) showSelection();
         });
+        var edits = new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { updateSelection(); }
+            @Override public void removeUpdate(DocumentEvent event) { updateSelection(); }
+            @Override public void changedUpdate(DocumentEvent event) { updateSelection(); }
+        };
+        nameField.getDocument().addDocumentListener(edits);
+        textArea.getDocument().addDocumentListener(edits);
 
         JPanel editor = new JPanel(new MigLayout("fill, insets 8", "[][grow]", "[][grow]"));
-        editor.add(new JLabel("Name"));
+        var nameLabel = new JLabel("Name");
+        nameLabel.setLabelFor(nameField);
+        editor.add(nameLabel);
         editor.add(nameField, "growx, wrap");
-        editor.add(new JLabel("Text"), "top");
+        var textLabel = new JLabel("Text");
+        textLabel.setLabelFor(textArea);
+        editor.add(textLabel, "top");
         editor.add(new JScrollPane(textArea), "grow, wrap");
 
-        JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[][][][grow][]", ""));
-        JButton addButton = new JButton("New");
-        addButton.addActionListener(event -> addSequence());
-        JButton saveButton = new JButton("Save");
-        saveButton.addActionListener(event -> saveSelectedSequence());
-        JButton deleteButton = new JButton("Delete");
-        deleteButton.addActionListener(event -> deleteSelectedSequence());
-        JButton replayButton = new JButton("Replay");
-        replayButton.addActionListener(event -> replaySelectedSequence());
-        buttons.add(addButton);
-        buttons.add(saveButton);
-        buttons.add(deleteButton);
-        buttons.add(replayButton, "skip, right");
+        JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[][][][0,grow][]", ""));
+        var add = new JButton("New");
+        add.addActionListener(event -> {
+            rows.addElement(Draft.from(new InputSequence("", "New Sequence", "")));
+            sequenceList.setSelectedIndex(rows.size() - 1);
+            nameField.requestFocusInWindow();
+        });
+        save.addActionListener(event -> saveAll());
+        remove.addActionListener(event -> removeSelection());
+        replay.addActionListener(event -> replaySelection());
+        buttons.add(add);
+        buttons.add(save);
+        buttons.add(remove);
+        buttons.add(status, "growx");
+        buttons.add(replay);
 
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(target, BorderLayout.NORTH);
@@ -107,99 +117,126 @@ final class InputSequenceDialog extends JDialog {
         return panel;
     }
 
-    /**
-     * Loads the load selected sequence state into the current view.
-     */
-    private void loadSelectedSequence() {
-        InputSequence selected = sequenceList.getSelectedValue();
-        if (selected == null) {
-            nameField.setText("");
-            textArea.setText("");
-            return;
-        }
-        nameField.setText(selected.name());
-        textArea.setText(selected.text());
-    }
-
-    /**
-     * Coordinates the add sequence helper behavior for the surrounding workflow.
-     */
-    private void addSequence() {
-        InputSequence sequence = new InputSequence("", "New Sequence", "");
-        listModel.addElement(sequence);
-        sequenceList.setSelectedIndex(listModel.size() - 1);
-        log.debug("Input sequence added sequenceCount={}", listModel.size());
-        saveAll();
-    }
-
-    /**
-     * Persists the save selected sequence state from the current view.
-     */
-    private boolean saveSelectedSequence() {
-        int index = sequenceList.getSelectedIndex();
-        if (index < 0) {
-            return false;
-        }
+    private void resetDraft() {
+        loading = true;
         try {
-            final String sequenceName = nameField.getText()
-                                                 .trim();
-            final String sequenceText = textArea.getText();
-            InputSequence updated = listModel.get(index)
-                                             .withNameAndText(sequenceName, sequenceText);
-            listModel.set(index, updated);
-            sequenceList.setSelectedIndex(index);
-            saveAll();
-            log.debug("Input sequence saved index={} characterCount={}", index, updated.text()
-                                                                                       .length());
-            return true;
-        } catch (IllegalArgumentException exception) {
-            log.warn("Input sequence validation failed", exception);
-            final String errorMessage = exception.getMessage();
-            ResizableOptionPane.showMessageDialog(this, errorMessage, "Input Sequence", JOptionPane.ERROR_MESSAGE);
-            return false;
+            rows.clear();
+            baseline.forEach(rows::addElement);
+            if (!rows.isEmpty()) sequenceList.setSelectedIndex(0);
+        } finally {
+            loading = false;
         }
+        showSelection();
     }
 
-    /**
-     * Deletes the selected delete selected sequence state after validation.
-     */
-    private void deleteSelectedSequence() {
+    private void showSelection() {
+        if (loading) return;
+        Draft selected = sequenceList.getSelectedValue();
+        loading = true;
+        try {
+            nameField.setText(selected == null ? "" : selected.name());
+            textArea.setText(selected == null ? "" : selected.text());
+        } finally {
+            loading = false;
+        }
+        refreshActions();
+    }
+
+    private void updateSelection() {
         int index = sequenceList.getSelectedIndex();
-        if (index < 0) {
-            return;
-        }
-        listModel.remove(index);
-        if (!listModel.isEmpty()) {
-            sequenceList.setSelectedIndex(Math.min(index, listModel.size() - 1));
-        }
-        log.debug("Input sequence deleted index={} sequenceCount={}", index, listModel.size());
-        saveAll();
+        if (loading || index < 0 || index >= rows.size()) return;
+        rows.set(index, new Draft(rows.get(index).id(), nameField.getText(), textArea.getText()));
+        refreshActions();
     }
 
-    /**
-     * Coordinates the replay selected sequence helper behavior for the surrounding workflow.
-     */
-    private void replaySelectedSequence() {
-        if (saveSelectedSequence()) {
-            InputSequence selected = sequenceList.getSelectedValue();
-            if (selected != null && !selected.text()
-                                             .isEmpty()) {
-                log.info("Input sequence replay requested index={} characterCount={}", sequenceList.getSelectedIndex(), selected.text()
-                                                                                                                                .length());
-                target.review((coordinator, destination) -> reviewReplay(coordinator, destination, selected.text()));
+    private void removeSelection() {
+        int index = sequenceList.getSelectedIndex();
+        if (index < 0) return;
+        loading = true;
+        try {
+            rows.remove(index);
+            sequenceList.setSelectedIndex(Math.min(index, rows.size() - 1));
+        } finally {
+            loading = false;
+        }
+        showSelection();
+    }
+
+    private boolean isDirty() {
+        return !baseline.equals(Collections.list(rows.elements()));
+    }
+
+    private void refreshActions() {
+        boolean selected = sequenceList.getSelectedIndex() >= 0;
+        nameField.setEnabled(selected);
+        textArea.setEnabled(selected);
+        remove.setEnabled(selected);
+        replay.setEnabled(selected && !textArea.getText().isEmpty() && !reviewing);
+        save.setEnabled(isDirty());
+        status.setText(isDirty() ? "Unsaved changes" : " ");
+    }
+
+    private boolean saveAll() {
+        var candidate = new ArrayList<InputSequence>(rows.size());
+        for (int index = 0; index < rows.size(); index++) {
+            var draft = rows.get(index);
+            if (draft.name().isBlank()) {
+                sequenceList.setSelectedIndex(index);
+                ResizableOptionPane.showMessageDialog(this, "Enter a name for the selected sequence.",
+                        "Input Sequence", JOptionPane.WARNING_MESSAGE);
+                nameField.requestFocusInWindow();
+                return false;
             }
+            candidate.add(new InputSequence(draft.id(), draft.name().trim(), draft.text()));
+        }
+        if (!saver.test(List.copyOf(candidate))) return false;
+        int selected = sequenceList.getSelectedIndex();
+        baseline = candidate.stream().map(Draft::from).toList();
+        resetDraft();
+        sequenceList.setSelectedIndex(selected);
+        return true;
+    }
+
+    boolean canClose() {
+        if (reviewing || closing) return false;
+        if (!isDirty()) return true;
+        closing = true;
+        try {
+            Object[] options = {"Save", "Discard", "Stay"};
+            int choice = ResizableOptionPane.showOptionDialog(this, "Save changes to input sequences before closing?",
+                    "Unsaved Input Sequences", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                    null, options, options[2]);
+            if (choice == 0) return saveAll();
+            if (choice == 1) {
+                resetDraft();
+                return true;
+            }
+            return false;
+        } finally {
+            closing = false;
+        }
+    }
+
+    private void replaySelection() {
+        Draft selected = sequenceList.getSelectedValue();
+        if (reviewing || selected == null || selected.text().isEmpty()) return;
+        reviewing = true;
+        refreshActions();
+        try {
+            target.review((coordinator, destination) -> reviewReplay(coordinator, destination, selected.text()));
+        } finally {
+            reviewing = false;
+            refreshActions();
         }
     }
 
     private void reviewReplay(TerminalSessionCoordinator coordinator, String destination, String template) {
-        var stillCurrent = coordinator.captureInputTarget();
-        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        var stillCurrent = target.captureReviewGuard(coordinator);
+        var values = new LinkedHashMap<String, String>();
         try {
             for (var parameter : ProcedureParameters.parameters(template)) {
                 String value = ResizableOptionPane.showInputDialog(this, parameter.label(), "Procedure Parameter", JOptionPane.QUESTION_MESSAGE);
-                if (value == null || !stillCurrent.getAsBoolean()) {
-                    return;
-                }
+                if (value == null || !stillCurrent.getAsBoolean()) return;
                 values.put(parameter.name(), value);
             }
             var expanded = ProcedureParameters.expand(template, values);
@@ -210,58 +247,38 @@ final class InputSequenceDialog extends JDialog {
             }
             var preview = new JTextArea(destination + "\n\n" + expanded.get(), 10, 58);
             preview.setEditable(false);
-            Object[] choices = { "Replay", "Cancel" };
+            Object[] choices = {"Replay", "Cancel"};
             if (ResizableOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0
                     && stillCurrent.getAsBoolean()) {
                 coordinator.replayInputSequence(expanded.get());
             }
-        } catch (IllegalArgumentException exception) {
-            ResizableOptionPane.showMessageDialog(this, exception.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
+        } catch (IllegalArgumentException failure) {
+            ResizableOptionPane.showMessageDialog(this, failure.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
         }
-    }
-
-    /**
-     * Persists the save all state from the current view.
-     */
-    private void saveAll() {
-        List<InputSequence> sequences = new ArrayList<>(listModel.size());
-        for (int i = 0; i < listModel.size(); i++) {
-            sequences.add(listModel.get(i));
-        }
-        log.trace("Persisting input sequences sequenceCount={}", sequences.size());
-        saver.accept(List.copyOf(sequences));
     }
 
     void showDialog() {
         target.refresh();
-        log.info("Input sequence dialog opened sequenceCount={}", listModel.size());
         setVisible(true);
         toFront();
     }
 
-    /**
-     * Provides sequence cell renderer behavior for desktop application code.
-     */
-    private static final class SequenceCellRenderer extends DefaultListCellRenderer {
+    private record Draft(String id, String name, String text) {
+        static Draft from(InputSequence saved) {
+            return new Draft(saved.id(), saved.name(), saved.text());
+        }
+    }
 
+    private static final class SequenceCellRenderer extends DefaultListCellRenderer {
         private static final long serialVersionUID = 1L;
 
         @Override
-        public Component getListCellRendererComponent(
-                JList<?> list,
-                Object value,
-                int index,
-                boolean isSelected,
-                boolean cellHasFocus
-        ) {
-            Component component = super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-            if (component instanceof JLabel label && value instanceof InputSequence sequence) {
-                label.setText(sequence.name());
-            }
-            return component;
+        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                       boolean isSelected, boolean cellHasFocus) {
+            super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
+            if (value instanceof Draft draft) setText(draft.name().isBlank() ? "Unnamed sequence" : draft.name());
+            return this;
         }
-
     }
-
 }

@@ -57,10 +57,17 @@ final class InputTargetControl extends JPanel {
     }
 
     void review(BiConsumer<TerminalSessionCoordinator, String> operation) {
+        refresh();
         Binding target = binding;
         if (target != null && target.current().getAsBoolean()) {
             operation.accept(target.session().coordinator, label.getText());
         }
         refresh();
+    }
+
+    BooleanSupplier captureReviewGuard(TerminalSessionCoordinator coordinator) {
+        Binding reviewed = binding;
+        return () -> reviewed != null && binding == reviewed
+                && reviewed.session().coordinator == coordinator && reviewed.current().getAsBoolean();
     }
 }
