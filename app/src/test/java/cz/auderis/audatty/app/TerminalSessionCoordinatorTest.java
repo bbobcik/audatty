@@ -19,8 +19,10 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
+import javax.swing.SwingUtilities;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
@@ -34,6 +36,67 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalSessionCoordinatorTest {
+
+    @ParameterizedTest
+    @CsvSource({"1", "16"})
+    void shouldReportOneScreenChangeForOutputAlreadyWaitingOnTheEdt(int chunks) throws Exception {
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(40, 2), 10));
+        List<TerminalSessionStatus> statuses = new ArrayList<>();
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setStatusConsumer(statuses::add);
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> {
+                statuses.clear();
+                connector.listener.onEvent(SshShellSessionEvent.output("\u001B[?1049h".getBytes(StandardCharsets.UTF_8)));
+                for (int index = 0; index < chunks; index++) {
+                    connector.listener.onEvent(SshShellSessionEvent.output(new byte[] {'x'}));
+                }
+            });
+            SwingUtilities.invokeAndWait(() -> {});
+
+            assertThat(panel.visibleText()).startsWith("x".repeat(chunks));
+            assertThat(statuses).singleElement().satisfies(status -> assertThat(status.alternateScreen()).isTrue());
+        }
+    }
+
+    @Test
+    void shouldFinishDeliveringLargeOutputInOrderAcrossEdtTurns() throws Exception {
+        FakeConnector connector = new FakeConnector();
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(40, 2), 256);
+        TerminalPanel panel = new TerminalPanel(screen);
+        CountDownLatch endOfOutput = new CountDownLatch(1);
+        panel.addTitleListener(title -> {
+            if (title.equals("done")) {
+                endOfOutput.countDown();
+            }
+        });
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            StringBuilder output = new StringBuilder();
+            for (int line = 1; line <= 200; line++) {
+                output.append(line).append("\r\n");
+            }
+            for (byte value : output.toString().getBytes(StandardCharsets.US_ASCII)) {
+                connector.listener.onEvent(SshShellSessionEvent.output(new byte[] {value}));
+            }
+            connector.listener.onEvent(SshShellSessionEvent.output("tail\u001B]2;done\u0007".getBytes(StandardCharsets.US_ASCII)));
+
+            assertThat(endOfOutput.await(5, TimeUnit.SECONDS)).isTrue();
+            List<String> displayed = new ArrayList<>();
+            SwingUtilities.invokeAndWait(() -> {
+                for (int line = 0; line <= 200; line++) {
+                    displayed.add(screen.absoluteLineText(line, 0, 39).stripTrailing());
+                }
+            });
+            assertThat(displayed).containsExactlyElementsOf(
+                    java.util.stream.Stream.concat(
+                            java.util.stream.IntStream.rangeClosed(1, 200).mapToObj(Integer::toString),
+                            java.util.stream.Stream.of("tail")).toList());
+        }
+    }
 
     /**
      * Coordinates the should write terminal input to connected session helper behavior for the surrounding workflow.

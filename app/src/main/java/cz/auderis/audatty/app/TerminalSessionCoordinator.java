@@ -68,6 +68,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
     private final SessionInputWriter inputWriter;
+    private final SessionOutputQueue outputQueue;
     private final AtomicBoolean closed = new AtomicBoolean(false);
     private final List<String> failedForwardingRules = new CopyOnWriteArrayList<>();
     private volatile SshShellSession activeSession;
@@ -80,6 +81,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     };
     private volatile TerminalClipboardRequestHandler clipboardRequestHandler = TerminalClipboardRequestHandler.DENY;
     private volatile SshConnectionState currentState = SshConnectionState.DISCONNECTED;
+    private volatile boolean lastAlternateScreen;
 
     @Inject
     public TerminalSessionCoordinator(TerminalPanel terminalPanel, SshShellSessionConnector connector) {
@@ -106,6 +108,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                                                                                  .name("audatty-anti-idle-", 0)
                                                                                  .factory());
         this.inputWriter = new SessionInputWriter(SessionInputWriter.DEFAULT_CAPACITY, this::handleWriteFailure);
+        this.outputQueue = new SessionOutputQueue(this::applyOutput, this::publishOutputState);
         terminalPanel.addInputListener(new TerminalInputListener() {
 
             /**
@@ -564,6 +567,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         log.info("Terminal session coordinator closing");
+        outputQueue.close();
         disconnect();
         connectionExecutor.shutdown();
         antiIdleExecutor.shutdownNow();
@@ -603,9 +607,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private void reportStatus(SshConnectionState state, String message) {
         currentState = state;
         semanticModel.recordConnectionState(state.name());
-        semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
-        TerminalSessionStatus status = new TerminalSessionStatus(state, message, terminalPanel.alternateScreen());
-        SwingUtilities.invokeLater(() -> statusConsumer.accept(status));
+        SwingUtilities.invokeLater(() -> {
+            lastAlternateScreen = terminalPanel.alternateScreen();
+            semanticModel.recordAlternateScreen(lastAlternateScreen);
+            statusConsumer.accept(new TerminalSessionStatus(state, message, lastAlternateScreen));
+        });
     }
 
     /**
@@ -817,13 +823,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     private void handleEvent(SshShellSessionEvent event) {
         if (event.type() == SshShellSessionEventType.OUTPUT) {
-            semanticModel.recordBytesReceived(event.bytes().length);
-            SwingUtilities.invokeLater(() -> {
-                final boolean outputDisplayed = terminalPanel.acceptOutput(event.bytes());
-                rawCommunicationCapture.captureIncoming(event.bytes(), outputDisplayed);
-                semanticModel.recordAlternateScreen(terminalPanel.alternateScreen());
-                statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), terminalPanel.alternateScreen()));
-            });
+            outputQueue.accept(event.bytes());
         } else if (event.type() == SshShellSessionEventType.STATE) {
             log.info("SSH session state changed to {}", event.message());
             SshConnectionState state = parseState(event.message());
@@ -856,6 +856,21 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             stopAntiIdle();
             activeSession = null;
             reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
+        }
+    }
+
+    private void applyOutput(byte[] bytes) {
+        semanticModel.recordBytesReceived(bytes.length);
+        final boolean outputDisplayed = terminalPanel.acceptOutput(bytes);
+        rawCommunicationCapture.captureIncoming(bytes, outputDisplayed);
+    }
+
+    private void publishOutputState() {
+        boolean alternateScreen = terminalPanel.alternateScreen();
+        if (!closed.get() && alternateScreen != lastAlternateScreen) {
+            lastAlternateScreen = alternateScreen;
+            semanticModel.recordAlternateScreen(alternateScreen);
+            statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), alternateScreen));
         }
     }
 

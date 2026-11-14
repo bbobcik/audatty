@@ -744,6 +744,10 @@ Still deferred after Phase 2:
 
 ### Session Input Path
 
+The SSH reader delivers ordered output through a bounded queue.
+Swing processes short batches on the event dispatch thread and updates the session status when the screen mode changes.
+When the queue fills, the SSH reader waits for space so terminal bytes stay in order.
+
 - Terminal input, anti-idle writes, and window-change requests are queued per session and written by one virtual thread, so a blocked SSH channel never stalls the Swing event dispatch thread.
 - The queue is bounded; when it is full, new input is dropped and logged instead of blocking the UI.
 - Closing a session closes its coordinator, which disconnects the SSH session and stops the connection, anti-idle, and writer threads.
