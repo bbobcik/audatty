@@ -43,3 +43,15 @@ Capture is local, bounded, and starts only when the user explicitly opens the vi
 Closing the viewer clears the captured packets.
 An accepted sensitive send closes the current viewer and disables raw capture for that connection attempt.
 Remote echo may appear on the interactive terminal, but no subsequent bytes from that attempt are eligible for raw capture.
+
+## Sudo companion evaluation
+
+Keep the companion optional and separate from the credential cache.
+`sudo -A` can invoke an unprivileged helper and read its response from a private pipe.
+The proposed companion would use a dedicated SSH session channel for one expiring request tied to the active AudaTTY attempt.
+The Swing prompt would use AudaTTY's verified destination and account and treat the helper's prompt text as advisory.
+Send the value only after the operator approves this request and clear pending state on cancel, timeout or disconnect.
+An authenticated host can still misuse a released credential, and a process running as the remote user may impersonate the helper.
+Keep the default terminal flow available when the helper is absent, SSH policy prevents a second session channel, or PAM requires a conversation beyond askpass.
+The existing disposable SSH image lacks sudo, so end-to-end helper, PAM and simultaneous-session behavior remains unverified.
+The findings support a dedicated prototype before adding a companion to the distribution.
