@@ -729,6 +729,19 @@ Still deferred after Phase 2:
 - Full Unicode grapheme and ambiguous-width behavior.
 - Full xterm compatibility.
 
+## Terminal Fidelity Additions (ATY-25)
+
+### Keyboard And Clipboard
+
+- The terminal panel consumes every key event it encodes, so window accelerators and menu mnemonics never fire for keys that were already sent to the server.
+- After a handled key press, the panel suppresses the following key-typed event, so Alt+letter sends `ESC letter` once and application keypad keys are not followed by their digit.
+- Alt+Shift+letter sends ESC followed by the uppercase letter.
+- AltGr chords arrive as Ctrl+Alt key presses that the encoder ignores, so the layout's character (for example `@` or `\` on a Czech keyboard) is typed normally.
+- Shift+Tab sends backtab (`CSI Z`) and Insert sends `CSI 2 ~`.
+- Ctrl+Shift+letter is reserved for application shortcuts and is not sent as a control character.
+- Copy is Ctrl+Shift+C or Ctrl+Insert, and paste is Ctrl+Shift+V or Shift+Insert, so Ctrl+C and Ctrl+V reach the remote application.
+- Main-window accelerators whose plain Ctrl form is a terminal control character (new connection, disconnect, reconnect, close session, copy, paste, focus tree, exit) use Ctrl+Shift.
+
 ## References
 
 - [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)

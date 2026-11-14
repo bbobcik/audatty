@@ -842,11 +842,13 @@ class TerminalPanelTest {
         panel.addSpecialKeyPresentationListener(labels::add);
         panel.setPresentationKeystrokeMode(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
         KeyEvent prefix = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, KeyEvent.CTRL_DOWN_MASK, KeyEvent.VK_B, KeyEvent.CHAR_UNDEFINED);
+        KeyEvent letter = new KeyEvent(panel, KeyEvent.KEY_PRESSED, 0, 0, KeyEvent.VK_T, KeyEvent.CHAR_UNDEFINED);
         KeyEvent typed = new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, 't');
 
         // When
         for (java.awt.event.KeyListener listener : panel.getKeyListeners()) {
             listener.keyPressed(prefix);
+            listener.keyPressed(letter);
             listener.keyTyped(typed);
         }
 

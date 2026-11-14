@@ -29,6 +29,7 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Toolkit;
+import java.awt.datatransfer.Clipboard;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.UnsupportedFlavorException;
@@ -96,6 +97,17 @@ public final class TerminalPanel extends JComponent {
             KeyEvent.VK_F11,
             KeyEvent.VK_F12
     };
+    private static final List<KeyStroke> COPY_KEY_STROKES = List.of(
+            KeyStroke.getKeyStroke(KeyEvent.VK_C, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK),
+            KeyStroke.getKeyStroke(KeyEvent.VK_INSERT, KeyEvent.CTRL_DOWN_MASK));
+    private static final List<KeyStroke> PASTE_KEY_STROKES = List.of(
+            KeyStroke.getKeyStroke(KeyEvent.VK_V, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK),
+            KeyStroke.getKeyStroke(KeyEvent.VK_INSERT, KeyEvent.SHIFT_DOWN_MASK));
+    private static final int SHORTCUT_MODIFIER_MASK = KeyEvent.CTRL_DOWN_MASK
+            | KeyEvent.SHIFT_DOWN_MASK
+            | KeyEvent.ALT_DOWN_MASK
+            | KeyEvent.META_DOWN_MASK
+            | KeyEvent.ALT_GRAPH_DOWN_MASK;
     private static final int DEFAULT_SCROLLBACK = 1_000;
     private static final int SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS = 2_000;
 
@@ -128,6 +140,8 @@ public final class TerminalPanel extends JComponent {
     private transient PresentationKeystrokeMode presentationKeystrokeMode;
     private transient boolean presentationFollowingActive;
     private transient boolean acceptedOutputDisplayed;
+    private transient boolean suppressNextKeyTyped;
+    private transient Clipboard clipboard;
 
     @Inject
     public TerminalPanel() {
@@ -552,9 +566,7 @@ public final class TerminalPanel extends JComponent {
             text = visibleText();
         }
         log.info("Terminal copy requested characters={} lines={}", text.length(), lineCount(text));
-        Toolkit.getDefaultToolkit()
-               .getSystemClipboard()
-               .setContents(new StringSelection(text), null);
+        clipboard().setContents(new StringSelection(text), null);
     }
 
     /**
@@ -562,15 +574,34 @@ public final class TerminalPanel extends JComponent {
      */
     public void pasteClipboardText() {
         try {
-            Object value = Toolkit.getDefaultToolkit()
-                                  .getSystemClipboard()
-                                  .getData(DataFlavor.stringFlavor);
+            Object value = clipboard().getData(DataFlavor.stringFlavor);
             if (value instanceof String text) {
                 emitPasteText(text);
             }
-        } catch (UnsupportedFlavorException | IOException exception) {
+        } catch (UnsupportedFlavorException | IOException | IllegalStateException exception) {
             log.warn("Terminal paste failed", exception);
         }
+    }
+
+    private Clipboard clipboard() {
+        return clipboard != null ? clipboard : Toolkit.getDefaultToolkit()
+                                                      .getSystemClipboard();
+    }
+
+    /**
+     * Replaces the clipboard used by copy and paste gestures.
+     * A {@code null} value restores the system clipboard.
+     */
+    void useClipboard(Clipboard clipboard) {
+        this.clipboard = clipboard;
+    }
+
+    /**
+     * Delivers a key event through key listeners and focused key bindings in
+     * the same order AWT uses for the focus owner.
+     */
+    void dispatchKeyEvent(KeyEvent event) {
+        processKeyEvent(event);
     }
 
     /**
@@ -783,7 +814,7 @@ public final class TerminalPanel extends JComponent {
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent event) {
-                encodeAndEmit(event);
+                handleKeyTyped(event);
             }
 
             /**
@@ -791,23 +822,27 @@ public final class TerminalPanel extends JComponent {
              */
             @Override
             public void keyPressed(KeyEvent event) {
-                encodeAndEmit(event);
+                handleKeyPressed(event);
             }
         });
-        getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("control C"), "copy-visible");
         getActionMap().put("copy-visible", new javax.swing.AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
                 copyVisibleTextToClipboard();
             }
         });
-        getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke("control V"), "paste-clipboard");
         getActionMap().put("paste-clipboard", new javax.swing.AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
                 pasteClipboardText();
             }
         });
+        for (KeyStroke keyStroke : COPY_KEY_STROKES) {
+            getInputMap(WHEN_FOCUSED).put(keyStroke, "copy-visible");
+        }
+        for (KeyStroke keyStroke : PASTE_KEY_STROKES) {
+            getInputMap(WHEN_FOCUSED).put(keyStroke, "paste-clipboard");
+        }
         installTerminalSpecialKeyBindings();
     }
 
@@ -942,27 +977,79 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Encodes a keyboard event and emits the resulting bytes to terminal input
-     * listeners when the event is meaningful to terminal input policy.
+     * Handles a key press that is not routed through the special-key bindings.
+     * <p>
+     * Handled presses are consumed so that window accelerators and menu
+     * mnemonics do not fire for keys the terminal already sent.
+     * The key-typed event that some platforms emit after a handled press (for
+     * example the letter after Alt+letter) is suppressed so the key is not sent
+     * twice.
      */
-    private void encodeAndEmit(KeyEvent event) {
-        if (event.getID() == KeyEvent.KEY_PRESSED && isTerminalSpecialKey(event.getKeyCode())) {
+    private void handleKeyPressed(KeyEvent event) {
+        suppressNextKeyTyped = false;
+        if (isTerminalSpecialKey(event.getKeyCode()) || isLocalShortcut(event)) {
             return;
         }
-        if (event.getID() == KeyEvent.KEY_PRESSED && !specialKeysSentToServer && isTerminalControlKey(event)) {
+        if (!specialKeysSentToServer && isTerminalControlKey(event)) {
+            return;
+        }
+        if (isApplicationShortcut(event)) {
             return;
         }
         inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad())
                     .ifPresent(bytes -> {
-                        emitPresentationKeyLabel(event);
-                        log.trace(
-                                "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
-                                inputKind(event),
-                                event.getKeyCode(),
-                                event.getModifiersEx(),
-                                bytes.length);
-                        emitInput(TerminalInputSource.KEYBOARD, bytes);
+                        emitKeyboardInput(event, bytes);
+                        event.consume();
+                        suppressNextKeyTyped = true;
                     });
+    }
+
+    /**
+     * Handles a key-typed event carrying printable text.
+     */
+    private void handleKeyTyped(KeyEvent event) {
+        if (suppressNextKeyTyped) {
+            suppressNextKeyTyped = false;
+            event.consume();
+            return;
+        }
+        inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad())
+                    .ifPresent(bytes -> {
+                        emitKeyboardInput(event, bytes);
+                        event.consume();
+                    });
+    }
+
+    private void emitKeyboardInput(KeyEvent event, byte[] bytes) {
+        emitPresentationKeyLabel(event);
+        log.trace(
+                "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
+                inputKind(event),
+                event.getKeyCode(),
+                event.getModifiersEx(),
+                bytes.length);
+        emitInput(TerminalInputSource.KEYBOARD, bytes);
+    }
+
+    /**
+     * Returns whether the key press is a terminal-local clipboard shortcut
+     * handled by the panel's focused key bindings.
+     */
+    private boolean isLocalShortcut(KeyEvent event) {
+        final KeyStroke keyStroke = KeyStroke.getKeyStroke(event.getKeyCode(), event.getModifiersEx() & SHORTCUT_MODIFIER_MASK);
+        return COPY_KEY_STROKES.contains(keyStroke) || PASTE_KEY_STROKES.contains(keyStroke);
+    }
+
+    /**
+     * Returns whether the key press is Ctrl+Shift+letter, which is reserved for
+     * application shortcuts instead of being sent as a control character.
+     */
+    private boolean isApplicationShortcut(KeyEvent event) {
+        final int modifiers = event.getModifiersEx() & SHORTCUT_MODIFIER_MASK;
+        final int keyCode = event.getKeyCode();
+        return modifiers == (KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK)
+                && keyCode >= KeyEvent.VK_A
+                && keyCode <= KeyEvent.VK_Z;
     }
 
     /**

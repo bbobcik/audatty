@@ -13,6 +13,13 @@ import java.awt.event.InputEvent;
  */
 public final class MainWindowKeyBindings {
 
+    /**
+     * Modifier set for window accelerators whose plain Ctrl form is a terminal
+     * control character (for example Ctrl+C, Ctrl+D, Ctrl+W) and must reach the
+     * remote shell when a terminal has focus.
+     */
+    private static final int TERMINAL_SAFE_MASK = InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK;
+
     private MainWindowKeyBindings() {
     }
 
@@ -30,16 +37,16 @@ public final class MainWindowKeyBindings {
                                        .getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
         final ActionMap actionMap = frame.getRootPane()
                                          .getActionMap();
-        bind(inputMap, actionMap, "connection.new", KeyStroke.getKeyStroke('N', InputEvent.CTRL_DOWN_MASK), actions.connect());
-        bind(inputMap, actionMap, "connection.disconnect", KeyStroke.getKeyStroke('D', InputEvent.CTRL_DOWN_MASK), actions.disconnect());
-        bind(inputMap, actionMap, "connection.reconnect", KeyStroke.getKeyStroke('R', InputEvent.CTRL_DOWN_MASK), actions.reconnect());
-        bind(inputMap, actionMap, "session.close", KeyStroke.getKeyStroke('W', InputEvent.CTRL_DOWN_MASK), actions.closeSession());
-        bind(inputMap, actionMap, "terminal.copy", KeyStroke.getKeyStroke('C', InputEvent.CTRL_DOWN_MASK), actions.copy());
-        bind(inputMap, actionMap, "terminal.paste", KeyStroke.getKeyStroke('V', InputEvent.CTRL_DOWN_MASK), actions.paste());
+        bind(inputMap, actionMap, "connection.new", KeyStroke.getKeyStroke('N', TERMINAL_SAFE_MASK), actions.connect());
+        bind(inputMap, actionMap, "connection.disconnect", KeyStroke.getKeyStroke('D', TERMINAL_SAFE_MASK), actions.disconnect());
+        bind(inputMap, actionMap, "connection.reconnect", KeyStroke.getKeyStroke('R', TERMINAL_SAFE_MASK), actions.reconnect());
+        bind(inputMap, actionMap, "session.close", KeyStroke.getKeyStroke('W', TERMINAL_SAFE_MASK), actions.closeSession());
+        bind(inputMap, actionMap, "terminal.copy", KeyStroke.getKeyStroke('C', TERMINAL_SAFE_MASK), actions.copy());
+        bind(inputMap, actionMap, "terminal.paste", KeyStroke.getKeyStroke('V', TERMINAL_SAFE_MASK), actions.paste());
         bind(inputMap, actionMap, "terminal.special-keys", KeyStroke.getKeyStroke('K', InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK), actions.specialKeyMode());
         bind(inputMap, actionMap, "application.preferences", KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK), preferencesAction);
-        bind(inputMap, actionMap, "connection.focus-tree", KeyStroke.getKeyStroke('L', InputEvent.CTRL_DOWN_MASK), focusConnectionTreeAction);
-        bind(inputMap, actionMap, "application.exit", KeyStroke.getKeyStroke('Q', InputEvent.CTRL_DOWN_MASK), exitAction);
+        bind(inputMap, actionMap, "connection.focus-tree", KeyStroke.getKeyStroke('L', TERMINAL_SAFE_MASK), focusConnectionTreeAction);
+        bind(inputMap, actionMap, "application.exit", KeyStroke.getKeyStroke('Q', TERMINAL_SAFE_MASK), exitAction);
     }
 
     private static void bind(InputMap inputMap, ActionMap actionMap, String id, KeyStroke keyStroke, Action action) {

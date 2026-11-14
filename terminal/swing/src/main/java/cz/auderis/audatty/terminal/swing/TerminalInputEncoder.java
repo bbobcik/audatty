@@ -93,8 +93,9 @@ public final class TerminalInputEncoder {
         return switch (keyCode) {
             case KeyEvent.VK_ENTER -> bytes("\r");
             case KeyEvent.VK_BACK_SPACE -> bytes("\u007F");
-            case KeyEvent.VK_TAB -> bytes("\t");
+            case KeyEvent.VK_TAB -> bytes((modifiersEx & KeyEvent.SHIFT_DOWN_MASK) != 0 ? "\u001B[Z" : "\t");
             case KeyEvent.VK_ESCAPE -> bytes("\u001B");
+            case KeyEvent.VK_INSERT -> bytes("\u001B[2~");
             case KeyEvent.VK_DELETE -> bytes("\u001B[3~");
             case KeyEvent.VK_UP -> bytes(applicationCursorKeys ? "\u001BOA" : "\u001B[A");
             case KeyEvent.VK_DOWN -> bytes(applicationCursorKeys ? "\u001BOB" : "\u001B[B");
@@ -177,7 +178,8 @@ public final class TerminalInputEncoder {
                  KeyEvent.VK_K, KeyEvent.VK_L, KeyEvent.VK_M, KeyEvent.VK_N, KeyEvent.VK_O,
                  KeyEvent.VK_P, KeyEvent.VK_Q, KeyEvent.VK_R, KeyEvent.VK_S, KeyEvent.VK_T,
                  KeyEvent.VK_U, KeyEvent.VK_V, KeyEvent.VK_W, KeyEvent.VK_X, KeyEvent.VK_Y,
-                 KeyEvent.VK_Z -> String.valueOf((char) ('a' + keyCode - KeyEvent.VK_A));
+                 KeyEvent.VK_Z -> String.valueOf((char) (((modifiersEx & KeyEvent.SHIFT_DOWN_MASK) != 0 ? 'A' : 'a')
+                    + keyCode - KeyEvent.VK_A));
             default -> null;
         };
         return value == null ? Optional.empty() : bytes("\u001B" + value);
