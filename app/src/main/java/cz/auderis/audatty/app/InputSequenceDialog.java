@@ -35,7 +35,7 @@ final class InputSequenceDialog extends JDialog {
     private static final long serialVersionUID = 1L;
 
     private final transient Consumer<List<InputSequence>> saver;
-    private final transient Consumer<String> replayer;
+    private final InputTargetControl target;
     private final DefaultListModel<InputSequence> listModel;
     private final JList<InputSequence> sequenceList;
     private final JTextField nameField;
@@ -45,11 +45,11 @@ final class InputSequenceDialog extends JDialog {
             JFrame owner,
             List<InputSequence> sequences,
             Consumer<List<InputSequence>> saver,
-            Consumer<String> replayer
+            InputTargetControl target
     ) {
         super(owner, "Input Sequences", false);
         this.saver = saver;
-        this.replayer = replayer;
+        this.target = target;
         this.listModel = new DefaultListModel<>();
         sequences.forEach(listModel::addElement);
         this.sequenceList = new JList<>(listModel);
@@ -99,6 +99,7 @@ final class InputSequenceDialog extends JDialog {
         buttons.add(replayButton, "skip, right");
 
         JPanel panel = new JPanel(new BorderLayout());
+        panel.add(target, BorderLayout.NORTH);
         panel.add(new JScrollPane(sequenceList), BorderLayout.WEST);
         panel.add(editor, BorderLayout.CENTER);
         panel.add(buttons, BorderLayout.SOUTH);
@@ -184,7 +185,7 @@ final class InputSequenceDialog extends JDialog {
                                              .isEmpty()) {
                 log.info("Input sequence replay requested index={} characterCount={}", sequenceList.getSelectedIndex(), selected.text()
                                                                                                                                 .length());
-                replayer.accept(selected.text());
+                target.submit(coordinator -> coordinator.replayInputSequence(selected.text()));
             }
         }
     }
@@ -202,6 +203,7 @@ final class InputSequenceDialog extends JDialog {
     }
 
     void showDialog() {
+        target.refresh();
         log.info("Input sequence dialog opened sequenceCount={}", listModel.size());
         setVisible(true);
         toFront();

@@ -23,6 +23,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.SwingUtilities;
+import java.time.Duration;
 import java.awt.event.KeyEvent;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -1145,6 +1146,45 @@ class TerminalSessionCoordinatorTest {
     /**
      * Coordinates the should record policy decisions for clipboard and hyperlink events helper behavior for the surrounding workflow.
      */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(booleans = { false, true })
+    void shouldKeepInputBoundUntilExplicitRetarget(boolean editor) throws Exception {
+        FakeConnector first = new FakeConnector();
+        FakeConnector second = new FakeConnector();
+        TerminalPanel firstPanel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalPanel secondPanel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        try (TerminalSessionCoordinator a = new TerminalSessionCoordinator(firstPanel, first);
+             TerminalSessionCoordinator b = new TerminalSessionCoordinator(secondPanel, second)) {
+            a.connect(parameters());
+            b.connect(parameters());
+            awaitConnection(first, a);
+            awaitConnection(second, b);
+            ActiveSessionNode alpha = new ActiveSessionNode("alpha", "Alpha", "", firstPanel, a);
+            ActiveSessionNode beta = new ActiveSessionNode("beta", "Beta", "", secondPanel, b);
+            var selected = new java.util.concurrent.atomic.AtomicReference<>(alpha);
+            SwingUtilities.invokeAndWait(() -> {
+                var target = new InputTargetControl(() -> java.util.Optional.of(selected.get()));
+                selected.set(beta);
+                target.submit(c -> submitDialogInput(c, editor, "before"));
+                ((javax.swing.JButton) target.getComponent(1)).doClick(0);
+                target.submit(c -> submitDialogInput(c, editor, "after"));
+            });
+
+            assertThat(a.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
+            assertThat(b.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
+            assertThat(first.session.writes).containsExactly((editor ? "before\r" : "before").getBytes(StandardCharsets.UTF_8));
+            assertThat(second.session.writes).containsExactly((editor ? "after\r" : "after").getBytes(StandardCharsets.UTF_8));
+        }
+    }
+
+    private static void submitDialogInput(TerminalSessionCoordinator coordinator, boolean editor, String text) {
+        if (editor) {
+            coordinator.submitEditorText(text, true);
+        } else {
+            coordinator.replayInputSequence(text);
+        }
+    }
+
     @Test
     void shouldLimitClipboardApprovalToOnePendingRequestAndKeepRendering() throws Exception {
         FakeConnector connector = new FakeConnector();

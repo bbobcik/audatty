@@ -467,8 +467,7 @@ public final class MainWindowFactory {
     private void showCommandEditor(JFrame frame) {
         log.info("Command editor requested");
         if (commandEditorDialog == null) {
-            commandEditorDialog = new CommandEditorDialog(frame, (text, enter) -> selectedSession()
-                    .ifPresent(session -> session.terminalPanel.sendEditorText(text, enter)));
+            commandEditorDialog = new CommandEditorDialog(frame, new InputTargetControl(this::selectedSession));
         }
         commandEditorDialog.showDialog();
     }
@@ -478,11 +477,12 @@ public final class MainWindowFactory {
      */
     private void showCommandEditor(JFrame frame, ActiveSessionNode session, BooleanSupplier isCurrent, String text) {
         log.info("Command editor requested with initial text lineCount={} characterCount={}", lineCount(text), text == null ? 0 : text.length());
-        CommandEditorDialog editor = new CommandEditorDialog(frame, (commandText, enter) -> {
-            if (isCurrent.getAsBoolean()) {
-                session.terminalPanel.sendEditorText(commandText, enter);
-            }
-        });
+        if (!isCurrent.getAsBoolean()) {
+            return;
+        }
+        InputTargetControl target = new InputTargetControl(this::selectedSession);
+        target.bind(Optional.of(session));
+        CommandEditorDialog editor = new CommandEditorDialog(frame, target);
         trackSessionDialog(session, editor);
         editor.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         editor.replaceTextAndShow(text);
@@ -534,7 +534,8 @@ public final class MainWindowFactory {
     private void showInputSequences(JFrame frame) {
         log.info("Input sequences requested");
         if (inputSequenceDialog == null) {
-            inputSequenceDialog = new InputSequenceDialog(frame, settings.inputSequences(), sequences -> saveInputSequences(frame, sequences), text -> selectedSession().ifPresent(session -> session.coordinator.replayInputSequence(text)));
+            inputSequenceDialog = new InputSequenceDialog(frame, settings.inputSequences(),
+                    sequences -> saveInputSequences(frame, sequences), new InputTargetControl(this::selectedSession));
         }
         inputSequenceDialog.showDialog();
     }

@@ -404,6 +404,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return withCurrentAttempt(() -> replayInputSequenceOnEdt(text));
     }
 
+    boolean submitEditorText(String text, boolean enter) {
+        BooleanSupplier current = captureInputTarget();
+        return withCurrentAttempt(() -> current.getAsBoolean() && terminalPanel.sendEditorText(text, enter));
+    }
+
     private boolean replayInputSequenceOnEdt(String text) {
         boolean emitted = terminalPanel.emitPasteText(text);
         if (emitted) {
@@ -733,7 +738,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     final BooleanSupplier captureInputTarget() {
         SessionConnectionAttempt attempt = currentAttempt;
         boolean installed = attempt != null && currentState == SshConnectionState.CONNECTED;
-        return () -> installed && attempt == currentAttempt;
+        return () -> installed && attempt == currentAttempt && !attempt.terminalSignalled();
     }
 
     /**

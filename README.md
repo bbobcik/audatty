@@ -33,11 +33,11 @@ work.
   If it takes more than 15 seconds, Retry keeps waiting for the same cleanup.
   Closing an SFTP dialog interrupts its worker. Wait for active SFTP transfers to finish before exiting to ensure they complete.
 - Active session close asks for confirmation when the session can still disconnect.
-- `Terminal > Command Editor` opens a local modeless editor for preparing text before sending it to the selected active
-  session.
+- `Terminal > Command Editor` opens a local modeless editor that shows its target session above the draft.
   Editor sends skip paste review because you submit the text explicitly from the editor.
   `Send + Enter` sends Enter after the text and any bracketed-paste closing marker.
-- `Terminal > Input Sequences` manages persisted manual snippets and replays them to the selected active session.
+- `Terminal > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
+  In either dialog, choose `Use Selected Session` after switching sessions or reconnecting to change the target.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
 - Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Dark mode is the fixed default theme for now.

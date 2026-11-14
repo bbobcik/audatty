@@ -12,7 +12,6 @@ import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
-import java.util.function.BiConsumer;
 
 /**
  * Provides command editor dialog behavior for desktop application code.
@@ -22,14 +21,14 @@ final class CommandEditorDialog extends JDialog {
 
     private static final long serialVersionUID = 1L;
 
-    private final transient BiConsumer<String, Boolean> sender;
+    private final InputTargetControl target;
     private final JTextArea editor;
     private final JButton sendButton;
     private final JButton sendEnterButton;
 
-    CommandEditorDialog(JFrame owner, BiConsumer<String, Boolean> sender) {
+    CommandEditorDialog(JFrame owner, InputTargetControl target) {
         super(owner, "Command Editor", false);
-        this.sender = sender;
+        this.target = target;
         this.editor = new JTextArea(12, 72);
         this.sendButton = new JButton("Send");
         this.sendEnterButton = new JButton("Send + Enter");
@@ -60,6 +59,7 @@ final class CommandEditorDialog extends JDialog {
         buttons.add(sendEnterButton);
 
         JPanel panel = new JPanel(new BorderLayout());
+        panel.add(target, BorderLayout.NORTH);
         panel.add(new JScrollPane(editor), BorderLayout.CENTER);
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
@@ -80,7 +80,7 @@ final class CommandEditorDialog extends JDialog {
         if (!CommandEditorModel.canSend(text)) {
             return;
         }
-        sender.accept(text, enter);
+        target.submit(coordinator -> coordinator.submitEditorText(text, enter));
     }
 
     void replaceTextAndShow(String text) {
@@ -89,6 +89,7 @@ final class CommandEditorDialog extends JDialog {
     }
 
     void showDialog() {
+        target.refresh();
         updateButtons();
         setVisible(true);
         editor.requestFocusInWindow();

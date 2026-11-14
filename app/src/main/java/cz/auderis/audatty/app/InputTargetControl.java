@@ -1,0 +1,57 @@
+package cz.auderis.audatty.app;
+
+import net.miginfocom.swing.MigLayout;
+
+import javax.swing.JButton;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
+
+/** Keeps a modeless input workflow bound to the session reviewed in its own window. */
+final class InputTargetControl extends JPanel {
+    private static final long serialVersionUID = 1L;
+
+    private record Binding(ActiveSessionNode session, BooleanSupplier current) {}
+
+    private final JLabel label = new JLabel();
+    private transient Binding binding;
+
+    InputTargetControl(Supplier<Optional<ActiveSessionNode>> selectedSession) {
+        super(new MigLayout("insets 8, fillx", "[grow][]"));
+        label.putClientProperty("html.disable", true);
+        add(label, "growx");
+        JButton retarget = new JButton("Use Selected Session");
+        add(retarget);
+        retarget.addActionListener(event -> bind(selectedSession.get()));
+        bind(selectedSession.get());
+    }
+
+    void bind(Optional<ActiveSessionNode> session) {
+        binding = session.map(value -> new Binding(value, value.coordinator.captureInputTarget())).orElse(null);
+        refresh();
+    }
+
+    void refresh() {
+        if (binding == null) {
+            label.setText("Target: select a connected session");
+            return;
+        }
+        ActiveSessionNode session = binding.session();
+        String name = session.coordinator.semanticStateSource().snapshot().identity()
+                .map(identity -> session.title + " (" + identity.username() + "@" + identity.remoteHost()
+                        + ":" + identity.remotePort() + ", session " + session.id + ")")
+                .orElse(session.title + " (session " + session.id + ")");
+        label.setText("Target: " + name + (binding.current().getAsBoolean() ? "" : " — disconnected or replaced"));
+    }
+
+    void submit(Consumer<TerminalSessionCoordinator> operation) {
+        Binding target = binding;
+        if (target != null && target.current().getAsBoolean()) {
+            operation.accept(target.session().coordinator);
+        }
+        refresh();
+    }
+}
