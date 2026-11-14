@@ -11,7 +11,11 @@ import cz.auderis.corusco.swing.command.SwingActionAdapter;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
+import javax.swing.ButtonGroup;
+import javax.swing.JRadioButton;
+import javax.swing.AbstractAction;
+import javax.swing.JComponent;
+import javax.swing.KeyStroke;
 import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
@@ -22,6 +26,8 @@ import javax.swing.WindowConstants;
 import java.awt.Frame;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
@@ -54,8 +60,9 @@ public final class ConnectDialog {
         private final JTextField port = new JTextField(8);
         private final JTextField username = new JTextField(22);
         private final JTextField privateKey = new JTextField(20);
-        private final JCheckBox useKey = new JCheckBox("Use a private key");
-        private final JCheckBox useChallenge = new JCheckBox("Use keyboard-interactive login");
+        private final JRadioButton usePassword = new JRadioButton("Password");
+        private final JRadioButton useKey = new JRadioButton("Private key");
+        private final JRadioButton useChallenge = new JRadioButton("Keyboard-interactive");
         private final JLabel status = new JLabel(" ");
         private final JTextField certificate = new JTextField(20);
         private final JButton connect;
@@ -69,7 +76,11 @@ public final class ConnectDialog {
             this.owner = owner;
             this.form = form;
             dialog = new JDialog(owner, "Connect", true);
-            useKey.setSelected(keySelected);
+            var methods = new ButtonGroup();
+            methods.add(usePassword);
+            methods.add(useKey);
+            methods.add(useChallenge);
+            methods.setSelected((keySelected ? useKey : usePassword).getModel(), true);
             status.putClientProperty("html.disable", true);
             var commands = new ConnectActions(this::connect, () -> checkKey(false), this::close);
             connect = new JButton(new SwingActionAdapter(ConnectActionsActions.connectCommand(commands), key -> "Connect"));
@@ -77,18 +88,9 @@ public final class ConnectDialog {
             var cancel = new JButton(new SwingActionAdapter(ConnectActionsActions.cancelCommand(commands), key -> "Cancel"));
             browse.addActionListener(event -> chooseKeyFile());
             browseCertificate.addActionListener(event -> chooseCertificate());
-            useKey.addActionListener(event -> {
-                if (useKey.isSelected()) {
-                    useChallenge.setSelected(false);
-                }
-                syncFields();
-            });
-            useChallenge.addActionListener(event -> {
-                if (useChallenge.isSelected()) {
-                    useKey.setSelected(false);
-                }
-                syncFields();
-            });
+            usePassword.addActionListener(event -> syncFields());
+            useKey.addActionListener(event -> syncFields());
+            useChallenge.addActionListener(event -> syncFields());
             dialog.setContentPane(content(cancel));
             dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
             dialog.addWindowListener(new WindowAdapter() {
@@ -96,35 +98,50 @@ public final class ConnectDialog {
                     close();
                 }
             });
-            dialog.getRootPane().setDefaultButton(connect);
+            var root = dialog.getRootPane();
+            root.setDefaultButton(connect);
+            root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "cancel-connect");
+            root.getActionMap().put("cancel-connect", new AbstractAction() {
+                @Override public void actionPerformed(ActionEvent event) { close(); }
+            });
             syncFields();
+            dialog.setResizable(true);
             dialog.pack();
             dialog.setLocationRelativeTo(owner);
         }
 
         private JPanel content(JButton cancel) {
-            var panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
-            panel.add(new JLabel("Host"));
-            panel.add(host, "growx, wrap");
-            panel.add(new JLabel("Port"));
+            var panel = new JPanel(new MigLayout("insets 12, fillx", "[][0,grow,fill]", ""));
+            panel.add(label("Host", host, KeyEvent.VK_H));
+            panel.add(host, "growx, wmin 0, wrap");
+            panel.add(label("Port", port, KeyEvent.VK_P));
             panel.add(port, "wrap");
-            panel.add(new JLabel("Username"));
-            panel.add(username, "growx, wrap");
-            panel.add(useKey, "span 2, wrap");
-            panel.add(useChallenge, "span 2, wrap");
-            panel.add(new JLabel("Private key"));
-            panel.add(privateKey, "split 3, growx");
+            panel.add(label("Username", username, KeyEvent.VK_U));
+            panel.add(username, "growx, wmin 0, wrap");
+            panel.add(new JLabel("Authentication"));
+            panel.add(usePassword, "split 3");
+            panel.add(useKey);
+            panel.add(useChallenge, "wrap");
+            panel.add(label("Private key", privateKey, KeyEvent.VK_K));
+            panel.add(privateKey, "split 3, growx, wmin 0");
             panel.add(browse);
             panel.add(check, "wrap");
             var certificateLabel = new JLabel("User certificate (optional)");
             certificateLabel.setLabelFor(certificate);
             panel.add(certificateLabel);
-            panel.add(certificate, "split 2, growx");
+            panel.add(certificate, "split 2, growx, wmin 0");
             panel.add(browseCertificate, "wrap");
             panel.add(status, "span 2, growx, wrap");
             panel.add(connect, "span 2, split 2, right");
             panel.add(cancel);
             return panel;
+        }
+
+        private static JLabel label(String name, JTextField field, int mnemonic) {
+            var label = new JLabel(name);
+            label.setLabelFor(field);
+            label.setDisplayedMnemonic(mnemonic);
+            return label;
         }
 
         private void syncFields() {
@@ -133,6 +150,7 @@ public final class ConnectDialog {
             host.setEnabled(idle);
             port.setEnabled(idle);
             username.setEnabled(idle);
+            usePassword.setEnabled(idle);
             useKey.setEnabled(idle);
             useChallenge.setEnabled(idle);
             privateKey.setEnabled(key);

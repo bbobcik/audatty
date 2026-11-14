@@ -146,6 +146,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.HashSet;
 import java.util.Optional;
 import java.util.Set;
@@ -203,6 +204,8 @@ public final class MainWindowFactory {
     private Action incidentEvidenceAction;
     private Action specialKeyModeAction;
     private Action presentationModeAction;
+    private final Map<PresentationKeystrokeMode, Action> presentationModeActions =
+            new java.util.EnumMap<>(PresentationKeystrokeMode.class);
     private Action addGroupAction;
     private Action addServerAction;
     private Action duplicateNodeAction;
@@ -399,7 +402,7 @@ public final class MainWindowFactory {
         ConnectionTreeActions.install(connectionTree, path -> activateTreeRow(frame, path), path -> treeRowMenu(frame, path));
         observeInputFocus(frame);
 
-        presentationPalettePanel = new PresentationPalettePanel(this::setPresentationKeystrokeMode);
+        presentationPalettePanel = new PresentationPalettePanel(presentationModeActions);
         ConnectionManagerPanel managerPanel = new ConnectionManagerPanel(
                 connectionTree,
                 new ConnectionManagerToolbarPanel(actionSet),
@@ -448,7 +451,10 @@ public final class MainWindowFactory {
                 menu.add(action("Save as Profile…", () -> saveTemporaryAsProfile(frame, server)));
             }
             case ServerNode server -> {
-                menu.add(action("Open Session…", () -> reviewConnection(frame, new ConnectionOpenIntent(key), true)));
+                var open = action("Open Session…", () -> reviewConnection(frame, new ConnectionOpenIntent(key), true));
+                open.setEnabled(inventoryCurrent(server));
+                if (!open.isEnabled()) open.putValue(Action.SHORT_DESCRIPTION, "Refresh this inventory before connecting.");
+                menu.add(open);
                 menu.add(action("Edit Profile…", () -> uniqueProfileRow(key).ifPresent(current -> showEditor(frame, current))));
                 if (server.persisted()) menu.add(action("Remove Profile…",
                         () -> uniqueProfileRow(key).ifPresent(current -> removeProfile(frame, current, (ServerNode) current.getUserObject()))));
@@ -645,6 +651,7 @@ public final class MainWindowFactory {
                                 + "Ctrl+Shift+F   Find in terminal\nEnter   Open the focused tree row\n"
                                 + "Shift+F10   Show actions for the focused row",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
+                List.copyOf(presentationModeActions.values()),
                 overviewAction, managerVisibilityAction, editingToolbarVisibilityAction, detailedStatusVisibilityAction, compactModeAction);
     }
 
@@ -687,6 +694,16 @@ public final class MainWindowFactory {
         sessionDiagnosticsAction = action("Session Inspector", () -> showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
+        for (var mode : PresentationKeystrokeMode.values()) {
+            String caption = switch (mode) {
+                case NONE -> "Hide keystrokes";
+                case SPECIAL_ONLY -> "Show special keystrokes";
+                case SPECIAL_AND_FOLLOWING -> "Show special and following keystrokes";
+            };
+            var choice = workspaceToggle(caption, () -> setPresentationKeystrokeMode(mode));
+            choice.setEnabled(false);
+            presentationModeActions.put(mode, choice);
+        }
         addGroupAction = action("Add Group", () -> addGroup(frame));
         addServerAction = action("Add Server", () -> addServer(frame));
         duplicateNodeAction = action("Duplicate", () -> duplicateSelectedNode(frame));
@@ -910,6 +927,7 @@ public final class MainWindowFactory {
             presentingSession.terminalPanel.setPresentationKeystrokeMode(PresentationKeystrokeMode.NONE);
         }
         presentingSession = null;
+        presentationModeActions.values().forEach(action -> action.setEnabled(false));
         if (presentationPalettePanel != null) {
             presentationPalettePanel.setVisible(false);
             presentationPalettePanel.revalidate();
@@ -939,7 +957,10 @@ public final class MainWindowFactory {
             return;
         }
         presentationPalettePanel.setVisible(PresentationWindow.isPresenting() || presentingSession != null);
-        presentationPalettePanel.selectMode(mode);
+        presentationModeActions.forEach((value, action) -> {
+            action.putValue(Action.SELECTED_KEY, value == mode);
+            action.setEnabled(presentingSession != null);
+        });
         presentationPalettePanel.revalidate();
         presentationPalettePanel.repaint();
     }
@@ -974,7 +995,9 @@ public final class MainWindowFactory {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
             if (groupNode.sourceType == ConfigurationSourceType.FILE_INVENTORY) {
                 configuredFileInventory().ifPresent(source -> sessionWorkspace.showConfiguration(FileInventoryPanel.overview(
-                        fileSources.current(source.id(), Path.of(source.location())), () -> refreshFileInventory(frame, source))));
+                        fileSources.current(source.id(), Path.of(source.location())),
+                        action("Refresh", () -> refreshFileInventory(frame, source)),
+                        action("Choose File…", () -> chooseFileInventory(frame)))));
             } else {
                 sessionWorkspace.showConfiguration(groupNode.persisted
                         ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController(groupNode))
@@ -2718,7 +2741,8 @@ public final class MainWindowFactory {
                     var groupPaths = inventoryGroupPaths();
                     return InventoryViewDialog.edit(dialog, criteria, organization, organization.views(), sources, groupPaths);
                 },
-                (dialog, views) -> saveConnectionViews(frame, dialog, views)));
+                (dialog, views) -> saveConnectionViews(frame, dialog, views),
+                result -> inventoryOpenBlocker(result.key().sourceId())));
         } catch (IllegalArgumentException failure) {
             configurationProblem(frame, "Read inventory", "INVALID_INVENTORY_CONFIGURATION",
                     "Find Saved Connections could not load the inventory filters. Check the saved tag relationships in Audatty settings and try again.");
@@ -3101,7 +3125,7 @@ public final class MainWindowFactory {
         if (declarations.size() != 1) {
             if (declarations.size() > 1) {
                 OperationDiagnostics.report(log, "File inventory", "MULTIPLE_FILE_INVENTORIES",
-                        "Choose one file in Connection → File Inventory to replace the duplicate declarations.");
+                        "Choose one file in Connections > File Inventory to replace the duplicate declarations.");
             }
             return Optional.empty();
         }
@@ -3149,38 +3173,23 @@ public final class MainWindowFactory {
             });
             return;
         }
+        chooseFileInventory(frame);
+    }
+
+    private void chooseFileInventory(JFrame frame) {
+        var base = settings;
+        var tree = base.configurationTree();
         var configuredLocation = tree.sources().stream().filter(source -> source.type() == ConfigurationSourceType.FILE_INVENTORY)
                 .map(ConfigurationSourceSettings::location).filter(location -> !location.isBlank()).findFirst().orElse("");
-        var pathEntry = new javax.swing.JTextField(configuredLocation, 46);
-        var form = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 0, fillx", "[grow,fill][]", ""));
-        var browse = new javax.swing.JButton("Browse…");
-        browse.addActionListener(event -> {
-            var chooser = new javax.swing.JFileChooser();
-            if (chooser.showOpenDialog(pathEntry) == javax.swing.JFileChooser.APPROVE_OPTION) {
-                pathEntry.setText(chooser.getSelectedFile().getAbsolutePath());
-            }
-        });
-        form.add(new javax.swing.JLabel("Absolute path to the inventory JSON file"), "span, wrap");
-        form.add(pathEntry, "growx");
-        form.add(browse);
-        if (ResizableOptionPane.showConfirmDialog(frame, form, "Choose File Inventory",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
-            return;
-        }
-        try {
-            var path = Path.of(pathEntry.getText().strip());
-            if (!path.isAbsolute()) {
-                throw new IllegalArgumentException();
-            }
+        FileInventoryPanel.chooseFile(frame, configuredLocation, (dialog, path) -> {
             var declaration = new ConfigurationSourceSettings(FILE_INVENTORY_ID, "File inventory",
                     ConfigurationSourceType.FILE_INVENTORY, true, null, path.toString());
+            var sources = new ArrayList<>(tree.sources().stream()
+                    .filter(source -> source.type() != ConfigurationSourceType.FILE_INVENTORY).toList());
             sources.add(declaration);
-            commitConnectionEdit(frame, frame, base, tree.withSources(sources),
+            return commitConnectionEdit(frame, dialog, base, tree.withSources(sources),
                     () -> refreshFileInventory(frame, declaration));
-        } catch (IllegalArgumentException failure) {
-            configurationProblem(frame, "Choose inventory file", "INVALID_FILE_INVENTORY_LOCATION",
-                    "Enter an absolute path or choose a file using Browse.");
-        }
+        });
     }
 
     private void refreshFileInventory(JFrame frame, ConfigurationSourceSettings source) {
@@ -3271,6 +3280,14 @@ public final class MainWindowFactory {
         return target == null || fileSources.admits(server.sourceId(), target.path(), target.generation());
     }
 
+    private Optional<String> inventoryOpenBlocker(String sourceId) {
+        if (!FILE_INVENTORY_ID.equals(sourceId)) return Optional.empty();
+        boolean current = configuredFileInventory().filter(source -> source.id().equals(sourceId))
+                .map(source -> fileSources.current(source.id(), Path.of(source.location())).state() == FileInventorySources.State.FRESH)
+                .orElse(false);
+        return current ? Optional.empty() : Optional.of("Refresh the inventory before connecting.");
+    }
+
     private boolean inventoryAdmission(JFrame frame, ServerNode server) {
         if (inventoryCurrent(server)) {
             return true;
@@ -3284,7 +3301,14 @@ public final class MainWindowFactory {
         var panel = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill]"));
         var open = new javax.swing.JButton("Review and Connect…");
         open.addActionListener(event -> reviewExternalConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server))));
-        panel.add(open, "left, wrap");
+        open.setEnabled(inventoryCurrent(server));
+        if (open.isEnabled()) {
+            panel.add(open, "left, wrap");
+        } else {
+            open.setToolTipText("Refresh this inventory before connecting.");
+            panel.add(open, "left, split 2");
+            panel.add(new javax.swing.JButton(action("Choose File…", () -> chooseFileInventory(frame))), "left, wrap");
+        }
         panel.add(new cz.auderis.audatty.app.gui.config.EffectiveSettingsPanel(() -> explainEffectiveSettings(server)));
         return panel;
     }

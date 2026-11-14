@@ -13,7 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
+import javax.swing.JRadioButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -36,6 +36,30 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ConnectDialogAcceptanceTest {
+
+    @Test
+    void shouldLabelTheFieldsAndCancelConnectWithEscape(@TempDir Path temporary) throws Exception {
+        try (var app = new GuiWorkspaceFixture(temporary, (parameters, size, listener) -> {
+            throw new AssertionError("Unexpected connection");
+        })) {
+            SwingUtilities.invokeLater(() -> GuiWorkspaceFixture.menuItem(app.frame, "New Connection").doClick(0));
+            var connect = app.dialog("Connect");
+            GuiWorkspaceFixture.edt(() -> {
+                var labels = components(connect).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                        .filter(label -> label.getLabelFor() instanceof JTextField).map(JLabel::getText).toList();
+                assertThat(labels).contains("Host", "Port", "Username", "Private key");
+                assertThat(components(connect).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
+                        .filter(JRadioButton::isSelected).map(JRadioButton::getText)).containsExactly("Password");
+                var root = connect.getRootPane();
+                var escape = javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0);
+                var cancel = root.getInputMap(javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW).get(escape);
+                assertThat(cancel).isNotNull();
+                root.getActionMap().get(cancel).actionPerformed(new java.awt.event.ActionEvent(root, 0, "Escape"));
+            });
+            GuiWorkspaceFixture.await(() -> !connect.isShowing());
+            assertThat(GuiWorkspaceFixture.edt(() -> app.sessions().count())).isZero();
+        }
+    }
 
     @Test
     void acceptsAnExplicitUserCertificateForTheSelectedKey(@TempDir Path temporary) throws Exception {
@@ -64,8 +88,8 @@ class ConnectDialogAcceptanceTest {
                             values.get(0).setText("certificate-fixture.example");
                             values.get(1).setText("2200");
                             values.get(2).setText("operator");
-                            components(dialog).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
-                                    .findFirst().orElseThrow().doClick(0);
+                            components(dialog).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
+                                    .filter(method -> "Private key".equals(method.getText())).findFirst().orElseThrow().doClick(0);
                             values.get(3).setText(keyFile.toString());
                             values.get(4).setText(certificateFile.toString());
                             button(dialog, "Connect").doClick(0);
@@ -131,8 +155,8 @@ class ConnectDialogAcceptanceTest {
                             Files.createDirectories(report);
                             ImageIO.write(image, "png", report.resolve("validation-" + ownerWidth + ".png").toFile());
                             values.get(1).setText("22");
-                            components(dialog).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
-                                    .findFirst().orElseThrow().doClick(0);
+                            components(dialog).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
+                                    .filter(method -> "Private key".equals(method.getText())).findFirst().orElseThrow().doClick(0);
                             assertThat(values.get(4).isEnabled()).isTrue();
                             values.get(3).setText(report.resolve("missing-key").toAbsolutePath().toString());
                             button(dialog, "Validate key").doClick(0);

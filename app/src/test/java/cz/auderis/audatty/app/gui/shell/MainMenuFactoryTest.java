@@ -60,7 +60,8 @@ class MainMenuFactoryTest {
                 action("SSH Host Pins"),
                 action("About Audatty"),
                 action("Exit"),
-                action("Keyboard Shortcuts"));
+                action("Keyboard Shortcuts"),
+                java.util.List.of());
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())

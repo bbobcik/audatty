@@ -24,8 +24,8 @@ class MainWindowShellPanelTest {
         ConnectionManagerPanel connectionManagerPanel = new ConnectionManagerPanel(
                 new JTree(),
                 new ConnectionManagerToolbarPanel(actions()),
-                new PresentationPalettePanel(mode -> {
-                }));
+                new PresentationPalettePanel(java.util.Arrays.stream(cz.auderis.audatty.terminal.swing.PresentationKeystrokeMode.values())
+                        .collect(java.util.stream.Collectors.toMap(mode -> mode, mode -> actions().presentationMode()))));
 
         // When
         MainWindowShellPanel shellPanel = new MainWindowShellPanel(

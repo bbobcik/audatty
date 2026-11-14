@@ -7,6 +7,9 @@ import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuBar;
 import javax.swing.JMenuItem;
+import javax.swing.JRadioButtonMenuItem;
+import javax.swing.ButtonGroup;
+import java.util.List;
 
 /**
  * Builds the main application menu from shared actions.
@@ -52,6 +55,7 @@ public final class MainMenuFactory {
             Action aboutAction,
             Action exitAction,
             Action shortcutHelpAction,
+            List<Action> presentationModes,
             Action... viewActions
     ) {
         var menuBar = new JMenuBar();
@@ -72,6 +76,14 @@ public final class MainMenuFactory {
 
         var view = menu("View", focusConnectionTreeAction, findAction, searchSessionsAction);
         view.add(new JCheckBoxMenuItem(actions.presentationMode()));
+        var keystrokes = new JMenu("Presentation Keystrokes");
+        var choices = new ButtonGroup();
+        for (Action mode : presentationModes) {
+            var item = new JRadioButtonMenuItem(mode);
+            choices.add(item);
+            keystrokes.add(item);
+        }
+        view.add(keystrokes);
         for (Action action : viewActions) {
             view.add(action.getValue(Action.SELECTED_KEY) == null ? new JMenuItem(action) : new JCheckBoxMenuItem(action));
         }

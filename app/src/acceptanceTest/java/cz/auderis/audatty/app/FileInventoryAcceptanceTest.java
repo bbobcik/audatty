@@ -52,6 +52,25 @@ class FileInventoryAcceptanceTest {
     @TempDir Path home;
 
     @Test
+    void shouldKeepAnInvalidPathEditable() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
+            throw new AssertionError("Unexpected connection");
+        })) {
+            byte[] before = Files.readAllBytes(app.settingsFile);
+            javax.swing.SwingUtilities.invokeLater(() -> GuiWorkspaceFixture.menuItem(app.frame, "File Inventory…").doClick(0));
+            app.answer(app.dialog("File Inventory"), "Choose File…");
+            var picker = app.dialog("Choose File Inventory");
+            GuiWorkspaceFixture.edt(() -> visible(picker, JTextField.class).setText("relative-inventory.json"));
+            app.answer(picker, "OK");
+            GuiWorkspaceFixture.await(() -> text(picker).contains("Enter an absolute path"));
+            assertThat(GuiWorkspaceFixture.edt(() -> visible(picker, JTextField.class).getText())).isEqualTo("relative-inventory.json");
+            assertThat(GuiWorkspaceFixture.edt(picker::isShowing)).isTrue();
+            assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(before);
+            app.answer(picker, "Cancel");
+        }
+    }
+
+    @Test
     void refreshesAndReopensCachedRowsWithoutAdmittingConnections() throws Exception {
         var previousHome = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
@@ -93,13 +112,9 @@ class FileInventoryAcceptanceTest {
                 assertThat(visible(finder, JList.class).getModel().getSize()).isEqualTo(1);
             });
             render(finder, "offline-browsing");
-            onEdtLater(() -> button(finder, "Open…").doClick(0));
-            JDialog recovery = awaitDialog(restarted, "Open file inventory profile");
-            assertThat(onEdt(() -> text(recovery))).contains("unavailable or stale", "Refresh the source")
-                    .doesNotContain(RAW_VALUE);
+            assertThat(onEdt(() -> button(finder, "Open…").isEnabled())).isFalse();
+            assertThat(onEdt(() -> button(finder, "Open…").getToolTipText())).contains("Refresh the inventory");
             assertThat(attempts).hasValue(0);
-            render(recovery, "offline-launch-gated");
-            onEdt(recovery::dispose);
             onEdt(finder::dispose);
 
             writeInventory(inventory, "replacement.example", "Replacement gateway");

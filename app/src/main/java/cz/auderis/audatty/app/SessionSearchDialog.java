@@ -13,31 +13,53 @@ import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
 import java.util.function.BooleanSupplier;
-import java.util.function.Consumer;
+import java.util.function.Predicate;
 import java.util.function.Supplier;
 
-/** Searches a bounded portion of operator-visible terminal history without retaining a transcript. */
+/** Searches the retained portions of active terminals without retaining a transcript. */
 final class SessionSearchDialog {
     private static final int MAX_SESSIONS = 32;
     private static final int MAX_LINES = 1_000;
     private static final int MAX_MATCHES = 200;
 
-    record Match(ActiveSessionNode session, TerminalTextMatch position, long epoch, String name, String description,
-                 BooleanSupplier current) {
-        @Override public String toString() {
-            return name + " — " + description;
+    record Query(String text, boolean commands, boolean failures) { }
+
+    record Coverage(int eligibleSessions, int searchedSessions, int textLinesScanned, int textSessionsSkipped, boolean limitReached) {
+        String summary(int matches) {
+            return "%d matches · %d/%d sessions · %d retained lines · %d alternate screens skipped%s"
+                    .formatted(matches, searchedSessions, eligibleSessions, textLinesScanned, textSessionsSkipped,
+                            limitReached ? " · Search limit reached" : "");
+        }
+
+        String description(int matches) {
+            return summary(matches) + ". Search covers up to " + MAX_SESSIONS + " sessions, " + MAX_LINES
+                    + " lines and " + MAX_MATCHES + " matches.";
         }
     }
 
-    private SessionSearchDialog() {}
+    record Match(ActiveSessionNode session, TerminalTextMatch position, long epoch, String description, BooleanSupplier current) {
+        @Override public String toString() {
+            return session.targetLabel() + " — " + description;
+        }
+    }
 
-    static void show(JFrame owner, Supplier<Collection<ActiveSessionNode>> visibleSessions,
-                     Consumer<ActiveSessionNode> select) {
+    record Results(List<Match> matches, Coverage coverage) { }
+
+    private SessionSearchDialog() { }
+
+    static void show(JFrame owner, Supplier<Collection<ActiveSessionNode>> visibleSessions, Predicate<ActiveSessionNode> activate) {
         var dialog = new JDialog(owner, "Find Across Sessions", false);
         var query = new JTextField(26);
+        query.getAccessibleContext().setAccessibleName("Search term");
         var commands = new JCheckBox("Command blocks only");
         var failures = new JCheckBox("Recent command failures");
         var status = new JLabel(" ");
@@ -46,107 +68,145 @@ final class SessionSearchDialog {
         var find = new JButton("Find");
         var open = new JButton("Show Location");
         open.setEnabled(false);
+        Supplier<Query> criteria = () -> new Query(query.getText(), commands.isSelected(), failures.isSelected());
+        var submitted = new java.util.concurrent.atomic.AtomicReference<Query>();
+        Runnable invalidate = () -> {
+            if (submitted.getAndSet(null) == null) return;
+            matches.clear();
+            status.setText("Search again to show locations.");
+            status.setToolTipText(null);
+            status.getAccessibleContext().setAccessibleDescription(null);
+        };
         Runnable search = () -> {
             matches.clear();
-            String text = query.getText();
-            boolean failureSearch = failures.isSelected();
-            boolean commandSearch = commands.isSelected();
-            if ((!failureSearch && text.isBlank()) || text.length() > 128) {
+            var requested = criteria.get();
+            if ((!requested.failures() && requested.text().isBlank()) || requested.text().length() > 128) {
                 status.setText("Enter a search term of up to 128 characters.");
                 return;
             }
-            var sessions = visibleSessions.get().stream().sorted(Comparator.comparingLong(ActiveSessionNode::ordinal)).limit(MAX_SESSIONS).toList();
-            int left = MAX_LINES;
-            for (ActiveSessionNode session : sessions) {
-                var screen = session.terminalPanel.screen();
-                String name = session.coordinator.semanticStateSource().snapshot().identity()
-                        .map(value -> session.displayLabel() + " (" + value.username() + "@" + value.remoteHost() + ":" + value.remotePort() + ")")
-                        .orElseGet(session::displayLabel);
-                var current = session.coordinator.captureEvidenceTarget();
-                if (!failureSearch && !commandSearch
-                        && name.toLowerCase(java.util.Locale.ROOT).contains(text.toLowerCase(java.util.Locale.ROOT))
-                        && matches.size() < MAX_MATCHES) {
-                    matches.addElement(new Match(session, null, screen.captureEpoch(), name, "profile name", current));
-                }
-                if (screen.alternateScreen()) {
-                    continue;
-                }
-                var blocks = commandSearch || failureSearch ? session.coordinator.commandRanges() : java.util.List.<CommandRanges.Block>of();
-                if (failureSearch) {
-                    if (!text.isBlank() && !name.toLowerCase(java.util.Locale.ROOT).contains(text.toLowerCase(java.util.Locale.ROOT))) {
-                        continue;
-                    }
-                    for (var block : blocks.reversed()) {
-                        if (matches.size() >= MAX_MATCHES) {
-                            break;
-                        }
-                        var anchor = block.command() == null ? block.output() : block.command();
-                        if (block.exitCode() != null && block.exitCode() != 0 && anchor.epoch() == screen.captureEpoch()
-                                && anchor.line() >= screen.firstCapturableLine()) {
-                            var position = new TerminalTextMatch(anchor.line(), anchor.column(), anchor.column());
-                            matches.addElement(new Match(session, position, anchor.epoch(), name,
-                                    "exit " + block.exitCode() + " • " + block.completedAt(), current));
-                        }
-                    }
-                    continue;
-                }
-                int budget = Math.min(left, MAX_LINES / Math.max(1, sessions.size()));
-                for (long line = screen.scrolledLineCount() + screen.size().rows() - 1;
-                     line >= screen.firstCapturableLine() && budget > 0 && matches.size() < MAX_MATCHES; line--, budget--, left--) {
-                    var lineMatches = screen.findTextInLine(line, text);
-                    var located = lineMatches.stream().filter(match -> !commandSearch || blocks.stream()
-                            .anyMatch(block -> within(block, screen.captureEpoch(), match))).findFirst();
-                    if (located.isPresent()) {
-                        matches.addElement(new Match(session, located.get(), screen.captureEpoch(), name, "line " + (line + 1), current));
-                    }
-                }
-            }
-            status.setText(matches.size() + (failureSearch ? " retained nonzero exits reported by the shell."
-                    : commandSearch ? " matches in retained command blocks." : " matches in recent retained lines and session names."));
-            if (!matches.isEmpty()) {
-                list.setSelectedIndex(0);
-            }
+            var results = search(visibleSessions.get(), requested);
+            submitted.set(requested);
+            matches.addAll(results.matches());
+            var coverage = results.coverage();
+            status.setText(coverage.summary(matches.size()));
+            status.setToolTipText(coverage.description(matches.size()));
+            status.getAccessibleContext().setAccessibleDescription(status.getToolTipText());
+            if (!matches.isEmpty()) list.setSelectedIndex(0);
         };
         open.addActionListener(event -> {
             Match match = list.getSelectedValue();
-            if (match == null || !visibleSessions.get().contains(match.session()) || !match.current().getAsBoolean()) {
-                status.setText("The session is no longer available.");
+            Query reviewed = submitted.get();
+            if (match == null || !criteria.get().equals(reviewed) || !visibleSessions.get().contains(match.session())
+                    || !isRetained(match, reviewed)) {
+                status.setText("The location is no longer retained. Search again.");
                 return;
             }
-            var screen = match.session().terminalPanel.screen();
-            if (match.position() != null && (screen.captureEpoch() != match.epoch() || screen.alternateScreen()
-                    || match.position().line() < screen.firstCapturableLine()
-                    || (!failures.isSelected() && !screen.findTextInLine(match.position().line(), query.getText()).contains(match.position())))) {
-                status.setText("The match is no longer retained. Search again.");
+            if (!activate.test(match.session())) {
+                status.setText("The session could not be activated. Check the current workspace.");
                 return;
             }
-            select.accept(match.session());
-            if (match.position() != null) {
-                match.session().terminalPanel.revealTextMatch(match.position());
-            }
+            var window = SwingUtilities.getWindowAncestor(match.session().terminalPanel);
+            if (window != null) window.validate();
+            SwingUtilities.invokeLater(() -> {
+                if (!dialog.isShowing() || !criteria.get().equals(reviewed) || !match.session().terminalPanel.isShowing()) return;
+                if (match.position() != null && (!isRetained(match, reviewed)
+                        || !match.session().terminalPanel.revealTextMatch(match.position()))) {
+                    status.setText("The location is no longer retained. Search again.");
+                    return;
+                }
+                dialog.dispose();
+            });
         });
         list.addListSelectionListener(event -> open.setEnabled(list.getSelectedValue() != null));
+        query.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { invalidate.run(); }
+            @Override public void removeUpdate(DocumentEvent event) { invalidate.run(); }
+            @Override public void changedUpdate(DocumentEvent event) { invalidate.run(); }
+        });
         failures.addActionListener(event -> {
             commands.setEnabled(!failures.isSelected());
-            search.run();
+            invalidate.run();
         });
-        commands.addActionListener(event -> search.run());
+        commands.addActionListener(event -> invalidate.run());
         find.addActionListener(event -> search.run());
         query.addActionListener(event -> search.run());
-        var view = new JPanel(new MigLayout("insets 10, fill", "[grow][][]", "[][][grow][]"));
+        var view = new JPanel(new MigLayout("insets 10, fill", "[0,grow,fill][][]", "[][][grow][]"));
         view.add(query, "growx");
         view.add(find);
         view.add(open, "wrap");
         view.add(commands, "span 3, split 2");
         view.add(failures, "wrap");
-        view.add(new JScrollPane(list), "span 3, grow, hmin 180, wrap");
-        view.add(status, "span 3, growx");
+        view.add(new JScrollPane(list), "span 3, grow, w 660, hmin 180, wrap");
+        view.add(status, "span 3, growx, wmin 0");
         dialog.setContentPane(view);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
         query.requestFocusInWindow();
+    }
+
+    static Results search(Collection<ActiveSessionNode> eligible, Query query) {
+        var sessions = eligible.stream().sorted(Comparator.comparingLong(ActiveSessionNode::ordinal)).limit(MAX_SESSIONS).toList();
+        var matches = new ArrayList<Match>();
+        int scanned = 0;
+        int searched = 0;
+        int skipped = 0;
+        boolean limitReached = eligible.size() > sessions.size();
+        for (var session : sessions) {
+            if (matches.size() >= MAX_MATCHES) break;
+            searched++;
+            var screen = session.terminalPanel.screen();
+            long epoch = screen.captureEpoch();
+            var current = session.coordinator.captureEvidenceTarget();
+            boolean identityMatches = session.targetLabel().toLowerCase(Locale.ROOT).contains(query.text().toLowerCase(Locale.ROOT));
+            if (!query.failures() && !query.commands() && identityMatches) {
+                matches.add(new Match(session, null, epoch, "session name or destination", current));
+            }
+            if (screen.alternateScreen()) {
+                skipped++;
+                continue;
+            }
+            var blocks = query.commands() || query.failures() ? session.coordinator.commandRanges() : List.<CommandRanges.Block>of();
+            if (query.failures()) {
+                if (query.text().isBlank() || identityMatches) addFailures(session, blocks, epoch, current, matches);
+                continue;
+            }
+            int budget = MAX_LINES / Math.max(1, sessions.size());
+            long first = screen.firstCapturableLine();
+            long line = screen.scrolledLineCount() + screen.size().rows() - 1;
+            for (; line >= first && budget > 0 && matches.size() < MAX_MATCHES; line--, budget--) {
+                scanned++;
+                var hit = screen.findTextInLine(line, query.text()).stream().filter(match ->
+                        !query.commands() || blocks.stream().anyMatch(block -> within(block, epoch, match))).findFirst();
+                if (hit.isPresent()) matches.add(new Match(session, hit.get(), epoch, "line " + (line + 1), current));
+            }
+            limitReached |= line >= first;
+        }
+        return new Results(List.copyOf(matches), new Coverage(eligible.size(), searched, scanned, skipped,
+                limitReached || matches.size() == MAX_MATCHES));
+    }
+
+    private static void addFailures(ActiveSessionNode session, List<CommandRanges.Block> blocks, long epoch,
+                                    BooleanSupplier current, List<Match> matches) {
+        long retainedFrom = session.terminalPanel.screen().firstCapturableLine();
+        for (var block : blocks.reversed()) {
+            if (matches.size() >= MAX_MATCHES) return;
+            var anchor = block.command() == null ? block.output() : block.command();
+            if (block.exitCode() != null && block.exitCode() != 0 && anchor.epoch() == epoch && anchor.line() >= retainedFrom) {
+                var position = new TerminalTextMatch(anchor.line(), anchor.column(), anchor.column());
+                matches.add(new Match(session, position, epoch, "exit " + block.exitCode() + " · " + block.completedAt(), current));
+            }
+        }
+    }
+
+    private static boolean isRetained(Match match, Query reviewed) {
+        if (!match.current().getAsBoolean()) return false;
+        if (match.position() == null) return true;
+        var screen = match.session().terminalPanel.screen();
+        return screen.captureEpoch() == match.epoch() && !screen.alternateScreen()
+                && screen.capturableLineColumns(match.position().line()) > match.position().lastColumn()
+                && (reviewed.failures() || screen.findTextInLine(match.position().line(), reviewed.text()).contains(match.position()));
     }
 
     static boolean within(CommandRanges.Block block, long epoch, TerminalTextMatch match) {

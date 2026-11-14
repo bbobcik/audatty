@@ -26,7 +26,7 @@ final class CommandNavigationDialog {
         String[] labels = IntStream.range(0, blocks.size()).mapToObj(index -> {
             var range = blocks.get(index);
             return "Command " + (index + 1) + "  •  Exit " + (range.exitCode() == null ? "unknown" : range.exitCode())
-                    + "  •  OSC 133";
+                    + "  •  " + range.completedAt();
         }).toArray(String[]::new);
         var list = new JList<>(labels);
         list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
@@ -38,10 +38,11 @@ final class CommandNavigationDialog {
         var preview = new JButton("Preview Capture");
         var failures = new JButton("Next Failure");
         var screen = session.terminalPanel.screen();
-        var currentAttempt = session.coordinator.captureInputTarget();
+        var currentAttempt = session.coordinator.captureEvidenceTarget();
         reveal.addActionListener(event -> {
             int selected = list.getSelectedIndex();
             if (selected < 0 || !currentAttempt.getAsBoolean()) {
+                message.setText("The session changed. Close this history and open it again.");
                 return;
             }
             var block = blocks.get(selected);
@@ -49,6 +50,9 @@ final class CommandNavigationDialog {
             if (position.epoch() != screen.captureEpoch() || !session.terminalPanel.revealTextMatch(
                     new TerminalTextMatch(position.line(), position.column(), position.column()))) {
                 message.setText("This range is no longer available. Select directly in the terminal.");
+            } else {
+                var dialog = javax.swing.SwingUtilities.getWindowAncestor(reveal);
+                if (dialog != null) dialog.dispose();
             }
         });
         failures.addActionListener(event -> {
@@ -101,7 +105,7 @@ final class CommandNavigationDialog {
             if (indices.length > 1) {
                 choices.put("Selected blocks", new TerminalCapture(rows));
             }
-            TerminalCaptureDialog.show(owner, session.title + " — OSC 133 ranges", choices, false);
+            TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false);
         });
         reveal.setEnabled(!blocks.isEmpty());
         preview.setEnabled(!blocks.isEmpty());

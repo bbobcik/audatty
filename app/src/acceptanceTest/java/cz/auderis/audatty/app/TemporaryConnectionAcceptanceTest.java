@@ -7,7 +7,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
-import javax.swing.JCheckBox;
+import javax.swing.JRadioButton;
 import javax.swing.JLabel;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -45,8 +45,8 @@ class TemporaryConnectionAcceptanceTest {
                 fields.get(0).setText("temporary.example.test");
                 fields.get(1).setText("22");
                 fields.get(2).setText("operator");
-                children(connect).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
-                        .filter(box -> box.getText().contains("keyboard-interactive")).findFirst().orElseThrow().doClick(0);
+                children(connect).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
+                        .filter(method -> "Keyboard-interactive".equals(method.getText())).findFirst().orElseThrow().doClick(0);
             });
             app.answer(connect, "Connect");
             await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));

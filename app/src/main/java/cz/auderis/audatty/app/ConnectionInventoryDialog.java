@@ -26,7 +26,9 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
+import java.util.function.Function;
 import java.util.List;
+import java.util.Optional;
 import cz.auderis.audatty.settings.TagDefinition;
 import cz.auderis.audatty.settings.InventoryQuery;
 import cz.auderis.audatty.settings.SavedInventoryView;
@@ -42,7 +44,8 @@ final class ConnectionInventoryDialog {
                    BiFunction<List<ConnectionInventory.Result>, JDialog, Boolean> editTags,
                    Consumer<JDialog> manageTags, Supplier<ViewOrganization> views,
                    BiFunction<JDialog, InventoryQuery, InventoryQuery> editFilter,
-                   BiFunction<JDialog, ViewOrganization, Boolean> saveViews) {}
+                   BiFunction<JDialog, ViewOrganization, Boolean> saveViews,
+                   Function<ConnectionInventory.Result, Optional<String>> openBlocker) {}
 
     static void show(JFrame owner, Actions actions) {
         var dialog = new JDialog(owner, "Find Saved Connections", false);
@@ -304,15 +307,28 @@ final class ConnectionInventoryDialog {
         query.getDocument().addDocumentListener(search);
         filterTag.addActionListener(event -> search.update());
         showProfile.setEnabled(false);
+        Runnable updateOpen = () -> {
+            var result = results.getSelectedValue();
+            boolean single = result != null && results.getSelectedIndices().length == 1 && !result.ambiguous();
+            var blocker = single ? actions.openBlocker().apply(result) : Optional.<String>empty();
+            openProfile.setEnabled(single && blocker.isEmpty());
+            openProfile.setToolTipText(blocker.orElse(null));
+            identity.setText(single ? result.key().sourceId() + " / " + result.key().nodeId()
+                    + blocker.map(reason -> " · " + reason).orElse("") : " ");
+        };
         results.addListSelectionListener(event -> {
             var result = results.getSelectedValue();
             var selected = results.getSelectedValuesList();
             boolean single = selected.size() == 1 && !result.ambiguous();
             showProfile.setEnabled(single);
-            openProfile.setEnabled(single);
+            updateOpen.run();
             editTags.setEnabled(!selected.isEmpty() && selected.stream().noneMatch(ConnectionInventory.Result::ambiguous));
             metadata.setEnabled(single);
-            identity.setText(single ? result.key().sourceId() + " / " + result.key().nodeId() : " ");
+        });
+        var availability = new javax.swing.Timer(250, event -> updateOpen.run());
+        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowOpened(java.awt.event.WindowEvent event) { availability.start(); }
+            @Override public void windowClosed(java.awt.event.WindowEvent event) { availability.stop(); }
         });
         query.addActionListener(event -> choose.run());
         showProfile.addActionListener(event -> choose.run());
