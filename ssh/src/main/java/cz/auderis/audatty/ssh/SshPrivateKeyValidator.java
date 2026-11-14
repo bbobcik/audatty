@@ -73,7 +73,7 @@ public final class SshPrivateKeyValidator {
             log.debug("OpenSSH private key identities loaded path={} identityCount={}", path, loaded.size());
             return List.copyOf(loaded);
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
-            throw new IOException("Unable to read private key " + path + ": " + exception.getMessage(), exception);
+            throw new IOException("Unable to read private key");
         }
     }
 
@@ -94,7 +94,7 @@ public final class SshPrivateKeyValidator {
             log.debug("PuTTY private key identities loaded path={} identityCount={}", path, identities.size());
             return List.copyOf(identities);
         } catch (IOException | GeneralSecurityException | RuntimeException exception) {
-            throw new IOException("Unable to read private key " + path + " as PuTTY PPK: " + exception.getMessage(), exception);
+            throw new IOException("Unable to read private key as PuTTY PPK");
         }
     }
 

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.ssh.SshAuthenticationException;
+
 import java.io.IOException;
 import java.net.ConnectException;
 import java.net.NoRouteToHostException;
@@ -35,6 +37,8 @@ public final class UserDiagnosticMapper {
             return new UserDiagnostic("Host-Key Failure", detail);
         } else if (root instanceof InvalidPathException) {
             return new UserDiagnostic("Private-Key Failure", detail);
+        } else if (root instanceof SshAuthenticationException) {
+            return new UserDiagnostic("Authentication Failure", detail);
         } else if (root instanceof IOException) {
             return new UserDiagnostic("SSH Failure", detail);
         }

@@ -44,6 +44,11 @@ public final class AudattyLogging {
             return;
         }
         context.reset();
+        SshLibraryEventFilter sshLibraryFilter = new SshLibraryEventFilter();
+        sshLibraryFilter.start();
+        context.addTurboFilter(sshLibraryFilter);
+        context.getLogger(SshLibraryEventFilter.SSHD).setLevel(Level.OFF);
+        context.getLogger(SshLibraryEventFilter.MINA).setLevel(Level.OFF);
         registerRedactionConverters(context);
 
         ConsoleAppender<ch.qos.logback.classic.spi.ILoggingEvent> consoleAppender = consoleAppender(context);
@@ -56,8 +61,6 @@ public final class AudattyLogging {
         rootLogger.addAppender(fileAppender);
         rootLogger.addAppender(internalLogAppender);
         context.getLogger("cz.auderis.audatty")
-               .setLevel(Level.TRACE);
-        context.getLogger("org.apache.sshd")
                .setLevel(Level.TRACE);
         bootstrapped = true;
     }

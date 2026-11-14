@@ -24,6 +24,15 @@ The bootstrap installs console, per-run file, and internal-memory appenders.
 The existing redaction converters remain part of console and file formatting.
 The internal-memory appender redacts formatted messages and throwable text before storing records.
 
+SSH authentication diagnostics cross a stricter boundary before those appenders.
+Audatty sets the Apache SSHD and MINA namespaces to `OFF` and rejects their logging calls before Logback creates an event, even if a logger level is increased.
+Transport and authentication logger names overlap in what they can observe, so this policy does not attempt to identify or replace credentials in individual message formats.
+In particular, a selected password can also become a keyboard-interactive response, and server prompts, banners, or disconnect errors can contain arbitrary text.
+Shell, SFTP, and no-PTY probes report their purpose, authentication outcome, and a fixed reason when authentication fails.
+These paths discard the underlying authentication exception text, causes, and suppressed failures before returning an error to the application.
+Key-loader parser errors are also reported without parser details.
+Terminal communication capture observes shell-channel traffic after SSH login and has its own policy in [ADR 0021](0021-live-raw-communication-diagnostics.md).
+
 The internal memory store is a bounded ring-style buffer with a default total capacity of 4 MiB.
 The capacity is split into two logical areas.
 The all-message area receives fresh records and owns 75 percent of the capacity.
@@ -63,3 +72,8 @@ Unit tests cover group-level compaction for debug-only, info-level, warning-leve
 Unit tests cover diagnostics table filtering and stack-trace presence detection.
 The launch smoke test confirms the early bootstrap still emits console logs during command startup, Guice creation,
 module binding, and main-window creation.
+The SSH telemetry regression uses isolated child JVMs and disposable loopback SSH servers that accept either password or keyboard-interactive authentication.
+It checks rejection followed by successful retry for shell, SFTP, and no-PTY probe calls.
+It checks console, per-run file, internal records including throwable text, and the MCP internal log projection for synthetic credentials.
+It also checks that the console still reports a safe authentication outcome and the shell timeline retains the failure stage and reason.
+Preview acceptance repeats these sink checks using the installed Windows artifact with bundled Java and a fresh disposable profile.

@@ -5,7 +5,6 @@ import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.session.ClientSession;
-import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.sftp.client.SftpClient;
 import org.apache.sshd.sftp.client.SftpClientFactory;
 
@@ -13,7 +12,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Path;
-import java.security.KeyPair;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -35,7 +33,6 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     private final SshClientFactory clientFactory;
     private final HostKeyPolicy hostKeyPolicy;
-    private final SshPrivateKeyValidator privateKeyValidator;
     private final SftpTransferEngine transferEngine;
     private final ExecutorService transferExecutor;
 
@@ -46,7 +43,6 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     public ApacheMinaSftpTransferService(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
         this.clientFactory = clientFactory;
         this.hostKeyPolicy = hostKeyPolicy;
-        this.privateKeyValidator = new SshPrivateKeyValidator();
         this.transferEngine = new SftpTransferEngine();
         this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
                                                                          .name("audatty-sftp-", 0)
@@ -115,15 +111,15 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                     return false;
                 }
             });
-            configureAuthentication(client, parameters.authentication());
+            SshSessionAuthentication.configure(client, parameters.authentication());
             client.start();
             log.trace("SFTP SSH client started");
             ClientSession session = client.connect(parameters.username(), parameters.host(), parameters.port())
                                           .verify(CONNECT_TIMEOUT)
                                           .getSession();
             log.info("SFTP transport connected host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            authenticate(session, parameters.authentication());
-            log.info("SFTP authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            SshSessionAuthentication.authenticate(session, parameters.authentication(), AUTH_TIMEOUT,
+                    SshSessionAuthentication.Purpose.SFTP);
             SftpClient sftp = SftpClientFactory.instance()
                                                .createSftpClient(session);
             log.info("SFTP subsystem opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -151,31 +147,6 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     private static Instant modifiedTime(SftpClient.Attributes attributes) {
         return attributes.getModifyTime() == null ? Instant.EPOCH : attributes.getModifyTime()
                                                                               .toInstant();
-    }
-
-    /**
-     * Coordinates the configure authentication helper behavior for the surrounding workflow.
-     */
-    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.PublicKeyFile(Path privateKeyFile)) {
-            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(privateKeyFile);
-            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
-            log.debug("SFTP public-key authentication configured keyIdentityCount={}", keyPairs.size());
-        }
-    }
-
-    /**
-     * Coordinates the authenticate helper behavior for the surrounding workflow.
-     */
-    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.Password password) {
-            session.addPasswordIdentity(new String(password.password()));
-            log.trace("SFTP password authentication configured");
-        } else if (authentication instanceof SshAuthentication.PublicKeyFile) {
-            log.trace("SFTP public-key authentication configured");
-        }
-        session.auth()
-               .verify(AUTH_TIMEOUT);
     }
 
     @Override

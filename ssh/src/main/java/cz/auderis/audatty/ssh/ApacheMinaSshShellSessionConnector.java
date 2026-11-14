@@ -6,7 +6,6 @@ import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
-import org.apache.sshd.common.keyprovider.KeyIdentityProvider;
 import org.apache.sshd.common.session.SessionHeartbeatController;
 import org.apache.sshd.common.util.net.SshdSocketAddress;
 
@@ -16,10 +15,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.security.KeyPair;
 import java.time.Duration;
 import java.util.List;
 import java.util.ArrayList;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.CountDownLatch;
 import java.util.Arrays;
@@ -38,7 +37,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
 
     private final Supplier<SshClient> clientFactory;
     private final HostKeyPolicy hostKeyPolicy;
-    private final SshPrivateKeyValidator privateKeyValidator;
     private final SshTerminalIdentity terminalIdentity;
 
     @Inject
@@ -61,8 +59,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     ) {
         this.clientFactory = clientFactory;
         this.hostKeyPolicy = hostKeyPolicy;
-        this.privateKeyValidator = new SshPrivateKeyValidator();
-        this.terminalIdentity = terminalIdentity == null ? SshTerminalIdentity.conservativeDefault() : terminalIdentity;
+        this.terminalIdentity = Objects.requireNonNullElseGet(terminalIdentity, SshTerminalIdentity::conservativeDefault);
     }
 
     /**
@@ -88,7 +85,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         try {
             log.info("SSH transport connect started host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             configureHostKeyPolicy(client, parameters.host(), parameters.port());
-            configureAuthentication(client, parameters.authentication());
+            SshSessionAuthentication.configure(client, parameters.authentication());
             client.start();
             log.trace("SSH client started, opening TCP/SSH connection");
             listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTING", "STARTED", ""));
@@ -100,9 +97,14 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             configureKeepalive(session, parameters.keepalivePolicy());
             log.trace("SSH transport connected, authenticating");
             listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "STARTED", ""));
-            authenticate(session, parameters.authentication());
+            try {
+                SshSessionAuthentication.authenticate(session, parameters.authentication(), AUTH_TIMEOUT,
+                        SshSessionAuthentication.Purpose.SHELL);
+            } catch (SshAuthenticationException exception) {
+                listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATING", "FAILED", exception.getMessage()));
+                throw exception;
+            }
             listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
-            log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
             forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules(), listener);
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
@@ -151,18 +153,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     }
 
     /**
-     * Coordinates the configure authentication helper behavior for the surrounding workflow.
-     */
-    private void configureAuthentication(SshClient client, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.PublicKeyFile(java.nio.file.Path privateKeyFile)) {
-            log.trace("Validating SSH private key file {}", privateKeyFile);
-            List<KeyPair> keyPairs = privateKeyValidator.loadKeyPairs(privateKeyFile);
-            client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(keyPairs));
-            log.trace("Loaded {} SSH private key identity/identities from {}", keyPairs.size(), privateKeyFile);
-        }
-    }
-
-    /**
      * Coordinates the configure keepalive helper behavior for the surrounding workflow.
      */
     private void configureKeepalive(ClientSession session, SshKeepalivePolicy keepalivePolicy) {
@@ -174,33 +164,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         session.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE, policy.interval());
         log.info("SSH keepalive enabled intervalSeconds={}", policy.interval()
                                                                    .toSeconds());
-    }
-
-    /**
-     * Coordinates the authenticate helper behavior for the surrounding workflow.
-     */
-    private void authenticate(ClientSession session, SshAuthentication authentication) throws IOException {
-        if (authentication instanceof SshAuthentication.Password password) {
-            log.trace("Using password authentication");
-            char[] chars = password.password();
-            String identity;
-            try {
-                identity = new String(chars);
-            } finally {
-                Arrays.fill(chars, '\0');
-            }
-            session.addPasswordIdentity(identity);
-            try {
-                session.auth().verify(AUTH_TIMEOUT);
-            } finally {
-                session.removePasswordIdentity(identity);
-            }
-            return;
-        } else if (authentication instanceof SshAuthentication.PublicKeyFile(java.nio.file.Path privateKeyFile)) {
-            log.trace("Using public-key authentication with {}", privateKeyFile);
-        }
-        session.auth()
-               .verify(AUTH_TIMEOUT);
     }
 
     private static void releaseResources(SshClient client, ClientSession session, ChannelShell channel,
