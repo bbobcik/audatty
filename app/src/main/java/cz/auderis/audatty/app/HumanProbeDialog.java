@@ -23,6 +23,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 import java.util.function.BooleanSupplier;
@@ -46,7 +47,15 @@ final class HumanProbeDialog {
         private static final Duration RETENTION = Duration.ofMinutes(15);
         private record Key(Target target, String probe) {}
         private final LinkedHashMap<Key, Observation> observations = new LinkedHashMap<>();
-        private final Clock clock = Clock.systemUTC();
+        private final Clock clock;
+
+        History() {
+            this(Clock.systemUTC());
+        }
+
+        History(Clock clock) {
+            this.clock = clock;
+        }
 
         Optional<Observation> remember(Observation value) {
             Instant now = clock.instant();
@@ -67,10 +76,21 @@ final class HumanProbeDialog {
                     .mapToLong(field -> (long) field.getKey().length() + field.getValue().length()).sum()).sum();
         }
 
-        java.util.List<Observation> forTarget(Target target) {
+        List<Observation> forTarget(Target target) {
             Instant now = clock.instant();
             return observations.values().stream().filter(value -> value.target().equals(target)
                     && now.isBefore(value.observedAt().plus(RETENTION))).toList();
+        }
+
+        List<Observation> otherTargets(Observation current) {
+            Instant now = clock.instant();
+            if (!now.isBefore(current.observedAt().plus(RETENTION))
+                    || !current.equals(observations.get(new Key(current.target(), current.probeId())))) {
+                return List.of();
+            }
+            return observations.values().stream().filter(candidate -> !candidate.target().equals(current.target())
+                    && candidate.probeId().equals(current.probeId())
+                    && now.isBefore(candidate.observedAt().plus(RETENTION))).toList().reversed();
         }
     }
 
@@ -82,6 +102,8 @@ final class HumanProbeDialog {
         var run = new JButton("Run selected probe");
         var cancel = new JButton("Cancel probe");
         cancel.setEnabled(false);
+        var compare = new JButton("Compare with Another Target…");
+        compare.setEnabled(false);
         var status = new JLabel("Choose a read-only probe.");
         var evidence = new JTextArea(13, 56);
         evidence.setEditable(false);
@@ -92,12 +114,14 @@ final class HumanProbeDialog {
         controls.add(choices, "growx");
         controls.add(run);
         controls.add(cancel, "wrap");
-        controls.add(status, "span 3");
+        controls.add(status, "span 2");
+        controls.add(compare);
         dialog.add(controls, BorderLayout.NORTH);
         dialog.add(new JScrollPane(evidence), BorderLayout.CENTER);
 
         class Action {
             SwingWorker<SshProbeResult, Void> worker;
+            Observation observation;
 
             void run() {
                 if (worker != null || !current.getAsBoolean()) {
@@ -112,8 +136,11 @@ final class HumanProbeDialog {
                     return;
                 }
                 status.setText("Running " + probe.name() + "…");
+                observation = null;
+                evidence.setText("");
                 run.setEnabled(false);
                 cancel.setEnabled(true);
+                compare.setEnabled(false);
                 worker = new SwingWorker<>() {
                     @Override protected SshProbeResult doInBackground() throws java.io.IOException {
                         return executor.execute(resolved.orElseThrow(), probe, () -> !isCancelled());
@@ -129,11 +156,12 @@ final class HumanProbeDialog {
                         }
                         try {
                             SshProbeResult result = get();
-                            var observation = new Observation(target, probe.id(), Instant.now(), result);
+                            observation = new Observation(target, probe.id(), history.clock.instant(), result);
                             var previous = history.remember(observation);
                             evidence.setText(render(observation, previous));
                             evidence.setCaretPosition(0);
                             status.setText("Completed: " + result.status());
+                            compare.setEnabled(!history.otherTargets(observation).isEmpty());
                         } catch (InterruptedException exception) {
                             Thread.currentThread().interrupt();
                             status.setText("Probe interrupted.");
@@ -150,10 +178,44 @@ final class HumanProbeDialog {
                     worker.cancel(true);
                 }
             }
+
+            void compare() {
+                var baseline = observation;
+                if (baseline == null || !current.getAsBoolean()) {
+                    return;
+                }
+                var options = history.otherTargets(baseline);
+                if (options.isEmpty()) {
+                    status.setText("No current observations from other targets for this probe.");
+                    compare.setEnabled(false);
+                    return;
+                }
+                var candidates = options.stream().map(HumanProbeDialog::comparisonLabel).toArray(String[]::new);
+                var selection = new JComboBox<>(candidates);
+                selection.setSelectedIndex(-1);
+                var review = new JPanel(new MigLayout("insets 0", "[grow]"));
+                var baseLabel = new JLabel("Current observation: " + comparisonLabel(baseline));
+                baseLabel.putClientProperty("html.disable", true);
+                review.add(baseLabel, "wrap");
+                review.add(selection, "growx");
+                Object[] actions = { "Compare", "Cancel" };
+                int choice = javax.swing.JOptionPane.showOptionDialog(dialog, review, "Review Probe Comparison",
+                        javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.PLAIN_MESSAGE, null, actions, actions[1]);
+                if (choice == 0 && selection.getSelectedIndex() >= 0 && current.getAsBoolean() && baseline == observation) {
+                    var other = options.get(selection.getSelectedIndex());
+                    if (history.otherTargets(baseline).contains(other)) {
+                        evidence.setText(renderComparison(baseline, other));
+                        evidence.setCaretPosition(0);
+                    } else {
+                        status.setText("The selected observation expired or was replaced.");
+                    }
+                }
+            }
         }
         var action = new Action();
         run.addActionListener(event -> action.run());
         cancel.addActionListener(event -> action.cancel());
+        compare.addActionListener(event -> action.compare());
         dialog.addWindowListener(new WindowAdapter() {
             @Override public void windowClosed(WindowEvent event) { action.cancel(); }
         });
@@ -169,8 +231,25 @@ final class HumanProbeDialog {
                 + "\nOutcome " + result.status() + "\nFacts " + result.parsedFields();
         return previous.map(observation -> text + "\n\nPrevious " + observation.observedAt() + " • "
                 + observation.result().status() + "\nFacts " + observation.result().parsedFields()
-                + "\n" + (result.parsedFields().isEmpty() || observation.result().parsedFields().isEmpty()
-                ? "Comparison unknown" : result.parsedFields().equals(observation.result().parsedFields())
-                ? "No change in observed facts" : "Observed facts changed")).orElse(text);
+                + "\n" + difference(current, observation)).orElse(text);
+    }
+
+    static String renderComparison(Observation baseline, Observation other) {
+        return render(baseline, Optional.empty()) + "\n\nCompared with " + render(other, Optional.empty())
+                + "\n\n" + difference(baseline, other);
+    }
+
+    private static String comparisonLabel(Observation value) {
+        return value.target().caption() + " [" + value.target().profileKey() + "] • " + value.observedAt();
+    }
+
+    private static String difference(Observation left, Observation right) {
+        var fields = left.result().parsedFields();
+        var otherFields = right.result().parsedFields();
+        if (!left.probeId().equals(right.probeId()) || left.result().status() != right.result().status()
+                || fields.isEmpty() || !fields.keySet().equals(otherFields.keySet())) {
+            return "Comparison unknown";
+        }
+        return fields.equals(otherFields) ? "Observed facts match" : "Observed facts differ";
     }
 }
