@@ -10,6 +10,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIOException;
@@ -234,5 +235,19 @@ class ApplicationSettingsStoreTest {
         String json = Files.readString(settingsFile);
         assertThat(json).contains("\"configurationTree\"");
         assertThat(json).doesNotContain("\n  \"rootGroup\"");
+        assertThat(store.load().configurationTree().organization()).isEqualTo(OrganizationSettings.empty());
+    }
+
+    @Test
+    void shouldRetainOrganizationAfterAnUnrelatedSave() throws Exception {
+        var store = new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper());
+        var application = ApplicationSettings.defaults();
+        var tree = application.configurationTree();
+        var organization = OrganizationSettings.empty().withTag(new TagDefinition("id", "Triage", null));
+        store.save(application.withConfigurationTree(tree.withOrganization(organization)));
+
+        store.save(store.load().withInputSequences(List.of(new InputSequence("seq", "List files", "ls"))));
+
+        assertThat(store.load().configurationTree().organization()).isEqualTo(organization);
     }
 }

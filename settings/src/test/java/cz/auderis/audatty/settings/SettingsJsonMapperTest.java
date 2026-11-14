@@ -1,9 +1,13 @@
 package cz.auderis.audatty.settings;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -12,6 +16,37 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class SettingsJsonMapperTest {
+    @ParameterizedTest
+    @ValueSource(strings = {
+        """
+        {"applicationName":"Audatty","lastPort":22,"rootGroup":{"id":"root","name":"Connections"}}
+        """,
+        """
+        {"applicationName":"Audatty","lastPort":22,
+         "configurationTree":{"version":2,"virtualServerOverlays":[{"sourceId":"ssh-config","serverKey":"ExactAlias"}]}}
+        """
+    })
+    void loadsOrganizationAdditivelyAndPreservesItDuringOtherSettingsEdits(String json) throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+        var loaded = mapper.readValue(json, ApplicationSettings.class);
+        var tree = loaded.configurationTree();
+        assertThat(tree.organization()).isEqualTo(OrganizationSettings.empty());
+
+        var profile = new ProfileIdentity("ssh-config", "ExactAlias");
+        var group = new GroupIdentity("ssh-config", "imported-root");
+        var organization = tree.organization().withTag(new TagDefinition("tag", "Release", "green"))
+                .editMemberships("tag", Set.of(profile), Set.of(group), true, profile::equals, group::equals);
+        var updated = loaded.withConfigurationTree(tree.withOrganization(organization)
+                .withInternalRoot(tree.internalRootGroup()).withVirtualServerOverlays(tree.virtualServerOverlays()))
+                .withInputSequences(List.of(new InputSequence("seq", "List", "ls")));
+
+        var restored = mapper.readValue(mapper.writeValueAsString(updated), ApplicationSettings.class);
+
+        assertThat(restored).isEqualTo(updated);
+        assertThat(restored.configurationTree().virtualServerOverlays()).isEqualTo(tree.virtualServerOverlays());
+        assertThat(restored.configurationTree().organization()).isEqualTo(organization);
+    }
+
 
     /**
      * Coordinates the should round trip application settings helper behavior for the surrounding workflow.

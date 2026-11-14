@@ -9,7 +9,8 @@ import java.util.Optional;
 public record ConfigurationTree(
         int version,
         List<ConfigurationSourceSettings> sources,
-        List<VirtualServerOverlay> virtualServerOverlays
+        List<VirtualServerOverlay> virtualServerOverlays,
+        OrganizationSettings organization
 ) {
 
     public static final int CURRENT_VERSION = 2;
@@ -24,6 +25,11 @@ public record ConfigurationTree(
             sources = List.copyOf(sources);
         }
         virtualServerOverlays = virtualServerOverlays == null ? List.of() : List.copyOf(virtualServerOverlays);
+        organization = organization == null ? OrganizationSettings.empty() : organization;
+    }
+
+    public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays) {
+        this(version, sources, virtualServerOverlays, null);
     }
 
     /**
@@ -82,13 +88,21 @@ public record ConfigurationTree(
                                   updated.stream())
                                              .toList();
         }
-        return new ConfigurationTree(version, updated, virtualServerOverlays);
+        return withSources(updated);
     }
 
     /**
      * Returns a tree with virtual server overlays replaced by the supplied list.
      */
     public ConfigurationTree withVirtualServerOverlays(List<VirtualServerOverlay> overlays) {
-        return new ConfigurationTree(version, sources, overlays);
+        return new ConfigurationTree(version, sources, overlays, organization);
+    }
+
+    public ConfigurationTree withOrganization(OrganizationSettings updated) {
+        return new ConfigurationTree(version, sources, virtualServerOverlays, updated);
+    }
+
+    public ConfigurationTree withSources(List<ConfigurationSourceSettings> updated) {
+        return new ConfigurationTree(version, updated, virtualServerOverlays, organization);
     }
 }

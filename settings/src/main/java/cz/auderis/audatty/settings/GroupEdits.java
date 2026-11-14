@@ -1,0 +1,159 @@
+package cz.auderis.audatty.settings;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.UnaryOperator;
+
+/** Builds tree edit candidates for writable sources while keeping all existing identities stable. */
+public final class GroupEdits {
+    private GroupEdits() { }
+
+    public static ConfigurationTree create(ConfigurationTree tree, GroupIdentity parent, String newId, String name) {
+        var source = editableSource(tree, parent);
+        var root = source.rootGroup();
+        var destination = uniqueGroup(root, parent.groupId());
+        if (matchingGroups(root, newId).size() > 0) {
+            throw new IllegalArgumentException("A group with this ID already exists.");
+        }
+        var created = new ConnectionGroup(newId, checkedName(name), null, List.of(), List.of());
+        return withRoot(tree, source, rewrite(root, destination,
+                group -> append(group, List.of(created), List.of())));
+    }
+
+    public static ConfigurationTree rename(ConfigurationTree tree, GroupIdentity target, String name) {
+        var source = editableSource(tree, target);
+        var root = source.rootGroup();
+        var group = editableGroup(root, target);
+        var label = checkedName(name);
+        return withRoot(tree, source, rewrite(root, group,
+                original -> copy(original, label, original.groups(), original.servers())));
+    }
+
+    public static ConfigurationTree move(ConfigurationTree tree, GroupIdentity target, GroupIdentity destination) {
+        var source = editableSource(tree, target);
+        var root = source.rootGroup();
+        var group = editableGroup(root, target);
+        var parent = reparentDestination(source, group, destination);
+        var detached = rewrite(root, group, unused -> null);
+        // Detaching can rebuild an ancestor of the moved group, including the destination itself.
+        var newParent = uniqueGroup(detached, parent.id());
+        return withRoot(tree, source, rewrite(detached, newParent,
+                current -> append(current, List.of(group), List.of())));
+    }
+
+    /** Removes a group and reparents its direct content to the explicitly reviewed destination. */
+    public static ConfigurationTree remove(ConfigurationTree tree, GroupIdentity target, GroupIdentity destination) {
+        var source = editableSource(tree, target);
+        var root = source.rootGroup();
+        var group = editableGroup(root, target);
+        if (destination == null && (!group.groups().isEmpty() || !group.servers().isEmpty())) {
+            throw new IllegalArgumentException("Choose a destination for the child groups and profiles.");
+        }
+        var detached = rewrite(root, group, unused -> null);
+        if (destination != null) {
+            var parent = reparentDestination(source, group, destination);
+            var newParent = uniqueGroup(detached, parent.id());
+            detached = rewrite(detached, newParent, current -> append(current, group.groups(), group.servers()));
+        }
+        return withRoot(tree, source, detached).withOrganization(tree.organization().withoutGroupMemberships(target));
+    }
+
+    private static ConnectionGroup reparentDestination(
+            ConfigurationSourceSettings source, ConnectionGroup group, GroupIdentity destination
+    ) {
+        if (destination == null || !source.id().equals(destination.sourceId())) {
+            throw new IllegalArgumentException("Choose a destination in the same local source.");
+        }
+        var parent = uniqueGroup(source.rootGroup(), destination.groupId());
+        if (!matchingGroups(group, parent.id()).isEmpty()) {
+            throw new IllegalArgumentException("Choose a destination outside the selected group.");
+        }
+        return parent;
+    }
+
+    private static ConfigurationSourceSettings editableSource(ConfigurationTree tree, GroupIdentity target) {
+        var matching = tree.sources().stream().filter(source -> source.id().equals(target.sourceId())).toList();
+        if (matching.size() != 1) {
+            throw new IllegalArgumentException("The selected source is missing or ambiguous. Select it again.");
+        }
+        var source = matching.getFirst();
+        if (!source.enabled() || source.type() != ConfigurationSourceType.INTERNAL) {
+            throw new IllegalArgumentException("Choose a group in an enabled local source.");
+        }
+        return source;
+    }
+
+    private static ConnectionGroup editableGroup(ConnectionGroup root, GroupIdentity target) {
+        var group = uniqueGroup(root, target.groupId());
+        if (group == root) {
+            throw new IllegalArgumentException("Choose a group below the source root.");
+        }
+        return group;
+    }
+
+    private static ConnectionGroup uniqueGroup(ConnectionGroup root, String id) {
+        var matches = matchingGroups(root, id);
+        if (matches.size() != 1) {
+            throw new IllegalArgumentException("The selected group is missing or ambiguous. Select it again.");
+        }
+        return matches.getFirst();
+    }
+
+    private static List<ConnectionGroup> matchingGroups(ConnectionGroup root, String id) {
+        var matches = new ArrayList<ConnectionGroup>();
+        findGroups(root, id, matches);
+        return matches;
+    }
+
+    private static void findGroups(ConnectionGroup group, String id, List<ConnectionGroup> matches) {
+        if (group.id().equals(id)) {
+            matches.add(group);
+        }
+        for (ConnectionGroup child : group.groups()) {
+            findGroups(child, id, matches);
+        }
+    }
+
+    private static ConfigurationTree withRoot(ConfigurationTree tree, ConfigurationSourceSettings source, ConnectionGroup root) {
+        var updated = new ConfigurationSourceSettings(source.id(), source.name(), source.type(), source.enabled(), root);
+        return tree.withSources(tree.sources().stream().map(existing -> existing == source ? updated : existing).toList());
+    }
+
+    private static ConnectionGroup rewrite(ConnectionGroup group, ConnectionGroup target, UnaryOperator<ConnectionGroup> edit) {
+        if (group == target) {
+            return edit.apply(group);
+        }
+        var children = new ArrayList<ConnectionGroup>();
+        boolean changed = false;
+        for (ConnectionGroup child : group.groups()) {
+            var updated = rewrite(child, target, edit);
+            changed |= updated != child;
+            if (updated != null) {
+                children.add(updated);
+            }
+        }
+        return changed ? copy(group, group.name(), children, group.servers()) : group;
+    }
+
+    private static ConnectionGroup append(ConnectionGroup group, List<ConnectionGroup> groups, List<SavedServerProfile> profiles) {
+        var children = new ArrayList<>(group.groups());
+        children.addAll(groups);
+        var servers = new ArrayList<>(group.servers());
+        servers.addAll(profiles);
+        return copy(group, group.name(), children, servers);
+    }
+
+    private static ConnectionGroup copy(
+            ConnectionGroup group, String name, List<ConnectionGroup> children, List<SavedServerProfile> profiles
+    ) {
+        return new ConnectionGroup(group.id(), name, group.terminalPreferences(), group.authenticationSettings(),
+                children, profiles, group.sourceType());
+    }
+
+    private static String checkedName(String name) {
+        if (name == null || name.isBlank() || name.codePoints().anyMatch(Character::isISOControl)) {
+            throw new IllegalArgumentException("Enter a group name without control characters.");
+        }
+        return name.strip();
+    }
+}
