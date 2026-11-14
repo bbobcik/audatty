@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.logging.InternalLogLevel;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
 import cz.auderis.corusco.core.collection.ObservableArrayList;
 import cz.auderis.corusco.core.table.ColumnKey;
+import cz.auderis.corusco.core.value.StandardChangeOrigin;
 import cz.auderis.corusco.swing.binding.BindingScope;
 import cz.auderis.corusco.swing.binding.SwingEdt;
 import cz.auderis.corusco.swing.table.ObservableTableModel;
@@ -56,10 +57,7 @@ final class DiagnosticsLogTableModel {
                 filtered.add(row(record));
             }
         }
-        SwingEdt.runAndWait(() -> rows.batch(targetRows -> {
-            targetRows.clear();
-            filtered.forEach(targetRows::add);
-        }));
+        SwingEdt.runAndWait(() -> rows.replaceContents(filtered, StandardChangeOrigin.MODEL));
     }
 
     ObservableTableModel<DiagnosticsLogRecordRow> tableModel() {

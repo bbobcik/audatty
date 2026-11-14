@@ -3,11 +3,18 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.app.logging.InternalLogBufferSnapshot;
 import cz.auderis.audatty.app.logging.InternalLogLevel;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
+import cz.auderis.corusco.swing.binding.BindingScope;
+import cz.auderis.corusco.swing.binding.SwingEdt;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.IntStream;
+import javax.swing.JTable;
+import javax.swing.event.TableModelEvent;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -16,6 +23,44 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class DiagnosticsLogTableModelTest {
+
+    @Test
+    void shouldPublishChangedSnapshotsOnceUnderAnActiveSorter() {
+        SwingEdt.runAndWait(() -> {
+            try (BindingScope scope = new BindingScope()) {
+                JTable table = new JTable();
+                DiagnosticsLogTableModel model = new DiagnosticsLogTableModel(table, scope);
+                int messageColumn = model.columnIndex(DiagnosticsLogRecordRowColumns.MESSAGE_KEY);
+                table.setAutoCreateRowSorter(true);
+                table.getRowSorter().toggleSortOrder(messageColumn);
+                List<TableModelEvent> events = new ArrayList<>();
+                model.tableModel().addTableModelListener(events::add);
+
+                model.setSnapshot(snapshot(
+                        record("zebra", InternalLogLevel.WARN, ""),
+                        record("alpha", InternalLogLevel.INFO, "")), InternalLogLevel.TRACE);
+                assertThat(sortedMessages(table, model)).containsExactly("alpha", "zebra");
+                assertThat(events).hasSize(1);
+
+                InternalLogBufferSnapshot replacement = snapshot(
+                        record("ignored", InternalLogLevel.INFO, ""),
+                        record("zulu", InternalLogLevel.WARN, ""),
+                        record("delta", InternalLogLevel.ERROR, "trace"));
+                model.setSnapshot(replacement, InternalLogLevel.WARN);
+                assertThat(sortedMessages(table, model)).containsExactly("delta", "zulu");
+                assertThat(model.hasStackTrace(table.convertRowIndexToModel(0))).isTrue();
+                assertThat(events).hasSize(2);
+
+                model.setSnapshot(replacement, InternalLogLevel.WARN);
+                assertThat(sortedMessages(table, model)).containsExactly("delta", "zulu");
+                assertThat(events).hasSize(2);
+
+                model.setSnapshot(snapshot(), InternalLogLevel.WARN);
+                assertThat(sortedMessages(table, model)).isEmpty();
+                assertThat(events).hasSize(3);
+            }
+        });
+    }
 
     /**
      * Coordinates the should filter records by level threshold helper behavior for the surrounding workflow.
@@ -65,9 +110,17 @@ class DiagnosticsLogTableModelTest {
     }
 
     private static List<String> messages(DiagnosticsLogTableModel model) {
-        return java.util.stream.IntStream.range(0, model.getRowCount())
-                                         .mapToObj(row -> (String) model.getValueAt(row, 2))
-                                         .toList();
+        return IntStream.range(0, model.getRowCount())
+                        .mapToObj(row -> (String) model.getValueAt(row, 2))
+                        .toList();
+    }
+
+    private static List<String> sortedMessages(JTable table, DiagnosticsLogTableModel model) {
+        return IntStream.range(0, table.getRowCount())
+                        .map(table::convertRowIndexToModel)
+                        .mapToObj(model::recordAt)
+                        .map(InternalLogRecord::message)
+                        .toList();
     }
 
     /**
