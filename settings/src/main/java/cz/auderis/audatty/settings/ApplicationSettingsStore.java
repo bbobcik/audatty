@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Provides application settings store behavior for persisted settings code.
@@ -18,7 +19,7 @@ public final class ApplicationSettingsStore {
     private final ObjectMapper objectMapper;
 
     public ApplicationSettingsStore(Path path, SettingsJsonMapper mapper) {
-        this.path = path;
+        this.path = path.toAbsolutePath();
         this.objectMapper = mapper.objectMapper();
     }
 
@@ -41,9 +42,20 @@ public final class ApplicationSettingsStore {
      */
     public void save(ApplicationSettings settings) throws IOException {
         log.trace("Saving application settings path={}", path);
-        Files.createDirectories(path.getParent());
-        objectMapper.writerWithDefaultPrettyPrinter()
-                    .writeValue(path.toFile(), settings);
+        Path parent = Files.createDirectories(path.getParent());
+        Path temporary = Files.createTempFile(parent, ".audatty-settings-", ".tmp");
+        try {
+            objectMapper.writerWithDefaultPrettyPrinter()
+                        .writeValue(temporary.toFile(), settings);
+            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+        } catch (IOException | RuntimeException failure) {
+            try {
+                Files.deleteIfExists(temporary);
+            } catch (IOException cleanupFailure) {
+                failure.addSuppressed(cleanupFailure);
+            }
+            throw failure;
+        }
         log.info("Application settings saved path={}", path);
     }
 }

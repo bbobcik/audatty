@@ -1,12 +1,18 @@
 package cz.auderis.audatty.settings;
 
+import com.fasterxml.jackson.core.JsonGenerator;
+import com.fasterxml.jackson.databind.JsonSerializer;
+import com.fasterxml.jackson.databind.SerializerProvider;
+import com.fasterxml.jackson.databind.module.SimpleModule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIOException;
 
 /**
  * Provides application settings store test behavior for persisted settings code.
@@ -43,10 +49,39 @@ class ApplicationSettingsStoreTest {
         ApplicationSettings settings = new ApplicationSettings("Audatty", "host", 2022, "user", "C:\\keys\\id.txt", 500, preferences);
 
         // When
+        store.save(ApplicationSettings.defaults());
         store.save(settings);
 
         // Then
         assertThat(store.load()).isEqualTo(settings);
+    }
+
+    @Test
+    void shouldKeepPreviousSettingsWhenSerializationFailsMidway() throws IOException {
+        Path settingsFile = tempDir.resolve("settings.json");
+        var store = new ApplicationSettingsStore(settingsFile, new SettingsJsonMapper());
+        var original = ApplicationSettings.defaults();
+        store.save(original);
+
+        var failingMapper = new SettingsJsonMapper();
+        failingMapper.objectMapper().registerModule(new SimpleModule().addSerializer(
+                ApplicationSettings.class, new JsonSerializer<ApplicationSettings>() {
+                    @Override
+                    public void serialize(ApplicationSettings value, JsonGenerator generator, SerializerProvider serializers)
+                            throws IOException {
+                        generator.writeStartObject();
+                        generator.writeStringField("applicationName", "incomplete");
+                        generator.flush();
+                        throw new IOException("simulated write failure");
+                    }
+                }));
+        var failingStore = new ApplicationSettingsStore(settingsFile, failingMapper);
+
+        assertThatIOException().isThrownBy(() -> failingStore.save(original));
+        assertThat(store.load()).isEqualTo(original);
+        try (var files = Files.list(tempDir)) {
+            assertThat(files.toList()).containsExactly(settingsFile);
+        }
     }
 
     /**
