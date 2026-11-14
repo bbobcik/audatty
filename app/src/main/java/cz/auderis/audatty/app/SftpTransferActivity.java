@@ -47,4 +47,8 @@ public record SftpTransferActivity(
         return new SftpTransferActivity(direction, "FAILED", overwrite, transferredBytes, totalBytes);
     }
 
+    public SftpTransferActivity cancelled(long transferredBytes, long totalBytes) {
+        return new SftpTransferActivity(direction, "CANCELLED", overwrite, transferredBytes, totalBytes);
+    }
+
 }

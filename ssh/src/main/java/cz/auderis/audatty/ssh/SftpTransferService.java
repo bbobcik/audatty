@@ -3,6 +3,7 @@ package cz.auderis.audatty.ssh;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.concurrent.CompletionStage;
 
 /**
  * SFTP browsing and transfer entry point.
@@ -14,10 +15,12 @@ public interface SftpTransferService {
 
     List<SftpFileEntry> list(SshConnectionParameters parameters, String remoteDirectory) throws IOException;
 
+    /** Stages bytes inside an existing directory and publishes them for a validated filename. */
     SftpTransferHandle download(
             SshConnectionParameters parameters,
             String remotePath,
-            Path localPath,
+            Path localDirectory,
+            String localName,
             boolean overwrite,
             SftpTransferListener listener
     );
@@ -29,5 +32,10 @@ public interface SftpTransferService {
             boolean overwrite,
             SftpTransferListener listener
     );
+
+    boolean hasActiveOperations();
+
+    /** Cancels owned SFTP operations and completes after their cleanup and callbacks finish. */
+    CompletionStage<Void> closeAsync();
 
 }

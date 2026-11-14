@@ -17,10 +17,14 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.RejectedExecutionException;
 
 /**
  * Apache MINA backed SFTP transfer service.
@@ -35,6 +39,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     private final HostKeyPolicy hostKeyPolicy;
     private final SftpTransferEngine transferEngine;
     private final ExecutorService transferExecutor;
+    private final Set<SftpTransferTask> active = new HashSet<>();
+    private final CompletableFuture<Void> closed = new CompletableFuture<>();
+    private boolean closing;
 
     /**
      * Creates an SFTP service that preserves normal SSH authentication and host-key policy.
@@ -51,6 +58,21 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     @Override
     public List<SftpFileEntry> list(SshConnectionParameters parameters, String remoteDirectory) throws IOException {
+        var task = new SftpTransferTask();
+        synchronized (this) {
+            if (closing) {
+                throw new IOException("SFTP service is closing");
+            }
+            active.add(task);
+        }
+        try {
+            return task.interruptible(() -> listDirectory(parameters, remoteDirectory));
+        } finally {
+            finished(task);
+        }
+    }
+
+    private List<SftpFileEntry> listDirectory(SshConnectionParameters parameters, String remoteDirectory) throws IOException {
         String directory = normalizeDirectory(remoteDirectory);
         log.info("SFTP list started host={} port={} username={} directory={}", parameters.host(), parameters.port(), parameters.username(), directory);
         try (ConnectedSftp connected = connect(parameters)) {
@@ -153,59 +175,13 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     public SftpTransferHandle download(
             SshConnectionParameters parameters,
             String remotePath,
-            Path localPath,
+            Path localDirectory,
+            String localName,
             boolean overwrite,
             SftpTransferListener listener
     ) {
-        TransferHandle handle = new TransferHandle();
-        transferExecutor.submit(() -> runTransfer(handle, listener, transferContext(parameters, "DOWNLOAD", remotePath, localPath.toString()), () -> {
-            log.info("SFTP download started host={} remote={} local={} overwrite={}", parameters.host(), remotePath, localPath, overwrite);
-            try (ConnectedSftp connected = connect(parameters)) {
-                transferEngine.download(new MinaRemoteFiles(connected.sftp), remotePath, localPath, overwrite, handle.cancelled, listener);
-            }
-            log.info("SFTP download completed remote={} local={}", remotePath, localPath);
-        }));
-        return handle;
-    }
-
-    private void runTransfer(TransferHandle handle, SftpTransferListener listener, TransferContext context, TransferWork work) {
-        try {
-            work.run();
-            if (handle.cancelled()) {
-                log.info("SFTP transfer cancelled host={} port={} username={} direction={} remote={} local={}",
-                        context.host(),
-                        context.port(),
-                        context.username(),
-                        context.direction(),
-                        context.remotePath(),
-                        context.localPath());
-            } else {
-                listener.onCompleted();
-            }
-        } catch (Exception exception) {
-            log.warn("SFTP transfer failed host={} port={} username={} direction={} remote={} local={}",
-                    context.host(),
-                    context.port(),
-                    context.username(),
-                    context.direction(),
-                    context.remotePath(),
-                    context.localPath(),
-                    exception);
-            listener.onFailed(exception);
-        }
-    }
-
-    /**
-     * Coordinates the transfer context helper behavior for the surrounding workflow.
-     */
-    private static TransferContext transferContext(SshConnectionParameters parameters, String direction, String remotePath, String localPath) {
-        return new TransferContext(
-                parameters.host(),
-                parameters.port(),
-                parameters.username(),
-                direction,
-                remotePath,
-                localPath);
+        return submit(listener, (task, progress) -> transferEngine.download(
+                () -> openRemoteFiles(parameters), remotePath, localDirectory, localName, overwrite, task, progress));
     }
 
     @Override
@@ -216,64 +192,85 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             boolean overwrite,
             SftpTransferListener listener
     ) {
-        TransferHandle handle = new TransferHandle();
-        transferExecutor.submit(() -> runTransfer(handle, listener, transferContext(parameters, "UPLOAD", remotePath, localPath.toString()), () -> {
-            log.info("SFTP upload started host={} local={} remote={} overwrite={}", parameters.host(), localPath, remotePath, overwrite);
-            try (ConnectedSftp connected = connect(parameters)) {
-                transferEngine.upload(new MinaRemoteFiles(connected.sftp), localPath, remotePath, overwrite, handle.cancelled, listener);
+        return submit(listener, (task, progress) -> transferEngine.upload(
+                () -> openRemoteFiles(parameters), localPath, remotePath, overwrite, task, progress));
+    }
+
+    private SftpTransferEngine.RemoteFiles openRemoteFiles(SshConnectionParameters parameters) throws IOException {
+        return new MinaRemoteFiles(connect(parameters));
+    }
+
+    private synchronized SftpTransferHandle submit(SftpTransferListener listener, TransferWork work) {
+        if (closing) {
+            throw new RejectedExecutionException("SFTP service is closing");
+        }
+        var task = new SftpTransferTask();
+        active.add(task);
+        transferExecutor.execute(() -> {
+            try {
+                runTransfer(task, listener, work);
+            } finally {
+                finished(task);
             }
-            log.info("SFTP upload completed local={} remote={}", localPath, remotePath);
-        }));
-        return handle;
+        });
+        return task;
     }
 
-    /**
-     * Defines the contract for transfer work integrations in SSH transport code.
-     */
+    private void runTransfer(SftpTransferTask task, SftpTransferListener listener, TransferWork work) {
+        Exception failure = null;
+        try {
+            work.run(task, listener);
+        } catch (Exception exception) {
+            failure = exception;
+        }
+        // Cleanup runs before a terminal event, and callbacks run without the cancellation interrupt.
+        Thread.interrupted();
+        if (failure == null) {
+            listener.onCompleted();
+        } else if (task.cancelled() && !containsCleanupFailure(failure)) {
+            listener.onCancelled();
+        } else {
+            log.warn("SFTP transfer failed type={}", failure.getClass().getSimpleName(), failure);
+            listener.onFailed(failure);
+        }
+    }
+
+    private static boolean containsCleanupFailure(Exception failure) {
+        return failure.getSuppressed().length != 0 || failure instanceof StagedSftpDownload.CleanupException;
+    }
+
+    @Override
+    public synchronized boolean hasActiveOperations() {
+        return !active.isEmpty();
+    }
+
+    @Override
+    public synchronized CompletionStage<Void> closeAsync() {
+        if (!closing) {
+            closing = true;
+            active.forEach(SftpTransferTask::cancel);
+            transferExecutor.shutdown();
+        }
+        if (active.isEmpty()) {
+            closed.complete(null);
+        }
+        return closed.minimalCompletionStage();
+    }
+
+    private void finished(SftpTransferTask task) {
+        synchronized (this) {
+            active.remove(task);
+            if (closing && active.isEmpty()) {
+                closed.complete(null);
+            }
+        }
+    }
+
+    @FunctionalInterface
     private interface TransferWork {
-        void run() throws IOException;
+        void run(SftpTransferTask task, SftpTransferListener progress) throws IOException;
     }
 
-    /**
-     * Carries transfer context data across SSH transport boundaries.
-     */
-    private record TransferContext(
-            String host,
-            int port,
-            String username,
-            String direction,
-            String remotePath,
-            String localPath) {
-    }
-
-    /**
-     * Provides transfer handle behavior for SSH transport code.
-     */
-    private static final class TransferHandle implements SftpTransferHandle {
-
-        private final AtomicBoolean cancelled = new AtomicBoolean(false);
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public void cancel() {
-            cancelled.set(true);
-            log.info("SFTP transfer handle cancelled");
-        }
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public boolean cancelled() {
-            return cancelled.get();
-        }
-    }
-
-    /**
-     * Provides connected sftp behavior for the surrounding package.
-     */
     private record ConnectedSftp(SshClient client, ClientSession session, SftpClient sftp) implements AutoCloseable {
 
         /**
@@ -281,9 +278,8 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
          */
         @Override
         public void close() throws IOException {
-            try {
-                sftp.close();
-                session.close();
+            try (session; sftp) {
+                // Close the subsystem before its transport.
             } finally {
                 client.stop();
                 log.debug("SFTP connection closed");
@@ -294,7 +290,12 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     /**
      * Provides mina remote files behavior for the surrounding package.
      */
-    private record MinaRemoteFiles(SftpClient client) implements SftpTransferEngine.RemoteFiles {
+    private record MinaRemoteFiles(ConnectedSftp connection) implements SftpTransferEngine.RemoteFiles {
+
+        @Override
+        public void close() throws IOException {
+            connection.close();
+        }
 
         /**
          * {@inheritDoc}
@@ -302,7 +303,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         @Override
         public boolean exists(String remotePath) throws IOException {
             try {
-                client.stat(remotePath);
+                connection.sftp().stat(remotePath);
                 log.trace("SFTP remote path exists remotePath={}", remotePath);
                 return true;
             } catch (IOException exception) {
@@ -316,7 +317,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
          */
         @Override
         public long size(String remotePath) throws IOException {
-            return client.stat(remotePath)
+            return connection.sftp().stat(remotePath)
                          .getSize();
         }
 
@@ -325,7 +326,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
          */
         @Override
         public InputStream read(String remotePath) throws IOException {
-            return client.read(remotePath);
+            return connection.sftp().read(remotePath);
         }
 
         @Override
@@ -336,7 +337,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             } else {
                 modes.add(SftpClient.OpenMode.Exclusive);
             }
-            return client.write(remotePath, modes);
+            return connection.sftp().write(remotePath, modes);
         }
     }
 

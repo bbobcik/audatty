@@ -201,7 +201,8 @@ public final class MainWindowFactory {
         settings = loadSettings(frame);
         shutdown = new ApplicationShutdown(
                 () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
-                        || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone()),
+                        || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone())
+                        || sftpTransferService.hasActiveOperations(),
                 () -> confirmApplicationExit(frame),
                 () -> beginShutdown(frame),
                 SwingUtilities::invokeLater,
@@ -233,7 +234,7 @@ public final class MainWindowFactory {
     private boolean confirmApplicationExit(JFrame frame) {
         Object[] choices = { "Exit Audatty", "Keep Open" };
         return JOptionPane.showOptionDialog(frame,
-                "Audatty has sessions that are open or still closing. Close them and exit?",
+                "Audatty has open or closing sessions or SFTP operations. Close them and exit?",
                 "Exit Audatty", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                 null, choices, choices[1]) == 0;
     }
@@ -247,6 +248,7 @@ public final class MainWindowFactory {
 
     private CompletionStage<Void> beginShutdown(JFrame frame) {
         mcpSessionLifecycleService.install(null);
+        CompletionStage<Void> sftpClosed = sftpTransferService.closeAsync();
         ApplicationSettings finalSettings = settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
         for (ActiveSessionNode session : List.copyOf(sessions)) {
             retireSession(session);
@@ -266,7 +268,7 @@ public final class MainWindowFactory {
                 layoutSaved.completeExceptionally(failure);
             }
         });
-        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved).whenComplete((_, failure) ->
+        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, sftpClosed.toCompletableFuture()).whenComplete((_, failure) ->
                 Thread.ofVirtual().name("audatty-shutdown").start(() -> stopRuntime(failure, shutdownComplete)));
         refreshActionState();
         return shutdownComplete;
@@ -1060,8 +1062,12 @@ public final class MainWindowFactory {
      * Opens the open sftp transfer flow after validating prerequisites.
      */
     private void openSftpTransfer(JFrame frame, ServerNode serverNode) {
+        if (!shutdown.acceptsSessions()) {
+            return;
+        }
         log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.host());
-        connectionParameters(frame, serverNode).ifPresent(parameters -> new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(serverNode, activity)).show(frame, parameters, sftpInitialDirectory(serverNode)));
+        connectionParameters(frame, serverNode).filter(_ -> shutdown.acceptsSessions())
+                .ifPresent(parameters -> new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(serverNode, activity)).show(frame, parameters, sftpInitialDirectory(serverNode)));
     }
 
     /**
