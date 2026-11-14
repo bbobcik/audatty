@@ -13,6 +13,8 @@ public enum TerminalSemanticEventType {
     HYPERLINK,
     CLIPBOARD_REQUEST,
     TERMINAL_MODE_CHANGED,
-    CURSOR_SHAPE_CHANGED
+    CURSOR_SHAPE_CHANGED,
+    TITLE_CHANGED,
+    BELL
 
 }

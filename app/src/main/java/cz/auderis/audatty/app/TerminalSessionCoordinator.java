@@ -801,14 +801,14 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
-        return writeInput(bytes, true, packetKind(source));
+        return writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
     }
 
     private RawCommunicationPacketKind packetKind(TerminalInputSource source) {
         return switch (source) {
             case KEYBOARD -> RawCommunicationPacketKind.OUTGOING_KEYBOARD;
             case MOUSE -> RawCommunicationPacketKind.OUTGOING_MOUSE;
-            case OTHER -> RawCommunicationPacketKind.OUTGOING_OTHER;
+            case OTHER, TERMINAL_REPLY -> RawCommunicationPacketKind.OUTGOING_OTHER;
         };
     }
 

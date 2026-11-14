@@ -23,8 +23,8 @@ class TerminalParserPluginTest {
      */
     private static Stream<Arguments> unsupportedStringControlCases() {
         return Stream.of(
-                Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;title\u0007"),
-                Arguments.of(TerminalStringControlKind.OSC, "\u001B]0;title\u001B\\"),
+                Arguments.of(TerminalStringControlKind.OSC, "\u001B]4;1;rgb:00/00/00\u0007"),
+                Arguments.of(TerminalStringControlKind.OSC, "\u001B]4;1;rgb:00/00/00\u001B\\"),
                 Arguments.of(TerminalStringControlKind.DCS, "\u001BPpayload\u001B\\"),
                 Arguments.of(TerminalStringControlKind.APC, "\u001B_payload\u001B\\"),
                 Arguments.of(TerminalStringControlKind.PM, "\u001B^payload\u001B\\"));
@@ -42,14 +42,22 @@ class TerminalParserPluginTest {
     }
 
     /**
-     * Coordinates the c1 terminated string control cases helper behavior for the surrounding workflow.
+     * String controls whose payload contains byte 0x9C, which is a UTF-8
+     * continuation byte and must not terminate the string.
      */
     private static Stream<Arguments> c1TerminatedStringControlCases() {
         return Stream.of(
-                Arguments.of(TerminalStringControlKind.OSC, bytes("\u001B]0;title", 0x9C)),
-                Arguments.of(TerminalStringControlKind.DCS, bytes("\u001BPpayload", 0x9C)),
-                Arguments.of(TerminalStringControlKind.APC, bytes("\u001B_payload", 0x9C)),
-                Arguments.of(TerminalStringControlKind.PM, bytes("\u001B^payload", 0x9C)));
+                Arguments.of(TerminalStringControlKind.OSC, withStringTerminator(bytes("\u001B]4;title", 0x9C))),
+                Arguments.of(TerminalStringControlKind.DCS, withStringTerminator(bytes("\u001BPpayload", 0x9C))),
+                Arguments.of(TerminalStringControlKind.APC, withStringTerminator(bytes("\u001B_payload", 0x9C))),
+                Arguments.of(TerminalStringControlKind.PM, withStringTerminator(bytes("\u001B^payload", 0x9C))));
+    }
+
+    private static byte[] withStringTerminator(byte[] payload) {
+        byte[] result = java.util.Arrays.copyOf(payload, payload.length + 2);
+        result[payload.length] = 0x1B;
+        result[payload.length + 1] = '\\';
+        return result;
     }
 
     /**
@@ -99,10 +107,10 @@ class TerminalParserPluginTest {
         assertThat(screen.lineText(0)).isEqualTo("ok    ");
         assertThat(operations)
                 .extracting(TerminalOperation::type)
-                .containsExactly(TerminalOperationType.PRINT_TEXT, TerminalOperationType.PRINT_TEXT);
+                .containsExactly(TerminalOperationType.PRINT_TEXT);
         assertThat(operations)
                 .map(operation -> operation.attribute("text"))
-                .containsExactly("o", "k");
+                .containsExactly("ok");
     }
 
     /**
@@ -172,7 +180,7 @@ class TerminalParserPluginTest {
      */
     @ParameterizedTest
     @MethodSource("c1TerminatedStringControlCases")
-    void shouldTerminateStringControlsWithC1St(TerminalStringControlKind expectedKind, byte[] sequence) {
+    void shouldKeepC1StInsideStringControlPayload(TerminalStringControlKind expectedKind, byte[] sequence) {
         // Given
         TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
         List<TerminalSemanticEvent> events = new ArrayList<>();

@@ -134,7 +134,20 @@ public final class TerminalOperationApplier implements TerminalOperationListener
                 operation.booleanAttribute("italic", false),
                 operation.booleanAttribute("underline", false),
                 operation.booleanAttribute("strikethrough", false),
-                operation.booleanAttribute("inverse", false));
+                operation.booleanAttribute("inverse", false),
+                operation.booleanAttribute("blink", false),
+                operation.booleanAttribute("invisible", false),
+                operation.booleanAttribute("overline", false),
+                underlineStyle(operation));
+    }
+
+    private TerminalUnderlineStyle underlineStyle(TerminalOperation operation) {
+        try {
+            return TerminalUnderlineStyle.valueOf(operation.attributes()
+                                                           .getOrDefault("underlineStyle", ""));
+        } catch (IllegalArgumentException exception) {
+            return null;
+        }
     }
 
     /**

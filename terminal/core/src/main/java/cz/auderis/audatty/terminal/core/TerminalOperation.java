@@ -87,6 +87,11 @@ public record TerminalOperation(TerminalOperationType type, Map<String, String> 
         attributes.put("underline", Boolean.toString(style.underline()));
         attributes.put("strikethrough", Boolean.toString(style.strikethrough()));
         attributes.put("inverse", Boolean.toString(style.inverse()));
+        attributes.put("blink", Boolean.toString(style.blink()));
+        attributes.put("invisible", Boolean.toString(style.invisible()));
+        attributes.put("overline", Boolean.toString(style.overline()));
+        attributes.put("underlineStyle", style.underlineStyle()
+                                              .name());
         putColor(attributes, "foreground", style.foreground());
         putColor(attributes, "background", style.background());
         return new TerminalOperation(TerminalOperationType.STYLE, attributes);

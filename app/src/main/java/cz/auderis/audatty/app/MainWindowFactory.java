@@ -854,6 +854,13 @@ public final class MainWindowFactory {
             log.warn("Session diagnostic shown title={} message={}", diagnostic.title(), diagnostic.message());
             JOptionPane.showMessageDialog(frame, diagnostic.message(), diagnostic.title(), JOptionPane.ERROR_MESSAGE);
         });
+        terminalPanel.addTitleListener(remoteTitle -> {
+            sessionNode.remoteTitle = remoteTitle;
+            DefaultMutableTreeNode titledNode = findNode(sessionNode);
+            if (titledNode != null) {
+                treeModel.nodeChanged(titledNode);
+            }
+        });
         terminalPanel.addSpecialKeyModeListener(sentToServer -> {
             coordinator.recordSpecialKeyMode(sentToServer);
             log.info("Special key routing changed sessionId={} sentToServer={}", sessionNode.id, sentToServer);

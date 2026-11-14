@@ -2,6 +2,8 @@ package cz.auderis.audatty.terminal.swing;
 
 import com.google.inject.Inject;
 import cz.auderis.audatty.terminal.core.DefaultTerminalParserPlugin;
+import cz.auderis.audatty.terminal.core.TerminalColor;
+import cz.auderis.audatty.terminal.core.TerminalHostResponder;
 import cz.auderis.audatty.terminal.core.TerminalParserOptions;
 import cz.auderis.audatty.terminal.core.TerminalParserPlugin;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
@@ -112,6 +114,7 @@ public final class TerminalPanel extends JComponent {
             | KeyEvent.ALT_GRAPH_DOWN_MASK;
     private static final int DEFAULT_SCROLLBACK = 1_000;
     private static final int WHEEL_SCROLL_LINES = 3;
+    private static final int BELL_FLASH_MILLIS = 150;
     private static final int SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS = 2_000;
 
     private final transient TerminalInputEncoder inputEncoder;
@@ -129,6 +132,7 @@ public final class TerminalPanel extends JComponent {
     private final transient Timer presentationFollowingTimer;
     private final transient Timer resizeNotificationTimer;
     private final transient Timer synchronizedOutputRepaintTimer;
+    private final transient Timer bellFlashTimer;
     private transient volatile TerminalSize lastReportedSize;
     private transient TerminalPanelPreferences preferences;
     private transient TerminalPasteConfirmation pasteConfirmation;
@@ -149,6 +153,10 @@ public final class TerminalPanel extends JComponent {
     private transient int scrollOffset;
     private transient long observedScrolledLines;
     private transient boolean adjustingScrollBar;
+    private final transient List<Consumer<String>> titleListeners;
+    private final transient List<Runnable> bellListeners;
+    private transient String title = "";
+    private transient long bellFlashUntilNanos;
 
     @Inject
     public TerminalPanel() {
@@ -176,11 +184,14 @@ public final class TerminalPanel extends JComponent {
         this.specialKeyPresentationListeners = new ArrayList<>();
         this.focusStateListeners = new ArrayList<>();
         TerminalParserPlugin selectedParserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
+        this.titleListeners = new ArrayList<>();
+        this.bellListeners = new ArrayList<>();
         this.parser = selectedParserPlugin.createParser(
                 screen,
                 TerminalParserOptions.defaults(),
                 this::emitTerminalSemanticEvent,
-                this::observeTerminalOperation);
+                this::observeTerminalOperation,
+                new PanelHostResponder());
         this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
         this.inputListeners = new ArrayList<>();
@@ -201,6 +212,8 @@ public final class TerminalPanel extends JComponent {
         this.resizeNotificationTimer.setRepeats(false);
         this.synchronizedOutputRepaintTimer = new Timer(SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS, event -> repaintImmediately());
         this.synchronizedOutputRepaintTimer.setRepeats(false);
+        this.bellFlashTimer = new Timer(BELL_FLASH_MILLIS, event -> repaintImmediately());
+        this.bellFlashTimer.setRepeats(false);
         this.scrollBar = new JScrollBar(JScrollBar.VERTICAL);
         this.scrollBar.setFocusable(false);
         this.scrollBar.addAdjustmentListener(event -> {
@@ -717,6 +730,76 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
+     * Returns the window title most recently set by the remote application
+     * through OSC 0 or OSC 2, or an empty string.
+     */
+    public String title() {
+        return title;
+    }
+
+    /**
+     * Registers a listener notified with each OSC 0/2 window title change.
+     */
+    public void addTitleListener(Consumer<String> listener) {
+        if (listener != null) {
+            titleListeners.add(listener);
+        }
+    }
+
+    /**
+     * Registers a listener notified when the remote application rings the bell.
+     */
+    public void addBellListener(Runnable listener) {
+        if (listener != null) {
+            bellListeners.add(listener);
+        }
+    }
+
+    /**
+     * Returns whether the visual bell flash is currently shown.
+     */
+    public boolean bellFlashActive() {
+        return System.nanoTime() < bellFlashUntilNanos;
+    }
+
+    /**
+     * Shows a short visual bell flash and notifies bell listeners.
+     */
+    private void ringBell() {
+        bellFlashUntilNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(BELL_FLASH_MILLIS);
+        bellFlashTimer.restart();
+        repaintImmediately();
+        bellListeners.forEach(Runnable::run);
+    }
+
+    /**
+     * Sends parser replies to the session as terminal-reply input and answers
+     * dynamic color queries from the active theme.
+     */
+    private final class PanelHostResponder implements TerminalHostResponder {
+
+        @Override
+        public void reply(byte[] bytes) {
+            emitInput(TerminalInputSource.TERMINAL_REPLY, bytes);
+        }
+
+        @Override
+        public Optional<TerminalColor.Rgb> dynamicColor(int oscCode) {
+            final java.awt.Color color = switch (oscCode) {
+                case 10 -> preferences.theme()
+                                      .foreground();
+                case 11 -> preferences.theme()
+                                      .background();
+                case 12 -> preferences.theme()
+                                      .cursor();
+                default -> null;
+            };
+            return Optional.ofNullable(color)
+                           .map(value -> new TerminalColor.Rgb(value.getRed(), value.getGreen(), value.getBlue()));
+        }
+    }
+
+    /**
      * Returns how many lines the view is scrolled back into scrollback; zero
      * means the live screen is shown.
      */
@@ -823,6 +906,12 @@ public final class TerminalPanel extends JComponent {
                     this::isSelected,
                     true,
                     scrollOffset);
+            if (bellFlashActive()) {
+                final java.awt.Color foreground = preferences.theme()
+                                                             .foreground();
+                graphics2d.setColor(new java.awt.Color(foreground.getRed(), foreground.getGreen(), foreground.getBlue(), 60));
+                graphics2d.fillRect(0, 0, contentAreaWidth(), getHeight());
+            }
         } finally {
             graphics2d.dispose();
         }
@@ -1391,6 +1480,14 @@ public final class TerminalPanel extends JComponent {
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
         log.trace("Terminal semantic event received type={} payloadBytes={}", event.type(), event.payloadBytes());
         recordHyperlinkEvent(event);
+        if (event.type() == TerminalSemanticEventType.TITLE_CHANGED && !"icon".equals(event.attributes()
+                                                                                          .get("target"))) {
+            title = event.attributes()
+                         .getOrDefault("title", "");
+            titleListeners.forEach(listener -> listener.accept(title));
+        } else if (event.type() == TerminalSemanticEventType.BELL) {
+            ringBell();
+        }
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
     }
 

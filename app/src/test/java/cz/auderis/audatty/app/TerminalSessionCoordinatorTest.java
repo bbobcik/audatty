@@ -745,6 +745,27 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void shouldSendTerminalRepliesWithoutMarkingCommandEditing() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector, coordinator);
+        panel.acceptOutput("\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+
+        // When
+        panel.acceptOutput("\u001B[6n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        awaitWrites(coordinator);
+
+        // Then
+        assertThat(connector.session.writes).containsExactly("\u001B[1;1R".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        assertThat(coordinator.semanticStateSource()
+                              .snapshot()
+                              .shellState()).isEqualTo(SessionShellState.PROMPT_IDLE);
+    }
+
+    @Test
     void shouldWriteInputOffTheCallingThreadInOrder() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

@@ -40,7 +40,7 @@ public final class TerminalScreen {
     private TerminalCursor mainCursor;
     private TerminalTextStyle mainStyle;
     private boolean mainPendingWrap;
-    private TerminalCursor savedCursor;
+    private final SavedCursorState[] savedCursorStates = new SavedCursorState[2];
     private boolean alternateScreen;
     private boolean bracketedPaste;
     private boolean applicationCursorKeys;
@@ -51,6 +51,13 @@ public final class TerminalScreen {
     private boolean synchronizedOutput;
     private boolean alternateScrollMode;
     private long scrolledLineCount;
+    private boolean autoWrap;
+    private boolean originMode;
+    private boolean insertMode;
+    private boolean[] tabStops;
+    private final TerminalCharset[] charsets = new TerminalCharset[4];
+    private int glCharset;
+    private int lastPrintedCodePoint = -1;
     private TerminalCursorShape cursorShape;
     private boolean pendingWrap;
     private int scrollTop;
@@ -70,10 +77,12 @@ public final class TerminalScreen {
         this.size = size;
         this.buffer = new TerminalBuffer(size);
         this.cursor = TerminalCursor.home();
-        this.savedCursor = TerminalCursor.home();
         this.currentStyle = TerminalTextStyle.defaults();
         this.mouseTrackingMode = TerminalMouseTrackingMode.NONE;
         this.alternateScrollMode = true;
+        this.autoWrap = true;
+        this.tabStops = defaultTabStops(size.columns());
+        resetCharsets();
         this.cursorShape = TerminalCursorShape.DEFAULT;
         this.scrollbackLimit = scrollbackLimit;
         this.scrollback = new ArrayList<>();
@@ -310,16 +319,24 @@ public final class TerminalScreen {
      *
      * @param codePoint printable Unicode code point
      */
-    public void putCodePoint(int codePoint) {
-        if (Character.isISOControl(codePoint)) {
+    public void putCodePoint(int rawCodePoint) {
+        if (Character.isISOControl(rawCodePoint)) {
             throw new IllegalArgumentException("Printable character expected");
         }
+        final int codePoint = charsets[glCharset].translate(rawCodePoint);
         int width = TerminalUnicodeWidth.cellWidth(codePoint);
         if (width == 0) {
             appendCombiningCodePoint(codePoint);
             return;
         }
+        lastPrintedCodePoint = codePoint;
         applyPendingWrap();
+        if (!autoWrap && width == 2 && cursor.column() == size.columns() - 1) {
+            width = 1;
+        }
+        if (insertMode) {
+            shiftCellsRight(cursor.column(), cursor.row(), width);
+        }
         if (width == 2 && cursor.column() == size.columns() - 1) {
             // A double-width glyph cannot start in the final column, so terminals
             // leave that cell blank and wrap before writing the glyph.
@@ -333,10 +350,243 @@ public final class TerminalScreen {
             buffer.put(cursor.column() + 1, cursor.row(), TerminalCell.continuation(currentStyle));
         }
         if (cursor.column() + width >= size.columns()) {
-            pendingWrap = true;
+            pendingWrap = autoWrap;
         } else {
             cursor = new TerminalCursor(cursor.column() + width, cursor.row(), cursor.visible());
         }
+    }
+
+    private void shiftCellsRight(int fromColumn, int row, int cells) {
+        for (int column = size.columns() - 1; column >= fromColumn + cells; column--) {
+            buffer.put(column, row, buffer.cellAt(column - cells, row));
+        }
+    }
+
+    /**
+     * Repeats the most recently printed graphic character (REP, {@code CSI b}).
+     * Does nothing when no character was printed since the last reset.
+     */
+    public void repeatLastCharacter(int count) {
+        if (lastPrintedCodePoint < 0) {
+            return;
+        }
+        final int repeated = lastPrintedCodePoint;
+        final int limit = Math.clamp(count, 0, size.columns() * size.rows());
+        final TerminalCharset active = charsets[glCharset];
+        charsets[glCharset] = TerminalCharset.ASCII;
+        try {
+            for (int index = 0; index < limit; index++) {
+                putCodePoint(repeated);
+            }
+        } finally {
+            charsets[glCharset] = active;
+        }
+    }
+
+    /**
+     * Designates a character set into one of the G0-G3 slots.
+     */
+    public void designateCharset(int slot, TerminalCharset charset) {
+        if (slot < 0 || slot >= charsets.length) {
+            return;
+        }
+        charsets[slot] = charset == null ? TerminalCharset.ASCII : charset;
+    }
+
+    /**
+     * Invokes G0-G3 into GL; SI selects G0 and SO selects G1.
+     */
+    public void invokeCharset(int slot) {
+        if (slot >= 0 && slot < charsets.length) {
+            glCharset = slot;
+        }
+    }
+
+    /**
+     * Returns the charset currently used for printable text.
+     */
+    public TerminalCharset activeCharset() {
+        return charsets[glCharset];
+    }
+
+    private void resetCharsets() {
+        java.util.Arrays.fill(charsets, TerminalCharset.ASCII);
+        glCharset = 0;
+    }
+
+    /**
+     * Returns whether automatic wrapping at the right margin is enabled (DECAWM).
+     */
+    public boolean autoWrap() {
+        return autoWrap;
+    }
+
+    /**
+     * Enables or disables automatic wrapping (DECAWM, private mode 7).
+     */
+    public void setAutoWrap(boolean enabled) {
+        autoWrap = enabled;
+        if (!enabled) {
+            pendingWrap = false;
+        }
+    }
+
+    /**
+     * Returns whether cursor addressing is relative to the scroll region (DECOM).
+     */
+    public boolean originMode() {
+        return originMode;
+    }
+
+    /**
+     * Enables or disables origin mode (DECOM, private mode 6) and homes the
+     * cursor.
+     */
+    public void setOriginMode(boolean enabled) {
+        originMode = enabled;
+        positionCursor(0, 0);
+    }
+
+    /**
+     * Returns whether printing inserts cells instead of overwriting (IRM).
+     */
+    public boolean insertMode() {
+        return insertMode;
+    }
+
+    /**
+     * Enables or disables insert/replace mode (IRM, ANSI mode 4).
+     */
+    public void setInsertMode(boolean enabled) {
+        insertMode = enabled;
+    }
+
+    /**
+     * Moves the cursor to a CUP/HVP/VPA position, honoring origin mode.
+     */
+    public void positionCursor(int column, int row) {
+        if (originMode) {
+            moveCursorTo(column, Math.clamp((long) scrollTop + row, scrollTop, scrollBottom));
+        } else {
+            moveCursorTo(column, row);
+        }
+    }
+
+    /**
+     * Returns the zero-based cursor row as reported to the host, relative to
+     * the top margin in origin mode.
+     */
+    public int reportedCursorRow() {
+        return originMode ? Math.max(0, cursor.row() - scrollTop) : cursor.row();
+    }
+
+    /**
+     * Sets a tab stop at the cursor column (HTS, {@code ESC H}).
+     */
+    public void setTabStop() {
+        tabStops[cursor.column()] = true;
+    }
+
+    /**
+     * Clears the tab stop at the cursor column (TBC 0) or all tab stops (TBC 3).
+     */
+    public void clearTabStops(int mode) {
+        if (mode == 0) {
+            tabStops[cursor.column()] = false;
+        } else if (mode == 3) {
+            java.util.Arrays.fill(tabStops, false);
+        }
+    }
+
+    /**
+     * Moves the cursor forward by {@code count} tab stops (CHT).
+     */
+    public void tabForward(int count) {
+        for (int index = 0; index < Math.max(1, count); index++) {
+            tab();
+        }
+    }
+
+    /**
+     * Moves the cursor backward by {@code count} tab stops (CBT).
+     */
+    public void tabBackward(int count) {
+        int column = cursor.column();
+        for (int index = 0; index < Math.max(1, count) && column > 0; index++) {
+            column--;
+            while (column > 0 && !tabStops[column]) {
+                column--;
+            }
+        }
+        moveCursorTo(column, cursor.row());
+    }
+
+    private static boolean[] defaultTabStops(int columns) {
+        boolean[] stops = new boolean[columns];
+        for (int column = 8; column < columns; column += 8) {
+            stops[column] = true;
+        }
+        return stops;
+    }
+
+    /**
+     * Fills the screen with {@code E} for screen alignment (DECALN, {@code ESC # 8}).
+     */
+    public void fillWithAlignmentPattern() {
+        resetScrollRegion();
+        for (int row = 0; row < size.rows(); row++) {
+            for (int column = 0; column < size.columns(); column++) {
+                buffer.put(column, row, new TerminalCell("E", 1, TerminalTextStyle.defaults()));
+            }
+        }
+    }
+
+    /**
+     * Discards all retained scrollback lines ({@code CSI 3 J}).
+     */
+    public void clearScrollback() {
+        scrollback.clear();
+    }
+
+    /**
+     * Soft terminal reset (DECSTR, {@code CSI ! p}): resets modes, margins,
+     * charsets, text style, and the saved cursor without clearing the screen.
+     */
+    public void softReset() {
+        cursor = new TerminalCursor(cursor.column(), cursor.row(), true);
+        insertMode = false;
+        originMode = false;
+        autoWrap = true;
+        applicationKeypad = false;
+        applicationCursorKeys = false;
+        scrollTop = 0;
+        scrollBottom = size.rows() - 1;
+        resetCharsets();
+        currentStyle = TerminalTextStyle.defaults();
+        savedCursorStates[0] = null;
+        savedCursorStates[1] = null;
+        pendingWrap = false;
+    }
+
+    /**
+     * Full terminal reset (RIS, {@code ESC c}): leaves the alternate screen,
+     * clears the visible screen, and restores every mode to its initial value.
+     * Scrollback is retained.
+     */
+    public void reset() {
+        setAlternateScreen(false);
+        softReset();
+        bracketedPaste = false;
+        mouseTrackingMode = TerminalMouseTrackingMode.NONE;
+        sgrMouseMode = false;
+        focusReporting = false;
+        synchronizedOutput = false;
+        alternateScrollMode = true;
+        cursorShape = TerminalCursorShape.DEFAULT;
+        tabStops = defaultTabStops(size.columns());
+        lastPrintedCodePoint = -1;
+        buffer = new TerminalBuffer(size, currentStyle);
+        cursor = TerminalCursor.home();
     }
 
     /**
@@ -544,14 +794,23 @@ public final class TerminalScreen {
     }
 
     private int nextTabStop(int column) {
-        return ((column / 8) + 1) * 8;
+        for (int candidate = column + 1; candidate < size.columns(); candidate++) {
+            if (tabStops[candidate]) {
+                return candidate;
+            }
+        }
+        return size.columns() - 1;
     }
 
     /**
      * Handles the move cursor by operation.
      */
     public void moveCursorBy(int columnDelta, int rowDelta) {
-        moveCursorTo(cursor.column() + columnDelta, cursor.row() + rowDelta);
+        int row = cursor.row() + rowDelta;
+        if (cursor.row() >= scrollTop && cursor.row() <= scrollBottom) {
+            row = Math.clamp(row, scrollTop, scrollBottom);
+        }
+        moveCursorTo(cursor.column() + columnDelta, row);
     }
 
     /**
@@ -565,18 +824,53 @@ public final class TerminalScreen {
      * Handles the save cursor operation.
      */
     public void saveCursor() {
-        savedCursor = cursor;
+        savedCursorStates[alternateScreen ? 1 : 0] = new SavedCursorState(
+                cursor,
+                currentStyle,
+                pendingWrap,
+                originMode,
+                autoWrap,
+                charsets.clone(),
+                glCharset);
     }
 
     /**
      * Handles the restore cursor operation.
      */
     public void restoreCursor() {
-        if (savedCursor == null) {
+        SavedCursorState saved = savedCursorStates[alternateScreen ? 1 : 0];
+        if (saved == null) {
+            originMode = false;
+            currentStyle = TerminalTextStyle.defaults();
+            resetCharsets();
+            moveCursorTo(0, 0);
             return;
         }
-        moveCursorTo(savedCursor.column(), savedCursor.row());
-        cursor = new TerminalCursor(cursor.column(), cursor.row(), savedCursor.visible());
+        originMode = saved.originMode();
+        autoWrap = saved.autoWrap();
+        currentStyle = saved.style();
+        System.arraycopy(saved.charsets(), 0, charsets, 0, charsets.length);
+        glCharset = saved.glCharset();
+        moveCursorTo(saved.cursor()
+                          .column(), saved.cursor()
+                                          .row());
+        cursor = new TerminalCursor(cursor.column(), cursor.row(), saved.cursor()
+                                                                         .visible());
+        pendingWrap = saved.pendingWrap() && autoWrap && cursor.column() == size.columns() - 1;
+    }
+
+    /**
+     * State captured by DECSC and restored by DECRC.
+     */
+    private record SavedCursorState(
+            TerminalCursor cursor,
+            TerminalTextStyle style,
+            boolean pendingWrap,
+            boolean originMode,
+            boolean autoWrap,
+            TerminalCharset[] charsets,
+            int glCharset
+    ) {
     }
 
     /**
@@ -752,7 +1046,7 @@ public final class TerminalScreen {
         }
         scrollTop = top;
         scrollBottom = bottom;
-        moveCursorTo(0, 0);
+        positionCursor(0, 0);
     }
 
     /**
@@ -761,7 +1055,7 @@ public final class TerminalScreen {
     public void resetScrollRegion() {
         scrollTop = 0;
         scrollBottom = size.rows() - 1;
-        moveCursorTo(0, 0);
+        positionCursor(0, 0);
     }
 
     /**
@@ -786,6 +1080,7 @@ public final class TerminalScreen {
                     clearRow(row);
                 }
             }
+            case 3 -> clearScrollback();
             default -> {
             }
         }
@@ -952,6 +1247,11 @@ public final class TerminalScreen {
             }
         }
         TerminalBuffer resized = resizeBuffer(buffer, size, newSize, currentStyle);
+        if (newSize.columns() != size.columns()) {
+            boolean[] stops = defaultTabStops(newSize.columns());
+            System.arraycopy(tabStops, 0, stops, 0, Math.min(tabStops.length, stops.length));
+            tabStops = stops;
+        }
         size = newSize;
         buffer = resized;
         scrollTop = 0;

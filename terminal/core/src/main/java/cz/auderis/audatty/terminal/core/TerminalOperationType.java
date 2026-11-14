@@ -22,5 +22,6 @@ public enum TerminalOperationType {
     STYLE,
     CURSOR_SHAPE,
     SAVE_CURSOR,
-    RESTORE_CURSOR
+    RESTORE_CURSOR,
+    REPEAT_CHARACTER
 }

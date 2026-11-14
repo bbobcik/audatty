@@ -56,4 +56,20 @@ public interface TerminalParserPlugin {
             TerminalOperationListener operationListener
     );
 
+    /**
+     * Creates a parser that can answer terminal queries through the supplied
+     * host responder.
+     * Plugins that do not support host replies inherit this default, which
+     * ignores the responder.
+     */
+    default TerminalStreamParser createParser(
+            TerminalScreen screen,
+            TerminalParserOptions options,
+            TerminalSemanticEventListener semanticEventListener,
+            TerminalOperationListener operationListener,
+            TerminalHostResponder hostResponder
+    ) {
+        return createParser(screen, options, semanticEventListener, operationListener);
+    }
+
 }

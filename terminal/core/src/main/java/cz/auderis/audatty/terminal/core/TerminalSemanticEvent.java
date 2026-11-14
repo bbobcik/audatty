@@ -59,6 +59,29 @@ public record TerminalSemanticEvent(
     }
 
     /**
+     * Reports an OSC 0, 1, or 2 title change.
+     *
+     * @param target {@code both}, {@code icon}, or {@code window}
+     */
+    public static TerminalSemanticEvent titleChanged(int payloadBytes, String target, String title) {
+        return new TerminalSemanticEvent(
+                TerminalSemanticEventType.TITLE_CHANGED,
+                TerminalStringControlKind.OSC,
+                payloadBytes,
+                "OSC title change",
+                Map.of(
+                        "target", target == null ? "" : target,
+                        "title", title == null ? "" : title));
+    }
+
+    /**
+     * Reports a BEL control received outside a string control.
+     */
+    public static TerminalSemanticEvent bell() {
+        return new TerminalSemanticEvent(TerminalSemanticEventType.BELL, null, 0, "Bell", Map.of());
+    }
+
+    /**
      * Handles the current directory operation.
      */
     public static TerminalSemanticEvent currentDirectory(int payloadBytes, String uri, String host, String path) {

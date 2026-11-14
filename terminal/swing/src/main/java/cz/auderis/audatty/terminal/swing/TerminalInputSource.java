@@ -6,5 +6,10 @@ package cz.auderis.audatty.terminal.swing;
 public enum TerminalInputSource {
     KEYBOARD,
     MOUSE,
-    OTHER
+    OTHER,
+    /**
+     * Automatic reply to a terminal query (device attributes, cursor position,
+     * mode or color report); not user input.
+     */
+    TERMINAL_REPLY
 }

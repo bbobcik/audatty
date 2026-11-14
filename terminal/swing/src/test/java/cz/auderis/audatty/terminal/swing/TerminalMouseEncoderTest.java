@@ -2,6 +2,7 @@ package cz.auderis.audatty.terminal.swing;
 
 import cz.auderis.audatty.terminal.core.TerminalMouseTrackingMode;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import javax.swing.JPanel;
@@ -62,7 +63,7 @@ class TerminalMouseEncoderTest {
      */
     private static Stream<Arguments> ignoredMouseEncodingCases() {
         return Stream.of(
-                Arguments.of(mouse(MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK), TerminalMouseTrackingMode.NORMAL, false),
+                Arguments.of(mouse(MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK), TerminalMouseTrackingMode.NONE, false),
                 Arguments.of(mouse(MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK), TerminalMouseTrackingMode.NORMAL, true),
                 Arguments.of(mouse(MouseEvent.MOUSE_MOVED, MouseEvent.NOBUTTON, 0), TerminalMouseTrackingMode.BUTTON_EVENT, true));
     }
@@ -82,6 +83,48 @@ class TerminalMouseEncoderTest {
         // Then
         assertThat(encoded)
                 .hasValueSatisfying(bytes -> assertThat(new String(bytes, StandardCharsets.UTF_8)).isEqualTo(expectedSequence));
+    }
+
+    private static Stream<Arguments> normalMouseEncodingCases() {
+        return Stream.of(
+                Arguments.of(mouse(MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK), TerminalMouseTrackingMode.NORMAL, new int[] { 32, 37, 35 }),
+                Arguments.of(mouse(MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON3, InputEvent.BUTTON3_DOWN_MASK), TerminalMouseTrackingMode.NORMAL, new int[] { 34, 37, 35 }),
+                Arguments.of(mouse(MouseEvent.MOUSE_RELEASED, MouseEvent.BUTTON1, 0), TerminalMouseTrackingMode.NORMAL, new int[] { 35, 37, 35 }),
+                Arguments.of(mouse(MouseEvent.MOUSE_DRAGGED, MouseEvent.NOBUTTON, InputEvent.BUTTON1_DOWN_MASK), TerminalMouseTrackingMode.BUTTON_EVENT, new int[] { 64, 37, 35 }),
+                Arguments.of(wheel(-1), TerminalMouseTrackingMode.NORMAL, new int[] { 96, 37, 35 }),
+                Arguments.of(wheel(1), TerminalMouseTrackingMode.NORMAL, new int[] { 97, 37, 35 }));
+    }
+
+    @ParameterizedTest
+    @MethodSource("normalMouseEncodingCases")
+    void shouldEncodeNormalMouseEventsWhenSgrModeIsOff(MouseEvent event, TerminalMouseTrackingMode mode, int[] expectedPayload) {
+        // Given
+        TerminalMouseEncoder encoder = new TerminalMouseEncoder();
+
+        // When
+        Optional<byte[]> encoded = encoder.encode(event, new TerminalPoint(4, 2), mode, false);
+
+        // Then
+        byte[] expected = { 0x1B, '[', 'M', (byte) expectedPayload[0], (byte) expectedPayload[1], (byte) expectedPayload[2] };
+        assertThat(encoded).hasValueSatisfying(bytes -> assertThat(bytes).containsExactly(expected));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            222, 0, true
+            223, 0, false
+            0, 223, false
+            """)
+    void shouldDropNormalMouseEventsBeyondEncodableRange(int column, int row, boolean expectedEncoded) {
+        // Given
+        TerminalMouseEncoder encoder = new TerminalMouseEncoder();
+        MouseEvent event = mouse(MouseEvent.MOUSE_PRESSED, MouseEvent.BUTTON1, InputEvent.BUTTON1_DOWN_MASK);
+
+        // When
+        Optional<byte[]> encoded = encoder.encode(event, new TerminalPoint(column, row), TerminalMouseTrackingMode.NORMAL, false);
+
+        // Then
+        assertThat(encoded.isPresent()).isEqualTo(expectedEncoded);
     }
 
     /**

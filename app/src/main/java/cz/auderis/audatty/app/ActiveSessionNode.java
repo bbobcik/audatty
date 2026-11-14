@@ -19,6 +19,7 @@ final class ActiveSessionNode {
     final TerminalPanel terminalPanel;
     final TerminalSessionCoordinator coordinator;
     TerminalSessionStatus status;
+    volatile String remoteTitle = "";
     JDialog liveCommunicationDialog;
 
     ActiveSessionNode(String id, String title, String presentationTitle, TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
@@ -35,6 +36,6 @@ final class ActiveSessionNode {
      */
     @Override
     public String toString() {
-        return title + " [" + status.connectionState() + "]";
+        return title + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + status.connectionState() + "]";
     }
 }

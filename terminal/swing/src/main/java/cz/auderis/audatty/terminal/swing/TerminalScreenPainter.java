@@ -7,11 +7,14 @@ import cz.auderis.audatty.terminal.core.TerminalCursorShape;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalTextStyle;
 
+import java.awt.BasicStroke;
 import java.awt.Color;
 import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
+import java.awt.Stroke;
+import cz.auderis.audatty.terminal.core.TerminalUnderlineStyle;
 
 /**
  * Package-private renderer that paints a {@link TerminalScreen} into a Swing
@@ -175,27 +178,68 @@ final class TerminalScreenPainter {
             foreground = background;
             background = swap;
         }
+        if (style.faint()) {
+            foreground = blend(foreground, background);
+        }
         if (selection != null && selection.contains(column, row)) {
             foreground = preferences.theme()
                                     .selectionForeground();
         }
         graphics.setColor(foreground);
-        Font previousFont = graphics.getFont();
-        Font cellFont = fontFor(baseFont, style);
-        graphics.setFont(cellFont);
-        graphics.drawString(cell.text(), x, y + baselineOffset);
-        graphics.setFont(previousFont);
+        if (!style.invisible() && !cell.text()
+                                       .isBlank()) {
+            Font previousFont = graphics.getFont();
+            Font cellFont = fontFor(baseFont, style);
+            graphics.setFont(cellFont);
+            graphics.drawString(cell.text(), x, y + baselineOffset);
+            graphics.setFont(previousFont);
+        }
         final int textWidth = metrics.stringWidth(cell.text());
         final int displayCellWidth = cellWidth * cell.width();
         final int decorationWidth = Math.max(textWidth, displayCellWidth);
-        if (style.underline()) {
-            final int underlineY = y + baselineOffset + 1;
-            graphics.drawLine(x, underlineY, x + decorationWidth, underlineY);
-        }
+        paintUnderline(graphics, style.underlineStyle(), x, y + baselineOffset + 1, decorationWidth, cellHeight - baselineOffset - 1);
         if (style.strikethrough()) {
             int strikeY = y + Math.max(1, baselineOffset / 2);
             graphics.drawLine(x, strikeY, x + decorationWidth, strikeY);
         }
+        if (style.overline()) {
+            graphics.drawLine(x, y, x + decorationWidth, y);
+        }
+    }
+
+    private static void paintUnderline(Graphics2D graphics, TerminalUnderlineStyle style, int x, int y, int width, int descent) {
+        switch (style) {
+            case NONE -> {
+            }
+            case SINGLE -> graphics.drawLine(x, y, x + width, y);
+            case DOUBLE -> {
+                graphics.drawLine(x, y, x + width, y);
+                graphics.drawLine(x, y + Math.max(2, Math.min(3, descent - 1)), x + width, y + Math.max(2, Math.min(3, descent - 1)));
+            }
+            case CURLY -> {
+                for (int offset = 0; offset < width; offset += 2) {
+                    final int wave = (offset / 2) % 2 == 0 ? 0 : 1;
+                    graphics.drawLine(x + offset, y + wave, x + Math.min(width, offset + 2), y + 1 - wave);
+                }
+            }
+            case DOTTED, DASHED -> {
+                final Stroke previous = graphics.getStroke();
+                final float[] pattern = style == TerminalUnderlineStyle.DOTTED ? new float[] { 1f, 2f } : new float[] { 4f, 2f };
+                graphics.setStroke(new BasicStroke(1f, BasicStroke.CAP_BUTT, BasicStroke.JOIN_MITER, 10f, pattern, x % pattern.length));
+                graphics.drawLine(x, y, x + width, y);
+                graphics.setStroke(previous);
+            }
+        }
+    }
+
+    /**
+     * Mixes two colors half-and-half, used for faint (dim) text.
+     */
+    private static Color blend(Color first, Color second) {
+        return new Color(
+                (first.getRed() + second.getRed()) / 2,
+                (first.getGreen() + second.getGreen()) / 2,
+                (first.getBlue() + second.getBlue()) / 2);
     }
 
     /**
@@ -302,7 +346,18 @@ final class TerminalScreenPainter {
      * Coordinates the indexed color helper behavior for the surrounding workflow.
      */
     private static Color indexedColor(int index, Color fallback) {
-        Color[] colors = {
+        return index >= 0 && index < PALETTE.length ? PALETTE[index] : fallback;
+    }
+
+    /**
+     * xterm-compatible 256-color palette: 16 ANSI colors, a 6x6x6 color cube,
+     * and a 24-step grayscale ramp.
+     */
+    private static final Color[] PALETTE = createPalette();
+
+    private static Color[] createPalette() {
+        Color[] palette = new Color[256];
+        Color[] ansi = {
                 Color.BLACK,
                 new Color(205, 49, 49),
                 new Color(13, 188, 121),
@@ -320,7 +375,25 @@ final class TerminalScreenPainter {
                 new Color(41, 184, 219),
                 Color.WHITE
         };
-        return index >= 0 && index < colors.length ? colors[index] : fallback;
+        System.arraycopy(ansi, 0, palette, 0, ansi.length);
+        int[] levels = { 0, 95, 135, 175, 215, 255 };
+        for (int index = 16; index < 232; index++) {
+            int cube = index - 16;
+            palette[index] = new Color(levels[cube / 36], levels[(cube / 6) % 6], levels[cube % 6]);
+        }
+        for (int index = 232; index < 256; index++) {
+            int gray = 8 + (index - 232) * 10;
+            palette[index] = new Color(gray, gray, gray);
+        }
+        return palette;
+    }
+
+    /**
+     * Returns the RGB value of an xterm palette index, for tests and color
+     * reports.
+     */
+    static Color paletteColor(int index) {
+        return PALETTE[index];
     }
 
     /**

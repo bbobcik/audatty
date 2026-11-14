@@ -8,20 +8,29 @@ import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 
 /**
  * Stateful VT-style output parser that turns bytes from a terminal stream into
  * mutations on a {@link TerminalScreen}.
  * <p>
- * The parser is intentionally small and terminal-core only: it knows how to
- * decode UTF-8 printable text, C0 controls, ESC commands, CSI commands, and the
- * subset of OSC/string-control sequences that Audatty exposes as semantic
- * events.
+ * The parser follows the DEC/xterm state machine: ESC and CSI sequences collect
+ * a private-parameter prefix ({@code < = > ?}), numeric parameters with colon
+ * subparameters, and intermediate bytes before the final byte selects a
+ * command.
+ * C0 controls received inside an escape or control sequence are executed
+ * without aborting it, CAN and SUB cancel it, and ESC aborts it and starts a
+ * new escape sequence.
+ * Printable text is decoded as UTF-8, so bytes {@code 0x80-0x9F} are treated as
+ * UTF-8 continuation bytes rather than C1 controls.
+ * <p>
+ * The parser knows how to decode printable text, C0 controls, ESC commands, CSI
+ * commands, and the subset of OSC/string-control sequences that Audatty exposes
+ * as semantic events.
+ * Queries such as device attributes, cursor position, mode reports, and color
+ * queries are answered through a {@link TerminalHostResponder}.
  * It does not perform SSH I/O, rendering, persistence, or UI decisions.
- * Callers provide listeners when they need an operation stream for presentation
- * mirrors or a semantic-event stream for features such as hyperlinks,
- * current-directory tracking, clipboard-request auditing, shell-integration
- * markers, mode changes, and parser limit warnings.
  * <p>
  * Parser instances keep escape-sequence state between calls to
  * {@link #accept(byte[])}.
@@ -32,17 +41,40 @@ import java.util.List;
 @Slf4j
 public final class TerminalParser implements TerminalStreamParser {
 
+    /**
+     * Primary device attributes: VT220-class terminal with ANSI color.
+     */
+    static final String PRIMARY_DEVICE_ATTRIBUTES = "\u001B[?62;22c";
+
+    /**
+     * Secondary device attributes: VT220 identity, firmware 10, no ROM cartridge.
+     */
+    static final String SECONDARY_DEVICE_ATTRIBUTES = "\u001B[>1;10;0c";
+
+    /**
+     * XTVERSION reply naming the terminal implementation.
+     */
+    static final String TERMINAL_VERSION = "\u001BP>|Audatty\u001B\\";
+
+    private static final int MAX_CSI_PARAMETER_CHARACTERS = 256;
+    private static final int MAX_TITLE_CHARACTERS = 512;
+
     private final TerminalScreen screen;
     private final TerminalParserOptions options;
     private final TerminalSemanticEventListener semanticEventListener;
     private final TerminalOperationListener operationListener;
+    private final TerminalHostResponder hostResponder;
     private final StringBuilder parameters;
+    private final StringBuilder intermediates;
     private final ByteArrayOutputStream printableBytes;
     private final ByteArrayOutputStream stringControlPayload;
     private State state;
+    private char csiPrefix;
+    private boolean csiIgnored;
     private TerminalStringControlKind stringControlKind;
     private int stringControlBytes;
     private boolean stringControlLimitExceeded;
+    private String stringControlTerminator;
 
     public TerminalParser(TerminalScreen screen) {
         this(screen, TerminalParserOptions.defaults(), TerminalSemanticEventListener.IGNORE);
@@ -62,47 +94,77 @@ public final class TerminalParser implements TerminalStreamParser {
             TerminalSemanticEventListener semanticEventListener,
             TerminalOperationListener operationListener
     ) {
+        this(screen, options, semanticEventListener, operationListener, TerminalHostResponder.IGNORE);
+    }
+
+    public TerminalParser(
+            TerminalScreen screen,
+            TerminalParserOptions options,
+            TerminalSemanticEventListener semanticEventListener,
+            TerminalOperationListener operationListener,
+            TerminalHostResponder hostResponder
+    ) {
         this.screen = screen;
         this.options = options == null ? TerminalParserOptions.defaults() : options;
         this.semanticEventListener = semanticEventListener == null ? TerminalSemanticEventListener.IGNORE : semanticEventListener;
         this.operationListener = operationListener == null ? TerminalOperationListener.IGNORE : operationListener;
+        this.hostResponder = hostResponder == null ? TerminalHostResponder.IGNORE : hostResponder;
         this.state = State.GROUND;
         this.parameters = new StringBuilder();
+        this.intermediates = new StringBuilder();
         this.printableBytes = new ByteArrayOutputStream();
         this.stringControlPayload = new ByteArrayOutputStream();
         log.debug("Terminal parser created maxStringControlBytes={}", this.options.maxStringControlBytes());
     }
 
     /**
-     * Parses semicolon-delimited CSI parameters using terminal-compatible
-     * defaults.
+     * Parses semicolon-delimited CSI parameters with colon subparameters.
      * <p>
-     * Empty parameters and malformed numeric parameters are represented as zero
-     * rather than rejected, matching the permissive behavior expected from
-     * terminal emulators.
-     * Colon subparameters are accepted syntactically but only their leading
-     * numeric component is consumed by the commands currently implemented here.
+     * Each parameter is returned as an array whose first element is the main
+     * value and whose following elements are colon subparameters.
+     * Empty and malformed values are represented as {@code -1} so commands can
+     * apply their own defaults.
      */
-    private static List<Integer> parseParameters(String rawParameters) {
+    static List<int[]> parseParameters(String rawParameters) {
         if (rawParameters.isEmpty()) {
             return List.of();
         }
-        List<Integer> result = new ArrayList<>();
-        for (String token : rawParameters.split(";")) {
-            if (token.isEmpty()) {
-                result.add(0);
-            } else {
-                int colonIndex = token.indexOf(':');
-                String numericToken = colonIndex >= 0 ? token.substring(0, colonIndex) : token;
-                try {
-                    result.add(Integer.parseInt(numericToken));
-                } catch (NumberFormatException exception) {
-                    log.trace("Terminal parser treated malformed CSI parameter as zero token={}", token, exception);
-                    result.add(0);
-                }
+        List<int[]> result = new ArrayList<>();
+        for (String token : rawParameters.split(";", -1)) {
+            String[] parts = token.split(":", -1);
+            int[] values = new int[parts.length];
+            for (int index = 0; index < parts.length; index++) {
+                values[index] = parseNumber(parts[index]);
             }
+            result.add(values);
         }
         return result;
+    }
+
+    private static int parseNumber(String text) {
+        if (text.isEmpty()) {
+            return -1;
+        }
+        int value = 0;
+        for (int index = 0; index < text.length(); index++) {
+            char character = text.charAt(index);
+            if (character < '0' || character > '9') {
+                return -1;
+            }
+            value = Math.min(value * 10 + (character - '0'), 999_999);
+        }
+        return value;
+    }
+
+    /**
+     * Flattens parameters to their main values, mapping omitted values to zero.
+     */
+    private static List<Integer> mainValues(List<int[]> parameters) {
+        List<Integer> values = new ArrayList<>(parameters.size());
+        for (int[] parameter : parameters) {
+            values.add(Math.max(0, parameter[0]));
+        }
+        return values;
     }
 
     private static int oneBased(List<Integer> values, int index) {
@@ -133,40 +195,6 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Determines whether the buffered printable bytes end on a complete UTF-8
-     * code point boundary.
-     * <p>
-     * Network reads can split a multibyte character across parser invocations.
-     * Printable bytes are therefore accumulated until this method confirms that
-     * decoding them will not synthesize replacement characters solely because a
-     * later continuation byte has not arrived yet.
-     */
-    private static boolean isCompleteUtf8Prefix(byte[] bytes) {
-        int expectedContinuationBytes = 0;
-        for (byte rawByte : bytes) {
-            int value = rawByte & 0xFF;
-            if (expectedContinuationBytes == 0) {
-                if ((value & 0b1000_0000) == 0) {
-                    continue;
-                } else if ((value & 0b1110_0000) == 0b1100_0000) {
-                    expectedContinuationBytes = 1;
-                } else if ((value & 0b1111_0000) == 0b1110_0000) {
-                    expectedContinuationBytes = 2;
-                } else if ((value & 0b1111_1000) == 0b1111_0000) {
-                    expectedContinuationBytes = 3;
-                } else {
-                    return true;
-                }
-            } else if ((value & 0b1100_0000) == 0b1000_0000) {
-                expectedContinuationBytes--;
-            } else {
-                return true;
-            }
-        }
-        return expectedContinuationBytes == 0;
-    }
-
-    /**
      * {@inheritDoc}
      */
     @Override
@@ -182,13 +210,14 @@ public final class TerminalParser implements TerminalStreamParser {
         for (byte rawByte : bytes) {
             acceptByte(rawByte & 0xFF);
         }
+        flushPrintableBytesWhenComplete();
     }
 
     private void acceptByte(int value) {
         switch (state) {
             case GROUND -> acceptGroundByte(value);
             case ESCAPE -> acceptEscapeByte(value);
-            case CHARSET_DESIGNATION -> state = State.GROUND;
+            case ESCAPE_INTERMEDIATE -> acceptEscapeIntermediateByte(value);
             case CSI -> acceptCsiByte(value);
             case OSC -> acceptOscByte(value);
             case OSC_ESC -> acceptOscEscByte(value);
@@ -209,22 +238,31 @@ public final class TerminalParser implements TerminalStreamParser {
     private void acceptGroundByte(int value) {
         if (value == 0x1B) {
             flushPrintableBytes();
-            state = State.ESCAPE;
+            enterEscape();
         } else if (value < 0x20) {
             flushPrintableBytes();
             acceptControl(value);
+        } else if (value == 0x7F) {
+            flushPrintableBytes();
         } else {
             printableBytes.write(value);
-            flushPrintableBytesWhenComplete();
         }
     }
 
+    private void enterEscape() {
+        intermediates.setLength(0);
+        state = State.ESCAPE;
+    }
+
     /**
-     * Accepts the accept control input and advances parser state.
+     * Executes a C0 control.
+     * CAN and SUB return the parser to ground state from any sequence state.
      */
     private void acceptControl(int value) {
         switch (value) {
-            case 0x00, 0x07 -> {
+            case 0x07 -> {
+                emitOperation(TerminalOperation.control("bell"));
+                emitSemanticEvent(TerminalSemanticEvent.bell());
             }
             case 0x08 -> {
                 emitOperation(TerminalOperation.control("backspace"));
@@ -242,6 +280,14 @@ public final class TerminalParser implements TerminalStreamParser {
                 emitOperation(TerminalOperation.control("carriage-return"));
                 screen.carriageReturn();
             }
+            case 0x0E -> {
+                emitOperation(TerminalOperation.control("shift-out"));
+                screen.invokeCharset(1);
+            }
+            case 0x0F -> {
+                emitOperation(TerminalOperation.control("shift-in"));
+                screen.invokeCharset(0);
+            }
             case 0x18, 0x1A -> state = State.GROUND;
             default -> {
             }
@@ -249,80 +295,186 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Accepts the accept escape byte input and advances parser state.
+     * Processes the first byte after ESC.
      */
     private void acceptEscapeByte(int value) {
+        if (value == 0x1B) {
+            enterEscape();
+            return;
+        }
+        if (value < 0x20) {
+            acceptControl(value);
+            return;
+        }
+        if (value >= 0x20 && value <= 0x2F) {
+            intermediates.append((char) value);
+            state = State.ESCAPE_INTERMEDIATE;
+            return;
+        }
+        state = State.GROUND;
         switch (value) {
             case '[' -> {
                 parameters.setLength(0);
+                intermediates.setLength(0);
+                csiPrefix = 0;
+                csiIgnored = false;
                 state = State.CSI;
             }
             case ']' -> enterStringControl(TerminalStringControlKind.OSC, State.OSC);
             case 'P' -> enterStringControl(TerminalStringControlKind.DCS, State.DCS);
             case '_' -> enterStringControl(TerminalStringControlKind.APC, State.APC);
             case '^' -> enterStringControl(TerminalStringControlKind.PM, State.PM);
-            case '(', ')', '*', '+', '-' -> state = State.CHARSET_DESIGNATION;
             case 'D' -> {
                 emitOperation(TerminalOperation.control("index"));
                 screen.lineFeed();
-                state = State.GROUND;
             }
             case 'E' -> {
                 emitOperation(TerminalOperation.control("next-line"));
                 screen.lineFeed();
                 screen.carriageReturn();
-                state = State.GROUND;
+            }
+            case 'H' -> {
+                emitOperation(TerminalOperation.control("set-tab-stop"));
+                screen.setTabStop();
             }
             case 'M' -> {
                 emitOperation(TerminalOperation.control("reverse-index"));
                 screen.reverseIndex();
-                state = State.GROUND;
             }
             case '7' -> {
                 emitOperation(TerminalOperation.simple(TerminalOperationType.SAVE_CURSOR));
                 screen.saveCursor();
-                state = State.GROUND;
             }
             case '8' -> {
                 emitOperation(TerminalOperation.simple(TerminalOperationType.RESTORE_CURSOR));
                 screen.restoreCursor();
-                state = State.GROUND;
             }
             case '=' -> {
                 emitOperation(TerminalOperation.mode("application-keypad", true));
                 screen.setApplicationKeypad(true);
-                state = State.GROUND;
             }
             case '>' -> {
                 emitOperation(TerminalOperation.mode("application-keypad", false));
                 screen.setApplicationKeypad(false);
-                state = State.GROUND;
             }
-            default -> state = State.GROUND;
+            case 'c' -> {
+                emitOperation(TerminalOperation.control("full-reset"));
+                screen.reset();
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("full-reset", true));
+            }
+            case 'Z' -> reply(PRIMARY_DEVICE_ATTRIBUTES);
+            case 'n' -> screen.invokeCharset(2);
+            case 'o' -> screen.invokeCharset(3);
+            default -> log.trace("Terminal parser ignored escape final={}", (char) value);
         }
     }
 
     /**
-     * Accumulates CSI parameter and intermediate bytes until a final byte is
-     * reached, then dispatches the complete command.
+     * Processes the final byte of an escape sequence with intermediates, such as
+     * charset designations ({@code ESC ( 0}) and DECALN ({@code ESC # 8}).
      */
-    private void acceptCsiByte(int value) {
-        if ((value >= 0x30 && value <= 0x3F) || (value >= 0x20 && value <= 0x2F)) {
-            parameters.append((char) value);
+    private void acceptEscapeIntermediateByte(int value) {
+        if (value == 0x1B) {
+            enterEscape();
             return;
         }
-        dispatchCsi((char) value, parameters.toString());
-        parameters.setLength(0);
+        if (value < 0x20) {
+            acceptControl(value);
+            return;
+        }
+        if (value <= 0x2F) {
+            intermediates.append((char) value);
+            return;
+        }
         state = State.GROUND;
+        final char intermediate = intermediates.charAt(0);
+        switch (intermediate) {
+            case '(' -> designateCharset(0, value);
+            case ')', '-' -> designateCharset(1, value);
+            case '*', '.' -> designateCharset(2, value);
+            case '+', '/' -> designateCharset(3, value);
+            case '#' -> {
+                if (value == '8') {
+                    emitOperation(TerminalOperation.control("screen-alignment"));
+                    screen.fillWithAlignmentPattern();
+                }
+            }
+            default -> log.trace("Terminal parser ignored escape intermediate={} final={}", intermediate, (char) value);
+        }
+        intermediates.setLength(0);
+    }
+
+    private void designateCharset(int slot, int finalByte) {
+        final TerminalCharset charset = TerminalCharset.fromDesignator(finalByte);
+        emitOperation(new TerminalOperation(TerminalOperationType.CONTROL, Map.of(
+                "name", "designate-charset",
+                "slot", Integer.toString(slot),
+                "charset", charset.name())));
+        screen.designateCharset(slot, charset);
+    }
+
+    /**
+     * Accumulates CSI prefix, parameter, and intermediate bytes until a final
+     * byte is reached, then dispatches the complete command.
+     * Malformed sequences are consumed up to their final byte and ignored.
+     */
+    private void acceptCsiByte(int value) {
+        if (value == 0x1B) {
+            enterEscape();
+            return;
+        }
+        if (value == 0x18 || value == 0x1A) {
+            state = State.GROUND;
+            return;
+        }
+        if (value < 0x20) {
+            acceptControl(value);
+            return;
+        }
+        if (value >= 0x3C && value <= 0x3F) {
+            if (parameters.isEmpty() && intermediates.isEmpty() && csiPrefix == 0) {
+                csiPrefix = (char) value;
+            } else {
+                csiIgnored = true;
+            }
+            return;
+        }
+        if (value >= 0x30 && value <= 0x3B) {
+            if (!intermediates.isEmpty()) {
+                csiIgnored = true;
+            } else if (parameters.length() < MAX_CSI_PARAMETER_CHARACTERS) {
+                parameters.append((char) value);
+            } else {
+                csiIgnored = true;
+            }
+            return;
+        }
+        if (value >= 0x20 && value <= 0x2F) {
+            intermediates.append((char) value);
+            return;
+        }
+        if (value >= 0x40 && value <= 0x7E) {
+            state = State.GROUND;
+            if (csiIgnored) {
+                log.trace("Terminal parser ignored malformed CSI final={}", (char) value);
+            } else {
+                dispatchCsi((char) value, csiPrefix, parameters.toString(), intermediates.toString());
+            }
+            parameters.setLength(0);
+            intermediates.setLength(0);
+            return;
+        }
+        // DEL and bytes above 0x7E are ignored inside a control sequence.
     }
 
     /**
      * Accepts the accept osc byte input and advances parser state.
+     * BEL and ST ({@code ESC \}) terminate the payload; byte {@code 0x9C} is a
+     * UTF-8 continuation byte and part of the payload.
      */
     private void acceptOscByte(int value) {
         if (value == 0x07) {
-            finishStringControl();
-        } else if (value == 0x9C) {
+            stringControlTerminator = "\u0007";
             finishStringControl();
         } else if (value == 0x18 || value == 0x1A) {
             cancelStringControl();
@@ -338,13 +490,12 @@ public final class TerminalParser implements TerminalStreamParser {
      */
     private void acceptOscEscByte(int value) {
         if (value == '\\') {
+            stringControlTerminator = "\u001B\\";
             finishStringControl();
         } else if (value == 0x18 || value == 0x1A) {
             cancelStringControl();
         } else {
-            countStringControlByte(0x1B);
-            countStringControlByte(value);
-            state = State.OSC;
+            abortStringControlIntoEscape(value);
         }
     }
 
@@ -352,9 +503,7 @@ public final class TerminalParser implements TerminalStreamParser {
      * Accepts the accept string control byte input and advances parser state.
      */
     private void acceptStringControlByte(int value, State escapeState) {
-        if (value == 0x9C) {
-            finishStringControl();
-        } else if (value == 0x18 || value == 0x1A) {
+        if (value == 0x18 || value == 0x1A) {
             cancelStringControl();
         } else if (value == 0x1B) {
             state = escapeState;
@@ -368,14 +517,24 @@ public final class TerminalParser implements TerminalStreamParser {
      */
     private void acceptStringControlEscByte(int value, State stringState) {
         if (value == '\\') {
+            stringControlTerminator = "\u001B\\";
             finishStringControl();
         } else if (value == 0x18 || value == 0x1A) {
             cancelStringControl();
         } else {
-            countStringControlByte(0x1B);
-            countStringControlByte(value);
-            state = stringState;
+            abortStringControlIntoEscape(value);
         }
+    }
+
+    /**
+     * Handles ESC followed by anything other than {@code \} inside a string
+     * control: the string is abandoned and the ESC starts a new sequence.
+     */
+    private void abortStringControlIntoEscape(int value) {
+        log.trace("Terminal parser aborted string control kind={} payloadBytes={}", stringControlKind, stringControlBytes);
+        cancelStringControl();
+        enterEscape();
+        acceptEscapeByte(value);
     }
 
     /**
@@ -385,6 +544,7 @@ public final class TerminalParser implements TerminalStreamParser {
         stringControlKind = kind;
         stringControlBytes = 0;
         stringControlLimitExceeded = false;
+        stringControlTerminator = "\u001B\\";
         stringControlPayload.reset();
         state = stringState;
     }
@@ -474,22 +634,60 @@ public final class TerminalParser implements TerminalStreamParser {
         }
         String command = payload.substring(0, delimiter);
         String value = payload.substring(delimiter + 1);
-        if ("7".equals(command)) {
-            return dispatchOsc7(value);
-        }
-        if ("8".equals(command)) {
-            dispatchOsc8(value);
+        return switch (command) {
+            case "0" -> dispatchTitle("both", value);
+            case "1" -> dispatchTitle("icon", value);
+            case "2" -> dispatchTitle("window", value);
+            case "7" -> dispatchOsc7(value);
+            case "8" -> {
+                dispatchOsc8(value);
+                yield true;
+            }
+            case "10", "11", "12" -> dispatchDynamicColor(Integer.parseInt(command), value);
+            case "52" -> {
+                dispatchOsc52(value);
+                yield true;
+            }
+            case "133" -> {
+                dispatchOsc133(value);
+                yield true;
+            }
+            default -> false;
+        };
+    }
+
+    /**
+     * Surfaces an OSC 0/1/2 title with control characters removed and length
+     * bounded.
+     */
+    private boolean dispatchTitle(String target, String value) {
+        StringBuilder title = new StringBuilder(Math.min(value.length(), MAX_TITLE_CHARACTERS));
+        value.codePoints()
+             .filter(codePoint -> !Character.isISOControl(codePoint))
+             .limit(MAX_TITLE_CHARACTERS)
+             .forEach(title::appendCodePoint);
+        emitSemanticEvent(TerminalSemanticEvent.titleChanged(stringControlBytes, target, title.toString()));
+        return true;
+    }
+
+    /**
+     * Answers OSC 10/11/12 color queries ({@code ?}); color assignments are
+     * accepted and ignored.
+     */
+    private boolean dispatchDynamicColor(int code, String value) {
+        if (!"?".equals(value)) {
             return true;
         }
-        if ("52".equals(command)) {
-            dispatchOsc52(value);
-            return true;
-        }
-        if ("133".equals(command)) {
-            dispatchOsc133(value);
-            return true;
-        }
-        return false;
+        Optional<TerminalColor.Rgb> color = hostResponder.dynamicColor(code);
+        color.ifPresent(rgb -> reply("\u001B]" + code + ";rgb:"
+                + hex16(rgb.red()) + '/' + hex16(rgb.green()) + '/' + hex16(rgb.blue())
+                + stringControlTerminator));
+        return true;
+    }
+
+    private static String hex16(int component) {
+        String hex = String.format("%02x", component & 0xFF);
+        return hex + hex;
     }
 
     /**
@@ -573,55 +771,88 @@ public final class TerminalParser implements TerminalStreamParser {
      * operation or semantic event when the command changes observable terminal
      * state.
      * <p>
-     * Unsupported CSI commands are ignored rather than treated as fatal parser
+     * The private prefix and intermediate bytes are part of the command
+     * identity: for example {@code CSI > 4 ; 2 m} (xterm modifyOtherKeys) is
+     * not SGR and {@code CSI ? u} (kitty keyboard query) is not restore-cursor.
+     * Unsupported commands are ignored rather than treated as fatal parser
      * errors, which mirrors normal terminal-emulator tolerance for application
      * output from different terminal families.
      */
-    private void dispatchCsi(char finalByte, String rawParameters) {
-        boolean privateMode = rawParameters.startsWith("?");
-        String parameterText = privateMode ? rawParameters.substring(1) : rawParameters;
-        List<Integer> values = parseParameters(parameterText);
+    private void dispatchCsi(char finalByte, char prefix, String rawParameters, String intermediate) {
+        List<int[]> parsed = parseParameters(rawParameters);
+        List<Integer> values = mainValues(parsed);
+        if (prefix == 0 && intermediate.isEmpty()) {
+            dispatchStandardCsi(finalByte, parsed, values);
+        } else if (prefix == '?' && intermediate.isEmpty()) {
+            switch (finalByte) {
+                case 'h' -> applyPrivateMode(values, true);
+                case 'l' -> applyPrivateMode(values, false);
+                case 'n' -> deviceStatusReport(values, true);
+                case 'J' -> {
+                    final int mode = valueOrDefault(values, 0, 0);
+                    emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_DISPLAY, mode));
+                    screen.eraseDisplay(mode);
+                }
+                case 'K' -> {
+                    final int mode = valueOrDefault(values, 0, 0);
+                    emitOperation(TerminalOperation.withCount(TerminalOperationType.ERASE_LINE, mode));
+                    screen.eraseLine(mode);
+                }
+                default -> ignoredCsi(finalByte, prefix, intermediate);
+            }
+        } else if (prefix == '>' && intermediate.isEmpty() && finalByte == 'c') {
+            if (valueOrDefault(values, 0, 0) == 0) {
+                reply(SECONDARY_DEVICE_ATTRIBUTES);
+            }
+        } else if (prefix == '>' && intermediate.isEmpty() && finalByte == 'q') {
+            if (valueOrDefault(values, 0, 0) == 0) {
+                reply(TERMINAL_VERSION);
+            }
+        } else if (prefix == 0 && " ".equals(intermediate) && finalByte == 'q') {
+            applyCursorShape(values);
+        } else if (prefix == 0 && "!".equals(intermediate) && finalByte == 'p') {
+            emitOperation(TerminalOperation.control("soft-reset"));
+            screen.softReset();
+        } else if ("$".equals(intermediate) && finalByte == 'p' && (prefix == 0 || prefix == '?')) {
+            reportMode(prefix == '?', valueOrDefault(values, 0, 0));
+        } else {
+            ignoredCsi(finalByte, prefix, intermediate);
+        }
+    }
+
+    private void ignoredCsi(char finalByte, char prefix, String intermediate) {
+        log.trace("Terminal parser ignored CSI prefix={} intermediates={} final={}",
+                prefix == 0 ? "" : Character.toString(prefix),
+                intermediate,
+                finalByte);
+    }
+
+    /**
+     * Dispatches CSI commands that have neither a private prefix nor
+     * intermediate bytes.
+     */
+    private void dispatchStandardCsi(char finalByte, List<int[]> parsed, List<Integer> values) {
         switch (finalByte) {
             case '@' -> {
                 final int count = oneBased(values, 0);
                 emitOperation(TerminalOperation.withCount(TerminalOperationType.INSERT_CHARACTERS, count));
                 screen.insertCharacters(count);
             }
-            case 'A' -> {
-                final int count = oneBased(values, 0);
-                emitOperation(TerminalOperation.cursorMove(0, -count));
-                screen.moveCursorBy(0, -count);
-            }
-            case 'B' -> {
-                final int count = oneBased(values, 0);
-                emitOperation(TerminalOperation.cursorMove(0, count));
-                screen.moveCursorBy(0, count);
-            }
-            case 'C' -> {
-                final int count = oneBased(values, 0);
-                emitOperation(TerminalOperation.cursorMove(count, 0));
-                screen.moveCursorBy(count, 0);
-            }
-            case 'D' -> {
-                final int count = oneBased(values, 0);
-                emitOperation(TerminalOperation.cursorMove(-count, 0));
-                screen.moveCursorBy(-count, 0);
-            }
+            case 'A' -> moveRelative(0, -oneBased(values, 0));
+            case 'B', 'e' -> moveRelative(0, oneBased(values, 0));
+            case 'C', 'a' -> moveRelative(oneBased(values, 0), 0);
+            case 'D' -> moveRelative(-oneBased(values, 0), 0);
             case 'E' -> {
-                final int count = oneBased(values, 0);
-                emitOperation(TerminalOperation.cursorMove(0, count));
+                moveRelative(0, oneBased(values, 0));
                 emitOperation(TerminalOperation.control("carriage-return"));
-                screen.moveCursorBy(0, count);
                 screen.carriageReturn();
             }
             case 'F' -> {
-                final int count = oneBased(values, 0);
-                emitOperation(TerminalOperation.cursorMove(0, -count));
+                moveRelative(0, -oneBased(values, 0));
                 emitOperation(TerminalOperation.control("carriage-return"));
-                screen.moveCursorBy(0, -count);
                 screen.carriageReturn();
             }
-            case 'G' -> {
+            case 'G', '`' -> {
                 final int column = oneBased(values, 0) - 1;
                 final int row = screen.cursor()
                                       .row();
@@ -632,14 +863,26 @@ public final class TerminalParser implements TerminalStreamParser {
                 final int column = oneBased(values, 1) - 1;
                 final int row = oneBased(values, 0) - 1;
                 emitOperation(TerminalOperation.cursorPosition(column, row));
-                screen.moveCursorTo(column, row);
+                screen.positionCursor(column, row);
             }
             case 'd' -> {
                 final int column = screen.cursor()
                                          .column();
                 final int row = oneBased(values, 0) - 1;
                 emitOperation(TerminalOperation.cursorPosition(column, row));
-                screen.moveCursorTo(column, row);
+                screen.positionCursor(column, row);
+            }
+            case 'I' -> {
+                emitOperation(TerminalOperation.control("tab"));
+                screen.tabForward(oneBased(values, 0));
+            }
+            case 'Z' -> {
+                emitOperation(TerminalOperation.control("back-tab"));
+                screen.tabBackward(oneBased(values, 0));
+            }
+            case 'g' -> {
+                emitOperation(TerminalOperation.control("clear-tab-stop"));
+                screen.clearTabStops(valueOrDefault(values, 0, 0));
             }
             case 'J' -> {
                 final int mode = valueOrDefault(values, 0, 0);
@@ -679,25 +922,119 @@ public final class TerminalParser implements TerminalStreamParser {
             case 'T' -> {
                 final int count = oneBased(values, 0);
                 final String countText = Integer.toString(count);
-                emitOperation(new TerminalOperation(TerminalOperationType.SCROLL, java.util.Map.of("count", countText, "direction", "down")));
+                emitOperation(new TerminalOperation(TerminalOperationType.SCROLL, Map.of("count", countText, "direction", "down")));
                 screen.scrollDown(count);
             }
+            case 'b' -> {
+                final int count = oneBased(values, 0);
+                emitOperation(TerminalOperation.withCount(TerminalOperationType.REPEAT_CHARACTER, count));
+                screen.repeatLastCharacter(count);
+            }
+            case 'c' -> {
+                if (valueOrDefault(values, 0, 0) == 0) {
+                    reply(PRIMARY_DEVICE_ATTRIBUTES);
+                }
+            }
+            case 'n' -> deviceStatusReport(values, false);
             case 'r' -> applyScrollRegion(values);
-            case 'q' -> applyCursorShape(rawParameters);
             case 's' -> {
-                emitOperation(TerminalOperation.simple(TerminalOperationType.SAVE_CURSOR));
-                screen.saveCursor();
+                if (values.isEmpty()) {
+                    emitOperation(TerminalOperation.simple(TerminalOperationType.SAVE_CURSOR));
+                    screen.saveCursor();
+                }
             }
             case 'u' -> {
-                emitOperation(TerminalOperation.simple(TerminalOperationType.RESTORE_CURSOR));
-                screen.restoreCursor();
+                if (values.isEmpty()) {
+                    emitOperation(TerminalOperation.simple(TerminalOperationType.RESTORE_CURSOR));
+                    screen.restoreCursor();
+                }
             }
-            case 'm' -> applySgr(values);
-            case 'h' -> applyPrivateMode(privateMode, values, true);
-            case 'l' -> applyPrivateMode(privateMode, values, false);
+            case 't' -> windowOperation(values);
+            case 'm' -> applySgr(parsed);
+            case 'h' -> applyAnsiMode(values, true);
+            case 'l' -> applyAnsiMode(values, false);
+            default -> ignoredCsi(finalByte, (char) 0, "");
+        }
+    }
+
+    private void moveRelative(int columns, int rows) {
+        emitOperation(TerminalOperation.cursorMove(columns, rows));
+        screen.moveCursorBy(columns, rows);
+    }
+
+    /**
+     * Answers DSR 5 (operating status) and DSR 6 (cursor position report);
+     * the DEC-private form {@code CSI ? 6 n} answers with {@code CSI ? r ; c R}.
+     */
+    private void deviceStatusReport(List<Integer> values, boolean decPrivate) {
+        switch (valueOrDefault(values, 0, 0)) {
+            case 5 -> {
+                if (!decPrivate) {
+                    reply("\u001B[0n");
+                }
+            }
+            case 6 -> reply("\u001B[" + (decPrivate ? "?" : "")
+                    + (screen.reportedCursorRow() + 1) + ';'
+                    + (screen.cursor()
+                             .column() + 1) + 'R');
             default -> {
             }
         }
+    }
+
+    /**
+     * Answers XTWINOPS 18 (text area size in characters); other window
+     * operations are ignored.
+     */
+    private void windowOperation(List<Integer> values) {
+        if (valueOrDefault(values, 0, 0) == 18) {
+            reply("\u001B[8;" + screen.size()
+                                      .rows() + ';' + screen.size()
+                                                            .columns() + 't');
+        }
+    }
+
+    /**
+     * Answers DECRQM with 1 (set), 2 (reset), or 0 (not recognized).
+     */
+    private void reportMode(boolean decPrivate, int mode) {
+        final Optional<Boolean> state = decPrivate ? privateModeState(mode) : ansiModeState(mode);
+        final int status = state.map(enabled -> enabled ? 1 : 2)
+                                .orElse(0);
+        reply("\u001B[" + (decPrivate ? "?" : "") + mode + ';' + status + "$y");
+    }
+
+    private Optional<Boolean> ansiModeState(int mode) {
+        return switch (mode) {
+            case 4 -> Optional.of(screen.insertMode());
+            case 20 -> Optional.of(false);
+            default -> Optional.empty();
+        };
+    }
+
+    private Optional<Boolean> privateModeState(int mode) {
+        return switch (mode) {
+            case 1 -> Optional.of(screen.applicationCursorKeys());
+            case 6 -> Optional.of(screen.originMode());
+            case 7 -> Optional.of(screen.autoWrap());
+            case 25 -> Optional.of(screen.cursor()
+                                         .visible());
+            case 47, 1047, 1049 -> Optional.of(screen.alternateScreen());
+            case 1000 -> Optional.of(screen.mouseTrackingMode() == TerminalMouseTrackingMode.NORMAL);
+            case 1002 -> Optional.of(screen.mouseTrackingMode() == TerminalMouseTrackingMode.BUTTON_EVENT);
+            case 1003 -> Optional.of(screen.mouseTrackingMode() == TerminalMouseTrackingMode.ANY_EVENT);
+            case 1004 -> Optional.of(screen.focusReporting());
+            case 1006 -> Optional.of(screen.sgrMouseMode());
+            case 1007 -> Optional.of(screen.alternateScrollMode());
+            case 2004 -> Optional.of(screen.bracketedPaste());
+            case 2026 -> Optional.of(screen.synchronizedOutput());
+            default -> Optional.empty();
+        };
+    }
+
+    private void reply(String sequence) {
+        log.trace("Terminal parser host reply bytes={}", sequence.length());
+        hostResponder.reply(sequence.getBytes(StandardCharsets.UTF_8));
     }
 
     /**
@@ -710,144 +1047,204 @@ public final class TerminalParser implements TerminalStreamParser {
             return;
         }
         int top = oneBased(values, 0) - 1;
-        int bottom = valueOrDefault(values, 1, screen.size()
-                                                     .rows()) - 1;
-        emitOperation(new TerminalOperation(TerminalOperationType.SCROLL_REGION, java.util.Map.of(
+        int bottomValue = valueOrDefault(values, 1, 0);
+        int bottom = (bottomValue <= 0 ? screen.size()
+                                               .rows() : bottomValue) - 1;
+        emitOperation(new TerminalOperation(TerminalOperationType.SCROLL_REGION, Map.of(
                 "top", Integer.toString(top),
                 "bottom", Integer.toString(bottom))));
         screen.setScrollRegion(top, bottom);
     }
 
     /**
-     * Applies DEC private mode changes that affect input encoding, rendering,
-     * paste wrapping, mouse reporting, or alternate-screen behavior.
-     * Non-private modes and unsupported private-mode numbers are ignored.
+     * Applies ANSI (non-private) modes: IRM (4).
      */
-    private void applyPrivateMode(boolean privateMode, List<Integer> values, boolean enabled) {
-        if (!privateMode) {
-            return;
-        }
+    private void applyAnsiMode(List<Integer> values, boolean enabled) {
         for (int value : values) {
-            if (value == 1) {
-                emitOperation(TerminalOperation.mode("application-cursor-keys", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("application-cursor-keys", enabled));
-                screen.setApplicationCursorKeys(enabled);
-            } else if (value == 1004) {
-                emitOperation(TerminalOperation.mode("focus-reporting", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("focus-reporting", enabled));
-                screen.setFocusReporting(enabled);
-            } else if (value == 2026) {
-                emitOperation(TerminalOperation.mode("synchronized-output", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("synchronized-output", enabled));
-                screen.setSynchronizedOutput(enabled);
-            } else if (value == 25) {
-                emitOperation(TerminalOperation.mode("cursor-visible", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("cursor-visible", enabled));
-                screen.setCursorVisible(enabled);
-            } else if (value == 1000) {
-                emitOperation(TerminalOperation.mode("mouse-normal", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("mouse-normal", enabled));
-                screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.NORMAL : TerminalMouseTrackingMode.NONE);
-            } else if (value == 1002) {
-                emitOperation(TerminalOperation.mode("mouse-button-event", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("mouse-button-event", enabled));
-                screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.BUTTON_EVENT : TerminalMouseTrackingMode.NONE);
-            } else if (value == 1003) {
-                emitOperation(TerminalOperation.mode("mouse-any-event", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("mouse-any-event", enabled));
-                screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.ANY_EVENT : TerminalMouseTrackingMode.NONE);
-            } else if (value == 1006) {
-                emitOperation(TerminalOperation.mode("sgr-mouse", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("sgr-mouse", enabled));
-                screen.setSgrMouseMode(enabled);
-            } else if (value == 1007) {
-                emitOperation(TerminalOperation.mode("alternate-scroll", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("alternate-scroll", enabled));
-                screen.setAlternateScrollMode(enabled);
-            } else if (value == 2004) {
-                emitOperation(TerminalOperation.mode("bracketed-paste", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", enabled));
-                screen.setBracketedPaste(enabled);
-            } else if (value == 47 || value == 1047 || value == 1049) {
-                emitOperation(TerminalOperation.mode("alternate-screen", enabled));
-                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("alternate-screen", enabled));
-                screen.setAlternateScreen(enabled);
+            if (value == 4) {
+                emitOperation(TerminalOperation.mode("insert", enabled));
+                screen.setInsertMode(enabled);
             } else {
-                log.trace("Terminal parser ignored unsupported private mode value={} enabled={}", value, enabled);
+                log.trace("Terminal parser ignored unsupported ANSI mode value={} enabled={}", value, enabled);
             }
         }
     }
 
     /**
+     * Applies DEC private mode changes that affect input encoding, rendering,
+     * paste wrapping, mouse reporting, or alternate-screen behavior.
+     * Unsupported private-mode numbers are ignored.
+     */
+    private void applyPrivateMode(List<Integer> values, boolean enabled) {
+        for (int value : values) {
+            switch (value) {
+                case 1 -> changeMode("application-cursor-keys", enabled, () -> screen.setApplicationCursorKeys(enabled));
+                case 6 -> changeMode("origin", enabled, () -> screen.setOriginMode(enabled));
+                case 7 -> changeMode("auto-wrap", enabled, () -> screen.setAutoWrap(enabled));
+                case 25 -> changeMode("cursor-visible", enabled, () -> screen.setCursorVisible(enabled));
+                case 9, 1000 -> changeMode("mouse-normal", enabled,
+                        () -> screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.NORMAL : TerminalMouseTrackingMode.NONE));
+                case 1002 -> changeMode("mouse-button-event", enabled,
+                        () -> screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.BUTTON_EVENT : TerminalMouseTrackingMode.NONE));
+                case 1003 -> changeMode("mouse-any-event", enabled,
+                        () -> screen.setMouseTrackingMode(enabled ? TerminalMouseTrackingMode.ANY_EVENT : TerminalMouseTrackingMode.NONE));
+                case 1004 -> changeMode("focus-reporting", enabled, () -> screen.setFocusReporting(enabled));
+                case 1006 -> changeMode("sgr-mouse", enabled, () -> screen.setSgrMouseMode(enabled));
+                case 1007 -> changeMode("alternate-scroll", enabled, () -> screen.setAlternateScrollMode(enabled));
+                case 2004 -> changeMode("bracketed-paste", enabled, () -> screen.setBracketedPaste(enabled));
+                case 2026 -> changeMode("synchronized-output", enabled, () -> screen.setSynchronizedOutput(enabled));
+                case 47, 1047 -> changeMode("alternate-screen", enabled, () -> screen.setAlternateScreen(enabled));
+                case 1049 -> changeMode("alternate-screen", enabled, () -> {
+                    if (enabled) {
+                        if (!screen.alternateScreen()) {
+                            screen.saveCursor();
+                        }
+                        screen.setAlternateScreen(true);
+                        screen.eraseDisplay(2);
+                    } else if (screen.alternateScreen()) {
+                        screen.setAlternateScreen(false);
+                        screen.restoreCursor();
+                    }
+                });
+                default -> log.trace("Terminal parser ignored unsupported private mode value={} enabled={}", value, enabled);
+            }
+        }
+    }
+
+    private void changeMode(String name, boolean enabled, Runnable change) {
+        emitOperation(TerminalOperation.mode(name, enabled));
+        emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged(name, enabled));
+        change.run();
+    }
+
+    /**
      * Applies SGR parameters to the current text style.
      * <p>
-     * The implementation supports reset, common text attributes, ANSI indexed
-     * colors, bright colors, 256-color indexed forms, and 24-bit RGB forms.
+     * The implementation supports reset, text attributes (bold, faint, italic,
+     * underline styles, blink, inverse, conceal, strikethrough, overline), ANSI
+     * and bright colors, and 256-color and 24-bit colors in both the
+     * semicolon form ({@code 38;2;r;g;b}) and the ITU T.416 colon form
+     * ({@code 38:2::r:g:b}).
      * Unknown style codes are ignored so a later supported code in the same
      * sequence can still take effect.
      */
-    private void applySgr(List<Integer> values) {
-        List<Integer> codes = values.isEmpty() ? List.of(0) : values;
+    private void applySgr(List<int[]> parsed) {
+        List<int[]> codes = parsed.isEmpty() ? List.<int[]>of(new int[] { 0 }) : parsed;
         TerminalTextStyle style = screen.currentStyle();
         for (int index = 0; index < codes.size(); index++) {
-            int code = codes.get(index);
-            if (code == 0) {
-                style = TerminalTextStyle.defaults();
-            } else if (code == 1) {
-                style = style.withBold(true);
-            } else if (code == 2) {
-                style = style.withFaint(true);
-            } else if (code == 3) {
-                style = style.withItalic(true);
-            } else if (code == 4) {
-                style = style.withUnderline(true);
-            } else if (code == 9) {
-                style = style.withStrikethrough(true);
-            } else if (code == 7) {
-                style = style.withInverse(true);
-            } else if (code == 23) {
-                style = style.withItalic(false);
-            } else if (code == 22) {
-                style = style.withBold(false)
-                             .withFaint(false);
-            } else if (code == 24) {
-                style = style.withUnderline(false);
-            } else if (code == 29) {
-                style = style.withStrikethrough(false);
-            } else if (code == 27) {
-                style = style.withInverse(false);
-            } else if (code >= 30 && code <= 37) {
-                style = style.withForeground(TerminalColor.indexed(code - 30));
-            } else if (code == 39) {
-                style = style.withForeground(TerminalColor.defaults());
-            } else if (code >= 40 && code <= 47) {
-                style = style.withBackground(TerminalColor.indexed(code - 40));
-            } else if (code == 49) {
-                style = style.withBackground(TerminalColor.defaults());
-            } else if (code >= 90 && code <= 97) {
-                style = style.withForeground(TerminalColor.indexed(code - 90 + 8));
-            } else if (code >= 100 && code <= 107) {
-                style = style.withBackground(TerminalColor.indexed(code - 100 + 8));
-            } else if ((code == 38 || code == 48) && index + 2 < codes.size() && codes.get(index + 1) == 5) {
-                TerminalColor color = TerminalColor.indexed(codes.get(index + 2));
-                style = code == 38 ? style.withForeground(color) : style.withBackground(color);
-                index += 2;
-            } else if ((code == 38 || code == 48) && index + 4 < codes.size() && codes.get(index + 1) == 2) {
-                TerminalColor color = TerminalColor.rgb(codes.get(index + 2), codes.get(index + 3), codes.get(index + 4));
-                style = code == 38 ? style.withForeground(color) : style.withBackground(color);
-                index += 4;
+            final int[] parameter = codes.get(index);
+            final int code = Math.max(0, parameter[0]);
+            switch (code) {
+                case 0 -> style = TerminalTextStyle.defaults();
+                case 1 -> style = style.withBold(true);
+                case 2 -> style = style.withFaint(true);
+                case 3 -> style = style.withItalic(true);
+                case 4 -> style = style.withUnderlineStyle(parameter.length > 1 ? underlineStyle(parameter[1]) : TerminalUnderlineStyle.SINGLE);
+                case 5, 6 -> style = style.withBlink(true);
+                case 7 -> style = style.withInverse(true);
+                case 8 -> style = style.withInvisible(true);
+                case 9 -> style = style.withStrikethrough(true);
+                case 21 -> style = style.withUnderlineStyle(TerminalUnderlineStyle.DOUBLE);
+                case 22 -> style = style.withBold(false)
+                                        .withFaint(false);
+                case 23 -> style = style.withItalic(false);
+                case 24 -> style = style.withUnderlineStyle(TerminalUnderlineStyle.NONE);
+                case 25 -> style = style.withBlink(false);
+                case 27 -> style = style.withInverse(false);
+                case 28 -> style = style.withInvisible(false);
+                case 29 -> style = style.withStrikethrough(false);
+                case 39 -> style = style.withForeground(TerminalColor.defaults());
+                case 49 -> style = style.withBackground(TerminalColor.defaults());
+                case 53 -> style = style.withOverline(true);
+                case 55 -> style = style.withOverline(false);
+                case 38, 48, 58 -> {
+                    ExtendedColor extended = extendedColor(codes, index);
+                    index = extended.lastIndex();
+                    if (extended.color() != null) {
+                        if (code == 38) {
+                            style = style.withForeground(extended.color());
+                        } else if (code == 48) {
+                            style = style.withBackground(extended.color());
+                        }
+                    }
+                }
+                default -> {
+                    if (code >= 30 && code <= 37) {
+                        style = style.withForeground(TerminalColor.indexed(code - 30));
+                    } else if (code >= 40 && code <= 47) {
+                        style = style.withBackground(TerminalColor.indexed(code - 40));
+                    } else if (code >= 90 && code <= 97) {
+                        style = style.withForeground(TerminalColor.indexed(code - 90 + 8));
+                    } else if (code >= 100 && code <= 107) {
+                        style = style.withBackground(TerminalColor.indexed(code - 100 + 8));
+                    }
+                }
             }
         }
         emitOperation(TerminalOperation.style(style));
         screen.setCurrentStyle(style);
     }
 
+    private static TerminalUnderlineStyle underlineStyle(int value) {
+        return switch (value) {
+            case 0 -> TerminalUnderlineStyle.NONE;
+            case 2 -> TerminalUnderlineStyle.DOUBLE;
+            case 3 -> TerminalUnderlineStyle.CURLY;
+            case 4 -> TerminalUnderlineStyle.DOTTED;
+            case 5 -> TerminalUnderlineStyle.DASHED;
+            default -> TerminalUnderlineStyle.SINGLE;
+        };
+    }
+
     /**
-     * Applies the apply cursor shape operation to the current state.
+     * Decodes an extended color starting at {@code index}.
+     * The colon form keeps all arguments inside one parameter; the semicolon
+     * form consumes the following parameters.
      */
-    private void applyCursorShape(String rawParameters) {
-        String normalized = rawParameters.replace(" ", "");
-        List<Integer> values = parseParameters(normalized);
+    private static ExtendedColor extendedColor(List<int[]> codes, int index) {
+        final int[] parameter = codes.get(index);
+        if (parameter.length > 1) {
+            final int kind = parameter[1];
+            if (kind == 5 && parameter.length > 2) {
+                return new ExtendedColor(indexedColor(parameter[2]), index);
+            }
+            if (kind == 2) {
+                // 38:2:<colorspace>:r:g:b, tolerating the common 38:2:r:g:b variant.
+                final int offset = parameter.length >= 6 ? 3 : 2;
+                if (parameter.length >= offset + 3) {
+                    return new ExtendedColor(rgbColor(parameter[offset], parameter[offset + 1], parameter[offset + 2]), index);
+                }
+            }
+            return new ExtendedColor(null, index);
+        }
+        if (index + 1 >= codes.size()) {
+            return new ExtendedColor(null, index);
+        }
+        final int kind = codes.get(index + 1)[0];
+        if (kind == 5 && index + 2 < codes.size()) {
+            return new ExtendedColor(indexedColor(codes.get(index + 2)[0]), index + 2);
+        }
+        if (kind == 2 && index + 4 < codes.size()) {
+            return new ExtendedColor(rgbColor(codes.get(index + 2)[0], codes.get(index + 3)[0], codes.get(index + 4)[0]), index + 4);
+        }
+        return new ExtendedColor(null, codes.size() - 1);
+    }
+
+    private static TerminalColor indexedColor(int value) {
+        return value < 0 || value > 255 ? null : TerminalColor.indexed(value);
+    }
+
+    private static TerminalColor rgbColor(int red, int green, int blue) {
+        return TerminalColor.rgb(Math.clamp(red, 0, 255), Math.clamp(green, 0, 255), Math.clamp(blue, 0, 255));
+    }
+
+    private record ExtendedColor(TerminalColor color, int lastIndex) {
+    }
+
+    /**
+     * Applies DECSCUSR ({@code CSI Ps SP q}) cursor-shape changes.
+     */
+    private void applyCursorShape(List<Integer> values) {
         int shape = valueOrDefault(values, 0, 0);
         emitOperation(TerminalOperation.withCount(TerminalOperationType.CURSOR_SHAPE, shape));
         TerminalCursorShape cursorShape = switch (shape) {
@@ -861,19 +1258,47 @@ public final class TerminalParser implements TerminalStreamParser {
     }
 
     /**
-     * Flushes buffered printable bytes only when the buffer ends at a complete
-     * UTF-8 boundary.
+     * Writes the complete UTF-8 prefix of the buffered printable bytes to the
+     * screen and keeps an incomplete trailing code point for the next chunk.
      */
     private void flushPrintableBytesWhenComplete() {
+        final int size = printableBytes.size();
+        if (size == 0) {
+            return;
+        }
         byte[] bytes = printableBytes.toByteArray();
-        if (!isCompleteUtf8Prefix(bytes)) {
+        int complete = completePrefixLength(bytes);
+        if (complete == 0) {
             return;
         }
         printableBytes.reset();
-        String text = screenText(bytes);
-        emitOperation(TerminalOperation.printText(text));
-        text.codePoints()
-            .forEach(screen::putCodePoint);
+        if (complete < size) {
+            printableBytes.write(bytes, complete, size - complete);
+        }
+        printText(new String(bytes, 0, complete, StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Returns the length of the longest prefix that does not end inside a
+     * multibyte UTF-8 sequence.
+     */
+    private static int completePrefixLength(byte[] bytes) {
+        int index = bytes.length;
+        int scanned = 0;
+        while (index > 0 && scanned < 4) {
+            index--;
+            scanned++;
+            final int value = bytes[index] & 0xFF;
+            if ((value & 0b1100_0000) != 0b1000_0000) {
+                final int expected = (value & 0b1000_0000) == 0 ? 1
+                        : (value & 0b1110_0000) == 0b1100_0000 ? 2
+                        : (value & 0b1111_0000) == 0b1110_0000 ? 3
+                        : (value & 0b1111_1000) == 0b1111_0000 ? 4
+                        : 1;
+                return scanned >= expected ? bytes.length : index;
+            }
+        }
+        return bytes.length;
     }
 
     /**
@@ -886,10 +1311,18 @@ public final class TerminalParser implements TerminalStreamParser {
         }
         byte[] bytes = printableBytes.toByteArray();
         printableBytes.reset();
-        String text = screenText(bytes);
+        printText(new String(bytes, StandardCharsets.UTF_8));
+    }
+
+    private void printText(String text) {
         emitOperation(TerminalOperation.printText(text));
-        text.codePoints()
-            .forEach(screen::putCodePoint);
+        for (int index = 0; index < text.length(); ) {
+            final int codePoint = text.codePointAt(index);
+            index += Character.charCount(codePoint);
+            if (!Character.isISOControl(codePoint)) {
+                screen.putCodePoint(codePoint);
+            }
+        }
     }
 
     private void emitOperation(TerminalOperation operation) {
@@ -901,17 +1334,13 @@ public final class TerminalParser implements TerminalStreamParser {
         semanticEventListener.onTerminalSemanticEvent(event);
     }
 
-    private String screenText(byte[] bytes) {
-        return new String(bytes, StandardCharsets.UTF_8);
-    }
-
     /**
      * Enumerates state values used by terminal core behavior.
      */
     private enum State {
         GROUND,
         ESCAPE,
-        CHARSET_DESIGNATION,
+        ESCAPE_INTERMEDIATE,
         CSI,
         OSC,
         OSC_ESC,

@@ -761,6 +761,35 @@ Still deferred after Phase 2:
 - Alternate scroll mode (`CSI ? 1007 h/l`) is enabled by default: in the alternate screen without mouse tracking, the wheel sends three cursor-up or cursor-down key sequences per notch, honoring application cursor-key mode.
 - With mouse tracking active, the wheel is reported to the application; Shift+wheel scrolls locally.
 
+### Parser State Machine
+
+- ESC and CSI sequences follow the DEC/xterm state machine: a CSI collects an optional private prefix (`<`, `=`, `>`, `?`), numeric parameters with colon subparameters, and intermediate bytes before the final byte.
+- The prefix and intermediates are part of the command identity, so `CSI > 4 ; 2 m` (modifyOtherKeys) is not SGR and `CSI ? u` (kitty keyboard query) is not restore-cursor.
+- C0 controls inside an escape or control sequence are executed without aborting it; CAN and SUB cancel the sequence; ESC aborts it and starts a new escape sequence.
+- Inside OSC, DCS, APC, and PM strings, ESC followed by anything other than `\` abandons the string and starts a new escape sequence.
+- Output is decoded as UTF-8, so bytes `0x80-0x9F` (including `0x9C`) are continuation bytes, never C1 controls or string terminators; C1 code points decoded from UTF-8 are ignored.
+- Printable text is batched per chunk and per control boundary instead of per byte.
+
+### Modes, Charsets, And Attributes
+
+- SGR supports bold, faint, italic, underline styles (`4`, `4:0`-`4:5`, `21` double), blink (`5`, `6`, `25`), inverse, conceal (`8`, `28`), strikethrough, overline (`53`, `55`), and colors in the semicolon form (`38;5;n`, `38;2;r;g;b`) and the colon form (`38:5:n`, `38:2::r:g:b`, tolerating `38:2:r:g:b`).
+- Underline color (`58`) is parsed so its arguments do not leak into other attributes, but it is not rendered.
+- The renderer uses the xterm 256-color palette (16 ANSI colors, 6x6x6 cube, 24-step grayscale) and draws faint, concealed, overlined, double, curly, dotted, and dashed text.
+- Charsets: `ESC ( 0` and the G1-G3 equivalents designate DEC Special Graphics, `ESC ( B` designates ASCII, and SO/SI switch between G1 and G0.
+- REP (`CSI b`), RIS (`ESC c`), DECSTR (`CSI ! p`), DECALN (`ESC # 8`), IRM (`CSI 4 h/l`), DECAWM (`CSI ? 7 h/l`), and DECOM (`CSI ? 6 h/l`) are implemented.
+- Tab stops are configurable with HTS (`ESC H`) and TBC (`CSI g`, `CSI 3 g`); CHT (`CSI I`) and CBT (`CSI Z`) move by tab stops.
+- DECSC/DECRC (`ESC 7`/`ESC 8`, `CSI s`/`CSI u`) save and restore the cursor position, text attributes, charsets, wrap state, and origin mode, separately for the main and alternate screens.
+- Mode 1049 saves the cursor, switches to a cleared alternate screen, and restores the cursor when leaving.
+- `CSI 3 J` clears scrollback.
+
+### Host Replies, Title, And Bell
+
+- The parser answers queries through a `TerminalHostResponder`; the Swing panel sends replies as `TERMINAL_REPLY` input, which the session writes without treating it as user typing.
+- Supported queries: DA1 (`CSI c`, `ESC Z`) answers `CSI ? 62 ; 22 c`, DA2 (`CSI > c`) answers `CSI > 1 ; 10 ; 0 c`, XTVERSION (`CSI > q`) answers `DCS > | Audatty ST`, DSR 5 and 6 (CPR, also the DEC-private `CSI ? 6 n`), DECRQM for ANSI and DEC private modes, XTWINOPS 18 (text area size), and OSC 10/11/12 color queries answered from the active theme.
+- OSC 0 and 2 set the session's remote title, which the connection tree shows next to the session name; OSC 1 (icon title) is ignored.
+- BEL outside a string control shows a short visual flash and notifies bell listeners.
+- When SGR mouse mode 1006 is off, mouse reports use the legacy X10/normal encoding (`CSI M Cb Cx Cy`); positions beyond column or row 223 cannot be encoded and are dropped.
+
 ## References
 
 - [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)
