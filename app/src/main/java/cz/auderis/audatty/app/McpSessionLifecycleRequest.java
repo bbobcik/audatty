@@ -9,7 +9,7 @@ import cz.auderis.audatty.mcp.api.McpArgument;
 record McpSessionLifecycleRequest(
         @McpArgument(description = "Active session identifier.", required = true)
         String sessionId,
-        @McpArgument(description = "MCP client identity label.")
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId
 ) {
 }

@@ -9,7 +9,7 @@ import cz.auderis.audatty.mcp.api.McpArgument;
 record McpProfileIdRequest(
         @McpArgument(description = "Saved profile identifier.", required = true)
         String profileId,
-        @McpArgument(description = "MCP client identity label.")
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId
 ) {
 }

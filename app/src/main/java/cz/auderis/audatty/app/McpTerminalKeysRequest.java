@@ -11,7 +11,7 @@ import java.util.List;
 record McpTerminalKeysRequest(
         @McpArgument(description = "Active session identifier.")
         String sessionId,
-        @McpArgument(description = "Stable MCP client label.", required = false)
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId,
         @McpArgument(type = "array", description = "Normalized key names such as ENTER, Ctrl+B, or LEFT.")
         List<String> keys) {

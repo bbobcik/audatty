@@ -9,7 +9,7 @@ import cz.auderis.audatty.mcp.api.McpArgument;
 record McpTerminalCommandRequest(
         @McpArgument(description = "Active session identifier.")
         String sessionId,
-        @McpArgument(description = "Stable MCP client label.", required = false)
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId,
         @McpArgument(description = "Command text to submit. A trailing line break is added when missing.")
         String command) {

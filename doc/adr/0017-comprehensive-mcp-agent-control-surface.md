@@ -577,7 +577,7 @@ All current review questions have been answered.
 Saved profiles should expose simple MCP presets rather than a detailed matrix in the first user-facing implementation.
 The implementation may still back those presets with an internal capability matrix.
 
-MCP client consent lasts for one application run.
+MCP client consent lasts no longer than one listener run and expires after fifteen minutes in approval mode.
 The Help menu should include a `Reset AI access` action that revokes current MCP approval state and requires clients to
 request access again.
 
@@ -593,8 +593,14 @@ Prompt heuristics are lower confidence.
 MCP-triggered SFTP uploads and downloads should be limited to a preconfigured directory.
 The directory belongs in application settings, with optional group or saved-server overrides.
 
-Client identity may start with authorization mode and remote address.
-The audit model should still support a future stable client label.
+The M2 authority boundary uses a transport-authenticated identity object, never a remote address or caller-provided label.
+Approval mode issues a random, transient `Mcp-Session-Id` continuation after an approved initialize request and verifies it on subsequent requests.
+The server retains only a digest of this credential and invalidates it on expiry, reset, or listener shutdown.
+Token mode identifies the one shared credential principal; it cannot distinguish clients that share that credential.
+Unauthenticated mode permits only read context allowed by current profile presets.
+Tool `clientId` arguments remain accepted for compatibility but do not select authority.
+The request context is lexical, while queued application work explicitly retains the identity and revalidates its live authority together with the profile, destination, preset, and grant.
+One pending approval, a bounded client set, finite HTTP intake, and strict native-client Host/Origin policy keep admission separate from application action permissions.
 
 Terminal control is exclusive.
 If one MCP client controls a session, subsequent clients are refused until control is released, revoked, or reset.

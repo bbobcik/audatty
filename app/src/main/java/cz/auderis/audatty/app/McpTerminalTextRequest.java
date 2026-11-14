@@ -9,7 +9,7 @@ import cz.auderis.audatty.mcp.api.McpArgument;
 record McpTerminalTextRequest(
         @McpArgument(description = "Active session identifier.")
         String sessionId,
-        @McpArgument(description = "Stable MCP client label.", required = false)
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId,
         @McpArgument(description = "Text to send to the terminal session.")
         String text) {

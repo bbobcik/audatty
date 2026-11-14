@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.function.BooleanSupplier;
 
 import static cz.auderis.audatty.app.AppMcpAuthorityFixture.setPreset;
+import static cz.auderis.audatty.app.AppMcpAuthorityFixture.client;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -33,10 +34,10 @@ class AppMcpTerminalControlTest {
         registry.updateTerminalInputTarget("session-1", inputTarget);
 
         // When
-        McpTerminalInputResult denied = registry.sendText("session-1", "agent-a", "uptime\r");
-        McpControlGrantResult granted = registry.requestControl("session-1", "agent-a");
-        McpTerminalInputResult accepted = registry.sendText("session-1", "agent-a", "uptime\r");
-        McpControlGrantResult refused = registry.requestControl("session-1", "agent-b");
+        McpTerminalInputResult denied = registry.sendText("session-1", client("agent-a"), "uptime\r");
+        McpControlGrantResult granted = registry.requestControl("session-1", client("agent-a"));
+        McpTerminalInputResult accepted = registry.sendText("session-1", client("agent-a"), "uptime\r");
+        McpControlGrantResult refused = registry.requestControl("session-1", client("agent-b"));
 
         // Then
         assertThat(denied.accepted()).isFalse();
@@ -64,12 +65,12 @@ class AppMcpTerminalControlTest {
     @Test
     void downgradedOpenSessionCannotUseItsExistingControlGrant() {
         AppMcpSessionRegistry registry = registryWithSession();
-        assertThat(registry.requestControl("session-1", "agent-a").granted()).isTrue();
+        assertThat(registry.requestControl("session-1", client("agent-a")).granted()).isTrue();
         setPreset(registry, McpAccessPreset.READ_ONLY);
         FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
         registry.updateTerminalInputTarget("session-1", inputTarget);
 
-        assertThat(registry.sendText("session-1", "agent-a", "fixture").accepted()).isFalse();
+        assertThat(registry.sendText("session-1", client("agent-a"), "fixture").accepted()).isFalse();
         assertThat(inputTarget.textInputs).isEmpty();
     }
 
@@ -82,9 +83,9 @@ class AppMcpTerminalControlTest {
         AppMcpSessionRegistry registry = registryWithSession();
 
         // When
-        registry.requestControl("session-1", "agent-a");
-        McpControlGrantResult released = registry.releaseControl("session-1", "agent-a");
-        McpControlGrantResult granted = registry.requestControl("session-1", "agent-b");
+        registry.requestControl("session-1", client("agent-a"));
+        McpControlGrantResult released = registry.releaseControl("session-1", client("agent-a"));
+        McpControlGrantResult granted = registry.requestControl("session-1", client("agent-b"));
 
         // Then
         assertThat(released.reasonCode()).isEqualTo("RELEASED");
@@ -104,7 +105,7 @@ class AppMcpTerminalControlTest {
         registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
 
         // When
-        McpControlGrantResult result = registry.requestControl("session-1", "agent-a");
+        McpControlGrantResult result = registry.requestControl("session-1", client("agent-a"));
 
         // Then
         assertThat(result.granted()).isFalse();
@@ -138,10 +139,10 @@ class AppMcpTerminalControlTest {
         AppMcpSessionRegistry registry = registryWithSession();
         FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
         registry.updateTerminalInputTarget("session-1", inputTarget);
-        registry.requestControl("session-1", "agent-a");
+        registry.requestControl("session-1", client("agent-a"));
 
         // When
-        McpTerminalInputResult result = registry.sendKeys("session-1", "agent-a", List.of("Ctrl+B", "t"));
+        McpTerminalInputResult result = registry.sendKeys("session-1", client("agent-a"), List.of("Ctrl+B", "t"));
 
         // Then
         assertThat(result.accepted()).isTrue();
@@ -158,10 +159,10 @@ class AppMcpTerminalControlTest {
         AppMcpSessionRegistry registry = registryWithSession();
         FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
         registry.updateTerminalInputTarget("session-1", inputTarget);
-        registry.requestControl("session-1", "agent-a");
+        registry.requestControl("session-1", client("agent-a"));
 
         // When
-        McpTerminalInputResult result = registry.runCommand("session-1", "agent-a", "uptime");
+        McpTerminalInputResult result = registry.runCommand("session-1", client("agent-a"), "uptime");
 
         // Then
         assertThat(result.accepted()).isTrue();
@@ -180,10 +181,10 @@ class AppMcpTerminalControlTest {
         AppMcpSessionRegistry registry = registryWithSession();
         FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
         registry.updateTerminalInputTarget("session-1", inputTarget);
-        registry.requestControl("session-1", "agent-a");
+        registry.requestControl("session-1", client("agent-a"));
 
         // When
-        McpTerminalInputResult result = registry.runCommand("session-1", "agent-a", "pwd\n");
+        McpTerminalInputResult result = registry.runCommand("session-1", client("agent-a"), "pwd\n");
 
         // Then
         assertThat(result.accepted()).isTrue();

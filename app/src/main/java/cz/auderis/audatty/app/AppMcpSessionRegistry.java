@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Singleton;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
+import cz.auderis.audatty.mcp.api.McpRequestContext;
 import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
@@ -42,6 +44,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     private final Clock clock;
     private String controllingSessionId = "";
     private String controllingClientId = "";
+    private McpClientIdentity controllingClient;
     private AppMcpProfileAuthority.Permit controlPermit;
     private Instant controlExpiresAt;
     private static final Duration CONTROL_LIFETIME = Duration.ofMinutes(5);
@@ -82,11 +85,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     }
 
     AppMcpProfileAuthority.Profile visibleProfile(String profileId) {
-        return authority.visibleProfile(normalize(profileId));
+        return McpRequestContext.permitsRead() ? authority.visibleProfile(normalize(profileId)) : null;
     }
 
-    AppMcpProfileAuthority.Permit permitProfile(String profileId) {
-        return authority.permit(visibleProfile(profileId));
+    AppMcpProfileAuthority.Permit permitProfile(String profileId, McpClientIdentity client) {
+        return authority.permit(visibleProfile(profileId), client);
     }
 
     private AppMcpProfileAuthority.Profile visibleProfile(SessionState state) {
@@ -164,20 +167,20 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Requests the request control result from the owning component.
      */
-    public McpControlGrantResult requestControl(String sessionId, String clientId) {
+    public McpControlGrantResult requestControl(String sessionId, McpClientIdentity client) {
         String safeSessionId = normalize(sessionId);
-        String safeClientId = clientId(clientId);
+        String safeClientId = client == null ? "" : client.id();
         log.info("MCP control grant requested sessionId={} clientId={}", safeSessionId, safeClientId);
         synchronized (controlLock) {
             expireControl();
-            if (safeClientId.isEmpty()) {
-                return grantDenied("CLIENT_ID_REQUIRED", safeSessionId, safeClientId);
+            if (client == null || !client.allowsControl()) {
+                return grantDenied("AUTHENTICATED_CLIENT_REQUIRED", safeSessionId, safeClientId);
             }
             var profile = visibleProfile(sessions.get(safeSessionId));
             if (profile == null) {
                 return grantDenied("SESSION_NOT_FOUND", safeSessionId, safeClientId);
             }
-            var permit = authority.permit(profile);
+            var permit = authority.permit(profile, client);
             if (permit == null) {
                 return grantDenied("CAPABILITY_DENIED", safeSessionId, safeClientId);
             }
@@ -186,10 +189,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 controlExpiresAt = clock.instant().plus(CONTROL_LIFETIME);
                 controllingSessionId = safeSessionId;
                 controllingClientId = safeClientId;
+                controllingClient = client;
                 log.info("MCP control grant accepted sessionId={} clientId={}", safeSessionId, safeClientId);
                 return new McpControlGrantResult(true, "GRANTED", safeSessionId, safeClientId, controllingClientId);
             }
-            if (controllingSessionId.equals(safeSessionId) && controllingClientId.equals(safeClientId)) {
+            if (controllingSessionId.equals(safeSessionId) && controllingClient == client) {
                 log.debug("MCP control grant reused sessionId={} clientId={}", safeSessionId, safeClientId);
                 return new McpControlGrantResult(true, "ALREADY_GRANTED", safeSessionId, safeClientId, controllingClientId);
             }
@@ -211,20 +215,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return value == null ? "" : value.trim();
     }
 
-    private String clientId(String clientId) {
-        return normalize(clientId);
-    }
-
     /**
      * Releases the release control resource or grant.
      */
-    public McpControlGrantResult releaseControl(String sessionId, String clientId) {
+    public McpControlGrantResult releaseControl(String sessionId, McpClientIdentity client) {
         String safeSessionId = normalize(sessionId);
-        String safeClientId = clientId(clientId);
+        String safeClientId = client == null ? "" : client.id();
         log.info("MCP control grant release requested sessionId={} clientId={}", safeSessionId, safeClientId);
         synchronized (controlLock) {
             expireControl();
-            if (controlPermit != null && controllingSessionId.equals(safeSessionId) && controllingClientId.equals(safeClientId)) {
+            if (controlPermit != null && controllingSessionId.equals(safeSessionId) && controllingClient == client) {
                 clearControl();
                 log.info("MCP control grant released sessionId={} clientId={}", safeSessionId, safeClientId);
                 return new McpControlGrantResult(false, "RELEASED", safeSessionId, safeClientId, "");
@@ -256,6 +256,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     private void clearControl() {
         controllingSessionId = "";
         controllingClientId = "";
+        controllingClient = null;
         controlPermit = null;
         controlExpiresAt = null;
     }
@@ -263,14 +264,14 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Runs the run command operation and returns its result.
      */
-    public McpTerminalInputResult runCommand(String sessionId, String clientId, String command) {
+    public McpTerminalInputResult runCommand(String sessionId, McpClientIdentity client, String command) {
         String safeCommand = command == null ? "" : command;
         String safeSessionId = normalize(sessionId);
         SessionState state = visibleSession(safeSessionId);
         if (state == null) {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
-        BooleanSupplier permitted = controlGuard(safeSessionId, clientId(clientId));
+        BooleanSupplier permitted = controlGuard(safeSessionId, client);
         if (!permitted.getAsBoolean() || state.terminalInputTarget() == null || safeCommand.isBlank()) {
             return new McpTerminalInputResult(false, "COMMAND_NOT_SUBMITTED", safeSessionId, 0, 0);
         }
@@ -291,15 +292,15 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Sends the send text payload through the configured path.
      */
-    public McpTerminalInputResult sendText(String sessionId, String clientId, String text) {
+    public McpTerminalInputResult sendText(String sessionId, McpClientIdentity client, String text) {
         String safeSessionId = normalize(sessionId);
-        String safeClientId = clientId(clientId);
+        String safeClientId = client == null ? "" : client.id();
         SessionState state = visibleSession(safeSessionId);
         if (state == null) {
             log.warn("MCP terminal text rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
-        BooleanSupplier permitted = controlGuard(safeSessionId, safeClientId);
+        BooleanSupplier permitted = controlGuard(safeSessionId, client);
         if (!permitted.getAsBoolean()) {
             log.warn("MCP terminal text rejected sessionId={} clientId={} reason=CONTROL_GRANT_REQUIRED", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
@@ -315,11 +316,11 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return new McpTerminalInputResult(emitted, emitted ? "SENT" : "NOT_CONNECTED", safeSessionId, safeText.length(), byteCount);
     }
 
-    BooleanSupplier controlGuard(String sessionId, String clientId) {
+    BooleanSupplier controlGuard(String sessionId, McpClientIdentity client) {
         synchronized (controlLock) {
             expireControl();
             AppMcpProfileAuthority.Permit granted = controlPermit;
-            if (granted == null || !controllingSessionId.equals(sessionId) || !controllingClientId.equals(clientId(clientId))) {
+            if (granted == null || !controllingSessionId.equals(sessionId) || controllingClient != client) {
                 return () -> false;
             }
             return () -> {
@@ -331,8 +332,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         }
     }
 
-    AppMcpProfileAuthority.Permit permitSession(String sessionId) {
-        return authority.permit(visibleProfile(sessions.get(normalize(sessionId))));
+    AppMcpProfileAuthority.Permit permitSession(String sessionId, McpClientIdentity client) {
+        return authority.permit(visibleProfile(sessions.get(normalize(sessionId))), client);
     }
 
     boolean canSeeSession(String sessionId) {
@@ -342,13 +343,13 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Sends the send paste payload through the configured path.
      */
-    public McpTerminalInputResult sendPaste(String sessionId, String clientId, String text) {
+    public McpTerminalInputResult sendPaste(String sessionId, McpClientIdentity client, String text) {
         String safeSessionId = normalize(sessionId);
         SessionState state = visibleSession(safeSessionId);
         if (state == null) {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
-        BooleanSupplier permitted = controlGuard(safeSessionId, clientId(clientId));
+        BooleanSupplier permitted = controlGuard(safeSessionId, client);
         if (!permitted.getAsBoolean()) {
             return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
         }
@@ -467,15 +468,15 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Sends the send keys payload through the configured path.
      */
-    public McpTerminalInputResult sendKeys(String sessionId, String clientId, List<String> keyNames) {
+    public McpTerminalInputResult sendKeys(String sessionId, McpClientIdentity client, List<String> keyNames) {
         String safeSessionId = normalize(sessionId);
-        String safeClientId = clientId(clientId);
+        String safeClientId = client == null ? "" : client.id();
         SessionState state = visibleSession(safeSessionId);
         if (state == null) {
             log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
-        BooleanSupplier permitted = controlGuard(safeSessionId, safeClientId);
+        BooleanSupplier permitted = controlGuard(safeSessionId, client);
         if (!permitted.getAsBoolean()) {
             log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=CONTROL_GRANT_REQUIRED", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);

@@ -5,6 +5,7 @@ import cz.auderis.audatty.mcp.api.McpEndpointContribution;
 import cz.auderis.audatty.mcp.api.McpMethodRegistry;
 import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
 import cz.auderis.audatty.mcp.api.McpToolDescriptor;
+import cz.auderis.audatty.mcp.api.McpRequestContext;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.Comparator;
@@ -98,6 +99,9 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
      */
     @Override
     public Object readResource(String uri) {
+        if (!McpRequestContext.permitsRead()) {
+            throw new IllegalArgumentException("MCP request authority expired or revoked");
+        }
         log.info("MCP resource read requested uri={}", uri);
         ResourceEntry resource = resources.get(uri);
         if (resource == null) {
@@ -131,6 +135,10 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
         if (tool == null) {
             log.warn("MCP tool call rejected unknownName={}", name);
             throw new IllegalArgumentException("Unknown MCP tool name: " + name);
+        }
+        if (!McpRequestContext.permitsRead()
+                || !tool.descriptor().annotations().readOnlyHint() && !McpRequestContext.permitsControl()) {
+            throw new IllegalArgumentException("MCP operation requires current authenticated authority");
         }
         Object result = tool.contribution()
                             .callTool(name, safeArguments);

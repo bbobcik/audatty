@@ -5,6 +5,11 @@ import cz.auderis.audatty.mcp.api.McpResourceDescriptor;
 import cz.auderis.audatty.mcp.api.McpToolAnnotations;
 import cz.auderis.audatty.mcp.api.McpToolDescriptor;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
+import cz.auderis.audatty.mcp.api.McpRequestContext;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import java.util.List;
 import java.util.Map;
@@ -18,6 +23,30 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 
 class ContributionMcpMethodRegistryTest {
+
+    @ParameterizedTest
+    @CsvSource({"true,true,true", "true,false,false", "false,true,false", "false,false,false"})
+    void mutationDispatchRequiresAuthenticatedCurrentIdentity(boolean authenticated, boolean current, boolean accepted) {
+        var calls = new AtomicInteger();
+        var contribution = new McpEndpointContribution() {
+            public List<McpResourceDescriptor> resources() { return List.of(); }
+            public List<McpToolDescriptor> tools() {
+                return List.of(new McpToolDescriptor("fixture.mutate", "", Map.of(),
+                        new McpToolAnnotations("Fixture mutation", false, false, false, false)));
+            }
+            public Object readResource(String uri) { throw new AssertionError(); }
+            public Object callTool(String name, Map<String, Object> arguments) { return calls.incrementAndGet(); }
+        };
+        var registry = new ContributionMcpMethodRegistry(Set.of(contribution));
+        var identity = new McpClientIdentity("fixture", authenticated, () -> current);
+        if (accepted) {
+            assertThat(McpRequestContext.call(identity, () -> registry.callTool("fixture.mutate", Map.of()))).isEqualTo(1);
+        } else {
+            assertThatThrownBy(() -> McpRequestContext.call(identity, () -> registry.callTool("fixture.mutate", Map.of())))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThat(calls).hasValue(accepted ? 1 : 0);
+    }
 
     /**
      * Coordinates the should register resources and read them helper behavior for the surrounding workflow.

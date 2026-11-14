@@ -19,6 +19,7 @@ import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import static cz.auderis.audatty.app.AppMcpAuthorityFixture.setPreset;
+import static cz.auderis.audatty.app.AppMcpAuthorityFixture.client;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class AppMcpLifecycleAuthorityTest {
@@ -27,7 +28,7 @@ class AppMcpLifecycleAuthorityTest {
     @EnumSource(AppMcpSessionLifecycleService.Action.class)
     void rejectsQueuedLifecycleWorkAfterDowngradeEvenIfPresetIsRestored(AppMcpSessionLifecycleService.Action action) {
         var fixture = new Fixture();
-        fixture.registry.requestControl("session-1", "agent-a");
+        fixture.registry.requestControl("session-1", client("agent-a"));
         assertThat(fixture.request(action, "agent-a").accepted()).isTrue();
 
         setPreset(fixture.registry, McpAccessPreset.READ_ONLY);
@@ -35,20 +36,20 @@ class AppMcpLifecycleAuthorityTest {
         fixture.queue.removeFirst().run();
 
         assertThat(fixture.executed).isEmpty();
-        assertThat(fixture.registry.requestControl("session-1", "agent-b").granted()).isTrue();
+        assertThat(fixture.registry.requestControl("session-1", client("agent-b")).granted()).isTrue();
     }
 
     @ParameterizedTest
     @EnumSource(value = AppMcpSessionLifecycleService.Action.class, names = {"CLOSE", "RECONNECT"})
     void requiresTheMatchingClientGrantBeforeQueueAndAtExecution(AppMcpSessionLifecycleService.Action action) {
         var fixture = new Fixture();
-        fixture.registry.requestControl("session-1", "agent-a");
+        fixture.registry.requestControl("session-1", client("agent-a"));
 
         assertThat(fixture.request(action, "agent-b").reasonCode()).isEqualTo("CONTROL_GRANT_REQUIRED");
         assertThat(fixture.queue).isEmpty();
         assertThat(fixture.request(action, "agent-a").accepted()).isTrue();
-        fixture.registry.releaseControl("session-1", "agent-a");
-        fixture.registry.requestControl("session-1", "agent-a");
+        fixture.registry.releaseControl("session-1", client("agent-a"));
+        fixture.registry.requestControl("session-1", client("agent-a"));
         fixture.queue.removeFirst().run();
 
         assertThat(fixture.executed).isEmpty();
@@ -79,14 +80,14 @@ class AppMcpLifecycleAuthorityTest {
     @Test
     void expiresTheExistingGrantBeforeQueuedWorkCanRun() {
         var fixture = new Fixture();
-        assertThat(fixture.registry.requestControl("session-1", "agent-a").granted()).isTrue();
+        assertThat(fixture.registry.requestControl("session-1", client("agent-a")).granted()).isTrue();
         assertThat(fixture.request(AppMcpSessionLifecycleService.Action.CLOSE, "agent-a").accepted()).isTrue();
         fixture.clock.now = fixture.clock.now.plusSeconds(300);
 
         fixture.queue.removeFirst().run();
 
         assertThat(fixture.executed).isEmpty();
-        assertThat(fixture.registry.requestControl("session-1", "agent-b").granted()).isTrue();
+        assertThat(fixture.registry.requestControl("session-1", client("agent-b")).granted()).isTrue();
     }
 
     @Test
@@ -119,7 +120,7 @@ class AppMcpLifecycleAuthorityTest {
         setPreset(fixture.registry, McpAccessPreset.CONTROL_AND_PROBES);
 
         assertThat(fixture.registry.listActiveSessions()).isEmpty();
-        assertThat(fixture.registry.requestControl("session-1", "agent-a").reasonCode()).isEqualTo("SESSION_NOT_FOUND");
+        assertThat(fixture.registry.requestControl("session-1", client("agent-a")).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
     }
 
     @Test
@@ -143,9 +144,9 @@ class AppMcpLifecycleAuthorityTest {
         assertThat(diagnostics.readTerminalHealth(request).sessionId()).isEmpty();
         assertThat(fixture.registry.waitForState("session-1", "CONNECTED", 10).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
         assertThat(fixture.registry.waitForCommand("session-1", "operation", 10).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
-        assertThat(fixture.lifecycle.close("session-1", "agent-a").reasonCode()).isEqualTo("SESSION_NOT_FOUND");
-        assertThat(fixture.lifecycle.open("profile-1", "agent-b").reasonCode()).isEqualTo("PROFILE_NOT_FOUND");
-        assertThat(fixture.lifecycle.select("session-2", "agent-b").reasonCode()).isEqualTo("CAPABILITY_DENIED");
+        assertThat(fixture.lifecycle.close("session-1", client("agent-a")).reasonCode()).isEqualTo("SESSION_NOT_FOUND");
+        assertThat(fixture.lifecycle.open("profile-1", client("agent-b")).reasonCode()).isEqualTo("PROFILE_NOT_FOUND");
+        assertThat(fixture.lifecycle.select("session-2", client("agent-b")).reasonCode()).isEqualTo("CAPABILITY_DENIED");
         assertThat(fixture.queue).isEmpty();
     }
 
@@ -164,10 +165,10 @@ class AppMcpLifecycleAuthorityTest {
 
         McpSessionOperationResult request(AppMcpSessionLifecycleService.Action action, String client) {
             return switch (action) {
-                case OPEN -> lifecycle.open("profile-1", client);
-                case CLOSE -> lifecycle.close("session-1", client);
-                case RECONNECT -> lifecycle.reconnect("session-1", client);
-                case SELECT -> lifecycle.select("session-1", client);
+                case OPEN -> lifecycle.open("profile-1", client(client));
+                case CLOSE -> lifecycle.close("session-1", client(client));
+                case RECONNECT -> lifecycle.reconnect("session-1", client(client));
+                case SELECT -> lifecycle.select("session-1", client(client));
             };
         }
     }

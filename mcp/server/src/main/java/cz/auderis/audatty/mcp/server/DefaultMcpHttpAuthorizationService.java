@@ -1,71 +1,137 @@
 package cz.auderis.audatty.mcp.server;
 
-import com.sun.net.httpserver.HttpExchange;
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import com.sun.net.httpserver.HttpExchange;
 import cz.auderis.audatty.mcp.api.McpAccessControl;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
-import cz.auderis.audatty.settings.McpAuthorizationMode;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.settings.McpSettings;
-import lombok.AccessLevel;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
+import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicLong;
 
-/**
- * Provides default mcp http authorization service behavior for MCP server code.
- */
-
+/** Listener-scoped principals. Peer addresses describe a prompt but never confer authority. */
 @Slf4j
 @Singleton
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE, onConstructor_ = @Inject)
 final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationService, McpAccessControl {
-
+    static final String SESSION_HEADER = "Mcp-Session-Id";
+    static final int MAX_APPROVED_CLIENTS = 64;
+    static final Duration APPROVAL_LIFETIME = Duration.ofMinutes(15);
     private final McpApprovalHandler approvalHandler;
-    private final Set<String> approvedRemoteAddresses = ConcurrentHashMap.newKeySet();
+    private final Clock clock;
+    private final Semaphore approvalSlot = new Semaphore(1);
+    private final Map<String, Approval> approvals = new HashMap<>();
+    private final AtomicLong generation = new AtomicLong();
+    private final AtomicLong principalIds = new AtomicLong();
+    private final SecureRandom random = new SecureRandom();
+    private McpClientIdentity tokenPrincipal;
 
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public void resetApprovals() {
-        int count = approvedRemoteAddresses.size();
-        approvedRemoteAddresses.clear();
-        log.info("MCP access approvals reset revokedRemoteAddressCount={}", count);
+    @Inject
+    DefaultMcpHttpAuthorizationService(McpApprovalHandler approvalHandler) {
+        this(approvalHandler, Clock.systemUTC());
     }
 
-    /**
-     * {@inheritDoc}
-     */
+    DefaultMcpHttpAuthorizationService(McpApprovalHandler approvalHandler, Clock clock) {
+        this.approvalHandler = approvalHandler;
+        this.clock = clock;
+    }
+
     @Override
-    public boolean isAuthorized(HttpExchange exchange, McpSettings settings, McpTokenVerifier token) {
-        log.trace("Authorizing MCP HTTP request remote={} mode={}", exchange.getRemoteAddress(), settings.authorizationMode());
+    public synchronized void resetApprovals() {
+        generation.incrementAndGet();
+        approvals.clear();
+        tokenPrincipal = null;
+        log.info("MCP request authority reset");
+    }
+
+    @Override
+    public McpClientIdentity authorize(HttpExchange exchange, McpSettings settings, McpTokenVerifier token, boolean initialize) {
+        long epoch = generation.get();
         return switch (settings.authorizationMode()) {
-            case NONE -> true;
-            case TOKEN -> token != null && token.matches(exchange.getRequestHeaders().get(settings.accessTokenHttpHeader()));
-            case APPROVAL_DIALOG -> isApproved(exchange);
+            case NONE -> new McpClientIdentity("anonymous", false, () -> generation.get() == epoch);
+            case TOKEN -> token != null && token.matches(exchange.getRequestHeaders().get(settings.accessTokenHttpHeader()))
+                    ? tokenIdentity(epoch) : null;
+            case APPROVAL_DIALOG -> approvedIdentity(exchange, initialize, epoch);
         };
     }
 
-    /**
-     * Returns whether is approved is true for the current state.
-     */
-    private boolean isApproved(HttpExchange exchange) {
-        String remoteAddress = exchange.getRemoteAddress()
-                                       .getAddress()
-                                       .getHostAddress();
-        if (approvedRemoteAddresses.contains(remoteAddress)) {
-            log.debug("MCP approval authorization reused remoteAddress={}", remoteAddress);
-            return true;
+    private synchronized McpClientIdentity tokenIdentity(long epoch) {
+        if (generation.get() != epoch) {
+            return null;
         }
-        if (approvalHandler.approve(remoteAddress)) {
-            approvedRemoteAddresses.add(remoteAddress);
-            log.info("MCP approval authorization accepted remoteAddress={}", remoteAddress);
-            return true;
+        if (tokenPrincipal == null) {
+            tokenPrincipal = new McpClientIdentity("token-" + principalIds.incrementAndGet(), true,
+                    () -> generation.get() == epoch);
         }
-        log.warn("MCP approval authorization rejected remoteAddress={}", remoteAddress);
-        return false;
+        return tokenPrincipal;
     }
+
+    private McpClientIdentity approvedIdentity(HttpExchange exchange, boolean initialize, long epoch) {
+        var headers = exchange.getRequestHeaders().get(SESSION_HEADER);
+        if (headers != null) {
+            if (headers.size() != 1 || !headers.getFirst().matches("[A-Za-z0-9_-]{43}")) {
+                return null;
+            }
+            synchronized (this) {
+                Approval approval = approvals.get(digest(headers.getFirst()));
+                return approval != null && approval.identity().isCurrent() ? approval.identity() : null;
+            }
+        }
+        if (!initialize || !approvalSlot.tryAcquire()) {
+            return null;
+        }
+        try {
+            synchronized (this) {
+                approvals.values().removeIf(approval -> !clock.instant().isBefore(approval.expiresAt()));
+                if (generation.get() != epoch || approvals.size() >= MAX_APPROVED_CLIENTS) {
+                    return null;
+                }
+            }
+            String clientId = "approved-" + principalIds.incrementAndGet();
+            String description = clientId + " at " + exchange.getRemoteAddress().getAddress().getHostAddress();
+            if (!approvalHandler.approve(description)) {
+                return null;
+            }
+            synchronized (this) {
+                if (generation.get() != epoch) {
+                    return null;
+                }
+                byte[] bytes = new byte[32];
+                random.nextBytes(bytes);
+                String credential = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+                Instant expires = clock.instant().plus(APPROVAL_LIFETIME);
+                McpClientIdentity identity = new McpClientIdentity(clientId, true,
+                        () -> generation.get() == epoch && clock.instant().isBefore(expires));
+                approvals.put(digest(credential), new Approval(identity, expires));
+                exchange.getResponseHeaders().set(SESSION_HEADER, credential);
+                log.info("MCP client approved clientId={}", clientId);
+                return identity;
+            }
+        } finally {
+            approvalSlot.release();
+        }
+    }
+
+    private static String digest(String credential) {
+        try {
+            return Base64.getEncoder().encodeToString(MessageDigest.getInstance("SHA-256")
+                    .digest(credential.getBytes(StandardCharsets.US_ASCII)));
+        } catch (NoSuchAlgorithmException exception) {
+            throw new IllegalStateException("SHA-256 unavailable", exception);
+        }
+    }
+
+    private record Approval(McpClientIdentity identity, Instant expiresAt) { }
 }

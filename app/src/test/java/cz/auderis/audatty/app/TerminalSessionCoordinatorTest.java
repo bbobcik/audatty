@@ -39,6 +39,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
+import static cz.auderis.audatty.app.AppMcpAuthorityFixture.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -482,10 +483,10 @@ class TerminalSessionCoordinatorTest {
                         new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("fixture-key"))));
                 awaitCondition(coordinator::canDisconnect);
                 registry.updateTerminalInputTarget("session-1", coordinator);
-                assertThat(registry.requestControl("session-1", "agent-a").granted()).isTrue();
-                assertThat(registry.sendText("session-1", "agent-a", "accepted").accepted()).isTrue();
+                assertThat(registry.requestControl("session-1", client("agent-a")).granted()).isTrue();
+                assertThat(registry.sendText("session-1", client("agent-a"), "accepted").accepted()).isTrue();
                 assertThat(writing.await(5, TimeUnit.SECONDS)).isTrue();
-                assertThat(registry.sendText("session-1", "agent-a", "queued").accepted()).isTrue();
+                assertThat(registry.sendText("session-1", client("agent-a"), "queued").accepted()).isTrue();
 
                 if (reset) {
                     registry.resetControlGrants();
@@ -493,7 +494,7 @@ class TerminalSessionCoordinatorTest {
                     AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.READ_ONLY);
                     AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.CONTROL_AND_PROBES);
                 }
-                assertThat(registry.requestControl("session-1", "agent-a").granted()).isTrue();
+                assertThat(registry.requestControl("session-1", client("agent-a")).granted()).isTrue();
                 resume.countDown();
                 awaitWrites(coordinator);
 

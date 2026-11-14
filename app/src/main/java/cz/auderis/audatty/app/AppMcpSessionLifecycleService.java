@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import lombok.extern.slf4j.Slf4j;
 
@@ -39,41 +40,41 @@ final class AppMcpSessionLifecycleService {
         this.delegate = delegate;
     }
 
-    McpSessionOperationResult open(String profileId, String clientId) {
-        var permit = registry.permitProfile(profileId);
+    McpSessionOperationResult open(String profileId, McpClientIdentity client) {
+        var permit = registry.permitProfile(profileId, client);
         if (permit == null) {
             String reason = registry.visibleProfile(profileId) == null ? "PROFILE_NOT_FOUND" : "CAPABILITY_DENIED";
             return rejected(reason, "", "");
         }
-        return submit(Action.OPEN, "", permit, clientId, () -> true);
+        return submit(Action.OPEN, "", permit, client, () -> true);
     }
 
-    McpSessionOperationResult close(String sessionId, String clientId) {
-        return sessionAction(Action.CLOSE, sessionId, clientId);
+    McpSessionOperationResult close(String sessionId, McpClientIdentity client) {
+        return sessionAction(Action.CLOSE, sessionId, client);
     }
 
-    McpSessionOperationResult reconnect(String sessionId, String clientId) {
-        return sessionAction(Action.RECONNECT, sessionId, clientId);
+    McpSessionOperationResult reconnect(String sessionId, McpClientIdentity client) {
+        return sessionAction(Action.RECONNECT, sessionId, client);
     }
 
-    McpSessionOperationResult select(String sessionId, String clientId) {
-        return sessionAction(Action.SELECT, sessionId, clientId);
+    McpSessionOperationResult select(String sessionId, McpClientIdentity client) {
+        return sessionAction(Action.SELECT, sessionId, client);
     }
 
-    private McpSessionOperationResult sessionAction(Action action, String sessionId, String clientId) {
-        var permit = registry.permitSession(sessionId);
+    private McpSessionOperationResult sessionAction(Action action, String sessionId, McpClientIdentity client) {
+        var permit = registry.permitSession(sessionId, client);
         if (permit == null) {
             return rejected(registry.canSeeSession(sessionId) ? "CAPABILITY_DENIED" : "SESSION_NOT_FOUND", sessionId, "");
         }
-        BooleanSupplier grant = action == Action.SELECT ? () -> true : registry.controlGuard(sessionId, clientId);
+        BooleanSupplier grant = action == Action.SELECT ? () -> true : registry.controlGuard(sessionId, client);
         if (!grant.getAsBoolean()) {
             return rejected("CONTROL_GRANT_REQUIRED", sessionId, permit.profile().id());
         }
-        return submit(action, sessionId, permit, clientId, grant);
+        return submit(action, sessionId, permit, client, grant);
     }
 
     private McpSessionOperationResult submit(Action action, String sessionId, AppMcpProfileAuthority.Permit permit,
-                                            String clientId, BooleanSupplier grant) {
+                                            McpClientIdentity client, BooleanSupplier grant) {
         var target = delegate;
         String profileId = permit.profile().id();
         if (target == null) {
@@ -87,7 +88,7 @@ final class AppMcpSessionLifecycleService {
                 target.run(action, profileId, sessionId, permitted);
             } else {
                 log.info("MCP lifecycle cancelled operationId={} action={} clientId={} profileId={} sessionId={} reason=REVOKED",
-                        operationId, action, clientId, profileId, sessionId);
+                        operationId, action, client, profileId, sessionId);
             }
         });
         if (!enqueued) {

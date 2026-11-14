@@ -106,15 +106,16 @@ class AppMcpResourceProtocolTest {
                 new SettingsJsonMapper().objectMapper());
 
         // When
-        Object response = service.handle(Map.of(
-                "jsonrpc", "2.0",
-                "id", 1,
-                "method", "tools/call",
-                "params", Map.of(
-                        "name", "sessions.control_grant.request",
-                        "arguments", Map.of(
-                                "sessionId", "session-1",
-                                "clientId", "agent-a"))));
+        Object response = cz.auderis.audatty.mcp.api.McpRequestContext.call(AppMcpAuthorityFixture.client("agent-a"),
+                () -> service.handle(Map.of(
+                        "jsonrpc", "2.0",
+                        "id", 1,
+                        "method", "tools/call",
+                        "params", Map.of(
+                                "name", "sessions.control_grant.request",
+                                "arguments", Map.of(
+                                        "sessionId", "session-1",
+                                        "clientId", "ignored-caller-label")))));
 
         // Then
         assertThat(response)

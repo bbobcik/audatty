@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.McpAccessPreset;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -34,11 +35,11 @@ final class AppMcpProfileAuthority {
         return profiles.get(profileId);
     }
 
-    synchronized Permit permit(Profile profile) {
-        if (profile == null || profiles.get(profile.id()) != profile || !profile.target().preset().allowsControl()) {
+    synchronized Permit permit(Profile profile, McpClientIdentity client) {
+        if (client == null || !client.allowsControl() || profile == null || profiles.get(profile.id()) != profile || !profile.target().preset().allowsControl()) {
             return null;
         }
-        return new Permit(this, profile, resetGeneration);
+        return new Permit(this, profile, resetGeneration, client);
     }
 
     synchronized void reset() {
@@ -46,7 +47,7 @@ final class AppMcpProfileAuthority {
     }
 
     private synchronized boolean permits(Permit permit) {
-        return resetGeneration == permit.generation() && profiles.get(permit.profile().id()) == permit.profile();
+        return permit.client().allowsControl() && resetGeneration == permit.generation() && profiles.get(permit.profile().id()) == permit.profile();
     }
 
     record Target(String sourceId, String host, int port, String username, McpAccessPreset preset) {
@@ -64,7 +65,7 @@ final class AppMcpProfileAuthority {
 
     record Profile(String id, Target target, Object identity) { }
 
-    record Permit(AppMcpProfileAuthority owner, Profile profile, long generation) {
+    record Permit(AppMcpProfileAuthority owner, Profile profile, long generation, McpClientIdentity client) {
         boolean isCurrent() {
             return owner.permits(this);
         }

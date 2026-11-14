@@ -19,6 +19,10 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicInteger;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
+import cz.auderis.audatty.mcp.api.McpRequestContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,7 +41,7 @@ class DefaultMcpRuntimeTest {
         DefaultMcpRuntime runtime = new DefaultMcpRuntime(
                 new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper()),
                 request -> null,
-                (exchange, settings, token) -> true,
+                (exchange, settings, token, initialize) -> new cz.auderis.audatty.mcp.api.McpClientIdentity("fixture", true, () -> true),
                 new ObjectMapper());
 
         // When
@@ -99,6 +103,61 @@ class DefaultMcpRuntimeTest {
             Arrays.fill(input, '\0');
         }
         assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.RUNNING);
+    }
+
+    @Test
+    void approvalContinuationSupportsInitializationNotificationsAndRevocation() throws Exception {
+        int port;
+        try (var reserved = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            port = reserved.getLocalPort();
+        }
+        Path file = tempDir.resolve("approval-settings.json");
+        Files.writeString(file, """
+                {"applicationName":"Fixture","lastPort":22,
+                 "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"APPROVAL_DIALOG"}}
+                """.formatted(port));
+        var approvals = new AtomicInteger();
+        var authority = new DefaultMcpHttpAuthorizationService(_ -> { approvals.incrementAndGet(); return true; });
+        var identities = new CopyOnWriteArrayList<McpClientIdentity>();
+        var runtime = new DefaultMcpRuntime(new ApplicationSettingsStore(file, new SettingsJsonMapper()), request -> {
+            identities.add(McpRequestContext.identity());
+            return request.containsKey("id") ? Map.of("result", "fixture") : null;
+        }, authority, new ObjectMapper());
+        try (var client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
+            runtime.start();
+            assertThat(runtime.status().state()).as("fixture listener startup: %s", runtime.status()).isEqualTo(McpRuntimeState.RUNNING);
+            URI uri = URI.create("http://127.0.0.1:" + port + "/mcp");
+            String initialize = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}";
+            String notification = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
+            var first = post(client, uri, initialize);
+            assertThat(first.statusCode()).isEqualTo(200);
+            String credential = first.headers().firstValue(DefaultMcpHttpAuthorizationService.SESSION_HEADER).orElseThrow();
+            assertThat(post(client, uri, notification).statusCode()).isEqualTo(403);
+            assertThat(post(client, uri, notification, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(202);
+            assertThat(identities).hasSize(2);
+            assertThat(identities.getFirst()).isSameAs(identities.getLast());
+            assertThat(post(client, uri, initialize, "Origin", "http://localhost:" + port).statusCode()).isEqualTo(403);
+            assertThat(post(client, URI.create(uri + "/extra"), initialize).statusCode()).isEqualTo(403);
+            assertThat(post(client, uri, " ".repeat(McpHttpRequestPolicy.MAX_BODY_BYTES + 1)).statusCode()).isEqualTo(413);
+            assertThat(post(client, uri, "not-json").statusCode()).isEqualTo(400);
+            assertThat(approvals).hasValue(1);
+            authority.resetApprovals();
+            assertThat(identities.getFirst().isCurrent()).isFalse();
+            assertThat(post(client, uri, initialize, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(403);
+            assertThat(post(client, uri, initialize).statusCode()).isEqualTo(200);
+            assertThat(approvals).hasValue(2);
+            assertThat(Files.readString(file)).doesNotContain(credential);
+            runtime.stop();
+            assertThat(identities.getLast().isCurrent()).isFalse();
+        } finally {
+            runtime.stop();
+        }
+    }
+
+    private static HttpResponse<String> post(HttpClient client, URI uri, String body, String... headers) throws Exception {
+        var builder = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(5)).POST(HttpRequest.BodyPublishers.ofString(body));
+        if (headers.length > 0) { builder.headers(headers); }
+        return client.send(builder.build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private static int status(HttpClient client, int port, String... tokens) throws Exception {

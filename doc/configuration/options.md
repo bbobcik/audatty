@@ -168,9 +168,14 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 ## MCP
 
 These settings control the optional local MCP endpoint.
-The initial endpoint is disabled by default and exposes only application status.
+The endpoint is disabled by default and exposes only the context and operations allowed by current saved-profile presets.
 The streamable HTTP endpoint path is `/mcp`.
-For the default bind address and port, MCP Inspector should connect to `http://127.0.0.1:37701/mcp`.
+For the default bind address and port, native MCP clients connect to `http://127.0.0.1:37701/mcp`.
+The HTTP `Host` must name `127.0.0.1` or `localhost` with the listener port.
+Browser requests with an `Origin` header are unsupported, including browser-based inspectors without a native proxy.
+Only POST requests to the exact `/mcp` path without a query string are accepted.
+Request bodies are limited to 64 KiB, with eight active handlers, sixteen queued exchanges, and a seventy-five-second response deadline.
+Excess connections can be rejected by the HTTP executor; clients must use bounded retries.
 
 ### Enabled
 
@@ -209,6 +214,18 @@ For the default bind address and port, MCP Inspector should connect to `http://1
 - Values: `NONE`, `TOKEN`, `APPROVAL_DIALOG`.
 - Current default: `APPROVAL_DIALOG`.
 - UI section: Application preferences / AI integration.
+
+`NONE` allows permitted read context but cannot authorize control grants, terminal input, lifecycle changes, or probes.
+`TOKEN` authenticates one shared principal for this listener run; holders of the same configured credential are the same principal.
+Use approval mode when clients require independent identities.
+`APPROVAL_DIALOG` prompts only for an `initialize` request with an ID and no existing `Mcp-Session-Id` header.
+After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
+The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by Reset Access Approvals or listener shutdown.
+An invalid, expired, or revoked continuation returns HTTP 403 without opening another dialog; discard it and initialize again for fresh approval.
+There can be at most sixty-four approved clients and one approval dialog in progress.
+The legacy tool `clientId` argument remains accepted for compatibility but does not confer authority or choose the authenticated identity.
+Control grants additionally expire after five minutes and bind to the authenticated principal, session, profile destination, and current preset.
+Preset changes, profile replacement, session removal, grant release, expiry, and access resets invalidate the corresponding queued permits before execution.
 - Notes: Approval-dialog mode is defined but the first endpoint slice denies requests until UI approval is implemented.
 
 ### Token for This Run

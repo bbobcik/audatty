@@ -9,7 +9,7 @@ import cz.auderis.audatty.mcp.api.McpArgument;
 record McpTerminalPasteRequest(
         @McpArgument(description = "Active session identifier.", required = true)
         String sessionId,
-        @McpArgument(description = "MCP client identity label.")
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId,
         @McpArgument(description = "Text to send through the paste path.", required = true)
         String text

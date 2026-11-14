@@ -1,10 +1,16 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.McpAccessPreset;
+import cz.auderis.audatty.mcp.api.McpClientIdentity;
 
 import java.util.Map;
 
 final class AppMcpAuthorityFixture {
+    private static final Map<String, McpClientIdentity> CLIENTS = Map.of(
+            "agent-a", new McpClientIdentity("agent-a", true, () -> true),
+            "agent-b", new McpClientIdentity("agent-b", true, () -> true));
+
+    static McpClientIdentity client(String id) { return CLIENTS.get(id); }
     private AppMcpAuthorityFixture() { }
 
     static void setPreset(AppMcpSessionRegistry registry, McpAccessPreset preset) {

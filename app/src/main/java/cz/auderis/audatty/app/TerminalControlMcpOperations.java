@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.mcp.api.McpRequestContext;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpCommandWaitResult;
 import cz.auderis.audatty.mcp.api.McpOperations;
@@ -47,8 +48,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = false,
             openWorldHint = true)
     McpSessionOperationResult openSession(McpProfileIdRequest request) {
-        log.info("MCP session open tool invoked profileId={} clientId={}", request.profileId(), request.clientId());
-        return lifecycleService.open(request.profileId(), request.clientId());
+        log.info("MCP session open tool invoked profileId={} clientId={}", request.profileId(), McpRequestContext.identity());
+        return lifecycleService.open(request.profileId(), McpRequestContext.identity());
     }
 
     @McpTool(
@@ -60,8 +61,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = true)
     McpSessionOperationResult closeSession(McpSessionLifecycleRequest request) {
-        log.info("MCP session close tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        return lifecycleService.close(request.sessionId(), request.clientId());
+        log.info("MCP session close tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
+        return lifecycleService.close(request.sessionId(), McpRequestContext.identity());
     }
 
     @McpTool(
@@ -73,8 +74,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = false,
             openWorldHint = true)
     McpSessionOperationResult reconnectSession(McpSessionLifecycleRequest request) {
-        log.info("MCP session reconnect tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        return lifecycleService.reconnect(request.sessionId(), request.clientId());
+        log.info("MCP session reconnect tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
+        return lifecycleService.reconnect(request.sessionId(), McpRequestContext.identity());
     }
 
     /**
@@ -89,8 +90,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false)
     McpSessionOperationResult selectSession(McpSessionLifecycleRequest request) {
-        log.info("MCP session select tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        return lifecycleService.select(request.sessionId(), request.clientId());
+        log.info("MCP session select tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
+        return lifecycleService.select(request.sessionId(), McpRequestContext.identity());
     }
 
     /**
@@ -128,8 +129,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false)
     McpControlGrantResult requestControlGrant(McpControlGrantRequest request) {
-        log.info("MCP control grant request tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        return sessionRegistry.requestControl(request.sessionId(), request.clientId());
+        log.info("MCP control grant request tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
+        return sessionRegistry.requestControl(request.sessionId(), McpRequestContext.identity());
     }
 
     @McpTool(
@@ -141,8 +142,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false)
     McpControlGrantResult releaseControlGrant(McpControlGrantRequest request) {
-        log.info("MCP control grant release tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        return sessionRegistry.releaseControl(request.sessionId(), request.clientId());
+        log.info("MCP control grant release tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
+        return sessionRegistry.releaseControl(request.sessionId(), McpRequestContext.identity());
     }
 
     /**
@@ -159,10 +160,10 @@ final class TerminalControlMcpOperations implements McpOperations {
     McpTerminalInputResult sendTerminalText(McpTerminalTextRequest request) {
         log.info("MCP terminal text tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
-                request.clientId(),
+                McpRequestContext.identity(),
                 request.text() == null ? 0 : request.text()
                                                     .length());
-        return sessionRegistry.sendText(request.sessionId(), request.clientId(), request.text());
+        return sessionRegistry.sendText(request.sessionId(), McpRequestContext.identity(), request.text());
     }
 
     /**
@@ -179,10 +180,10 @@ final class TerminalControlMcpOperations implements McpOperations {
     McpTerminalInputResult runTerminalCommand(McpTerminalCommandRequest request) {
         log.info("MCP terminal command tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
-                request.clientId(),
+                McpRequestContext.identity(),
                 request.command() == null ? 0 : request.command()
                                                        .length());
-        return sessionRegistry.runCommand(request.sessionId(), request.clientId(), request.command());
+        return sessionRegistry.runCommand(request.sessionId(), McpRequestContext.identity(), request.command());
     }
 
     /**
@@ -199,10 +200,10 @@ final class TerminalControlMcpOperations implements McpOperations {
     McpTerminalInputResult sendTerminalPaste(McpTerminalPasteRequest request) {
         log.info("MCP terminal paste tool invoked sessionId={} clientId={} characters={}",
                 request.sessionId(),
-                request.clientId(),
+                McpRequestContext.identity(),
                 request.text()
                        .length());
-        return sessionRegistry.sendPaste(request.sessionId(), request.clientId(), request.text());
+        return sessionRegistry.sendPaste(request.sessionId(), McpRequestContext.identity(), request.text());
     }
 
     /**
@@ -232,7 +233,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             idempotentHint = true,
             openWorldHint = false)
     McpSessionOperationResult cancelTerminalCommand(McpSessionLifecycleRequest request) {
-        log.info("MCP terminal command cancel tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
+        log.info("MCP terminal command cancel tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
         boolean visible = sessionRegistry.canSeeSession(request.sessionId());
         return new McpSessionOperationResult(visible, visible ? "NO_ACTIVE_WAIT" : "SESSION_NOT_FOUND", "", request.sessionId(), "", "");
     }
@@ -251,9 +252,9 @@ final class TerminalControlMcpOperations implements McpOperations {
     McpTerminalInputResult sendTerminalKeys(McpTerminalKeysRequest request) {
         log.info("MCP terminal keys tool invoked sessionId={} clientId={} keyCount={}",
                 request.sessionId(),
-                request.clientId(),
+                McpRequestContext.identity(),
                 request.keys()
                        .size());
-        return sessionRegistry.sendKeys(request.sessionId(), request.clientId(), request.keys());
+        return sessionRegistry.sendKeys(request.sessionId(), McpRequestContext.identity(), request.keys());
     }
 }

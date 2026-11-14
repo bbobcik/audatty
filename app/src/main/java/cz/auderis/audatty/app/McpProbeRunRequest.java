@@ -11,7 +11,7 @@ record McpProbeRunRequest(
         String profileId,
         @McpArgument(description = "Probe identifier.", required = true)
         String probeId,
-        @McpArgument(description = "MCP client identity label.")
+        @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId
 ) {
 }
