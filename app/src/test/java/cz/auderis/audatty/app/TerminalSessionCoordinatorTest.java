@@ -1259,8 +1259,8 @@ class TerminalSessionCoordinatorTest {
             b.connect(parameters());
             awaitConnection(first, a);
             awaitConnection(second, b);
-            ActiveSessionNode alpha = new ActiveSessionNode("alpha", "Alpha", "", firstPanel, a);
-            ActiveSessionNode beta = new ActiveSessionNode("beta", "Beta", "", secondPanel, b);
+            ActiveSessionNode alpha = new ActiveSessionNode("alpha", 1, "Alpha", "", firstPanel, a);
+            ActiveSessionNode beta = new ActiveSessionNode("beta", 2, "Beta", "", secondPanel, b);
             var selected = new java.util.concurrent.atomic.AtomicReference<>(alpha);
             SwingUtilities.invokeAndWait(() -> {
                 var target = new InputTargetControl(() -> java.util.Optional.of(selected.get()));

@@ -55,13 +55,13 @@ final class SessionSearchDialog {
                 status.setText("Enter a search term of up to 128 characters.");
                 return;
             }
-            var sessions = visibleSessions.get().stream().sorted(Comparator.comparing(session -> session.title)).limit(MAX_SESSIONS).toList();
+            var sessions = visibleSessions.get().stream().sorted(Comparator.comparingLong(ActiveSessionNode::ordinal)).limit(MAX_SESSIONS).toList();
             int left = MAX_LINES;
             for (ActiveSessionNode session : sessions) {
                 var screen = session.terminalPanel.screen();
                 String name = session.coordinator.semanticStateSource().snapshot().identity()
-                        .map(value -> session.title + " (" + value.username() + "@" + value.remoteHost() + ":" + value.remotePort() + ")")
-                        .orElse(session.title);
+                        .map(value -> session.displayLabel() + " (" + value.username() + "@" + value.remoteHost() + ":" + value.remotePort() + ")")
+                        .orElseGet(session::displayLabel);
                 var current = session.coordinator.captureEvidenceTarget();
                 if (!failureSearch && !commandSearch
                         && name.toLowerCase(java.util.Locale.ROOT).contains(text.toLowerCase(java.util.Locale.ROOT))

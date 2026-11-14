@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
+import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -17,10 +19,12 @@ import java.util.concurrent.CompletionStage;
 @Setter(value = AccessLevel.PACKAGE)
 final class ActiveSessionNode {
     final String id;
+    final long ordinal;
     final String title;
     final String presentationTitle;
     final TerminalPanel terminalPanel;
     final TerminalSessionCoordinator coordinator;
+    private final SessionTerminalView view;
     volatile TerminalSessionStatus status;
     boolean pendingConnection;
     CompletionStage<Void> retirement;
@@ -29,12 +33,16 @@ final class ActiveSessionNode {
     volatile String remoteTitle = "";
     JDialog liveCommunicationDialog;
 
-    ActiveSessionNode(String id, String title, String presentationTitle, TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
+    ActiveSessionNode(String id, long ordinal, String title, String presentationTitle,
+                      TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
         this.id = id;
+        this.ordinal = ordinal;
         this.title = title;
         this.presentationTitle = presentationTitle == null ? "" : presentationTitle;
         this.terminalPanel = terminalPanel;
         this.coordinator = coordinator;
+        this.view = new SessionTerminalView(displayLabel(), terminalPanel);
+        this.view.setAppearance(appearance());
         this.status = TerminalSessionStatus.disconnected(false);
     }
 
@@ -43,8 +51,44 @@ final class ActiveSessionNode {
      */
     @Override
     public String toString() {
-        String state = isRetiring() ? retirementFailed ? "CLOSE FAILED" : "CLOSING" : status.connectionState().name();
-        return title + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + state + "]";
+        return displayLabel() + " · " + appearance().environmentText()
+                + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + stateLabel() + "]";
+    }
+
+    String stateLabel() {
+        return isRetiring() ? retirementFailed ? "CLOSE FAILED" : "CLOSING" : status.connectionState().name();
+    }
+
+    String displayLabel() {
+        return title + " #" + ordinal;
+    }
+
+    long ordinal() {
+        return ordinal;
+    }
+
+    SessionTerminalView view() {
+        return view;
+    }
+
+    SessionAppearance appearance() {
+        return switch (coordinator.executionContext().environment()) {
+            case PRODUCTION -> new SessionAppearance("PROD", true);
+            case TEST -> new SessionAppearance("TEST", false);
+            case DEVELOPMENT -> new SessionAppearance("DEV", false);
+            case UNSPECIFIED -> new SessionAppearance("Unclassified", false);
+        };
+    }
+
+    String destinationLabel() {
+        return coordinator.semanticStateSource().snapshot().identity()
+                .map(identity -> identity.username() + "@" + identity.remoteHost() + ":" + identity.remotePort())
+                .orElse("");
+    }
+
+    String targetLabel() {
+        String destination = destinationLabel();
+        return displayLabel() + " · " + appearance().environmentText() + (destination.isBlank() ? "" : " · " + destination);
     }
 
     boolean isRetiring() {

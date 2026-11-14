@@ -1,6 +1,5 @@
 package cz.auderis.audatty.app;
 
-import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.settings.TagDefinition;
 
 import javax.swing.Icon;
@@ -38,6 +37,9 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         } else if (userObject instanceof ActiveSessionNode session) {
             setIcon(sessionIcon(session));
         }
+        getAccessibleContext().setAccessibleName(userObject instanceof ActiveSessionNode session
+                ? session.displayLabel() + " · " + session.appearance().accessibleEnvironment() + " · " + session.stateLabel()
+                : getText());
         var definitions = tags.apply((DefaultMutableTreeNode) value);
         Icon chips = ConnectionTagChips.icon(definitions, getFontMetrics(getFont()));
         if (chips != null && getIcon() != null) {
@@ -60,15 +62,15 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     private Icon sessionIcon(ActiveSessionNode session) {
         if (session.isRetiring()) {
             return session.retirementFailed
-                    ? new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_RECONNECT_FAILED)
-                    : new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
+                    ? new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_CLOSE_FAILED)
+                    : new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTING);
         }
-        if (session.status.connectionState() == SshConnectionState.FAILED && session.coordinator.canReconnect()) {
-            return new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_RECONNECT_FAILED);
-        }
-        if (session.status.connectionState() == SshConnectionState.DISCONNECTED) {
-            return new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
-        }
-        return new NodeIcon(new Color(68, 157, 99), NodeIconKind.SESSION_ACTIVE);
+        return switch (session.status.connectionState()) {
+            case CONNECTED -> new NodeIcon(new Color(68, 157, 99), NodeIconKind.SESSION_ACTIVE);
+            case CONNECTING -> new NodeIcon(new Color(176, 126, 36), NodeIconKind.SESSION_CONNECTING);
+            case DISCONNECTING -> new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTING);
+            case DISCONNECTED -> new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
+            case FAILED -> new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_FAILED);
+        };
     }
 }

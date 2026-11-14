@@ -108,6 +108,7 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
+import javax.swing.MenuSelectionManager;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
@@ -204,6 +205,8 @@ public final class MainWindowFactory {
     private MainWindowActionSet actionSet;
     private StatusBarPanel statusBarPanel;
     private WorkspacePanel workspacePanel;
+    private SessionWorkspace sessionWorkspace;
+    private long nextSessionOrdinal;
     private MainWindowShellPanel shellPanel;
     private PresentationPalettePanel presentationPalettePanel;
     JTree connectionTree;
@@ -355,6 +358,7 @@ public final class MainWindowFactory {
         statusBarPanel = statusBarPanelProvider.get();
         statusBarPanel.setMcpStatusText(mcpStatusText());
         workspacePanel = workspacePanelProvider.get();
+        sessionWorkspace = new SessionWorkspace(workspacePanel);
         rootTreeNode = new DefaultMutableTreeNode(new ApplicationNode(settings.applicationName()));
         internalRootTreeNode = toTree(settings.rootGroup());
         rootTreeNode.add(internalRootTreeNode);
@@ -368,8 +372,16 @@ public final class MainWindowFactory {
         connectionTree.setRootVisible(true);
         connectionTree.setShowsRootHandles(true);
         connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode));
-        connectionManagerModel.addListener(selection -> showSelectedNode(frame));
-        connectionTree.addTreeSelectionListener(event -> selectedTreeNode().ifPresent(connectionManagerModel::publishSelection));
+        connectionTree.addTreeSelectionListener(event -> {
+            if (checkingEditorNavigation) return;
+            if (selectedSession().isPresent() || selectedUserObject().orElse(null) instanceof ActiveSessionNode) {
+                refreshActionState();
+            } else {
+                showSelectedNode(frame);
+            }
+        });
+        installTreeActivation(frame);
+        observeInputFocus(frame);
 
         presentationPalettePanel = new PresentationPalettePanel(this::setPresentationKeystrokeMode);
         ConnectionManagerPanel managerPanel = new ConnectionManagerPanel(
@@ -395,6 +407,52 @@ public final class MainWindowFactory {
         return shellPanel;
     }
 
+    private void installTreeActivation(JFrame frame) {
+        connectionTree.getInputMap().put(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "activate-row");
+        connectionTree.getActionMap().put("activate-row", action("Open selected row", () -> activateTreeRow(frame)));
+        connectionTree.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent event) {
+                var path = connectionTree.getPathForLocation(event.getX(), event.getY());
+                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 2 && path != null
+                        && path.equals(connectionTree.getSelectionPath())) activateTreeRow(frame);
+            }
+        });
+    }
+
+    private void activateTreeRow(JFrame frame) {
+        if (selectedUserObject().orElse(null) instanceof ActiveSessionNode session) activateSession(session, true);
+        else showSelectedNode(frame);
+    }
+
+    private void observeInputFocus(JFrame frame) {
+        var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        var menus = MenuSelectionManager.defaultManager();
+        java.beans.PropertyChangeListener focusListener = ignored -> refreshKeyboardCue();
+        javax.swing.event.ChangeListener menuListener = ignored -> refreshKeyboardCue();
+        focus.addPropertyChangeListener("focusOwner", focusListener);
+        focus.addPropertyChangeListener("focusedWindow", focusListener);
+        menus.addChangeListener(menuListener);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent event) {
+                focus.removePropertyChangeListener("focusOwner", focusListener);
+                focus.removePropertyChangeListener("focusedWindow", focusListener);
+                menus.removeChangeListener(menuListener);
+            }
+        });
+    }
+
+    private void refreshKeyboardCue() {
+        selectedSession().ifPresent(this::updateKeyboardCue);
+    }
+
+    private void updateKeyboardCue(ActiveSessionNode session) {
+        var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        boolean owner = focus.getFocusOwner() == session.terminalPanel
+                && focus.getFocusedWindow() == SwingUtilities.getWindowAncestor(session.terminalPanel)
+                && MenuSelectionManager.defaultManager().getSelectedPath().length == 0;
+        session.view().setInputState(owner, session.stateLabel(), session.coordinator.captureInputTarget().getAsBoolean());
+    }
+
     private String mcpStatusText() {
         return mcpStatusText(mcpRuntime.status());
     }
@@ -413,7 +471,7 @@ public final class MainWindowFactory {
     private JMenuBar menuBar(JFrame frame) {
         ensureActions(frame);
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
-        final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
+        final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
         final Action findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
         final Action manageTagsAction = action("Manage Connection Tags…", () -> manageConnectionTags(frame, frame));
         final Action editTagsAction = action("Edit Selected Tags…", () -> editSelectedConnectionTags(frame));
@@ -429,14 +487,7 @@ public final class MainWindowFactory {
         final Action canaryProbesAction = action("Canary Probes…", () -> showCanaryProbes(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
-                frame, () -> Set.copyOf(sessions), session -> {
-                    var node = findNode(session);
-                    if (node != null) {
-                        TreePath path = new TreePath(node.getPath());
-                        connectionTree.setSelectionPath(path);
-                        connectionTree.scrollPathToVisible(path);
-                    }
-                }));
+                frame, () -> Set.copyOf(sessions), session -> activateSession(session, true)));
         final Action saveWorkspaceAction = action("Save Workspace Profiles…", () -> saveWorkspaceProfiles(frame));
         final Action restoreWorkspaceAction = action("Restore Workspace Profiles…", () -> restoreWorkspaceProfiles(frame));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
@@ -546,6 +597,14 @@ public final class MainWindowFactory {
      * Coordinates the action helper behavior for the surrounding workflow.
      */
     private Action action(String name, Runnable runnable) {
+        return action(name, runnable, false);
+    }
+
+    private Action workspaceAction(String name, Runnable runnable) {
+        return action(name, runnable, true);
+    }
+
+    private Action action(String name, Runnable runnable, boolean workspaceCommand) {
         AbstractAction action = new AbstractAction(name) {
 
             /**
@@ -553,7 +612,7 @@ public final class MainWindowFactory {
              */
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
-                if (isAcceleratorEvent(event) && shouldReserveAcceleratorForTerminal()) {
+                if (!workspaceCommand && isAcceleratorEvent(event) && shouldReserveAcceleratorForTerminal()) {
                     return;
                 }
                 runnable.run();
@@ -625,7 +684,8 @@ public final class MainWindowFactory {
                                            .map(PasteInspectionFinding::explanation)
                                            .distinct()
                                            .toList();
-        String message = "Review paste before sending it to " + session.coordinator.executionContext().statusText()
+        String message = "Review paste before sending it to " + session.targetLabel() + "\n"
+                + session.coordinator.executionContext().statusText()
                 + System.lineSeparator() + System.lineSeparator() + String.join(System.lineSeparator(), findingLines);
         Object[] options = { "Cancel", "Paste", "Strip final newline", "Paste line by line", "Open in editor" };
         JOptionPane pane = new JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[0]);
@@ -697,7 +757,8 @@ public final class MainWindowFactory {
                                                             .showSpecialKeys() ? PresentationKeystrokeMode.SPECIAL_ONLY : PresentationKeystrokeMode.NONE;
             session.terminalPanel.setPresentationKeystrokeMode(initialMode);
             updatePresentationPalette(initialMode);
-            PresentationWindow.present(session.title, session.presentationTitle, settings.presentationSettings(), session.terminalPanel, () -> {
+            PresentationWindow.present(session.displayLabel(), session.presentationTitle, settings.presentationSettings(),
+                    session.terminalPanel, session.appearance(), () -> {
                 presentationModeAction.putValue(Action.SELECTED_KEY, false);
                 stopPresentationControls();
             });
@@ -771,18 +832,15 @@ public final class MainWindowFactory {
             }
         }
         workspaceOwner = selected;
-        if (terminalFindDialog != null && selected != searchSession) {
-            closeFindDialog();
-        }
+        if (terminalFindDialog != null && selected != searchSession) closeFindDialog();
+        if (!(selected instanceof ActiveSessionNode)) publishSessionSelection("");
         if (selected instanceof GroupNode groupNode) {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
-            mcpSessionRegistry.select("");
-            recordSelectedSession("");
             if (groupNode.sourceType == ConfigurationSourceType.FILE_INVENTORY) {
-                configuredFileInventory().ifPresent(source -> workspacePanel.showContent(FileInventoryPanel.overview(
+                configuredFileInventory().ifPresent(source -> sessionWorkspace.showConfiguration(FileInventoryPanel.overview(
                         fileSources.current(source.id(), Path.of(source.location())), () -> refreshFileInventory(frame, source))));
             } else {
-                workspacePanel.showContent(groupNode.persisted
+                sessionWorkspace.showConfiguration(groupNode.persisted
                         ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController(groupNode))
                         : configurationPanelFactory.virtualGroupPanel(groupNode, settings.uiLayoutSettings().showFirstOpenSshAliasOnly(),
                                 firstOnly -> saveOpenSshAliasView(frame, firstOnly)));
@@ -790,38 +848,55 @@ public final class MainWindowFactory {
             statusBarPanel.setStatusText("GROUP: " + groupNode.name());
         } else if (selected instanceof ApplicationNode applicationNode) {
             log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name());
-            mcpSessionRegistry.select("");
-            recordSelectedSession("");
-            workspacePanel.showContent(applicationPanel(frame, applicationNode));
+            sessionWorkspace.showConfiguration(applicationPanel(frame, applicationNode));
             statusBarPanel.setStatusText("APPLICATION: " + applicationNode.name());
         } else if (selected instanceof ServerNode serverNode) {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port());
-            mcpSessionRegistry.select("");
-            recordSelectedSession("");
             if (serverNode.inventoryTarget != null) {
-                workspacePanel.showContent(fileInventoryProfilePanel(frame, serverNode));
+                sessionWorkspace.showConfiguration(fileInventoryProfilePanel(frame, serverNode));
             } else {
-                workspacePanel.showContent(serverNode.persisted()
+                sessionWorkspace.showConfiguration(serverNode.persisted()
                         ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController(serverNode))
                         : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController(serverNode)));
             }
             statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
-            log.debug("Connection tree selection changed nodeType=session title={} sessionId={}", sessionNode.title, sessionNode.id);
-            if (sessionNode.isRetiring()) {
-                statusBarPanel.setStatusText(sessionNode.toString());
-                mcpSessionRegistry.select("");
-                recordSelectedSession("");
-                refreshActionState();
-                return;
-            }
-            workspacePanel.showContent(sessionNode.terminalPanel);
-            sessionNode.terminalPanel.requestFocusInWindow();
-            updateStatus(sessionNode);
-            mcpSessionRegistry.select(sessionNode.id);
-            recordSelectedSession(sessionNode.id);
+            activateSession(sessionNode, true);
+        } else {
+            sessionWorkspace.clear();
+            statusBarPanel.setStatusText("Select a connection");
         }
         refreshActionState();
+    }
+
+    boolean activateSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
+        if (!shutdown.acceptsSessions() || !sessions.contains(session)) return false;
+        var editor = currentEditor();
+        if (editor != null && editor.isDirty() && (!requestKeyboardFocus || !canLeaveEditor())) return false;
+        var node = findNode(session);
+        if (node == null || !sessions.contains(session)) return false;
+        if (!requestKeyboardFocus && selectedSession().filter(previous -> previous != session && previous.terminalPanel.isFocusOwner()).isPresent()) {
+            connectionTree.requestFocusInWindow();
+        }
+        if (searchSession != session) closeFindDialog();
+        workspaceOwner = session;
+        sessionWorkspace.showSession(session);
+        checkingEditorNavigation = true;
+        try {
+            revealConnectionNode(node);
+        } finally {
+            checkingEditorNavigation = false;
+        }
+        publishSessionSelection(session.id);
+        if (requestKeyboardFocus) session.terminalPanel.requestFocusInWindow();
+        updateStatus(session);
+        refreshActionState();
+        return true;
+    }
+
+    private void publishSessionSelection(String sessionId) {
+        mcpSessionRegistry.select(sessionId);
+        recordSelectedSession(sessionId);
     }
 
     private ConfigurationEditorPanel currentEditor() {
@@ -1362,8 +1437,8 @@ public final class MainWindowFactory {
         return index;
     }
 
-    void openSession(JFrame frame, ServerNode serverNode, BooleanSupplier permitted) {
-        openSession(frame, serverNode, Optional.empty(), permitted);
+    void openSession(JFrame frame, ServerNode serverNode, BooleanSupplier permitted, boolean activate) {
+        openSession(frame, serverNode, Optional.empty(), permitted, activate);
     }
 
     /**
@@ -1375,12 +1450,18 @@ public final class MainWindowFactory {
 
     private void openSession(JFrame frame, ServerNode serverNode, Optional<SshConnectionParameters> explicitParameters,
                              BooleanSupplier permitted) {
+        openSession(frame, serverNode, explicitParameters, permitted, true);
+    }
+
+    private Optional<ActiveSessionNode> openSession(JFrame frame, ServerNode serverNode,
+                                                   Optional<SshConnectionParameters> explicitParameters,
+                                                   BooleanSupplier permitted, boolean activate) {
         if (!shutdown.acceptsSessions() || pendingProfileRemovals.contains(serverNode) || !permitted.getAsBoolean()) {
-            return;
+            return Optional.empty();
         }
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
         if (!inventoryAdmission(frame, serverNode)) {
-            return;
+            return Optional.empty();
         }
         BooleanSupplier loginPermitted = () -> shutdown.acceptsSessions() && !pendingProfileRemovals.contains(serverNode)
                 && permitted.getAsBoolean()
@@ -1389,7 +1470,7 @@ public final class MainWindowFactory {
                 ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted);
         if (parameters.isEmpty() || !loginPermitted.getAsBoolean() || findNode(serverNode) == null) {
             log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
-            return;
+            return Optional.empty();
         }
         EffectiveConnectionSettings effective = effectiveSettings(serverNode);
         final TerminalScreen terminalScreen = new TerminalScreen(DEFAULT_TERMINAL_SIZE, effective.terminalPreferences()
@@ -1405,7 +1486,8 @@ public final class MainWindowFactory {
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(frame, coordinator, activation));
         final String sessionId = UUID.randomUUID()
                                      .toString();
-        ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, serverNode.profile.name(), serverNode.profile.presentationTitle(), terminalPanel, coordinator);
+        ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
+                serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         terminalPanel.setPasteReviewer(request -> reviewPaste(frame, sessionNode, request));
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(frame, sessionNode, request, isCurrent));
         sessions.add(sessionNode);
@@ -1413,7 +1495,8 @@ public final class MainWindowFactory {
         final SshConnectionParameters connectionParameters = parameters.get();
         log.info("SSH session node created sessionId={} title={} host={} port={} username={}", sessionNode.id, sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
         coordinator.recordIdentity(new SessionIdentity(sessionNode.id, serverNode.profile.id(), sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username()));
-        coordinator.recordSessionStarted(true);
+        sessionNode.view().setSessionLabel(sessionNode.displayLabel() + " · " + sessionNode.destinationLabel());
+        coordinator.recordSessionStarted(activate);
         coordinator.recordParserPlugin(effective.terminalPreferences()
                                                 .parserPluginId());
         SshTerminalIdentity terminalIdentity = connector.terminalIdentity();
@@ -1444,12 +1527,7 @@ public final class MainWindowFactory {
                 refreshActionState();
             }
         });
-        coordinator.setDiagnosticConsumer(diagnostic -> {
-            if (sessions.contains(sessionNode) && shutdown.acceptsSessions()) {
-                JOptionPane pane = new JOptionPane(diagnostic.message(), JOptionPane.ERROR_MESSAGE);
-                showSessionDialog(sessionNode, ResizableOptionPane.createDialog(pane, frame, diagnostic.title()));
-            }
-        });
+        coordinator.setDiagnosticConsumer(diagnostic -> showSessionFailure(frame, sessionNode, diagnostic));
         terminalPanel.addTitleListener(remoteTitle -> {
             sessionNode.remoteTitle = remoteTitle;
             DefaultMutableTreeNode titledNode = findNode(sessionNode);
@@ -1474,7 +1552,7 @@ public final class MainWindowFactory {
         serverTreeNode.add(sessionTreeNode);
         treeModel.nodesWereInserted(serverTreeNode, new int[] { serverTreeNode.getIndex(sessionTreeNode) });
         connectionTree.expandPath(new TreePath(serverTreeNode.getPath()));
-        connectionTree.setSelectionPath(new TreePath(sessionTreeNode.getPath()));
+        if (activate) activateSession(sessionNode, true);
         SwingUtilities.invokeLater(() -> {
             sessionNode.pendingConnection = false;
             if (!shutdown.acceptsSessions() || !sessions.contains(sessionNode)) {
@@ -1487,6 +1565,7 @@ public final class MainWindowFactory {
             log.info("Connecting SSH session sessionId={} host={} port={} username={}", sessionNode.id, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
             coordinator.connect(connectionParameters);
         });
+        return Optional.of(sessionNode);
     }
 
     /**
@@ -1794,6 +1873,16 @@ public final class MainWindowFactory {
         session.retirement = cleanup;
         var closing = findNode(session);
         if (closing != null) treeModel.nodeChanged(closing);
+        if (workspaceOwner == session) {
+            sessionWorkspace.clear();
+            workspaceOwner = null;
+            publishSessionSelection("");
+            if (shutdown.acceptsSessions()) {
+                var frame = (JFrame) SwingUtilities.getWindowAncestor(workspacePanel);
+                selectApplicationRoot();
+                showSelectedNode(frame);
+            }
+        }
         retiringSessions.add(cleanup);
         cleanup.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
             var node = findNode(session);
@@ -1838,7 +1927,7 @@ public final class MainWindowFactory {
      */
     private boolean confirmClose(JFrame frame, ActiveSessionNode session) {
         if (session.coordinator.hasPendingCleanup() || session.pendingConnection) {
-            int result = ResizableOptionPane.showConfirmDialog(frame, "Close active session " + session.title + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+            int result = ResizableOptionPane.showConfirmDialog(frame, "Close active session " + session.displayLabel() + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (result != JOptionPane.YES_OPTION) {
                 log.debug("Close active SSH session prompt declined sessionId={} title={}", session.id, session.title);
                 return false;
@@ -2129,6 +2218,34 @@ public final class MainWindowFactory {
         dialog.setVisible(true);
     }
 
+    private void showSessionFailure(JFrame frame, ActiveSessionNode session, UserDiagnostic diagnostic) {
+        if (!sessions.contains(session) || !shutdown.acceptsSessions()) return;
+        var window = new JDialog(frame, session.displayLabel() + " · " + diagnostic.title(), false);
+        var message = new javax.swing.JTextArea(session.targetLabel() + "\n\n" + diagnostic.message(), 5, 44);
+        message.setEditable(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setCaretPosition(0);
+        var actions = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING));
+        var reveal = new javax.swing.JButton("Show affected session");
+        reveal.addActionListener(event -> {
+            if (findSessionById(session.id).filter(current -> current == session).isPresent() && activateSession(session, true)) {
+                window.dispose();
+            }
+        });
+        var dismiss = new javax.swing.JButton("Dismiss");
+        dismiss.addActionListener(event -> window.dispose());
+        actions.add(reveal);
+        actions.add(dismiss);
+        window.add(new JScrollPane(message), java.awt.BorderLayout.CENTER);
+        window.add(actions, java.awt.BorderLayout.SOUTH);
+        window.setAutoRequestFocus(selectedSession().filter(current -> current == session).isPresent());
+        window.pack();
+        window.setLocationRelativeTo(frame);
+        log.warn("Session notification sessionId={} label={}. {}", session.id, session.displayLabel(), diagnostic.safeLogMessage());
+        showSessionDialog(session, window);
+    }
+
     private static void trackSessionDialog(ActiveSessionNode session, JDialog dialog) {
         session.dialogs.add(dialog);
         dialog.addWindowListener(new WindowAdapter() {
@@ -2159,11 +2276,8 @@ public final class MainWindowFactory {
             if (credentials.isEmpty()) {
                 return;
             }
-            var target = session.coordinator.semanticStateSource().snapshot().identity()
-                    .map(identity -> identity.username() + "@" + identity.remoteHost() + ":" + identity.remotePort())
-                    .orElse(session.title);
             SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
-                    "Send sensitive text to " + target + ".",
+                    "Send sensitive text to " + session.targetLabel() + ".",
                     settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
                     dialog -> showSessionPrompt(session, dialog), credentials.get(), isCurrent).ifPresent(text -> {
                         try {
@@ -2287,6 +2401,7 @@ public final class MainWindowFactory {
      * Updates the update status state from the latest inputs.
      */
     private void updateStatus(ActiveSessionNode session) {
+        updateKeyboardCue(session);
         String keyMode = session.terminalPanel.specialKeysSentToServer() ? "SPECIAL KEYS: SERVER" : "SPECIAL KEYS: APP";
         String semanticStatus = session.coordinator.semanticStateSource()
                                                    .snapshot()
@@ -2326,8 +2441,14 @@ public final class MainWindowFactory {
                         "Profile Environment", JOptionPane.ERROR_MESSAGE);
                 return;
             }
-            activeSessions(node).forEach(session -> session.coordinator.setEnvironment(environment));
-            selectedSession().ifPresent(this::updateStatus);
+            activeSessions(node).forEach(session -> {
+                session.coordinator.setEnvironment(environment);
+                session.view().setAppearance(session.appearance());
+                PresentationWindow.updateSourceAppearance(session.terminalPanel, session.appearance());
+                var row = findNode(session);
+                if (row != null) treeModel.nodeChanged(row);
+                if (workspaceOwner == session) updateStatus(session);
+            });
         }
     }
 
@@ -2339,9 +2460,9 @@ public final class MainWindowFactory {
         try {
             ConnectionInventoryDialog.show(frame, new ConnectionInventoryDialog.Actions(
                 () -> captureOrganizationInventory(frame),
-                this::revealInventoryResult,
+                result -> revealInventoryResult(frame, result),
                 result -> {
-                    if (!revealInventoryResult(result)) {
+                    if (!revealInventoryResult(frame, result)) {
                         return false;
                     }
                     var node = ConnectionInventory.resolve(rootTreeNode, result).orElse(null);
@@ -2447,14 +2568,16 @@ public final class MainWindowFactory {
         }
     }
 
-    private boolean revealInventoryResult(ConnectionInventory.Result result) {
+    private boolean revealInventoryResult(JFrame frame, ConnectionInventory.Result result) {
         var node = ConnectionInventory.resolve(rootTreeNode, result).orElse(null);
         if (node == null) {
             OperationDiagnostics.report(log, "Find saved connections", "PROFILE_NO_LONGER_CURRENT",
                     "That profile changed or is unavailable. Choose a current result.");
             return false;
         }
+        if (!canLeaveEditor()) return false;
         revealConnectionNode(node);
+        showSelectedNode(frame);
         return true;
     }
 
@@ -2885,7 +3008,7 @@ public final class MainWindowFactory {
             var restored = selected != null && selected.getUserObject() instanceof ActiveSessionNode session
                     ? findNode(session) : connectionManagerModel.findNode(ConnectionNodeKey.parse(selection)).orElse(null);
             revealConnectionNode(restored != null ? restored : group);
-            showSelectedNode(frame);
+            if (selectedSession().isEmpty()) showSelectedNode(frame);
         }
     }
 
@@ -3138,9 +3261,7 @@ public final class MainWindowFactory {
     }
 
     private Optional<ActiveSessionNode> selectedSession() {
-        return selectedUserObject().filter(ActiveSessionNode.class::isInstance)
-                                   .map(ActiveSessionNode.class::cast)
-                                   .filter(session -> !session.isRetiring());
+        return sessionWorkspace == null ? Optional.empty() : sessionWorkspace.selectedSession();
     }
 
     DefaultMutableTreeNode findNode(Object userObject) {
@@ -3506,6 +3627,7 @@ public final class MainWindowFactory {
                     return commitConnectionEdit(frame, frame, base, tree, () -> {
                         server.profile(next);
                         treeModel.nodeChanged(node);
+                        refreshOpenTerminalVisuals();
                         if (workspaceOwner == server) statusBarPanel.setStatusText("SERVER: " + next.name());
                     });
                 }
@@ -3520,6 +3642,7 @@ public final class MainWindowFactory {
                         group.authenticationSettings(next.authentication());
                         group.terminalPreferences(next.terminal());
                         treeModel.nodeChanged(node);
+                        refreshOpenTerminalVisuals();
                         if (workspaceOwner == group) statusBarPanel.setStatusText("GROUP: " + next.name());
                     });
                 }
@@ -3547,6 +3670,23 @@ public final class MainWindowFactory {
             overlays.add(overlay);
         }
         return tree.withVirtualServerOverlays(overlays);
+    }
+
+    private void refreshOpenTerminalVisuals() {
+        for (var session : sessions) {
+            var row = findNode(session);
+            if (row == null || !(row.getParent() instanceof DefaultMutableTreeNode parent)
+                    || !(parent.getUserObject() instanceof ServerNode server)) continue;
+            var previous = session.terminalPanel.preferences();
+            var effective = toTerminalPanelPreferences(effectiveSettings(server).terminalPreferences());
+            var visuals = new TerminalPanelPreferences(effective.fontFamily(), effective.fontSize(), effective.theme(),
+                    effective.cursorStyle(), effective.fontRendering(), previous.pastePolicy(), effective.borderColor(),
+                    effective.borderSize(), effective.tintColor(), effective.tintStrength());
+            if (!previous.equals(visuals)) {
+                session.terminalPanel.applyPreferences(visuals);
+                PresentationWindow.updateSourceAppearance(session.terminalPanel, session.appearance());
+            }
+        }
     }
 
     /**

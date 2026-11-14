@@ -415,7 +415,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             }
             recordPortForwardingActivity(forwarding);
             startAntiIdle(attempt, antiIdle);
-            terminalPanel.requestFocusInWindow();
             if (!attempt.terminalSignalled()) {
                 reportStatus(SshConnectionState.CONNECTED, "CONNECTED");
             }

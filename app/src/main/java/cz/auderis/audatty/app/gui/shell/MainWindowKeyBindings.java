@@ -45,8 +45,14 @@ public final class MainWindowKeyBindings {
         bind(inputMap, actionMap, "terminal.paste", KeyStroke.getKeyStroke('V', TERMINAL_SAFE_MASK), actions.paste());
         bind(inputMap, actionMap, "terminal.special-keys", KeyStroke.getKeyStroke('K', InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK), actions.specialKeyMode());
         bind(inputMap, actionMap, "application.preferences", KeyStroke.getKeyStroke(',', InputEvent.CTRL_DOWN_MASK), preferencesAction);
-        bind(inputMap, actionMap, "connection.focus-tree", KeyStroke.getKeyStroke('L', TERMINAL_SAFE_MASK), focusConnectionTreeAction);
+        bindWorkspaceCommand(frame, "connection.focus-tree", 'L', focusConnectionTreeAction);
         bind(inputMap, actionMap, "application.exit", KeyStroke.getKeyStroke('Q', TERMINAL_SAFE_MASK), exitAction);
+    }
+
+    public static void bindWorkspaceCommand(JFrame frame, String actionId, int keyCode, Action action) {
+        var root = frame.getRootPane();
+        bind(root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW), root.getActionMap(),
+                actionId, KeyStroke.getKeyStroke(keyCode, TERMINAL_SAFE_MASK), action);
     }
 
     private static void bind(InputMap inputMap, ActionMap actionMap, String id, KeyStroke keyStroke, Action action) {

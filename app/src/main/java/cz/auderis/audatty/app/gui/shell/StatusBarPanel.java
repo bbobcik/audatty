@@ -20,7 +20,7 @@ public final class StatusBarPanel extends JPanel {
 
     @Inject
     public StatusBarPanel() {
-        super(new MigLayout("fillx, insets 4 8 4 8", "[grow][][]", ""));
+        super(new MigLayout("fillx, insets 4 8 4 8", "[0,grow,fill][][]", ""));
         statusLabel.putClientProperty("html.disable", true);
         add(statusLabel, "growx");
         retryShutdown.setVisible(false);
@@ -33,6 +33,7 @@ public final class StatusBarPanel extends JPanel {
      */
     public void setStatusText(String text) {
         statusLabel.setText(text);
+        statusLabel.setToolTipText(text);
     }
 
     /**

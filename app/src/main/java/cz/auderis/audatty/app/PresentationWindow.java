@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -43,6 +44,7 @@ final class PresentationWindow extends JFrame {
     private static PresentationWindow sharedWindow;
 
     private final JLabel presentationTitleLabel;
+    private final JLabel environment = new JLabel();
     private final OverlayLabel specialKeyOverlay;
     private final JPanel contentPanel;
     private final MirrorLayeredPane mirrorLayer;
@@ -151,6 +153,7 @@ final class PresentationWindow extends JFrame {
             String presentationTitle,
             PresentationSettings presentationSettings,
             TerminalPanel source,
+            SessionAppearance appearance,
             Runnable closeListener
     ) {
         log.info("Presentation mode requested sessionTitle={} hasPresentationTitle={} showSpecialKeys={}",
@@ -164,14 +167,15 @@ final class PresentationWindow extends JFrame {
             log.debug("Created shared presentation window");
         }
         window.closeListener = closeListener;
-        window.showPresentation(sessionTitle, presentationTitle, presentationSettings, source);
+        window.showPresentation(sessionTitle, presentationTitle, presentationSettings, source, appearance);
     }
 
     private void showPresentation(
             String sessionTitle,
             String presentationTitle,
             PresentationSettings presentationSettings,
-            TerminalPanel source
+            TerminalPanel source,
+            SessionAppearance appearance
     ) {
         setTitle("Presentation - " + sessionTitle);
         PresentationSettings effectiveSettings = presentationSettings == null
@@ -198,7 +202,15 @@ final class PresentationWindow extends JFrame {
         detachSpecialKeyListener();
         this.source = source;
         mirror = new TerminalMirrorPanel(source.screen(), source.preferences());
-        contentPanel.add(presentationTitleLabel, BorderLayout.NORTH);
+        var header = new JPanel(new BorderLayout());
+        var badge = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 6, 3));
+        badge.add(environment);
+        header.add(badge, BorderLayout.WEST);
+        header.add(presentationTitleLabel, BorderLayout.CENTER);
+        var previousHeader = ((BorderLayout) contentPanel.getLayout()).getLayoutComponent(BorderLayout.NORTH);
+        if (previousHeader != null) contentPanel.remove(previousHeader);
+        contentPanel.add(header, BorderLayout.NORTH);
+        applyAppearance(appearance);
         mirrorLayer.setMirror(mirror);
         contentPanel.add(mirrorLayer, BorderLayout.CENTER);
         attachSpecialKeyListener();
@@ -209,6 +221,16 @@ final class PresentationWindow extends JFrame {
         setVisible(true);
         toFront();
         log.info("Presentation window visible sessionTitle={}", sessionTitle);
+    }
+
+    static void updateSourceAppearance(TerminalPanel source, SessionAppearance appearance) {
+        if (sharedWindow != null && sharedWindow.source == source) sharedWindow.applyAppearance(appearance);
+    }
+
+    private void applyAppearance(SessionAppearance appearance) {
+        appearance.applyToBadge(environment);
+        contentPanel.setBorder(appearance.perimeter());
+        mirror.applyPreferences(source.preferences());
     }
 
     /**

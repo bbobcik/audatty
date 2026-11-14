@@ -41,11 +41,8 @@ final class InputTargetControl extends JPanel {
             return;
         }
         ActiveSessionNode session = binding.session();
-        String name = session.coordinator.semanticStateSource().snapshot().identity()
-                .map(identity -> session.title + " (" + identity.username() + "@" + identity.remoteHost()
-                        + ":" + identity.remotePort() + ", session " + session.id + ")")
-                .orElse(session.title + " (session " + session.id + ")");
-        label.setText("Target: " + name + (binding.current().getAsBoolean() ? "" : " — disconnected or replaced"));
+        label.setText("Target: " + session.targetLabel() + (binding.current().getAsBoolean() ? "" : " — disconnected or replaced"));
+        label.setToolTipText(label.getText());
     }
 
     void submit(Consumer<TerminalSessionCoordinator> operation) {

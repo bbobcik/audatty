@@ -27,4 +27,10 @@ public final class WorkspacePanel extends JPanel {
         revalidate();
         repaint();
     }
+
+    public void clearContent() {
+        removeAll();
+        revalidate();
+        repaint();
+    }
 }

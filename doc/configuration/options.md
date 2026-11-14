@@ -840,6 +840,11 @@ servers.
 ## Active Session Runtime State
 
 Set a saved profile's local environment from `Connection > Set Profile Environment`.
+The workspace marks production sessions with a red perimeter and a `PROD` label beside the terminal.
+The perimeter reserves the same space in every environment, including in Presentation Mode.
+The Visual tab's border and tint apply inside the perimeter, and the tint composites over terminal content.
+Committed visual changes apply to terminals already open for that profile, including inherited changes from its groups.
+Running sessions keep their opening parser, scrollback capacity, and configured paste policy.
 The application stores the classification under the profile directory using the source and profile identifiers.
 Production sessions review paste findings even when the profile normally allows the paste.
 An existing rule that rejects multiline paste still applies.

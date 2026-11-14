@@ -44,8 +44,18 @@ record NodeIcon(Color color, NodeIconKind kind) implements Icon {
                 graphics.drawOval(x + 2, y + 2, 12, 12);
                 graphics.drawLine(x + 5, y + 8, x + 11, y + 8);
             }
-            case SESSION_RECONNECT_FAILED -> {
-                graphics.fillOval(x + 2, y + 2, 12, 12);
+            case SESSION_CONNECTING -> {
+                graphics.drawOval(x + 2, y + 2, 12, 12);
+                graphics.drawLine(x + 8, y + 4, x + 8, y + 8);
+                graphics.drawLine(x + 8, y + 8, x + 11, y + 9);
+            }
+            case SESSION_DISCONNECTING -> {
+                graphics.drawRect(x + 3, y + 3, 10, 10);
+                graphics.fillRect(x + 6, y + 6, 4, 4);
+            }
+            case SESSION_FAILED, SESSION_CLOSE_FAILED -> {
+                if (kind == NodeIconKind.SESSION_CLOSE_FAILED) graphics.fillRect(x + 2, y + 2, 12, 12);
+                else graphics.fillOval(x + 2, y + 2, 12, 12);
                 graphics.setColor(Color.WHITE);
                 graphics.drawLine(x + 5, y + 5, x + 11, y + 11);
                 graphics.drawLine(x + 11, y + 5, x + 5, y + 11);
