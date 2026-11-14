@@ -121,7 +121,8 @@ final class ApacheMinaSshShellSessionConnectorIT {
         ApacheMinaSshShellSessionConnector connector = new ApacheMinaSshShellSessionConnector(
                 new SshClientFactory(),
                 hostKeyPolicy);
-        OutputProbe outputProbe = new OutputProbe(READY_PREFIX);
+        String expectedResponse = READY_PREFIX + sshCase.expectedShell();
+        OutputProbe outputProbe = new OutputProbe(expectedResponse);
         SshConnectionParameters parameters = new SshConnectionParameters(
                 SSH_SERVER.getHost(),
                 SSH_SERVER.getMappedPort(22),
@@ -136,10 +137,10 @@ final class ApacheMinaSshShellSessionConnectorIT {
 
             // Then
             assertThat(outputProbe.await(Duration.ofSeconds(10)))
-                    .describedAs("SSH shell output should contain %s", READY_PREFIX)
+                    .describedAs("SSH shell output should contain %s", expectedResponse)
                     .isTrue();
             assertThat(outputProbe.failure()).isNull();
-            assertThat(outputProbe.output()).contains(READY_PREFIX + sshCase.expectedShell());
+            assertThat(outputProbe.output()).contains(expectedResponse);
             assertThat(Files.readString(knownHostsFile, StandardCharsets.UTF_8))
                     .contains(SSH_SERVER.getHost() + ":" + SSH_SERVER.getMappedPort(22));
         } finally {
