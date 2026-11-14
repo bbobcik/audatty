@@ -38,7 +38,7 @@ class SshDirectConnectionConfigTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"HostName localhost", "ProxyJump fixture-hop", "IdentityAgent fixture-agent", "IdentityFile fixture-key"})
+    @ValueSource(strings = {"HostName localhost", "ProxyJump fixture-hop", "ProxyCommand fixture-command"})
     void rejectsAnImplicitOverrideBeforeStartingTransport(String directive) throws IOException {
         Path config = Files.writeString(directory.resolve("config"), "Host 127.0.0.1\n    " + directive + "\n");
         var resolver = new ConfigFileHostEntryResolver(config);
@@ -64,5 +64,35 @@ class SshDirectConnectionConfigTest {
         assertThatThrownBy(() -> connector.connect(parameters, new TerminalSize(80, 24), _ -> {}))
                 .isInstanceOf(IOException.class).hasMessageContaining("OpenSSH");
         assertThat(started).isFalse();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void usesOnlyTheSelectedAuthenticationWithMatchingOpenSshIdentityRules(boolean useKey) throws IOException {
+        Path config = Files.writeString(directory.resolve("config"), """
+                Host 127.0.0.1
+                    IdentityFile selected-key
+                    CertificateFile unrelated-certificate
+                    IdentityAgent unrelated-agent
+                Host *
+                    IdentityFile additional-key
+                """);
+        var client = new SshClient();
+        var resolver = new ConfigFileHostEntryResolver(config);
+        client.setHostConfigEntryResolver(resolver);
+        var auth = useKey ? new SshAuthentication.PublicKeyFile(Path.of("selected-key"))
+                : new SshAuthentication.Password(new char[0]);
+        var parameters = new SshConnectionParameters("127.0.0.1", 3022, "fixture-user", auth);
+        assertThat(resolver.resolveEffectiveHost(parameters.host(), parameters.port(), null, parameters.username(), null, null)
+                .getIdentities()).hasSize(2);
+
+        var entry = SshDirectConnectionConfig.resolve(client, parameters);
+
+        assertThat(entry.getHostName()).isEqualTo(parameters.host());
+        assertThat(entry.getPort()).isEqualTo(parameters.port());
+        assertThat(entry.getUsername()).isEqualTo(parameters.username());
+        assertThat(entry.getIdentities()).isEmpty();
+        assertThat(entry.getProperty("CertificateFile")).isNull();
+        assertThat(entry.getProperty("IdentityAgent")).isNull();
     }
 }

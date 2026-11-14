@@ -31,7 +31,8 @@ work.
   default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
   Shell, SFTP, and diagnostic probes verify the selected destination and account on a separate SSH connection for each operation.
-  A matching OpenSSH rule that changes the reviewed destination, route, or authentication settings causes the connection to stop with an explanation.
+  Audatty authenticates with the credential selected for the profile.
+  A matching OpenSSH rule that redirects the endpoint or requires a proxy stops the attempt and reports the reason in the application log.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
 - `Connection > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
 - Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.

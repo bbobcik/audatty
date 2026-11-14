@@ -20,6 +20,7 @@ import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeStatus;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
+import org.apache.sshd.client.config.hosts.ConfigFileHostEntryResolver;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.server.Environment;
@@ -88,7 +89,8 @@ class SshTelemetrySinksTest {
     }
 
     private static void assertSafeTelemetry(String text) {
-        assertThat(text).doesNotContain(MARKER, REJECTED_MARKER);
+        assertThat(text).contains("reason=OPENSSH_PROXY_RULE", "A matching OpenSSH ProxyJump or ProxyCommand rule requires a proxy.")
+                .doesNotContain(MARKER, REJECTED_MARKER);
         for (String purpose : PURPOSES) {
             assertThat(text).containsSubsequence(
                     "SSH authentication purpose=" + purpose + " status=STARTED",
@@ -102,11 +104,27 @@ class SshTelemetrySinksTest {
         public static void main(String[] arguments) throws Exception {
             AudattyLogging.bootstrap();
             assertNoLibraryFormatting();
+            rejectUnreviewedProxy();
             runConnections(Boolean.parseBoolean(arguments[0]));
             var records = AudattyLogging.internalLogBuffer().snapshot().chronologicalMessages();
             assertSafeTelemetry(String.join("\n", records.stream().map(InternalLogRecord::message).toList()));
             assertThat(records).allSatisfy(record -> assertThat(record.throwableText()).doesNotContain(MARKER, REJECTED_MARKER));
             assertThat(new DiagnosticsMcpOperations(new AppMcpSessionRegistry()).readInternalLogs()).isEmpty();
+        }
+
+        private static void rejectUnreviewedProxy() throws Exception {
+            var config = Files.writeString(Path.of(System.getProperty("user.home"), "ssh-config"),
+                    "Host 127.0.0.1\n    ProxyCommand " + MARKER + "\n");
+            var factory = new SshClientFactory() {
+                @Override
+                protected HostConfigEntryResolver hostConfigResolver() {
+                    return new ConfigFileHostEntryResolver(config);
+                }
+            };
+            var connector = new ApacheMinaSshShellSessionConnector(factory, null);
+            var parameters = new SshConnectionParameters(LOOPBACK, 3022, "fixture-user", new SshAuthentication.Password(new char[0]));
+            assertThatThrownBy(() -> connector.connect(parameters, new TerminalSize(80, 24), _ -> {}))
+                    .isInstanceOf(java.io.IOException.class).hasMessageNotContaining(MARKER);
         }
 
         private static void assertNoLibraryFormatting() {
@@ -169,10 +187,18 @@ class SshTelemetrySinksTest {
                 var pins = new FileKnownHostsStore(home.resolve("fixture-known-hosts"));
                 pins.store(HostKeyIdentity.fromPublicKey(LOOPBACK, port, hostKey.getPublic()));
                 var hostPolicy = new HostKeyPolicy(pins, _ -> HostKeyDecision.REJECT);
+                var matchingConfig = Files.writeString(home.resolve("matching-ssh-config"), """
+                        Host 127.0.0.1
+                            IdentityFile profile-key
+                            CertificateFile other-certificate
+                            IdentityAgent other-agent
+                        Host *
+                            IdentityFile wildcard-key
+                        """);
                 var clients = new SshClientFactory() {
                     @Override
                     protected HostConfigEntryResolver hostConfigResolver() {
-                        return HostConfigEntryResolver.EMPTY;
+                        return new ConfigFileHostEntryResolver(matchingConfig);
                     }
                 };
                 var good = parameters(port, MARKER);

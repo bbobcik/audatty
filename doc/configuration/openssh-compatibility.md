@@ -4,6 +4,8 @@ Audatty reads OpenSSH configuration at startup as an external source.
 The Effective Settings view shows the profile Audatty will use alongside the results of a read-only OpenSSH review.
 Review values that differ are marked in the view.
 Existing source-qualified IDs, overlays, destinations, and host-key checks stay on the established launch path.
+Audatty uses the credential selected in the profile even when matching OpenSSH rules list additional keys, certificates, or an agent.
+A matching rule that redirects the reviewed endpoint or requires a proxy stops the attempt with a reason in the dialog and application log.
 Aliases found only in included files are available to the review resolver for existing aliases and do not become new launch profiles.
 For legacy quoted or wildcard-only profile labels, the review requires a literal alias.
 
