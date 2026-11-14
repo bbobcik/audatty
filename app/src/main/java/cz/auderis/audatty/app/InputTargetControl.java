@@ -19,6 +19,7 @@ final class InputTargetControl extends JPanel {
 
     private final JLabel label = new JLabel();
     private transient Binding binding;
+    private transient Runnable stateChanged = () -> {};
 
     InputTargetControl(Supplier<Optional<ActiveSessionNode>> selectedSession) {
         super(new MigLayout("insets 8, fillx", "[grow][]"));
@@ -38,11 +39,20 @@ final class InputTargetControl extends JPanel {
     void refresh() {
         if (binding == null) {
             label.setText("Target: select a connected session");
-            return;
+        } else {
+            ActiveSessionNode session = binding.session();
+            label.setText("Target: " + session.targetLabel() + (isCurrent() ? "" : " — disconnected or replaced"));
         }
-        ActiveSessionNode session = binding.session();
-        label.setText("Target: " + session.targetLabel() + (binding.current().getAsBoolean() ? "" : " — disconnected or replaced"));
         label.setToolTipText(label.getText());
+        stateChanged.run();
+    }
+
+    boolean isCurrent() {
+        return binding != null && binding.current().getAsBoolean();
+    }
+
+    void onTargetChanged(Runnable listener) {
+        stateChanged = listener;
     }
 
     void submit(Consumer<TerminalSessionCoordinator> operation) {

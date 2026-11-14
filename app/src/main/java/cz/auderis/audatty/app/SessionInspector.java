@@ -22,12 +22,15 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.time.Clock;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
+import java.util.Optional;
 
 /** Live view of a single session, with shell observations separate from its connection identity. */
 final class SessionInspector {
     private SessionInspector() {}
 
-    static JDialog create(JFrame owner, SessionSemanticStateSource source, Runnable openManual,
+    static JDialog create(JFrame owner, String target, SessionSemanticStateSource source,
+                          Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
                           Consumer<SessionCurrentDirectory> openSuggested) {
         var dialog = new JDialog(owner, "Session Inspector", false);
         var summary = new JTextArea(8, 60);
@@ -40,6 +43,8 @@ final class SessionInspector {
                 () -> SftpInitialDirectory.suggested(source.snapshot(), Clock.systemUTC().instant()).ifPresent(openSuggested));
         var reviewCommand = SessionInspectorActionsActions.reviewSftpCommand(actions);
         var review = new SwingActionAdapter(reviewCommand, key -> "Review SFTP Directory");
+        var manualCommand = SessionInspectorActionsActions.openSftpCommand(actions);
+        var manual = new SwingActionAdapter(manualCommand, key -> "Open SFTP…");
         Runnable refresh = () -> {
             var snapshot = source.snapshot();
             String identity = snapshot.identity().map(value -> value.username() + "@" + value.remoteHost()
@@ -53,17 +58,19 @@ final class SessionInspector {
             String outcome = snapshot.lastExitStatus().map(Object::toString).orElse("Unknown");
             String outcomeSource = snapshot.lastExitStatusProvenance()
                     .map(value -> " (" + value.source() + ", observed " + value.observedAt() + ")").orElse("");
-            String text = "Connection\n  " + safe(identity) + "  " + state
+            String text = safe(target) + "\nConnection\n  " + safe(identity) + "  " + state
                     + (connected ? "" : "  (last target)") + "\n\nShell observations\n  Working directory  "
                     + cwd + "\n  Last exit status   " + outcome + outcomeSource;
             replaceIfChanged(summary, text);
             replaceIfChanged(diagnostics, new SessionSemanticDiagnosticsFormatter().format(snapshot));
-            reviewCommand.setEnabled(SftpInitialDirectory.suggested(snapshot, Clock.systemUTC().instant()).isPresent());
+            var blocker = sftpBlocker.get();
+            manualCommand.setEnabled(blocker.isEmpty());
+            reviewCommand.setEnabled(blocker.isEmpty() && SftpInitialDirectory.suggested(snapshot, Clock.systemUTC().instant()).isPresent());
+            manual.putValue(javax.swing.Action.SHORT_DESCRIPTION, blocker.map(UserDiagnostic::message).orElse("Transfer files for this session."));
         };
         var buttons = new JPanel(new MigLayout("insets 8", "[][]"));
         buttons.add(new JButton(review));
-        buttons.add(new JButton(new SwingActionAdapter(
-                SessionInspectorActionsActions.openSftpCommand(actions), key -> "Open SFTP")));
+        buttons.add(new JButton(manual));
         dialog.add(new JScrollPane(summary), BorderLayout.NORTH);
         dialog.add(new JScrollPane(diagnostics), BorderLayout.CENTER);
         dialog.add(buttons, BorderLayout.SOUTH);

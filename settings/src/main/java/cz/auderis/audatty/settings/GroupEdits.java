@@ -68,6 +68,16 @@ public final class GroupEdits {
                 parent -> append(parent, List.of(), List.of(located.profile()))));
     }
 
+    public static ConfigurationTree addProfile(ConfigurationTree tree, GroupIdentity destination, SavedServerProfile profile) {
+        var source = editableSource(tree, destination);
+        var root = source.rootGroup();
+        var parent = writableGroup(root, destination.groupId());
+        var matches = new ArrayList<LocatedProfile>();
+        findProfiles(root, profile.id(), matches);
+        if (!matches.isEmpty()) throw new IllegalArgumentException("A profile with this ID already exists.");
+        return withRoot(tree, source, rewrite(root, parent, group -> append(group, List.of(), List.of(profile))));
+    }
+
     public static ConfigurationTree removeProfile(ConfigurationTree tree, ProfileIdentity profile) {
         var source = editableSource(tree, profile.sourceId());
         var root = source.rootGroup();

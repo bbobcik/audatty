@@ -163,7 +163,7 @@ class InventoryViewsAcceptanceTest {
     }
 
     private static JDialog openFinder(JFrame owner) {
-        owner.getJMenuBar().getMenu(0).getItem(0).doClick(0);
+        GuiWorkspaceFixture.menuItem(owner, "Find Saved Connections…").doClick(0);
         return showingDialog("Find Saved Connections");
     }
 

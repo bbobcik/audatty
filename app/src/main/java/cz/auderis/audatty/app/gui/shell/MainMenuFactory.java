@@ -50,74 +50,45 @@ public final class MainMenuFactory {
             Action credentialMigrationAction,
             Action hostPinsAction,
             Action aboutAction,
-            Action exitAction
+            Action exitAction,
+            Action shortcutHelpAction,
+            Action... viewActions
     ) {
-        JMenuBar menuBar = new JMenuBar();
+        var menuBar = new JMenuBar();
+        var audatty = menu("Audatty", preferencesAction, exitAction);
+        var connections = menu("Connections", findProfilesAction, actions.connect(), actions.openProfile(), actions.editProfile(),
+                fileInventoryAction, actions.addGroup(), renameGroupAction, moveGroupAction, removeGroupAction,
+                actions.addServer(), actions.removeProfile(), actions.duplicateNode(), actions.moveUp(), actions.moveDown(),
+                environmentAction, manageTagsAction, editTagsAction, tagRelationshipsAction);
+        connections.addSeparator();
+        connections.add(new JMenuItem(saveWorkspaceAction));
+        connections.add(new JMenuItem(restoreWorkspaceAction));
 
-        JMenu connection = new JMenu("Connection");
-        connection.add(new JMenuItem(findProfilesAction));
-        connection.add(new JMenuItem(actions.connect()));
-        connection.add(new JMenuItem(actions.disconnect()));
-        connection.add(new JMenuItem(actions.reconnect()));
-        connection.add(new JMenuItem(actions.closeSession()));
-        connection.add(new JMenuItem(environmentAction));
-        connection.add(new JMenuItem(probesAction));
-        connection.add(new JMenuItem(canaryProbesAction));
-        connection.add(new JMenuItem(tunnelAction));
-        connection.addSeparator();
-        connection.add(new JMenuItem(actions.addGroup()));
-        connection.add(new JMenuItem(renameGroupAction));
-        connection.add(new JMenuItem(moveGroupAction));
-        connection.add(new JMenuItem(removeGroupAction));
-        connection.add(new JMenuItem(fileInventoryAction));
-        connection.add(new JMenuItem(editTagsAction));
-        connection.add(new JMenuItem(actions.addServer()));
-        connection.add(new JMenuItem(actions.duplicateNode()));
-        connection.add(new JMenuItem(actions.moveUp()));
-        connection.add(new JMenuItem(actions.moveDown()));
-        connection.addSeparator();
-        connection.add(new JMenuItem(exitAction));
+        var session = menu("Session", actions.disconnect(), actions.reconnect(), actions.closeSession(), actions.sftp(),
+                actions.sessionDiagnostics(), actions.commandEditor(), actions.inputSequences(), actions.sensitiveInput());
+        session.addSeparator();
+        addItems(session, actions.copy(), actions.paste(), captureAction, commandHistoryAction);
+        session.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
 
-        JMenu terminal = new JMenu("Terminal");
-        terminal.add(new JMenuItem(actions.copy()));
-        terminal.add(new JMenuItem(captureAction));
-        terminal.add(new JMenuItem(commandHistoryAction));
-        terminal.add(new JMenuItem(actions.paste()));
-        terminal.add(new JMenuItem(findAction));
-        terminal.add(new JMenuItem(searchSessionsAction));
-        terminal.add(new JMenuItem(actions.commandEditor()));
-        terminal.add(new JMenuItem(actions.inputSequences()));
-        terminal.add(new JMenuItem(actions.sensitiveInput()));
-        terminal.add(new JMenuItem(actions.sessionDiagnostics()));
-        terminal.addSeparator();
-        terminal.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
-
-        JMenu view = new JMenu("View");
-        view.add(new JMenuItem(preferencesAction));
-        view.add(new JMenuItem(manageTagsAction));
-        view.add(new JMenuItem(tagRelationshipsAction));
-        view.add(new JMenuItem(focusConnectionTreeAction));
-        view.add(new JMenuItem(saveWorkspaceAction));
-        view.add(new JMenuItem(restoreWorkspaceAction));
+        var view = menu("View", focusConnectionTreeAction, findAction, searchSessionsAction);
         view.add(new JCheckBoxMenuItem(actions.presentationMode()));
-
-        JMenu diagnostics = new JMenu("Diagnostics");
-        diagnostics.add(new JMenuItem(diagnosticsAction));
-        diagnostics.add(new JMenuItem(liveCommunicationAction));
-        diagnostics.add(new JMenuItem(incidentEvidenceAction));
-
-        JMenu help = new JMenu("Help");
-        help.add(diagnostics);
-        help.add(new JMenuItem(mcpStatusAction));
-        help.add(new JMenuItem(resetMcpAccessAction));
-        help.add(new JMenuItem(credentialMigrationAction));
-        help.add(new JMenuItem(hostPinsAction));
-        help.add(new JMenuItem(aboutAction));
-
-        menuBar.add(connection);
-        menuBar.add(terminal);
-        menuBar.add(view);
-        menuBar.add(help);
+        for (Action action : viewActions) {
+            view.add(action.getValue(Action.SELECTED_KEY) == null ? new JMenuItem(action) : new JCheckBoxMenuItem(action));
+        }
+        var tools = menu("Tools", probesAction, canaryProbesAction, tunnelAction, diagnosticsAction, liveCommunicationAction,
+                incidentEvidenceAction, hostPinsAction, credentialMigrationAction, mcpStatusAction, resetMcpAccessAction);
+        var help = menu("Help", aboutAction, shortcutHelpAction);
+        for (JMenu group : new JMenu[]{audatty, connections, session, view, tools, help}) menuBar.add(group);
         return menuBar;
+    }
+
+    private static JMenu menu(String title, Action... actions) {
+        var menu = new JMenu(title);
+        addItems(menu, actions);
+        return menu;
+    }
+
+    private static void addItems(JMenu menu, Action... actions) {
+        for (Action action : actions) menu.add(new JMenuItem(action));
     }
 }

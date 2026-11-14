@@ -23,6 +23,10 @@ public record MainWindowActionSet(
         Action duplicateNode,
         Action moveUp,
         Action moveDown,
-        Action deleteNode
+        Action deleteNode,
+        Action openProfile,
+        Action editProfile,
+        Action sftp,
+        Action removeProfile
 ) {
 }

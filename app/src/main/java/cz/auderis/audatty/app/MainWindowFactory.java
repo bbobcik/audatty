@@ -13,8 +13,10 @@ import cz.auderis.audatty.app.gui.config.GroupConfigurationModel;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationController;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationPanelFactory;
 import cz.auderis.audatty.app.gui.config.ServerConfigurationModel;
+import cz.auderis.audatty.app.gui.config.TemporaryConnectionPanel;
 import cz.auderis.audatty.app.gui.connection.ConnectionManagerModel;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.app.gui.connection.ConnectionTreeActions;
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
@@ -110,6 +112,7 @@ import javax.swing.JFrame;
 import javax.swing.JMenuBar;
 import javax.swing.MenuSelectionManager;
 import javax.swing.JOptionPane;
+import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
@@ -180,6 +183,10 @@ public final class MainWindowFactory {
     private final Provider<StatusBarPanel> statusBarPanelProvider;
 
     private Action connectAction;
+    private Action openProfileAction;
+    private Action editProfileAction;
+    private Action removeProfileAction;
+    private Action sftpAction;
     private Action disconnectAction;
     private Action reconnectAction;
     private Action closeSessionAction;
@@ -380,7 +387,7 @@ public final class MainWindowFactory {
                 showSelectedNode(frame);
             }
         });
-        installTreeActivation(frame);
+        ConnectionTreeActions.install(connectionTree, path -> activateTreeRow(frame, path), path -> treeRowMenu(frame, path));
         observeInputFocus(frame);
 
         presentationPalettePanel = new PresentationPalettePanel(this::setPresentationKeystrokeMode);
@@ -407,21 +414,50 @@ public final class MainWindowFactory {
         return shellPanel;
     }
 
-    private void installTreeActivation(JFrame frame) {
-        connectionTree.getInputMap().put(javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "activate-row");
-        connectionTree.getActionMap().put("activate-row", action("Open selected row", () -> activateTreeRow(frame)));
-        connectionTree.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mouseClicked(java.awt.event.MouseEvent event) {
-                var path = connectionTree.getPathForLocation(event.getX(), event.getY());
-                if (SwingUtilities.isLeftMouseButton(event) && event.getClickCount() == 2 && path != null
-                        && path.equals(connectionTree.getSelectionPath())) activateTreeRow(frame);
-            }
-        });
+    private void activateTreeRow(JFrame frame, TreePath path) {
+        var row = (DefaultMutableTreeNode) path.getLastPathComponent();
+        switch (row.getUserObject()) {
+            case ActiveSessionNode session -> activateSession(session, true);
+            case ServerNode server when !server.isTemporary() -> reviewConnection(frame,
+                    new ConnectionOpenIntent(connectionNodeKey(server)), true);
+            default -> showEditor(frame, row);
+        }
     }
 
-    private void activateTreeRow(JFrame frame) {
-        if (selectedUserObject().orElse(null) instanceof ActiveSessionNode session) activateSession(session, true);
-        else showSelectedNode(frame);
+    private JPopupMenu treeRowMenu(JFrame frame, TreePath path) {
+        var row = (DefaultMutableTreeNode) path.getLastPathComponent();
+        var menu = new JPopupMenu();
+        var key = connectionNodeKey(row.getUserObject());
+        switch (row.getUserObject()) {
+            case ActiveSessionNode session when !session.isRetiring() -> {
+                menu.add(workspaceAction("Activate Session", () -> findSessionById(session.id).ifPresent(current -> activateSession(current, true))));
+                menu.add(action("Close Session…", () -> findSessionById(session.id).ifPresent(current -> requestCloseSession(frame, current))));
+            }
+            case ServerNode server when server.isTemporary() -> {
+                menu.add(action("Show Temporary Connection", () -> showEditor(frame, row)));
+                menu.add(action("Save as Profile…", () -> saveTemporaryAsProfile(frame, server)));
+            }
+            case ServerNode server -> {
+                menu.add(action("Open Session…", () -> reviewConnection(frame, new ConnectionOpenIntent(key), true)));
+                menu.add(action("Edit Profile…", () -> uniqueProfileRow(key).ifPresent(current -> showEditor(frame, current))));
+                if (server.persisted()) menu.add(action("Remove Profile…",
+                        () -> uniqueProfileRow(key).ifPresent(current -> removeProfile(frame, current, (ServerNode) current.getUserObject()))));
+            }
+            case GroupNode group -> menu.add(action("Show Group", () -> {
+                var current = group.persisted ? uniqueGroupNode(groupIdentity(group)) : findNode(group);
+                if (current != null) showEditor(frame, current);
+            }));
+            default -> { }
+        }
+        return menu;
+    }
+
+    private boolean showEditor(JFrame frame, DefaultMutableTreeNode row) {
+        if (row.getRoot() != rootTreeNode) return false;
+        if (workspaceOwner != row.getUserObject() && !canLeaveEditor()) return false;
+        revealConnectionNode(row);
+        showSelectedNode(frame);
+        return true;
     }
 
     private void observeInputFocus(JFrame frame) {
@@ -527,7 +563,12 @@ public final class MainWindowFactory {
                 action("Credential Migration", () -> CredentialMigrationDialog.show(frame, settingsStore, shutdown::acceptsSessions)),
                 action("SSH Host Pins…", () -> HostPinsDialog.show(frame, knownHosts)),
                 aboutAction,
-                exitAction);
+                exitAction,
+                workspaceAction("Keyboard Shortcuts…", () -> ResizableOptionPane.showMessageDialog(frame,
+                        "Ctrl+Shift+L   Focus the connection tree\nCtrl+Shift+P   Find saved connections\n"
+                                + "Ctrl+Shift+F   Find in terminal\nEnter   Open the focused tree row\n"
+                                + "Shift+F10   Show actions for the focused row",
+                        "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)));
     }
 
     /**
@@ -538,6 +579,14 @@ public final class MainWindowFactory {
             return;
         }
         connectAction = action("New Connection", () -> showConnectFlow(frame));
+        openProfileAction = action("Open Session…", () -> selectedUserObject().filter(ServerNode.class::isInstance)
+                .map(this::connectionNodeKey).ifPresent(key -> reviewConnection(frame, new ConnectionOpenIntent(key), true)));
+        editProfileAction = action("Edit Profile…", () -> selectedUserObject().filter(ServerNode.class::isInstance)
+                .map(this::connectionNodeKey).flatMap(this::uniqueProfileRow).ifPresent(row -> showEditor(frame, row)));
+        removeProfileAction = action("Remove Profile…", () -> selectedTreeNode().ifPresent(row -> {
+            if (row.getUserObject() instanceof ServerNode server && server.persisted()) removeProfile(frame, row, server);
+        }));
+        sftpAction = action("Open SFTP…", () -> selectedSession().ifPresent(session -> openInspectorSftp(frame, session, null)));
         disconnectAction = action("Disconnect Selected Session", this::disconnectSelectedSession);
         reconnectAction = action("Reconnect Selected Session", this::reconnectSelectedSession);
         closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
@@ -558,7 +607,7 @@ public final class MainWindowFactory {
         commandEditorAction = action("Command Editor", () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
         sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
-        sessionDiagnosticsAction = action("Session Diagnostics", () -> showSessionDiagnostics(frame));
+        sessionDiagnosticsAction = action("Session Inspector", () -> showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
         addGroupAction = action("Add Group", () -> addGroup(frame));
@@ -590,7 +639,11 @@ public final class MainWindowFactory {
                 duplicateNodeAction,
                 moveUpAction,
                 moveDownAction,
-                deleteNodeAction);
+                deleteNodeAction,
+                openProfileAction,
+                editProfileAction,
+                sftpAction,
+                removeProfileAction);
     }
 
     /**
@@ -854,6 +907,9 @@ public final class MainWindowFactory {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port());
             if (serverNode.inventoryTarget != null) {
                 sessionWorkspace.showConfiguration(fileInventoryProfilePanel(frame, serverNode));
+            } else if (serverNode.isTemporary()) {
+                sessionWorkspace.showConfiguration(new TemporaryConnectionPanel(endpoint(serverNode.profile),
+                        action("Save as Profile…", () -> saveTemporaryAsProfile(frame, serverNode))));
             } else {
                 sessionWorkspace.showConfiguration(serverNode.persisted()
                         ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController(serverNode))
@@ -970,7 +1026,7 @@ public final class MainWindowFactory {
 
             @Override
             public void openSession(JFrame frame, ServerConfigurationModel server) {
-                MainWindowFactory.this.openSession(frame, (ServerNode) server);
+                reviewConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server)), true);
             }
 
             @Override
@@ -1103,15 +1159,53 @@ public final class MainWindowFactory {
      * Coordinates the add server helper behavior for the surrounding workflow.
      */
     private void addServer(JFrame frame) {
+        if (!canLeaveEditor()) return;
         selectedGroupTreeNode().ifPresent(parent -> {
             SavedServerProfile profile = SavedServerProfile.password("New Server", "localhost", 22, "");
-            DefaultMutableTreeNode child = new DefaultMutableTreeNode(new ServerNode(profile, true));
-            parent.add(child);
-            treeModel.nodesWereInserted(parent, new int[] { parent.getIndex(child) });
-            connectionTree.setSelectionPath(new TreePath(child.getPath()));
-            log.info("Saved server added serverId={} name={} host={} port={}", profile.id(), profile.name(), profile.host(), profile.port());
-            saveSettings(frame);
+            storeNewProfile(frame, parent, profile, true);
         });
+    }
+
+    private void saveTemporaryAsProfile(JFrame frame, ServerNode temporary) {
+        var row = findNode(temporary);
+        if (row == null || !temporary.isTemporary()) return;
+        var reviewed = temporary.profile;
+        var name = new javax.swing.JTextField(reviewed.name(), 28);
+        var naming = new javax.swing.JLabel("Profile name");
+        naming.setLabelFor(name);
+        var details = new javax.swing.JTextArea(endpoint(reviewed) + "\nAuthentication: "
+                + java.util.Objects.toString(reviewed.authentication(), "Inherited"), 2, 34);
+        details.setEditable(false);
+        Object[] options = {"Save Profile", "Cancel"};
+        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{naming, name, details},
+                "Save as Profile", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
+                null, options, options[1]) != 0 || findNode(temporary) != row || temporary.profile != reviewed) return;
+        try {
+            var created = new SavedServerProfile("", name.getText().strip(), reviewed.host(), reviewed.port(), reviewed.username(),
+                    reviewed.authentication(), reviewed.privateKeyFile(), "", reviewed.terminalPreferences());
+            if (storeNewProfile(frame, internalRootTreeNode, created, false)) {
+                statusBarPanel.setStatusText("Saved profile " + created.name() + " for future connections and workspaces.");
+            }
+        } catch (IllegalArgumentException rejected) {
+            configurationProblem(frame, "Save temporary connection", "INVALID_PROFILE",
+                    "Enter a profile name and check the connection endpoint.");
+        }
+    }
+
+    private boolean storeNewProfile(JFrame frame, DefaultMutableTreeNode parent, SavedServerProfile profile, boolean edit) {
+        var base = settings;
+        var parentGroup = (GroupNode) parent.getUserObject();
+        try {
+            var tree = GroupEdits.addProfile(base.configurationTree(), groupIdentity(parentGroup), profile);
+            var child = new DefaultMutableTreeNode(new ServerNode(profile, true));
+            if (!commitConnectionEdit(frame, frame, base, tree, () ->
+                    treeModel.insertNodeInto(child, parent, parent.getChildCount()))) return false;
+            if (edit) showEditor(frame, child);
+            return true;
+        } catch (IllegalArgumentException rejected) {
+            configurationProblem(frame, "Add profile", "PROFILE_ADD_REJECTED", "Select a unique local group and try again.");
+            return false;
+        }
     }
 
     /**
@@ -1517,6 +1611,7 @@ public final class MainWindowFactory {
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
+            refreshInputWindows(sessionNode);
             mcpSessionRegistry.updateStatus(sessionNode.id, status.connectionState(), status.alternateScreen(), sessionNode.terminalPanel.specialKeysSentToServer());
             DefaultMutableTreeNode sessionTreeNode = findNode(sessionNode);
             if (sessionTreeNode != null) {
@@ -1871,6 +1966,7 @@ public final class MainWindowFactory {
         mcpSessionRegistry.remove(session.id);
         CompletionStage<Void> cleanup = session.coordinator.closeAsync();
         session.retirement = cleanup;
+        refreshInputWindows(session);
         var closing = findNode(session);
         if (closing != null) treeModel.nodeChanged(closing);
         if (workspaceOwner == session) {
@@ -2115,45 +2211,74 @@ public final class MainWindowFactory {
     private void showSessionDiagnostics(JFrame frame) {
         log.info("Session diagnostics requested");
         selectedSession().ifPresent(session -> showSessionDialog(session,
-                SessionInspector.create(frame, session.coordinator.semanticStateSource(),
+                SessionInspector.create(frame, session.targetLabel(), session.coordinator.semanticStateSource(),
+                        () -> sessionSftpBlocker(session),
                         () -> openInspectorSftp(frame, session, null),
                         directory -> openInspectorSftp(frame, session, directory))));
     }
 
+    private Optional<ServerNode> serverFor(Object target) {
+        if (target instanceof ServerNode server && findNode(server) != null) return Optional.of(server);
+        var node = target instanceof ActiveSessionNode active ? findNode(active) : null;
+        if (node != null
+                && node.getParent() instanceof DefaultMutableTreeNode parent && parent.getUserObject() instanceof ServerNode server) {
+            return Optional.of(server);
+        }
+        return Optional.empty();
+    }
+
+    Optional<ServerNode> profileFor(Object target) {
+        return serverFor(target).filter(server -> !server.isTemporary() && inventoryCurrent(server)
+                && uniqueProfileRow(connectionNodeKey(server)).isPresent());
+    }
+
+    Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session) {
+        if (session == null || !sessions.contains(session) || !session.coordinator.captureInputTarget().getAsBoolean()) {
+            return Optional.of(UserDiagnostic.safe("Open SFTP", "Select a connected session, or reconnect the current session."));
+        }
+        var server = serverFor(session).filter(this::inventoryCurrent).orElse(null);
+        var binding = session.coordinator.executionContext().binding().orElse(null);
+        if (server == null || binding == null || !binding.routeName().isBlank() || binding.verifiedPath().size() != 1) {
+            return Optional.of(UserDiagnostic.safe("Open SFTP", "Open a verified direct SSH session to use SFTP."));
+        }
+        var profile = server.profile;
+        if (!binding.host().equalsIgnoreCase(profile.host()) || binding.port() != profile.port()
+                || (!profile.username().isBlank() && !binding.account().equals(profile.username()))) {
+            return Optional.of(UserDiagnostic.safe("Open SFTP", "The saved destination changed. Reconnect to that profile before using SFTP."));
+        }
+        return Optional.empty();
+    }
+
     private void openInspectorSftp(JFrame frame, ActiveSessionNode session,
                                    SessionCurrentDirectory directory) {
+        var blocker = sessionSftpBlocker(session);
+        if (blocker.isPresent()) {
+            configurationProblem(frame, "Open SFTP", "SFTP_TARGET_UNAVAILABLE", blocker.get().message());
+            return;
+        }
+        var server = serverFor(session).orElseThrow();
+        var reviewed = server.profile;
         BooleanSupplier live = session.coordinator.captureInputTarget();
-        DefaultMutableTreeNode node = findNode(session);
-        if (!live.getAsBoolean() || node == null || !(node.getParent() instanceof DefaultMutableTreeNode parent)
-                || !(parent.getUserObject() instanceof ServerNode server)) {
+        BooleanSupplier permitted = () -> live.getAsBoolean() && shutdown.acceptsSessions() && server.profile == reviewed
+                && sessionSftpBlocker(session).isEmpty();
+        if (directory != null && !SessionInspector.confirmDirectory(frame, session.targetLabel(), directory)) {
             return;
         }
-        if (directory != null && !SessionInspector.confirmDirectory(frame, session.title, directory)) {
-            return;
-        }
-        var snapshot = session.coordinator.semanticStateSource().snapshot();
-        connectionParameters(frame, server, () -> live.getAsBoolean() && shutdown.acceptsSessions())
-                .filter(parameters -> live.getAsBoolean() && shutdown.acceptsSessions())
-                .filter(parameters -> snapshot.identity().filter(identity -> identity.remoteHost().equalsIgnoreCase(parameters.host())
-                        && identity.remotePort() == parameters.port() && identity.username().equals(parameters.username())).isPresent())
+        connectionParameters(frame, server, permitted)
+                .filter(parameters -> permitted.getAsBoolean())
+                .filter(parameters -> session.coordinator.executionContext().binding().filter(binding ->
+                        binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
+                                && binding.account().equals(parameters.username())).isPresent())
                 .ifPresent(parameters -> {
-                    var latest = reviewableSftpDirectory(session, parameters, live);
+                    var latest = reviewableSftpDirectory(session, parameters, permitted);
                     new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(server, activity))
                             .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
-                                    () -> reviewableSftpDirectory(session, parameters, live));
+                                    () -> reviewableSftpDirectory(session, parameters, permitted));
                 });
     }
 
     private void showConnectionProbes(JFrame frame) {
-        var selected = selectedUserObject();
-        ServerNode server = selected.filter(ServerNode.class::isInstance).map(ServerNode.class::cast).orElse(null);
-        if (server == null && selected.orElse(null) instanceof ActiveSessionNode session) {
-            var node = findNode(session);
-            if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
-                    && parent.getUserObject() instanceof ServerNode source) {
-                server = source;
-            }
-        }
+        var server = selectedUserObject().flatMap(this::profileFor).orElse(null);
         if (server == null) {
             ResizableOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
                     "Connection Probes", JOptionPane.INFORMATION_MESSAGE);
@@ -2196,7 +2321,7 @@ public final class MainWindowFactory {
     }
 
     private void showNamedTunnels(JFrame frame) {
-        var server = selectedUserObject().filter(ServerNode.class::isInstance).map(ServerNode.class::cast).orElse(null);
+        var server = selectedUserObject().flatMap(this::profileFor).orElse(null);
         if (server == null) {
             NamedForwardingDialog.show(frame, namedForwarding, "", "", List.of(), Optional::empty, () -> false);
             return;
@@ -2321,13 +2446,20 @@ public final class MainWindowFactory {
                         copyAction, captureAction, commandHistoryAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
-                        liveCommunicationAction)) {
+                        liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction)) {
                     action.setEnabled(false);
                 }
             }
             return;
         }
         Optional<ActiveSessionNode> selectedSession = selectedSession();
+        boolean savedProfile = selectedUserObject().filter(ServerNode.class::isInstance).flatMap(this::profileFor).isPresent();
+        openProfileAction.setEnabled(savedProfile);
+        editProfileAction.setEnabled(savedProfile);
+        removeProfileAction.setEnabled(savedProfile && selectedUserObject().orElse(null) instanceof ServerNode server && server.persisted());
+        var sftpBlocker = sessionSftpBlocker(selectedSession.orElse(null));
+        sftpAction.setEnabled(sftpBlocker.isEmpty());
+        sftpAction.putValue(Action.SHORT_DESCRIPTION, sftpBlocker.map(UserDiagnostic::message).orElse("Transfer files for this session."));
         boolean hasSelectedSession = selectedSession.isPresent();
         disconnectAction.setEnabled(selectedSession.map(session -> session.coordinator.canDisconnect())
                                                    .orElse(false));
@@ -2374,7 +2506,7 @@ public final class MainWindowFactory {
             case ActiveSessionNode session -> !session.isRetiring();
             case ServerNode server -> server.persisted() && !pendingProfileRemovals.contains(server);
             case GroupNode group -> group.persisted && selectedTreeNode().filter(node -> !isProtectedRootNode(node)).isPresent();
-            default -> false;
+            case null, default -> false;
         });
     }
 
@@ -2443,12 +2575,21 @@ public final class MainWindowFactory {
             }
             activeSessions(node).forEach(session -> {
                 session.coordinator.setEnvironment(environment);
+                refreshInputWindows(session);
                 session.view().setAppearance(session.appearance());
                 PresentationWindow.updateSourceAppearance(session.terminalPanel, session.appearance());
                 var row = findNode(session);
                 if (row != null) treeModel.nodeChanged(row);
                 if (workspaceOwner == session) updateStatus(session);
             });
+        }
+    }
+
+    private void refreshInputWindows(ActiveSessionNode session) {
+        if (commandEditorDialog != null) commandEditorDialog.refreshTarget();
+        if (inputSequenceDialog != null) inputSequenceDialog.refreshTarget();
+        for (var dialog : session.dialogs) {
+            if (dialog instanceof CommandEditorDialog editor && editor != commandEditorDialog) editor.refreshTarget();
         }
     }
 
@@ -2461,17 +2602,8 @@ public final class MainWindowFactory {
             ConnectionInventoryDialog.show(frame, new ConnectionInventoryDialog.Actions(
                 () -> captureOrganizationInventory(frame),
                 result -> revealInventoryResult(frame, result),
-                result -> {
-                    if (!revealInventoryResult(frame, result)) {
-                        return false;
-                    }
-                    var node = ConnectionInventory.resolve(rootTreeNode, result).orElse(null);
-                    if (node == null || !inventoryAdmission(frame, (ServerNode) node.getUserObject())) {
-                        return false;
-                    }
-                    reviewExternalConnection(frame, new ConnectionOpenIntent(result.key()));
-                    return true;
-                },
+                result -> ConnectionInventory.resolve(rootTreeNode, result).isPresent()
+                        && reviewConnection(frame, new ConnectionOpenIntent(result.key()), true).isPresent(),
                 () -> settings.configurationTree().organization().tags(),
                 (results, dialog) -> editConnectionTags(frame, dialog, results, Set.of()),
                 dialog -> manageConnectionTags(frame, dialog),
@@ -2575,10 +2707,7 @@ public final class MainWindowFactory {
                     "That profile changed or is unavailable. Choose a current result.");
             return false;
         }
-        if (!canLeaveEditor()) return false;
-        revealConnectionNode(node);
-        showSelectedNode(frame);
-        return true;
+        return showEditor(frame, node);
     }
 
     private List<cz.auderis.audatty.settings.TagDefinition> tagsForTreeNode(DefaultMutableTreeNode node) {
@@ -2737,6 +2866,7 @@ public final class MainWindowFactory {
                 publishMcpProfileAuthority();
                 connectionTree.repaint();
             } catch (RuntimeException publicationFailure) {
+                log.warn("Connection settings publication failed type={}", publicationFailure.getClass().getSimpleName());
                 recoverConnectionPublication(owner, candidate, localServers);
             }
             log.info("Connection organization saved");
@@ -2845,6 +2975,7 @@ public final class MainWindowFactory {
             connectionTree.repaint();
             connectionSettingsRecoveryFailed = false;
         } catch (RuntimeException reconciliationFailure) {
+            log.warn("Connection tree recovery failed type={}", reconciliationFailure.getClass().getSimpleName());
             mcpSessionRegistry.replaceProfiles(java.util.Map.of());
         }
         if (connectionSettingsRecoveryFailed) {
@@ -3056,40 +3187,55 @@ public final class MainWindowFactory {
     }
 
     void reviewExternalConnection(JFrame frame, ConnectionOpenIntent intent) {
+        reviewConnection(frame, intent, true);
+    }
+
+    private Optional<DefaultMutableTreeNode> uniqueProfileRow(ConnectionNodeKey key) {
         var nodes = java.util.Collections.list(rootTreeNode.depthFirstEnumeration()).stream()
                 .filter(DefaultMutableTreeNode.class::isInstance).map(DefaultMutableTreeNode.class::cast)
-                .filter(node -> node.getUserObject() instanceof ServerNode server && connectionNodeKey(server).equals(intent.profile()))
+                .filter(node -> node.getUserObject() instanceof ServerNode server && !server.isTemporary()
+                        && connectionNodeKey(server).equals(key))
+                .limit(2)
                 .toList();
-        if (nodes.size() != 1 || !shutdown.acceptsSessions()) {
+        return nodes.size() == 1 ? Optional.of(nodes.getFirst()) : Optional.empty();
+    }
+
+    Optional<ActiveSessionNode> reviewConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate) {
+        if (!shutdown.acceptsSessions() || (activate && !canLeaveEditor())) return Optional.empty();
+        var node = uniqueProfileRow(intent.profile()).orElse(null);
+        if (node == null) {
             configurationProblem(frame, "Open saved connection", "PROFILE_REFERENCE_UNAVAILABLE",
                     "The connection reference is unavailable or ambiguous. Open Find Saved Connections and select a current profile by source.");
-            return;
+            return Optional.empty();
         }
-        var node = nodes.getFirst();
         var server = (ServerNode) node.getUserObject();
-        if (!inventoryAdmission(frame, server)) {
-            return;
-        }
+        if (!inventoryAdmission(frame, server)) return Optional.empty();
         var profile = server.profile;
-        aliasTreeModel.reveal(node);
-        var path = new TreePath(node.getPath());
-        connectionTree.setSelectionPath(path);
-        connectionTree.scrollPathToVisible(path);
+        var effective = effectiveSettings(server);
+        var environment = localEnvironment(server);
+        BooleanSupplier current = () -> shutdown.acceptsSessions() && findNode(server) == node
+                && server.profile == profile && effectiveSettings(server).equals(effective)
+                && localEnvironment(server) == environment
+                && uniqueProfileRow(intent.profile()).filter(candidate -> candidate == node).isPresent();
         Object[] options = { "Connect", "Cancel" };
-        int response = ResizableOptionPane.showOptionDialog(frame, "Connect to " + profile.username() + "@" + profile.host() + ":" + profile.port() + "?",
+        var destination = new javax.swing.JTextField(endpoint(profile));
+        destination.setEditable(false);
+        int response = ResizableOptionPane.showOptionDialog(frame,
+                new Object[]{"Connect to this saved profile?", destination, "Environment: " + environment},
                 "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]);
-        if (response != 0 || !shutdown.acceptsSessions()) {
-            return;
-        }
-        if (!inventoryAdmission(frame, server)) {
-            return;
-        }
-        if (findNode(server) != node || server.profile != profile) {
+        if (response != 0 || !shutdown.acceptsSessions() || !inventoryAdmission(frame, server)) return Optional.empty();
+        if (!current.getAsBoolean()) {
             configurationProblem(frame, "Open saved connection", "PROFILE_CHANGED_DURING_REVIEW",
                     "The profile changed during review. Select the current profile and review its destination again.");
-            return;
+            return Optional.empty();
         }
-        openSession(frame, server);
+        return openSession(frame, server, Optional.empty(), current, activate);
+    }
+
+    private static String endpoint(SavedServerProfile profile) {
+        String host = profile.host();
+        if (host.indexOf(':') >= 0 && !host.startsWith("[")) host = "[" + host + "]";
+        return (profile.username().isBlank() ? "" : profile.username() + "@") + host + ":" + profile.port();
     }
 
     private void saveWorkspaceProfiles(JFrame frame) {

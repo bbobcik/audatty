@@ -209,7 +209,7 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Notes:
     - Audatty saves entry labels and IDs in settings JSON.
     - Enter the value each time you send sensitive text.
-    - Use **Help > Credential Migration** for legacy settings with saved values.
+    - Use **Tools > Credential Migration** for legacy settings with saved values.
 
 ## MCP
 
@@ -839,7 +839,7 @@ servers.
 
 ## Active Session Runtime State
 
-Set a saved profile's local environment from `Connection > Set Profile Environment`.
+Set a saved profile's local environment from `Connections > Set Profile Environment`.
 The workspace marks production sessions with a red perimeter and a `PROD` label beside the terminal.
 The perimeter reserves the same space in every environment, including in Presentation Mode.
 The Visual tab's border and tint apply inside the perimeter, and the tint composites over terminal content.

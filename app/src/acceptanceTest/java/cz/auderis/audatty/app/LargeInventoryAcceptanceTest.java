@@ -77,7 +77,7 @@ class LargeInventoryAcceptanceTest {
 
             SwingTestSupport.runOnEdtAndWait(() -> {
                 long open = System.nanoTime();
-                owner.getJMenuBar().getMenu(0).getItem(0).doClick(0);
+                GuiWorkspaceFixture.menuItem(owner, "Find Saved Connections…").doClick(0);
                 var finder = Arrays.stream(owner.getOwnedWindows()).filter(JDialog.class::isInstance).map(JDialog.class::cast)
                         .filter(dialog -> dialog.isShowing() && dialog.getTitle().equals("Find Saved Connections"))
                         .findFirst().orElseThrow();

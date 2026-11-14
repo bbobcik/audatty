@@ -34,6 +34,7 @@ final class CommandEditorDialog extends JDialog {
 
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setContentPane(contentPane());
+        target.onTargetChanged(this::updateButtons);
         pack();
         setLocationRelativeTo(owner);
     }
@@ -65,7 +66,7 @@ final class CommandEditorDialog extends JDialog {
 
     private void updateButtons() {
         final String editorText = editor.getText();
-        boolean canSend = CommandEditorModel.canSend(editorText);
+        boolean canSend = target.isCurrent() && CommandEditorModel.canSend(editorText);
         sendButton.setEnabled(canSend);
         sendEnterButton.setEnabled(canSend);
     }
@@ -88,9 +89,12 @@ final class CommandEditorDialog extends JDialog {
 
     void showDialog() {
         target.refresh();
-        updateButtons();
         setVisible(true);
         editor.requestFocusInWindow();
+    }
+
+    void refreshTarget() {
+        if (isShowing()) target.refresh();
     }
 
     /**

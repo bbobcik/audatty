@@ -63,6 +63,7 @@ final class InputSequenceDialog extends JDialog {
             }
         });
         setContentPane(contentPane());
+        target.onTargetChanged(this::refreshActions);
         getContentPane().setPreferredSize(new Dimension(820, 520));
         pack();
         setLocationRelativeTo(owner);
@@ -171,7 +172,7 @@ final class InputSequenceDialog extends JDialog {
         nameField.setEnabled(selected);
         textArea.setEnabled(selected);
         remove.setEnabled(selected);
-        replay.setEnabled(selected && !textArea.getText().isEmpty() && !reviewing);
+        replay.setEnabled(selected && target.isCurrent() && !textArea.getText().isEmpty() && !reviewing);
         save.setEnabled(isDirty());
         status.setText(isDirty() ? "Unsaved changes" : " ");
     }
@@ -262,6 +263,10 @@ final class InputSequenceDialog extends JDialog {
         target.refresh();
         setVisible(true);
         toFront();
+    }
+
+    void refreshTarget() {
+        if (isShowing()) target.refresh();
     }
 
     private record Draft(String id, String name, String text) {

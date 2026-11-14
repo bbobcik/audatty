@@ -70,6 +70,10 @@ final class ServerNode implements ServerConfigurationModel {
         return persisted;
     }
 
+    boolean isTemporary() {
+        return !persisted && "internal".equals(sourceId);
+    }
+
     @Override
     public String sourceId() {
         return sourceId;

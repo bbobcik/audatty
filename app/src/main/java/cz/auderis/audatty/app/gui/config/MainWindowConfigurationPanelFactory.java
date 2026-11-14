@@ -251,7 +251,7 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(endpoint, "wmin 0, growx, wrap");
         panel.add(new JLabel("MCP access"), "");
         panel.add(mcpAccessPreset, "growx, wrap");
-        JButton connectButton = new JButton("Open Session");
+        JButton connectButton = new JButton("Open Session…");
         connectButton.addActionListener(event -> controller.openSession(frame, server));
         JButton sftpButton = new JButton("SFTP Transfer");
         sftpButton.addActionListener(event -> controller.openSftpTransfer(frame, server));

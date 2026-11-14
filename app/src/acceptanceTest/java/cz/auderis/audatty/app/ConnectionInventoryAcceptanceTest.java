@@ -75,7 +75,7 @@ class ConnectionInventoryAcceptanceTest {
                     assertThat(firstAliasOnly(settingsStore)).isTrue();
                     render(owner, "first-alias");
 
-                    owner.getJMenuBar().getMenu(0).getItem(0).doClick(0);
+                    GuiWorkspaceFixture.menuItem(owner, "Find Saved Connections…").doClick(0);
                     var dialog = Arrays.stream(owner.getOwnedWindows()).filter(JDialog.class::isInstance)
                             .map(JDialog.class::cast).filter(window -> window.isShowing() && window.getTitle().equals("Find Saved Connections"))
                             .findFirst().orElseThrow();
@@ -136,7 +136,7 @@ class ConnectionInventoryAcceptanceTest {
                 var owner = injector.getInstance(MainWindowFactory.class).create();
                 owner.setVisible(true);
                 try {
-                    var action = owner.getJMenuBar().getMenu(0).getItem(0);
+                    var action = GuiWorkspaceFixture.menuItem(owner, "Find Saved Connections…");
                     assertThat(action.getText()).isEqualTo("Find Saved Connections…");
                     assertThat(action.getAccelerator()).isEqualTo(KeyStroke.getKeyStroke(KeyEvent.VK_P,
                             InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));

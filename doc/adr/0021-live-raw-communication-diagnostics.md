@@ -27,7 +27,7 @@ A later feature flag or policy gate can restrict it further.
 
 ## Decision
 
-Add a modeless live communication diagnostics window under `Help -> Diagnostics -> Live communication`.
+Add a modeless live communication diagnostics window under `Tools > Live communication`.
 The neighboring application log action is named `Application log` in the same diagnostics submenu.
 The live communication action operates on the currently selected foreground session.
 Each session owns at most one live communication window.
@@ -73,5 +73,5 @@ traffic.
 
 Unit tests cover bounded capture retention, defensive byte copying, hex dump formatting, packet listener delivery,
 terminal input-source reporting, and displayed-versus-hidden incoming classification.
-The application build verifies that the Help diagnostics submenu and live window wiring compile with the existing Swing
+The application build verifies that the Tools menu and live window wiring compile with the existing Swing
 main-window composition.

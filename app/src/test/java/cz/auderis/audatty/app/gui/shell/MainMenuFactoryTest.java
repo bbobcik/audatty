@@ -24,7 +24,7 @@ class MainMenuFactoryTest {
             1, Live communication
             2, Export Incident Evidence
             """)
-    void shouldPlaceDiagnosticActionsUnderDiagnosticsSubmenu(int menuIndex, String expectedText) {
+    void shouldExposeTasksUnderStableMenus(int menuIndex, String expectedText) {
         // Given
         MainMenuFactory factory = new MainMenuFactory();
 
@@ -59,22 +59,26 @@ class MainMenuFactoryTest {
                 action("Credential Migration"),
                 action("SSH Host Pins"),
                 action("About Audatty"),
-                action("Exit"));
+                action("Exit"),
+                action("Keyboard Shortcuts"));
 
         // Then
-        JMenu helpMenu = menuBar.getMenu(3);
-        assertThat(menuBar.getMenu(0).getItem(7).getText()).isEqualTo("Canary Probes");
-        assertThat(helpMenu.getText()).isEqualTo("Help");
-        assertThat(helpMenu.getItem(0).getText()).isEqualTo("Diagnostics");
-        assertThat(helpMenu.getItem(3).getText()).isEqualTo("Credential Migration");
-        assertThat(helpMenu.getItem(4).getText()).isEqualTo("SSH Host Pins");
-        JMenu diagnosticsMenu = (JMenu) helpMenu.getItem(0);
-        assertThat(diagnosticsMenu.getItem(menuIndex).getText()).isEqualTo(expectedText);
+        assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
+                .mapToObj(index -> menuBar.getMenu(index).getText()))
+                .containsExactly("Audatty", "Connections", "Session", "View", "Tools", "Help");
+        assertThat(menuBar.getMenu(4).getItem(1).getText()).isEqualTo("Canary Probes");
+        assertThat(menuBar.getMenu(4).getItem(3 + menuIndex).getText()).isEqualTo(expectedText);
+        assertThat(menuBar.getMenu(4).getItem(6).getText()).isEqualTo("SSH Host Pins");
+        assertThat(menuBar.getMenu(4).getItem(7).getText()).isEqualTo("Credential Migration");
     }
 
     private static MainWindowActionSet actions() {
         Action action = action("x");
         return new MainWindowActionSet(
+                action,
+                action,
+                action,
+                action,
                 action,
                 action,
                 action,
