@@ -69,7 +69,7 @@ final class WorkspaceBookmarks {
         }
     }
 
-    private static boolean validName(String value) {
+    static boolean validName(String value) {
         return value != null && !value.isBlank() && value.length() <= 64 && value.chars().noneMatch(Character::isISOControl);
     }
 }

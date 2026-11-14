@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshPortForwardingRule;
 import net.miginfocom.swing.MigLayout;
 
@@ -16,8 +17,10 @@ import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
+import java.awt.Desktop;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
@@ -36,6 +39,8 @@ final class NamedForwardingDialog {
         var rules = new JComboBox<>(keys);
         var start = new JButton("Review and Start");
         var stop = new JButton("Stop Selected");
+        var browse = new JButton("Open Web Endpoint…");
+        browse.setEnabled(false);
         var status = new JLabel(keys.length == 0 ? "Select a saved profile with enabled forwarding rules." : destination);
         status.putClientProperty("html.disable", true);
         var listModel = new DefaultListModel<NamedForwarding.Status>();
@@ -73,6 +78,31 @@ final class NamedForwardingDialog {
                 manager.stop(selected.key());
             }
         });
+        list.addListSelectionListener(event -> browse.setEnabled(webEndpoint(list.getSelectedValue(), true).isPresent()));
+        browse.addActionListener(event -> {
+            var selected = list.getSelectedValue();
+            if (webEndpoint(selected, true).isEmpty()) {
+                return;
+            }
+            Object[] choices = { "Open HTTPS", "Open HTTP", "Cancel" };
+            var endpoint = new JLabel(selected.key().toString());
+            endpoint.putClientProperty("html.disable", true);
+            int choice = JOptionPane.showOptionDialog(dialog, new Object[]{endpoint, "Open this local web endpoint in the browser?"},
+                    "Review Web Endpoint", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[2]);
+            if ((choice == 0 || choice == 1) && manager.isReady(selected)) {
+                webEndpoint(selected, choice == 0).ifPresent(uri -> {
+                    try {
+                        if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                            Desktop.getDesktop().browse(uri);
+                        } else {
+                            status.setText("Opening web endpoints is unavailable on this desktop.");
+                        }
+                    } catch (java.io.IOException | SecurityException failure) {
+                        status.setText("The browser could not be opened.");
+                    }
+                });
+            }
+        });
         var timer = new Timer(500, event -> {
             var snapshot = manager.status();
             if (!snapshot.equals(java.util.Collections.list(listModel.elements()))) {
@@ -85,11 +115,12 @@ final class NamedForwardingDialog {
                 }
             }
         });
-        var controls = new JPanel(new MigLayout("insets 8, fillx", "[grow][][]"));
+        var controls = new JPanel(new MigLayout("insets 8, fillx", "[grow][][][]"));
         controls.add(rules, "growx");
         controls.add(start);
-        controls.add(stop, "wrap");
-        controls.add(status, "span 3");
+        controls.add(stop);
+        controls.add(browse, "wrap");
+        controls.add(status, "span 4");
         dialog.add(controls, BorderLayout.NORTH);
         dialog.add(new JScrollPane(list), BorderLayout.CENTER);
         dialog.addWindowListener(new WindowAdapter() {
@@ -97,8 +128,25 @@ final class NamedForwardingDialog {
             @Override public void windowClosed(WindowEvent event) { timer.stop(); }
         });
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        dialog.setSize(670, 300);
+        dialog.setSize(750, 300);
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
+    }
+
+    static Optional<URI> webEndpoint(NamedForwarding.Status status, boolean https) {
+        if (status == null || status.state() != NamedForwarding.State.READY) {
+            return Optional.empty();
+        }
+        var rule = status.key().rule();
+        if (rule.kind() != SshPortForwardingKind.LOCAL) {
+            return Optional.empty();
+        }
+        String host = switch (rule.bindHost()) {
+            case "127.0.0.1" -> "127.0.0.1";
+            case "::1" -> "[::1]";
+            default -> null;
+        };
+        return host == null ? Optional.empty()
+                : Optional.of(URI.create((https ? "https://" : "http://") + host + ":" + rule.bindPort() + "/"));
     }
 }

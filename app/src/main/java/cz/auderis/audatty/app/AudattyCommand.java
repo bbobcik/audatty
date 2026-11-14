@@ -33,6 +33,9 @@ final class AudattyCommand implements Callable<Integer> {
     @Option(names = "--open", description = "Review a source-qualified server reference or an Audatty connection link.")
     private String open;
 
+    @Option(names = "--workspace", description = "Review the saved connections in a named workspace.")
+    private String workspace;
+
     /**
      * {@inheritDoc}
      */
@@ -40,14 +43,18 @@ final class AudattyCommand implements Callable<Integer> {
     @SuppressWarnings("try")
     public Integer call() {
         log.info("Audatty command started smokeTest={}", smokeTest);
-        ConnectionOpenIntent intent;
+        LaunchIntent intent;
         try {
-            if (smokeTest && open != null) {
-                throw new IllegalArgumentException("Choose either a smoke test or a saved connection.");
+            if ((smokeTest && (open != null || workspace != null)) || (open != null && workspace != null)) {
+                throw new IllegalArgumentException("Choose one launch operation.");
             }
-            intent = open == null ? null : ConnectionOpenIntent.parse(open);
+            if (open != null) {
+                intent = ConnectionOpenIntent.parse(open);
+            } else {
+                intent = workspace == null ? null : new LaunchIntent.Workspace(workspace);
+            }
         } catch (IllegalArgumentException exception) {
-            System.err.println("Invalid Audatty connection request.");
+            System.err.println("Invalid Audatty launch request.");
             return 2;
         }
         Path profile = ApplicationPaths.audattyHome();
@@ -88,7 +95,7 @@ final class AudattyCommand implements Callable<Integer> {
         }
     }
 
-    private void launchGui(Path profile, ConnectionOpenIntent intent) {
+    private void launchGui(Path profile, LaunchIntent intent) {
         CompletableFuture<Void> lifetime = new CompletableFuture<>();
         SwingUtilities.invokeLater(() -> {
             try {

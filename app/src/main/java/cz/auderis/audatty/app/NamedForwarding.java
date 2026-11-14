@@ -21,7 +21,7 @@ final class NamedForwarding {
             return profile + " • " + rule.name() + " (" + rule.kind() + " " + rule.bindHost() + ":" + rule.bindPort() + ")";
         }
     }
-    record Status(Key key, State state, String reason) {}
+    record Status(Key key, State state, String reason, java.util.UUID attempt) {}
 
     private static final int MAX_TUNNELS = 24;
     private final LinkedHashMap<Key, Running> entries = new LinkedHashMap<>();
@@ -36,7 +36,9 @@ final class NamedForwarding {
     private static final class Running {
         final Object gate = new Object();
         final CompletableFuture<Void> stopped = new CompletableFuture<>();
+        final java.util.UUID attempt = java.util.UUID.randomUUID();
         volatile State state = State.STARTING;
+        volatile ApacheMinaSshConnectionSetup.ChannelLease<AutoCloseable> lease;
         String reason = "";
         Thread worker;
         boolean stop;
@@ -72,6 +74,7 @@ final class NamedForwarding {
     private void run(Key key, SshConnectionParameters parameters, Running task) {
         String reason = "";
         try (var lease = ssh.openForwarding(parameters, key.rule())) {
+            task.lease = lease;
             SwingUtilities.invokeLater(() -> {
                 if (entries.get(key) == task && task.state == State.STARTING) {
                     task.state = State.READY;
@@ -94,6 +97,7 @@ final class NamedForwarding {
                 reason = "Forwarding could not start or close (" + failure.getClass().getSimpleName() + ")";
             }
         } finally {
+            task.lease = null;
             String outcome = reason;
             SwingUtilities.invokeLater(() -> {
                 if (entries.get(key) == task) {
@@ -123,7 +127,20 @@ final class NamedForwarding {
     }
 
     List<Status> status() {
-        return entries.entrySet().stream().map(entry -> new Status(entry.getKey(), entry.getValue().state, entry.getValue().reason)).toList();
+        return entries.entrySet().stream().map(entry -> {
+            var task = entry.getValue();
+            return new Status(entry.getKey(), task.state, task.reason, task.attempt);
+        }).toList();
+    }
+
+    boolean isReady(Status status) {
+        var task = entries.get(status.key());
+        var lease = task == null ? null : task.lease;
+        return lease != null && task.state == State.READY && task.attempt.equals(status.attempt()) && lease.isOpen();
+    }
+
+    boolean hasActiveTunnels() {
+        return entries.values().stream().anyMatch(task -> task.state != State.FAILED);
     }
 
     CompletionStage<Void> shutdown() {

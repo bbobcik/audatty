@@ -217,6 +217,7 @@ public final class MainWindowFactory {
         shutdown = new ApplicationShutdown(
                 () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
                         || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone())
+                        || namedForwarding.hasActiveTunnels()
                         || sftpTransferService.hasActiveOperations(),
                 () -> confirmApplicationExit(frame),
                 () -> beginShutdown(frame),
@@ -249,7 +250,7 @@ public final class MainWindowFactory {
     private boolean confirmApplicationExit(JFrame frame) {
         Object[] choices = { "Exit Audatty", "Keep Open" };
         return JOptionPane.showOptionDialog(frame,
-                "Audatty has open or closing sessions or SFTP operations. Close them and exit?",
+                "Audatty has open or closing sessions, tunnels, or SFTP operations. Close them and exit?",
                 "Exit Audatty", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
                 null, choices, choices[1]) == 0;
     }
@@ -2017,19 +2018,35 @@ public final class MainWindowFactory {
             Object choice = JOptionPane.showInputDialog(frame, "Choose workspace profiles to review", "Workspace",
                     JOptionPane.PLAIN_MESSAGE, null, bookmarks.keySet().toArray(), bookmarks.keySet().iterator().next());
             if (choice instanceof String name) {
-                var profiles = bookmarks.get(name);
-                Object[] options = { "Review Connections", "Cancel" };
-                if (JOptionPane.showOptionDialog(frame, "Review each of the " + profiles.size() + " saved connections?",
-                        "Workspace", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0) {
-                    profiles.forEach(profile -> {
-                        if (shutdown.acceptsSessions()) {
-                            reviewExternalConnection(frame, profile);
-                        }
-                    });
-                }
+                reviewSavedWorkspace(frame, name);
             }
         } catch (IOException failure) {
             JOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
+        }
+    }
+
+    void reviewSavedWorkspace(JFrame frame, String name) {
+        try {
+            var profiles = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read().get(name);
+            if (profiles == null || !shutdown.acceptsSessions()) {
+                JOptionPane.showMessageDialog(frame, "The saved workspace is unavailable.", "Workspace", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            Object[] options = { "Review Connections", "Cancel" };
+            var workspaceName = new javax.swing.JTextField(name);
+            workspaceName.setEditable(false);
+            Object[] summary = { workspaceName, "Review each of the " + profiles.size() + " saved connections?" };
+            if (JOptionPane.showOptionDialog(frame, summary, "Workspace", JOptionPane.DEFAULT_OPTION,
+                    JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0) {
+                for (var profile : profiles) {
+                    if (!shutdown.acceptsSessions()) {
+                        return;
+                    }
+                    reviewExternalConnection(frame, profile);
+                }
+            }
+        } catch (IOException failure) {
+            JOptionPane.showMessageDialog(frame, "The saved workspace could not be read.", "Workspace", JOptionPane.WARNING_MESSAGE);
         }
     }
 

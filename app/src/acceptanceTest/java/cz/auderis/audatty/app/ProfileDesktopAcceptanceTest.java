@@ -15,6 +15,22 @@ class ProfileDesktopAcceptanceTest {
     @TempDir Path temp;
 
     @Test
+    void rejectsConflictingLaunchIntentsBeforeAcquiringTheProfile() throws Exception {
+        Path home = temp.resolve("invalid-workspace");
+        Process desktop = start(home, AudattyApplication.class.getName(), "--workspace", "Fixture",
+                "--open", "server:internal:fixture");
+        try {
+            assertThat(desktop.waitFor(20, TimeUnit.SECONDS)).isTrue();
+            assertThat(desktop.exitValue()).isEqualTo(2);
+            assertThat(Files.readString(outputFiles.get(desktop))).contains("Invalid Audatty launch request");
+            assertThat(home.resolve(".audatty/profile.lock")).doesNotExist();
+            assertThat(home.resolve(".audatty/settings.json")).doesNotExist();
+        } finally {
+            stop(desktop);
+        }
+    }
+
+    @Test
     void realDesktopOwnsLockUntilGracefulShutdown() throws Exception {
         Path home = temp.resolve("desktop");
         Path profile = home.resolve(".audatty");

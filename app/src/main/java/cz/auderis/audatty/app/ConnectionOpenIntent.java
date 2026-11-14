@@ -6,7 +6,7 @@ import cz.auderis.audatty.app.gui.connection.ConnectionNodeKind;
 import java.net.URI;
 
 /** Explicit, source-qualified request to review a saved connection. */
-record ConnectionOpenIntent(ConnectionNodeKey profile) {
+record ConnectionOpenIntent(ConnectionNodeKey profile) implements LaunchIntent {
     static ConnectionOpenIntent parse(String value) {
         if (value == null || value.length() > 512) {
             throw invalid();
