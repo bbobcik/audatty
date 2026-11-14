@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
+import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
+import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationDumpFormatter;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationPacket;
 import cz.auderis.audatty.ssh.SshAuthentication;
@@ -15,7 +17,7 @@ import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.JFrame;
 import javax.swing.JTextPane;
@@ -42,8 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 /** Repeatable local display measurement; no network or external session is used. */
 class SustainedOutputAcceptanceTest {
     @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void deliversTenMebibytesWithResponsiveEdt(boolean viewerOpen) throws Exception {
+    @CsvSource({"false,false", "true,false", "false,true"})
+    void deliversTenMebibytesWithResponsiveEdt(boolean viewerOpen, boolean overviewOpen) throws Exception {
         int total = 10 * 1_048_576;
         int chunkSize = 8_192;
         var listenerRef = new AtomicReference<SshShellSessionListener>();
@@ -58,6 +60,7 @@ class SustainedOutputAcceptanceTest {
         var coordinatorRef = new AtomicReference<TerminalSessionCoordinator>();
         var frameRef = new AtomicReference<JFrame>();
         var viewerRef = new AtomicReference<LiveCommunicationDialog>();
+        var overviewRef = new AtomicReference<SessionOverviewWindow>();
         var paneRef = new AtomicReference<JTextPane>();
         var renderedHigh = new AtomicInteger();
         var digest = MessageDigest.getInstance("SHA-256");
@@ -82,6 +85,18 @@ class SustainedOutputAcceptanceTest {
                 paneRef.set(pane);
                 viewer.setVisible(true);
                 viewerRef.set(viewer);
+            }
+            if (overviewOpen) {
+                var entries = new ArrayList<SessionOverviewWindow.Entry>();
+                for (int index = 0; index < 32; index++) {
+                    var source = index == 0 ? panel : new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 20));
+                    if (index != 0) source.acceptOutput("\u001B[?1049hSynthetic dashboard".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                    entries.add(new SessionOverviewWindow.Entry(Integer.toString(index), "Synthetic #" + (index + 1),
+                            new SessionAppearance("TEST", false), "CONNECTED", source, index == 0));
+                }
+                var overview = new SessionOverviewWindow(frame, () -> entries, id -> false, () -> {});
+                overview.open();
+                overviewRef.set(overview);
             }
             coordinatorRef.set(coordinator);
             frameRef.set(frame);
@@ -165,12 +180,17 @@ class SustainedOutputAcceptanceTest {
             } else {
                 assertThat(coordinator.rawCommunicationCapture().highWaterBytes()).isZero();
             }
-            System.out.printf(Locale.ROOT, "sustained viewer=%s durationMs=%.1f samples=%d p50Ms=%.2f p95Ms=%.2f inboundHigh=%d captureHigh=%d renderedHigh=%d catchupMs=%.1f%n",
-                    viewerOpen, duration / 1e6, sorted.size(), sorted.get(sorted.size() / 2) / 1e6,
+            System.out.printf(Locale.ROOT, "sustained viewer=%s overview=%s durationMs=%.1f samples=%d p50Ms=%.2f p95Ms=%.2f inboundHigh=%d captureHigh=%d renderedHigh=%d catchupMs=%.1f%n",
+                    viewerOpen, overviewOpen, duration / 1e6, sorted.size(), sorted.get(sorted.size() / 2) / 1e6,
                     p95, coordinator.outputHighWaterBytes(), coordinator.rawCommunicationCapture().highWaterBytes(), renderedHigh.get(), catchupMs);
         } finally {
             heartbeat.shutdownNow();
-            SwingUtilities.invokeAndWait(() -> { if (viewerRef.get() != null) viewerRef.get().dispose(); coordinator.close(); frameRef.get().dispose(); });
+            SwingUtilities.invokeAndWait(() -> {
+                if (viewerRef.get() != null) viewerRef.get().dispose();
+                if (overviewRef.get() != null) overviewRef.get().dispose();
+                coordinator.close();
+                frameRef.get().dispose();
+            });
         }
     }
 

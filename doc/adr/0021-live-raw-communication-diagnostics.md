@@ -48,6 +48,10 @@ intrinsically identify whether their bytes will become visible cells.
 
 Captured packets are retained only in a bounded in-memory per-session buffer.
 The diagnostics window renders each packet as a timestamped hex dump with printable ASCII on the right.
+Scrolling away from the tail or selecting text pauses following.
+The view keeps the current selection and reading position while the corresponding text is retained.
+If retention removes the visible anchor, the viewport moves to the first retained line and explains the change.
+Resume Live returns to the tail.
 The window uses a monospaced text pane and color-codes packet classes:
 incoming displayed bytes are black, incoming hidden bytes are gray, outgoing keyboard bytes are red, outgoing mouse
 bytes are magenta, and other outgoing bytes are gray.
