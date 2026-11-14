@@ -653,9 +653,11 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Validation: Non-negative integer.
 - Current application default: `1000`.
-- UI sections: Group / Visual, Saved server / Visual.
+- UI sections: Application Preferences / Visual, Group / Visual, Saved server / Visual.
 - Notes: `ApplicationSettings.scrollbackSize` is retained for compatibility and
   mirrors `terminalPreferences.scrollbackSize`.
+  A new session uses the resolved value as its history limit.
+  Zero disables history retention.
 
 ### Paste Policy
 

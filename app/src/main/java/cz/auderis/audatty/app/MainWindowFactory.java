@@ -124,7 +124,6 @@ import java.util.UUID;
 public final class MainWindowFactory {
 
     private static final TerminalSize DEFAULT_TERMINAL_SIZE = new TerminalSize(80, 24);
-    private static final int DEFAULT_SCROLLBACK = 1_000;
 
     private final SshShellSessionConnector connector;
     private final SftpTransferService sftpTransferService;
@@ -800,7 +799,8 @@ public final class MainWindowFactory {
             return;
         }
         EffectiveConnectionSettings effective = effectiveSettings(serverNode);
-        final TerminalScreen terminalScreen = new TerminalScreen(DEFAULT_TERMINAL_SIZE, DEFAULT_SCROLLBACK);
+        final TerminalScreen terminalScreen = new TerminalScreen(DEFAULT_TERMINAL_SIZE, effective.terminalPreferences()
+                                                                                                        .scrollbackSize());
         final String parserPluginId = effective.terminalPreferences()
                                                .parserPluginId();
         final TerminalParserPlugin parserPlugin = TerminalParserPluginRegistry.defaults()
