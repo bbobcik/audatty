@@ -3,6 +3,8 @@ allprojects {
     version = '0.1.0-SNAPSHOT'
 }
 
+def rootLibs = libs
+
 configure(subprojects.findAll { it.buildFile.exists() }) {
     apply plugin: 'java-library'
 
@@ -28,12 +30,12 @@ configure(subprojects.findAll { it.buildFile.exists() }) {
     }
 
     dependencies {
-        compileOnly libs.lombok
-        annotationProcessor libs.lombok
-        testCompileOnly libs.lombok
-        testAnnotationProcessor libs.lombok
+        compileOnly rootLibs.lombok
+        annotationProcessor rootLibs.lombok
+        testCompileOnly rootLibs.lombok
+        testAnnotationProcessor rootLibs.lombok
 
-        testImplementation libs.bundles.testPlatform
-        testRuntimeOnly libs.bundles.testPlatformRuntime
+        testImplementation rootLibs.bundles.testPlatform
+        testRuntimeOnly rootLibs.bundles.testPlatformRuntime
     }
 }
