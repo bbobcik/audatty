@@ -1632,10 +1632,17 @@ public final class MainWindowFactory {
     private void sendSensitiveText(JFrame frame) {
         selectedSession().ifPresent(session -> {
             BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
+            var credentials = session.coordinator.currentCredentialCache();
+            if (credentials.isEmpty()) {
+                return;
+            }
+            var target = session.coordinator.semanticStateSource().snapshot().identity()
+                    .map(identity -> identity.username() + "@" + identity.remoteHost() + ":" + identity.remotePort())
+                    .orElse(session.title);
             SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
-                    "Send sensitive text to " + session.title + ". Save labels separately for later use.",
+                    "Send sensitive text to " + target + ".",
                     settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
-                    dialog -> showSessionPrompt(session, dialog)).ifPresent(text -> {
+                    dialog -> showSessionPrompt(session, dialog), credentials.get(), isCurrent).ifPresent(text -> {
                         try {
                             if (session.coordinator.sendSensitiveText(text, isCurrent)
                                     && session.liveCommunicationDialog != null) {

@@ -870,8 +870,7 @@ class TerminalSessionCoordinatorTest {
         // Then
         awaitCondition(() -> coordinator.semanticStateSource()
                                         .snapshot()
-                                        .currentDirectory()
-                                        .isPresent());
+                                        .shellState() == SessionShellState.COMMAND_RUNNING);
         assertThat(coordinator.semanticStateSource()
                               .snapshot()
                               .currentDirectory())

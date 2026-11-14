@@ -19,7 +19,9 @@ work.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Password authentication uses transient sensitive-entry dialogs with a show toggle.
 - `Terminal > Send Sensitive Text` sends values entered for the current attempt.
-  Audatty saves only the entry labels.
+  Choose a purpose and explicitly remember a value to recall it on that connection for up to 15 minutes.
+  Choose `Send Remembered Value` to release it, `Forget` to remove it, or `Lock all` to clear the cache.
+  Audatty saves only the entry labels, and the remote application can still echo a sent value.
 - Use `Help > Credential Migration` to review legacy plaintext settings before replacing them.
 - Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by
   default.

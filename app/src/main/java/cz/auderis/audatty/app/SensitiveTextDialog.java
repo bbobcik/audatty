@@ -18,9 +18,12 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextField;
 import java.awt.Component;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Consumer;
+import java.util.function.BooleanSupplier;
+import javax.swing.JComboBox;
 
 /**
  * Provides sensitive text dialog behavior for desktop application code.
@@ -66,7 +69,9 @@ final class SensitiveTextDialog {
             String prompt,
             List<SensitiveTextEntry> entries,
             Consumer<List<SensitiveTextEntry>> saver,
-            Consumer<JDialog> showPrompt
+            Consumer<JDialog> showPrompt,
+            SessionCredentialCache credentials,
+            BooleanSupplier isCurrent
     ) {
         DefaultListModel<SensitiveTextEntry> listModel = new DefaultListModel<>();
         (entries == null ? List.<SensitiveTextEntry>of() : entries).forEach(listModel::addElement);
@@ -77,6 +82,24 @@ final class SensitiveTextDialog {
         char echoChar = valueField.getEchoChar();
         JCheckBox show = new JCheckBox("Show");
         show.addActionListener(event -> valueField.setEchoChar(show.isSelected() ? (char) 0 : echoChar));
+        var purpose = new JComboBox<>(SessionCredentialCache.Purpose.values());
+        var remember = new JCheckBox("Remember for this connection (15 minutes)");
+        var forget = new JButton("Forget");
+        var lock = new JButton("Lock all");
+        Runnable updateCredentialState = () -> forget.setEnabled(isCurrent.getAsBoolean()
+                && credentials.available((SessionCredentialCache.Purpose) purpose.getSelectedItem()));
+        purpose.addActionListener(event -> updateCredentialState.run());
+        forget.addActionListener(event -> {
+            credentials.remove((SessionCredentialCache.Purpose) purpose.getSelectedItem());
+            updateCredentialState.run();
+        });
+        lock.addActionListener(event -> {
+            credentials.lock();
+            valueField.setText("");
+            remember.setSelected(false);
+            updateCredentialState.run();
+        });
+        updateCredentialState.run();
 
         JButton addButton = new JButton("Add");
         JButton saveButton = new JButton("Save Label");
@@ -118,6 +141,8 @@ final class SensitiveTextDialog {
         deleteButton.addActionListener(event -> {
             int index = entryList.getSelectedIndex();
             if (index >= 0) {
+                credentials.lock();
+                updateCredentialState.run();
                 listModel.remove(index);
                 log.debug("Sensitive text entry deleted index={} entryCount={}", index, listModel.size());
                 persist(listModel, saver);
@@ -125,25 +150,52 @@ final class SensitiveTextDialog {
         });
 
         JPanel panel = new JPanel(new MigLayout("fill, insets 0", "[180!][grow]", "[][grow][][]"));
-        panel.add(new JLabel(prompt), "span 2, growx, wrap");
+        var destination = new JLabel(prompt);
+        destination.putClientProperty("html.disable", true);
+        panel.add(destination, "span 2, growx, wrap");
         panel.add(new JScrollPane(entryList), "grow, spany 3");
         panel.add(new JLabel("Label (saved)"), "");
         panel.add(nameField, "growx, wrap");
-        panel.add(new JLabel("Sensitive text (enter each time)"), "");
+        panel.add(new JLabel("Sensitive text"), "");
         panel.add(valueField, "split 2, growx");
         panel.add(show, "wrap");
         panel.add(addButton, "split 3");
         panel.add(saveButton);
         panel.add(deleteButton, "wrap");
+        panel.add(new JLabel("Purpose"), "skip 1");
+        panel.add(purpose, "growx, wrap");
+        panel.add(remember, "skip 1, span 2, wrap");
+        panel.add(forget, "skip 1, split 2");
+        panel.add(lock, "wrap");
 
         JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
-                null, new Object[] { "Send", "Cancel" }, "Send");
+                null, new Object[] { "Send Typed Value", "Send Remembered Value", "Cancel" }, "Cancel");
         try {
             showPrompt.accept(pane.createDialog(owner, title));
-            if (!"Send".equals(pane.getValue())) {
+            if (!isCurrent.getAsBoolean()) {
                 return Optional.empty();
             }
-            return Optional.of(valueField.getPassword());
+            var selected = (SessionCredentialCache.Purpose) purpose.getSelectedItem();
+            if ("Send Remembered Value".equals(pane.getValue())) {
+                Optional<char[]> recalled = credentials.recall(selected);
+                if (recalled.isEmpty()) {
+                    JOptionPane.showMessageDialog(owner, "No remembered value for this connection and purpose. Enter the value again.",
+                            title, JOptionPane.INFORMATION_MESSAGE);
+                }
+                return recalled;
+            }
+            if (!"Send Typed Value".equals(pane.getValue())) {
+                return Optional.empty();
+            }
+            char[] value = valueField.getPassword();
+            if (value.length == 0) {
+                Arrays.fill(value, '\0');
+                return Optional.empty();
+            }
+            if (remember.isSelected()) {
+                credentials.store(selected, value);
+            }
+            return Optional.of(value);
         } finally {
             valueField.setText("");
         }

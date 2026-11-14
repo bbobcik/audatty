@@ -786,6 +786,24 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return () -> installed && attempt == currentAttempt && !attempt.terminalSignalled();
     }
 
+    java.util.Optional<SessionCredentialCache> currentCredentialCache() {
+        SessionConnectionAttempt attempt = currentAttempt;
+        if (attempt == null || !captureInputTarget().getAsBoolean() || attempt != currentAttempt) {
+            return java.util.Optional.empty();
+        }
+        if (attempt.credentialExpiry == null) {
+            attempt.credentialExpiry = new javax.swing.Timer(1_000, event -> {
+                if (attempt.terminalSignalled()) {
+                    attempt.credentialExpiry.stop();
+                } else {
+                    attempt.credentials.expire();
+                }
+            });
+            attempt.credentialExpiry.start();
+        }
+        return java.util.Optional.of(attempt.credentials);
+    }
+
     /**
      * Returns whether send sensitive text is true for the current state.
      */

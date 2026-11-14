@@ -8,11 +8,11 @@ Audatty prompts for terminal text at the point of use and sends it only to the c
 Token mode starts listening only after the user enters a token for the running MCP endpoint.
 Stopping the listener ends that credential's lifetime.
 
-The first provider for future A01 recall will be a bounded volatile cache scoped to the current profile and live connection attempt.
+The first A01 provider is a bounded volatile cache scoped to a live connection attempt and selected purpose.
 The user must opt in for each credential and explicitly release it to the bound attempt.
 The provider must cap entries and bytes, expire entries after at most 15 minutes, and clear values on deletion, attempt replacement, disconnect, or shutdown.
 Missing, expired, or mismatched entries prompt for re-entry.
-This release does not enable recall or an OS credential store.
+The first provider holds one value per supported purpose and uses memory only.
 
 ## Migration and recovery
 
