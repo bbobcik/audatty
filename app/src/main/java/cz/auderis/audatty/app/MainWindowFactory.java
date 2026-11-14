@@ -2970,22 +2970,65 @@ public final class MainWindowFactory {
     }
 
     private void saveWorkspaceProfiles(JFrame frame) {
-        var keys = sessions.stream().map(this::findNode).filter(java.util.Objects::nonNull)
-                .map(DefaultMutableTreeNode::getParent).filter(DefaultMutableTreeNode.class::isInstance)
-                .map(DefaultMutableTreeNode.class::cast).map(DefaultMutableTreeNode::getUserObject)
-                .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
-                .filter(server -> server.persisted() || !"internal".equals(server.sourceId()))
-                .map(server -> new ConnectionOpenIntent(connectionNodeKey(server))).distinct().toList();
-        if (keys.isEmpty()) {
+        var included = new LinkedHashMap<ConnectionOpenIntent, String>();
+        var omitted = new ArrayList<String>();
+        var open = sessions.stream().sorted(java.util.Comparator.comparing((ActiveSessionNode session) -> session.title)
+                .thenComparing(session -> session.id)).toList();
+        for (var session : open) {
+            var node = findNode(session);
+            if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
+                    && parent.getUserObject() instanceof ServerNode server
+                    && (server.persisted() || !"internal".equals(server.sourceId())) && isUniqueProfile(server, configurationServers())) {
+                var intent = new ConnectionOpenIntent(connectionNodeKey(server));
+                included.putIfAbsent(intent, server.profile.name() + " · " + intent.profile().externalForm());
+            } else {
+                omitted.add(session.title + " · no unique saved profile");
+            }
+        }
+        if (included.isEmpty()) {
             ResizableOptionPane.showMessageDialog(frame, "Open a saved connection to add it to the workspace.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
-        String name = ResizableOptionPane.showInputDialog(frame, "Name for the currently open saved connections", "Workspace", JOptionPane.PLAIN_MESSAGE);
-        if (name != null) {
+        var bookmarks = new WorkspaceBookmarks(ApplicationPaths.audattyHome());
+        while (shutdown.acceptsSessions()) {
+            String entered = ResizableOptionPane.showInputDialog(frame, "Name for this bookmark",
+                    "Workspace Bookmark Name", JOptionPane.PLAIN_MESSAGE);
+            if (entered == null) return;
+            String name = entered.strip();
+            if (!WorkspaceBookmarks.validName(name)) {
+                configurationProblem(frame, "Save workspace bookmark", "INVALID_BOOKMARK_NAME",
+                        "Enter a name from 1 to 64 characters without control characters.");
+                continue;
+            }
             try {
-                new WorkspaceBookmarks(ApplicationPaths.audattyHome()).save(name.strip(), keys);
+                var existing = Optional.ofNullable(bookmarks.read().get(name));
+                var summary = new StringBuilder(name).append("\n\nIncluded saved profiles:\n")
+                        .append(String.join("\n", included.values()));
+                if (!omitted.isEmpty()) summary.append("\n\nOmitted connections:\n").append(String.join("\n", omitted));
+                existing.ifPresent(old -> {
+                    summary.append("\n\nPreviously saved profiles:\n");
+                    old.forEach(intent -> summary.append(intent.profile().externalForm()).append('\n'));
+                });
+                var preview = new javax.swing.JTextArea(summary.toString(), 12, 52);
+                preview.setEditable(false);
+                preview.setCaretPosition(0);
+                Object[] choices = existing.isPresent()
+                        ? new Object[] {"Replace", "Save With New Name…", "Cancel"}
+                        : new Object[] {"Save Bookmark", "Cancel"};
+                int choice = ResizableOptionPane.showOptionDialog(frame, new javax.swing.JScrollPane(preview),
+                        "Review Workspace Bookmark", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
+                        null, choices, choices[choices.length - 1]);
+                if (existing.isPresent() && choice == 1) continue;
+                if (choice == 0 && shutdown.acceptsSessions()) bookmarks.save(name, List.copyOf(included.keySet()), existing);
+                return;
+            } catch (WorkspaceBookmarks.Conflict conflict) {
+                configurationProblem(frame, "Save workspace bookmark", "BOOKMARK_CHANGED",
+                        "The bookmark changed during review. Open the current bookmark and try again.");
+                return;
             } catch (IOException failure) {
-                ResizableOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
+                configurationProblem(frame, "Save workspace bookmark", "BOOKMARK_WRITE_FAILED",
+                        "Check the profile directory and workspace bookmark limits, then try again.");
+                return;
             }
         }
     }
