@@ -5,10 +5,37 @@ pluginManagement {
     }
 }
 
+def candidateCoruscoVersion = providers.gradleProperty('candidateCoruscoVersion')
+def candidateCoruscoRepository = providers.gradleProperty('candidateCoruscoRepository')
+if (candidateCoruscoVersion.isPresent() != candidateCoruscoRepository.isPresent()) {
+    throw new GradleException('Supply both candidateCoruscoVersion and candidateCoruscoRepository.')
+}
+
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        if (candidateCoruscoRepository.isPresent()) {
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = 'CoruscoCandidate'
+                        url = uri(candidateCoruscoRepository.get())
+                    }
+                }
+                filter {
+                    includeVersionByRegex('cz[.]auderis[.]corusco', 'corusco-.*',
+                            java.util.regex.Pattern.quote(candidateCoruscoVersion.get()))
+                }
+            }
+        }
         mavenCentral()
+    }
+    versionCatalogs {
+        libs {
+            if (candidateCoruscoVersion.isPresent()) {
+                version('corusco', candidateCoruscoVersion.get())
+            }
+        }
     }
 }
 

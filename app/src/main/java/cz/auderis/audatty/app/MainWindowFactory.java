@@ -89,7 +89,6 @@ import javax.swing.JFrame;
 import javax.swing.JMenuBar;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
 import javax.swing.JTree;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
@@ -101,7 +100,6 @@ import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -1499,15 +1497,34 @@ public final class MainWindowFactory {
      */
     private void showSessionDiagnostics(JFrame frame) {
         log.info("Session diagnostics requested");
-        selectedSession().ifPresent(session -> {
-            JTextArea textArea = new JTextArea(new SessionSemanticDiagnosticsFormatter().format(session.coordinator.semanticStateSource()
-                                                                                                                   .snapshot()), 18, 72);
-            textArea.setEditable(false);
-            textArea.setCaretPosition(0);
-            textArea.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
-            JOptionPane pane = new JOptionPane(new JScrollPane(textArea), JOptionPane.INFORMATION_MESSAGE);
-            showSessionDialog(session, pane.createDialog(frame, "Session Diagnostics"));
-        });
+        selectedSession().ifPresent(session -> showSessionDialog(session,
+                SessionInspector.create(frame, session.coordinator.semanticStateSource(),
+                        () -> openInspectorSftp(frame, session, null),
+                        directory -> openInspectorSftp(frame, session, directory))));
+    }
+
+    private void openInspectorSftp(JFrame frame, ActiveSessionNode session,
+                                   cz.auderis.audatty.app.semantic.SessionCurrentDirectory directory) {
+        BooleanSupplier live = session.coordinator.captureInputTarget();
+        DefaultMutableTreeNode node = findNode(session);
+        if (!live.getAsBoolean() || node == null || !(node.getParent() instanceof DefaultMutableTreeNode parent)
+                || !(parent.getUserObject() instanceof ServerNode server)) {
+            return;
+        }
+        if (directory != null && !SessionInspector.confirmDirectory(frame, session.title, directory)) {
+            return;
+        }
+        var snapshot = session.coordinator.semanticStateSource().snapshot();
+        connectionParameters(frame, server).filter(parameters -> live.getAsBoolean() && shutdown.acceptsSessions())
+                .filter(parameters -> snapshot.identity().filter(identity -> identity.remoteHost().equalsIgnoreCase(parameters.host())
+                        && identity.remotePort() == parameters.port() && identity.username().equals(parameters.username())).isPresent())
+                .ifPresent(parameters -> {
+                    var latest = SessionInspector.suggested(session.coordinator.semanticStateSource().snapshot(), java.time.Instant.now());
+                    SftpInitialDirectory start = directory != null && latest.filter(directory::equals).isPresent()
+                            ? SftpInitialDirectory.from(directory) : SftpInitialDirectory.none();
+                    new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(server, activity))
+                            .show(frame, parameters, start, start.trusted());
+                });
     }
 
     private static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {

@@ -73,6 +73,10 @@ final class SftpTransferDialog {
      * Shows the show UI or diagnostic view.
      */
     void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory) {
+        show(owner, parameters, initialDirectory, false);
+    }
+
+    void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory, boolean useInitialDirectory) {
         SftpInitialDirectory startDirectory = initialDirectory == null ? SftpInitialDirectory.none() : initialDirectory;
         log.info("Opening SFTP window host={} port={} username={} initialDirectoryAvailable={} initialDirectoryTrusted={}",
                 parameters.host(),
@@ -82,7 +86,8 @@ final class SftpTransferDialog {
                 startDirectory.trusted());
         JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        JTextField remoteDirectory = new JTextField(".", 32);
+        boolean useSuggested = useInitialDirectory && startDirectory.available() && startDirectory.trusted();
+        JTextField remoteDirectory = new JTextField(useSuggested ? startDirectory.path() : ".", 32);
         JList<SftpFileEntry> entries = new JList<>(entryModel);
         entries.setCellRenderer(new EntryRenderer());
         final String initialLocalDirectory = Path.of(".")
@@ -96,6 +101,7 @@ final class SftpTransferDialog {
         JProgressBar progress = new JProgressBar(0, 100);
         JCheckBox followCurrentDirectory = new JCheckBox("Use terminal current directory");
         followCurrentDirectory.setEnabled(startDirectory.available() && startDirectory.trusted());
+        followCurrentDirectory.setSelected(useSuggested);
         followCurrentDirectory.setToolTipText(startDirectory.detail());
         JCheckBox overwrite = new JCheckBox("Overwrite");
         JButton refresh = new JButton("Refresh");

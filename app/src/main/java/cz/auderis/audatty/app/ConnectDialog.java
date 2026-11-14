@@ -5,201 +5,214 @@ import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshPrivateKeyValidationResult;
 import cz.auderis.audatty.ssh.SshPrivateKeyValidator;
-import lombok.extern.slf4j.Slf4j;
+import cz.auderis.corusco.swing.behavior.BehaviorScope;
+import cz.auderis.corusco.swing.command.SwingActionAdapter;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JRadioButton;
 import javax.swing.JTextField;
-import javax.swing.ButtonGroup;
+import javax.swing.SwingWorker;
+import javax.swing.WindowConstants;
 import java.awt.Frame;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.concurrent.ExecutionException;
 
-/**
- * Provides connect dialog behavior for desktop application code.
- */
-
-@Slf4j
+/** Ad hoc connection form with a scoped presentation model and asynchronous key checks. */
 public final class ConnectDialog {
 
-    private final JTextField hostField = new JTextField(24);
-    private final JTextField portField = new JTextField(6);
-    private final JTextField usernameField = new JTextField(20);
-    private final JTextField keyFileField = new JTextField(20);
-    private final JRadioButton passwordAuthentication = new JRadioButton("Password", true);
-    private final JRadioButton publicKeyAuthentication = new JRadioButton("Public key");
-    private final SshPrivateKeyValidator keyValidator = new SshPrivateKeyValidator();
-
-    /**
-     * Handles the show operation.
-     */
     public Optional<SshConnectionParameters> show(Frame owner, ApplicationSettings settings) {
-        log.trace("Showing ad-hoc SSH connection dialog");
-        hostField.setText(settings.lastHost());
-        final int lastPort = settings.lastPort();
-        final String lastPortText = Integer.toString(lastPort);
-        portField.setText(lastPortText);
-        usernameField.setText(settings.lastUsername());
-        keyFileField.setText(settings.lastPrivateKeyFile());
-        if (!settings.lastPrivateKeyFile()
-                     .isBlank()) {
-            publicKeyAuthentication.setSelected(true);
-        }
-        JPanel panel = contentPanel(owner);
-        while (true) {
-            int result = JOptionPane.showConfirmDialog(owner, panel, "Connect", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-            if (result != JOptionPane.OK_OPTION) {
-                log.debug("Ad-hoc SSH connection dialog cancelled");
-                return Optional.empty();
-            }
+        try (var scope = new BehaviorScope()) {
+            var form = new ConnectEditFormModel(new ConnectEdit(settings.lastHost(), settings.lastPort(),
+                    settings.lastUsername(), settings.lastPrivateKeyFile()));
+            var view = new View(owner, form, !settings.lastPrivateKeyFile().isBlank());
+            ConnectEditBindings.install(view, form, scope);
             try {
-                Optional<SshConnectionParameters> parameters = toParameters(owner);
-                parameters.ifPresent(value -> log.info(
-                        "Ad-hoc SSH connection accepted host={} port={} username={} authentication={}",
-                        value.host(),
-                        value.port(),
-                        value.username(),
-                        value.authentication()
-                             .getClass()
-                             .getSimpleName()));
-                return parameters;
-            } catch (IllegalArgumentException exception) {
-                log.warn("Ad-hoc SSH connection settings validation failed", exception);
-                final String errorMessage = exception.getMessage();
-                JOptionPane.showMessageDialog(owner, errorMessage, "Invalid Connection Settings", JOptionPane.ERROR_MESSAGE);
+                view.dialog.setVisible(true);
+                return Optional.ofNullable(view.selection);
+            } finally {
+                view.close();
             }
         }
     }
 
-    /**
-     * Coordinates the content panel helper behavior for the surrounding workflow.
-     */
-    private JPanel contentPanel(Frame owner) {
-        ButtonGroup authenticationGroup = new ButtonGroup();
-        authenticationGroup.add(passwordAuthentication);
-        authenticationGroup.add(publicKeyAuthentication);
-        JButton browse = new JButton("Browse");
-        browse.addActionListener(event -> chooseKeyFile(owner));
-        JButton validate = new JButton("Validate Key");
-        validate.addActionListener(event -> validateKeyFile(owner));
+    private static final class View implements ConnectEditView {
+        private final JDialog dialog;
+        private final ConnectEditFormModel form;
+        private final JTextField host = new JTextField(26);
+        private final JTextField port = new JTextField(8);
+        private final JTextField username = new JTextField(22);
+        private final JTextField privateKey = new JTextField(20);
+        private final JCheckBox useKey = new JCheckBox("Use a private key");
+        private final JLabel status = new JLabel(" ");
+        private final JButton connect;
+        private final JButton check;
+        private final JButton browse = new JButton("Browse…");
+        private SwingWorker<SshPrivateKeyValidationResult, Void> worker;
+        private SshConnectionParameters selection;
 
-        JPanel panel = new JPanel(new MigLayout("fillx, insets 0", "[][grow]", ""));
-        panel.add(new JLabel("Host"));
-        panel.add(hostField, "growx, wrap");
-        panel.add(new JLabel("Port"));
-        panel.add(portField, "growx, wrap");
-        panel.add(new JLabel("Username"));
-        panel.add(usernameField, "growx, wrap");
-        panel.add(passwordAuthentication, "span 2, wrap");
-        panel.add(publicKeyAuthentication, "span 2, wrap");
-        panel.add(new JLabel("Private key"));
-        panel.add(keyFileField, "split 3, growx");
-        panel.add(browse);
-        panel.add(validate, "wrap");
-        return panel;
-    }
+        View(Frame owner, ConnectEditFormModel form, boolean keySelected) {
+            this.form = form;
+            dialog = new JDialog(owner, "Connect", true);
+            useKey.setSelected(keySelected);
+            status.putClientProperty("html.disable", true);
+            var commands = new ConnectActions(this::connect, () -> checkKey(false), this::close);
+            connect = new JButton(new SwingActionAdapter(ConnectActionsActions.connectCommand(commands), key -> "Connect"));
+            check = new JButton(new SwingActionAdapter(ConnectActionsActions.validateKeyCommand(commands), key -> "Validate key"));
+            var cancel = new JButton(new SwingActionAdapter(ConnectActionsActions.cancelCommand(commands), key -> "Cancel"));
+            browse.addActionListener(event -> chooseKeyFile());
+            useKey.addActionListener(event -> syncFields());
+            dialog.setContentPane(content(cancel));
+            dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+            dialog.addWindowListener(new WindowAdapter() {
+                @Override public void windowClosing(WindowEvent event) {
+                    close();
+                }
+            });
+            dialog.getRootPane().setDefaultButton(connect);
+            syncFields();
+            dialog.pack();
+            dialog.setLocationRelativeTo(owner);
+        }
 
-    /**
-     * Converts the current state into the to parameters representation.
-     */
-    private Optional<SshConnectionParameters> toParameters(Frame owner) {
-        String host = hostField.getText()
-                               .trim();
-        if (host.isBlank()) {
-            throw new IllegalArgumentException("Host must be specified");
+        private JPanel content(JButton cancel) {
+            var panel = new JPanel(new MigLayout("insets 12, fillx", "[][grow]", ""));
+            panel.add(new JLabel("Host"));
+            panel.add(host, "growx, wrap");
+            panel.add(new JLabel("Port"));
+            panel.add(port, "wrap");
+            panel.add(new JLabel("Username"));
+            panel.add(username, "growx, wrap");
+            panel.add(useKey, "span 2, wrap");
+            panel.add(new JLabel("Private key"));
+            panel.add(privateKey, "split 3, growx");
+            panel.add(browse);
+            panel.add(check, "wrap");
+            panel.add(status, "span 2, growx, wrap");
+            panel.add(connect, "span 2, split 2, right");
+            panel.add(cancel);
+            return panel;
         }
-        String username = usernameField.getText()
-                                       .trim();
-        if (username.isBlank()) {
-            throw new IllegalArgumentException("Username must be specified");
+
+        private void syncFields() {
+            boolean idle = worker == null;
+            boolean key = idle && useKey.isSelected();
+            host.setEnabled(idle);
+            port.setEnabled(idle);
+            username.setEnabled(idle);
+            useKey.setEnabled(idle);
+            privateKey.setEnabled(key);
+            browse.setEnabled(key);
+            check.setEnabled(key);
+            connect.setEnabled(idle);
         }
-        int port = parsePort();
-        SshAuthentication authentication;
-        if (passwordAuthentication.isSelected()) {
-            Optional<char[]> password = SensitiveTextDialog.promptPassword(owner, "SSH Password", "Password for " + username + "@" + host);
-            if (password.isEmpty()) {
-                log.debug("Ad-hoc SSH connection cancelled while requesting password host={} port={} username={}", host, port, username);
-                return Optional.empty();
+
+        private void chooseKeyFile() {
+            var chooser = new JFileChooser();
+            if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
+                privateKey.setText(chooser.getSelectedFile().toString());
+                checkKey(false);
             }
-            authentication = new SshAuthentication.Password(password.get());
-        } else {
-            authentication = validatedPublicKeyAuthentication();
         }
-        return Optional.of(new SshConnectionParameters(
-                host,
-                port,
-                username,
-                authentication));
-    }
 
-    /**
-     * Lets the user choose the choose key file value.
-     */
-    private void chooseKeyFile(Frame owner) {
-        JFileChooser chooser = new JFileChooser();
-        if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
-            final Path selectedKeyPath = chooser.getSelectedFile()
-                                                .toPath();
-            final String selectedKeyFile = selectedKeyPath.toString();
-            keyFileField.setText(selectedKeyFile);
-            publicKeyAuthentication.setSelected(true);
-            log.debug("Private key file selected for ad-hoc SSH connection path={}", selectedKeyPath);
-            validateKeyFile(owner);
-        }
-    }
-
-    /**
-     * Validates the validate key file input before it is used.
-     */
-    private void validateKeyFile(Frame owner) {
-        if (keyFileField.getText()
-                        .isBlank()) {
-            log.warn("Private key validation requested without selected file");
-            JOptionPane.showMessageDialog(owner, "Private key file is not selected", "Private Key", JOptionPane.WARNING_MESSAGE);
-            return;
-        }
-        final String privateKeyFile = keyFileField.getText()
-                                                  .trim();
-        final Path privateKeyPath = Path.of(privateKeyFile);
-        SshPrivateKeyValidationResult result = keyValidator.validate(privateKeyPath);
-        log.info("Private key validation completed valid={} message={}", result.valid(), result.message());
-        int type = result.valid() ? JOptionPane.INFORMATION_MESSAGE : JOptionPane.ERROR_MESSAGE;
-        JOptionPane.showMessageDialog(owner, result.message(), "Private Key", type);
-    }
-
-    /**
-     * Parses the parse port value from user or protocol input.
-     */
-    private int parsePort() {
-        try {
-            final String portText = portField.getText()
-                                             .trim();
-            int port = Integer.parseInt(portText);
-            if (port <= 0 || port > 65_535) {
-                throw new IllegalArgumentException("Port must be between 1 and 65535");
+        private void connect() {
+            if (host.getText().isBlank() || username.getText().isBlank()) {
+                status.setText("Enter a host and username.");
+                (host.getText().isBlank() ? host : username).requestFocusInWindow();
+                return;
             }
-            return port;
-        } catch (NumberFormatException exception) {
-            throw new IllegalArgumentException("Port must be a number between 1 and 65535", exception);
+            int requestedPort;
+            try {
+                requestedPort = Integer.parseInt(port.getText().strip());
+                if (requestedPort < 1 || requestedPort > 65_535) {
+                    throw new NumberFormatException();
+                }
+            } catch (NumberFormatException exception) {
+                status.setText("Enter a port between 1 and 65535.");
+                port.requestFocusInWindow();
+                return;
+            }
+            if (useKey.isSelected()) {
+                checkKey(true);
+                return;
+            }
+            String destination = form.username.value().strip() + "@" + form.host.value().strip();
+            SensitiveTextDialog.promptPassword(dialog, "SSH Password", "Password for " + destination).ifPresent(password -> {
+                try {
+                    accept(new SshAuthentication.Password(password), requestedPort);
+                } finally {
+                    Arrays.fill(password, '\0');
+                }
+            });
         }
-    }
 
-    /**
-     * Validates the validated public key authentication input before it is used.
-     */
-    private SshAuthentication validatedPublicKeyAuthentication() {
-        final String privateKeyFile = keyFileField.getText()
-                                                  .trim();
-        Path path = Path.of(privateKeyFile);
-        SshPrivateKeyValidationResult result = keyValidator.validate(path);
-        if (!result.valid()) {
-            throw new IllegalArgumentException(result.message());
+        private void checkKey(boolean acceptOnSuccess) {
+            if (worker != null) {
+                return;
+            }
+            Path path;
+            try {
+                if (form.privateKey.value().isBlank()) {
+                    status.setText("Choose a private key file.");
+                    return;
+                }
+                path = Path.of(form.privateKey.value().strip());
+            } catch (InvalidPathException exception) {
+                status.setText("Enter a valid private key path.");
+                return;
+            }
+            status.setText("Checking private key…");
+            worker = new SwingWorker<>() {
+                @Override protected SshPrivateKeyValidationResult doInBackground() {
+                    return new SshPrivateKeyValidator().validate(path);
+                }
+
+                @Override protected void done() {
+                    if (isCancelled() || !dialog.isShowing()) {
+                        return;
+                    }
+                    worker = null;
+                    syncFields();
+                    try {
+                        SshPrivateKeyValidationResult result = get();
+                        status.setText(result.valid() ? "Private key is ready." : result.message());
+                        if (result.valid() && acceptOnSuccess) {
+                            accept(new SshAuthentication.PublicKeyFile(path), Integer.parseInt(port.getText().strip()));
+                        }
+                    } catch (InterruptedException exception) {
+                        Thread.currentThread().interrupt();
+                        status.setText("Key check interrupted.");
+                    } catch (ExecutionException exception) {
+                        status.setText("Could not check the private key.");
+                    }
+                }
+            };
+            syncFields();
+            worker.execute();
         }
-        return new SshAuthentication.PublicKeyFile(path);
+
+        private void accept(SshAuthentication authentication, int requestedPort) {
+            selection = new SshConnectionParameters(form.host.value().strip(), requestedPort, form.username.value().strip(), authentication);
+            close();
+        }
+
+        private void close() {
+            if (worker != null) worker.cancel(true);
+            dialog.dispose();
+        }
+
+        @Override public JTextField hostField() { return host; }
+        @Override public JTextField portField() { return port; }
+        @Override public JTextField usernameField() { return username; }
+        @Override public JTextField privateKeyField() { return privateKey; }
     }
 }

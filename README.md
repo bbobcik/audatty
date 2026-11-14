@@ -43,6 +43,8 @@ work.
   In either dialog, choose `Use Selected Session` after switching sessions or reconnecting to change the target.
 - Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
 - `Terminal > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
+- `Terminal > Session Diagnostics` opens a live inspector showing the connection and shell observations with their source and time.
+  Review a recent shell-reported directory before opening SFTP there, or open SFTP with manual navigation.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
 - Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Dark mode is the fixed default theme for now.
@@ -84,6 +86,8 @@ The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptan
 On Windows, run `.\gradlew.bat :app:windowsAppImage` to build `app/build/windows-app-image/Audatty/Audatty.exe` and its bundled Java runtime.
 Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher with a fresh profile and without `JAVA_HOME`.
 The build verifies dependency checksums in `gradle/verification-metadata.xml`; verify new checksums against the configured repository before committing a dependency update.
+To check a Corusco release candidate before publication, supply `-PcandidateCoruscoVersion=VERSION -PcandidateCoruscoRepository=URI` to `build :app:swingAcceptanceTest` on a test desktop.
+Record the candidate artifact checksums in the test checkout's verification metadata before running the consumer check.
 For a local Windows launcher smoke test, set `JAVA_OPTS` to `-Duser.home=<fresh-directory>` and run `app\build\install\app\bin\app.bat --smoke-test` after `:app:installDist`.
 Audatty permits one desktop or smoke-test instance per profile directory (`~/.audatty`); another instance reports that the profile is already in use.
 The profile lock is released when the application finishes closing.
