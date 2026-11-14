@@ -596,6 +596,10 @@ Private key paths and startup command contents are hidden in the explanation.
     - Password authentication prompts use transient sensitive-entry dialogs with
       a show toggle.
 
+The SSH transport API supports an explicitly selected OpenSSH user certificate paired with its matching private key.
+The desktop currently exposes file-key and keyboard-interactive authentication.
+OS agent-backed identities, agent forwarding, security keys, smart cards, and GSSAPI require separate platform or fleet qualification.
+
 ## Visual
 
 These settings affect terminal rendering and interaction behavior. They can be

@@ -9,8 +9,12 @@ import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeStatus;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.apache.sshd.agent.local.AgentImpl;
+import org.apache.sshd.certificate.OpenSshCertificateBuilder;
 import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.config.keys.OpenSshCertificate;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyEncryptionContext;
 import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceWriter;
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
@@ -28,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
@@ -37,6 +42,7 @@ import java.io.OutputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
+import java.security.PublicKey;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -44,6 +50,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -55,6 +62,82 @@ class SshPurposeConnectionTest {
     private static final SshProbeDefinition PROBE = SshProbeDefinition.readOnly("fixture", "Fixture", "", "fixture", List.of());
     @TempDir
     Path directory;
+
+    @ParameterizedTest
+    @CsvSource({"false, true, true", "true, true, true", "true, false, true", "true, true, false"})
+    void selectsOneAvailableAgentKeyAndLeavesTheAgentOwnedByTheCaller(boolean selectedIsAccepted, boolean approved, boolean available)
+            throws Exception {
+        try (var fixture = new Fixture(); var agent = new AgentImpl()) {
+            var original = (SshAuthentication.PublicKeyFile) fixture.parameters.authentication();
+            KeyPair accepted = new SshPrivateKeyValidator().loadKeyPairs(original.privateKeyFile()).getFirst();
+            KeyPair other = java.security.KeyPairGenerator.getInstance("RSA").generateKeyPair();
+            if (available) {
+                agent.addIdentity(accepted, "fixture one");
+            }
+            agent.addIdentity(other, "fixture two");
+            PublicKey selected = selectedIsAccepted ? accepted.getPublic() : other.getPublic();
+            var approvals = new AtomicInteger();
+            var authentication = new SshAuthentication.AgentIdentity(selected, agent, (destination, fingerprint) -> {
+                assertThat(destination).isEqualTo(new SshAuthPrompt.Destination(HOST, fixture.parameters.port(), ACCOUNT,
+                        SshSessionAuthentication.Purpose.SFTP));
+                assertThat(fingerprint).isEqualTo(KeyUtils.getFingerPrint(selected));
+                approvals.incrementAndGet();
+                return approved;
+            });
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            var parameters = new SshConnectionParameters(HOST, fixture.parameters.port(), ACCOUNT, authentication);
+            boolean succeeds = selectedIsAccepted && approved && available;
+            if (succeeds) {
+                try (var lease = setup.openSftp(parameters)) {
+                    assertThat(lease.channel().stat("/fixture.txt").getSize()).isEqualTo(7);
+                }
+            } else {
+                assertThatThrownBy(() -> setup.openSftp(parameters))
+                        .isInstanceOf(approved ? SshAuthenticationException.class : InterruptedIOException.class);
+                Thread.interrupted();
+            }
+            assertThat(approvals).hasValue(1);
+            assertThat(fixture.authenticated).hasValue(succeeds ? 1 : 0);
+            assertThat(agent.isOpen()).isTrue();
+            var factory = new SelectedSshAgentFactory(authentication);
+            assertThat(factory.getChannelForwardingFactories(null)).isEmpty();
+            assertThatThrownBy(() -> factory.createServer(null)).isInstanceOf(IOException.class).hasMessageContaining("forwarding");
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false, true, true", "true, true, true", "true, false, true", "true, true, false"})
+    void selectedCertificateRequiresTrustedIssuerAndDoesNotFallBackToTheRawKey(boolean trustedIssuer,
+                                                                                boolean matchingKey, boolean matchingPrincipal)
+            throws Exception {
+        try (var fixture = new Fixture()) {
+            var original = (SshAuthentication.PublicKeyFile) fixture.parameters.authentication();
+            KeyPair key = new SshPrivateKeyValidator().loadKeyPairs(original.privateKeyFile()).getFirst();
+            var generator = java.security.KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            KeyPair trusted = generator.generateKeyPair();
+            fixture.trustedIssuer.set(trusted.getPublic());
+            KeyPair signer = trustedIssuer ? trusted : generator.generateKeyPair();
+            var certificate = OpenSshCertificateBuilder.userCertificate()
+                    .publicKey(matchingKey ? key.getPublic() : generator.generateKeyPair().getPublic())
+                    .id("fixture").principals(List.of(matchingPrincipal ? ACCOUNT : "other-account")).sign(signer);
+            Path certificateFile = Files.writeString(directory.resolve("fixture-cert.pub"), PublicKeyEntry.toString(certificate));
+            var parameters = new SshConnectionParameters(HOST, fixture.parameters.port(), ACCOUNT,
+                    new SshAuthentication.PublicKeyFile(original.privateKeyFile(), null, certificateFile));
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+
+            boolean succeeds = trustedIssuer && matchingKey && matchingPrincipal;
+            if (succeeds) {
+                setup.verifySelectedKey(parameters, KeyUtils.getFingerPrint(certificate));
+            } else {
+                assertThatThrownBy(() -> setup.verifySelectedKey(parameters, KeyUtils.getFingerPrint(certificate)))
+                        .isInstanceOf(SshAuthenticationException.class);
+            }
+            assertThat(fixture.authenticated).hasValue(succeeds ? 1 : 0);
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(ints = {0, 1, 3})
@@ -214,6 +297,7 @@ class SshPurposeConnectionTest {
 
     private final class Fixture implements AutoCloseable {
         private final AtomicInteger authenticated = new AtomicInteger();
+        private final AtomicReference<PublicKey> trustedIssuer = new AtomicReference<>();
         private final Set<Session> live = ConcurrentHashMap.newKeySet();
         private final SshClientFactory clients = new SshClientFactory() {
             @Override
@@ -253,8 +337,10 @@ class SshPurposeConnectionTest {
             if (acceptsWithoutAuthentication) {
                 server.setUserAuthFactories(List.of(UserAuthNoneFactory.INSTANCE));
             }
-            server.setPublickeyAuthenticator((account, presented, _) ->
-                    ACCOUNT.equals(account) && KeyUtils.compareKeys(selected.getPublic(), presented));
+            server.setPublickeyAuthenticator((account, presented, _) -> ACCOUNT.equals(account)
+                    && (presented instanceof OpenSshCertificate certificate
+                        ? trustedIssuer.get() != null && KeyUtils.compareKeys(trustedIssuer.get(), certificate.getCaPubKey())
+                        : KeyUtils.compareKeys(selected.getPublic(), presented)));
             server.addSessionListener(new SessionListener() {
                 @Override
                 public void sessionEvent(Session session, Event event) {

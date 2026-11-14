@@ -2345,6 +2345,7 @@ public final class MainWindowFactory {
         return switch (parameters.authentication()) {
             case SshAuthentication.Password ignored -> "";
             case SshAuthentication.KeyboardInteractive ignored -> "";
+            case SshAuthentication.AgentIdentity ignored -> "";
             case SshAuthentication.PublicKeyFile publicKey -> publicKey.privateKeyFile()
                                                                        .toString();
         };
@@ -2357,6 +2358,7 @@ public final class MainWindowFactory {
         return switch (parameters.authentication()) {
             case SshAuthentication.Password ignored -> SavedServerAuthentication.PASSWORD;
             case SshAuthentication.KeyboardInteractive ignored -> SavedServerAuthentication.KEYBOARD_INTERACTIVE;
+            case SshAuthentication.AgentIdentity ignored -> throw new IllegalArgumentException("Local SSH agent is unavailable in this desktop profile");
             case SshAuthentication.PublicKeyFile ignored -> SavedServerAuthentication.PUBLIC_KEY;
         };
     }

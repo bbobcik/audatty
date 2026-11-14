@@ -36,7 +36,7 @@ final class SshDirectConnectionConfig {
             throw unsupported("the reviewed direct route");
         }
         if (overrides(entry.getProperty(HostConfigEntry.IDENTITY_AGENT))
-                || overrides(entry.getProperty(HostConfigEntry.CERTIFICATE_FILE_CONFIG_PROP))
+                || hasAdditionalCertificate(entry, parameters.authentication())
                 || hasAdditionalIdentity(entry, parameters.authentication())) {
             throw unsupported("the reviewed authentication settings");
         }
@@ -51,13 +51,23 @@ final class SshDirectConnectionConfig {
         if (identities.isEmpty()) {
             return false;
         }
-        if (identities.size() != 1 || !(authentication instanceof SshAuthentication.PublicKeyFile(var selectedKey, _))) {
+        if (identities.size() != 1 || !(authentication instanceof SshAuthentication.PublicKeyFile(var selectedKey, _, _))) {
             return true;
         }
+        return !matchesPath(selectedKey, identities.iterator().next());
+    }
+
+    private static boolean hasAdditionalCertificate(HostConfigEntry entry, SshAuthentication authentication) {
+        String certificate = entry.getProperty(HostConfigEntry.CERTIFICATE_FILE_CONFIG_PROP);
+        return overrides(certificate) && (!(authentication instanceof SshAuthentication.PublicKeyFile(_, _, var selected))
+                || selected == null || !matchesPath(selected, certificate));
+    }
+
+    private static boolean matchesPath(Path selected, String configured) {
         try {
-            return !selectedKey.toAbsolutePath().normalize().equals(Path.of(identities.iterator().next()).toAbsolutePath().normalize());
+            return selected.toAbsolutePath().normalize().equals(Path.of(configured).toAbsolutePath().normalize());
         } catch (InvalidPathException invalid) {
-            return true;
+            return false;
         }
     }
 

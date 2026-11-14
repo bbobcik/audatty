@@ -18,6 +18,7 @@ import java.io.IOException;
 import java.io.InterruptedIOException;
 import java.net.SocketTimeoutException;
 import java.security.KeyPair;
+import java.security.PublicKey;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
@@ -33,17 +34,23 @@ public final class SshSessionAuthentication {
 
     public enum Purpose { SHELL, SFTP, PROBE, KEY_VERIFICATION }
 
-    static KeyPair configure(SshClient client, SshAuthentication authentication, String expectedFingerprint,
+    static PublicKey configure(SshClient client, SshAuthentication authentication, String expectedFingerprint,
                              SshAuthPrompt.Destination destination) throws IOException {
         client.setAgentFactory(null);
         if (authentication instanceof SshAuthentication.PublicKeyFile key) {
             KeyPair selected = new SshPrivateKeyValidator().loadSelectedKey(key, destination);
-            if (expectedFingerprint != null && !expectedFingerprint.equals(fingerprint(selected))) {
+            if (expectedFingerprint != null && !expectedFingerprint.equals(fingerprint(selected.getPublic()))) {
                 throw new SshAuthenticationException("The private key does not match the selected public-key fingerprint");
             }
             client.setKeyIdentityProvider(KeyIdentityProvider.wrapKeyPairs(selected));
             client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
-            return selected;
+            return selected.getPublic();
+        } else if (authentication instanceof SshAuthentication.AgentIdentity agent) {
+            approveAgent(agent, destination);
+            client.setAgentFactory(new SelectedSshAgentFactory(agent));
+            client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
+            client.setUserAuthFactories(List.of(UserAuthPublicKeyFactory.INSTANCE));
+            return agent.publicKey();
         } else if (authentication instanceof SshAuthentication.KeyboardInteractive interactive) {
             client.setKeyIdentityProvider(KeyIdentityProvider.EMPTY_KEYS_PROVIDER);
             client.setUserAuthFactories(List.of(UserAuthKeyboardInteractiveFactory.INSTANCE));
@@ -57,7 +64,20 @@ public final class SshSessionAuthentication {
         }
     }
 
-    static void authenticateSelectedKey(ClientSession session, KeyPair selected, Duration timeout, Purpose purpose)
+    private static void approveAgent(SshAuthentication.AgentIdentity agent, SshAuthPrompt.Destination destination) throws IOException {
+        try {
+            if (!agent.approval().approve(destination, fingerprint(agent.publicKey()))) {
+                throw new InterruptedIOException("Agent approval was declined");
+            }
+            ApacheMinaSshConnectionSetup.checkInterrupted();
+        } catch (InterruptedIOException cancelled) {
+            throw new InterruptedIOException("SSH local-agent approval was cancelled");
+        } catch (IOException | RuntimeException failure) {
+            throw new SshAuthenticationException("The selected SSH local-agent identity could not be approved");
+        }
+    }
+
+    static void authenticateSelectedKey(ClientSession session, PublicKey selected, Duration timeout, Purpose purpose)
             throws IOException {
         var signed = new AtomicBoolean();
         var accepted = new AtomicBoolean();
@@ -73,7 +93,7 @@ public final class SshSessionAuthentication {
             }
 
             private boolean matches(KeyPair identity) {
-                return identity != null && KeyUtils.compareKeys(identity.getPublic(), selected.getPublic());
+                return identity != null && KeyUtils.compareKeys(identity.getPublic(), selected);
             }
         });
         try {
@@ -86,8 +106,8 @@ public final class SshSessionAuthentication {
         }
     }
 
-    private static String fingerprint(KeyPair selected) {
-        return KeyUtils.getFingerPrint(BuiltinDigests.sha256, selected.getPublic());
+    static String fingerprint(PublicKey selected) {
+        return KeyUtils.getFingerPrint(BuiltinDigests.sha256, selected);
     }
 
     /**

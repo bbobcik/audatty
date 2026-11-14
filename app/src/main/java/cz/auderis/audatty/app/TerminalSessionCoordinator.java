@@ -1380,11 +1380,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return switch (parameters.authentication()) {
             case SshAuthentication.Password ignored -> null;
             case SshAuthentication.KeyboardInteractive ignored -> null;
+            case SshAuthentication.AgentIdentity ignored -> null;
             case SshAuthentication.PublicKeyFile publicKey -> new SshConnectionParameters(
                     parameters.host(),
                     parameters.port(),
                     parameters.username(),
-                    new SshAuthentication.PublicKeyFile(publicKey.privateKeyFile()),
+                    new SshAuthentication.PublicKeyFile(publicKey.privateKeyFile(), null, publicKey.certificateFile()),
                     parameters.antiIdlePolicy(),
                     parameters.keepalivePolicy(),
                     parameters.portForwardingRules());

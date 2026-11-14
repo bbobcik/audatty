@@ -26,6 +26,12 @@ public final class SshAuthPrompt {
         List<char[]> respond(Destination destination, Round round) throws IOException;
     }
 
+    /** Approves using a specific local signing identity for this login. */
+    @FunctionalInterface
+    public interface AgentApproval {
+        boolean approve(Destination destination, String keyFingerprint) throws IOException;
+    }
+
     public record Round(int number, String name, String instructions, List<Question> questions) {
         public Round {
             questions = List.copyOf(questions);

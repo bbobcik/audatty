@@ -2,6 +2,9 @@ package cz.auderis.audatty.ssh;
 
 import org.apache.sshd.common.NamedResource;
 import org.apache.sshd.common.config.keys.FilePasswordProvider;
+import org.apache.sshd.common.config.keys.KeyUtils;
+import org.apache.sshd.common.config.keys.OpenSshCertificate;
+import org.apache.sshd.common.config.keys.PublicKeyEntry;
 import org.apache.sshd.common.session.SessionContext;
 import org.apache.sshd.common.util.security.SecurityUtils;
 import org.apache.sshd.putty.PuttyKeyUtils;
@@ -19,6 +22,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Provides ssh private key validator behavior for SSH transport code.
@@ -107,7 +111,36 @@ public final class SshPrivateKeyValidator {
         if (identities.size() != 1 || selected.getPublic() == null || selected.getPrivate() == null) {
             throw new SshAuthenticationException("The selected private key file must contain exactly one usable identity");
         }
-        return selected;
+        return key.certificateFile() == null ? selected : withCertificate(selected, key.certificateFile(), destination.account());
+    }
+
+    private KeyPair withCertificate(KeyPair selected, Path certificateFile, String account) throws IOException {
+        try {
+            if (!Files.isRegularFile(certificateFile)) {
+                throw new IOException();
+            }
+            PublicKeyEntry entry;
+            try (var input = Files.newInputStream(certificateFile)) {
+                byte[] data = input.readNBytes(32 * 1024 + 1);
+                if (data.length > 32 * 1024) {
+                    throw new IOException();
+                }
+                String line = new String(data, StandardCharsets.UTF_8).strip();
+                if (line.indexOf('\n') >= 0 || line.indexOf('\r') >= 0) {
+                    throw new IOException();
+                }
+                entry = PublicKeyEntry.parsePublicKeyEntry(line);
+            }
+            if (entry == null || !(entry.resolvePublicKey(null, Map.of(), null) instanceof OpenSshCertificate certificate)
+                    || certificate.getType() != OpenSshCertificate.Type.USER || !OpenSshCertificate.isValidNow(certificate)
+                    || !certificate.getPrincipals().contains(account)
+                    || !KeyUtils.compareKeys(certificate.getCertPubKey(), selected.getPublic())) {
+                throw new IOException();
+            }
+            return new KeyPair(certificate, selected.getPrivate());
+        } catch (IOException | GeneralSecurityException | RuntimeException failure) {
+            throw new SshAuthenticationException("The selected SSH user certificate is unreadable or does not match the key, account, or validity period");
+        }
     }
 
     /**
