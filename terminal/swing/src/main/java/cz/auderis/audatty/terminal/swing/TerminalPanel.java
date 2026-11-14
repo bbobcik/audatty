@@ -3,6 +3,7 @@ package cz.auderis.audatty.terminal.swing;
 import com.google.inject.Inject;
 import cz.auderis.audatty.terminal.core.DefaultTerminalParserPlugin;
 import cz.auderis.audatty.terminal.core.TerminalColor;
+import cz.auderis.audatty.terminal.core.TerminalCapture;
 import cz.auderis.audatty.terminal.core.TerminalHostResponder;
 import cz.auderis.audatty.terminal.core.TerminalParserOptions;
 import cz.auderis.audatty.terminal.core.TerminalParserPlugin;
@@ -147,6 +148,10 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalHyperlinkActivationHandler hyperlinkActivationHandler;
     private transient SelectionPoint selectionAnchor;
     private transient SelectionPoint selectionEnd;
+    private transient TerminalCapture frozenSelection;
+    private boolean rectangularSelection;
+    private boolean selectionAlternateScreen;
+    private boolean selectingWithMouse;
     private transient TerminalHyperlinkRange pendingHyperlink;
     private transient boolean specialKeysSentToServer;
     private transient PresentationKeystrokeMode presentationKeystrokeMode;
@@ -405,7 +410,8 @@ public final class TerminalPanel extends JComponent {
         if (!size.equals(lastReportedSize)) {
             lastReportedSize = size;
             screen.resize(size);
-            clearSelection();
+            selectionAnchor = null;
+            selectionEnd = null;
             setScrollOffset(scrollOffset);
             log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
             resizeNotificationTimer.restart();
@@ -437,6 +443,8 @@ public final class TerminalPanel extends JComponent {
     public void clearSelection() {
         selectionAnchor = null;
         selectionEnd = null;
+        frozenSelection = null;
+        selectingWithMouse = false;
         repaint();
     }
 
@@ -618,7 +626,7 @@ public final class TerminalPanel extends JComponent {
      */
     public void copyVisibleTextToClipboard() {
         String text = selectedText();
-        if (text.isEmpty()) {
+        if (text.isEmpty() && frozenSelection == null && selectionAnchor == null) {
             text = visibleText();
         }
         log.info("Terminal copy requested characters={} lines={}", text.length(), lineCount(text));
@@ -753,23 +761,49 @@ public final class TerminalPanel extends JComponent {
      * Selects the selected text target.
      */
     public String selectedText() {
-        if (selectionAnchor == null || selectionEnd == null) {
-            return "";
+        if (frozenSelection != null) {
+            return frozenSelection.plainText(false, false).stripTrailing();
         }
-        SelectionPoint start = SELECTION_ORDER.compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
-        SelectionPoint end = start == selectionAnchor ? selectionEnd : selectionAnchor;
-        StringBuilder result = new StringBuilder();
-        for (long row = start.row(); row <= end.row(); row++) {
-            int from = row == start.row() ? start.column() : 0;
-            int to = row == end.row() ? end.column() : Integer.MAX_VALUE;
-            if (row > start.row()) {
-                result.append(System.lineSeparator());
-            }
-            result.append(screen.absoluteLineText(row, from, to)
-                                .stripTrailing());
+        return sampleSelection().map(capture -> capture.plainText(false, false).stripTrailing()).orElse("");
+    }
+
+    public enum CaptureArea {
+        SELECTION("Selection"),
+        VIEWPORT("Viewport"),
+        SCROLLBACK("Scrollback and screen");
+
+        private final String label;
+
+        CaptureArea(String label) {
+            this.label = label;
         }
-        return result.toString()
-                     .stripTrailing();
+
+        @Override public String toString() {
+            return label;
+        }
+    }
+
+    public Optional<TerminalCapture> capture(CaptureArea area) {
+        return switch (area) {
+            case SELECTION -> frozenSelection != null ? Optional.of(frozenSelection) : sampleSelection();
+            case VIEWPORT -> sampleLines(viewTopLine(), viewTopLine() + screen.size().rows() - 1);
+            case SCROLLBACK -> sampleLines(screen.firstCapturableLine(), screen.scrolledLineCount() + screen.size().rows() - 1);
+        };
+    }
+
+    private Optional<TerminalCapture> sampleLines(long first, long last) {
+        return TerminalCapture.sample(screen, new TerminalCapture.Point(first, 0),
+                new TerminalCapture.Point(last, Integer.MAX_VALUE), false);
+    }
+
+    private Optional<TerminalCapture> sampleSelection() {
+        if (selectionAnchor == null || selectionEnd == null || selectionAlternateScreen != screen.alternateScreen()) {
+            return Optional.empty();
+        }
+        return TerminalCapture.sample(screen,
+                new TerminalCapture.Point(selectionAnchor.row(), selectionAnchor.column()),
+                new TerminalCapture.Point(selectionEnd.row(), selectionEnd.column()),
+                rectangularSelection);
     }
 
     /**
@@ -877,6 +911,9 @@ public final class TerminalPanel extends JComponent {
         setScrollOffset((int) Math.max(0, liveTop - match.line()));
         selectionAnchor = new SelectionPoint(match.firstColumn(), match.line());
         selectionEnd = new SelectionPoint(match.lastColumn(), match.line());
+        rectangularSelection = false;
+        selectionAlternateScreen = screen.alternateScreen();
+        frozenSelection = sampleSelection().orElse(null);
         repaint();
         return true;
     }
@@ -980,7 +1017,7 @@ public final class TerminalPanel extends JComponent {
      * Returns whether is selected is true for the current state.
      */
     private boolean isSelected(int column, int viewRow) {
-        if (selectionAnchor == null || selectionEnd == null) {
+        if (selectionAnchor == null || selectionEnd == null || selectionAlternateScreen != screen.alternateScreen()) {
             return false;
         }
         final long row = viewTopLine() + viewRow;
@@ -988,6 +1025,9 @@ public final class TerminalPanel extends JComponent {
         SelectionPoint end = start == selectionAnchor ? selectionEnd : selectionAnchor;
         if (row < start.row() || row > end.row()) {
             return false;
+        }
+        if (rectangularSelection) {
+            return column >= Math.min(start.column(), end.column()) && column <= Math.max(start.column(), end.column());
         }
         int from = row == start.row() ? start.column() : 0;
         int to = row == end.row() ? end.column() : screen.size()
@@ -1010,6 +1050,10 @@ public final class TerminalPanel extends JComponent {
                 if (emitMouseEvent(event)) {
                     return;
                 }
+                selectingWithMouse = true;
+                frozenSelection = null;
+                rectangularSelection = event.isAltDown();
+                selectionAlternateScreen = screen.alternateScreen();
                 SelectionPoint point = selectionPoint(event);
                 if (event.getClickCount() >= 3) {
                     selectionAnchor = new SelectionPoint(0, point.row());
@@ -1033,19 +1077,24 @@ public final class TerminalPanel extends JComponent {
                 /**
                  * {@inheritDoc}
                  */
-                if (emitMouseEvent(event)) {
+                if (emitMouseEvent(event) || !selectingWithMouse) {
                     return;
                 }
-                selectionEnd = selectionPoint(event);
+                selectingWithMouse = false;
+                if (event.getClickCount() <= 1) {
+                    selectionEnd = selectionPoint(event);
+                }
+                frozenSelection = sampleSelection().orElse(null);
                 repaint();
             }
         });
         addMouseMotionListener(new MouseAdapter() {
             @Override
             public void mouseDragged(MouseEvent event) {
-                if (emitMouseEvent(event)) {
+                if (emitMouseEvent(event) || !selectingWithMouse) {
                     return;
                 }
+                frozenSelection = null;
                 selectionEnd = selectionPoint(event);
                 repaint();
             }
@@ -1273,6 +1322,10 @@ public final class TerminalPanel extends JComponent {
      */
     private void handleKeyPressed(KeyEvent event) {
         suppressNextKeyTyped = false;
+        if (handleCaptureSelectionKey(event)) {
+            event.consume();
+            return;
+        }
         if (isTerminalSpecialKey(event.getKeyCode()) || isLocalShortcut(event)) {
             return;
         }
@@ -1288,6 +1341,44 @@ public final class TerminalPanel extends JComponent {
                         event.consume();
                         suppressNextKeyTyped = true;
                     });
+    }
+
+    private boolean handleCaptureSelectionKey(KeyEvent event) {
+        int modifiers = event.getModifiersEx() & SHORTCUT_MODIFIER_MASK;
+        int selectionModifiers = KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK;
+        if (modifiers != selectionModifiers || specialKeysSentToServer) {
+            return false;
+        }
+        int horizontal = 0;
+        int vertical = 0;
+        switch (event.getKeyCode()) {
+            case KeyEvent.VK_LEFT -> horizontal = -1;
+            case KeyEvent.VK_RIGHT -> horizontal = 1;
+            case KeyEvent.VK_UP -> vertical = -1;
+            case KeyEvent.VK_DOWN -> vertical = 1;
+            default -> { return false; }
+        }
+        long first = screen.firstCapturableLine();
+        long last = screen.scrolledLineCount() + screen.size().rows() - 1;
+        if (selectionAnchor == null || selectionEnd == null || selectionAlternateScreen != screen.alternateScreen()
+                || selectionAnchor.row() < first || selectionEnd.row() < first) {
+            selectionAnchor = new SelectionPoint(screen.cursor().column(), screen.scrolledLineCount() + screen.cursor().row());
+            selectionEnd = selectionAnchor;
+            rectangularSelection = false;
+            selectionAlternateScreen = screen.alternateScreen();
+        }
+        long row = Math.clamp(selectionEnd.row() + vertical, first, last);
+        int column = Math.clamp(selectionEnd.column() + horizontal, 0, screen.capturableLineColumns(row) - 1);
+        selectionEnd = new SelectionPoint(column, row);
+        frozenSelection = sampleSelection().orElse(null);
+        long top = viewTopLine();
+        if (row < top) {
+            setScrollOffset((int) (screen.scrolledLineCount() - row));
+        } else if (row >= top + screen.size().rows()) {
+            setScrollOffset((int) (screen.scrolledLineCount() + screen.size().rows() - row - 1));
+        }
+        repaint();
+        return true;
     }
 
     /**

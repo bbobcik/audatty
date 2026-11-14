@@ -19,6 +19,7 @@ public final class TerminalBuffer {
 
     private final TerminalSize size;
     private final TerminalCell[][] rows;
+    private final boolean[] softWrapped;
     private final BitSet dirtyRows;
     private int origin;
 
@@ -29,6 +30,7 @@ public final class TerminalBuffer {
     public TerminalBuffer(TerminalSize size, TerminalTextStyle blankStyle) {
         this.size = size;
         this.rows = new TerminalCell[size.rows()][];
+        this.softWrapped = new boolean[size.rows()];
         final TerminalCell blank = TerminalCell.blank(blankStyle);
         for (int row = 0; row < rows.length; row++) {
             rows[row] = blankRow(size.columns(), blank);
@@ -98,12 +100,21 @@ public final class TerminalBuffer {
         return rows[physical(row)].clone();
     }
 
+    boolean softWrapped(int row) {
+        return softWrapped[physical(row)];
+    }
+
+    void setSoftWrapped(int row, boolean wrapped) {
+        softWrapped[physical(row)] = wrapped;
+    }
+
     /**
      * Fills one row with a blank cell.
      */
     void clearRow(int row, TerminalCell blank) {
         validatePosition(0, row);
         Arrays.fill(rows[physical(row)], blank);
+        setSoftWrapped(row, false);
         dirtyRows.set(row);
     }
 
@@ -120,9 +131,11 @@ public final class TerminalBuffer {
         } else {
             for (int row = top; row < bottom; row++) {
                 rows[physical(row)] = rows[physical(row + 1)];
+                setSoftWrapped(row, softWrapped(row + 1));
             }
         }
         rows[physical(bottom)] = blankRow(size.columns(), blank);
+        setSoftWrapped(bottom, false);
         dirtyRows.set(top, bottom + 1);
         return removed;
     }
@@ -133,8 +146,10 @@ public final class TerminalBuffer {
     void scrollDown(int top, int bottom, TerminalCell blank) {
         for (int row = bottom; row > top; row--) {
             rows[physical(row)] = rows[physical(row - 1)];
+            setSoftWrapped(row, softWrapped(row - 1));
         }
         rows[physical(top)] = blankRow(size.columns(), blank);
+        setSoftWrapped(top, false);
         dirtyRows.set(top, bottom + 1);
     }
 

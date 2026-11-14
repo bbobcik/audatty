@@ -41,6 +41,8 @@ work.
   `Send + Enter` sends Enter after the text and any bracketed-paste closing marker.
 - `Terminal > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
   In either dialog, choose `Use Selected Session` after switching sessions or reconnecting to change the target.
+- Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
+- `Terminal > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
 - Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Dark mode is the fixed default theme for now.

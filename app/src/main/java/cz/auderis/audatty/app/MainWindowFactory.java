@@ -156,6 +156,7 @@ public final class MainWindowFactory {
     private Action reconnectAction;
     private Action closeSessionAction;
     private Action copyAction;
+    private Action captureAction;
     private Action pasteAction;
     private Action findAction;
     private Action commandEditorAction;
@@ -357,6 +358,7 @@ public final class MainWindowFactory {
         return mainMenuFactory.create(
                 actionSet,
                 findAction,
+                captureAction,
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
@@ -379,6 +381,8 @@ public final class MainWindowFactory {
         reconnectAction = action("Reconnect Selected Session", this::reconnectSelectedSession);
         closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
         copyAction = action("Copy", () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
+        captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(session ->
+                TerminalCaptureDialog.show(frame, session.terminalPanel, session.title)));
         pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
@@ -1577,7 +1581,7 @@ public final class MainWindowFactory {
         if (connectAction == null || !shutdown.acceptsSessions()) {
             if (connectAction != null) {
                 for (Action action : List.of(connectAction, disconnectAction, reconnectAction, closeSessionAction,
-                        copyAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
+                        copyAction, captureAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
                         sessionDiagnosticsAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction)) {
@@ -1594,6 +1598,7 @@ public final class MainWindowFactory {
                                                   .orElse(false));
         closeSessionAction.setEnabled(hasSelectedSession);
         copyAction.setEnabled(hasSelectedSession);
+        captureAction.setEnabled(hasSelectedSession);
         pasteAction.setEnabled(hasSelectedSession);
         findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);

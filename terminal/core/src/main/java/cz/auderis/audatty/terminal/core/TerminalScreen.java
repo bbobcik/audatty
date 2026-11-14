@@ -187,6 +187,26 @@ public final class TerminalScreen {
         return scrolledLineCount;
     }
 
+    /** Lower bound for captures on the current screen. */
+    public long firstCapturableLine() {
+        return scrolledLineCount - (alternateScreen ? 0 : scrollback.size());
+    }
+
+    public int capturableLineColumns(long line) {
+        if (line < firstCapturableLine() || line >= scrolledLineCount + size.rows()) {
+            return 0;
+        }
+        return line < scrolledLineCount ? scrollback.get((int) (line - firstCapturableLine())).length : size.columns();
+    }
+
+    public boolean isSoftWrappedLine(long line) {
+        if (capturableLineColumns(line) == 0) {
+            return false;
+        }
+        return line < scrolledLineCount ? scrollback.softWrapped((int) (line - firstCapturableLine()))
+                : buffer.softWrapped((int) (line - scrolledLineCount));
+    }
+
     /**
      * Returns the cell at an absolute line number.
      * Lines that were discarded from scrollback, lie below the visible screen, or
@@ -705,6 +725,7 @@ public final class TerminalScreen {
      */
     private void applyPendingWrap() {
         if (pendingWrap) {
+            buffer.setSoftWrapped(cursor.row(), true);
             cursor = new TerminalCursor(0, cursor.row(), cursor.visible());
             lineFeed();
             pendingWrap = false;
@@ -748,9 +769,10 @@ public final class TerminalScreen {
      * margins the row leaving the screen is appended to scrollback.
      */
     private void scrollUpWithinMargins() {
+        boolean softWrapped = buffer.softWrapped(scrollTop);
         final TerminalCell[] removed = buffer.scrollUp(scrollTop, scrollBottom, TerminalCell.blank(currentStyle));
         if (!alternateScreen && scrollTop == 0 && scrollBottom == size.rows() - 1 && scrollbackLimit > 0) {
-            scrollback.add(removed);
+            scrollback.add(removed, softWrapped);
             scrolledLineCount++;
         }
     }
@@ -1291,6 +1313,7 @@ public final class TerminalScreen {
             for (int column = 0; column < columnsToCopy; column++) {
                 resized.put(column, row, source.cellAt(column, row));
             }
+            resized.setSoftWrapped(row, oldSize.columns() == newSize.columns() && source.softWrapped(row));
         }
         return resized;
     }

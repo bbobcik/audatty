@@ -31,6 +31,7 @@ class MainMenuFactoryTest {
         JMenuBar menuBar = factory.create(
                 actions(),
                 action("Find in Terminal"),
+                action("Capture Terminal"),
                 action("Application Preferences"),
                 action("Focus Connection Tree"),
                 action("Application log"),

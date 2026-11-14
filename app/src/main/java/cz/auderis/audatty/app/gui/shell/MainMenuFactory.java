@@ -23,6 +23,7 @@ public final class MainMenuFactory {
     public JMenuBar create(
             MainWindowActionSet actions,
             Action findAction,
+            Action captureAction,
             Action preferencesAction,
             Action focusConnectionTreeAction,
             Action diagnosticsAction,
@@ -50,6 +51,7 @@ public final class MainMenuFactory {
 
         JMenu terminal = new JMenu("Terminal");
         terminal.add(new JMenuItem(actions.copy()));
+        terminal.add(new JMenuItem(captureAction));
         terminal.add(new JMenuItem(actions.paste()));
         terminal.add(new JMenuItem(findAction));
         terminal.add(new JMenuItem(actions.commandEditor()));
