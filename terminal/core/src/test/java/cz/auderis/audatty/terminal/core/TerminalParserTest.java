@@ -4,6 +4,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.charset.StandardCharsets;
 import java.util.stream.Stream;
@@ -15,6 +16,32 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalParserTest {
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void shouldConsumeOversizedIntermediatesAndRecover(boolean csi) {
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+        String control = csi ? "\u001B[" : "\u001B#";
+        String finalByte = csi ? "m" : "8";
+
+        parser.accept(("AB" + control + " ".repeat(TerminalParser.MAX_INTERMEDIATE_CHARACTERS))
+                .getBytes(StandardCharsets.UTF_8));
+        parser.accept((" ".repeat(4096) + finalByte + "C\u001B[1GZ").getBytes(StandardCharsets.UTF_8));
+
+        assertThat(screen.lineText(0)).isEqualTo("ZBC     ");
+    }
+
+    @Test
+    void shouldBoundCombiningTextWithoutConsumingTheNextCell() {
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        TerminalParser parser = new TerminalParser(screen);
+
+        parser.accept(("a" + "\u0301".repeat(4096) + "b").getBytes(StandardCharsets.UTF_8));
+
+        assertThat(screen.cellAt(0, 0).text()).isEqualTo("a" + "\u0301".repeat(TerminalCell.MAX_TEXT_CODE_UNITS - 1));
+        assertThat(screen.cellAt(1, 0).text()).isEqualTo("b");
+    }
 
     /**
      * Coordinates the printable text and control cases helper behavior for the surrounding workflow.

@@ -1146,6 +1146,31 @@ class TerminalSessionCoordinatorTest {
      * Coordinates the should record policy decisions for clipboard and hyperlink events helper behavior for the surrounding workflow.
      */
     @Test
+    void shouldLimitClipboardApprovalToOnePendingRequestAndKeepRendering() throws Exception {
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        try (TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            AtomicInteger prompts = new AtomicInteger();
+            coordinator.setClipboardRequestHandler((request, isCurrent) -> {
+                prompts.incrementAndGet();
+                return false;
+            });
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+
+            String request = "\u001B]52;c;eA==\u0007";
+            connector.listener.onEvent(SshShellSessionEvent.output(
+                    (request.repeat(30) + "ready").getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            awaitCondition(() -> prompts.get() == 1);
+            SwingUtilities.invokeAndWait(() -> assertThat(panel.visibleText()).contains("ready"));
+            assertThat(prompts.get()).isEqualTo(1);
+
+            connector.listener.onEvent(SshShellSessionEvent.output(request.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            awaitCondition(() -> prompts.get() == 2);
+        }
+    }
+
+    @Test
     void shouldRecordPolicyDecisionsForClipboardAndHyperlinkEvents() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

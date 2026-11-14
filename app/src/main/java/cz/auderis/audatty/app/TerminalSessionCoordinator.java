@@ -86,6 +86,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private volatile Consumer<UserDiagnostic> diagnosticConsumer = ignored -> {
     };
     private volatile TerminalClipboardRequestHandler clipboardRequestHandler = TerminalClipboardRequestHandler.DENY;
+    // Parser and prompt callbacks both run on the EDT; hold the slot through any modal event loop.
+    private boolean clipboardApprovalPending;
     private volatile SshConnectionState currentState = SshConnectionState.DISCONNECTED;
     private volatile boolean lastAlternateScreen;
 
@@ -488,8 +490,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      */
     private void processClipboardRequest(TerminalSemanticEvent event) {
         SessionConnectionAttempt attempt = currentAttempt;
+        if (attempt == null || attempt.terminalSignalled()) {
+            return;
+        }
         String encodedPayload = event.attributes()
                                      .getOrDefault("encodedPayload", "");
+        if (clipboardApprovalPending) {
+            recordClipboardRequestActivity("DENY", "clipboard.remote-write.approval-pending",
+                    new TerminalClipboardRequest(event.attributes().get("selection"), "", encodedPayload.length()));
+            return;
+        }
         try {
             String text = new String(Base64.getDecoder()
                                            .decode(encodedPayload), StandardCharsets.UTF_8);
@@ -500,7 +510,14 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                     parseInteger(event.attributes()
                                       .get("encodedBytes")));
             // Never enter a modal Swing loop inside the parser: another attempt may start there.
-            SwingUtilities.invokeLater(() -> approveClipboardRequest(attempt, request));
+            clipboardApprovalPending = true;
+            SwingUtilities.invokeLater(() -> {
+                try {
+                    approveClipboardRequest(attempt, request);
+                } finally {
+                    clipboardApprovalPending = false;
+                }
+            });
         } catch (IllegalArgumentException exception) {
             recordClipboardRequestActivity(
                     "DENY",
@@ -515,11 +532,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private void approveClipboardRequest(SessionConnectionAttempt attempt, TerminalClipboardRequest request) {
-        if (attempt != currentAttempt) {
+        BooleanSupplier isCurrent = () -> attempt == currentAttempt && !attempt.terminalSignalled();
+        if (!isCurrent.getAsBoolean()) {
             return;
         }
-        boolean approved = clipboardRequestHandler.approve(request, () -> attempt == currentAttempt);
-        if (attempt == currentAttempt) {
+        boolean approved = clipboardRequestHandler.approve(request, isCurrent);
+        if (isCurrent.getAsBoolean()) {
             recordClipboardRequestActivity(
                     approved ? "ALLOW" : "DENY",
                     approved ? "clipboard.remote-write.approved" : "clipboard.remote-write.rejected",

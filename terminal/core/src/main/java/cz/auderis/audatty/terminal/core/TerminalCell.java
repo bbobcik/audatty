@@ -17,6 +17,8 @@ import java.util.Objects;
  */
 public record TerminalCell(String text, int width, TerminalTextStyle style) {
 
+    static final int MAX_TEXT_CODE_UNITS = 64;
+
     /**
      * Creates a one-cell printable cell using the default terminal style.
      *
@@ -101,6 +103,9 @@ public record TerminalCell(String text, int width, TerminalTextStyle style) {
     public TerminalCell appendCodePoint(int codePoint) {
         if (width == 0) {
             throw new IllegalStateException("Cannot append text to a continuation cell");
+        }
+        if (text.length() + Character.charCount(codePoint) > MAX_TEXT_CODE_UNITS) {
+            return this;
         }
         return new TerminalCell(text + new String(Character.toChars(codePoint)), width, style);
     }

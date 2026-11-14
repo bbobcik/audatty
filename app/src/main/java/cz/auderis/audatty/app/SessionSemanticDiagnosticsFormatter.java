@@ -393,7 +393,7 @@ final class SessionSemanticDiagnosticsFormatter {
                                      .append(" source=")
                                      .append(blankToUnknown(step.source()))
                                      .append(step.detail()
-                                                 .isBlank() ? "" : " detail=" + step.detail())
+                                                 .isBlank() ? "" : " detail=" + singleLine(step.detail()))
                                      .append(" observed=")
                                      .append(TIMESTAMP_FORMAT.format(step.observedAt()))
                                      .append(System.lineSeparator()));
@@ -523,7 +523,18 @@ final class SessionSemanticDiagnosticsFormatter {
     }
 
     private String blankToUnknown(String value) {
-        return value == null || value.isBlank() ? "unknown" : value;
+        return value == null || value.isBlank() ? "unknown" : singleLine(value);
+    }
+
+    private String singleLine(String value) {
+        return value.replace("\\", "\\\\")
+                    .replace("\r", "\\r")
+                    .replace("\n", "\\n")
+                    .replace("\u000B", "\\u000b")
+                    .replace("\f", "\\f")
+                    .replace("\u0085", "\\u0085")
+                    .replace("\u2028", "\\u2028")
+                    .replace("\u2029", "\\u2029");
     }
 
 }

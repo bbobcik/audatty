@@ -57,6 +57,7 @@ public final class TerminalParser implements TerminalStreamParser {
     static final String TERMINAL_VERSION = "\u001BP>|Audatty\u001B\\";
 
     private static final int MAX_CSI_PARAMETER_CHARACTERS = 256;
+    static final int MAX_INTERMEDIATE_CHARACTERS = 16;
     private static final int MAX_TITLE_CHARACTERS = 512;
 
     private final TerminalScreen screen;
@@ -71,6 +72,7 @@ public final class TerminalParser implements TerminalStreamParser {
     private State state;
     private char csiPrefix;
     private boolean csiIgnored;
+    private boolean escapeIgnored;
     private TerminalStringControlKind stringControlKind;
     private int stringControlBytes;
     private boolean stringControlLimitExceeded;
@@ -251,6 +253,7 @@ public final class TerminalParser implements TerminalStreamParser {
 
     private void enterEscape() {
         intermediates.setLength(0);
+        escapeIgnored = false;
         state = State.ESCAPE;
     }
 
@@ -378,15 +381,27 @@ public final class TerminalParser implements TerminalStreamParser {
             enterEscape();
             return;
         }
+        if (value == 0x18 || value == 0x1A) {
+            intermediates.setLength(0);
+            state = State.GROUND;
+            return;
+        }
         if (value < 0x20) {
             acceptControl(value);
             return;
         }
         if (value <= 0x2F) {
-            intermediates.append((char) value);
+            escapeIgnored |= !appendIntermediate(value);
+            return;
+        }
+        if (value > 0x7E) {
             return;
         }
         state = State.GROUND;
+        if (escapeIgnored) {
+            intermediates.setLength(0);
+            return;
+        }
         final char intermediate = intermediates.charAt(0);
         switch (intermediate) {
             case '(' -> designateCharset(0, value);
@@ -450,7 +465,7 @@ public final class TerminalParser implements TerminalStreamParser {
             return;
         }
         if (value >= 0x20 && value <= 0x2F) {
-            intermediates.append((char) value);
+            csiIgnored |= !appendIntermediate(value);
             return;
         }
         if (value >= 0x40 && value <= 0x7E) {
@@ -465,6 +480,14 @@ public final class TerminalParser implements TerminalStreamParser {
             return;
         }
         // DEL and bytes above 0x7E are ignored inside a control sequence.
+    }
+
+    private boolean appendIntermediate(int value) {
+        if (intermediates.length() >= MAX_INTERMEDIATE_CHARACTERS) {
+            return false;
+        }
+        intermediates.append((char) value);
+        return true;
     }
 
     /**
@@ -749,10 +772,22 @@ public final class TerminalParser implements TerminalStreamParser {
      */
     private void dispatchOsc52(String value) {
         int delimiter = value.indexOf(';');
-        String selection = delimiter < 0 ? value : value.substring(0, delimiter);
-        String encodedPayload = delimiter < 0 ? "" : value.substring(delimiter + 1);
+        if (delimiter < 0) {
+            return;
+        }
+        StringBuilder selection = new StringBuilder();
+        for (int index = 0; index < delimiter; index++) {
+            char selector = value.charAt(index);
+            if ("cps01234567".indexOf(selector) < 0) {
+                return;
+            }
+            if (selection.indexOf(String.valueOf(selector)) < 0) {
+                selection.append(selector);
+            }
+        }
+        String encodedPayload = value.substring(delimiter + 1);
         semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection, encodedPayload.length(), encodedPayload));
+                TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection.toString(), encodedPayload.length(), encodedPayload));
     }
 
     /**

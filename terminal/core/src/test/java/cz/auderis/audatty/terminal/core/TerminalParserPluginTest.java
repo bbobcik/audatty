@@ -319,14 +319,15 @@ class TerminalParserPluginTest {
         TerminalStreamParser parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
 
         // When
-        parser.accept("\u001B]52;c;c2VjcmV0\u0007".getBytes(StandardCharsets.UTF_8));
+        parser.accept(("\u001B]52;c\nc;c2VjcmV0\u0007"
+                + "\u001B]52;ccp;c2VjcmV0\u0007").getBytes(StandardCharsets.UTF_8));
 
         // Then
         assertThat(events).singleElement()
                           .satisfies(event -> {
                               assertThat(event.type()).isEqualTo(TerminalSemanticEventType.CLIPBOARD_REQUEST);
                               assertThat(event.attributes())
-                                      .containsEntry("selection", "c")
+                                      .containsEntry("selection", "cp")
                                       .containsEntry("encodedBytes", "8")
                                       .containsEntry("encodedPayload", "c2VjcmV0");
                           });

@@ -689,7 +689,10 @@ public final class TerminalScreen {
         if (cell.width() == 0) {
             return;
         }
-        buffer.put(column, row, cell.appendCodePoint(codePoint));
+        TerminalCell updated = cell.appendCodePoint(codePoint);
+        if (updated != cell) {
+            buffer.put(column, row, updated);
+        }
     }
 
     /**
