@@ -95,7 +95,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             authenticate(session, parameters.authentication());
             listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
             log.info("SSH authentication succeeded host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-            List<AutoCloseable> forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules());
+            List<AutoCloseable> forwardingTrackers = startPortForwarding(session, parameters.portForwardingRules(), listener);
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
             ChannelShell channel = session.createShellChannel(pty(initialSize), terminalIdentity.environment());
@@ -176,9 +176,16 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     }
 
     /**
-     * Coordinates the start port forwarding helper behavior for the surrounding workflow.
+     * Starts enabled port-forwarding rules.
+     * A rule that cannot be started (for example because its bind port is in
+     * use) is reported through the listener and skipped; the shell connection
+     * continues with the remaining rules.
      */
-    private List<AutoCloseable> startPortForwarding(ClientSession session, List<SshPortForwardingRule> rules) throws IOException {
+    static List<AutoCloseable> startPortForwarding(
+            ClientSession session,
+            List<SshPortForwardingRule> rules,
+            SshShellSessionListener listener
+    ) {
         if (rules == null || rules.isEmpty()) {
             log.debug("No SSH port forwarding rules configured for session");
             return List.of();
@@ -197,7 +204,12 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                     rule.bindPort(),
                     rule.targetHost(),
                     rule.targetPort());
-            trackers.add(startPortForwardingRule(session, rule));
+            try {
+                trackers.add(startPortForwardingRule(session, rule));
+            } catch (IOException | RuntimeException exception) {
+                log.warn("SSH port forwarding rule could not be started name={} kind={}", rule.name(), rule.kind(), exception);
+                listener.onEvent(SshShellSessionEvent.portForwardingFailed(rule.name(), exception));
+            }
         }
         log.info("Started {} SSH port forwarding rule(s)", trackers.size());
         return List.copyOf(trackers);
@@ -217,7 +229,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     /**
      * Coordinates the start port forwarding rule helper behavior for the surrounding workflow.
      */
-    private AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
+    private static AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
         SshdSocketAddress bindAddress = new SshdSocketAddress(rule.bindHost(), rule.bindPort());
         return switch (rule.kind()) {
             case LOCAL -> session.createLocalPortForwardingTracker(

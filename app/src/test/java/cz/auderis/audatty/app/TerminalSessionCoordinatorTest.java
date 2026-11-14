@@ -45,7 +45,7 @@ class TerminalSessionCoordinatorTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         KeyEvent event = new KeyEvent(panel, KeyEvent.KEY_TYPED, 0, 0, KeyEvent.VK_UNDEFINED, 'A');
@@ -54,6 +54,7 @@ class TerminalSessionCoordinatorTest {
         }
 
         // Then
+        awaitWrites(coordinator);
         assertThat(connector.session.writes).containsExactly(new byte[] { 'A' });
         assertThat(coordinator.semanticStateSource()
                               .snapshot()
@@ -69,9 +70,14 @@ class TerminalSessionCoordinatorTest {
         return new SshConnectionParameters("host", 22, "user", new SshAuthentication.Password(new char[0]));
     }
 
-    private static void awaitConnection(FakeConnector connector) throws InterruptedException {
+    private static void awaitConnection(FakeConnector connector, TerminalSessionCoordinator coordinator) throws InterruptedException {
         assertThat(connector.connected.await(5, TimeUnit.SECONDS)).isTrue();
         assertThat(connector.session).isNotNull();
+        awaitCondition(coordinator::canDisconnect);
+    }
+
+    private static void awaitWrites(TerminalSessionCoordinator coordinator) {
+        assertThat(coordinator.awaitInputWritten(java.time.Duration.ofSeconds(5))).isTrue();
     }
 
     /**
@@ -84,7 +90,7 @@ class TerminalSessionCoordinatorTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
         connector.listener.onEvent(SshShellSessionEvent.output("\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
         awaitCondition(() -> coordinator.semanticStateSource()
                                         .snapshot()
@@ -130,7 +136,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // Then
         assertThat(connector.initialSize).isEqualTo(panel.currentTerminalSize());
@@ -149,7 +155,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // Then
         assertThat(connector.initialSize).isEqualTo(panel.estimateTerminalSize());
@@ -179,7 +185,7 @@ class TerminalSessionCoordinatorTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
         connector.listener.onEvent(new SshShellSessionEvent(cz.auderis.audatty.ssh.SshShellSessionEventType.CLOSED, new byte[0], ""));
 
         // When
@@ -189,6 +195,7 @@ class TerminalSessionCoordinatorTest {
         }
 
         // Then
+        awaitWrites(coordinator);
         assertThat(connector.session.writes).isEmpty();
     }
 
@@ -208,7 +215,7 @@ class TerminalSessionCoordinatorTest {
                 22,
                 "user",
                 new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa"))));
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // Then
         assertThat(coordinator.canReconnect()).isTrue();
@@ -226,7 +233,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // Then
         assertThat(coordinator.canReconnect()).isFalse();
@@ -244,7 +251,7 @@ class TerminalSessionCoordinatorTest {
         List<TerminalSessionStatus> statuses = new ArrayList<>();
         coordinator.setStatusConsumer(statuses::add);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         connector.listener.onEvent(SshShellSessionEvent.output("\u001B[?1049h".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
@@ -272,7 +279,7 @@ class TerminalSessionCoordinatorTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         connector.listener.onEvent(SshShellSessionEvent.output((
@@ -318,7 +325,7 @@ class TerminalSessionCoordinatorTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         connector.listener.onEvent(SshShellSessionEvent.connectionStep("AUTHENTICATED", "SUCCEEDED", ""));
@@ -349,7 +356,7 @@ class TerminalSessionCoordinatorTest {
                 22,
                 "user",
                 new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa"))));
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         coordinator.reconnect();
@@ -448,13 +455,14 @@ class TerminalSessionCoordinatorTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         boolean replayed = coordinator.replayInputSequence("first\r\nsecond");
 
         // Then
         assertThat(replayed).isTrue();
+        awaitWrites(coordinator);
         assertThat(connector.session.writes).containsExactly("first\r\nsecond".getBytes(java.nio.charset.StandardCharsets.UTF_8));
         assertThat(coordinator.semanticStateSource()
                               .snapshot()
@@ -487,7 +495,7 @@ class TerminalSessionCoordinatorTest {
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         if (connected) {
             coordinator.connect(parameters());
-            awaitConnection(connector);
+            awaitConnection(connector, coordinator);
         }
 
         // When
@@ -496,6 +504,7 @@ class TerminalSessionCoordinatorTest {
         // Then
         assertThat(emitted).isEqualTo(expectedEmitted);
         if (connected) {
+            awaitWrites(coordinator);
             assertThat(connector.session.writes).containsExactly("secret\n".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             assertThat(coordinator.semanticStateSource()
                                   .snapshot()
@@ -541,7 +550,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         coordinator.connect(parameters);
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // Then
         assertThat(coordinator.semanticStateSource()
@@ -555,7 +564,8 @@ class TerminalSessionCoordinatorTest {
                             .containsEntry("enabledRules", "2")
                             .containsEntry("localRules", "1")
                             .containsEntry("remoteRules", "1")
-                            .containsEntry("dynamicRules", "0");
+                            .containsEntry("dynamicRules", "0")
+                            .containsEntry("failedRules", "0");
                     assertThat(activity.attributes()).doesNotContainValue("target");
                 });
     }
@@ -609,7 +619,7 @@ class TerminalSessionCoordinatorTest {
                 22,
                 "user"));
         coordinator.connect(parameters());
-        awaitConnection(connector);
+        awaitConnection(connector, coordinator);
 
         // When
         connector.listener.onEvent(SshShellSessionEvent.output((
@@ -697,6 +707,130 @@ class TerminalSessionCoordinatorTest {
                 });
     }
 
+    static java.util.stream.Stream<org.junit.jupiter.params.provider.Arguments> reconnectableParameterCases() {
+        SshPortForwardingRule rule = new SshPortForwardingRule("web", SshPortForwardingKind.LOCAL, true, "127.0.0.1", 8080, "target", 80);
+        cz.auderis.audatty.ssh.SshAntiIdlePolicy antiIdle = new cz.auderis.audatty.ssh.SshAntiIdlePolicy(
+                true,
+                java.time.Duration.ofSeconds(60),
+                " ");
+        cz.auderis.audatty.ssh.SshKeepalivePolicy keepalive = new cz.auderis.audatty.ssh.SshKeepalivePolicy(true, java.time.Duration.ofSeconds(30));
+        return java.util.stream.Stream.of(
+                org.junit.jupiter.params.provider.Arguments.of(
+                        new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa")), antiIdle, keepalive, List.of(rule), true),
+                org.junit.jupiter.params.provider.Arguments.of(
+                        new SshAuthentication.Password(new char[] { 'x' }), antiIdle, keepalive, List.of(rule), false));
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.MethodSource("reconnectableParameterCases")
+    void shouldKeepSessionPoliciesInReconnectableParameters(
+            SshAuthentication authentication,
+            cz.auderis.audatty.ssh.SshAntiIdlePolicy antiIdle,
+            cz.auderis.audatty.ssh.SshKeepalivePolicy keepalive,
+            List<SshPortForwardingRule> rules,
+            boolean expectedReconnectable
+    ) {
+        // Given
+        SshConnectionParameters parameters = new SshConnectionParameters("host", 22, "user", authentication, antiIdle, keepalive, rules);
+
+        // When
+        SshConnectionParameters reconnectable = TerminalSessionCoordinator.reconnectableParameters(parameters);
+
+        // Then
+        if (expectedReconnectable) {
+            assertThat(reconnectable).isEqualTo(parameters);
+        } else {
+            assertThat(reconnectable).isNull();
+        }
+    }
+
+    @Test
+    void shouldWriteInputOffTheCallingThreadInOrder() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector, coordinator);
+
+        // When
+        for (char character : "abc".toCharArray()) {
+            coordinator.sendMcpText(Character.toString(character));
+        }
+        awaitWrites(coordinator);
+
+        // Then
+        assertThat(connector.session.writes).containsExactly(new byte[] { 'a' }, new byte[] { 'b' }, new byte[] { 'c' });
+        assertThat(connector.session.writerThreads)
+                .allSatisfy(name -> assertThat(name).startsWith("audatty-ssh-writer-"));
+    }
+
+    @Test
+    void shouldCloseSessionAndRejectFurtherConnectsWhenClosed() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        coordinator.connect(parameters());
+        awaitConnection(connector, coordinator);
+        FakeSession firstSession = connector.session;
+
+        // When
+        coordinator.close();
+        awaitCondition(() -> firstSession.closed);
+        coordinator.connect(parameters());
+
+        // Then
+        assertThat(coordinator.isClosed()).isTrue();
+        assertThat(firstSession.closed).isTrue();
+        assertThat(connector.connectCount).isEqualTo(1);
+        assertThat(coordinator.sendMcpText("x")).isFalse();
+    }
+
+    @Test
+    void shouldReportFailedForwardingRuleWithoutFailingConnection() throws InterruptedException {
+        // Given
+        FakeConnector connector = new FakeConnector();
+        connector.failingForwardingRule = "broken";
+        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
+        TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
+        List<UserDiagnostic> diagnostics = java.util.Collections.synchronizedList(new ArrayList<>());
+        coordinator.setDiagnosticConsumer(diagnostics::add);
+        SshConnectionParameters parameters = new SshConnectionParameters(
+                "host",
+                22,
+                "user",
+                new SshAuthentication.Password(new char[0]),
+                null,
+                null,
+                List.of(
+                        new SshPortForwardingRule("web", SshPortForwardingKind.LOCAL, true, "127.0.0.1", 8080, "target", 80),
+                        new SshPortForwardingRule("broken", SshPortForwardingKind.LOCAL, true, "127.0.0.1", 8081, "target", 81)));
+
+        // When
+        coordinator.connect(parameters);
+        awaitConnection(connector, coordinator);
+        awaitCondition(() -> !diagnostics.isEmpty());
+
+        // Then
+        assertThat(coordinator.canDisconnect()).isTrue();
+        assertThat(diagnostics).singleElement()
+                               .satisfies(diagnostic -> {
+                                   assertThat(diagnostic.title()).isEqualTo("Port Forwarding Failure");
+                                   assertThat(diagnostic.message()).contains("broken")
+                                                                   .contains("BindException")
+                                                                   .doesNotContain("target");
+                               });
+        assertThat(coordinator.semanticStateSource()
+                              .snapshot()
+                              .recentLocalActivities())
+                .filteredOn(activity -> activity.type()
+                                                .name()
+                                                .equals("PORT_FORWARDING"))
+                .singleElement()
+                .satisfies(activity -> assertThat(activity.attributes()).containsEntry("failedRules", "1"));
+    }
+
     /**
      * Provides fake connector behavior for desktop application code.
      */
@@ -705,6 +839,8 @@ class TerminalSessionCoordinatorTest {
         private FakeSession session;
         private TerminalSize initialSize;
         private SshShellSessionListener listener;
+        private String failingForwardingRule;
+        private volatile int connectCount;
 
         @Override
         public SshShellSession connect(
@@ -714,7 +850,11 @@ class TerminalSessionCoordinatorTest {
         ) {
             this.initialSize = initialSize;
             this.listener = listener;
+            connectCount++;
             session = new FakeSession();
+            if (failingForwardingRule != null) {
+                listener.onEvent(SshShellSessionEvent.portForwardingFailed(failingForwardingRule, new java.net.BindException("in use")));
+            }
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
             connected.countDown();
             return session;
@@ -725,7 +865,9 @@ class TerminalSessionCoordinatorTest {
      * Provides fake session behavior for desktop application code.
      */
     private static final class FakeSession implements SshShellSession {
-        private final List<byte[]> writes = new ArrayList<>();
+        private final List<byte[]> writes = java.util.Collections.synchronizedList(new ArrayList<>());
+        private final List<String> writerThreads = java.util.Collections.synchronizedList(new ArrayList<>());
+        private volatile boolean closed;
 
         /**
          * {@inheritDoc}
@@ -741,6 +883,8 @@ class TerminalSessionCoordinatorTest {
         @Override
         public void write(byte[] bytes) {
             writes.add(bytes.clone());
+            writerThreads.add(Thread.currentThread()
+                                    .getName());
         }
 
         /**
@@ -752,6 +896,7 @@ class TerminalSessionCoordinatorTest {
 
         @Override
         public void close() {
+            closed = true;
         }
     }
 }

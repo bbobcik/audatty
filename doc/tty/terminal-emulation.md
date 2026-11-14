@@ -742,6 +742,14 @@ Still deferred after Phase 2:
 - Copy is Ctrl+Shift+C or Ctrl+Insert, and paste is Ctrl+Shift+V or Shift+Insert, so Ctrl+C and Ctrl+V reach the remote application.
 - Main-window accelerators whose plain Ctrl form is a terminal control character (new connection, disconnect, reconnect, close session, copy, paste, focus tree, exit) use Ctrl+Shift.
 
+### Session Input Path
+
+- Terminal input, anti-idle writes, and window-change requests are queued per session and written by one virtual thread, so a blocked SSH channel never stalls the Swing event dispatch thread.
+- The queue is bounded; when it is full, new input is dropped and logged instead of blocking the UI.
+- Closing a session closes its coordinator, which disconnects the SSH session and stops the connection, anti-idle, and writer threads.
+- Reconnect reuses the anti-idle, keepalive, and port-forwarding settings of the original public-key connection.
+- A port-forwarding rule that cannot be started is reported as a diagnostic for that rule; the shell connection and the remaining rules continue.
+
 ## References
 
 - [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)

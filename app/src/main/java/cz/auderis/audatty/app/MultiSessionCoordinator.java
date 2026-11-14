@@ -98,7 +98,7 @@ public final class MultiSessionCoordinator {
             return false;
         }
         removed.coordinator()
-               .disconnect();
+               .close();
         if (sessionId.equals(selectedSessionId)) {
             selectedSessionId = sessions.isEmpty() ? null : sessions.keySet()
                                                                     .iterator()

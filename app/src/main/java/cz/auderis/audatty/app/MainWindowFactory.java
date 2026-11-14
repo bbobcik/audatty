@@ -1158,6 +1158,7 @@ public final class MainWindowFactory {
             }
             log.info("Close selected SSH session accepted sessionId={} title={}", session.id, session.title);
             mcpSessionRegistry.remove(session.id);
+            session.coordinator.close();
             selectedTreeNode().ifPresent(treeModel::removeNodeFromParent);
             refreshActionState();
         });
@@ -1201,9 +1202,7 @@ public final class MainWindowFactory {
             if (child.getUserObject() instanceof ActiveSessionNode session) {
                 log.info("Closing active descendant SSH session sessionId={} title={}", session.id, session.title);
                 mcpSessionRegistry.remove(session.id);
-                if (session.coordinator.canDisconnect()) {
-                    session.coordinator.disconnect();
-                }
+                session.coordinator.close();
             }
             closeActiveSessionDescendants(child);
         }

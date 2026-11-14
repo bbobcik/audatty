@@ -8,6 +8,12 @@ import java.util.Map;
 
 public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, String message, Map<String, String> attributes) {
 
+    /**
+     * Connection step reported once per port-forwarding rule that could not be
+     * started; the connection itself continues.
+     */
+    public static final String PORT_FORWARDING_STEP = "PORT_FORWARDING";
+
     public SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, String message) {
         this(type, bytes, message, Map.of());
     }
@@ -47,6 +53,24 @@ public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, 
                         "step", step == null ? "" : step,
                         "status", status == null ? "" : status,
                         "detail", detail == null ? "" : detail));
+    }
+
+    /**
+     * Reports that a single port-forwarding rule could not be started.
+     * The detail names only the failure type so that bind and target
+     * addresses stay out of diagnostics.
+     */
+    public static SshShellSessionEvent portForwardingFailed(String ruleName, Throwable failure) {
+        return new SshShellSessionEvent(
+                SshShellSessionEventType.CONNECTION_STEP,
+                new byte[0],
+                PORT_FORWARDING_STEP,
+                Map.of(
+                        "step", PORT_FORWARDING_STEP,
+                        "status", "FAILED",
+                        "rule", ruleName == null ? "" : ruleName,
+                        "detail", failure == null ? "" : failure.getClass()
+                                                               .getSimpleName()));
     }
 
     /**

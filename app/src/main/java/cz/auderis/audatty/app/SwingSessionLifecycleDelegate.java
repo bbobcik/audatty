@@ -50,7 +50,7 @@ final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleServi
             return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", sessionId, "", "");
         }
         SwingUtilities.invokeLater(() -> {
-            session.get().coordinator.disconnect();
+            session.get().coordinator.close();
             mainWindowFactory.mcpSessionRegistry.remove(session.get().id);
             DefaultMutableTreeNode node = mainWindowFactory.findNode(session.get());
             if (node != null) {

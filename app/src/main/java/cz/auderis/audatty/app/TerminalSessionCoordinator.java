@@ -45,6 +45,9 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.time.Duration;
 import java.util.function.Consumer;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -54,7 +57,7 @@ import java.util.Map;
  */
 
 @Slf4j
-public class TerminalSessionCoordinator implements McpTerminalInputTarget {
+public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoCloseable {
 
     private final TerminalPanel terminalPanel;
     private final SshShellSessionConnector connector;
@@ -64,6 +67,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
     private final DefaultSessionSemanticModel semanticModel;
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final RawCommunicationCaptureBuffer rawCommunicationCapture;
+    private final SessionInputWriter inputWriter;
+    private final AtomicBoolean closed = new AtomicBoolean(false);
+    private final List<String> failedForwardingRules = new CopyOnWriteArrayList<>();
     private volatile SshShellSession activeSession;
     private volatile SshConnectionParameters pendingParameters;
     private volatile SshConnectionParameters reconnectParameters;
@@ -99,6 +105,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         this.antiIdleExecutor = Executors.newSingleThreadScheduledExecutor(Thread.ofVirtual()
                                                                                  .name("audatty-anti-idle-", 0)
                                                                                  .factory());
+        this.inputWriter = new SessionInputWriter(SessionInputWriter.DEFAULT_CAPACITY, this::handleWriteFailure);
         terminalPanel.addInputListener(new TerminalInputListener() {
 
             /**
@@ -127,13 +134,27 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             semanticModel.recordTerminalSize(size);
             SshShellSession session = activeSession;
             if (session != null) {
-                try {
-                    session.resize(size);
-                } catch (IOException exception) {
-                    reportFailure(exception);
-                }
+                inputWriter.resize(session, size);
             }
         });
+    }
+
+    /**
+     * Reports a failed queued write unless the session was already replaced or
+     * closed.
+     */
+    private void handleWriteFailure(SshShellSession session, IOException exception) {
+        if (session != activeSession) {
+            log.debug("Ignoring SSH write failure for inactive session", exception);
+            return;
+        }
+        SshConnectionParameters parameters = reconnectParameters;
+        log.error("Writing terminal input to SSH failed host={} port={} username={}",
+                parameters == null ? "" : parameters.host(),
+                parameters == null ? -1 : parameters.port(),
+                parameters == null ? "" : parameters.username(),
+                exception);
+        reportFailure(exception);
     }
 
     /**
@@ -254,6 +275,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
      * Handles the connect operation.
      */
     public void connect(SshConnectionParameters parameters) {
+        if (closed.get()) {
+            log.debug("Ignoring connect request for closed session coordinator");
+            return;
+        }
         if (currentState == SshConnectionState.CONNECTING || currentState == SshConnectionState.DISCONNECTING) {
             log.debug("Ignoring connect request while state is {}", currentState);
             return;
@@ -268,11 +293,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                 parameters.username(),
                 authenticationKind(parameters));
         log.trace("Queueing SSH connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
+        failedForwardingRules.clear();
         connectionExecutor.submit(() -> {
             try {
                 TerminalSize initialSize = terminalPanel.currentTerminalSize();
                 semanticModel.recordTerminalSize(initialSize);
-                activeSession = connector.connect(parameters, initialSize, this::handleEvent);
+                SshShellSession session = connector.connect(parameters, initialSize, this::handleEvent);
+                activeSession = session;
+                if (closed.get()) {
+                    log.info("Closing SSH session that finished connecting after its coordinator was closed");
+                    activeSession = null;
+                    session.close();
+                }
             } catch (Exception exception) {
                 log.error("SSH connection failed host={} port={} username={}",
                         parameters.host(),
@@ -305,7 +337,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             try {
                 session.close();
                 activeSession = null;
-                SwingUtilities.invokeLater(() -> connect(parameters));
+                if (!closed.get()) {
+                    SwingUtilities.invokeLater(() -> connect(parameters));
+                }
             } catch (Exception exception) {
                 log.error("SSH reconnect disconnect step failed host={} port={} username={}",
                         parameters.host(),
@@ -519,6 +553,38 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
     }
 
     /**
+     * Disconnects the active session and releases the coordinator's connection,
+     * anti-idle, and input-writer threads.
+     * Queued disconnect work still completes; later connect requests are
+     * ignored.
+     */
+    @Override
+    public void close() {
+        if (!closed.compareAndSet(false, true)) {
+            return;
+        }
+        log.info("Terminal session coordinator closing");
+        disconnect();
+        connectionExecutor.shutdown();
+        antiIdleExecutor.shutdownNow();
+        inputWriter.close();
+    }
+
+    /**
+     * Returns whether {@link #close()} was called.
+     */
+    public boolean isClosed() {
+        return closed.get();
+    }
+
+    /**
+     * Waits until previously queued terminal input was written to the session.
+     */
+    boolean awaitInputWritten(Duration timeout) {
+        return inputWriter.awaitIdle(timeout);
+    }
+
+    /**
      * Coordinates the stop anti idle helper behavior for the surrounding workflow.
      */
     private void stopAntiIdle() {
@@ -601,25 +667,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                     session == null ? "absent" : session.state());
             return false;
         }
-        try {
-            session.write(bytes);
-            rawCommunicationCapture.captureOutgoing(packetKind, bytes);
-            semanticModel.recordBytesSent(bytes.length);
-            if (commandEditingCandidate) {
-                semanticModel.recordTerminalInput(bytes.length);
-            }
-            return true;
-        } catch (IOException exception) {
-            SshConnectionParameters parameters = reconnectParameters;
-            log.error("Writing terminal input to SSH failed host={} port={} username={} bytes={}",
-                    parameters == null ? "" : parameters.host(),
-                    parameters == null ? -1 : parameters.port(),
-                    parameters == null ? "" : parameters.username(),
-                    bytes.length,
-                    exception);
-            reportFailure(exception);
+        if (!inputWriter.write(session, bytes)) {
+            log.warn("Dropping {} byte(s) of terminal input because the SSH input queue is full or closed", bytes.length);
             return false;
         }
+        rawCommunicationCapture.captureOutgoing(packetKind, bytes);
+        semanticModel.recordBytesSent(bytes.length);
+        if (commandEditingCandidate) {
+            semanticModel.recordTerminalInput(bytes.length);
+        }
+        return true;
     }
 
     /**
@@ -779,6 +836,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                 SwingUtilities.invokeLater(terminalPanel::requestFocusInWindow);
             }
         } else if (event.type() == SshShellSessionEventType.CONNECTION_STEP) {
+            recordForwardingFailure(event);
             semanticModel.recordConnectionStep(
                     event.attributes()
                          .getOrDefault("step", event.message()),
@@ -799,6 +857,23 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             activeSession = null;
             reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
         }
+    }
+
+    /**
+     * Surfaces a port-forwarding rule that could not be started as a
+     * non-fatal diagnostic for that rule.
+     */
+    private void recordForwardingFailure(SshShellSessionEvent event) {
+        final Map<String, String> attributes = event.attributes();
+        if (!SshShellSessionEvent.PORT_FORWARDING_STEP.equals(attributes.get("step"))
+                || !"FAILED".equals(attributes.get("status"))) {
+            return;
+        }
+        final String rule = attributes.getOrDefault("rule", "");
+        failedForwardingRules.add(rule);
+        reportDiagnostic(new UserDiagnostic(
+                "Port Forwarding Failure",
+                "Forwarding rule '" + rule + "' could not be started: " + attributes.getOrDefault("detail", "")));
     }
 
     /**
@@ -833,19 +908,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
             log.debug("Skipping SSH shell anti-idle because session is {}", session == null ? "absent" : session.state());
             return;
         }
-        try {
-            log.trace("Emitting SSH shell anti-idle bytes={}", bytes.length);
-            session.write(bytes.clone());
+        log.trace("Emitting SSH shell anti-idle bytes={}", bytes.length);
+        if (inputWriter.write(session, bytes)) {
             rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
-        } catch (IOException exception) {
-            SshConnectionParameters parameters = reconnectParameters;
-            log.error("SSH shell anti-idle write failed host={} port={} username={} bytes={}",
-                    parameters == null ? "" : parameters.host(),
-                    parameters == null ? -1 : parameters.port(),
-                    parameters == null ? "" : parameters.username(),
-                    bytes.length,
-                    exception);
-            reportFailure(exception);
         }
     }
 
@@ -888,6 +953,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
         attributes.put("localRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.LOCAL)));
         attributes.put("remoteRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.REMOTE)));
         attributes.put("dynamicRules", Long.toString(countForwardingRules(parameters, SshPortForwardingKind.DYNAMIC)));
+        attributes.put("failedRules", Integer.toString(failedForwardingRules.size()));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PORT_FORWARDING, "ssh-session", attributes);
     }
 
@@ -974,9 +1040,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
     }
 
     /**
-     * Coordinates the reconnectable parameters helper behavior for the surrounding workflow.
+     * Returns parameters that can be reused for reconnect without prompting.
+     * Password sessions are not reconnectable because the password is not
+     * retained; public-key sessions keep their anti-idle, keepalive, and
+     * port-forwarding settings.
      */
-    private SshConnectionParameters reconnectableParameters(SshConnectionParameters parameters) {
+    static SshConnectionParameters reconnectableParameters(SshConnectionParameters parameters) {
         if (parameters == null) {
             return null;
         }
@@ -986,7 +1055,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget {
                     parameters.host(),
                     parameters.port(),
                     parameters.username(),
-                    new SshAuthentication.PublicKeyFile(publicKey.privateKeyFile()));
+                    new SshAuthentication.PublicKeyFile(publicKey.privateKeyFile()),
+                    parameters.antiIdlePolicy(),
+                    parameters.keepalivePolicy(),
+                    parameters.portForwardingRules());
         };
     }
 }
