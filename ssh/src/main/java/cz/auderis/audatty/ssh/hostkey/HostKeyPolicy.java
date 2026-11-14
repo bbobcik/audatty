@@ -1,9 +1,13 @@
 package cz.auderis.audatty.ssh.hostkey;
 
 import lombok.extern.slf4j.Slf4j;
+import org.apache.sshd.common.config.keys.OpenSshCertificate;
 
 import java.io.IOException;
 import java.security.PublicKey;
+import java.time.Clock;
+import java.util.Collection;
+import java.util.List;
 
 /**
  * Provides host key policy behavior for host-key verification code.
@@ -14,30 +18,57 @@ public final class HostKeyPolicy {
 
     private final KnownHostsStore knownHostsStore;
     private final HostKeyPrompt prompt;
+    private final HostCertificateVerifier certificates;
 
     public HostKeyPolicy(KnownHostsStore knownHostsStore, HostKeyPrompt prompt) {
+        this(knownHostsStore, prompt, List.of());
+    }
+
+    /** Opts in to explicit CA bindings; this never imports or updates trust data. */
+    public HostKeyPolicy(KnownHostsStore knownHostsStore, HostKeyPrompt prompt,
+                         Collection<HostCertificateAuthority> authorities) {
+        this(knownHostsStore, prompt, authorities, Clock.systemUTC());
+    }
+
+    HostKeyPolicy(KnownHostsStore knownHostsStore, HostKeyPrompt prompt,
+                  Collection<HostCertificateAuthority> authorities, Clock clock) {
         this.knownHostsStore = knownHostsStore;
         this.prompt = prompt;
+        this.certificates = new HostCertificateVerifier(authorities, clock);
     }
 
     public HostKeyVerificationResult verify(String host, int port, PublicKey key) throws IOException {
         return verify(host, port, key, true);
     }
 
-    /** Checks the saved pin without offering trust changes during a verification-only login. */
+    /** Checks configured trust without prompting; the status distinguishes raw pins from explicit CA trust. */
     public HostKeyVerificationResult verifyKnownHost(String host, int port, PublicKey key) throws IOException {
         return verify(host, port, key, false);
     }
 
     private HostKeyVerificationResult verify(String host, int port, PublicKey key, boolean canPrompt) throws IOException {
         log.trace("Verifying SSH host key host={} port={}", host, port);
+        if (key instanceof OpenSshCertificate certificate) {
+            key = HostCertificateVerifier.snapshot(certificate);
+        }
         HostKeyIdentity identity;
         try {
-            identity = HostKeyIdentity.fromPublicKey(host, port, key);
+            identity = HostKeyIdentity.fromPublicKey(host, port,
+                    key instanceof OpenSshCertificate certificate ? certificate.getCertPubKey() : key);
         } catch (IllegalArgumentException invalid) {
             throw new IOException("Could not decode presented SSH host key or address", invalid);
         }
         var knownIdentity = knownHostsStore.find(host, port);
+        // A certificate can never replace a conflicting direct pin or enter first-use trust.
+        if (key instanceof OpenSshCertificate certificate) {
+            if (knownIdentity.isPresent() && !knownIdentity.orElseThrow().sameKey(identity)) {
+                return HostKeyVerificationResult.rejected(identity, HostKeyVerificationStatus.CHANGED_KEY);
+            }
+            boolean accepted = certificates.accepts(identity.address(), certificate);
+            return new HostKeyVerificationResult(identity, accepted
+                    ? HostKeyVerificationStatus.TRUSTED_HOST_CERTIFICATE
+                    : HostKeyVerificationStatus.HOST_CERTIFICATE_REJECTED, accepted);
+        }
         if (knownIdentity.isEmpty()) {
             log.info("SSH host key is unknown host={} port={} algorithm={}", host, port, identity.algorithm());
             return canPrompt ? handleUnknown(identity)

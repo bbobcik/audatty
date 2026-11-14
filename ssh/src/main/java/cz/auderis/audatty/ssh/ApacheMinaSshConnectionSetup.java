@@ -10,6 +10,7 @@ import org.apache.sshd.client.channel.ChannelDirectTcpip;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.StreamingChannel.Streaming;
 import org.apache.sshd.common.util.net.SshdSocketAddress;
+import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.sftp.client.SftpClient;
 import org.apache.sshd.sftp.client.SftpClientFactory;
 
@@ -137,6 +138,9 @@ public final class ApacheMinaSshConnectionSetup {
         checkInterrupted();
         requireApproval(permitted);
         SshClient client = clientFactory.get();
+        // An invalid certificate must never be downgraded into raw-key first-use trust.
+        CoreModuleProperties.ABORT_ON_INVALID_CERTIFICATE.set(client, true);
+        CoreModuleProperties.ALLOW_EMPTY_CERTIFICATE_PRINCIPALS.set(client, false);
         ClientSession session = null;
         var verification = new AtomicReference<HostKeyVerificationResult>();
         var phase = new AtomicReference<>(SshRouteException.Stage.REVIEW);

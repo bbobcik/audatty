@@ -602,6 +602,15 @@ The SSH transport API supports an explicitly selected OpenSSH user certificate p
 The desktop currently exposes file-key and keyboard-interactive authentication.
 OS agent-backed identities, agent forwarding, security keys, smart cards, and GSSAPI require separate platform or fleet qualification.
 
+### Host Certificate Trust (Transport API Only)
+
+The default application policy rejects host certificates and retains the existing raw-key trust workflow.
+Transport integrations can explicitly configure `HostCertificateAuthority` with one host and port, one exact principal, one CA public key, and revoked certificate serials.
+Certificate validation includes signature, validity interval and explicit revocation; wildcard principals, conflicting raw-key pins and certificate first-use trust are rejected.
+CA bindings never modify the known-hosts store and cannot substitute for raw-pin evidence required by reviewed routes or key enrollment.
+The desktop has no CA configuration editor, OpenSSH CA/KRL import or authenticated rollover workflow in this checkpoint.
+See [ADR 0025](../adr/0025-explicit-host-certificate-trust.md) for qualification and remaining P22a scope.
+
 ## Visual
 
 The Visual tab saves inherited visual overrides to the selected internal group or saved profile.

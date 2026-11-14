@@ -47,6 +47,10 @@ public record HostKeyIdentity(String host, int port, String algorithm, String en
         return new HostKeyAddress(host, port);
     }
 
+    PublicKey publicKey() {
+        return decodePublicKey(algorithm, Base64.getDecoder().decode(encodedKey));
+    }
+
     boolean sameKey(HostKeyIdentity other) {
         // Provider algorithm names can differ for the same valid X.509 key.
         return encodedKey.equals(other.encodedKey);
