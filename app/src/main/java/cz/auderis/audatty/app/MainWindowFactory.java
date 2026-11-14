@@ -25,6 +25,7 @@ import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
+import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.mcp.api.McpAccessControl;
@@ -120,6 +121,7 @@ import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -1195,7 +1197,9 @@ public final class MainWindowFactory {
         }
         log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.host());
         connectionParameters(frame, serverNode).filter(_ -> shutdown.acceptsSessions())
-                .ifPresent(parameters -> new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(serverNode, activity)).show(frame, parameters, sftpInitialDirectory(serverNode)));
+                .ifPresent(parameters -> new SftpTransferDialog(sftpTransferService,
+                        activity -> recordSftpTransferActivity(serverNode, activity))
+                        .show(frame, parameters, Optional.empty(), Optional::empty));
     }
 
     /**
@@ -1282,46 +1286,18 @@ public final class MainWindowFactory {
         }
     }
 
-    /**
-     * Coordinates the sftp initial directory helper behavior for the surrounding workflow.
-     */
-    private SftpInitialDirectory sftpInitialDirectory(ServerNode serverNode) {
-        DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
-        if (serverTreeNode == null) {
-            log.debug("SFTP initial directory unavailable because server tree node is missing serverId={}", serverNode.profile.id());
-            return SftpInitialDirectory.none();
+    private Optional<SessionCurrentDirectory> reviewableSftpDirectory(
+            ActiveSessionNode session, SshConnectionParameters parameters, BooleanSupplier live) {
+        if (session == null || !sessions.contains(session)) {
+            return Optional.empty();
         }
-        Optional<SftpInitialDirectory> selectedDirectory = selectedSession().filter(session -> isSessionUnderServer(session, serverTreeNode))
-                                                                            .flatMap(session -> session.coordinator.semanticStateSource()
-                                                                                                                   .snapshot()
-                                                                                                                   .currentDirectory())
-                                                                            .map(SftpInitialDirectory::from);
-        if (selectedDirectory.filter(SftpInitialDirectory::trusted)
-                             .isPresent()) {
-            return selectedDirectory.get();
-        }
-        Optional<SftpInitialDirectory> firstTrustedDirectory = activeSessions(serverTreeNode).stream()
-                                                                                             .map(session -> session.coordinator.semanticStateSource()
-                                                                                                                                .snapshot()
-                                                                                                                                .currentDirectory())
-                                                                                             .flatMap(Optional::stream)
-                                                                                             .map(SftpInitialDirectory::from)
-                                                                                             .filter(SftpInitialDirectory::trusted)
-                                                                                             .findFirst();
-        return firstTrustedDirectory.or(() -> selectedDirectory)
-                                    .or(() -> activeSessions(serverTreeNode).stream()
-                                                                            .map(session -> session.coordinator.semanticStateSource()
-                                                                                                               .snapshot()
-                                                                                                               .currentDirectory())
-                                                                            .flatMap(Optional::stream)
-                                                                            .map(SftpInitialDirectory::from)
-                                                                            .findFirst())
-                                    .orElseGet(SftpInitialDirectory::none);
-    }
-
-    private boolean isSessionUnderServer(ActiveSessionNode session, DefaultMutableTreeNode serverTreeNode) {
-        DefaultMutableTreeNode sessionTreeNode = findNode(session);
-        return sessionTreeNode != null && sessionTreeNode.getParent() == serverTreeNode;
+        // Saved-profile SFTP currently opens a direct connection, whereas a shell can use a reviewed route.
+        boolean direct = session.coordinator.executionContext().binding()
+                .filter(binding -> binding.routeName().isEmpty() && binding.verifiedPath().size() == 1
+                        && binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
+                        && binding.account().equals(parameters.username())).isPresent();
+        return SftpInitialDirectory.reviewable(session.coordinator.semanticStateSource().snapshot(),
+                parameters, Instant.now(), direct && live.getAsBoolean());
     }
 
     /**
@@ -1697,7 +1673,7 @@ public final class MainWindowFactory {
     }
 
     private void openInspectorSftp(JFrame frame, ActiveSessionNode session,
-                                   cz.auderis.audatty.app.semantic.SessionCurrentDirectory directory) {
+                                   SessionCurrentDirectory directory) {
         BooleanSupplier live = session.coordinator.captureInputTarget();
         DefaultMutableTreeNode node = findNode(session);
         if (!live.getAsBoolean() || node == null || !(node.getParent() instanceof DefaultMutableTreeNode parent)
@@ -1713,11 +1689,10 @@ public final class MainWindowFactory {
                 .filter(parameters -> snapshot.identity().filter(identity -> identity.remoteHost().equalsIgnoreCase(parameters.host())
                         && identity.remotePort() == parameters.port() && identity.username().equals(parameters.username())).isPresent())
                 .ifPresent(parameters -> {
-                    var latest = SessionInspector.suggested(session.coordinator.semanticStateSource().snapshot(), java.time.Instant.now());
-                    SftpInitialDirectory start = directory != null && latest.filter(directory::equals).isPresent()
-                            ? SftpInitialDirectory.from(directory) : SftpInitialDirectory.none();
+                    var latest = reviewableSftpDirectory(session, parameters, live);
                     new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(server, activity))
-                            .show(frame, parameters, start, start.trusted());
+                            .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
+                                    () -> reviewableSftpDirectory(session, parameters, live));
                 });
     }
 

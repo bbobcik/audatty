@@ -101,7 +101,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         if (remoteDirectory == null || remoteDirectory.isBlank()) {
             return ".";
         }
-        return remoteDirectory.trim();
+        return remoteDirectory;
     }
 
     /**

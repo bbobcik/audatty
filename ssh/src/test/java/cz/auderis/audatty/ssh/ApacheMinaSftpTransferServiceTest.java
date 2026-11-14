@@ -55,6 +55,19 @@ class ApacheMinaSftpTransferServiceTest {
         }
     }
 
+    @Test
+    void listsTheExactRemoteDirectoryPath() throws Exception {
+        try (var fixture = new Fixture()) {
+            Path selected = Files.createDirectory(fixture.remoteDirectory.resolve(" review"));
+            Files.writeString(selected.resolve("selected.txt"), "selected");
+            Path sibling = Files.createDirectory(fixture.remoteDirectory.resolve("review"));
+            Files.writeString(sibling.resolve("sibling.txt"), "sibling");
+
+            assertThat(fixture.service.list(fixture.parameters, " review"))
+                    .extracting(SftpFileEntry::path).containsExactly(" review/selected.txt");
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void cancellationAndShutdownPreserveExistingFileAndDrainTheWorker(boolean shutdown) throws Exception {
@@ -119,13 +132,13 @@ class ApacheMinaSftpTransferServiceTest {
 
     private class Fixture implements AutoCloseable {
         private final Path localDirectory = Files.createDirectory(tempDir.resolve("local"));
+        private final Path remoteDirectory = Files.createDirectory(tempDir.resolve("remote"));
         private final SshServer server = SshServer.setUpDefaultServer();
         private final ApacheMinaSftpTransferService service;
         private final SshConnectionParameters parameters;
 
         Fixture() throws Exception {
-            Path remote = Files.createDirectory(tempDir.resolve("remote"));
-            Files.writeString(remote.resolve(NAME), PAYLOAD);
+            Files.writeString(remoteDirectory.resolve(NAME), PAYLOAD);
             KeyPairGenerator keyGenerator = KeyPairGenerator.getInstance("RSA");
             keyGenerator.initialize(2048);
             KeyPair key = keyGenerator.generateKeyPair();
@@ -133,7 +146,7 @@ class ApacheMinaSftpTransferServiceTest {
             server.setPort(0);
             server.setKeyPairProvider(KeyPairProvider.wrap(key));
             server.setPasswordAuthenticator((user, password, _) -> USER.equals(user) && PASSWORD.equals(password));
-            server.setFileSystemFactory(new VirtualFileSystemFactory(remote));
+            server.setFileSystemFactory(new VirtualFileSystemFactory(remoteDirectory));
             server.setSubsystemFactories(List.of(new SftpSubsystemFactory.Builder().build()));
             server.start();
             try {

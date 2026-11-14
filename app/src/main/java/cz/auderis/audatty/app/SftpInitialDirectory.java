@@ -1,65 +1,36 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
 
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Optional;
 
-/**
- * Carries sftp initial directory data across desktop application boundaries.
- */
+/** Selects an advisory directory for the SFTP target from a captured live shell attempt. */
+final class SftpInitialDirectory {
+    private static final Duration MAX_DIRECTORY_AGE = Duration.ofMinutes(15);
 
-record SftpInitialDirectory(String path, boolean trusted, String detail) {
+    private SftpInitialDirectory() {}
 
-    public SftpInitialDirectory {
-        path = path == null ? "" : path;
-        detail = detail == null ? "" : detail;
-    }
-
-    /**
-     * Creates state from the from representation.
-     */
-    static SftpInitialDirectory from(Optional<SessionCurrentDirectory> currentDirectory) {
-        if (currentDirectory.isEmpty()) {
-            return none();
+    static Optional<SessionCurrentDirectory> suggested(SessionSemanticSnapshot snapshot, Instant now) {
+        if (snapshot.connectionState().filter("CONNECTED"::equals).isEmpty()) {
+            return Optional.empty();
         }
-        return from(currentDirectory.get());
+        return snapshot.currentDirectory().filter(directory -> !directory.hostMismatch() && !directory.host().isBlank()
+                && directory.host().equalsIgnoreCase(directory.expectedHost())
+                && directory.path().startsWith("/") && directory.path().codePoints().noneMatch(Character::isISOControl)
+                && !directory.observedAt().isAfter(now)
+                && Duration.between(directory.observedAt(), now).compareTo(MAX_DIRECTORY_AGE) < 0);
     }
 
-    static SftpInitialDirectory none() {
-        return new SftpInitialDirectory("", false, "No terminal current directory is available.");
-    }
-
-    /**
-     * Creates state from the from representation.
-     */
-    static SftpInitialDirectory from(SessionCurrentDirectory currentDirectory) {
-        if (currentDirectory.path()
-                            .isBlank()) {
-            return new SftpInitialDirectory("", false, "The terminal did not report a remote directory path.");
+    static Optional<SessionCurrentDirectory> reviewable(SessionSemanticSnapshot snapshot, SshConnectionParameters target,
+                                                       Instant now, boolean live) {
+        if (!live || snapshot.identity().filter(identity -> identity.remoteHost().equalsIgnoreCase(target.host())
+                && identity.remotePort() == target.port() && identity.username().equals(target.username())).isEmpty()) {
+            return Optional.empty();
         }
-        if (currentDirectory.hostMismatch()) {
-            String expectedHost = currentDirectory.expectedHost()
-                                                  .isBlank()
-                    ? "the SSH session host"
-                    : currentDirectory.expectedHost();
-            String announcedHost = currentDirectory.host()
-                                                   .isBlank()
-                    ? "an unspecified host"
-                    : currentDirectory.host();
-            return new SftpInitialDirectory(
-                    currentDirectory.path(),
-                    false,
-                    "The terminal reported " + announcedHost + ", but this SFTP session targets " + expectedHost + ".");
-        }
-        return new SftpInitialDirectory(
-                currentDirectory.path(),
-                true,
-                "Reported by the terminal with " + currentDirectory.provenance()
-                                                                   .source() + ".");
+        return suggested(snapshot, now).filter(directory -> directory.host().equalsIgnoreCase(target.host()));
     }
-
-    boolean available() {
-        return !path.isBlank();
-    }
-
 }

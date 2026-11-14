@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.ssh.SftpFileEntry;
 import cz.auderis.audatty.ssh.SftpTransferHandle;
 import cz.auderis.audatty.ssh.SftpTransferListener;
@@ -9,33 +10,38 @@ import cz.auderis.audatty.ssh.SshConnectionParameters;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
+import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
-import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
+import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.Component;
 import java.io.File;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.RejectedExecutionException;
-import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Provides sftp transfer dialog behavior for desktop application code.
@@ -52,12 +58,12 @@ final class SftpTransferDialog {
     private final DefaultListModel<SftpFileEntry> entryModel = new DefaultListModel<>();
     private final DefaultListModel<File> localEntryModel = new DefaultListModel<>();
     private SftpTransferHandle activeTransfer;
+    private Timer repaintProgress;
+    private Future<?> remoteLoad;
+    private long remoteLoadVersion;
+    private String listedRemoteDirectory;
+    private ListedLocalDirectory listedLocalDirectory;
     private boolean closed;
-
-    SftpTransferDialog(SftpTransferService transferService) {
-        this(transferService, ignored -> {
-        });
-    }
 
     SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activityConsumer) {
         this.transferService = transferService;
@@ -65,31 +71,18 @@ final class SftpTransferDialog {
         } : activityConsumer;
     }
 
-    void show(JFrame owner, SshConnectionParameters parameters) {
-        show(owner, parameters, SftpInitialDirectory.none());
-    }
-
-    /**
-     * Shows the show UI or diagnostic view.
-     */
-    void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory) {
-        show(owner, parameters, initialDirectory, false);
-    }
-
-    void show(JFrame owner, SshConnectionParameters parameters, SftpInitialDirectory initialDirectory, boolean useInitialDirectory) {
-        SftpInitialDirectory startDirectory = initialDirectory == null ? SftpInitialDirectory.none() : initialDirectory;
-        log.info("Opening SFTP window host={} port={} username={} initialDirectoryAvailable={} initialDirectoryTrusted={}",
+    void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initialDirectory,
+              Supplier<Optional<SessionCurrentDirectory>> suggestedDirectory) {
+        log.info("Opening SFTP window host={} port={} username={}",
                 parameters.host(),
                 parameters.port(),
-                parameters.username(),
-                startDirectory.available(),
-                startDirectory.trusted());
+                parameters.username());
         JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        boolean useSuggested = useInitialDirectory && startDirectory.available() && startDirectory.trusted();
-        JTextField remoteDirectory = new JTextField(useSuggested ? startDirectory.path() : ".", 32);
+        JTextField remoteDirectory = new JTextField(initialDirectory.map(SessionCurrentDirectory::path).orElse("."), 32);
         JList<SftpFileEntry> entries = new JList<>(entryModel);
         entries.setCellRenderer(new EntryRenderer());
+        entries.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         final String initialLocalDirectory = Path.of(".")
                                                  .toAbsolutePath()
                                                  .normalize()
@@ -98,11 +91,11 @@ final class SftpTransferDialog {
         JList<File> localEntries = new JList<>(localEntryModel);
         localEntries.setCellRenderer(new LocalEntryRenderer());
         JLabel status = new JLabel(" ");
+        JLabel remoteStatus = new JLabel(" ");
+        JLabel localStatus = new JLabel(" ");
         JProgressBar progress = new JProgressBar(0, 100);
-        JCheckBox followCurrentDirectory = new JCheckBox("Use terminal current directory");
-        followCurrentDirectory.setEnabled(startDirectory.available() && startDirectory.trusted());
-        followCurrentDirectory.setSelected(useSuggested);
-        followCurrentDirectory.setToolTipText(startDirectory.detail());
+        JButton followCurrentDirectory = new JButton("Review Terminal Directory");
+        followCurrentDirectory.setEnabled(suggestedDirectory.get().isPresent());
         JCheckBox overwrite = new JCheckBox("Overwrite");
         JButton refresh = new JButton("Refresh");
         JButton refreshLocal = new JButton("Refresh");
@@ -116,7 +109,7 @@ final class SftpTransferDialog {
         cancel.setEnabled(false);
         TransferControls controls = new TransferControls(status, progress, cancel, download, upload);
 
-        JPanel remotePanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][][grow][]"));
+        JPanel remotePanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][][grow][][]"));
         remotePanel.add(new JLabel("Remote directory"), "");
         remotePanel.add(remoteDirectory, "growx");
         remotePanel.add(refresh, "wrap");
@@ -126,8 +119,9 @@ final class SftpTransferDialog {
         remotePanel.add(up, "split 3");
         remotePanel.add(open);
         remotePanel.add(download, "wrap");
+        remotePanel.add(remoteStatus, "span 3, growx, wrap");
 
-        JPanel localPanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][grow][]"));
+        JPanel localPanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][grow][][][]"));
         localPanel.add(new JLabel("Local directory"), "");
         localPanel.add(localDirectory, "growx");
         localPanel.add(refreshLocal, "wrap");
@@ -136,6 +130,10 @@ final class SftpTransferDialog {
         localPanel.add(openLocal);
         localPanel.add(upload);
         localPanel.add(overwrite, "wrap");
+        var downloadDrop = new JLabel("Drop a remote file here to download without overwrite");
+        downloadDrop.setBorder(BorderFactory.createEtchedBorder());
+        localPanel.add(downloadDrop, "span 3, growx, wrap");
+        localPanel.add(localStatus, "span 3, growx, wrap");
 
         JSplitPane fileSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, remotePanel, localPanel);
         fileSplit.setResizeWeight(0.5);
@@ -152,16 +150,25 @@ final class SftpTransferDialog {
 
         Runnable load = () -> {
             final String remoteDirectoryName = remoteDirectory.getText();
-            loadDirectory(dialog, parameters, remoteDirectoryName, status);
+            loadDirectory(parameters, remoteDirectoryName, remoteStatus);
         };
         Runnable loadLocal = () -> {
             final String localDirectoryName = localDirectory.getText();
-            loadLocalDirectory(localDirectoryName, status);
+            loadLocalDirectory(localDirectoryName, localStatus);
         };
         followCurrentDirectory.addActionListener(event -> {
-            if (followCurrentDirectory.isSelected()) {
-                log.info("SFTP follow terminal current directory selected path={} trusted={}", startDirectory.path(), startDirectory.trusted());
-                remoteDirectory.setText(startDirectory.path());
+            var candidate = suggestedDirectory.get();
+            if (candidate.isEmpty()) {
+                remoteStatus.setText("No recent terminal directory for this connection");
+                return;
+            }
+            var directory = candidate.get();
+            if (SessionInspector.confirmDirectory(dialog, parameters.username() + "@" + parameters.host(), directory)) {
+                if (closed || suggestedDirectory.get().filter(directory::equals).isEmpty()) {
+                    remoteStatus.setText("Terminal directory changed or is no longer available");
+                    return;
+                }
+                remoteDirectory.setText(directory.path());
                 load.run();
             }
         });
@@ -183,10 +190,8 @@ final class SftpTransferDialog {
         });
         open.addActionListener(event -> {
             SftpFileEntry selected = entries.getSelectedValue();
-            if (selected != null && selected.directory()) {
-                final String remoteDirectoryName = remoteDirectory.getText();
-                final String childDirectory = child(remoteDirectoryName, selected.name());
-                remoteDirectory.setText(childDirectory);
+            if (selected != null && selected.directory() && remoteDirectory.getText().equals(listedRemoteDirectory)) {
+                remoteDirectory.setText(selected.path());
                 load.run();
             }
         });
@@ -202,21 +207,25 @@ final class SftpTransferDialog {
             }
         });
         download.addActionListener(event -> {
-            SftpFileEntry selected = entries.getSelectedValue();
-            if (selected == null || selected.directory()) {
-                return;
-            }
-            try {
-                Path selectedDirectory = Path.of(localDirectory.getText());
-                boolean replace = overwrite.isSelected();
-                startTransfer(controls, SftpTransferActivity.started("DOWNLOAD", replace),
-                        "Downloading " + selected.name() + "...", loadLocal,
-                        listener -> transferService.download(parameters, selected.path(), selectedDirectory, selected.name(), replace, listener));
-            } catch (InvalidPathException invalid) {
-                status.setText("Invalid local directory");
+            if (remoteDirectory.getText().equals(listedRemoteDirectory)) {
+                download(parameters, controls, entries.getSelectedValue(), localDirectory.getText(), overwrite.isSelected(), loadLocal);
+            } else {
+                remoteStatus.setText("Load the remote directory before downloading");
             }
         });
+        new SftpDownloadDrag(entries, downloadDrop, () -> {
+            if (closed || activeTransfer != null || !remoteDirectory.getText().equals(listedRemoteDirectory)
+                    || listedLocalDirectory == null || !localDirectory.getText().equals(listedLocalDirectory.text())) {
+                return Optional.empty();
+            }
+            return Optional.of(listedLocalDirectory.path());
+        }, (entry, destination) -> download(parameters, controls, entry, destination, false, loadLocal));
+        entries.setDragEnabled(true);
         upload.addActionListener(event -> {
+            if (!remoteDirectory.getText().equals(listedRemoteDirectory)) {
+                remoteStatus.setText("Load the remote directory before uploading");
+                return;
+            }
             File selected = localEntries.getSelectedValue();
             if (selected != null && selected.isFile()) {
                 Path localPath = selected.toPath();
@@ -246,6 +255,9 @@ final class SftpTransferDialog {
             @Override
             public void windowOpened(java.awt.event.WindowEvent event) {
                 log.info("SFTP window opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+                if (initialDirectory.isPresent() && suggestedDirectory.get().filter(initialDirectory.get()::equals).isEmpty()) {
+                    remoteDirectory.setText(".");
+                }
                 load.run();
                 loadLocal.run();
             }
@@ -267,17 +279,39 @@ final class SftpTransferDialog {
         dialog.setVisible(true);
     }
 
-    /**
-     * Loads the load directory state into the current view.
-     */
-    private void loadDirectory(JDialog dialog, SshConnectionParameters parameters, String directory, JLabel status) {
+    private void download(SshConnectionParameters parameters, TransferControls controls, SftpFileEntry selected,
+                          String localDirectory, boolean overwrite, Runnable refresh) {
+        if (selected == null || selected.directory()) {
+            return;
+        }
+        try {
+            download(parameters, controls, selected, Path.of(localDirectory), overwrite, refresh);
+        } catch (InvalidPathException invalid) {
+            controls.status().setText("Invalid local directory");
+        }
+    }
+
+    private void download(SshConnectionParameters parameters, TransferControls controls, SftpFileEntry selected,
+                          Path destination, boolean overwrite, Runnable refresh) {
+        startTransfer(controls, SftpTransferActivity.started("DOWNLOAD", overwrite),
+                "Downloading " + selected.name() + "...", refresh,
+                listener -> transferService.download(parameters, selected.path(), destination, selected.name(), overwrite, listener));
+    }
+
+    private void loadDirectory(SshConnectionParameters parameters, String directory, JLabel status) {
         log.info("SFTP remote directory load requested host={} port={} username={} directory={}",
                 parameters.host(),
                 parameters.port(),
                 parameters.username(),
                 directory);
         status.setText("Loading " + directory + "...");
-        worker.submit(() -> {
+        listedRemoteDirectory = null;
+        entryModel.clear();
+        long loadVersion = ++remoteLoadVersion;
+        if (remoteLoad != null) {
+            remoteLoad.cancel(true);
+        }
+        remoteLoad = worker.submit(() -> {
             try {
                 List<SftpFileEntry> entries = transferService.list(parameters, directory);
                 log.debug("SFTP remote directory loaded host={} port={} username={} directory={} entryCount={}",
@@ -287,10 +321,10 @@ final class SftpTransferDialog {
                         directory,
                         entries.size());
                 SwingUtilities.invokeLater(() -> {
-                    if (closed) {
+                    if (closed || loadVersion != remoteLoadVersion) {
                         return;
                     }
-                    entryModel.clear();
+                    listedRemoteDirectory = directory;
                     entries.forEach(entryModel::addElement);
                     status.setText("Loaded " + entries.size() + " entr" + (entries.size() == 1 ? "y" : "ies"));
                 });
@@ -302,18 +336,18 @@ final class SftpTransferDialog {
                         directory,
                         exception);
                 SwingUtilities.invokeLater(() -> {
-                    if (closed) {
+                    if (closed || loadVersion != remoteLoadVersion) {
                         return;
                     }
                     final String errorMessage = exception.getMessage();
                     status.setText("Load failed: " + errorMessage);
-                    JOptionPane.showMessageDialog(dialog, errorMessage, "SFTP Error", JOptionPane.ERROR_MESSAGE);
                 });
             }
         });
     }
 
     private void loadLocalDirectory(String directory, JLabel status) {
+        listedLocalDirectory = null;
         final String directoryName = directory == null || directory.isBlank() ? "." : directory;
         File dir;
         try {
@@ -331,6 +365,8 @@ final class SftpTransferDialog {
             status.setText("Local directory cannot be read: " + dir);
             return;
         }
+        listedLocalDirectory = new ListedLocalDirectory(directory, dir.toPath().toAbsolutePath());
+        status.setText("Loaded " + files.length + " entries");
         Arrays.stream(files)
               .sorted((left, right) -> {
                   if (left.isDirectory() != right.isDirectory()) {
@@ -343,11 +379,14 @@ final class SftpTransferDialog {
         log.debug("SFTP local directory loaded directory={} entryCount={}", dir, localEntryModel.size());
     }
 
-    private static String parent(String path) {
+    static String parent(String path) {
         String value = path == null || path.isBlank() ? "." : path;
-        int slash = value.lastIndexOf('/');
-        if (slash <= 0) {
-            return ".";
+        int slash = value.lastIndexOf('/', value.endsWith("/") ? value.length() - 2 : value.length() - 1);
+        if (slash < 0) {
+            return value.startsWith("/") ? "/" : ".";
+        }
+        if (slash == 0) {
+            return "/";
         }
         return value.substring(0, slash);
     }
@@ -377,6 +416,9 @@ final class SftpTransferDialog {
         if (activeTransfer != null) {
             activeTransfer.cancel();
         }
+        if (repaintProgress != null) {
+            repaintProgress.stop();
+        }
         worker.shutdownNow();
     }
 
@@ -388,39 +430,46 @@ final class SftpTransferDialog {
         controls.setBusy(true);
         controls.status().setText(message);
         controls.progress().setValue(0);
+        controls.progress().setIndeterminate(true);
         activityConsumer.accept(activity);
+        var initialProgress = new SftpTransferProgress(0, -1, false);
+        var latestProgress = new AtomicReference<>(initialProgress);
+        repaintProgress = new Timer(100, _ -> {
+            var current = latestProgress.get();
+            if (!closed && controls.cancel().isEnabled() && current != initialProgress) {
+                controls.progress().setIndeterminate(current.totalBytes() < 0);
+                controls.progress().setValue(progressPercent(current));
+                controls.status().setText(current.totalBytes() < 0
+                        ? "Transferred " + current.transferredBytes() + " bytes"
+                        : "Transferred " + current.transferredBytes() + " of " + current.totalBytes() + " bytes");
+            }
+        });
+        repaintProgress.start();
         SftpTransferListener listener = new SftpTransferListener() {
-            private long transferredBytes;
-            private long totalBytes = -1;
-
             @Override
             public void onProgress(SftpTransferProgress transferProgress) {
-                transferredBytes = transferProgress.transferredBytes();
-                totalBytes = transferProgress.totalBytes();
-                SwingUtilities.invokeLater(() -> {
-                    if (!closed && controls.cancel().isEnabled()) {
-                        if (transferProgress.totalBytes() > 0) {
-                            int percent = (int) Math.min(100, transferProgress.transferredBytes() * 100.0 / transferProgress.totalBytes());
-                            controls.progress().setValue(percent);
-                        }
-                        controls.status().setText("Transferred " + transferProgress.transferredBytes() + " byte(s)");
-                    }
-                });
+                latestProgress.set(transferProgress);
             }
 
             @Override
             public void onCompleted() {
-                finishTransfer(controls, activity.completed(transferredBytes, totalBytes), "Transfer completed", refresh);
+                var current = latestProgress.get();
+                finishTransfer(controls, activity.completed(current.transferredBytes(), current.totalBytes()),
+                        "Transfer completed (" + current.transferredBytes() + " bytes)", refresh);
             }
 
             @Override
             public void onCancelled() {
-                finishTransfer(controls, activity.cancelled(transferredBytes, totalBytes), "Transfer cancelled", null);
+                var current = latestProgress.get();
+                finishTransfer(controls, activity.cancelled(current.transferredBytes(), current.totalBytes()),
+                        "Transfer cancelled", null);
             }
 
             @Override
             public void onFailed(Exception exception) {
-                finishTransfer(controls, activity.failed(transferredBytes, totalBytes), "Transfer failed: " + exception.getMessage(), null);
+                var current = latestProgress.get();
+                finishTransfer(controls, activity.failed(current.transferredBytes(), current.totalBytes()),
+                        "Transfer failed: " + exception.getMessage(), null);
             }
         };
         try {
@@ -430,11 +479,22 @@ final class SftpTransferDialog {
         }
     }
 
+    private static int progressPercent(SftpTransferProgress progress) {
+        if (progress.totalBytes() <= 0) {
+            return 0;
+        }
+        // Completed byte counts still need to be successfully published.
+        return (int) Math.min(99, progress.transferredBytes() * 100.0 / progress.totalBytes());
+    }
+
     private void finishTransfer(TransferControls controls, SftpTransferActivity activity, String message, Runnable refresh) {
         SwingUtilities.invokeLater(() -> {
+            repaintProgress.stop();
+            repaintProgress = null;
             activeTransfer = null;
             activityConsumer.accept(activity);
             if (!closed) {
+                controls.progress().setIndeterminate(false);
                 controls.setBusy(false);
                 controls.status().setText(message);
                 if (refresh != null) {
@@ -452,6 +512,8 @@ final class SftpTransferDialog {
             upload.setEnabled(!busy);
         }
     }
+
+    private record ListedLocalDirectory(String text, Path path) {}
 
     /**
      * Provides entry renderer behavior for desktop application code.

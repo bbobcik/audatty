@@ -37,6 +37,8 @@ work.
 - Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.
 - `Help > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
 - Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
+  Drag a single remote file row onto the local download drop zone to copy it to the listed local directory without overwriting an existing file.
+  SFTP opened from the Session Inspector can review a recent directory from that live SSH session before navigating there.
   Downloads stage complete bytes inside the selected local directory and publish them under one platform-safe name.
   Without overwrite, an existing file is preserved even if it appears during the download.
   Use a trusted local directory and filesystem that supports atomic replacement or exclusive hard-link creation for the selected overwrite mode.
