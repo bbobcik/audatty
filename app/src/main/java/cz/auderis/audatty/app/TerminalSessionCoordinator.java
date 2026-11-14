@@ -1374,7 +1374,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * port-forwarding settings.
      */
     static SshConnectionParameters reconnectableParameters(SshConnectionParameters parameters) {
-        if (parameters == null) {
+        if (parameters == null || parameters.reviewedRoute() != null) {
             return null;
         }
         return switch (parameters.authentication()) {

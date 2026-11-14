@@ -20,8 +20,20 @@ public record SshConnectionParameters(
         SshAuthentication authentication,
         SshAntiIdlePolicy antiIdlePolicy,
         SshKeepalivePolicy keepalivePolicy,
-        List<SshPortForwardingRule> portForwardingRules
+        List<SshPortForwardingRule> portForwardingRules,
+        SshReviewedRoute reviewedRoute
 ) {
+
+    public SshConnectionParameters(String host, int port, String username, SshAuthentication authentication,
+                                   SshAntiIdlePolicy antiIdlePolicy, SshKeepalivePolicy keepalivePolicy,
+                                   List<SshPortForwardingRule> portForwardingRules) {
+        this(host, port, username, authentication, antiIdlePolicy, keepalivePolicy, portForwardingRules, null);
+    }
+
+    public SshConnectionParameters withReviewedRoute(SshReviewedRoute route) {
+        return new SshConnectionParameters(host, port, username, authentication, antiIdlePolicy, keepalivePolicy,
+                portForwardingRules, route);
+    }
 
     public SshConnectionParameters(
             String host,
@@ -45,6 +57,11 @@ public record SshConnectionParameters(
         }
         if (authentication == null) {
             throw new IllegalArgumentException("SSH authentication must be specified");
+        }
+        if (reviewedRoute != null && (!reviewedRoute.destination().host().equalsIgnoreCase(host)
+                || reviewedRoute.destination().port() != port || !reviewedRoute.destination().account().equals(username)
+                || reviewedRoute.destination().authentication() != authentication)) {
+            throw new IllegalArgumentException("The reviewed route does not match the destination or selected authentication");
         }
         if (antiIdlePolicy == null) {
             antiIdlePolicy = SshAntiIdlePolicy.disabled();

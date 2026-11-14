@@ -1444,6 +1444,16 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void reviewedRouteNeverFallsBackToAnImplicitDirectReconnect() {
+        var key = new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("fixture-key"));
+        var hop = new cz.auderis.audatty.ssh.SshReviewedRoute.Hop("host", 22, "user", "SHA256:" + "A".repeat(43), key);
+        var route = new cz.auderis.audatty.ssh.SshReviewedRoute("fixture", List.of(), hop, () -> true);
+        var parameters = new SshConnectionParameters("host", 22, "user", key).withReviewedRoute(route);
+
+        assertThat(TerminalSessionCoordinator.reconnectableParameters(parameters)).isNull();
+    }
+
+    @Test
     void shouldSendTerminalRepliesWithoutMarkingCommandEditing() throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();

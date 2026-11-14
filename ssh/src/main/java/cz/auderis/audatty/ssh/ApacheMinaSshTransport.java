@@ -5,12 +5,22 @@ import org.apache.sshd.client.session.ClientSession;
 
 import java.io.IOException;
 import java.io.InterruptedIOException;
+import java.util.List;
 
 /** Owns the client and authenticated session for one direct connection. */
-record ApacheMinaSshTransport(SshClient client, ClientSession session, SshConnectionBinding binding) implements AutoCloseable {
+record ApacheMinaSshTransport(SshClient client, ClientSession session, SshConnectionBinding binding,
+                              List<AutoCloseable> parents) implements AutoCloseable {
+    ApacheMinaSshTransport(SshClient client, ClientSession session, SshConnectionBinding binding) {
+        this(client, session, binding, List.of());
+    }
+
     @Override
     public void close() throws IOException {
-        release(session, client::stop);
+        var resources = new java.util.ArrayList<AutoCloseable>();
+        resources.add(session);
+        resources.add(client::stop);
+        resources.addAll(parents.reversed());
+        release(resources.toArray(AutoCloseable[]::new));
     }
 
     static void releaseAfterFailure(Exception failure, AutoCloseable... resources) throws IOException {
