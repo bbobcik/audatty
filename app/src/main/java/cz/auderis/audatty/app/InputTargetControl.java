@@ -8,6 +8,7 @@ import javax.swing.JPanel;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.BiConsumer;
 import java.util.function.Supplier;
 
 /** Keeps a modeless input workflow bound to the session reviewed in its own window. */
@@ -51,6 +52,14 @@ final class InputTargetControl extends JPanel {
         Binding target = binding;
         if (target != null && target.current().getAsBoolean()) {
             operation.accept(target.session().coordinator);
+        }
+        refresh();
+    }
+
+    void review(BiConsumer<TerminalSessionCoordinator, String> operation) {
+        Binding target = binding;
+        if (target != null && target.current().getAsBoolean()) {
+            operation.accept(target.session().coordinator, label.getText());
         }
         refresh();
     }

@@ -137,6 +137,8 @@ Audatty-owned overlays may still inherit or override settings when the settings 
     - Stores manually replayed input snippets.
     - Sequence contents are persisted in Audatty settings JSON.
     - Sequence contents should not contain passwords, tokens, or other secrets.
+    - Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
+    - Enter parameter values at replay and review the expanded text and target before sending.
 
 ### Presentation Settings
 

@@ -185,8 +185,38 @@ final class InputSequenceDialog extends JDialog {
                                              .isEmpty()) {
                 log.info("Input sequence replay requested index={} characterCount={}", sequenceList.getSelectedIndex(), selected.text()
                                                                                                                                 .length());
-                target.submit(coordinator -> coordinator.replayInputSequence(selected.text()));
+                target.review((coordinator, destination) -> reviewReplay(coordinator, destination, selected.text()));
             }
+        }
+    }
+
+    private void reviewReplay(TerminalSessionCoordinator coordinator, String destination, String template) {
+        var stillCurrent = coordinator.captureInputTarget();
+        java.util.Map<String, String> values = new java.util.LinkedHashMap<>();
+        try {
+            for (var parameter : ProcedureParameters.parameters(template)) {
+                String value = JOptionPane.showInputDialog(this, parameter.label(), "Procedure Parameter", JOptionPane.QUESTION_MESSAGE);
+                if (value == null || !stillCurrent.getAsBoolean()) {
+                    return;
+                }
+                values.put(parameter.name(), value);
+            }
+            var expanded = ProcedureParameters.expand(template, values);
+            if (expanded.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "A value did not match its parameter type.",
+                        "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            var preview = new JTextArea(destination + "\n\n" + expanded.get(), 10, 58);
+            preview.setEditable(false);
+            Object[] choices = { "Replay", "Cancel" };
+            if (JOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0
+                    && stillCurrent.getAsBoolean()) {
+                coordinator.replayInputSequence(expanded.get());
+            }
+        } catch (IllegalArgumentException exception) {
+            JOptionPane.showMessageDialog(this, exception.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
         }
     }
 
