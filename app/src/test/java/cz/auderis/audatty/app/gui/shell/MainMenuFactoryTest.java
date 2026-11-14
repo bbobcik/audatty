@@ -34,6 +34,7 @@ class MainMenuFactoryTest {
                 action("Capture Terminal"),
                 action("Command History"),
                 action("Set Profile Environment"),
+                action("Connection Probes"),
                 action("Application Preferences"),
                 action("Focus Connection Tree"),
                 action("Application log"),

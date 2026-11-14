@@ -144,6 +144,7 @@ public final class MainWindowFactory {
 
     private final SshShellSessionConnector connector;
     private final SftpTransferService sftpTransferService;
+    private final cz.auderis.audatty.ssh.probe.SshProbeExecutor probeExecutor;
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
     private final SshClientFactory keyEnrollmentClientFactory;
@@ -197,6 +198,7 @@ public final class MainWindowFactory {
     private ActiveSessionNode searchSession;
     private ActiveSessionNode presentingSession;
     private final Set<ActiveSessionNode> sessions = new HashSet<>();
+    private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
     private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
     private ApplicationShutdown shutdown;
     private CompletableFuture<Void> tokenStart = CompletableFuture.completedFuture(null);
@@ -359,6 +361,7 @@ public final class MainWindowFactory {
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
         final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
+        final Action probesAction = action("Connection Probes…", () -> showConnectionProbes(frame));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
@@ -372,6 +375,7 @@ public final class MainWindowFactory {
                 captureAction,
                 commandHistoryAction,
                 environmentAction,
+                probesAction,
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
@@ -1626,6 +1630,29 @@ public final class MainWindowFactory {
                     new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(server, activity))
                             .show(frame, parameters, start, start.trusted());
                 });
+    }
+
+    private void showConnectionProbes(JFrame frame) {
+        var selected = selectedUserObject();
+        ServerNode server = selected.filter(ServerNode.class::isInstance).map(ServerNode.class::cast).orElse(null);
+        if (server == null && selected.orElse(null) instanceof ActiveSessionNode session) {
+            var node = findNode(session);
+            if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
+                    && parent.getUserObject() instanceof ServerNode source) {
+                server = source;
+            }
+        }
+        if (server == null) {
+            JOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
+                    "Connection Probes", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        var source = server;
+        var reviewed = source.profile;
+        var target = new HumanProbeDialog.Target(connectionNodeKey(source).externalForm(), reviewed.host(),
+                reviewed.port(), reviewed.username());
+        HumanProbeDialog.show(frame, target, probeExecutor, probeHistory, () -> connectionParameters(frame, source),
+                () -> shutdown.acceptsSessions() && findNode(source) != null && source.profile == reviewed);
     }
 
     private static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {

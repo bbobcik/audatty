@@ -52,6 +52,7 @@ work.
   Missing markers or terminal changes can leave a range unavailable, in which case use manual selection.
 - `Terminal > Session Diagnostics` opens a live inspector showing the connection and shell observations with their source and time.
   Review a recent shell-reported directory before opening SFTP there, or open SFTP with manual navigation.
+- `Connection > Connection Probes` runs explicit read-only checks on a reviewed profile over a separate SSH connection and compares checked facts with recent observations.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.
 - Terminal preferences include font, cursor style, font rendering, scrollback, paste policy, border, and tint.
 - Dark mode is the fixed default theme for now.
