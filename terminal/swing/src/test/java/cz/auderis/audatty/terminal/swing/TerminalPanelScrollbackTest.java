@@ -9,6 +9,8 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.JScrollBar;
 import java.awt.Component;
+import java.awt.datatransfer.Clipboard;
+import java.awt.datatransfer.DataFlavor;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
@@ -119,6 +121,8 @@ class TerminalPanelScrollbackTest {
         assertThat(fixture.panel.scrollOffset()).isEqualTo(expectedOffset);
         if (startOffset > 0) {
             assertThat(fixture.panel.visibleText()).isEqualTo(before);
+        } else {
+            assertThat(fixture.panel.visibleText()).contains("more3");
         }
     }
 
@@ -155,6 +159,22 @@ class TerminalPanelScrollbackTest {
         assertThat(fixture.panel.selectedText()
                                 .lines()
                                 .toList()).containsExactly("line01", "line02");
+    }
+
+    @Test
+    void shouldCopySelectionAndRoutePasteFromPrivateClipboard() throws Exception {
+        Fixture fixture = new Fixture();
+        Clipboard clipboard = new Clipboard("synthetic acceptance");
+        fixture.panel.useClipboard(clipboard);
+        fixture.printLines(10);
+        fixture.panel.scrollViewBy(7);
+        fixture.mouse(MouseEvent.MOUSE_PRESSED, 0, 0);
+        fixture.mouse(MouseEvent.MOUSE_RELEASED, 5, 0);
+
+        fixture.panel.copyVisibleTextToClipboard();
+        assertThat(clipboard.getData(DataFlavor.stringFlavor)).isEqualTo("line01");
+        fixture.panel.pasteClipboardText();
+        assertThat(fixture.emittedText()).isEqualTo("line01");
     }
 
     @ParameterizedTest

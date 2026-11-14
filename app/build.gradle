@@ -2,6 +2,26 @@ plugins {
     id 'application'
 }
 
+sourceSets {
+    acceptanceTest {
+        compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath
+        runtimeClasspath += output + compileClasspath
+    }
+}
+configurations {
+    acceptanceTestImplementation.extendsFrom testImplementation
+    acceptanceTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+tasks.register('swingAcceptanceTest', Test) {
+    description = 'Runs desktop Swing acceptance against a real display.'
+    group = 'verification'
+    testClassesDirs = sourceSets.acceptanceTest.output.classesDirs
+    classpath = sourceSets.acceptanceTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires a live desktop display') { true }
+    systemProperty 'java.awt.headless', 'false'
+}
+
 application {
     mainClass = 'cz.auderis.audatty.app.AudattyApplication'
 }

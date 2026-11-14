@@ -1,3 +1,16 @@
+class RequiredCases implements TestListener {
+    final long expected
+    RequiredCases(long expected) { this.expected = expected }
+    void beforeSuite(TestDescriptor suite) { }
+    void beforeTest(TestDescriptor test) { }
+    void afterTest(TestDescriptor test, TestResult result) { }
+    void afterSuite(TestDescriptor suite, TestResult result) {
+        if (!suite.parent && (result.testCount != expected || result.skippedTestCount != 0)) {
+            throw new GradleException("Acceptance requires ${expected} executed cases; observed ${result.testCount}, skipped ${result.skippedTestCount}")
+        }
+    }
+}
+
 sourceSets {
     integrationTest {
         compileClasspath += sourceSets.main.output + configurations.testRuntimeClasspath
@@ -19,6 +32,7 @@ dependencies {
     runtimeOnly libs.bundles.sshCryptoProvider
 
     integrationTestImplementation libs.bundles.containerTesting
+    integrationTestImplementation project(':terminal:swing')
     integrationTestRuntimeOnly libs.bundles.loggingRuntime
 }
 
@@ -27,5 +41,20 @@ tasks.register('integrationTest', Test) {
     group = 'verification'
     testClassesDirs = sourceSets.integrationTest.output.classesDirs
     classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires a live Docker environment') { true }
+    filter { includeTestsMatching '*ApacheMinaSshShellSessionConnectorIT' }
+    addTestListener(new RequiredCases(4))
     shouldRunAfter test
+}
+
+tasks.register('tuiAcceptanceTest', Test) {
+    description = 'Runs real terminal applications over disposable SSH.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires a live Docker environment') { true }
+    filter { includeTestsMatching '*RealTuiAcceptanceIT' }
+    addTestListener(new RequiredCases(4))
 }

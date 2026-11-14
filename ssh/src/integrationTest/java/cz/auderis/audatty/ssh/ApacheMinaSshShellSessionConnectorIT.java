@@ -31,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Provides apache mina ssh shell session connector it behavior for SSH transport code.
  */
 
-@Testcontainers(disabledWithoutDocker = true)
+@Testcontainers
 final class ApacheMinaSshShellSessionConnectorIT {
 
     private static final String PASSWORD = "secret";
@@ -61,12 +61,12 @@ final class ApacheMinaSshShellSessionConnectorIT {
     /**
      * Coordinates the ssh server image helper behavior for the surrounding workflow.
      */
-    private static ImageFromDockerfile sshServerImage() {
+    static ImageFromDockerfile sshServerImage() {
         return new ImageFromDockerfile("audatty-ssh-integration-test", false)
                 .withFileFromClasspath("authorized_keys", "ssh/authorized_keys")
                 .withDockerfileFromBuilder(builder -> builder
                         .from("alpine:3.20")
-                        .run("apk add --no-cache openssh-server bash zsh shadow")
+                        .run("apk add --no-cache openssh-server bash zsh shadow vim less htop tmux")
                         .run("adduser -D -s /bin/bash audatty_bash"
                                 + " && echo 'audatty_bash:secret' | chpasswd"
                                 + " && adduser -D -s /bin/zsh audatty_zsh"

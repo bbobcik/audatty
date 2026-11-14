@@ -1,0 +1,39 @@
+name: Build and acceptance
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and install
+        run: .\gradlew.bat build :app:installDist :app:swingAcceptanceTest
+      - name: Smoke test with fresh profile
+        shell: pwsh
+        run: |
+          $env:JAVA_OPTS = "-Duser.home=$env:RUNNER_TEMP/audatty-smoke-profile"
+          & .\app\build\install\app\bin\app.bat --smoke-test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: SSH integration
+        run: bash ./gradlew :ssh:integrationTest
+      - name: Real TUI acceptance
+        run: bash ./gradlew :ssh:tuiAcceptanceTest

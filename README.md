@@ -54,8 +54,20 @@ Prefer `project-compact:` recommendations when listed; they keep console output 
 
 - Build and test: `.\gradlew.bat build --quiet --stacktrace`
 - Run SSH container integration tests: `.\gradlew.bat :ssh:integrationTest --quiet --stacktrace` (requires Docker)
+- Run real TUI acceptance: `.\gradlew.bat :ssh:tuiAcceptanceTest --quiet --stacktrace` (requires Docker)
+- Run the Find dialog acceptance on a desktop: `.\gradlew.bat :app:swingAcceptanceTest --quiet --stacktrace`
 - Run the application: `.\gradlew.bat :app:run --quiet --stacktrace`
 - Run the terminal simulator: `.\gradlew.bat :terminal:sim:run --quiet --stacktrace`
+
+The SSH gates require Docker and fail if the four Bash/Zsh authentication cases or the four Vim/less/htop/tmux cases do not execute.
+They use a disposable local SSH server and synthetic data.
+On Linux invoke the wrapper with `bash ./gradlew :ssh:integrationTest :ssh:tuiAcceptanceTest`.
+The Swing acceptance task needs a display and exercises the production Find dialog.
+The ordinary Swing tests cover synthetic keyboard events, selection, clipboard routing, alternate screens, and live-tail behavior.
+Synthetic AltGr events do not establish native Czech keyboard-layout behavior.
+
+The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptance, distribution install and launcher smoke test with a fresh profile, plus the two Docker gates on Linux.
+For a local Windows launcher smoke test, set `JAVA_OPTS` to `-Duser.home=<fresh-directory>` and run `app\build\install\app\bin\app.bat --smoke-test` after `:app:installDist`.
 
 ## MCP Endpoint
 
