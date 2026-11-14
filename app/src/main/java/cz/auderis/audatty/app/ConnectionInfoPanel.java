@@ -32,11 +32,14 @@ final class ConnectionInfoPanel extends JComponent {
                 parameters.port(),
                 parameters.username(),
                 authenticationKind(parameters));
-        setLayout(new MigLayout("insets 8, fillx", "[grow]", "[]"));
+        setLayout(new MigLayout("insets 8, fillx", "[grow][]", "[]"));
         final String summaryText = summary(parameters);
         JLabel summary = new JLabel(summaryText);
         GuiDefaults.applySummaryFont(summary);
         add(summary, "growx");
+        var details = new javax.swing.JButton("Connection Details…");
+        details.addActionListener(event -> showDetails());
+        add(details);
         installDetailsGestures();
     }
 
