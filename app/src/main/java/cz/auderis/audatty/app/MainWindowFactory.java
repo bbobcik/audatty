@@ -36,7 +36,17 @@ import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConfigurationSourceType;
+import cz.auderis.audatty.settings.ConfigurationSourceSettings;
 import cz.auderis.audatty.settings.ConnectionGroup;
+import cz.auderis.audatty.settings.ConfigurationTree;
+import cz.auderis.audatty.settings.GroupEdits;
+import cz.auderis.audatty.settings.GroupIdentity;
+import cz.auderis.audatty.settings.InventoryFacet;
+import cz.auderis.audatty.settings.InventoryFacets;
+import cz.auderis.audatty.settings.ViewOrganization;
+import cz.auderis.audatty.settings.OrganizationSettings;
+import cz.auderis.audatty.settings.TagDefinition;
+import cz.auderis.audatty.settings.TagReference;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
@@ -197,10 +207,17 @@ public final class MainWindowFactory {
     JTree connectionTree;
     DefaultTreeModel treeModel;
     private OpenSshAliasTreeModel aliasTreeModel;
+    private OrganizationSettings indexedOrganization;
+    private OrganizationSettings.MembershipIndex tagMembership;
+    static final String FILE_INVENTORY_ID = "file-inventory";
+    private FileInventorySources fileSources;
+    private DefaultMutableTreeNode fileInventoryNode;
     private ConnectionManagerModel connectionManagerModel;
     private DefaultMutableTreeNode rootTreeNode;
     private DefaultMutableTreeNode internalRootTreeNode;
     private ApplicationSettings settings;
+    private CompletableFuture<Void> connectionSettingsWrite;
+    private boolean connectionSettingsRecoveryFailed;
     private CommandEditorDialog commandEditorDialog;
     private InputSequenceDialog inputSequenceDialog;
     private TerminalFindDialog terminalFindDialog;
@@ -269,9 +286,13 @@ public final class MainWindowFactory {
     }
 
     private CompletionStage<Void> beginShutdown(JFrame frame) {
+        if (connectionSettingsWrite != null) {
+            return connectionSettingsWrite.thenComposeAsync(ignored -> beginShutdown(frame), SwingUtilities::invokeLater);
+        }
         mcpSessionLifecycleService.install(null);
         CompletionStage<Void> sftpClosed = sftpTransferService.closeAsync();
-        ApplicationSettings finalSettings = settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
+        ApplicationSettings finalSettings = connectionSettingsRecoveryFailed ? null
+                : settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
         for (ActiveSessionNode session : List.copyOf(sessions)) {
             retireSession(session);
         }
@@ -284,7 +305,9 @@ public final class MainWindowFactory {
         CompletableFuture<Void> layoutSaved = new CompletableFuture<>();
         Thread.ofVirtual().name("audatty-save-layout").start(() -> {
             try {
-                persistMainWindowLayout(finalSettings);
+                if (finalSettings != null) {
+                    persistMainWindowLayout(finalSettings);
+                }
                 layoutSaved.complete(null);
             } catch (RuntimeException failure) {
                 layoutSaved.completeExceptionally(failure);
@@ -334,7 +357,7 @@ public final class MainWindowFactory {
         connectionTree = new JTree(treeModel);
         connectionTree.setRootVisible(true);
         connectionTree.setShowsRootHandles(true);
-        connectionTree.setCellRenderer(new ConnectionTreeCellRenderer());
+        connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode));
         connectionManagerModel.addListener(selection -> showSelectedNode(frame));
         connectionTree.addTreeSelectionListener(event -> selectedTreeNode().ifPresent(connectionManagerModel::publishSelection));
 
@@ -356,6 +379,8 @@ public final class MainWindowFactory {
             // Selection restore falls back to the application root for unknown keys.
         }
         connectionManagerModel.restoreSelection(connectionTree, layoutSettings.selectedConnectionNodeKey());
+        fileSources = new FileInventorySources(ApplicationPaths.audattyHome().resolve("inventory-cache"));
+        configuredFileInventory().ifPresent(source -> refreshFileInventory(frame, source));
         refreshActionState();
         return shellPanel;
     }
@@ -380,6 +405,13 @@ public final class MainWindowFactory {
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
         final Action findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
+        final Action manageTagsAction = action("Manage Connection Tags…", () -> manageConnectionTags(frame, frame));
+        final Action editTagsAction = action("Edit Selected Tags…", () -> editSelectedConnectionTags(frame));
+        final Action tagRelationshipsAction = action("Tag Relationships…", () -> manageTagRelationships(frame));
+        final Action renameGroupAction = action("Rename Group…", () -> renameConnectionGroup(frame));
+        final Action moveGroupAction = action("Move to Group…", () -> moveConnectionItem(frame));
+        final Action removeGroupAction = action("Remove Group…", () -> removeConnectionGroup(frame));
+        final Action fileInventoryAction = action("File Inventory…", () -> showFileInventory(frame));
         findProfilesAction.putValue(Action.ACCELERATOR_KEY,
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
@@ -407,6 +439,13 @@ public final class MainWindowFactory {
         return mainMenuFactory.create(
                 actionSet,
                 findProfilesAction,
+                manageTagsAction,
+                editTagsAction,
+                tagRelationshipsAction,
+                renameGroupAction,
+                moveGroupAction,
+                removeGroupAction,
+                fileInventoryAction,
                 findAction,
                 captureAction,
                 commandHistoryAction,
@@ -615,7 +654,7 @@ public final class MainWindowFactory {
      * Persists the save input sequences state from the current view.
      */
     private void saveInputSequences(JFrame frame, List<InputSequence> sequences) {
-        if (!shutdown.acceptsSessions()) {
+        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
             return;
         }
         try {
@@ -711,10 +750,15 @@ public final class MainWindowFactory {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            workspacePanel.showContent(groupNode.persisted
-                    ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController())
-                    : configurationPanelFactory.virtualGroupPanel(groupNode, settings.uiLayoutSettings().showFirstOpenSshAliasOnly(),
-                            firstOnly -> saveOpenSshAliasView(frame, firstOnly)));
+            if (groupNode.sourceType == ConfigurationSourceType.FILE_INVENTORY) {
+                configuredFileInventory().ifPresent(source -> workspacePanel.showContent(FileInventoryPanel.overview(
+                        fileSources.current(source.id(), Path.of(source.location())), () -> refreshFileInventory(frame, source))));
+            } else {
+                workspacePanel.showContent(groupNode.persisted
+                        ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController())
+                        : configurationPanelFactory.virtualGroupPanel(groupNode, settings.uiLayoutSettings().showFirstOpenSshAliasOnly(),
+                                firstOnly -> saveOpenSshAliasView(frame, firstOnly)));
+            }
             statusBarPanel.setStatusText("GROUP: " + groupNode.name());
         } else if (selected instanceof ApplicationNode applicationNode) {
             log.debug("Connection tree selection changed nodeType=application name={}", applicationNode.name());
@@ -726,9 +770,13 @@ public final class MainWindowFactory {
             log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port());
             mcpSessionRegistry.select("");
             recordSelectedSession("");
-            workspacePanel.showContent(serverNode.persisted()
-                    ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController())
-                    : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController()));
+            if (serverNode.inventoryTarget != null) {
+                workspacePanel.showContent(fileInventoryProfilePanel(frame, serverNode));
+            } else {
+                workspacePanel.showContent(serverNode.persisted()
+                        ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController())
+                        : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController()));
+            }
             statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
             log.debug("Connection tree selection changed nodeType=session title={} sessionId={}", sessionNode.title, sessionNode.id);
@@ -910,12 +958,17 @@ public final class MainWindowFactory {
                                    if (!shutdown.acceptsSessions()) {
                                        return;
                                    }
+                                   if (!connectionSettingsWritable(frame)) {
+                                       return;
+                                   }
                                    try {
-                                       settings = new ApplicationSettings(current.applicationName(), parameters.host(), parameters.port(), parameters.username(), privateKeyFile(parameters), current.scrollbackSize(), current.terminalPreferences(), current.configurationTree()
-                                                                                                                                                                                                                                                              .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
-                                                                                                                                                                                                                                                              .withVirtualServerOverlays(virtualServerOverlays()), current.mcpSettings(), current.inputSequences(), current.presentationSettings(), current.sensitiveTextEntries())
-                                               .withUiLayoutSettings(current.uiLayoutSettings());
-                                       settingsStore.save(settings);
+                                       var latest = settings;
+                                       var candidate = new ApplicationSettings(latest.applicationName(), parameters.host(), parameters.port(), parameters.username(), privateKeyFile(parameters), latest.scrollbackSize(), latest.terminalPreferences(), latest.configurationTree()
+                                               .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
+                                               .withVirtualServerOverlays(virtualServerOverlays()), latest.mcpSettings(), latest.inputSequences(), latest.presentationSettings(), latest.sensitiveTextEntries())
+                                               .withUiLayoutSettings(latest.uiLayoutSettings());
+                                       settingsStore.save(candidate);
+                                       settings = candidate;
                                        log.debug("Remembered last ad-hoc connection target host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
                                    } catch (IOException exception) {
                                        log.warn("Unable to remember last ad-hoc connection target", exception);
@@ -944,15 +997,24 @@ public final class MainWindowFactory {
      */
     private void addGroup(JFrame frame) {
         selectedGroupTreeNode().ifPresent(parent -> {
-            final String groupId = UUID.randomUUID()
-                                       .toString();
-            GroupNode group = new GroupNode(groupId, "New Group", InheritableTerminalPreferences.empty(), InheritableAuthenticationSettings.empty());
-            DefaultMutableTreeNode child = new DefaultMutableTreeNode(group);
-            parent.add(child);
-            treeModel.nodesWereInserted(parent, new int[] { parent.getIndex(child) });
-            connectionTree.setSelectionPath(new TreePath(child.getPath()));
-            log.info("Connection group added groupId={} name={}", group.id, group.name());
-            saveSettings(frame);
+            var base = settings;
+            var label = ResizableOptionPane.showInputDialog(frame, "Group name", "Add Group", JOptionPane.PLAIN_MESSAGE);
+            if (label == null) {
+                return;
+            }
+            var groupId = UUID.randomUUID().toString();
+            try {
+                var tree = GroupEdits.create(base.configurationTree(), groupIdentity((GroupNode) parent.getUserObject()),
+                        groupId, label);
+                var child = new DefaultMutableTreeNode(new GroupNode(groupId, label.strip(),
+                        InheritableTerminalPreferences.empty(), InheritableAuthenticationSettings.empty()));
+                commitConnectionEdit(frame, frame, base, tree, () -> {
+                    treeModel.insertNodeInto(child, parent, groupInsertionIndex(parent));
+                    revealConnectionNode(child);
+                });
+            } catch (IllegalArgumentException failure) {
+                configurationProblem(frame, "Add group", "INVALID_GROUP", "Choose a valid local parent group and enter a name.");
+            }
         });
     }
 
@@ -1059,6 +1121,10 @@ public final class MainWindowFactory {
                 return;
             }
             Object userObject = node.getUserObject();
+            if (userObject instanceof GroupNode) {
+                removeConnectionGroup(frame);
+                return;
+            }
             if (userObject instanceof ActiveSessionNode session && !confirmClose(frame, session)) {
                 log.debug("Connection tree node delete cancelled for active session sessionId={}", session.id);
                 return;
@@ -1086,6 +1152,172 @@ public final class MainWindowFactory {
         openSession(frame, serverNode, Optional.empty());
     }
 
+    private GroupIdentity groupIdentity(GroupNode group) {
+        var key = connectionNodeKey(group);
+        return new GroupIdentity(key.sourceId(), key.nodeId());
+    }
+
+    private void renameConnectionGroup(JFrame frame) {
+        var selected = selectedTreeNode().filter(node -> node.getUserObject() instanceof GroupNode group
+                && group.persisted && !isProtectedRootNode(node)).orElse(null);
+        if (selected == null) {
+            configurationProblem(frame, "Rename group", "GROUP_REQUIRED", "Select a local group below Connections and try again.");
+            return;
+        }
+        var group = (GroupNode) selected.getUserObject();
+        var base = settings;
+        var label = ResizableOptionPane.showInputDialog(frame, "New group name", "Rename Group", JOptionPane.PLAIN_MESSAGE);
+        if (label == null) {
+            return;
+        }
+        try {
+            var candidate = GroupEdits.rename(base.configurationTree(), groupIdentity(group), label);
+            commitConnectionEdit(frame, frame, base, candidate, () -> {
+                group.name(label.strip());
+                treeModel.nodeChanged(selected);
+                showSelectedNode(frame);
+            });
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Rename group", "GROUP_RENAME_REJECTED", "Enter a valid name for a unique local group.");
+        }
+    }
+
+    private void moveConnectionItem(JFrame frame) {
+        var node = selectedTreeNode().filter(candidate -> !isProtectedRootNode(candidate)).orElse(null);
+        if (node == null || !(node.getUserObject() instanceof GroupNode group && group.persisted
+                || node.getUserObject() instanceof ServerNode server && server.persisted())) {
+            configurationProblem(frame, "Move connection", "LOCAL_TARGET_REQUIRED", "Select a local saved profile or group, then choose Move to Group.");
+            return;
+        }
+        var base = settings;
+        var target = node.getUserObject() instanceof GroupNode group ? groupIdentity(group) : null;
+        var destination = chooseGroupDestination(frame, base.rootGroup(), target, "Move to Group");
+        if (destination == null) {
+            return;
+        }
+        var newParent = uniqueGroupNode(destination);
+        if (newParent == null || node.getParent() == newParent) {
+            configurationProblem(frame, "Move connection", "CHOOSE_OTHER_GROUP", "Choose a different local destination group.");
+            return;
+        }
+        try {
+            var candidate = target != null ? GroupEdits.move(base.configurationTree(), target, destination)
+                    : GroupEdits.moveProfile(base.configurationTree(),
+                    new EffectiveConnectionExplanation.ProfileIdentity("internal", ((ServerNode) node.getUserObject()).profile.id()), destination);
+            if (confirmGroupChange(frame, "Move connection", "Move the selected item and keep its identity?", base, candidate)) {
+                commitConnectionEdit(frame, frame, base, candidate, () -> {
+                    moveTreeNode(node, newParent);
+                    revealConnectionNode(node);
+                });
+            }
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Move connection", "GROUP_MOVE_REJECTED",
+                    "The move could not be reviewed. Check for duplicate profile or group IDs and select the destination again.");
+        }
+    }
+
+    private void removeConnectionGroup(JFrame frame) {
+        var selected = selectedTreeNode().filter(node -> node.getUserObject() instanceof GroupNode group
+                && group.persisted && !isProtectedRootNode(node)).orElse(null);
+        if (selected == null) {
+            configurationProblem(frame, "Remove group", "GROUP_REQUIRED", "Select an Audatty-owned group below Connections and try again.");
+            return;
+        }
+        var base = settings;
+        var target = groupIdentity((GroupNode) selected.getUserObject());
+        var children = java.util.Collections.list(selected.children()).stream()
+                .map(DefaultMutableTreeNode.class::cast).toList();
+        var destination = children.isEmpty() ? null : chooseGroupDestination(frame, base.rootGroup(), target, "Move Group Contents");
+        if (!children.isEmpty() && destination == null) {
+            return;
+        }
+        var newParent = destination == null ? (DefaultMutableTreeNode) selected.getParent() : uniqueGroupNode(destination);
+        if (newParent == null) {
+            return;
+        }
+        try {
+            var candidate = GroupEdits.remove(base.configurationTree(), target, destination);
+            String message = children.isEmpty() ? "Remove the empty group and its tag assignments?"
+                    : "Remove the group and move its child groups and profiles to the reviewed destination?";
+            if (confirmGroupChange(frame, "Remove group", message, base, candidate)) {
+                commitConnectionEdit(frame, frame, base, candidate, () -> {
+                    children.forEach(child -> moveTreeNode(child, newParent));
+                    treeModel.removeNodeFromParent(selected);
+                    revealConnectionNode(newParent);
+                });
+            }
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Remove group", "GROUP_REMOVE_REJECTED",
+                    "Check for duplicate group or profile IDs and choose a local destination outside the selected group.");
+        }
+    }
+
+    private GroupIdentity chooseGroupDestination(JFrame frame, ConnectionGroup root, GroupIdentity excluded, String title) {
+        var destinations = ConnectionGroupChange.destinations(root).stream()
+                .filter(choice -> !choice.group().equals(excluded) && (excluded == null || !choice.ancestors().contains(excluded)))
+                .map(GroupDestination::new).toArray(GroupDestination[]::new);
+        if (destinations.length == 0) {
+            configurationProblem(frame, title, "NO_LOCAL_DESTINATIONS", "Create a local group outside the selected group and try again.");
+            return null;
+        }
+        var answer = (GroupDestination) ResizableOptionPane.showInputDialog(frame, "Destination group", title,
+                JOptionPane.PLAIN_MESSAGE, null, destinations, destinations[0]);
+        return answer == null ? null : answer.destination().group();
+    }
+
+    private record GroupDestination(ConnectionGroupChange.Destination destination) {
+        @Override public String toString() { return destination.path(); }
+    }
+
+    private boolean confirmGroupChange(JFrame frame, String title, String description,
+                                       ApplicationSettings before, ConfigurationTree candidate) {
+        List<ConnectionGroupChange.Impact> impacts;
+        try {
+            impacts = runWithProgress(frame, "Reviewing Connection Changes", "Reviewing affected profiles…",
+                    () -> ConnectionGroupChange.preview(before, candidate));
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            throw new IllegalArgumentException("The affected profiles could not be reviewed.");
+        }
+        if (settings != before || !shutdown.acceptsSessions()) {
+            configurationProblem(frame, title, "EDIT_STALE",
+                    "The configuration changed during review. Reopen the edit and review the current settings.");
+            return false;
+        }
+        var message = new StringBuilder(description).append("\n\nProfiles affected: ").append(impacts.size());
+        for (var impact : impacts) {
+            message.append("\n\n").append(impact.profileName())
+                    .append("\n").append(impact.beforePath()).append(" → ").append(impact.afterPath());
+            for (var change : impact.changes()) {
+                message.append("\n").append(change.label()).append(": ").append(change.before()).append(" → ").append(change.after());
+            }
+        }
+        var text = new javax.swing.JTextArea(message.toString(), Math.clamp(5 + impacts.size() * 3, 7, 20), 60);
+        text.setEditable(false);
+        text.setLineWrap(true);
+        text.setWrapStyleWord(true);
+        text.setCaretPosition(0);
+        return ResizableOptionPane.showConfirmDialog(frame, new javax.swing.JScrollPane(text), title,
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION;
+    }
+
+    private void moveTreeNode(DefaultMutableTreeNode node, DefaultMutableTreeNode parent) {
+        treeModel.removeNodeFromParent(node);
+        int index = node.getUserObject() instanceof GroupNode ? groupInsertionIndex(parent) : parent.getChildCount();
+        treeModel.insertNodeInto(node, parent, index);
+    }
+
+    private static int groupInsertionIndex(DefaultMutableTreeNode parent) {
+        int index = 0;
+        while (index < parent.getChildCount()
+                && ((DefaultMutableTreeNode) parent.getChildAt(index)).getUserObject() instanceof GroupNode) {
+            index++;
+        }
+        return index;
+    }
+
     void openSession(JFrame frame, ServerNode serverNode, BooleanSupplier permitted) {
         openSession(frame, serverNode, Optional.empty(), permitted);
     }
@@ -1103,10 +1335,14 @@ public final class MainWindowFactory {
             return;
         }
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
-        BooleanSupplier loginPermitted = () -> shutdown.acceptsSessions() && permitted.getAsBoolean();
+        if (!inventoryAdmission(frame, serverNode)) {
+            return;
+        }
+        BooleanSupplier loginPermitted = () -> shutdown.acceptsSessions() && permitted.getAsBoolean()
+                && inventoryCurrent(serverNode);
         Optional<SshConnectionParameters> parameters = explicitParameters.isPresent()
                 ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted);
-        if (parameters.isEmpty() || !shutdown.acceptsSessions() || findNode(serverNode) == null || !permitted.getAsBoolean()) {
+        if (parameters.isEmpty() || !loginPermitted.getAsBoolean() || findNode(serverNode) == null) {
             log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
             return;
         }
@@ -1145,7 +1381,10 @@ public final class MainWindowFactory {
                                                                                         .pastePolicy()
                                                                                         .name()));
         coordinator.recordSpecialKeyMode(terminalPanel.specialKeysSentToServer());
-        mcpSessionRegistry.register(sessionNode.id, serverNode.profile.id(), sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
+        if (serverNode.inventoryTarget == null) {
+            mcpSessionRegistry.register(sessionNode.id, serverNode.profile.id(), sessionNode.title,
+                    connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
+        }
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
         coordinator.setStatusConsumer(status -> {
@@ -1196,7 +1435,7 @@ public final class MainWindowFactory {
             if (!shutdown.acceptsSessions() || !sessions.contains(sessionNode)) {
                 return;
             }
-            if (!permitted.getAsBoolean()) {
+            if (!loginPermitted.getAsBoolean()) {
                 closeSession(sessionNode);
                 return;
             }
@@ -1213,6 +1452,9 @@ public final class MainWindowFactory {
     }
 
     private Optional<SshConnectionParameters> connectionParameters(JFrame frame, ServerNode serverNode, BooleanSupplier loginPermitted) {
+        if (!inventoryAdmission(frame, serverNode)) {
+            return Optional.empty();
+        }
         SavedServerProfile profile = serverNode.profile;
         EffectiveConnectionSettings effective = effectiveSettings(serverNode);
         SshAuthentication authentication;
@@ -1239,6 +1481,9 @@ public final class MainWindowFactory {
             } finally {
                 Arrays.fill(value, '\0');
             }
+        }
+        if (!inventoryAdmission(frame, serverNode) || !loginPermitted.getAsBoolean()) {
+            return Optional.empty();
         }
         log.debug("Connection parameters resolved serverId={} host={} port={} username={} authentication={}", profile.id(), profile.host(), profile.port(), profile.username(), authentication.getClass()
                                                                                                                                                                                               .getSimpleName());
@@ -1561,10 +1806,19 @@ public final class MainWindowFactory {
     private void showPreferencesDialog(JFrame frame) {
         log.info("Application preferences requested");
         try {
+            var baseline = settings;
             ApplicationSettings current = settingsStore.load();
             new PreferencesDialog().show(frame, current)
                                                               .ifPresent(updatedSettings -> {
                                                                   if (!shutdown.acceptsSessions()) {
+                                                                      return;
+                                                                  }
+                                                                  if (settings != baseline) {
+                                                                      configurationProblem(frame, "Save preferences", "EDIT_STALE",
+                                                                              "The configuration changed during review. Reopen Application Preferences and try again.");
+                                                                      return;
+                                                                  }
+                                                                  if (!connectionSettingsWritable(frame)) {
                                                                       return;
                                                                   }
                                                                   try {
@@ -1880,7 +2134,7 @@ public final class MainWindowFactory {
      * Persists the save sensitive text entries state from the current view.
      */
     private void saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
-        if (!shutdown.acceptsSessions()) {
+        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
             return;
         }
         try {
@@ -2029,14 +2283,600 @@ public final class MainWindowFactory {
     }
 
     private void showConnectionInventory(JFrame frame) {
-        ConnectionInventoryDialog.show(frame, () -> ConnectionInventory.capture(rootTreeNode), result ->
-                ConnectionInventory.resolve(rootTreeNode, result).map(node -> {
-                    aliasTreeModel.reveal(node);
-                    var path = new TreePath(node.getPath());
-                    connectionTree.setSelectionPath(path);
-                    connectionTree.scrollPathToVisible(path);
+        try {
+            ConnectionInventoryDialog.show(frame, new ConnectionInventoryDialog.Actions(
+                () -> captureOrganizationInventory(frame),
+                this::revealInventoryResult,
+                result -> {
+                    if (!revealInventoryResult(result)) {
+                        return false;
+                    }
+                    var node = ConnectionInventory.resolve(rootTreeNode, result).orElse(null);
+                    if (node == null || !inventoryAdmission(frame, (ServerNode) node.getUserObject())) {
+                        return false;
+                    }
+                    reviewExternalConnection(frame, new ConnectionOpenIntent(result.key()));
                     return true;
-                }).orElse(false));
+                },
+                () -> settings.configurationTree().organization().tags(),
+                (results, dialog) -> editConnectionTags(frame, dialog, results, Set.of()),
+                dialog -> manageConnectionTags(frame, dialog),
+                () -> settings.configurationTree().organization().views(),
+                (dialog, criteria) -> {
+                    var organization = settings.configurationTree().organization();
+                    var rows = ConnectionInventory.capture(rootTreeNode).search("");
+                    var sources = rows.stream().map(result -> result.key().sourceId()).collect(java.util.stream.Collectors.toSet());
+                    var groupPaths = inventoryGroupPaths();
+                    return InventoryViewDialog.edit(dialog, criteria, organization, organization.views(), sources, groupPaths);
+                },
+                (dialog, views) -> saveConnectionViews(frame, dialog, views)));
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Read inventory", "INVALID_INVENTORY_CONFIGURATION",
+                    "Find Saved Connections could not load the inventory filters. Check the saved tag relationships in Audatty settings and try again.");
+        }
+    }
+
+    private ConnectionInventory captureOrganizationInventory(Component owner) {
+        var external = new java.util.HashMap<ConnectionNodeKey, ServerNode.FileInventoryTarget>();
+        for (var server : configurationServers()) {
+            if (server.inventoryTarget != null) {
+                external.put(connectionNodeKey(server), server.inventoryTarget);
+            }
+        }
+        var inventory = ConnectionInventory.capture(rootTreeNode, settings.configurationTree().organization());
+        try {
+            return runWithProgress(owner, "Read Inventory", "Reading profile classifications…",
+                    () -> inventory.withFacets(key -> inventoryFacets(key, external.get(key))));
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException failure) {
+            configurationProblem(owner, "Read inventory", "PROFILE_FACETS_UNAVAILABLE",
+                    "Profile classifications could not be read. Reopen Find Saved Connections to try again.");
+        }
+        return inventory;
+    }
+
+    private static InventoryFacets inventoryFacets(ConnectionNodeKey key, ServerNode.FileInventoryTarget target) {
+        var environment = InventoryFacet.Environment.valueOf(LocalEnvironmentSettings.read(key.externalForm()).name());
+        return target == null
+                ? InventoryFacets.fromSource(java.util.Map.of(), Set.of(), InventoryFacets.Freshness.UNKNOWN, environment)
+                : InventoryFacets.fromSource(target.sourceProfile().facets(), target.sourceProfile().invalidFacets(),
+                        target.state() == FileInventorySources.State.FRESH ? InventoryFacets.Freshness.FRESH
+                                : InventoryFacets.Freshness.STALE, environment);
+    }
+
+    private java.util.Map<GroupIdentity, String> inventoryGroupPaths() {
+        var groups = new LinkedHashMap<GroupIdentity, String>();
+        var nodes = rootTreeNode.preorderEnumeration();
+        while (nodes.hasMoreElements()) {
+            var node = (DefaultMutableTreeNode) nodes.nextElement();
+            if (node.getUserObject() instanceof GroupNode group) {
+                var path = java.util.Arrays.stream(node.getPath()).map(DefaultMutableTreeNode.class::cast)
+                        .map(DefaultMutableTreeNode::getUserObject).filter(GroupNode.class::isInstance)
+                        .map(GroupNode.class::cast).map(GroupNode::name)
+                        .collect(java.util.stream.Collectors.joining(" / "));
+                groups.put(groupIdentity(group), path);
+            }
+        }
+        return groups;
+    }
+
+    private boolean saveConnectionViews(JFrame frame, Component owner, ViewOrganization views) {
+        var base = settings;
+        try {
+            var organization = base.configurationTree().organization().withViews(views);
+            return commitConnectionEdit(frame, owner, base, base.configurationTree().withOrganization(organization), () -> {});
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(owner, "Save inventory view", "INVALID_INVENTORY_REFERENCES",
+                    "Review and repair missing tag or predicate references, then save again.");
+            return false;
+        }
+    }
+
+    private void manageTagRelationships(JFrame frame) {
+        var base = settings;
+        var organization = base.configurationTree().organization();
+        try {
+            var inventory = captureOrganizationInventory(frame);
+            var rows = inventory.search("").stream().filter(result -> !result.ambiguous()).map(ConnectionInventory.Result::row).toList();
+            var queryMatches = new HashMap<String, Set<EffectiveConnectionExplanation.ProfileIdentity>>();
+            var updated = TagRelationshipsDialog.edit(frame, organization, organization.views(), rows,
+                    (query, row) -> queryMatches.computeIfAbsent(query.text(), text -> inventory.search(text).stream()
+                            .map(ConnectionInventory.Result::identity).collect(java.util.stream.Collectors.toUnmodifiableSet()))
+                            .contains(row.identity()));
+            if (updated != null) {
+                commitConnectionEdit(frame, frame, base,
+                        base.configurationTree().withOrganization(organization.withViews(updated)), () -> {});
+            }
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Tag relationships", "INVALID_TAG_RELATIONSHIP",
+                    "Choose a different parent or repair references that would create a cycle.");
+        }
+    }
+
+    private boolean revealInventoryResult(ConnectionInventory.Result result) {
+        var node = ConnectionInventory.resolve(rootTreeNode, result).orElse(null);
+        if (node == null) {
+            OperationDiagnostics.report(log, "Find saved connections", "PROFILE_NO_LONGER_CURRENT",
+                    "That profile changed or is unavailable. Choose a current result.");
+            return false;
+        }
+        revealConnectionNode(node);
+        return true;
+    }
+
+    private List<cz.auderis.audatty.settings.TagDefinition> tagsForTreeNode(DefaultMutableTreeNode node) {
+        var organization = settings.configurationTree().organization();
+        if (organization.tags().isEmpty()) {
+            return List.of();
+        }
+        var userObject = node.getUserObject();
+        var key = connectionNodeKey(userObject);
+        if (organization != indexedOrganization) {
+            tagMembership = organization.membershipIndex();
+            indexedOrganization = organization;
+        }
+        Set<String> ids;
+        if (userObject instanceof GroupNode) {
+            ids = tagMembership.groupTags(new GroupIdentity(key.sourceId(), key.nodeId()));
+        } else if (userObject instanceof ServerNode) {
+            ids = tagMembership.profileTags(new EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId()));
+        } else {
+            return List.of();
+        }
+        return organization.tags().stream().filter(tag -> ids.contains(tag.id())).toList();
+    }
+
+    private void editSelectedConnectionTags(JFrame frame) {
+        var selected = selectedTreeNode().orElse(null);
+        if (selected != null && selected.getUserObject() instanceof GroupNode group) {
+            var key = connectionNodeKey(group);
+            editConnectionTags(frame, frame, List.of(),
+                    Set.of(new GroupIdentity(key.sourceId(), key.nodeId())));
+            return;
+        }
+        if (selected != null && selected.getUserObject() instanceof ServerNode server) {
+            var key = connectionNodeKey(server);
+            var profile = ConnectionInventory.capture(rootTreeNode).search("").stream()
+                    .filter(result -> result.key().equals(key) && !result.ambiguous()).findFirst();
+            if (profile.isPresent()) {
+                editConnectionTags(frame, frame, List.of(profile.get()), Set.of());
+                return;
+            }
+        }
+        configurationProblem(frame, "Edit tags", "NO_SAVED_TARGET",
+                "Select a saved profile or group in the connection tree, then choose Edit Selected Tags.");
+    }
+
+    private void revealConnectionNode(DefaultMutableTreeNode node) {
+        aliasTreeModel.reveal(node);
+        var path = new TreePath(node.getPath());
+        connectionTree.setSelectionPath(path);
+        connectionTree.scrollPathToVisible(path);
+    }
+
+    private boolean editConnectionTags(JFrame frame, Component owner, List<ConnectionInventory.Result> results,
+                                       Set<GroupIdentity> groups) {
+        var base = settings;
+        var organization = base.configurationTree().organization();
+        if (organization.tags().isEmpty()) {
+            configurationProblem(owner, "Edit tags", "NO_TAGS", "Create a tag using Manage Tags, then select the targets again.");
+            return false;
+        }
+        var assignment = ConnectionTagDialog.assignment(owner, organization.tags(), results.size() + groups.size(),
+                results.isEmpty() ? java.util.Map.of() : inventoryGroupPaths());
+        if (assignment == null) {
+            return false;
+        }
+        var profiles = results.stream().map(ConnectionInventory.Result::identity)
+                .collect(java.util.stream.Collectors.toUnmodifiableSet());
+        var eligible = ConnectionInventory.capture(rootTreeNode).availableProfiles();
+        var selectedGroups = new HashSet<>(groups);
+        selectedGroups.addAll(assignment.groups());
+        try {
+            var edited = organization.editMemberships(assignment.tagId(), profiles, selectedGroups, assignment.assign(),
+                    eligible::contains, group -> uniqueGroupNode(group) != null);
+            return commitConnectionEdit(frame, owner, base, base.configurationTree().withOrganization(edited), () -> {});
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(owner, "Edit tags", "INVALID_TAG_TARGET",
+                    "A selected target changed or is ambiguous. Refresh the inventory and select it again.");
+            return false;
+        }
+    }
+
+    private DefaultMutableTreeNode uniqueGroupNode(GroupIdentity identity) {
+        var key = ConnectionNodeKey.group(identity.sourceId(), identity.groupId());
+        var matches = java.util.Collections.list(rootTreeNode.preorderEnumeration()).stream()
+                .filter(DefaultMutableTreeNode.class::isInstance).map(DefaultMutableTreeNode.class::cast)
+                .filter(node -> node.getUserObject() instanceof GroupNode && key.equals(connectionNodeKey(node.getUserObject())))
+                .limit(2).toList();
+        return matches.size() == 1 ? matches.getFirst() : null;
+    }
+
+    private void manageConnectionTags(JFrame frame, Component owner) {
+        var base = settings;
+        var organization = base.configurationTree().organization();
+        Object[] actions = organization.tags().isEmpty()
+                ? new Object[] {"New Tag", "Cancel"} : new Object[] {"New Tag", "Edit Tag", "Delete Tag", "Cancel"};
+        int choice = ResizableOptionPane.showOptionDialog(owner, "Manage the tags used in the connection inventory.",
+                "Manage Tags", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
+        if (choice < 0 || choice == actions.length - 1) {
+            return;
+        }
+        try {
+            var tag = choice == 0 ? null : ConnectionTagDialog.select(owner, organization.tags(), actions[choice].toString());
+            if (choice != 0 && tag == null) {
+                return;
+            }
+            var edited = organization;
+            if (choice == 2) {
+                var answer = ResizableOptionPane.showConfirmDialog(owner, "Remove this tag from all profiles and groups?",
+                        "Delete Tag", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+                if (answer != JOptionPane.OK_OPTION) {
+                    return;
+                }
+                var repaired = TagRelationshipsDialog.repairRemoval(owner, organization, organization.views(),
+                        TagReference.Kind.TAG, tag.id());
+                if (repaired == null) {
+                    return;
+                }
+                edited = organization.withViews(repaired).withoutTag(tag.id());
+            } else {
+                var updated = ConnectionTagDialog.edit(owner, tag);
+                if (updated == null) {
+                    return;
+                }
+                edited = organization.withTag(updated);
+            }
+            commitConnectionEdit(frame, owner, base, base.configurationTree().withOrganization(edited), () -> {});
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(owner, "Manage tags", "INVALID_TAG",
+                    "Choose a unique tag name of 1 to 60 characters and try again.");
+        }
+    }
+
+    private boolean commitConnectionEdit(JFrame frame, Component owner, ApplicationSettings base,
+                                         ConfigurationTree tree, Runnable publish) {
+        if (settings != base || !shutdown.acceptsSessions()) {
+            configurationProblem(owner, "Save configuration", "EDIT_STALE",
+                    "The configuration changed during review. Reopen the edit and review the current settings.");
+            return false;
+        }
+        if (!connectionSettingsWritable(owner)) {
+            return false;
+        }
+        var completion = new CompletableFuture<Void>();
+        connectionSettingsWrite = completion;
+        try {
+            var candidate = base.withConfigurationTree(tree).withUiLayoutSettings(currentUiLayoutSettings(frame));
+            var localServers = localServerNodes();
+            var edit = new ConfigurationEdit(base, candidate);
+            if (!runWithProgress(owner, "Save Configuration", "Saving connection settings…",
+                    () -> edit.commit(base, settingsStore::save, () -> {}))) {
+                return false;
+            }
+            settings = candidate;
+            try {
+                publish.run();
+                publishMcpProfileAuthority();
+                connectionTree.repaint();
+            } catch (RuntimeException publicationFailure) {
+                recoverConnectionPublication(owner, candidate, localServers);
+            }
+            log.info("Connection organization saved");
+            return !connectionSettingsRecoveryFailed;
+        } catch (InterruptedException failure) {
+            Thread.currentThread().interrupt();
+            connectionSettingsRecoveryFailed = true;
+            configurationProblem(owner, "Save configuration", "EDIT_INTERRUPTED",
+                    "The save result could not be checked. Restart Audatty to reopen the saved configuration.");
+            return false;
+        } catch (java.util.concurrent.ExecutionException failure) {
+            configurationProblem(owner, "Save configuration", "EDIT_WRITE_FAILED",
+                    "The edit could not be saved. Check the Audatty profile directory and free disk space, then retry.");
+            return false;
+        } finally {
+            connectionSettingsWrite = null;
+            completion.complete(null);
+        }
+    }
+
+    private static <T> T runWithProgress(Component owner, String title, String message, java.util.concurrent.Callable<T> operation)
+            throws InterruptedException, java.util.concurrent.ExecutionException {
+        var pane = new JOptionPane(message, JOptionPane.INFORMATION_MESSAGE,
+                JOptionPane.DEFAULT_OPTION, null, new Object[0]);
+        var progress = ResizableOptionPane.createDialog(pane, owner, title);
+        progress.setDefaultCloseOperation(javax.swing.JDialog.DO_NOTHING_ON_CLOSE);
+        var worker = new javax.swing.SwingWorker<T, Void>() {
+            @Override protected T doInBackground() throws Exception {
+                return operation.call();
+            }
+
+            @Override protected void done() {
+                progress.dispose();
+            }
+        };
+        worker.execute();
+        progress.setVisible(true);
+        return worker.get();
+    }
+
+    private boolean connectionSettingsWritable(Component owner) {
+        try {
+            requireConnectionSettingsWritable();
+        } catch (IOException failure) {
+            ResizableOptionPane.showMessageDialog(owner, failure.getMessage(), "Save settings", JOptionPane.WARNING_MESSAGE);
+            return false;
+        }
+        return true;
+    }
+
+    private void requireConnectionSettingsWritable() throws IOException {
+        if (connectionSettingsRecoveryFailed) {
+            throw new IOException(OperationDiagnostics.report(log, "Save settings", "CONFIGURATION_RELOAD_REQUIRED",
+                    "Restart Audatty to reload the saved connection configuration before making more changes."));
+        }
+        if (connectionSettingsWrite != null) {
+            throw new IOException(OperationDiagnostics.report(log, "Save settings", "CONFIGURATION_WRITE_PENDING",
+                    "Wait for the current settings save to finish, then try again."));
+        }
+    }
+
+    private List<DefaultMutableTreeNode> localServerNodes() {
+        return java.util.Collections.list(internalRootTreeNode.preorderEnumeration()).stream()
+                .map(DefaultMutableTreeNode.class::cast)
+                .filter(node -> node.getUserObject() instanceof ServerNode)
+                .toList();
+    }
+
+    private void recoverConnectionPublication(Component owner, ApplicationSettings committed,
+                                              List<DefaultMutableTreeNode> originalServers) {
+        connectionSettingsRecoveryFailed = true;
+        try {
+            var localRoot = toTree(committed.rootGroup());
+            var savedServers = new HashMap<SavedServerProfile, java.util.ArrayDeque<DefaultMutableTreeNode>>();
+            for (DefaultMutableTreeNode node : originalServers) {
+                var server = (ServerNode) node.getUserObject();
+                if (server.persisted()) {
+                    savedServers.computeIfAbsent(server.profile(), ignored -> new java.util.ArrayDeque<>()).add(node);
+                } else {
+                    localRoot.add(node);
+                }
+            }
+            var nodes = java.util.Collections.list(localRoot.preorderEnumeration());
+            for (var element : nodes) {
+                var node = (DefaultMutableTreeNode) element;
+                if (node.getUserObject() instanceof ServerNode server && server.persisted()) {
+                    var originals = savedServers.get(server.profile());
+                    if (originals != null && !originals.isEmpty()) {
+                        var parent = (DefaultMutableTreeNode) node.getParent();
+                        int index = parent.getIndex(node);
+                        node.removeFromParent();
+                        parent.insert(originals.removeFirst(), index);
+                    }
+                }
+            }
+            int index = rootTreeNode.getIndex(internalRootTreeNode);
+            rootTreeNode.remove(index);
+            rootTreeNode.insert(localRoot, index);
+            internalRootTreeNode = localRoot;
+            treeModel.nodeStructureChanged(rootTreeNode);
+            var layout = committed.uiLayoutSettings();
+            connectionManagerModel.restoreExpansion(connectionTree, layout.rememberConnectionTreeExpansion(), layout.expandedConnectionNodeKeys());
+            var selection = connectionManagerModel.restoreSelection(connectionTree, layout.selectedConnectionNodeKey());
+            connectionTree.scrollPathToVisible(selection);
+            publishMcpProfileAuthority();
+            connectionTree.repaint();
+            connectionSettingsRecoveryFailed = false;
+        } catch (RuntimeException reconciliationFailure) {
+            mcpSessionRegistry.replaceProfiles(java.util.Map.of());
+        }
+        if (connectionSettingsRecoveryFailed) {
+            configurationProblem(owner, "Reload connection tree", "CONFIGURATION_RELOAD_REQUIRED",
+                    "The edit was saved. Restart Audatty to reload the saved configuration before making more changes.");
+        } else {
+            configurationProblem(owner, "Reload connection tree", "CONFIGURATION_RELOADED",
+                    "The edit was saved and the connection tree was reloaded. Check the current selection before continuing.");
+        }
+    }
+
+    private static void configurationProblem(Component owner, String operation, String reason, String recovery) {
+        ResizableOptionPane.showMessageDialog(owner, OperationDiagnostics.report(log, operation, reason, recovery),
+                operation, JOptionPane.WARNING_MESSAGE);
+    }
+
+    private Optional<ConfigurationSourceSettings> configuredFileInventory() {
+        var declarations = settings.configurationTree().sources().stream()
+                .filter(source -> source.type() == ConfigurationSourceType.FILE_INVENTORY && source.enabled()).limit(2).toList();
+        if (declarations.size() != 1) {
+            if (declarations.size() > 1) {
+                OperationDiagnostics.report(log, "File inventory", "MULTIPLE_FILE_INVENTORIES",
+                        "Choose one file in Connection → File Inventory to replace the duplicate declarations.");
+            }
+            return Optional.empty();
+        }
+        var source = declarations.getFirst();
+        try {
+            if (Path.of(source.location()).isAbsolute() && FILE_INVENTORY_ID.equals(source.id())) {
+                return Optional.of(source);
+            }
+        } catch (java.nio.file.InvalidPathException ignored) {
+            // The operator can recover by choosing a new file.
+        }
+        OperationDiagnostics.report(log, "File inventory", "INVALID_FILE_INVENTORY_LOCATION",
+                "Choose a readable file in Connection → File Inventory.");
+        return Optional.empty();
+    }
+
+    private void showFileInventory(JFrame frame) {
+        var active = configuredFileInventory();
+        var details = active.map(source -> FileInventoryPanel.details(fileSources.current(source.id(), Path.of(source.location()))))
+                .orElseGet(() -> new javax.swing.JTextArea("Choose a read-only Audatty inventory JSON file.", 4, 44));
+        details.setEditable(false);
+        Object[] choices = active.isPresent()
+                ? new Object[] {"Refresh", "Choose File…", "Disable", "Close"}
+                : new Object[] {"Choose File…", "Close"};
+        int answer = ResizableOptionPane.showOptionDialog(frame, new javax.swing.JScrollPane(details), "File Inventory",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]);
+        if (answer < 0 || answer == choices.length - 1) {
+            return;
+        }
+        if (active.isPresent() && answer == 0) {
+            refreshFileInventory(frame, active.get());
+            return;
+        }
+        var base = settings;
+        var tree = base.configurationTree();
+        var sources = new ArrayList<>(tree.sources().stream()
+                .filter(source -> source.type() != ConfigurationSourceType.FILE_INVENTORY).toList());
+        if (active.isPresent() && answer == 2) {
+            var source = active.get();
+            sources.add(new ConfigurationSourceSettings(source.id(), source.name(), source.type(), false, null, source.location()));
+            commitConnectionEdit(frame, frame, base, tree.withSources(sources), () -> {
+                fileSources.deactivate();
+                preserveFileInventorySessions(fileInventoryNode);
+                removeFileInventoryNode();
+            });
+            return;
+        }
+        var configuredLocation = tree.sources().stream().filter(source -> source.type() == ConfigurationSourceType.FILE_INVENTORY)
+                .map(ConfigurationSourceSettings::location).filter(location -> !location.isBlank()).findFirst().orElse("");
+        var pathEntry = new javax.swing.JTextField(configuredLocation, 46);
+        var form = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 0, fillx", "[grow,fill][]", ""));
+        var browse = new javax.swing.JButton("Browse…");
+        browse.addActionListener(event -> {
+            var chooser = new javax.swing.JFileChooser();
+            if (chooser.showOpenDialog(pathEntry) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                pathEntry.setText(chooser.getSelectedFile().getAbsolutePath());
+            }
+        });
+        form.add(new javax.swing.JLabel("Absolute path to the inventory JSON file"), "span, wrap");
+        form.add(pathEntry, "growx");
+        form.add(browse);
+        if (ResizableOptionPane.showConfirmDialog(frame, form, "Choose File Inventory",
+                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+            return;
+        }
+        try {
+            var path = Path.of(pathEntry.getText().strip());
+            if (!path.isAbsolute()) {
+                throw new IllegalArgumentException();
+            }
+            var declaration = new ConfigurationSourceSettings(FILE_INVENTORY_ID, "File inventory",
+                    ConfigurationSourceType.FILE_INVENTORY, true, null, path.toString());
+            sources.add(declaration);
+            commitConnectionEdit(frame, frame, base, tree.withSources(sources),
+                    () -> refreshFileInventory(frame, declaration));
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(frame, "Choose inventory file", "INVALID_FILE_INVENTORY_LOCATION",
+                    "Enter an absolute path or choose a file using Browse.");
+        }
+    }
+
+    private void refreshFileInventory(JFrame frame, ConfigurationSourceSettings source) {
+        if (!shutdown.acceptsSessions() || configuredFileInventory().filter(source::equals).isEmpty()) {
+            return;
+        }
+        Path path = Path.of(source.location());
+        var refreshing = fileSources.refresh(source.id(), path, view -> {
+            if (shutdown.acceptsSessions() && configuredFileInventory().filter(source::equals).isPresent()) {
+                showFileInventorySnapshot(frame, source, path, view);
+            }
+        });
+        showFileInventorySnapshot(frame, source, path, refreshing);
+    }
+
+    private void showFileInventorySnapshot(JFrame frame, ConfigurationSourceSettings source, Path path, FileInventorySources.View view) {
+        var selected = selectedTreeNode().orElse(null);
+        boolean selectedSource = selected != null && fileInventoryNode != null && fileInventoryNode.isNodeDescendant(selected);
+        String selection = selectedSource ? selectedConnectionNodeKey() : null;
+        var openSessions = new LinkedHashMap<cz.auderis.audatty.settings.inventory.FileInventoryProfile, DefaultMutableTreeNode>();
+        var detached = new ArrayList<DefaultMutableTreeNode>();
+        if (fileInventoryNode != null) {
+            var children = java.util.Collections.list(fileInventoryNode.children());
+            for (var item : children) {
+                var server = (DefaultMutableTreeNode) item;
+                if (server.getChildCount() > 0 && server.getUserObject() instanceof ServerNode prior
+                        && prior.inventoryTarget != null && prior.inventoryTarget.path().equals(path)) {
+                    openSessions.put(prior.inventoryTarget.sourceProfile(), server);
+                } else if (server.getChildCount() > 0) {
+                    detached.add(server);
+                }
+            }
+        }
+        removeFileInventoryNode();
+        var sourceGroup = new GroupNode(source.id(), source.name(), InheritableTerminalPreferences.empty(),
+                InheritableAuthenticationSettings.empty(), source.type(), false);
+        sourceGroup.sourceStatus(view.sourceFailure().map(cz.auderis.audatty.settings.inventory.FileInventoryException::getMessage)
+                .orElse(view.state().toString()));
+        var group = new DefaultMutableTreeNode(sourceGroup);
+        view.snapshot().ifPresent(snapshot -> {
+            for (var row : snapshot.profiles()) {
+                String account = row.account().isBlank() ? System.getProperty("user.name", "") : row.account();
+                var profile = new SavedServerProfile(row.id(), row.name(), row.host(), row.port(), account,
+                        SavedServerAuthentication.PASSWORD, "", "", InheritableTerminalPreferences.empty());
+                var freshNode = new DefaultMutableTreeNode(new ServerNode(profile, source.id(),
+                        new ServerNode.FileInventoryTarget(path, view.generation(), row, view.state())));
+                var prior = openSessions.remove(row);
+                if (prior != null) {
+                    java.util.Collections.list(prior.children()).forEach(child -> freshNode.add((DefaultMutableTreeNode) child));
+                }
+                group.add(freshNode);
+            }
+        });
+        detached.addAll(openSessions.values());
+        detached.forEach(this::preserveFileInventorySessions);
+        fileInventoryNode = group;
+        treeModel.insertNodeInto(group, rootTreeNode, rootTreeNode.getChildCount());
+        if (selection != null) {
+            var restored = selected != null && selected.getUserObject() instanceof ActiveSessionNode session
+                    ? findNode(session) : connectionManagerModel.findNode(ConnectionNodeKey.parse(selection)).orElse(null);
+            revealConnectionNode(restored != null ? restored : group);
+            showSelectedNode(frame);
+        }
+    }
+
+    private void removeFileInventoryNode() {
+        if (fileInventoryNode != null && fileInventoryNode.getParent() != null) {
+            treeModel.removeNodeFromParent(fileInventoryNode);
+        }
+        fileInventoryNode = null;
+    }
+
+    private void preserveFileInventorySessions(DefaultMutableTreeNode branch) {
+        if (branch == null) {
+            return;
+        }
+        var active = java.util.Collections.list(branch.depthFirstEnumeration()).stream()
+                .map(DefaultMutableTreeNode.class::cast)
+                .filter(node -> node.getUserObject() instanceof ActiveSessionNode).toList();
+        for (var node : active) {
+            node.removeFromParent();
+            treeModel.insertNodeInto(node, rootTreeNode, rootTreeNode.getChildCount());
+        }
+    }
+
+    private boolean inventoryCurrent(ServerNode server) {
+        var target = server.inventoryTarget;
+        return target == null || fileSources.admits(server.sourceId(), target.path(), target.generation());
+    }
+
+    private boolean inventoryAdmission(JFrame frame, ServerNode server) {
+        if (inventoryCurrent(server)) {
+            return true;
+        }
+        configurationProblem(frame, "Open file inventory profile", "INVENTORY_NOT_CURRENT",
+                "The file inventory profile is unavailable or stale. Refresh the source and select the profile again.");
+        return false;
+    }
+
+    private JComponent fileInventoryProfilePanel(JFrame frame, ServerNode server) {
+        var panel = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill]"));
+        var open = new javax.swing.JButton("Review and Connect…");
+        open.addActionListener(event -> reviewExternalConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server))));
+        panel.add(open, "left, wrap");
+        panel.add(new cz.auderis.audatty.app.gui.config.EffectiveSettingsPanel(() -> explainEffectiveSettings(server)));
+        return panel;
     }
 
     void reviewExternalConnection(JFrame frame, ConnectionOpenIntent intent) {
@@ -2045,23 +2885,35 @@ public final class MainWindowFactory {
                 .filter(node -> node.getUserObject() instanceof ServerNode server && connectionNodeKey(server).equals(intent.profile()))
                 .toList();
         if (nodes.size() != 1 || !shutdown.acceptsSessions()) {
-            ResizableOptionPane.showMessageDialog(frame, "The connection reference is unavailable or ambiguous.",
-                    "Open Saved Connection", JOptionPane.WARNING_MESSAGE);
+            configurationProblem(frame, "Open saved connection", "PROFILE_REFERENCE_UNAVAILABLE",
+                    "The connection reference is unavailable or ambiguous. Open Find Saved Connections and select a current profile by source.");
             return;
         }
         var node = nodes.getFirst();
         var server = (ServerNode) node.getUserObject();
+        if (!inventoryAdmission(frame, server)) {
+            return;
+        }
         var profile = server.profile;
         aliasTreeModel.reveal(node);
         var path = new TreePath(node.getPath());
         connectionTree.setSelectionPath(path);
         connectionTree.scrollPathToVisible(path);
         Object[] options = { "Connect", "Cancel" };
-        if (ResizableOptionPane.showOptionDialog(frame, "Connect to " + profile.username() + "@" + profile.host() + ":" + profile.port() + "?",
-                "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0
-                && findNode(server) == node && server.profile == profile && shutdown.acceptsSessions()) {
-            openSession(frame, server);
+        int response = ResizableOptionPane.showOptionDialog(frame, "Connect to " + profile.username() + "@" + profile.host() + ":" + profile.port() + "?",
+                "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]);
+        if (response != 0 || !shutdown.acceptsSessions()) {
+            return;
         }
+        if (!inventoryAdmission(frame, server)) {
+            return;
+        }
+        if (findNode(server) != node || server.profile != profile) {
+            configurationProblem(frame, "Open saved connection", "PROFILE_CHANGED_DURING_REVIEW",
+                    "The profile changed during review. Select the current profile and review its destination again.");
+            return;
+        }
+        openSession(frame, server);
     }
 
     private void saveWorkspaceProfiles(JFrame frame) {
@@ -2294,8 +3146,22 @@ public final class MainWindowFactory {
         }
         boolean overlay = server.importedHost != null && settings.configurationTree()
                 .overlay(server.sourceId(), server.importedHost.pattern()).isPresent();
-        return EffectiveConnectionExplainer.explain(settings, ancestors, server.profile,
+        var explanation = EffectiveConnectionExplainer.explain(settings, ancestors, server.profile,
                 server.sourceId(), server.importedHost, overlay, server.sourceDirectives);
+        if (server.inventoryTarget == null) {
+            return explanation;
+        }
+        var origin = new EffectiveConnectionExplanation.Origin(EffectiveConnectionExplanation.Layer.IMPORT,
+                server.sourceId(), server.profile.id(), "File inventory", EffectiveConnectionExplanation.Ownership.EXTERNAL_READ_ONLY);
+        var fields = explanation.entries().stream().map(entry -> switch (entry.id()) {
+            case "ssh.host", "ssh.port", "ssh.username" ->
+                    new EffectiveConnectionExplanation.Entry(entry.id(), entry.label(), entry.value(), origin);
+            default -> entry;
+        }).toList();
+        var state = server.inventoryTarget.state() == FileInventorySources.State.FRESH
+                ? EffectiveConnectionExplanation.SourceState.SOURCE_CURRENT : EffectiveConnectionExplanation.SourceState.SOURCE_STALE;
+        return new EffectiveConnectionExplanation(explanation.profile(), explanation.profileName(), state, fields,
+                explanation.unsupportedDirectives());
     }
 
     private static boolean isUniqueProfile(ServerNode server, List<ServerNode> candidates) {
@@ -2435,6 +3301,9 @@ public final class MainWindowFactory {
     }
 
     private boolean saveOpenSshAliasView(JFrame frame, boolean firstOnly) {
+        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
+            return false;
+        }
         var candidate = settings.withUiLayoutSettings(currentUiLayoutSettings(frame).withShowFirstOpenSshAliasOnly(firstOnly));
         try {
             settingsStore.save(candidate);
@@ -2523,6 +3392,7 @@ public final class MainWindowFactory {
     }
 
     private void saveLocalTerminalVisual(JFrame frame, Runnable apply, Runnable revert) throws IOException {
+        requireConnectionSettingsWritable();
         var root = (GroupNode) internalRootTreeNode.getUserObject();
         ApplicationSettings candidate;
         apply.run();
@@ -2539,6 +3409,7 @@ public final class MainWindowFactory {
     }
 
     private void saveImportedTerminalVisual(JFrame frame, ServerNode server, SavedServerProfile profile) throws IOException {
+        requireConnectionSettingsWritable();
         var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
         var overlay = overlayFor(address, profile);
         var overlays = new ArrayList<>(settings.configurationTree().virtualServerOverlays());
@@ -2563,7 +3434,7 @@ public final class MainWindowFactory {
      * Persists the save settings state from the current view.
      */
     private void saveSettings(JFrame frame) {
-        if (!shutdown.acceptsSessions()) {
+        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
             return;
         }
         publishMcpProfileAuthority();

@@ -4,6 +4,9 @@ import cz.auderis.audatty.app.gui.config.ServerConfigurationModel;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.settings.SshConfigHost;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.UnsupportedDirective;
+import cz.auderis.audatty.settings.inventory.FileInventoryProfile;
+
+import java.nio.file.Path;
 
 import java.util.List;
 
@@ -15,6 +18,7 @@ final class ServerNode implements ServerConfigurationModel {
     private final String sourceId;
     final SshConfigHost importedHost;
     final List<UnsupportedDirective> sourceDirectives;
+    final FileInventoryTarget inventoryTarget;
     SavedServerProfile profile;
 
     ServerNode(SavedServerProfile profile) {
@@ -31,12 +35,25 @@ final class ServerNode implements ServerConfigurationModel {
 
     ServerNode(SavedServerProfile profile, boolean persisted, String sourceId, SshConfigHost importedHost,
                List<UnsupportedDirective> sourceDirectives) {
+        this(profile, persisted, sourceId, importedHost, sourceDirectives, null);
+    }
+
+    ServerNode(SavedServerProfile profile, String sourceId, FileInventoryTarget inventoryTarget) {
+        this(profile, false, sourceId, null, List.of(), inventoryTarget);
+    }
+
+    private ServerNode(SavedServerProfile profile, boolean persisted, String sourceId, SshConfigHost importedHost,
+                       List<UnsupportedDirective> sourceDirectives, FileInventoryTarget inventoryTarget) {
         this.profile = profile;
         this.persisted = persisted;
         this.sourceId = sourceId == null ? "" : sourceId;
         this.importedHost = importedHost;
         this.sourceDirectives = List.copyOf(sourceDirectives);
+        this.inventoryTarget = inventoryTarget;
     }
+
+    record FileInventoryTarget(Path path, long generation, FileInventoryProfile sourceProfile,
+                               FileInventorySources.State state) { }
 
     @Override
     public SavedServerProfile profile() {

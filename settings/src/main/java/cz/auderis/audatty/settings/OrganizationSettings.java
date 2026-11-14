@@ -83,7 +83,7 @@ public record OrganizationSettings(
         if (tags.stream().noneMatch(tag -> tag.id().equals(tagId))) {
             throw new IllegalArgumentException("Select an existing tag.");
         }
-        if (!views.dependencies(TagReference.Kind.TAG, tagId).isEmpty()) {
+        if (views.tagParents().containsKey(tagId) || !views.dependencies(TagReference.Kind.TAG, tagId).isEmpty()) {
             throw new IllegalArgumentException("Repair saved references before deleting this tag.");
         }
         return new OrganizationSettings(

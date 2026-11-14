@@ -23,6 +23,13 @@ public final class MainMenuFactory {
     public JMenuBar create(
             MainWindowActionSet actions,
             Action findProfilesAction,
+            Action manageTagsAction,
+            Action editTagsAction,
+            Action tagRelationshipsAction,
+            Action renameGroupAction,
+            Action moveGroupAction,
+            Action removeGroupAction,
+            Action fileInventoryAction,
             Action findAction,
             Action captureAction,
             Action commandHistoryAction,
@@ -59,6 +66,11 @@ public final class MainMenuFactory {
         connection.add(new JMenuItem(tunnelAction));
         connection.addSeparator();
         connection.add(new JMenuItem(actions.addGroup()));
+        connection.add(new JMenuItem(renameGroupAction));
+        connection.add(new JMenuItem(moveGroupAction));
+        connection.add(new JMenuItem(removeGroupAction));
+        connection.add(new JMenuItem(fileInventoryAction));
+        connection.add(new JMenuItem(editTagsAction));
         connection.add(new JMenuItem(actions.addServer()));
         connection.add(new JMenuItem(actions.duplicateNode()));
         connection.add(new JMenuItem(actions.moveUp()));
@@ -82,6 +94,8 @@ public final class MainMenuFactory {
 
         JMenu view = new JMenu("View");
         view.add(new JMenuItem(preferencesAction));
+        view.add(new JMenuItem(manageTagsAction));
+        view.add(new JMenuItem(tagRelationshipsAction));
         view.add(new JMenuItem(focusConnectionTreeAction));
         view.add(new JMenuItem(saveWorkspaceAction));
         view.add(new JMenuItem(restoreWorkspaceAction));

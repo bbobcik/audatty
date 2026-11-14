@@ -13,5 +13,8 @@ public enum ConfigurationSourceType {
     /**
      * OpenSSH configuration owns connection fields while Audatty may persist overlays.
      */
-    SSH_CONFIG
+    SSH_CONFIG,
+
+    /** Audatty reads direct SSH profiles from a separate inventory file. */
+    FILE_INVENTORY
 }

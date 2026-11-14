@@ -1,5 +1,7 @@
 package cz.auderis.audatty.settings;
 
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.UnaryOperator;
@@ -11,7 +13,7 @@ public final class GroupEdits {
     public static ConfigurationTree create(ConfigurationTree tree, GroupIdentity parent, String newId, String name) {
         var source = editableSource(tree, parent);
         var root = source.rootGroup();
-        var destination = uniqueGroup(root, parent.groupId());
+        var destination = writableGroup(root, parent.groupId());
         if (matchingGroups(root, newId).size() > 0) {
             throw new IllegalArgumentException("A group with this ID already exists.");
         }
@@ -41,6 +43,31 @@ public final class GroupEdits {
                 current -> append(current, List.of(group), List.of())));
     }
 
+    public static ConfigurationTree moveProfile(ConfigurationTree tree, ProfileIdentity profile, GroupIdentity destination) {
+        if (destination == null || !destination.sourceId().equals(profile.sourceId())) {
+            throw new IllegalArgumentException("Choose a destination in the same local source.");
+        }
+        var source = editableSource(tree, destination);
+        var root = source.rootGroup();
+        var newParent = writableGroup(root, destination.groupId());
+        var matches = new ArrayList<LocatedProfile>();
+        findProfiles(root, profile.profileId(), matches);
+        if (matches.size() != 1) {
+            throw new IllegalArgumentException("The selected profile is missing or ambiguous. Select it again.");
+        }
+        var located = matches.getFirst();
+        if (located.parent().sourceType() != ConfigurationSourceType.INTERNAL) {
+            throw new IllegalArgumentException("Choose a saved profile in a local group.");
+        }
+        if (located.parent() == newParent) {
+            return tree;
+        }
+        var detached = rewrite(root, located.parent(), parent -> copy(parent, parent.name(), parent.groups(),
+                parent.servers().stream().filter(server -> server != located.profile()).toList()));
+        return withRoot(tree, source, rewrite(detached, uniqueGroup(detached, newParent.id()),
+                parent -> append(parent, List.of(), List.of(located.profile()))));
+    }
+
     /** Removes a group and reparents its direct content to the explicitly reviewed destination. */
     public static ConfigurationTree remove(ConfigurationTree tree, GroupIdentity target, GroupIdentity destination) {
         var source = editableSource(tree, target);
@@ -64,7 +91,7 @@ public final class GroupEdits {
         if (destination == null || !source.id().equals(destination.sourceId())) {
             throw new IllegalArgumentException("Choose a destination in the same local source.");
         }
-        var parent = uniqueGroup(source.rootGroup(), destination.groupId());
+        var parent = writableGroup(source.rootGroup(), destination.groupId());
         if (!matchingGroups(group, parent.id()).isEmpty()) {
             throw new IllegalArgumentException("Choose a destination outside the selected group.");
         }
@@ -84,9 +111,17 @@ public final class GroupEdits {
     }
 
     private static ConnectionGroup editableGroup(ConnectionGroup root, GroupIdentity target) {
-        var group = uniqueGroup(root, target.groupId());
+        var group = writableGroup(root, target.groupId());
         if (group == root) {
             throw new IllegalArgumentException("Choose a group below the source root.");
+        }
+        return group;
+    }
+
+    private static ConnectionGroup writableGroup(ConnectionGroup root, String id) {
+        var group = uniqueGroup(root, id);
+        if (group.sourceType() != ConfigurationSourceType.INTERNAL) {
+            throw new IllegalArgumentException("Choose a local group.");
         }
         return group;
     }
@@ -113,6 +148,19 @@ public final class GroupEdits {
             findGroups(child, id, matches);
         }
     }
+
+    private static void findProfiles(ConnectionGroup group, String id, List<LocatedProfile> matches) {
+        for (SavedServerProfile profile : group.servers()) {
+            if (profile.id().equals(id)) {
+                matches.add(new LocatedProfile(group, profile));
+            }
+        }
+        for (ConnectionGroup child : group.groups()) {
+            findProfiles(child, id, matches);
+        }
+    }
+
+    private record LocatedProfile(ConnectionGroup parent, SavedServerProfile profile) { }
 
     private static ConfigurationTree withRoot(ConfigurationTree tree, ConfigurationSourceSettings source, ConnectionGroup root) {
         var updated = new ConfigurationSourceSettings(source.id(), source.name(), source.type(), source.enabled(), root);

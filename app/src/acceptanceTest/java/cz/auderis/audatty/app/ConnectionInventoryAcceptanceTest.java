@@ -2,6 +2,8 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Guice;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.TagDefinition;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import cz.auderis.audatty.test.SwingTestSupport;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -13,6 +15,7 @@ import javax.swing.JDialog;
 import javax.swing.JList;
 import javax.swing.JTextField;
 import javax.swing.JTree;
+import javax.swing.JButton;
 import javax.swing.KeyStroke;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
@@ -27,6 +30,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -118,7 +122,15 @@ class ConnectionInventoryAcceptanceTest {
         try {
             prepareProfiles();
             var injector = Guice.createInjector(new AudattyModule(home.resolve(".audatty")));
-            assertThat(injector.getInstance(ApplicationSettingsStore.class).load().rootGroup().servers()).hasSize(1);
+            var store = injector.getInstance(ApplicationSettingsStore.class);
+            var settings = store.load();
+            assertThat(settings.rootGroup().servers()).hasSize(1);
+            var treeSettings = settings.configurationTree();
+            var tag = new TagDefinition("reviewed", "Production deployment target", "teal");
+            var identity = new ProfileIdentity("internal", settings.rootGroup().servers().getFirst().id());
+            var organization = treeSettings.organization().withTag(tag)
+                    .editMemberships(tag.id(), Set.of(identity), Set.of(), true, identity::equals, group -> false);
+            store.save(settings.withConfigurationTree(treeSettings.withOrganization(organization)));
             SwingTestSupport.runOnEdtAndWait(() -> {
                 injector.getInstance(LookAndFeelInstaller.class).install();
                 var owner = injector.getInstance(MainWindowFactory.class).create();
@@ -136,6 +148,20 @@ class ConnectionInventoryAcceptanceTest {
                     var results = components(dialog).filter(JList.class::isInstance).map(JList.class::cast).findFirst().orElseThrow();
                     query.setText("dpl");
                     assertThat(results.getModel().getSize()).isEqualTo(2);
+                    var tagFilter = findComponent(dialog, JComboBox.class);
+                    tagFilter.setSelectedIndex(1);
+                    assertThat(results.getModel().getSize()).isEqualTo(1);
+                    assertThat(results.getSelectedValue()).isInstanceOfSatisfying(ConnectionInventory.Result.class,
+                            result -> assertThat(result.identity()).isEqualTo(identity));
+                    assertThat(dialog.isResizable()).isTrue();
+                    render(dialog, "tag-filter-preferred");
+                    dialog.setSize(570, 330);
+                    dialog.validate();
+                    var open = components(dialog).filter(JButton.class::isInstance).map(JButton.class::cast)
+                            .filter(button -> button.getText().equals("Open…")).findFirst().orElseThrow();
+                    assertThat(open.getVisibleRect().getSize()).isEqualTo(open.getSize());
+                    render(dialog, "tag-filter-resized");
+                    tagFilter.setSelectedIndex(0);
                     press(query, KeyEvent.VK_DOWN);
                     assertThat(results.getSelectedValue()).isInstanceOfSatisfying(ConnectionInventory.Result.class, result -> {
                         assertThat(result.key().sourceId()).isEqualTo("ssh-config");

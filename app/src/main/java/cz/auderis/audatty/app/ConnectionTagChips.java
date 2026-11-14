@@ -1,0 +1,61 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.settings.TagDefinition;
+
+import javax.swing.Icon;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.FontMetrics;
+import java.awt.Graphics;
+import java.util.List;
+
+final class ConnectionTagChips {
+    private ConnectionTagChips() {}
+
+    static Icon icon(List<TagDefinition> tags, FontMetrics metrics) {
+        if (tags.isEmpty()) {
+            return null;
+        }
+        return new Icon() {
+            @Override public int getIconWidth() {
+                return tags.stream().mapToInt(tag -> metrics.stringWidth(tag.label()) + 14).sum();
+            }
+
+            @Override public int getIconHeight() {
+                return metrics.getHeight() + 2;
+            }
+
+            @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                var painter = graphics.create();
+                try {
+                    painter.setFont(metrics.getFont());
+                    for (var tag : tags) {
+                        int width = metrics.stringWidth(tag.label()) + 10;
+                        int height = getIconHeight() - 1;
+                        painter.setColor(background(tag.color()));
+                        painter.fillRoundRect(x, y, width, height, 6, 6);
+                        painter.setColor(new Color(50, 53, 59));
+                        painter.drawRoundRect(x, y, width, height, 6, 6);
+                        painter.drawString(tag.label(), x + 5, y + metrics.getAscent() + 1);
+                        x += width + 4;
+                    }
+                } finally {
+                    painter.dispose();
+                }
+            }
+        };
+    }
+
+    private static Color background(String color) {
+        return switch (color) {
+            case "blue" -> new Color(190, 217, 252);
+            case "teal" -> new Color(181, 230, 225);
+            case "green" -> new Color(198, 234, 190);
+            case "yellow" -> new Color(248, 231, 164);
+            case "orange" -> new Color(255, 213, 169);
+            case "red" -> new Color(249, 197, 199);
+            case "purple" -> new Color(228, 207, 246);
+            case null, default -> new Color(222, 226, 233);
+        };
+    }
+}

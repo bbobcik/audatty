@@ -12,7 +12,8 @@ public record ConfigurationSourceSettings(
         String name,
         ConfigurationSourceType type,
         boolean enabled,
-        ConnectionGroup rootGroup
+        ConnectionGroup rootGroup,
+        String location
 ) {
 
     public ConfigurationSourceSettings {
@@ -29,6 +30,12 @@ public record ConfigurationSourceSettings(
             rootGroup = new ConnectionGroup(id, name, type, InheritableTerminalPreferences.empty(),
                     InheritableAuthenticationSettings.empty(), java.util.List.of(), java.util.List.of());
         }
+        location = location == null ? "" : location;
+    }
+
+    public ConfigurationSourceSettings(String id, String name, ConfigurationSourceType type, boolean enabled,
+                                       ConnectionGroup rootGroup) {
+        this(id, name, type, enabled, rootGroup, null);
     }
 
     /**

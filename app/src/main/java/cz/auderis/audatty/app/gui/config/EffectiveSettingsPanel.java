@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.function.Supplier;
 
 /** Read-only table in the standard saved-server configuration panel. */
-final class EffectiveSettingsPanel extends JPanel {
+public final class EffectiveSettingsPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final transient Supplier<EffectiveConnectionExplanation> source;
@@ -32,7 +32,7 @@ final class EffectiveSettingsPanel extends JPanel {
     private final JScrollPane tablePane;
     private final JScrollPane ignoredPane;
 
-    EffectiveSettingsPanel(Supplier<EffectiveConnectionExplanation> source) {
+    public EffectiveSettingsPanel(Supplier<EffectiveConnectionExplanation> source) {
         super(new BorderLayout(0, 8));
         this.source = source;
         setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
@@ -70,6 +70,8 @@ final class EffectiveSettingsPanel extends JPanel {
         var key = explanation.profile();
         String detail = switch (explanation.sourceState()) {
             case IMPORTED_SNAPSHOT -> "OpenSSH config read at startup";
+            case SOURCE_CURRENT -> "File inventory · Current";
+            case SOURCE_STALE -> "File inventory · Stale. Refresh the source before opening a connection.";
             case AMBIGUOUS -> "Multiple profiles have this ID in the same source.";
             case UNAVAILABLE -> "This profile is no longer available.";
             case LOCAL -> "";

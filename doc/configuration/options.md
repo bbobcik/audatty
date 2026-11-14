@@ -76,9 +76,23 @@ Audatty-owned overlays may still inherit or override settings when the settings 
     - Source: `ConfigurationSourceSettings.type`.
     - Group: `ConnectionGroup.sourceType`.
 - Inherited: No.
-- Values: `INTERNAL`, `SSH_CONFIG`.
+- Values: `INTERNAL`, `SSH_CONFIG`, `FILE_INVENTORY`.
 - Current default: `INTERNAL`.
 - Notes: `SSH_CONFIG` represents server definitions loaded from the OpenSSH client configuration file.
+
+### Read-Only File Inventory
+
+- Open Connection → File Inventory to choose one UTF-8 JSON file, refresh its profiles, or disable the source.
+- Audatty stores the enabled declaration and absolute `location` in its own settings.
+- The file uses `schemaVersion: 1` and a `profiles` array.
+- Each profile supplies a distinct `id`, a `name`, a `host`, and a numeric `port`.
+- Optional fields are `account` and `metadata`, which can carry the registered inventory facets.
+- Leave `account` out to use the local account name shown during connection review.
+- The reader limits input to 4 MiB and 10,000 profiles.
+- Fix listed file or metadata problems at the source, then select Refresh.
+- The last successful snapshot can be browsed while the file is unavailable, with its last read time shown.
+- Connecting requires a current snapshot and uses the normal direct SSH authentication and host trust flow.
+- Tags, views and favorites stay in local Audatty settings and remain available when the same source profile returns.
 
 ### Virtual Server Overlays
 
@@ -103,6 +117,33 @@ Audatty-owned overlays may still inherit or override settings when the settings 
   internal servers only, virtual servers only, all scopes, and all scopes excluding virtual servers.
 - Notes: Modular settings groups use these sets to describe applicability without embedding source-type checks in Swing
   panels.
+
+### Connection Tags, Saved Views, And Favorites
+
+- Storage: `ConfigurationTree.organization` in local settings.
+- UI: Find Saved Connections → Filters & Views and Manage Tags, and View → Tag Relationships.
+- Saved views store a named filter with a stable ID.
+- The finder applies fuzzy text search, requires every included tag or predicate, and rejects profiles matching an excluded tag or predicate.
+- Selected sources and selected groups are alternatives within their respective filters.
+- Exact profile selections and favorites use both the source ID and profile ID.
+- Unavailable favorites keep their original identity and can be reviewed from Favorites.
+- Tags attached to a group also match its descendant profiles.
+- A profile tagged with a child tag matches filters for its ancestors.
+- Tag Relationships previews the profiles and saved views affected by a change of parent.
+- Delete a referenced tag or predicate by replacing or removing each dependent clause, or by deleting its dependent saved view or predicate.
+- Child tags can move to another parent or to the top level when their parent is deleted.
+
+### Inventory Facets
+
+- UI: Find Saved Connections → Filters & Views → Edit Filters → Facets.
+- `inventory.environment` accepts one of `UNSPECIFIED`, `DEVELOPMENT`, `TEST` and `PRODUCTION`.
+- `inventory.site` accepts one nonblank value.
+- `system.role` accepts an unordered set of nonblank values.
+- Use the Unset, Unknown, Fresh or Stale state to filter by freshness or availability.
+- Fresh or stale conditions can also select a specific value.
+- The value field accepts `env::prod`, `site::Prague` and `role::database` shorthand.
+- An operator's environment classification takes precedence in the default environment facet, while the source value retains its own origin and freshness.
+- Connection opening and production paste enforcement continue to use their existing settings and operator classification.
 
 ### UI Layout Settings
 

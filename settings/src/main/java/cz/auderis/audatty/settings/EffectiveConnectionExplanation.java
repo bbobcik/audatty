@@ -17,7 +17,7 @@ public record EffectiveConnectionExplanation(
 
     public record ProfileIdentity(String sourceId, String profileId) { }
 
-    public enum SourceState { LOCAL, IMPORTED_SNAPSHOT, AMBIGUOUS, UNAVAILABLE }
+    public enum SourceState { LOCAL, IMPORTED_SNAPSHOT, SOURCE_CURRENT, SOURCE_STALE, AMBIGUOUS, UNAVAILABLE }
 
     public enum Layer { DEFAULT, APPLICATION, GROUP, PROFILE, IMPORT, OVERLAY }
 

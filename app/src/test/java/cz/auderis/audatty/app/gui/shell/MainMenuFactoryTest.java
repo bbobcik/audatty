@@ -32,6 +32,13 @@ class MainMenuFactoryTest {
         JMenuBar menuBar = factory.create(
                 actions(),
                 action("Find Saved Connections"),
+                action("Manage Connection Tags"),
+                action("Edit Selected Tags"),
+                action("Tag Relationships"),
+                action("Rename Group"),
+                action("Move to Group"),
+                action("Remove Group"),
+                action("File Inventory"),
                 action("Find in Terminal"),
                 action("Capture Terminal"),
                 action("Command History"),
