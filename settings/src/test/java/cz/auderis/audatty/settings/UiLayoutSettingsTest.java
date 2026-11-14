@@ -2,6 +2,7 @@ package cz.auderis.audatty.settings;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 
@@ -11,6 +12,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Verifies implicit GUI layout settings normalization.
  */
 class UiLayoutSettingsTest {
+
+    @Test
+    void shouldReadLegacyLayoutAndPreserveTheChromeToRestore() throws Exception {
+        var json = new SettingsJsonMapper().objectMapper();
+        var legacy = json.readValue("""
+                {"mainWindowWidth":1100,"mainWindowHeight":720,"connectionManagerDividerLocation":280}
+                """, UiLayoutSettings.class);
+        assertThat(legacy.chromeVisibility()).isEqualTo(new UiLayoutSettings.ChromeVisibility(true, false, true));
+        assertThat(legacy.chromeBeforeCompact()).isNull();
+        var compact = legacy.withChrome(new UiLayoutSettings.ChromeVisibility(false, false, false), legacy.chromeVisibility())
+                .withShowFirstOpenSshAliasOnly(true);
+        var restored = json.readValue(json.writeValueAsBytes(compact), UiLayoutSettings.class);
+        assertThat(restored).isEqualTo(compact);
+        assertThat(restored.connectionManagerDividerLocation()).isEqualTo(280);
+    }
 
     @ParameterizedTest
     @CsvSource(textBlock = """

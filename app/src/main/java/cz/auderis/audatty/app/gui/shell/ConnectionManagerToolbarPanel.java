@@ -13,12 +13,10 @@ public final class ConnectionManagerToolbarPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     public ConnectionManagerToolbarPanel(MainWindowActionSet actions) {
-        super(new MigLayout("insets 4, fillx", "[][][grow][][][]", ""));
-        add(new JButton(actions.addGroup()), "");
-        add(new JButton(actions.addServer()), "");
-        add(new JButton(actions.duplicateNode()), "growx");
-        add(new JButton(actions.moveUp()), "");
-        add(new JButton(actions.moveDown()), "");
-        add(new JButton(actions.deleteNode()), "");
+        super(new MigLayout("insets 3, fillx, wrap 2", "[0,grow,fill][0,grow,fill]", ""));
+        for (var action : new javax.swing.Action[]{actions.addGroup(), actions.addServer(), actions.duplicateNode(),
+                actions.moveUp(), actions.moveDown(), actions.deleteNode()}) {
+            add(new JButton(action), "growx, wmin 0");
+        }
     }
 }

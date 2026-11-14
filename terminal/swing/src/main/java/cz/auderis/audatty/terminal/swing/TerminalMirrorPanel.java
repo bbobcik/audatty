@@ -28,6 +28,7 @@ public final class TerminalMirrorPanel extends JComponent {
 
     private final transient TerminalScreen source;
     private transient TerminalPanelPreferences preferences;
+    private boolean cursorVisible = true;
 
     /**
      * Creates a mirror for an existing terminal screen.
@@ -55,6 +56,12 @@ public final class TerminalMirrorPanel extends JComponent {
         repaint();
     }
 
+    public void setCursorVisible(boolean visible) {
+        if (cursorVisible == visible) return;
+        cursorVisible = visible;
+        repaint();
+    }
+
     /**
      * {@inheritDoc}
      */
@@ -70,7 +77,7 @@ public final class TerminalMirrorPanel extends JComponent {
                     getWidth(),
                     getHeight(),
                     null,
-                    true);
+                    cursorVisible);
         } finally {
             graphics2d.dispose();
         }

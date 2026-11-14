@@ -17,6 +17,8 @@ public final class StatusBarPanel extends JPanel {
     private final JLabel statusLabel = new JLabel("DISCONNECTED");
     private final JLabel mcpStatusLabel = new JLabel("MCP: STOPPED");
     private final JButton retryShutdown = new JButton("Retry");
+    private boolean showDetails = true;
+    private boolean shuttingDown;
 
     @Inject
     public StatusBarPanel() {
@@ -43,8 +45,17 @@ public final class StatusBarPanel extends JPanel {
         mcpStatusLabel.setText(text);
     }
 
+    public void setDetailsVisible(boolean visible) {
+        showDetails = visible;
+        statusLabel.setVisible(showDetails || shuttingDown);
+        mcpStatusLabel.setVisible(showDetails);
+        setVisible(showDetails || shuttingDown);
+    }
+
     /** Shows shutdown progress and, when provided, offers to resume watching it. */
     public void setShutdownStatus(String text, Runnable retry) {
+        shuttingDown = true;
+        setDetailsVisible(showDetails);
         setStatusText(text);
         for (var listener : retryShutdown.getActionListeners()) {
             retryShutdown.removeActionListener(listener);

@@ -13,13 +13,21 @@ public record UiLayoutSettings(
         boolean rememberConnectionTreeExpansion,
         List<String> expandedConnectionNodeKeys,
         String selectedConnectionNodeKey,
-        boolean showFirstOpenSshAliasOnly
+        boolean showFirstOpenSshAliasOnly,
+        ChromeVisibility chromeVisibility,
+        ChromeVisibility chromeBeforeCompact
 ) {
 
     public static final int DEFAULT_MAIN_WINDOW_WIDTH = 1_100;
     public static final int DEFAULT_MAIN_WINDOW_HEIGHT = 720;
     public static final int DEFAULT_CONNECTION_MANAGER_DIVIDER_LOCATION = 280;
     public static final String APPLICATION_NODE_KEY = "application";
+
+    public record ChromeVisibility(boolean manager, boolean editingToolbar, boolean detailedStatus) {
+        public static ChromeVisibility defaults() {
+            return new ChromeVisibility(true, false, true);
+        }
+    }
 
     public UiLayoutSettings(int mainWindowWidth, int mainWindowHeight, int connectionManagerDividerLocation,
                             boolean rememberConnectionTreeExpansion, List<String> expandedConnectionNodeKeys, String selectedConnectionNodeKey) {
@@ -29,10 +37,25 @@ public record UiLayoutSettings(
 
     public UiLayoutSettings withShowFirstOpenSshAliasOnly(boolean firstOnly) {
         return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
-                rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey, firstOnly);
+                rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey, firstOnly,
+                chromeVisibility, chromeBeforeCompact);
+    }
+
+    public UiLayoutSettings(int mainWindowWidth, int mainWindowHeight, int connectionManagerDividerLocation,
+                            boolean rememberConnectionTreeExpansion, List<String> expandedConnectionNodeKeys,
+                            String selectedConnectionNodeKey, boolean showFirstOpenSshAliasOnly) {
+        this(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation, rememberConnectionTreeExpansion,
+                expandedConnectionNodeKeys, selectedConnectionNodeKey, showFirstOpenSshAliasOnly, null, null);
+    }
+
+    public UiLayoutSettings withChrome(ChromeVisibility current, ChromeVisibility beforeCompact) {
+        return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
+                rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey,
+                showFirstOpenSshAliasOnly, current, beforeCompact);
     }
 
     public UiLayoutSettings {
+        if (chromeVisibility == null) chromeVisibility = ChromeVisibility.defaults();
         if (mainWindowWidth <= 0) {
             mainWindowWidth = DEFAULT_MAIN_WINDOW_WIDTH;
         }

@@ -17,6 +17,7 @@ import cz.auderis.audatty.app.gui.config.TemporaryConnectionPanel;
 import cz.auderis.audatty.app.gui.connection.ConnectionManagerModel;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.app.gui.connection.ConnectionTreeActions;
+import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
@@ -215,6 +216,14 @@ public final class MainWindowFactory {
     private SessionWorkspace sessionWorkspace;
     private long nextSessionOrdinal;
     private MainWindowShellPanel shellPanel;
+    private SessionOverviewWindow sessionOverview;
+    private Component focusBeforeOverview;
+    private ActiveSessionNode sessionBeforeOverview;
+    private UiLayoutSettings.ChromeVisibility chromeBeforeCompact;
+    private Action managerVisibilityAction;
+    private Action editingToolbarVisibilityAction;
+    private Action detailedStatusVisibilityAction;
+    private Action compactModeAction;
     private PresentationPalettePanel presentationPalettePanel;
     JTree connectionTree;
     DefaultTreeModel treeModel;
@@ -269,7 +278,7 @@ public final class MainWindowFactory {
         mcpSessionLifecycleService.install(new SwingSessionLifecycleDelegate(this, frame));
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
-        frame.setMinimumSize(new Dimension(920, 560));
+        applyChrome(frame, settings.uiLayoutSettings().chromeVisibility());
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
@@ -396,6 +405,7 @@ public final class MainWindowFactory {
                 new ConnectionManagerToolbarPanel(actionSet),
                 presentationPalettePanel);
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
+        chromeBeforeCompact = layoutSettings.chromeBeforeCompact();
         shellPanel = new MainWindowShellPanel(managerPanel, workspacePanel, statusBarPanel, layoutSettings);
         connectionManagerModel.restoreExpansion(
                 connectionTree,
@@ -489,6 +499,61 @@ public final class MainWindowFactory {
         session.view().setInputState(owner, session.stateLabel(), session.coordinator.captureInputTarget().getAsBoolean());
     }
 
+    private void showSessionOverview(JFrame frame) {
+        if (sessionOverview == null) {
+            sessionOverview = new SessionOverviewWindow(frame, () -> sessions.stream()
+                    .sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
+                    .map(session -> new SessionOverviewWindow.Entry(session.id, session.displayLabel(), session.appearance(),
+                            session.stateLabel(), session.terminalPanel, selectedSession().orElse(null) == session)).toList(),
+                    id -> findSessionById(id).filter(session -> activateSession(session, true)).isPresent(),
+                    this::restoreOverviewFocus);
+        }
+        if (!sessionOverview.isShowing()) {
+            focusBeforeOverview = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
+            sessionBeforeOverview = selectedSession().orElse(null);
+        }
+        sessionOverview.open();
+    }
+
+    private void restoreOverviewFocus() {
+        var previous = focusBeforeOverview;
+        var originalSession = sessionBeforeOverview;
+        focusBeforeOverview = null;
+        sessionBeforeOverview = null;
+        if (previous != null && previous.isShowing() && selectedSession().orElse(null) == originalSession) {
+            SwingUtilities.invokeLater(previous::requestFocusInWindow);
+        }
+    }
+
+    private void toggleCompactMode(JFrame frame) {
+        var previous = chromeBeforeCompact;
+        chromeBeforeCompact = previous == null ? shellPanel.chromeVisibility() : null;
+        applyChrome(frame, previous == null ? new UiLayoutSettings.ChromeVisibility(false, false, false) : previous);
+    }
+
+    private void changeChrome(JFrame frame, java.util.function.UnaryOperator<UiLayoutSettings.ChromeVisibility> edit) {
+        var previous = chromeBeforeCompact == null ? shellPanel.chromeVisibility() : chromeBeforeCompact;
+        chromeBeforeCompact = null;
+        applyChrome(frame, edit.apply(previous));
+    }
+
+    private void applyChrome(JFrame frame, UiLayoutSettings.ChromeVisibility visibility) {
+        shellPanel.setChromeVisibility(visibility);
+        boolean compact = chromeBeforeCompact != null;
+        frame.setMinimumSize(compact ? new Dimension(640, 420) : new Dimension(920, 560));
+        managerVisibilityAction.putValue(Action.SELECTED_KEY, visibility.manager());
+        editingToolbarVisibilityAction.putValue(Action.SELECTED_KEY, visibility.editingToolbar());
+        detailedStatusVisibilityAction.putValue(Action.SELECTED_KEY, visibility.detailedStatus());
+        compactModeAction.putValue(Action.SELECTED_KEY, compact);
+    }
+
+    private void focusConnectionTree(JFrame frame) {
+        if (!shellPanel.chromeVisibility().manager()) {
+            changeChrome(frame, prior -> new UiLayoutSettings.ChromeVisibility(true, prior.editingToolbar(), prior.detailedStatus()));
+        }
+        connectionTree.requestFocusInWindow();
+    }
+
     private String mcpStatusText() {
         return mcpStatusText(mcpRuntime.status());
     }
@@ -507,7 +572,15 @@ public final class MainWindowFactory {
     private JMenuBar menuBar(JFrame frame) {
         ensureActions(frame);
         final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
-        final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
+        final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(frame));
+        final Action overviewAction = workspaceAction("Session Overview…", () -> showSessionOverview(frame));
+        managerVisibilityAction = workspaceToggle("Connection Manager", () -> changeChrome(frame, prior ->
+                new UiLayoutSettings.ChromeVisibility(!shellPanel.chromeVisibility().manager(), prior.editingToolbar(), prior.detailedStatus())));
+        editingToolbarVisibilityAction = workspaceToggle("Connection Editing Toolbar", () -> changeChrome(frame, prior ->
+                new UiLayoutSettings.ChromeVisibility(prior.manager(), !shellPanel.chromeVisibility().editingToolbar(), prior.detailedStatus())));
+        detailedStatusVisibilityAction = workspaceToggle("Detailed Status", () -> changeChrome(frame, prior ->
+                new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.editingToolbar(), !shellPanel.chromeVisibility().detailedStatus())));
+        compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
         final Action findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
         final Action manageTagsAction = action("Manage Connection Tags…", () -> manageConnectionTags(frame, frame));
         final Action editTagsAction = action("Edit Selected Tags…", () -> editSelectedConnectionTags(frame));
@@ -533,6 +606,8 @@ public final class MainWindowFactory {
         final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
         final Action exitAction = action("Exit", this::requestExit);
         MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
+        MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);
+        MainWindowKeyBindings.bindWorkspaceCommand(frame, "workspace.compact", KeyEvent.VK_M, compactModeAction);
         return mainMenuFactory.create(
                 actionSet,
                 findProfilesAction,
@@ -566,9 +641,11 @@ public final class MainWindowFactory {
                 exitAction,
                 workspaceAction("Keyboard Shortcuts…", () -> ResizableOptionPane.showMessageDialog(frame,
                         "Ctrl+Shift+L   Focus the connection tree\nCtrl+Shift+P   Find saved connections\n"
+                                + "Ctrl+Shift+O   Session overview\nCtrl+Shift+M   Compact mode\n"
                                 + "Ctrl+Shift+F   Find in terminal\nEnter   Open the focused tree row\n"
                                 + "Shift+F10   Show actions for the focused row",
-                        "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)));
+                        "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
+                overviewAction, managerVisibilityAction, editingToolbarVisibilityAction, detailedStatusVisibilityAction, compactModeAction);
     }
 
     /**
@@ -655,6 +732,12 @@ public final class MainWindowFactory {
 
     private Action workspaceAction(String name, Runnable runnable) {
         return action(name, runnable, true);
+    }
+
+    private Action workspaceToggle(String name, Runnable runnable) {
+        var toggle = workspaceAction(name, runnable);
+        toggle.putValue(Action.SELECTED_KEY, false);
+        return toggle;
     }
 
     private Action action(String name, Runnable runnable, boolean workspaceCommand) {
@@ -944,7 +1027,11 @@ public final class MainWindowFactory {
             checkingEditorNavigation = false;
         }
         publishSessionSelection(session.id);
-        if (requestKeyboardFocus) session.terminalPanel.requestFocusInWindow();
+        if (requestKeyboardFocus && !session.terminalPanel.requestFocusInWindow()) {
+            SwingUtilities.invokeLater(() -> {
+                if (selectedSession().orElse(null) == session) session.terminalPanel.requestFocusInWindow();
+            });
+        }
         updateStatus(session);
         refreshActionState();
         return true;
@@ -3903,9 +3990,9 @@ public final class MainWindowFactory {
         UiLayoutSettings fallback = settings.uiLayoutSettings();
         int width = frame == null || frame.getWidth() <= 0 ? fallback.mainWindowWidth() : frame.getWidth();
         int height = frame == null || frame.getHeight() <= 0 ? fallback.mainWindowHeight() : frame.getHeight();
-        int dividerLocation = shellPanel == null || shellPanel.dividerLocation() <= 0
+        int dividerLocation = shellPanel == null || shellPanel.expandedDividerLocation() <= 0
                 ? fallback.connectionManagerDividerLocation()
-                : shellPanel.dividerLocation();
+                : shellPanel.expandedDividerLocation();
         List<String> expandedKeys = connectionManagerModel == null || connectionTree == null
                 ? fallback.expandedConnectionNodeKeys()
                 : connectionManagerModel.expandedKeys(connectionTree);
@@ -3916,7 +4003,9 @@ public final class MainWindowFactory {
                 true,
                 expandedKeys,
                 selectedConnectionNodeKey(),
-                fallback.showFirstOpenSshAliasOnly());
+                fallback.showFirstOpenSshAliasOnly(),
+                shellPanel == null ? fallback.chromeVisibility() : shellPanel.chromeVisibility(),
+                chromeBeforeCompact);
     }
 
     /**

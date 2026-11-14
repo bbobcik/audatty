@@ -31,9 +31,10 @@ class SessionRemovalAcceptanceTest {
             await(() -> app.sessions().count() == 2
                     && app.sessions().allMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             var gateway = edt(() -> app.sessions().filter(node -> node.title.equals("Gateway")).findFirst().orElseThrow());
+            edt(() -> GuiWorkspaceFixture.menuItem(app.frame, "Connection Editing Toolbar").doClick(0));
             edt(() -> app.factory.connectionTree.setSelectionPath(new TreePath(app.factory.findNode(gateway).getPath())));
             SwingUtilities.invokeLater(() -> GuiWorkspaceFixture.buttons(app.frame)
-                    .filter(button -> button.isEnabled() && ("Delete".equals(button.getText())
+                    .filter(button -> button.isShowing() && button.isEnabled() && ("Delete".equals(button.getText())
                             || button.getText().startsWith("Close Session")))
                     .findFirst().orElseThrow().doClick(0));
             app.answer(app.dialog("Close Session"), "Yes");
@@ -57,6 +58,7 @@ class SessionRemovalAcceptanceTest {
             await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             byte[] before = Files.readAllBytes(app.settingsFile);
             var profile = edt(() -> app.profile("gateway"));
+            edt(() -> GuiWorkspaceFixture.menuItem(app.frame, "Connection Editing Toolbar").doClick(0));
             app.select(profile);
             app.clickLater("Remove Profile…");
             app.answer(app.dialog("Remove Profile"), "Cancel");

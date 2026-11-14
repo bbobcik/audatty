@@ -14,6 +14,11 @@ public final class MainWindowShellPanel extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final JSplitPane splitPane;
+    private final ConnectionManagerPanel managerPanel;
+    private final StatusBarPanel statusBar;
+    private final int dividerSize;
+    private int expandedDivider;
+    private transient UiLayoutSettings.ChromeVisibility visibility;
 
     public MainWindowShellPanel(
             ConnectionManagerPanel connectionManagerPanel,
@@ -21,12 +26,16 @@ public final class MainWindowShellPanel extends JPanel {
             StatusBarPanel statusBarPanel,
             UiLayoutSettings layoutSettings
     ) {
-        super(new MigLayout("insets 0, fill, gap 0", "[grow,fill]", "[grow,fill][]"));
+        super(new MigLayout("insets 0, fill, gap 0, hidemode 3", "[0,grow,fill]", "[0,grow,fill][]"));
+        this.managerPanel = connectionManagerPanel;
+        this.statusBar = statusBarPanel;
         splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, connectionManagerPanel, workspacePanel);
         splitPane.setResizeWeight(0.0);
-        splitPane.setDividerLocation(layoutSettings.connectionManagerDividerLocation());
+        dividerSize = splitPane.getDividerSize();
+        expandedDivider = layoutSettings.connectionManagerDividerLocation();
         add(splitPane, "cell 0 0, grow");
         add(statusBarPanel, "cell 0 1, growx");
+        setChromeVisibility(layoutSettings.chromeVisibility());
     }
 
     /**
@@ -34,5 +43,33 @@ public final class MainWindowShellPanel extends JPanel {
      */
     public int dividerLocation() {
         return splitPane.getDividerLocation();
+    }
+
+    public int expandedDividerLocation() {
+        return visibility.manager() && splitPane.getDividerLocation() > 0 ? splitPane.getDividerLocation() : expandedDivider;
+    }
+
+    public void setExpandedDividerLocation(int pixels) {
+        expandedDivider = pixels;
+        if (visibility.manager()) splitPane.setDividerLocation(pixels);
+    }
+
+    public UiLayoutSettings.ChromeVisibility chromeVisibility() {
+        return visibility;
+    }
+
+    public void setChromeVisibility(UiLayoutSettings.ChromeVisibility next) {
+        if (visibility != null && visibility.manager()) expandedDivider = expandedDividerLocation();
+        boolean managerChanged = visibility == null || visibility.manager() != next.manager();
+        visibility = next;
+        managerPanel.setEditingToolbarVisible(next.editingToolbar());
+        statusBar.setDetailsVisible(next.detailedStatus());
+        if (managerChanged) {
+            splitPane.setLeftComponent(next.manager() ? managerPanel : null);
+            splitPane.setDividerSize(next.manager() ? dividerSize : 0);
+            splitPane.setDividerLocation(next.manager() ? expandedDivider : 0);
+        }
+        revalidate();
+        repaint();
     }
 }

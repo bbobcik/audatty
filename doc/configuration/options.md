@@ -147,6 +147,13 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 
 ### UI Layout Settings
 
+Use View > Session Overview or Ctrl+Shift+O to preview open sessions.
+Choose a session with the arrow keys and activate it with Enter.
+Escape closes the preview and returns to the previous workspace.
+Use View > Compact Mode or Ctrl+Shift+M to hide the connection manager, editing toolbar, and detailed status.
+Toggling Compact Mode off restores the prior visibility settings and divider position.
+Ctrl+Shift+L shows and focuses the connection tree.
+
 - Appears in: Application.
 - Code field: `ApplicationSettings.uiLayoutSettings`.
 - Inherited: No.
