@@ -20,6 +20,7 @@ import cz.auderis.audatty.terminal.core.paste.TerminalPasteInspector;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JComponent;
+import javax.swing.JScrollBar;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
 import java.awt.Cursor;
@@ -41,6 +42,7 @@ import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.awt.event.MouseWheelEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -109,6 +111,7 @@ public final class TerminalPanel extends JComponent {
             | KeyEvent.META_DOWN_MASK
             | KeyEvent.ALT_GRAPH_DOWN_MASK;
     private static final int DEFAULT_SCROLLBACK = 1_000;
+    private static final int WHEEL_SCROLL_LINES = 3;
     private static final int SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS = 2_000;
 
     private final transient TerminalInputEncoder inputEncoder;
@@ -142,6 +145,10 @@ public final class TerminalPanel extends JComponent {
     private transient boolean acceptedOutputDisplayed;
     private transient boolean suppressNextKeyTyped;
     private transient Clipboard clipboard;
+    private final JScrollBar scrollBar;
+    private transient int scrollOffset;
+    private transient long observedScrolledLines;
+    private transient boolean adjustingScrollBar;
 
     @Inject
     public TerminalPanel() {
@@ -194,6 +201,15 @@ public final class TerminalPanel extends JComponent {
         this.resizeNotificationTimer.setRepeats(false);
         this.synchronizedOutputRepaintTimer = new Timer(SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS, event -> repaintImmediately());
         this.synchronizedOutputRepaintTimer.setRepeats(false);
+        this.scrollBar = new JScrollBar(JScrollBar.VERTICAL);
+        this.scrollBar.setFocusable(false);
+        this.scrollBar.addAdjustmentListener(event -> {
+            if (!adjustingScrollBar) {
+                setScrollOffset(screen.scrollbackSize() - event.getValue());
+            }
+        });
+        add(scrollBar);
+        this.observedScrolledLines = screen.scrolledLineCount();
         setFocusable(true);
         setFocusTraversalKeysEnabled(false);
         setOpaque(true);
@@ -231,6 +247,7 @@ public final class TerminalPanel extends JComponent {
         acceptedOutputDisplayed = false;
         boolean wasSynchronized = screen.synchronizedOutput();
         parser.accept(bytes);
+        followOutputScroll();
         if (screen.synchronizedOutput()) {
             synchronizedOutputRepaintTimer.restart();
         } else {
@@ -357,6 +374,7 @@ public final class TerminalPanel extends JComponent {
             lastReportedSize = size;
             screen.resize(size);
             clearSelection();
+            setScrollOffset(scrollOffset);
             log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
             resizeNotificationTimer.restart();
         }
@@ -372,7 +390,7 @@ public final class TerminalPanel extends JComponent {
         }
         FontMetrics metrics = getFontMetrics(getFont());
         int border = outerBorderSize();
-        int contentWidth = Math.max(1, getWidth() - border * 2);
+        int contentWidth = Math.max(1, contentAreaWidth() - border * 2);
         int contentHeight = Math.max(1, getHeight() - border * 2);
         final int measuredCellWidth = Math.max(1, metrics.charWidth('W'));
         final int measuredCellHeight = Math.max(1, metrics.getHeight());
@@ -551,7 +569,8 @@ public final class TerminalPanel extends JComponent {
             if (row > 0) {
                 result.append(System.lineSeparator());
             }
-            result.append(screen.lineText(row)
+            result.append(screen.absoluteLineText(viewTopLine() + row, 0, screen.size()
+                                                                       .columns() - 1)
                                 .stripTrailing());
         }
         return result.toString();
@@ -668,6 +687,7 @@ public final class TerminalPanel extends JComponent {
                 screen.bracketedPaste(),
                 inspectionResult.findings()
                                 .size());
+        scrollToBottom();
         final byte[] pasteBytes = inputEncoder.encodePaste(textToPaste, screen.bracketedPaste());
         emitInput(TerminalInputSource.OTHER, pasteBytes);
         return true;
@@ -680,22 +700,110 @@ public final class TerminalPanel extends JComponent {
         if (selectionAnchor == null || selectionEnd == null) {
             return "";
         }
-        SelectionPoint start = Comparator.comparingInt(SelectionPoint::row)
-                                         .thenComparingInt(SelectionPoint::column)
-                                         .compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
+        SelectionPoint start = SELECTION_ORDER.compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
         SelectionPoint end = start == selectionAnchor ? selectionEnd : selectionAnchor;
         StringBuilder result = new StringBuilder();
-        for (int row = start.row(); row <= end.row(); row++) {
+        for (long row = start.row(); row <= end.row(); row++) {
             int from = row == start.row() ? start.column() : 0;
-            int to = row == end.row() ? end.column() : screen.size()
-                                                             .columns() - 1;
+            int to = row == end.row() ? end.column() : Integer.MAX_VALUE;
             if (row > start.row()) {
                 result.append(System.lineSeparator());
             }
-            result.append(screen.lineText(row, from, to));
+            result.append(screen.absoluteLineText(row, from, to)
+                                .stripTrailing());
         }
         return result.toString()
                      .stripTrailing();
+    }
+
+    /**
+     * Returns how many lines the view is scrolled back into scrollback; zero
+     * means the live screen is shown.
+     */
+    public int scrollOffset() {
+        return scrollOffset;
+    }
+
+    /**
+     * Scrolls the view back into scrollback by the given number of lines;
+     * negative values scroll towards the live screen.
+     */
+    public void scrollViewBy(int lines) {
+        setScrollOffset(scrollOffset + lines);
+    }
+
+    /**
+     * Returns the view to the live screen.
+     */
+    public void scrollToBottom() {
+        setScrollOffset(0);
+    }
+
+    private void setScrollOffset(int offset) {
+        final int maximum = screen.alternateScreen() ? 0 : screen.scrollbackSize();
+        final int clamped = Math.clamp(offset, 0, maximum);
+        if (clamped != scrollOffset) {
+            scrollOffset = clamped;
+            log.trace("Terminal view scrolled offset={} scrollback={}", scrollOffset, screen.scrollbackSize());
+            repaint();
+        }
+        synchronizeScrollBar();
+    }
+
+    /**
+     * Keeps a scrolled-back view anchored on the same history lines while new
+     * output scrolls the screen; a view at the bottom keeps following output.
+     */
+    private void followOutputScroll() {
+        final long scrolledLines = screen.scrolledLineCount();
+        final long added = scrolledLines - observedScrolledLines;
+        observedScrolledLines = scrolledLines;
+        if (screen.alternateScreen()) {
+            scrollOffset = 0;
+        } else if (scrollOffset > 0 && added > 0) {
+            scrollOffset = (int) Math.min((long) scrollOffset + added, screen.scrollbackSize());
+        } else {
+            scrollOffset = Math.min(scrollOffset, screen.scrollbackSize());
+        }
+        synchronizeScrollBar();
+    }
+
+    private void synchronizeScrollBar() {
+        final int scrollback = screen.alternateScreen() ? 0 : screen.scrollbackSize();
+        final int rows = screen.size()
+                               .rows();
+        adjustingScrollBar = true;
+        try {
+            scrollBar.setValues(scrollback - scrollOffset, rows, 0, scrollback + rows);
+            scrollBar.setBlockIncrement(Math.max(1, rows - 1));
+            scrollBar.setUnitIncrement(1);
+        } finally {
+            adjustingScrollBar = false;
+        }
+    }
+
+    /**
+     * Returns the absolute line number shown in the top viewport row.
+     */
+    private long viewTopLine() {
+        return screen.scrolledLineCount() - scrollOffset;
+    }
+
+    private int scrollBarWidth() {
+        return scrollBar.getPreferredSize().width;
+    }
+
+    private int contentAreaWidth() {
+        return Math.max(0, getWidth() - scrollBarWidth());
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public void doLayout() {
+        final int width = scrollBarWidth();
+        scrollBar.setBounds(Math.max(0, getWidth() - width), 0, width, getHeight());
     }
 
     /**
@@ -710,10 +818,11 @@ public final class TerminalPanel extends JComponent {
                     screen,
                     preferences,
                     getFont(),
-                    getWidth(),
+                    contentAreaWidth(),
                     getHeight(),
                     this::isSelected,
-                    true);
+                    true,
+                    scrollOffset);
         } finally {
             graphics2d.dispose();
         }
@@ -722,13 +831,12 @@ public final class TerminalPanel extends JComponent {
     /**
      * Returns whether is selected is true for the current state.
      */
-    private boolean isSelected(int column, int row) {
+    private boolean isSelected(int column, int viewRow) {
         if (selectionAnchor == null || selectionEnd == null) {
             return false;
         }
-        SelectionPoint start = Comparator.comparingInt(SelectionPoint::row)
-                                         .thenComparingInt(SelectionPoint::column)
-                                         .compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
+        final long row = viewTopLine() + viewRow;
+        SelectionPoint start = SELECTION_ORDER.compare(selectionAnchor, selectionEnd) <= 0 ? selectionAnchor : selectionEnd;
         SelectionPoint end = start == selectionAnchor ? selectionEnd : selectionAnchor;
         if (row < start.row() || row > end.row()) {
             return false;
@@ -810,7 +918,7 @@ public final class TerminalPanel extends JComponent {
                 }
             }
         });
-        addMouseWheelListener(event -> emitMouseEvent(event));
+        addMouseWheelListener(this::handleMouseWheel);
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent event) {
@@ -876,6 +984,34 @@ public final class TerminalPanel extends JComponent {
                 });
             }
         }
+    }
+
+    /**
+     * Routes wheel input to mouse reporting, alternate scroll mode, or local
+     * scrollback viewing, in that order.
+     */
+    private void handleMouseWheel(MouseWheelEvent event) {
+        if (emitMouseEvent(event)) {
+            return;
+        }
+        final int rotation = event.getWheelRotation();
+        if (rotation == 0) {
+            return;
+        }
+        if (screen.alternateScreen()) {
+            if (screen.alternateScrollMode() && screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
+                final int keyCode = rotation < 0 ? KeyEvent.VK_UP : KeyEvent.VK_DOWN;
+                final int presses = Math.abs(rotation) * WHEEL_SCROLL_LINES;
+                inputEncoder.encodePressedKey(keyCode, 0, screen.applicationCursorKeys(), screen.applicationKeypad())
+                            .ifPresent(bytes -> {
+                                for (int press = 0; press < presses; press++) {
+                                    emitInput(TerminalInputSource.MOUSE, bytes);
+                                }
+                            });
+            }
+            return;
+        }
+        scrollViewBy(-rotation * WHEEL_SCROLL_LINES);
     }
 
     private boolean emitMouseEvent(MouseEvent event) {
@@ -969,7 +1105,9 @@ public final class TerminalPanel extends JComponent {
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
         int border = outerBorderSize();
-        setPreferredSize(new Dimension(DEFAULT_COLUMNS * cellWidth + border * 2, DEFAULT_ROWS * cellHeight + border * 2));
+        setPreferredSize(new Dimension(
+                DEFAULT_COLUMNS * cellWidth + border * 2 + scrollBarWidth(),
+                DEFAULT_ROWS * cellHeight + border * 2));
     }
 
     private void repaintImmediately() {
@@ -1021,6 +1159,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void emitKeyboardInput(KeyEvent event, byte[] bytes) {
+        scrollToBottom();
         emitPresentationKeyLabel(event);
         log.trace(
                 "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
@@ -1084,10 +1223,39 @@ public final class TerminalPanel extends JComponent {
         if (pressed
                 && condition == WHEN_FOCUSED
                 && event.getID() == KeyEvent.KEY_PRESSED
+                && handleScrollbackKey(event)) {
+            return true;
+        }
+        if (pressed
+                && condition == WHEN_FOCUSED
+                && event.getID() == KeyEvent.KEY_PRESSED
                 && isTerminalSpecialKey(event.getKeyCode())) {
             return handleTerminalSpecialKey(event.getKeyCode(), event.getModifiersEx());
         }
         return super.processKeyBinding(keyStroke, event, condition, pressed);
+    }
+
+    /**
+     * Handles Shift+PageUp and Shift+PageDown as local scrollback paging on the
+     * main screen.
+     */
+    private boolean handleScrollbackKey(KeyEvent event) {
+        if ((event.getModifiersEx() & SHORTCUT_MODIFIER_MASK) != KeyEvent.SHIFT_DOWN_MASK || screen.alternateScreen()) {
+            return false;
+        }
+        final int page = Math.max(1, screen.size()
+                                           .rows() - 1);
+        return switch (event.getKeyCode()) {
+            case KeyEvent.VK_PAGE_UP -> {
+                scrollViewBy(page);
+                yield true;
+            }
+            case KeyEvent.VK_PAGE_DOWN -> {
+                scrollViewBy(-page);
+                yield true;
+            }
+            default -> false;
+        };
     }
 
     /**
@@ -1108,6 +1276,7 @@ public final class TerminalPanel extends JComponent {
         }
         inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
                     .ifPresent(bytes -> {
+                        scrollToBottom();
                         if (presentationKeystrokeMode != PresentationKeystrokeMode.NONE) {
                             emitSpecialKeyPresentation(inputKind(keyCode, modifiersEx));
                             activatePresentationFollowing();
@@ -1470,7 +1639,7 @@ public final class TerminalPanel extends JComponent {
 
     private SelectionPoint selectionPoint(MouseEvent event) {
         TerminalPoint point = terminalPoint(event);
-        return new SelectionPoint(point.column(), point.row());
+        return new SelectionPoint(point.column(), viewTopLine() + point.row());
     }
 
     /**
@@ -1496,7 +1665,8 @@ public final class TerminalPanel extends JComponent {
      * Coordinates the select word helper behavior for the surrounding workflow.
      */
     private void selectWord(SelectionPoint point) {
-        String line = screen.lineText(point.row());
+        String line = screen.absoluteLineText(point.row(), 0, screen.size()
+                                                                   .columns() - 1);
         int start = Math.min(point.column(), line.length() - 1);
         if (start < 0 || Character.isWhitespace(line.charAt(start))) {
             selectionAnchor = point;
@@ -1517,6 +1687,9 @@ public final class TerminalPanel extends JComponent {
     /**
      * Carries selection point data across Swing terminal boundaries.
      */
-    private record SelectionPoint(int column, int row) {
+    private record SelectionPoint(int column, long row) {
     }
+
+    private static final Comparator<SelectionPoint> SELECTION_ORDER = Comparator.comparingLong(SelectionPoint::row)
+                                                                                .thenComparingInt(SelectionPoint::column);
 }

@@ -750,6 +750,17 @@ Still deferred after Phase 2:
 - Reconnect reuses the anti-idle, keepalive, and port-forwarding settings of the original public-key connection.
 - A port-forwarding rule that cannot be started is reported as a diagnostic for that rule; the shell connection and the remaining rules continue.
 
+### Scrollback Viewing
+
+- The terminal panel reserves a vertical scrollbar on its right edge that spans scrollback plus the visible rows.
+- On the main screen without mouse tracking, the mouse wheel scrolls the view three lines per notch.
+- Shift+PageUp and Shift+PageDown page through scrollback on the main screen; in the alternate screen they are sent to the application.
+- Keyboard input and paste return the view to the live screen.
+- While the view is scrolled back, new output keeps the viewed history lines in place; at the bottom, the view follows output.
+- `TerminalScreen` exposes stable absolute line numbers (`scrolledLineCount()`, `lineCellAt(...)`), so selection and copy work on history lines and survive further output.
+- Alternate scroll mode (`CSI ? 1007 h/l`) is enabled by default: in the alternate screen without mouse tracking, the wheel sends three cursor-up or cursor-down key sequences per notch, honoring application cursor-key mode.
+- With mouse tracking active, the wheel is reported to the application; Shift+wheel scrolls locally.
+
 ## References
 
 - [RFC 4254: The Secure Shell (SSH) Connection Protocol](https://datatracker.ietf.org/doc/html/rfc4254)

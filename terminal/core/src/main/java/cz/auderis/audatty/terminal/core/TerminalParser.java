@@ -760,6 +760,10 @@ public final class TerminalParser implements TerminalStreamParser {
                 emitOperation(TerminalOperation.mode("sgr-mouse", enabled));
                 emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("sgr-mouse", enabled));
                 screen.setSgrMouseMode(enabled);
+            } else if (value == 1007) {
+                emitOperation(TerminalOperation.mode("alternate-scroll", enabled));
+                emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("alternate-scroll", enabled));
+                screen.setAlternateScrollMode(enabled);
             } else if (value == 2004) {
                 emitOperation(TerminalOperation.mode("bracketed-paste", enabled));
                 emitSemanticEvent(TerminalSemanticEvent.terminalModeChanged("bracketed-paste", enabled));

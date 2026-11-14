@@ -39,6 +39,24 @@ final class TerminalScreenPainter {
             Selection selection,
             boolean cursorVisible
     ) {
+        paint(graphics, screen, preferences, font, width, height, selection, cursorVisible, 0);
+    }
+
+    /**
+     * Paints the screen scrolled {@code scrollOffset} lines back into
+     * scrollback; zero paints the live screen.
+     */
+    static void paint(
+            Graphics2D graphics,
+            TerminalScreen screen,
+            TerminalPanelPreferences preferences,
+            Font font,
+            int width,
+            int height,
+            Selection selection,
+            boolean cursorVisible,
+            int scrollOffset
+    ) {
         graphics.setColor(preferences.theme()
                                      .background());
         graphics.fillRect(0, 0, width, height);
@@ -53,19 +71,19 @@ final class TerminalScreenPainter {
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()
                                                 .columns(); column++) {
-                paintCellBackground(graphics, screen, preferences, cellWidth, cellHeight, border, column, row, selection);
+                paintCellBackground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, cellWidth, cellHeight, border, column, row, selection);
             }
         }
         for (int row = 0; row < screen.size()
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()
                                                 .columns(); column++) {
-                paintCellForeground(graphics, screen, preferences, font, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
+                paintCellForeground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, font, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
             }
         }
         paintTint(graphics, preferences, border, width, height);
         if (cursorVisible) {
-            paintCursor(graphics, preferences, screen, cellWidth, cellHeight, border);
+            paintCursor(graphics, preferences, screen, cellWidth, cellHeight, border, scrollOffset);
         }
         paintOuterBorder(graphics, preferences, border, width, height);
     }
@@ -94,7 +112,7 @@ final class TerminalScreenPainter {
 
     private static void paintCellBackground(
             Graphics2D graphics,
-            TerminalScreen screen,
+            TerminalCell cell,
             TerminalPanelPreferences preferences,
             int cellWidth,
             int cellHeight,
@@ -103,7 +121,6 @@ final class TerminalScreenPainter {
             int row,
             Selection selection
     ) {
-        TerminalCell cell = screen.cellAt(column, row);
         if (cell.width() == 0) {
             return;
         }
@@ -131,7 +148,7 @@ final class TerminalScreenPainter {
 
     private static void paintCellForeground(
             Graphics2D graphics,
-            TerminalScreen screen,
+            TerminalCell cell,
             TerminalPanelPreferences preferences,
             Font baseFont,
             FontMetrics metrics,
@@ -143,7 +160,6 @@ final class TerminalScreenPainter {
             int row,
             Selection selection
     ) {
-        TerminalCell cell = screen.cellAt(column, row);
         if (cell.width() == 0) {
             return;
         }
@@ -209,16 +225,18 @@ final class TerminalScreenPainter {
             TerminalScreen screen,
             int cellWidth,
             int cellHeight,
-            int border
+            int border,
+            int scrollOffset
     ) {
         TerminalCursor cursor = screen.cursor();
-        if (!cursor.visible()) {
+        if (!cursor.visible() || cursor.row() + scrollOffset >= screen.size()
+                                                                      .rows()) {
             return;
         }
         graphics.setColor(preferences.theme()
                                      .cursor());
         int x = border + cursor.column() * cellWidth;
-        int y = border + cursor.row() * cellHeight;
+        int y = border + (cursor.row() + scrollOffset) * cellHeight;
         switch (cursorStyle(preferences, screen.cursorShape())) {
             case BLOCK -> graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
             case UNDERLINE -> graphics.fillRect(x, y + cellHeight - 2, cellWidth, 2);

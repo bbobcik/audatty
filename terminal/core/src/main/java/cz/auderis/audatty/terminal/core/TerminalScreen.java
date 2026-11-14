@@ -49,6 +49,8 @@ public final class TerminalScreen {
     private boolean sgrMouseMode;
     private boolean focusReporting;
     private boolean synchronizedOutput;
+    private boolean alternateScrollMode;
+    private long scrolledLineCount;
     private TerminalCursorShape cursorShape;
     private boolean pendingWrap;
     private int scrollTop;
@@ -71,6 +73,7 @@ public final class TerminalScreen {
         this.savedCursor = TerminalCursor.home();
         this.currentStyle = TerminalTextStyle.defaults();
         this.mouseTrackingMode = TerminalMouseTrackingMode.NONE;
+        this.alternateScrollMode = true;
         this.cursorShape = TerminalCursorShape.DEFAULT;
         this.scrollbackLimit = scrollbackLimit;
         this.scrollback = new ArrayList<>();
@@ -127,6 +130,97 @@ public final class TerminalScreen {
         return scrollback.stream()
                          .map(List::copyOf)
                          .toList();
+    }
+
+    /**
+     * Returns the number of lines currently retained in scrollback.
+     */
+    public int scrollbackSize() {
+        return scrollback.size();
+    }
+
+    /**
+     * Returns the total number of lines that have ever been appended to
+     * scrollback, including lines later discarded by the scrollback limit.
+     * <p>
+     * Together with {@link #lineCellAt(int, long)} this defines stable absolute
+     * line numbers: retained scrollback occupies
+     * {@code [scrolledLineCount() - scrollbackSize(), scrolledLineCount())} and
+     * visible row {@code r} is line {@code scrolledLineCount() + r}.
+     */
+    public long scrolledLineCount() {
+        return scrolledLineCount;
+    }
+
+    /**
+     * Returns the cell at an absolute line number.
+     * Lines that were discarded from scrollback, lie below the visible screen, or
+     * columns beyond a shorter historic line resolve to a default blank cell.
+     */
+    public TerminalCell lineCellAt(int column, long line) {
+        final long firstRetained = scrolledLineCount - scrollback.size();
+        if (column < 0 || line < firstRetained) {
+            return TerminalCell.blank(TerminalTextStyle.defaults());
+        }
+        if (line < scrolledLineCount) {
+            final List<TerminalCell> historic = scrollback.get((int) (line - firstRetained));
+            return column < historic.size() ? historic.get(column) : TerminalCell.blank(TerminalTextStyle.defaults());
+        }
+        final long row = line - scrolledLineCount;
+        if (row >= size.rows() || column >= size.columns()) {
+            return TerminalCell.blank(TerminalTextStyle.defaults());
+        }
+        return buffer.cellAt(column, (int) row);
+    }
+
+    /**
+     * Returns the cell shown at a viewport row when the view is scrolled
+     * {@code scrollOffset} lines back into scrollback.
+     */
+    public TerminalCell viewCellAt(int column, int viewRow, int scrollOffset) {
+        return lineCellAt(column, scrolledLineCount - scrollOffset + viewRow);
+    }
+
+    /**
+     * Returns the text of an absolute line between two inclusive columns.
+     */
+    public String absoluteLineText(long line, int fromColumn, int toColumn) {
+        final long firstRetained = scrolledLineCount - scrollback.size();
+        final int lineColumns = line >= firstRetained && line < scrolledLineCount
+                ? scrollback.get((int) (line - firstRetained))
+                            .size()
+                : size.columns();
+        final int from = Math.max(0, fromColumn);
+        final int to = Math.min(lineColumns - 1, toColumn);
+        if (from > to) {
+            return "";
+        }
+        StringBuilder result = new StringBuilder(to - from + 1);
+        for (int column = from; column <= to; column++) {
+            TerminalCell cell = lineCellAt(column, line);
+            if (cell.width() > 0) {
+                result.append(cell.text());
+            }
+        }
+        return result.toString();
+    }
+
+    /**
+     * Indicates whether mouse-wheel input in the alternate screen should be sent
+     * as cursor-key presses when mouse tracking is off (DEC private mode 1007).
+     */
+    public boolean alternateScrollMode() {
+        return alternateScrollMode;
+    }
+
+    /**
+     * Enables or disables alternate scroll mode (DEC private mode 1007).
+     */
+    public void setAlternateScrollMode(boolean enabled) {
+        if (alternateScrollMode != enabled) {
+            log.debug("Terminal alternate scroll mode changed enabled={}", enabled);
+        }
+        alternateScrollMode = enabled;
     }
 
     /**
@@ -348,6 +442,7 @@ public final class TerminalScreen {
             return;
         }
         scrollback.add(line);
+        scrolledLineCount++;
         while (scrollback.size() > scrollbackLimit) {
             scrollback.removeFirst();
         }
