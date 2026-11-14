@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app.gui.presentation;
 
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
+import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
+import cz.auderis.audatty.settings.WindowPlacement;
 import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
@@ -36,6 +38,7 @@ import java.awt.event.WindowEvent;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
 
@@ -62,6 +65,7 @@ public final class SessionOverviewWindow extends JDialog {
     private final JButton open = new JButton("Activate Session");
     private final JLabel status = new JLabel(" ");
     private final transient Timer refresh = new Timer(200, event -> updateSessions());
+    private final transient WindowPlacementSupport placement;
 
     public SessionOverviewWindow(JFrame owner, Supplier<List<Entry>> entries, Predicate<String> activate, Runnable cancel) {
         super(owner, "Session Overview", false);
@@ -72,6 +76,7 @@ public final class SessionOverviewWindow extends JDialog {
         setMinimumSize(new Dimension(400, 270));
         setSize(800, 480);
         setLocationRelativeTo(owner);
+        placement = new WindowPlacementSupport(this);
 
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.getAccessibleContext().setAccessibleName("Open sessions");
@@ -135,6 +140,14 @@ public final class SessionOverviewWindow extends JDialog {
         list.requestFocusInWindow();
     }
 
+    public void setPlacement(WindowPlacement saved) {
+        placement.restore(saved, new Dimension(800, 480));
+    }
+
+    public Optional<WindowPlacement> placement() {
+        return placement.snapshot();
+    }
+
     private void changeListMode() {
         list.setLayoutOrientation(listView.isSelected() ? JList.VERTICAL : JList.HORIZONTAL_WRAP);
         list.setVisibleRowCount(0);
@@ -193,6 +206,7 @@ public final class SessionOverviewWindow extends JDialog {
     }
 
     private void cancel() {
+        placement.snapshot();
         setVisible(false);
         cancel.run();
     }

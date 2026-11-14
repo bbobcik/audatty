@@ -15,7 +15,9 @@ public record UiLayoutSettings(
         String selectedConnectionNodeKey,
         boolean showFirstOpenSshAliasOnly,
         ChromeVisibility chromeVisibility,
-        ChromeVisibility chromeBeforeCompact
+        ChromeVisibility chromeBeforeCompact,
+        WindowPlacement mainWindowPlacement,
+        WindowPlacement overviewWindowPlacement
 ) {
 
     public static final int DEFAULT_MAIN_WINDOW_WIDTH = 1_100;
@@ -38,7 +40,7 @@ public record UiLayoutSettings(
     public UiLayoutSettings withShowFirstOpenSshAliasOnly(boolean firstOnly) {
         return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
                 rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey, firstOnly,
-                chromeVisibility, chromeBeforeCompact);
+                chromeVisibility, chromeBeforeCompact, mainWindowPlacement, overviewWindowPlacement);
     }
 
     public UiLayoutSettings(int mainWindowWidth, int mainWindowHeight, int connectionManagerDividerLocation,
@@ -51,7 +53,22 @@ public record UiLayoutSettings(
     public UiLayoutSettings withChrome(ChromeVisibility current, ChromeVisibility beforeCompact) {
         return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
                 rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey,
-                showFirstOpenSshAliasOnly, current, beforeCompact);
+                showFirstOpenSshAliasOnly, current, beforeCompact, mainWindowPlacement, overviewWindowPlacement);
+    }
+
+    public UiLayoutSettings(int mainWindowWidth, int mainWindowHeight, int connectionManagerDividerLocation,
+                            boolean rememberConnectionTreeExpansion, List<String> expandedConnectionNodeKeys,
+                            String selectedConnectionNodeKey, boolean showFirstOpenSshAliasOnly,
+                            ChromeVisibility chromeVisibility, ChromeVisibility chromeBeforeCompact) {
+        this(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation, rememberConnectionTreeExpansion,
+                expandedConnectionNodeKeys, selectedConnectionNodeKey, showFirstOpenSshAliasOnly,
+                chromeVisibility, chromeBeforeCompact, null, null);
+    }
+
+    public UiLayoutSettings withWindowPlacements(WindowPlacement main, WindowPlacement overview) {
+        return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
+                rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey,
+                showFirstOpenSshAliasOnly, chromeVisibility, chromeBeforeCompact, main, overview);
     }
 
     public UiLayoutSettings {

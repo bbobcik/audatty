@@ -40,7 +40,7 @@ final class GuiWorkspaceFixture implements AutoCloseable {
         previousHome = System.setProperty("user.home", home.toString());
         Path profile = Files.createDirectories(home.resolve(".audatty"));
         settingsFile = profile.resolve("settings.json");
-        Files.writeString(settingsFile, """
+        if (!Files.exists(settingsFile)) Files.writeString(settingsFile, """
                 {"applicationName":"Audatty fixture","lastPort":22,"configurationTree":{"version":2,"sources":[
                   {"id":"internal","name":"Audatty","type":"INTERNAL","enabled":true,
                     "rootGroup":{"id":"root","name":"Connections","servers":[

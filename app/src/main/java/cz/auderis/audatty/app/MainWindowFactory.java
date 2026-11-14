@@ -30,6 +30,7 @@ import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
 import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
+import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
@@ -74,6 +75,7 @@ import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.settings.UiLayoutSettings;
+import cz.auderis.audatty.settings.WindowPlacement;
 import cz.auderis.audatty.settings.VirtualServerOverlay;
 import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
@@ -220,6 +222,7 @@ public final class MainWindowFactory {
     private long nextSessionOrdinal;
     private MainWindowShellPanel shellPanel;
     private SessionOverviewWindow sessionOverview;
+    private WindowPlacementSupport mainWindowPlacement;
     private Component focusBeforeOverview;
     private ActiveSessionNode sessionBeforeOverview;
     private UiLayoutSettings.ChromeVisibility chromeBeforeCompact;
@@ -291,9 +294,9 @@ public final class MainWindowFactory {
         frame.setLocationByPlatform(true);
         frame.pack();
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
-        final int mainWindowWidth = layoutSettings.mainWindowWidth();
-        final int mainWindowHeight = layoutSettings.mainWindowHeight();
-        frame.setSize(mainWindowWidth, mainWindowHeight);
+        mainWindowPlacement = new WindowPlacementSupport(frame);
+        mainWindowPlacement.restore(layoutSettings.mainWindowPlacement(),
+                new Dimension(layoutSettings.mainWindowWidth(), layoutSettings.mainWindowHeight()));
         log.info("Main application window created");
         return frame;
     }
@@ -513,6 +516,7 @@ public final class MainWindowFactory {
                             session.stateLabel(), session.terminalPanel, selectedSession().orElse(null) == session)).toList(),
                     id -> findSessionById(id).filter(session -> activateSession(session, true)).isPresent(),
                     this::restoreOverviewFocus);
+            sessionOverview.setPlacement(settings.uiLayoutSettings().overviewWindowPlacement());
         }
         if (!sessionOverview.isShowing()) {
             focusBeforeOverview = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
@@ -4028,8 +4032,12 @@ public final class MainWindowFactory {
 
     private UiLayoutSettings currentUiLayoutSettings(JFrame frame) {
         UiLayoutSettings fallback = settings.uiLayoutSettings();
-        int width = frame == null || frame.getWidth() <= 0 ? fallback.mainWindowWidth() : frame.getWidth();
-        int height = frame == null || frame.getHeight() <= 0 ? fallback.mainWindowHeight() : frame.getHeight();
+        WindowPlacement main = mainWindowPlacement == null ? fallback.mainWindowPlacement()
+                : mainWindowPlacement.snapshot().orElse(fallback.mainWindowPlacement());
+        WindowPlacement overview = sessionOverview == null ? fallback.overviewWindowPlacement()
+                : sessionOverview.placement().orElse(fallback.overviewWindowPlacement());
+        int width = main != null ? main.width() : frame == null || frame.getWidth() <= 0 ? fallback.mainWindowWidth() : frame.getWidth();
+        int height = main != null ? main.height() : frame == null || frame.getHeight() <= 0 ? fallback.mainWindowHeight() : frame.getHeight();
         int dividerLocation = shellPanel == null || shellPanel.expandedDividerLocation() <= 0
                 ? fallback.connectionManagerDividerLocation()
                 : shellPanel.expandedDividerLocation();
@@ -4045,7 +4053,9 @@ public final class MainWindowFactory {
                 selectedConnectionNodeKey(),
                 fallback.showFirstOpenSshAliasOnly(),
                 shellPanel == null ? fallback.chromeVisibility() : shellPanel.chromeVisibility(),
-                chromeBeforeCompact);
+                chromeBeforeCompact,
+                main,
+                overview);
     }
 
     /**

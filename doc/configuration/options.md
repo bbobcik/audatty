@@ -153,6 +153,9 @@ Escape closes the preview and returns to the previous workspace.
 Use View > Compact Mode or Ctrl+Shift+M to hide the connection manager, editing toolbar, and detailed status.
 Toggling Compact Mode off restores the prior visibility settings and divider position.
 Ctrl+Shift+L shows and focuses the connection tree.
+Audatty remembers the normal bounds of the main window and Session Overview in logical display coordinates.
+It restores the main window's maximized state and fits both windows to the usable display area.
+If a remembered display is unavailable, Audatty centers the window in the primary work area.
 
 - Appears in: Application.
 - Code field: `ApplicationSettings.uiLayoutSettings`.
