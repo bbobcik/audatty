@@ -92,6 +92,10 @@ public final class SshPrivateKeyValidator {
         }
     }
 
+    KeyPair loadSelectedKey(Path path) throws IOException {
+        return loadSelectedKey(new SshAuthentication.PublicKeyFile(path), null);
+    }
+
     KeyPair loadSelectedKey(SshAuthentication.PublicKeyFile key, SshAuthPrompt.Destination destination) throws IOException {
         List<KeyPair> identities;
         try {
