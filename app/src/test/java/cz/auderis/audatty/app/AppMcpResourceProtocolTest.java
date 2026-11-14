@@ -98,7 +98,8 @@ class AppMcpResourceProtocolTest {
         // Given
         AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
-        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", McpAccessPreset.CONTROL_AND_PROBES);
+        AppMcpAuthorityFixture.setPreset(sessionRegistry, McpAccessPreset.CONTROL_AND_PROBES);
+        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
         DefaultMcpProtocolService service = new DefaultMcpProtocolService(
                 new ContributionMcpMethodRegistry(Set.of(new TerminalControlMcpOperations_McpContribution(
                         new TerminalControlMcpOperations(sessionRegistry)))),
@@ -223,7 +224,8 @@ class AppMcpResourceProtocolTest {
         // Given
         AppMcpSessionRegistry sessionRegistry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
-        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", true);
+        AppMcpAuthorityFixture.setPreset(sessionRegistry, McpAccessPreset.READ_ONLY);
+        sessionRegistry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
         DefaultMcpProtocolService service = new DefaultMcpProtocolService(
                 new ContributionMcpMethodRegistry(Set.of(new DiagnosticsMcpOperations_McpContribution(
                         new DiagnosticsMcpOperations(sessionRegistry)))),

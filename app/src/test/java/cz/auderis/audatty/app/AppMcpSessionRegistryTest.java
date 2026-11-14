@@ -6,6 +6,7 @@ import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SemanticObservationConfidence;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
@@ -32,8 +33,9 @@ class AppMcpSessionRegistryTest {
     void shouldExposeOnlySessionsWhoseProfileAllowsMcpAccess() {
         // Given
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(Clock.fixed(Instant.parse("2026-05-28T12:00:00Z"), ZoneOffset.UTC));
-        registry.register("visible", "profile-1", "prod", "prod.example.test", 22, "ops", true);
-        registry.register("hidden", "profile-2", "dev", "dev.example.test", 22, "dev", false);
+        AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.READ_ONLY);
+        registry.register("visible", "profile-1", "prod", "prod.example.test", 22, "ops");
+        registry.register("hidden", "profile-2", "dev", "dev.example.test", 22, "dev");
 
         // When
         registry.updateStatus("visible", SshConnectionState.CONNECTED, true, true);
@@ -98,7 +100,9 @@ class AppMcpSessionRegistryTest {
                 Instant.parse("2026-05-28T12:00:00Z"),
                 Map.of("prompt", "secret"))));
         semanticModel.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
-        registry.register("session", "profile", "prod", "prod.example.test", 22, "ops", true);
+        registry.replaceProfiles(Map.of("profile",
+                new AppMcpProfileAuthority.Target("prod.example.test", 22, "ops", McpAccessPreset.READ_ONLY)));
+        registry.register("session", "profile", "prod", "prod.example.test", 22, "ops");
         registry.updateSemanticStateSource("session", semanticModel);
 
         // When

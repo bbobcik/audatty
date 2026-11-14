@@ -116,6 +116,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.HashSet;
 import java.util.Optional;
@@ -302,6 +303,7 @@ public final class MainWindowFactory {
         internalRootTreeNode = toTree(settings.rootGroup());
         rootTreeNode.add(internalRootTreeNode);
         addSshConfigVirtualGroup(rootTreeNode);
+        publishMcpProfileAuthority();
         connectionManagerModel = new ConnectionManagerModel(rootTreeNode, this::connectionNodeKey);
         treeModel = connectionManagerModel.treeModel();
         connectionTree = new JTree(treeModel);
@@ -927,16 +929,25 @@ public final class MainWindowFactory {
         openSession(frame, serverNode, Optional.empty());
     }
 
+    void openSession(JFrame frame, ServerNode serverNode, BooleanSupplier permitted) {
+        openSession(frame, serverNode, Optional.empty(), permitted);
+    }
+
     /**
      * Opens the open session flow after validating prerequisites.
      */
     private void openSession(JFrame frame, ServerNode serverNode, Optional<SshConnectionParameters> explicitParameters) {
-        if (!shutdown.acceptsSessions()) {
+        openSession(frame, serverNode, explicitParameters, () -> true);
+    }
+
+    private void openSession(JFrame frame, ServerNode serverNode, Optional<SshConnectionParameters> explicitParameters,
+                             BooleanSupplier permitted) {
+        if (!shutdown.acceptsSessions() || !permitted.getAsBoolean()) {
             return;
         }
         log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
         Optional<SshConnectionParameters> parameters = explicitParameters.isPresent() ? explicitParameters : connectionParameters(frame, serverNode);
-        if (parameters.isEmpty() || !shutdown.acceptsSessions() || findNode(serverNode) == null) {
+        if (parameters.isEmpty() || !shutdown.acceptsSessions() || findNode(serverNode) == null || !permitted.getAsBoolean()) {
             log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
             return;
         }
@@ -976,7 +987,7 @@ public final class MainWindowFactory {
                                                                                         .pastePolicy()
                                                                                         .name()));
         coordinator.recordSpecialKeyMode(terminalPanel.specialKeysSentToServer());
-        mcpSessionRegistry.register(sessionNode.id, serverNode.profile.id(), sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username(), serverNode.profile.mcpAccessPreset());
+        mcpSessionRegistry.register(sessionNode.id, serverNode.profile.id(), sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
         coordinator.setStatusConsumer(status -> {
@@ -1024,6 +1035,10 @@ public final class MainWindowFactory {
         SwingUtilities.invokeLater(() -> {
             sessionNode.pendingConnection = false;
             if (!shutdown.acceptsSessions() || !sessions.contains(sessionNode)) {
+                return;
+            }
+            if (!permitted.getAsBoolean()) {
+                closeSession(sessionNode);
                 return;
             }
             log.info("Connecting SSH session sessionId={} host={} port={} username={}", sessionNode.id, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
@@ -1782,7 +1797,7 @@ public final class MainWindowFactory {
      */
     private Optional<ServerNode> findServerById(DefaultMutableTreeNode node, String profileId) {
         Object userObject = node.getUserObject();
-        if (userObject instanceof ServerNode serverNode && serverNode.profile.id()
+        if (userObject instanceof ServerNode serverNode && isMcpProfile(serverNode) && serverNode.profile.id()
                                                                              .equals(profileId)) {
             return Optional.of(serverNode);
         }
@@ -1968,6 +1983,7 @@ public final class MainWindowFactory {
         if (!shutdown.acceptsSessions()) {
             return;
         }
+        publishMcpProfileAuthority();
         try {
             settings = new ApplicationSettings(settings.applicationName(), settings.lastHost(), settings.lastPort(), settings.lastUsername(), settings.lastPrivateKeyFile(), settings.scrollbackSize(), settings.terminalPreferences(), settings.configurationTree()
                                                                                                                                                                                                                                                 .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
@@ -1984,6 +2000,29 @@ public final class MainWindowFactory {
             final String errorMessage = exception.getMessage();
             JOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
+    }
+
+    private boolean isMcpProfile(ServerNode server) {
+        return server.persisted() || "ssh-config".equals(server.sourceId());
+    }
+
+    private void publishMcpProfileAuthority() {
+        var profiles = new HashMap<String, AppMcpProfileAuthority.Target>();
+        var ambiguous = new HashSet<String>();
+        var nodes = rootTreeNode.preorderEnumeration();
+        while (nodes.hasMoreElements()) {
+            var node = (DefaultMutableTreeNode) nodes.nextElement();
+            if (node.getUserObject() instanceof ServerNode server && isMcpProfile(server)) {
+                var profile = server.profile;
+                var target = new AppMcpProfileAuthority.Target(server.sourceId(), profile.host(), profile.port(),
+                        profile.username(), profile.mcpAccessPreset());
+                if (profiles.putIfAbsent(profile.id(), target) != null) {
+                    ambiguous.add(profile.id());
+                }
+            }
+        }
+        ambiguous.forEach(profiles::remove);
+        mcpSessionRegistry.replaceProfiles(profiles);
     }
 
     private void persistMainWindowLayout(ApplicationSettings finalSettings) {

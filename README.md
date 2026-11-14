@@ -108,10 +108,13 @@ Enable it in Application Preferences, then restart the application.
 The default streamable HTTP endpoint is `http://127.0.0.1:37701/mcp`.
 
 The MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, active-session
-summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, internal redacted logs,
+summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, structured diagnostics logs,
 terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
 Saved servers are hidden from MCP unless their Saved server / Main configuration has MCP access enabled.
 Saved servers must use the control-and-probes preset before MCP clients can request terminal control or run probes.
+The current preset applies to sessions already open, and downgrading it cancels queued MCP control actions.
+Closing or reconnecting a session requires an active control grant for that session.
+The MCP diagnostics log contains connection state changes for currently visible sessions.
 Credentials, private key paths, raw terminal contents, raw probe output, and scrollback are not exposed.
 
 ## Project Layout

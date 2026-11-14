@@ -29,7 +29,7 @@ final class TerminalControlMcpOperations implements McpOperations {
     private final AppMcpSessionLifecycleService lifecycleService;
 
     TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry) {
-        this(sessionRegistry, new AppMcpSessionLifecycleService());
+        this(sessionRegistry, new AppMcpSessionLifecycleService(sessionRegistry));
     }
 
     @Inject
@@ -90,11 +90,7 @@ final class TerminalControlMcpOperations implements McpOperations {
             openWorldHint = false)
     McpSessionOperationResult selectSession(McpSessionLifecycleRequest request) {
         log.info("MCP session select tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        McpSessionOperationResult result = lifecycleService.select(request.sessionId(), request.clientId());
-        if (result.accepted()) {
-            sessionRegistry.select(request.sessionId());
-        }
-        return result;
+        return lifecycleService.select(request.sessionId(), request.clientId());
     }
 
     /**
@@ -237,7 +233,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             openWorldHint = false)
     McpSessionOperationResult cancelTerminalCommand(McpSessionLifecycleRequest request) {
         log.info("MCP terminal command cancel tool invoked sessionId={} clientId={}", request.sessionId(), request.clientId());
-        return new McpSessionOperationResult(true, "NO_ACTIVE_WAIT", "", request.sessionId(), "", "");
+        boolean visible = sessionRegistry.canSeeSession(request.sessionId());
+        return new McpSessionOperationResult(visible, visible ? "NO_ACTIVE_WAIT" : "SESSION_NOT_FOUND", "", request.sessionId(), "", "");
     }
 
     /**

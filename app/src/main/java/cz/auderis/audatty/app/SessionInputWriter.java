@@ -16,6 +16,7 @@ import java.util.concurrent.ThreadPoolExecutor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.function.BiConsumer;
+import java.util.function.BooleanSupplier;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
@@ -63,6 +64,10 @@ final class SessionInputWriter implements AutoCloseable {
      * @return {@code false} when the queue is full or the writer was closed
      */
     boolean write(SshShellSession session, byte[] bytes) {
+        return write(session, bytes, () -> true);
+    }
+
+    boolean write(SshShellSession session, byte[] bytes, BooleanSupplier permitted) {
         if (!reserve(bytes.length)) {
             return false;
         }
@@ -75,10 +80,11 @@ final class SessionInputWriter implements AutoCloseable {
         }
         final boolean accepted = submit(() -> {
             try {
-                if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED) {
+                if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED
+                        && permitted.getAsBoolean()) {
                     session.write(copy);
                 } else {
-                    log.trace("Skipping queued SSH write because the writer or session is closed");
+                    log.trace("Skipping queued SSH write because the writer, session, or authorization is no longer active");
                 }
             } catch (IOException exception) {
                 fail(session, exception);

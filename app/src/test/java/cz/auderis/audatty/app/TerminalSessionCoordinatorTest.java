@@ -13,6 +13,7 @@ import cz.auderis.audatty.ssh.SshShellSessionEventType;
 import cz.auderis.audatty.ssh.SshShellSessionListener;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionShellState;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
@@ -21,6 +22,7 @@ import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.SwingUtilities;
 import java.time.Duration;
@@ -428,9 +430,9 @@ class TerminalSessionCoordinatorTest {
             SshShellSessionListener oldListener = listeners.poll(5, TimeUnit.SECONDS);
             assertThat(oldListener).isNotNull();
             awaitCondition(coordinator::canDisconnect);
-            assertThat(coordinator.sendMcpText("old")).isTrue();
+            assertThat(coordinator.sendMcpText("old", () -> true)).isTrue();
             assertThat(blockedWrite.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(coordinator.sendMcpText("discard")).isTrue();
+            assertThat(coordinator.sendMcpText("discard", () -> true)).isTrue();
             oldListener.onEvent(SshShellSessionEvent.output("kept\u001B[".getBytes(StandardCharsets.US_ASCII)));
             oldListener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
             assertThat(remoteClosed.await(5, TimeUnit.SECONDS)).isTrue();
@@ -445,7 +447,7 @@ class TerminalSessionCoordinatorTest {
             failWrite.countDown();
             assertThat(writeFailed.await(5, TimeUnit.SECONDS)).isTrue();
             newListener.onEvent(SshShellSessionEvent.output("new".getBytes(StandardCharsets.US_ASCII)));
-            assertThat(coordinator.sendMcpText("only new")).isTrue();
+            assertThat(coordinator.sendMcpText("only new", () -> true)).isTrue();
             awaitWrites(coordinator);
             SwingUtilities.invokeAndWait(() -> assertThat(panel.visibleText()).contains("keptnew").doesNotContain("STALE"));
             assertThat(replacement.writes).containsExactly("only new".getBytes(StandardCharsets.UTF_8));
@@ -453,6 +455,51 @@ class TerminalSessionCoordinatorTest {
             assertThat(coordinator.canDisconnect()).isTrue();
         } finally {
             failWrite.countDown();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void queuedMcpInputLosesAuthorityAtTheTransportWriter(boolean reset) throws Exception {
+        CountDownLatch writing = new CountDownLatch(1);
+        CountDownLatch resume = new CountDownLatch(1);
+        FakeSession transport = new FakeSession() {
+            @Override
+            public void write(byte[] bytes) throws IOException {
+                writing.countDown();
+                awaitLatch(resume);
+                super.write(bytes);
+            }
+        };
+        var registry = new AppMcpSessionRegistry();
+        AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.CONTROL_AND_PROBES);
+        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(45, 2), 10));
+        try (var coordinator = new TerminalSessionCoordinator(panel, (parameters, size, listener) -> transport)) {
+            try {
+                coordinator.connect(new SshConnectionParameters("prod.example.test", 22, "ops",
+                        new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("fixture-key"))));
+                awaitCondition(coordinator::canDisconnect);
+                registry.updateTerminalInputTarget("session-1", coordinator);
+                assertThat(registry.requestControl("session-1", "agent-a").granted()).isTrue();
+                assertThat(registry.sendText("session-1", "agent-a", "accepted").accepted()).isTrue();
+                assertThat(writing.await(5, TimeUnit.SECONDS)).isTrue();
+                assertThat(registry.sendText("session-1", "agent-a", "queued").accepted()).isTrue();
+
+                if (reset) {
+                    registry.resetControlGrants();
+                } else {
+                    AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.READ_ONLY);
+                    AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.CONTROL_AND_PROBES);
+                }
+                assertThat(registry.requestControl("session-1", "agent-a").granted()).isTrue();
+                resume.countDown();
+                awaitWrites(coordinator);
+
+                assertThat(transport.writes).containsExactly("accepted".getBytes(StandardCharsets.UTF_8));
+            } finally {
+                resume.countDown();
+            }
         }
     }
 
@@ -1381,7 +1428,7 @@ class TerminalSessionCoordinatorTest {
 
         // When
         for (char character : "abc".toCharArray()) {
-            coordinator.sendMcpText(Character.toString(character));
+            coordinator.sendMcpText(Character.toString(character), () -> true);
         }
         awaitWrites(coordinator);
 
@@ -1410,7 +1457,7 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.isClosed()).isTrue();
         assertThat(firstSession.closed).isTrue();
         assertThat(connector.connectCount).isEqualTo(1);
-        assertThat(coordinator.sendMcpText("x")).isFalse();
+        assertThat(coordinator.sendMcpText("x", () -> true)).isFalse();
     }
 
     @Test

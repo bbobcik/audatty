@@ -351,12 +351,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the reconnect operation.
      */
     public void reconnect() {
-        onEdt(this::reconnectOnEdt);
+        reconnect(() -> true);
     }
 
-    private void reconnectOnEdt() {
+    void reconnect(BooleanSupplier permitted) {
+        onEdt(() -> reconnectOnEdt(permitted));
+    }
+
+    private void reconnectOnEdt(BooleanSupplier permitted) {
         SshConnectionParameters parameters = reconnectParameters;
-        if (parameters == null || !canReconnect()) {
+        if (parameters == null || !canReconnect() || !permitted.getAsBoolean()) {
             log.debug("SSH reconnect requested without suitable previous connection");
             return;
         }
@@ -365,7 +369,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             startAttempt(parameters);
             return;
         }
-        disconnectAttempt(() -> startAttempt(parameters));
+        disconnectAttempt(() -> {
+            if (permitted.getAsBoolean()) {
+                startAttempt(parameters);
+            }
+        });
     }
 
     /**
@@ -786,11 +794,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Writes the write input data to the current target.
      */
     private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind) {
+        return writeInput(bytes, commandEditingCandidate, packetKind, () -> true);
+    }
+
+    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind,
+                               BooleanSupplier permitted) {
         SessionConnectionAttempt attempt = currentAttempt;
         if (attempt == null || attempt.handle == null || attempt.terminalSignalled()) {
             return false;
         }
-        if (!attempt.input.write(attempt.handle, bytes)) {
+        if (!attempt.input.write(attempt.handle, bytes, permitted)) {
             long now = monotonicNanos.getAsLong();
             if (!attempt.inputRejectionReported || now - attempt.inputRejectionReportedAt >= TimeUnit.SECONDS.toNanos(5)) {
                 attempt.inputRejectionReported = true;
@@ -836,17 +849,17 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * {@inheritDoc}
      */
     @Override
-    public boolean sendMcpText(String text) {
-        return withCurrentAttempt(() -> sendMcpTextOnEdt(text));
+    public boolean sendMcpText(String text, BooleanSupplier permitted) {
+        return withCurrentAttempt(() -> permitted.getAsBoolean() && sendMcpTextOnEdt(text, permitted));
     }
 
-    private boolean sendMcpTextOnEdt(String text) {
+    private boolean sendMcpTextOnEdt(String text, BooleanSupplier permitted) {
         if (text == null || text.isEmpty()) {
             log.debug("MCP terminal text input rejected because text is empty");
             return false;
         }
         byte[] bytes = text.getBytes(StandardCharsets.UTF_8);
-        boolean emitted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER);
+        boolean emitted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER, permitted);
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
             attributes.put("characters", Integer.toString(text.length()));
@@ -865,11 +878,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * {@inheritDoc}
      */
     @Override
-    public boolean sendMcpKeys(List<String> keyNames) {
-        return withCurrentAttempt(() -> sendMcpKeysOnEdt(keyNames));
+    public boolean sendMcpKeys(List<String> keyNames, BooleanSupplier permitted) {
+        return withCurrentAttempt(() -> permitted.getAsBoolean() && sendMcpKeysOnEdt(keyNames, permitted));
     }
 
-    private boolean sendMcpKeysOnEdt(List<String> keyNames) {
+    private boolean sendMcpKeysOnEdt(List<String> keyNames, BooleanSupplier permitted) {
         if (keyNames == null || keyNames.isEmpty()) {
             log.debug("MCP terminal key input rejected because no keys were provided");
             return false;
@@ -879,7 +892,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             log.debug("MCP terminal key input rejected because no supported keys were provided keyCount={}", keyNames.size());
             return false;
         }
-        boolean emitted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER);
+        boolean emitted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER, permitted);
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
             attributes.put("keys", Integer.toString(keyNames.size()));

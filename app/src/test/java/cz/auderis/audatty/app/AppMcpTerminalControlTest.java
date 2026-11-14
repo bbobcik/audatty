@@ -11,7 +11,9 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 
+import static cz.auderis.audatty.app.AppMcpAuthorityFixture.setPreset;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -54,8 +56,21 @@ class AppMcpTerminalControlTest {
     private AppMcpSessionRegistry registryWithSession() {
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
-        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", McpAccessPreset.CONTROL_AND_PROBES);
+        setPreset(registry, McpAccessPreset.CONTROL_AND_PROBES);
+        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
         return registry;
+    }
+
+    @Test
+    void downgradedOpenSessionCannotUseItsExistingControlGrant() {
+        AppMcpSessionRegistry registry = registryWithSession();
+        assertThat(registry.requestControl("session-1", "agent-a").granted()).isTrue();
+        setPreset(registry, McpAccessPreset.READ_ONLY);
+        FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
+        registry.updateTerminalInputTarget("session-1", inputTarget);
+
+        assertThat(registry.sendText("session-1", "agent-a", "fixture").accepted()).isFalse();
+        assertThat(inputTarget.textInputs).isEmpty();
     }
 
     /**
@@ -85,7 +100,8 @@ class AppMcpTerminalControlTest {
         // Given
         AppMcpSessionRegistry registry = new AppMcpSessionRegistry(
                 Clock.fixed(Instant.parse("2026-05-29T12:00:00Z"), ZoneOffset.UTC));
-        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops", McpAccessPreset.READ_ONLY);
+        setPreset(registry, McpAccessPreset.READ_ONLY);
+        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
 
         // When
         McpControlGrantResult result = registry.requestControl("session-1", "agent-a");
@@ -185,13 +201,19 @@ class AppMcpTerminalControlTest {
          * {@inheritDoc}
          */
         @Override
-        public boolean sendMcpText(String text) {
+        public boolean sendMcpText(String text, BooleanSupplier permitted) {
+            if (!permitted.getAsBoolean()) {
+                return false;
+            }
             textInputs.add(text);
             return true;
         }
 
         @Override
-        public boolean sendMcpKeys(List<String> keyNames) {
+        public boolean sendMcpKeys(List<String> keyNames, BooleanSupplier permitted) {
+            if (!permitted.getAsBoolean()) {
+                return false;
+            }
             keyInputs.add(keyNames);
             return true;
         }

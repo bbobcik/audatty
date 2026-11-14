@@ -4,7 +4,6 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
-import cz.auderis.audatty.mcp.api.McpInternalLogEntry;
 import cz.auderis.audatty.ssh.ApacheMinaSftpTransferService;
 import cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshAuthentication;
@@ -106,8 +105,7 @@ class SshTelemetrySinksTest {
             var records = AudattyLogging.internalLogBuffer().snapshot().chronologicalMessages();
             assertSafeTelemetry(String.join("\n", records.stream().map(InternalLogRecord::message).toList()));
             assertThat(records).allSatisfy(record -> assertThat(record.throwableText()).doesNotContain(MARKER, REJECTED_MARKER));
-            var entries = new DiagnosticsMcpOperations(null).readInternalLogs();
-            assertSafeTelemetry(String.join("\n", entries.stream().map(McpInternalLogEntry::message).toList()));
+            assertThat(new DiagnosticsMcpOperations(new AppMcpSessionRegistry()).readInternalLogs()).isEmpty();
         }
 
         private static void assertNoLibraryFormatting() {

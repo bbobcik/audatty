@@ -1,8 +1,6 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.app.logging.AudattyLogging;
-import cz.auderis.audatty.app.logging.InternalLogRecord;
 import cz.auderis.audatty.mcp.api.McpInternalLogEntry;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpPresentationStatus;
@@ -28,8 +26,6 @@ final class DiagnosticsMcpOperations implements McpOperations {
     static final String LOGS_RESOURCE_URI = "audatty://logs/internal";
     static final String PRESENTATION_STATUS_RESOURCE_URI = "audatty://presentation/status";
 
-    private static final int MAX_LOG_ENTRIES = 200;
-
     private final AppMcpSessionRegistry sessionRegistry;
 
     /**
@@ -38,23 +34,9 @@ final class DiagnosticsMcpOperations implements McpOperations {
     @McpResource(
             uri = LOGS_RESOURCE_URI,
             name = "Internal diagnostics log",
-            description = "Recent redacted internal diagnostic log entries.")
+            description = "Recent structured connection diagnostics for MCP-visible sessions.")
     List<McpInternalLogEntry> readInternalLogs() {
-        log.info("MCP internal log resource requested maxEntries={}", MAX_LOG_ENTRIES);
-        List<InternalLogRecord> messages = AudattyLogging.internalLogBuffer()
-                                                         .snapshot()
-                                                         .chronologicalMessages();
-        int fromIndex = Math.max(0, messages.size() - MAX_LOG_ENTRIES);
-        return messages.subList(fromIndex, messages.size())
-                       .stream()
-                       .map(record -> new McpInternalLogEntry(
-                               record.timestamp(),
-                               record.level()
-                                     .name(),
-                               record.message(),
-                               !record.throwableText()
-                                      .isBlank()))
-                       .toList();
+        return sessionRegistry.visibleDiagnostics();
     }
 
     @McpResource(
