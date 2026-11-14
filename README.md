@@ -49,6 +49,7 @@ work.
 - Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
 - `Terminal > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
 - `Terminal > Command History` can locate command and output ranges when the remote shell explicitly emits OSC 133 markers.
+  `Terminal > Find Across Sessions` searches recent retained lines and session names and opens the matching location.
   Missing markers or terminal changes can leave a range unavailable, in which case use manual selection.
 - `Terminal > Session Diagnostics` opens a live inspector showing the connection and shell observations with their source and time.
   Review a recent shell-reported directory before opening SFTP there, or open SFTP with manual navigation.

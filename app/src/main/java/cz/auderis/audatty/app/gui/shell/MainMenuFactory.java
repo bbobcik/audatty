@@ -27,6 +27,7 @@ public final class MainMenuFactory {
             Action commandHistoryAction,
             Action environmentAction,
             Action probesAction,
+            Action searchSessionsAction,
             Action preferencesAction,
             Action focusConnectionTreeAction,
             Action diagnosticsAction,
@@ -61,6 +62,7 @@ public final class MainMenuFactory {
         terminal.add(new JMenuItem(commandHistoryAction));
         terminal.add(new JMenuItem(actions.paste()));
         terminal.add(new JMenuItem(findAction));
+        terminal.add(new JMenuItem(searchSessionsAction));
         terminal.add(new JMenuItem(actions.commandEditor()));
         terminal.add(new JMenuItem(actions.inputSequences()));
         terminal.add(new JMenuItem(actions.sensitiveInput()));

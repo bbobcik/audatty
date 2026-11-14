@@ -362,6 +362,15 @@ public final class MainWindowFactory {
         final Action focusTreeAction = action("Focus Connection Tree", () -> connectionTree.requestFocusInWindow());
         final Action environmentAction = action("Set Profile Environment…", () -> chooseEnvironment(frame));
         final Action probesAction = action("Connection Probes…", () -> showConnectionProbes(frame));
+        final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
+                frame, () -> Set.copyOf(sessions), session -> {
+                    var node = findNode(session);
+                    if (node != null) {
+                        TreePath path = new TreePath(node.getPath());
+                        connectionTree.setSelectionPath(path);
+                        connectionTree.scrollPathToVisible(path);
+                    }
+                }));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
@@ -376,6 +385,7 @@ public final class MainWindowFactory {
                 commandHistoryAction,
                 environmentAction,
                 probesAction,
+                searchSessionsAction,
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
