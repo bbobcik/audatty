@@ -287,7 +287,8 @@ final class SftpTransferDialog {
         try {
             download(parameters, controls, selected, Path.of(localDirectory), overwrite, refresh);
         } catch (InvalidPathException invalid) {
-            controls.status().setText("Invalid local directory");
+            controls.status().setText(OperationDiagnostics.report(log, "Choose download directory", "INVALID_PATH",
+                    "The local path is invalid. Browse to a writable directory and retry."));
         }
     }
 
@@ -329,18 +330,12 @@ final class SftpTransferDialog {
                     status.setText("Loaded " + entries.size() + " entr" + (entries.size() == 1 ? "y" : "ies"));
                 });
             } catch (Exception exception) {
-                log.warn("SFTP directory load failed host={} port={} username={} directory={}",
-                        parameters.host(),
-                        parameters.port(),
-                        parameters.username(),
-                        directory,
-                        exception);
                 SwingUtilities.invokeLater(() -> {
                     if (closed || loadVersion != remoteLoadVersion) {
                         return;
                     }
-                    final String errorMessage = exception.getMessage();
-                    status.setText("Load failed: " + errorMessage);
+                    status.setText(OperationDiagnostics.forFailure(log, "List remote SFTP directory", exception,
+                            "The remote directory could not be listed. Check the path and account permissions, or browse from the home directory."));
                 });
             }
         });
@@ -354,15 +349,16 @@ final class SftpTransferDialog {
             dir = Path.of(directoryName).toFile();
         } catch (InvalidPathException invalid) {
             localEntryModel.clear();
-            status.setText("Invalid local directory");
+            status.setText(OperationDiagnostics.report(log, "List local SFTP directory", "INVALID_PATH",
+                    "The local path is invalid. Browse to a valid directory and retry."));
             return;
         }
         log.info("SFTP local directory load requested directory={}", dir);
         File[] files = dir.listFiles();
         localEntryModel.clear();
         if (files == null) {
-            log.warn("SFTP local directory cannot be read directory={}", dir);
-            status.setText("Local directory cannot be read: " + dir);
+            status.setText(OperationDiagnostics.report(log, "List local SFTP directory", "UNREADABLE_DIRECTORY",
+                    "The local directory could not be read. Check directory permissions or choose another directory."));
             return;
         }
         listedLocalDirectory = new ListedLocalDirectory(directory, dir.toPath().toAbsolutePath());
@@ -469,7 +465,8 @@ final class SftpTransferDialog {
             public void onFailed(Exception exception) {
                 var current = latestProgress.get();
                 finishTransfer(controls, activity.failed(current.transferredBytes(), current.totalBytes()),
-                        "Transfer failed: " + exception.getMessage(), null);
+                        OperationDiagnostics.forFailure(log, "Transfer SFTP file", exception,
+                                "The transfer failed. Check the connection and permissions, refresh the file lists, and verify the destination before retrying."), null);
             }
         };
         try {

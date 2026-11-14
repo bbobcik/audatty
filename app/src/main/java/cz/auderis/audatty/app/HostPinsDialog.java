@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.hostkey.KnownHostsStore;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -16,6 +17,7 @@ import java.util.List;
 import java.util.concurrent.ExecutionException;
 
 /** Lists verified pins in the active profile. */
+@Slf4j
 final class HostPinsDialog {
     private HostPinsDialog() {}
 
@@ -64,9 +66,11 @@ final class HostPinsDialog {
                         status.setText(rows.isEmpty() ? "The active profile has no saved host pins." : "Pins from the active profile.");
                     } catch (InterruptedException failure) {
                         Thread.currentThread().interrupt();
-                        status.setText("Reading host pins was interrupted.");
+                        status.setText(OperationDiagnostics.report(log, "Read SSH host pins", "INTERRUPTED",
+                                "Reading host pins was interrupted. Select Refresh to retry."));
                     } catch (ExecutionException failure) {
-                        status.setText("The active profile's known-hosts file could not be read or validated.");
+                        status.setText(OperationDiagnostics.forFailure(log, "Read SSH host pins", failure,
+                                "The active profile's known-hosts file could not be read or validated. Check its format and permissions, then select Refresh."));
                     }
                 }
             }.execute();

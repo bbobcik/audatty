@@ -2396,9 +2396,15 @@ public final class MainWindowFactory {
         try {
             var snapshot = SshConfigVirtualSource.userDefault().inspect();
             var configuration = snapshot.configuration();
-            group.sourceStatus(snapshot.present()
-                    ? configuration.hosts().isEmpty() ? "No supported hosts in the startup snapshot" : "Read at application startup"
-                    : "OpenSSH config file was unavailable at startup");
+            if (!snapshot.present()) {
+                group.sourceStatus(OperationDiagnostics.report(log, "Import OpenSSH profiles", "CONFIG_NOT_FOUND",
+                        "No OpenSSH config was found at startup. To import profiles, create ~/.ssh/config and restart Audatty."));
+            } else if (configuration.hosts().isEmpty()) {
+                group.sourceStatus(OperationDiagnostics.report(log, "Import OpenSSH profiles", "NO_SUPPORTED_HOSTS",
+                        "The OpenSSH file contains no supported host entries. Add a named Host entry and restart Audatty to import it."));
+            } else {
+                group.sourceStatus("Read at application startup");
+            }
             for (SshConfigHost host : configuration.hosts()) {
                 VirtualServerOverlay overlay = settings.configurationTree()
                                                        .overlay("ssh-config", host.pattern())
@@ -2408,8 +2414,8 @@ public final class MainWindowFactory {
             }
             log.info("OpenSSH config virtual group loaded hostCount={}", configuration.hosts().size());
         } catch (IOException exception) {
-            group.sourceStatus("OpenSSH config file could not be read at startup");
-            log.warn("Unable to load OpenSSH config virtual group", exception);
+            group.sourceStatus(OperationDiagnostics.report(log, "Import OpenSSH profiles", exception.getClass().getSimpleName(),
+                    "The OpenSSH config could not be read. Check that ~/.ssh/config is readable and correctly formatted, then restart Audatty."));
         }
     }
 

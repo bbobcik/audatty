@@ -4,6 +4,7 @@ import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.ssh.SshKeyEnrollmentService;
 import cz.auderis.audatty.ssh.SshKeyEnrollmentService.Destination;
 import cz.auderis.audatty.ssh.SshKeyEnrollmentService.Review;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
@@ -25,6 +26,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
 /** Local public-key handoff and explicit selected-key login verification. */
+@Slf4j
 final class KeyEnrollmentDialog {
 
     private final SshKeyEnrollmentService service;
@@ -107,7 +109,8 @@ final class KeyEnrollmentDialog {
         execute(create ? "Creating local key…" : "Reading local key…",
                 () -> create ? service.generate(destination, file) : service.select(destination, file),
                 this::showReview,
-                create ? "Could not create a new owner-only key file." : "Could not read one supported private key.");
+                create ? "Choose a new file name in a private, writable directory and try Generate Key again."
+                        : "Choose a readable private key file containing one supported identity and try again.");
     }
 
     private void showReview(Review selected) {
@@ -123,7 +126,7 @@ final class KeyEnrollmentDialog {
         if (selected != null) {
             execute("Checking a fresh login with this key…", () -> service.verify(selected),
                     binding -> status.setText("Verified this key on the pinned SSH host."),
-                    "Login could not be verified. Check the saved host pin and key installation.");
+                    "Login could not be verified. Check the saved host pin and confirm the public key was installed for this SSH account, then select Verify Login again.");
         }
     }
 
@@ -144,7 +147,7 @@ final class KeyEnrollmentDialog {
                 try {
                     success.accept(get());
                 } catch (ExecutionException unavailable) {
-                    status.setText(failure);
+                    status.setText(OperationDiagnostics.forFailure(log, "SSH key enrollment", unavailable, failure));
                 } catch (InterruptedException interrupted) {
                     Thread.currentThread().interrupt();
                     status.setText("Operation interrupted.");

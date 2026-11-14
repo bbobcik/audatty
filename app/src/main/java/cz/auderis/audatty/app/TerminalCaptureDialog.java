@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import lombok.extern.slf4j.Slf4j;
+
 import cz.auderis.audatty.terminal.core.TerminalCapture;
 import cz.auderis.audatty.terminal.core.TerminalCell;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -27,6 +29,7 @@ import java.util.EnumMap;
 import java.util.Map;
 
 /** Samples one terminal on the EDT and previews the same selected content before writing it. */
+@Slf4j
 final class TerminalCaptureDialog {
     private TerminalCaptureDialog() {}
 
@@ -78,8 +81,14 @@ final class TerminalCaptureDialog {
         String plain = preview.getText();
         String html = rich.isSelected() ? html(value, join.isSelected(), spaces.isSelected()) : null;
         if (action == 0) {
-            Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
-                    html == null ? new StringSelection(plain) : new RichClipboard(plain, html), null);
+            try {
+                Toolkit.getDefaultToolkit().getSystemClipboard().setContents(
+                        html == null ? new StringSelection(plain) : new RichClipboard(plain, html), null);
+            } catch (IllegalStateException unavailable) {
+                String guidance = OperationDiagnostics.report(log, "Copy terminal capture", "CLIPBOARD_BUSY",
+                        "The clipboard is temporarily busy. Close any clipboard dialog and try Copy again.");
+                JOptionPane.showMessageDialog(owner, guidance, "Capture Terminal", JOptionPane.ERROR_MESSAGE);
+            }
             return;
         }
         var chooser = new JFileChooser();
@@ -98,7 +107,9 @@ final class TerminalCaptureDialog {
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();
                     } catch (java.util.concurrent.ExecutionException exception) {
-                        JOptionPane.showMessageDialog(owner, "Could not create the selected file. Choose a new file name or directory.",
+                        String guidance = OperationDiagnostics.forFailure(log, "Save terminal capture", exception,
+                                "The capture could not be saved. Choose a new file name in a writable directory.");
+                        JOptionPane.showMessageDialog(owner, guidance,
                                 "Capture Terminal", JOptionPane.ERROR_MESSAGE);
                     }
                 }

@@ -794,6 +794,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Coordinates the report failure helper behavior for the surrounding workflow.
      */
     private void publishFailure(UserDiagnostic diagnostic) {
+        log.warn("SSH session failed diagnostic={}. {}", diagnostic.title(), diagnostic.safeLogMessage());
         reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
         reportDiagnostic(diagnostic);
     }
@@ -1179,7 +1180,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         switch (event.type()) {
             case OUTPUT -> attempt.output.accept(event.byteCount(), event::copyRange, attempt.isConnectingThread());
             case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null), false);
-            case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.mapMessage(event.message())), false);
+            case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.interruptedSession()), false);
             case CONNECTION_STEP -> SwingUtilities.invokeLater(() -> recordConnectionStep(attempt, event));
             case STATE -> { /* Handle publication and queue completion own public state. */ }
         }

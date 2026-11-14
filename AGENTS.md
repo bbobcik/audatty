@@ -14,6 +14,15 @@ This is the canonical repo guidance; other agent files should point here.
 - Never bypass host-key verification, authentication policy, paste inspection, sensitive-input handling, or MCP gates.
 - Never store passwords, passphrases, private key contents, tokens, raw terminal transcripts, or raw probe output in settings or logs.
 
+## User-facing diagnostics
+
+- Apply this standard to every workflow and interface, including dialogs, background tasks, startup, CLI, and MCP.
+- Record significant failures, degraded behavior, and decisions in the appropriate application or audit log with the operation and a searchable reason.
+- Show what failed and what the user can do next when the condition is recoverable.
+- Use the same safe reason and recovery text in the user-facing diagnostic and the log.
+- Use typed, allowlisted diagnostics for remote or sensitive paths and keep credentials, raw output, and arbitrary exception payloads out of logs.
+- Verify both the user-facing path and the relevant log sink when changing failure handling.
+
 ## Modules
 
 - `app`: Swing entry point, Guice assembly, UI, preferences, session orchestration, app MCP facades, diagnostics.

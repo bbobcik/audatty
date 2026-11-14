@@ -18,6 +18,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.net.ConnectException;
+import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.util.List;
@@ -57,6 +58,21 @@ class UserDiagnosticMapperTest {
     void shouldMapExceptions(Throwable failure, String expectedTitle) {
         assertThat(mapper.map(failure)
                          .title()).isEqualTo(expectedTitle);
+    }
+
+    @ParameterizedTest
+    @MethodSource("recoverableNetworkCases")
+    void givesTheSameRecoveryTextToTheDialogAndLog(Throwable failure, String action) {
+        var diagnostic = mapper.map(failure);
+        assertThat(diagnostic.message()).contains(action).doesNotContain("untrusted-payload");
+        assertThat(diagnostic.safeLogMessage()).isEqualTo(diagnostic.message());
+    }
+
+    private static Stream<Arguments> recoverableNetworkCases() {
+        return Stream.of(
+                Arguments.of(new UnknownHostException("untrusted-payload"), "Check the profile's host name"),
+                Arguments.of(new ConnectException("untrusted-payload"), "Check the configured port"),
+                Arguments.of(new SocketTimeoutException("untrusted-payload"), "Check the network or VPN"));
     }
 
     @ParameterizedTest

@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
@@ -27,6 +28,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Two-step selection and review for evidence from one desktop session. */
+@Slf4j
 final class IncidentEvidenceDialog {
     static final String TITLE = "Export Incident Evidence";
 
@@ -176,7 +178,8 @@ final class IncidentEvidenceDialog {
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();
                     } catch (ExecutionException exception) {
-                        message(owner, "Could not create the selected file. Choose a new file name or directory.");
+                        message(owner, OperationDiagnostics.forFailure(log, "Save incident evidence", exception,
+                                "The evidence could not be saved. Choose a new file name in a writable directory."));
                         save(owner, reviewed, targetCurrent);
                     }
                 }

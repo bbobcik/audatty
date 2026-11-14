@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshAuthenticationException;
+import cz.auderis.audatty.ssh.SshConnectionConfigurationException;
 import cz.auderis.audatty.ssh.SshRouteException;
 
 import java.io.IOException;
@@ -24,7 +25,20 @@ public final class UserDiagnosticMapper {
         var route = SshRouteException.fromConnectionFailure(root);
         if (route != null) {
             String title = route.stage() == SshRouteException.Stage.CANCELLED ? "SSH Route Cancelled" : "SSH Route Failure";
-            return new UserDiagnostic(title, route.getMessage());
+            String guidance = switch (route.stage()) {
+                case CANCELLED -> "";
+                case REVIEW -> " Review that hop's saved destination and route, then try again.";
+                case HOST_KEY -> " Verify that hop's fingerprint with your administrator before retrying.";
+                case AUTHENTICATION -> " Check the account and credential selected for that hop, then retry.";
+                case FORWARDING -> " Check that the previous hop can reach the next host and permits SSH forwarding.";
+                case CHANNEL -> " Check that the destination permits an interactive shell before retrying.";
+                case TRANSPORT -> " Check network or VPN access to that hop, then retry.";
+            };
+            return route.stage() == SshRouteException.Stage.CANCELLED
+                    ? new UserDiagnostic(title, route.getMessage()) : UserDiagnostic.safe(title, route.getMessage() + guidance);
+        }
+        if (root instanceof SshConnectionConfigurationException configuration) {
+            return UserDiagnostic.safe("SSH Configuration", configuration.getMessage());
         }
         String detail = root.getMessage() == null || root.getMessage()
                                                          .isBlank()
@@ -32,19 +46,19 @@ public final class UserDiagnosticMapper {
                       .getSimpleName()
                 : root.getMessage();
         if (root instanceof UnknownHostException) {
-            return new UserDiagnostic("Network Failure", "Host could not be resolved: " + detail);
+            return UserDiagnostic.safe("Network Failure", "The SSH host name could not be resolved. Check the profile's host name, DNS, and VPN connection, then retry.");
         } else if (root instanceof ConnectException) {
-            return new UserDiagnostic("Network Failure", "Connection could not be opened: " + detail);
+            return UserDiagnostic.safe("Network Failure", "The SSH connection could not be opened. Check the configured port, server availability, and network or VPN access, then retry.");
         } else if (root instanceof NoRouteToHostException) {
-            return new UserDiagnostic("Network Failure", "No route to host: " + detail);
+            return UserDiagnostic.safe("Network Failure", "There is no route to the SSH host. Check the network, VPN, or selected route, then retry.");
         } else if (root instanceof SocketTimeoutException) {
-            return new UserDiagnostic("Network Failure", "Connection timed out: " + detail);
+            return UserDiagnostic.safe("Network Failure", "The SSH connection timed out. Check the network or VPN and server availability, then retry.");
         } else if (root instanceof SecurityException) {
             return new UserDiagnostic("Host-Key Failure", detail);
         } else if (root instanceof InvalidPathException) {
             return new UserDiagnostic("Private-Key Failure", detail);
         } else if (root instanceof SshAuthenticationException) {
-            return new UserDiagnostic("Authentication Failure", detail);
+            return UserDiagnostic.safe("Authentication Failure", detail + ". Check the account and selected authentication method before retrying.");
         } else if (root instanceof IOException) {
             return new UserDiagnostic("SSH Failure", detail);
         }
@@ -69,7 +83,10 @@ public final class UserDiagnosticMapper {
      */
     public UserDiagnostic mapMessage(String message) {
         if (message == null || message.isBlank()) {
-            return new UserDiagnostic("Connection Failure", "The SSH session reported a failure.");
+            return interruptedSession();
+        }
+        if ("SSH transport cleanup failed".equals(message)) {
+            return UserDiagnostic.safe("Connection Cleanup Failed", "Audatty could not release the SSH connection. Close this session before opening a new one.");
         }
         String lower = message.toLowerCase(java.util.Locale.ROOT);
         if (lower.contains("auth") || lower.contains("password")) {
@@ -85,5 +102,10 @@ public final class UserDiagnosticMapper {
             return new UserDiagnostic("Channel Failure", message);
         }
         return new UserDiagnostic("Connection Failure", message);
+    }
+
+    UserDiagnostic interruptedSession() {
+        return UserDiagnostic.safe("Connection Failure",
+                "The SSH session ended with an error. Check the connection and reconnect. Verify the last command's outcome before repeating it.");
     }
 }

@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
+import lombok.extern.slf4j.Slf4j;
 import cz.auderis.audatty.ssh.SshPortForwardingRule;
 import net.miginfocom.swing.MigLayout;
 
@@ -27,6 +28,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Starts reviewed forwarding rules independently of terminal sessions. */
+@Slf4j
 final class NamedForwardingDialog {
     private NamedForwardingDialog() {}
 
@@ -95,10 +97,12 @@ final class NamedForwardingDialog {
                         if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                             Desktop.getDesktop().browse(uri);
                         } else {
-                            status.setText("Opening web endpoints is unavailable on this desktop.");
+                            status.setText(OperationDiagnostics.report(log, "Open named tunnel in browser", "DESKTOP_UNAVAILABLE",
+                                    "This desktop cannot open the browser automatically. Open " + uri + " in your browser while the tunnel stays ready."));
                         }
                     } catch (java.io.IOException | SecurityException failure) {
-                        status.setText("The browser could not be opened.");
+                        status.setText(OperationDiagnostics.report(log, "Open named tunnel in browser", "BROWSER_LAUNCH_FAILED",
+                                "The browser did not open. Open " + uri + " manually while the tunnel stays ready."));
                     }
                 });
             }

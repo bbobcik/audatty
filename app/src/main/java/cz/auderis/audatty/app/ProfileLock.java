@@ -29,13 +29,17 @@ final class ProfileLock implements AutoCloseable {
                 lock = null;
             }
             if (lock == null) {
-                throw new IOException("Audatty profile is already in use: " + profile);
+                throw new AlreadyInUse();
             }
             return new ProfileLock(channel, lock);
         } catch (IOException | RuntimeException exception) {
             channel.close();
             throw exception;
         }
+    }
+
+    static final class AlreadyInUse extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     @Override

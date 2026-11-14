@@ -80,8 +80,8 @@ final class ApplicationShutdown {
         stopTimer = startTimer.apply(() -> {
             if (!complete && waiting && watch == currentWatch) {
                 waiting = false;
-                showIssue.accept("Audatty is still closing connections. If an SSH prompt is open, dismiss it, "
-                        + "then choose Retry to keep waiting.");
+                showIssue.accept(OperationDiagnostics.report(log, "Close Audatty", "CLEANUP_PENDING",
+                        "Audatty is still closing connections. If an SSH prompt is open, dismiss it, then choose Retry to keep waiting."));
             }
         });
     }
@@ -91,8 +91,8 @@ final class ApplicationShutdown {
         waiting = false;
         if (error != null) {
             failed = true;
-            log.warn("Application shutdown did not complete type={}", error.getClass().getSimpleName());
-            showFailure.accept("Audatty could not finish cleanup. Open Help → Application log for details.");
+            showFailure.accept(OperationDiagnostics.report(log, "Close Audatty", error.getClass().getSimpleName(),
+                    "Audatty could not finish closing its connections. Check active sessions and transfers before starting another instance."));
             return;
         }
         complete = true;

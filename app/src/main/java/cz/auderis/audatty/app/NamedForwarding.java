@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshPortForwardingRule;
+import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.SwingUtilities;
 import java.io.IOException;
@@ -13,6 +14,7 @@ import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
 
 /** Independently owned forwarding connections, keyed by the saved profile and reviewed rule. */
+@Slf4j
 final class NamedForwarding {
     enum State { STARTING, READY, STOPPING, FAILED }
 
@@ -85,16 +87,19 @@ final class NamedForwarding {
                     task.gate.wait(1_000);
                 }
                 if (!task.stop) {
-                    reason = "SSH connection closed";
+                    reason = OperationDiagnostics.report(log, "Run named tunnel", "CONNECTION_CLOSED",
+                            "The SSH connection closed. Reconnect the network or VPN if needed, then review and start the tunnel again.");
                 }
             }
         } catch (InterruptedException failure) {
             Thread.interrupted();
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof java.net.BindException || failure.getCause() instanceof java.net.BindException) {
-                reason = "The requested port is already in use";
+                reason = OperationDiagnostics.report(log, "Start named tunnel", "PORT_IN_USE",
+                        "The requested port is already in use. Stop the other tunnel or change the bind port in the profile.");
             } else {
-                reason = "Forwarding could not start or close (" + failure.getClass().getSimpleName() + ")";
+                reason = OperationDiagnostics.forFailure(log, "Run named tunnel", failure,
+                        "The tunnel could not be started or closed. Check the profile connection and forwarding rule before retrying.");
             }
         } finally {
             task.lease = null;

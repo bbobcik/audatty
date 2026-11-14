@@ -5,6 +5,7 @@ import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
 import cz.auderis.audatty.ssh.probe.SshProbeResult;
 import cz.auderis.audatty.ssh.probe.StandardProbeCatalog;
+import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
@@ -30,6 +31,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** One reviewed target and fixed no-PTY probes, with in-memory previous observations. */
+@Slf4j
 final class HumanProbeDialog {
     private HumanProbeDialog() {}
 
@@ -160,13 +162,23 @@ final class HumanProbeDialog {
                             var previous = history.remember(observation);
                             evidence.setText(render(observation, previous));
                             evidence.setCaretPosition(0);
-                            status.setText("Completed: " + result.status());
+                            status.setText(switch (result.status()) {
+                                case SUCCEEDED -> "Completed: " + result.status();
+                                case TIMED_OUT -> OperationDiagnostics.report(log, "Run SSH probe", "TIMED_OUT",
+                                        "The probe timed out. Check the network and server availability, then run it again.");
+                                case FAILED -> OperationDiagnostics.report(log, "Run SSH probe", "REMOTE_FAILURE",
+                                        "The remote check failed. Review its outcome below and confirm the service is available to this account.");
+                                default -> OperationDiagnostics.report(log, "Run SSH probe", result.status().name(),
+                                        "The probe returned no reliable result. Check that this probe is supported on the destination before retrying.");
+                            });
                             compare.setEnabled(!history.otherTargets(observation).isEmpty());
                         } catch (InterruptedException exception) {
                             Thread.currentThread().interrupt();
-                            status.setText("Probe interrupted.");
+                            status.setText(OperationDiagnostics.report(log, "Run SSH probe", "INTERRUPTED",
+                                    "The probe was interrupted. Select Run selected probe to retry."));
                         } catch (ExecutionException exception) {
-                            status.setText("Probe could not finish. Review connection diagnostics.");
+                            status.setText(OperationDiagnostics.forFailure(log, "Run SSH probe", exception,
+                                    "The probe could not finish. Verify that the saved profile can connect, then run the probe again."));
                         }
                     }
                 };

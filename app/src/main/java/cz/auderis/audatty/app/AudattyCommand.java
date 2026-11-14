@@ -54,7 +54,8 @@ final class AudattyCommand implements Callable<Integer> {
                 intent = workspace == null ? null : new LaunchIntent.Workspace(workspace);
             }
         } catch (IllegalArgumentException exception) {
-            System.err.println("Invalid Audatty launch request.");
+            System.err.println(OperationDiagnostics.report(log, "Start Audatty", "INVALID_LAUNCH_REQUEST",
+                    "Invalid Audatty launch request. Use one of --open, --workspace, or --smoke-test. Run audatty --help for accepted values."));
             return 2;
         }
         Path profile = ApplicationPaths.audattyHome();
@@ -65,8 +66,13 @@ final class AudattyCommand implements Callable<Integer> {
                 launchGui(profile, intent);
             }
             return 0;
+        } catch (ProfileLock.AlreadyInUse exception) {
+            System.err.println(OperationDiagnostics.report(log, "Start Audatty", "PROFILE_IN_USE",
+                    "The Audatty profile is already in use. Switch to the open Audatty window or close it before launching again."));
+            return 1;
         } catch (IOException exception) {
-            System.err.println("Cannot start Audatty: " + exception.getMessage());
+            System.err.println(OperationDiagnostics.forFailure(log, "Start Audatty", exception,
+                    "Cannot start Audatty. Check that the profile directory exists and is writable, then retry."));
             return 1;
         }
     }
