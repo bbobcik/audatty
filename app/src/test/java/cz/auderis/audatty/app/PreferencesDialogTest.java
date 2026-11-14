@@ -5,7 +5,7 @@ import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PastePolicy;
-import cz.auderis.corusco.core.value.ChangeOrigin;
+import cz.auderis.corusco.core.value.StandardChangeOrigin;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,7 +53,7 @@ class PreferencesDialogTest {
                         1_000));
 
         // When
-        model.terminalFontSize.setRawText(rawFontSize, ChangeOrigin.USER);
+        model.terminalFontSize.setRawText(rawFontSize, StandardChangeOrigin.USER);
 
         // Then
         assertThat(model.isCommittable()).isEqualTo(expectedCommittable);
@@ -77,7 +77,7 @@ class PreferencesDialogTest {
                         McpSettings.DEFAULT_ACCESS_TOKEN_HTTP_HEADER));
 
         // When
-        model.bindAddress.setRawText(bindAddress, ChangeOrigin.USER);
+        model.bindAddress.setRawText(bindAddress, StandardChangeOrigin.USER);
 
         // Then
         assertThat(model.isCommittable()).isEqualTo(expectedCommittable);
@@ -95,7 +95,7 @@ class PreferencesDialogTest {
                 new ApplicationShellPreferencesEditFormModel(new ApplicationShellPreferencesEdit(PastePolicy.CONFIRM_MULTILINE));
 
         // When
-        model.pastePolicy.setValue(pastePolicy, ChangeOrigin.USER);
+        model.pastePolicy.setValue(pastePolicy, StandardChangeOrigin.USER);
 
         // Then
         assertThat(model.toResult()
