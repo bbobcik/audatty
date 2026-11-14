@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.TerminalFindDialog;
+
 import com.google.inject.Inject;
 import com.google.inject.Provider;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
@@ -102,6 +104,9 @@ import java.awt.Font;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
@@ -145,6 +150,7 @@ public final class MainWindowFactory {
     private Action closeSessionAction;
     private Action copyAction;
     private Action pasteAction;
+    private Action findAction;
     private Action commandEditorAction;
     private Action inputSequencesAction;
     private Action sensitiveInputAction;
@@ -171,6 +177,8 @@ public final class MainWindowFactory {
     private ApplicationSettings settings;
     private CommandEditorDialog commandEditorDialog;
     private InputSequenceDialog inputSequenceDialog;
+    private TerminalFindDialog terminalFindDialog;
+    private ActiveSessionNode searchSession;
     private ActiveSessionNode presentingSession;
 
     /**
@@ -273,6 +281,7 @@ public final class MainWindowFactory {
         MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
         return mainMenuFactory.create(
                 actionSet,
+                findAction,
                 preferencesAction,
                 focusTreeAction,
                 diagnosticsAction,
@@ -296,6 +305,14 @@ public final class MainWindowFactory {
         closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
         copyAction = action("Copy", () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
         pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
+        findAction = new AbstractAction("Find in Terminal") {
+            @Override
+            public void actionPerformed(ActionEvent event) {
+                selectedSession().ifPresent(session -> showTerminalFindDialog(frame, session));
+            }
+        };
+        findAction.putValue(Action.ACCELERATOR_KEY,
+                javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         commandEditorAction = action("Command Editor", () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
         sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
@@ -522,6 +539,11 @@ public final class MainWindowFactory {
      */
     private void showSelectedNode(JFrame frame) {
         Object selected = selectedUserObject().orElse(null);
+        if (terminalFindDialog != null && selected != searchSession) {
+            terminalFindDialog.dispose();
+            terminalFindDialog = null;
+            searchSession = null;
+        }
         if (selected instanceof GroupNode groupNode) {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
             mcpSessionRegistry.select("");
@@ -553,6 +575,16 @@ public final class MainWindowFactory {
             recordSelectedSession(sessionNode.id);
         }
         refreshActionState();
+    }
+
+    private void showTerminalFindDialog(JFrame frame, ActiveSessionNode session) {
+        if (terminalFindDialog != null && terminalFindDialog.isDisplayable()) {
+            terminalFindDialog.toFront();
+            return;
+        }
+        searchSession = session;
+        terminalFindDialog = new TerminalFindDialog(frame, session.title, session.terminalPanel);
+        terminalFindDialog.setVisible(true);
     }
 
     private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
@@ -1369,6 +1401,7 @@ public final class MainWindowFactory {
         closeSessionAction.setEnabled(hasSelectedSession);
         copyAction.setEnabled(hasSelectedSession);
         pasteAction.setEnabled(hasSelectedSession);
+        findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
         sensitiveInputAction.setEnabled(selectedSession.map(session -> session.coordinator.canDisconnect())

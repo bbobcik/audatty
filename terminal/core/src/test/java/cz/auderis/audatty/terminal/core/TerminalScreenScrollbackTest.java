@@ -65,4 +65,33 @@ class TerminalScreenScrollbackTest {
         // Then
         assertThat(screen.alternateScrollMode()).isEqualTo(expectedEnabled);
     }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            0, token, 2, 6
+            1, 界t,  0, 2
+            1, o,    3, 3
+            2, live, 0, 3
+            """)
+    void shouldFindLiteralTextInTerminalCellCoordinates(long row, String query, int from, int to) {
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(12, 2), 4);
+        new TerminalParser(screen).accept(("a token\r\n界token\r\nlive").getBytes(StandardCharsets.UTF_8));
+
+        assertThat(screen.findTextInLine(row, query))
+                .contains(new TerminalTextMatch(row, from, to));
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            old, 0, ''
+            old, 1, '\u001B[?1049h'
+            new, 1, '\u001B[?1049h'
+            '',  1, ''
+            """)
+    void shouldExcludeEvictedAndAlternateRowsAndEmptyQueries(String query, long row, String suffix) {
+        TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 1);
+        new TerminalParser(screen).accept(("old\r\nold\r\nnew" + suffix).getBytes(StandardCharsets.UTF_8));
+
+        assertThat(screen.findTextInLine(row, query)).isEmpty();
+    }
 }

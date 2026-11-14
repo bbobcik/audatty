@@ -752,6 +752,11 @@ Still deferred after Phase 2:
 
 ### Scrollback Viewing
 
+`Terminal > Find in Terminal` (`Ctrl+Shift+F`) searches literal, case-sensitive text in the live main screen and retained history.
+Next and Previous wrap through the retained rows, and a match is selected in the terminal viewport.
+Search is local to the selected session and matches within individual rows and within the current viewport width.
+Search does not send input to the remote shell.
+
 - The terminal panel reserves a vertical scrollbar on its right edge that spans scrollback plus the visible rows.
 - On the main screen without mouse tracking, the mouse wheel scrolls the view three lines per notch.
 - Shift+PageUp and Shift+PageDown page through scrollback on the main screen; in the alternate screen they are sent to the application.

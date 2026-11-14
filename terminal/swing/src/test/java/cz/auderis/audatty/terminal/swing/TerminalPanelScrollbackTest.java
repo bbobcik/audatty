@@ -2,6 +2,7 @@ package cz.auderis.audatty.terminal.swing;
 
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -154,6 +155,25 @@ class TerminalPanelScrollbackTest {
         assertThat(fixture.panel.selectedText()
                                 .lines()
                                 .toList()).containsExactly("line01", "line02");
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            2, '',                 true,  5, line03
+            7, '',                 true,  0, line08
+            2, '\u001B[?1049h',   false,  0, ''
+            """)
+    void shouldRevealAndSelectAMatchWithoutSendingInput(
+            long row, String mode, boolean revealed, int offset, String selection
+    ) {
+        Fixture fixture = new Fixture();
+        fixture.printLines(10);
+        fixture.output(mode);
+
+        assertThat(fixture.panel.revealTextMatch(new TerminalTextMatch(row, 0, 5))).isEqualTo(revealed);
+        assertThat(fixture.panel.scrollOffset()).isEqualTo(offset);
+        assertThat(fixture.panel.selectedText()).isEqualTo(selection);
+        assertThat(fixture.emittedText()).isEmpty();
     }
 
     @ParameterizedTest(name = "{0}")

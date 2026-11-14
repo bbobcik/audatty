@@ -15,6 +15,7 @@ import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventListener;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalStreamParser;
+import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import cz.auderis.audatty.terminal.core.paste.GenericTerminalPasteInspector;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
@@ -820,6 +821,22 @@ public final class TerminalPanel extends JComponent {
      */
     public void scrollToBottom() {
         setScrollOffset(0);
+    }
+
+    /** Scrolls to and selects a retained main-screen match. */
+    public boolean revealTextMatch(TerminalTextMatch match) {
+        long liveTop = screen.scrolledLineCount();
+        if (screen.alternateScreen()
+                || match.line() < liveTop - screen.scrollbackSize()
+                || match.line() >= liveTop + screen.size().rows()
+                || match.lastColumn() >= screen.size().columns()) {
+            return false;
+        }
+        setScrollOffset((int) Math.max(0, liveTop - match.line()));
+        selectionAnchor = new SelectionPoint(match.firstColumn(), match.line());
+        selectionEnd = new SelectionPoint(match.lastColumn(), match.line());
+        repaint();
+        return true;
     }
 
     private void setScrollOffset(int offset) {

@@ -240,6 +240,35 @@ public final class TerminalScreen {
     }
 
     /**
+     * Finds literal, case-sensitive matches within one retained main-screen row.
+     */
+    public List<TerminalTextMatch> findTextInLine(long line, String query) {
+        final long firstRetained = scrolledLineCount - scrollback.size();
+        if (alternateScreen || query.isEmpty() || line < firstRetained || line >= scrolledLineCount + size.rows()) {
+            return List.of();
+        }
+        final String text = absoluteLineText(line, 0, Integer.MAX_VALUE).stripTrailing();
+        final int firstMatch = text.indexOf(query);
+        if (firstMatch < 0) {
+            return List.of();
+        }
+        final int[] columns = new int[text.length()];
+        for (int column = 0, offset = 0; offset < text.length(); column++) {
+            TerminalCell cell = lineCellAt(column, line);
+            int end = Math.min(text.length(), offset + cell.text().length());
+            java.util.Arrays.fill(columns, offset, end, column);
+            offset = end;
+        }
+        final List<TerminalTextMatch> matches = new ArrayList<>();
+        for (int offset = firstMatch; offset >= 0; offset = text.indexOf(query, offset + query.length())) {
+            int lastColumn = columns[offset + query.length() - 1];
+            matches.add(new TerminalTextMatch(
+                    line, columns[offset], lastColumn + lineCellAt(lastColumn, line).width() - 1));
+        }
+        return matches;
+    }
+
+    /**
      * Indicates whether mouse-wheel input in the alternate screen should be sent
      * as cursor-key presses when mouse tracking is off (DEC private mode 1007).
      */
