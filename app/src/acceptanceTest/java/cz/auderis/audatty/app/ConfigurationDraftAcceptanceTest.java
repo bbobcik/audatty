@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.SavedServerAuthentication;
+import cz.auderis.audatty.settings.FontRenderingMode;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,10 +9,13 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JComboBox;
+import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Rectangle;
+import java.awt.GraphicsEnvironment;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -131,6 +135,45 @@ class ConfigurationDraftAcceptanceTest {
                 return SwingUtilities.convertRectangle(save.getParent(), save.getBounds(), app.frame.getRootPane());
             });
             assertThat(edt(() -> app.frame.getRootPane().getVisibleRect().contains(action))).isTrue();
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldChooseAndInheritFontsInAppearance(boolean group) throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            var family = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()[0];
+            edt(() -> {
+                if (group) app.factory.connectionTree.setSelectionPath(app.factory.connectionTree.getSelectionPath().getParentPath());
+                var tabs = tabs(app);
+                tabs.setSelectedIndex(tabs.indexOfTab("Appearance"));
+                var appearance = tabs.getSelectedComponent();
+                var combos = children(appearance).filter(JComboBox.class::isInstance).map(JComboBox.class::cast).toList();
+                assertThat(combos).hasSize(4);
+                var font = combos.get(0);
+                assertThat(font.isEditable()).isFalse();
+                font.setSelectedItem(family);
+                assertThat(font.getSelectedItem()).isEqualTo(family);
+                @SuppressWarnings("unchecked")
+                var rendering = (JComboBox<FontRenderingMode>) combos.get(3);
+                var rendered = rendering.getRenderer().getListCellRendererComponent(new JList<>(),
+                        FontRenderingMode.CLEAR_TYPE, 0, false, false);
+                assertThat(((JLabel) rendered).getText()).isEqualTo("ClearType");
+                saveButton(app).doClick(0);
+            });
+            assertThat(Files.readString(app.settingsFile)).contains(family);
+            edt(() -> {
+                var appearance = tabs(app).getSelectedComponent();
+                buttons(appearance).filter(button -> "Use inherited".equals(button.getText())
+                        && "Use inherited Font family".equals(button.getAccessibleContext().getAccessibleName()))
+                        .findFirst().orElseThrow().doClick(0);
+                var font = children(appearance).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                        .findFirst().orElseThrow();
+                assertThat(font.getSelectedItem()).isNull();
+                saveButton(app).doClick(0);
+            });
+            assertThat(Files.readString(app.settingsFile)).doesNotContain(family);
         }
     }
 

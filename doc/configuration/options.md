@@ -698,7 +698,9 @@ servers.
 - Validation: Blank inherited value means inherit; blank application value
   becomes `Monospaced`.
 - Current application default: `Monospaced`.
-- UI sections: Group / Visual, Saved server / Visual.
+- UI sections: Application / Appearance, Group / Appearance, Saved server / Appearance.
+- Group and profile editors list installed fonts and retain a saved font even when it is unavailable on this machine.
+- Use the **Use inherited** button to remove a group or profile font override.
 
 ### Font Size
 

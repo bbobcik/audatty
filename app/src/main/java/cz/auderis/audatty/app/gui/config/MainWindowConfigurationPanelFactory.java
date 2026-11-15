@@ -8,6 +8,7 @@ import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
 import cz.auderis.audatty.app.gui.GuiLayouts;
+import cz.auderis.audatty.app.gui.SettingsLabels;
 import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
@@ -29,7 +30,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
-import javax.swing.Icon;
+import javax.swing.DefaultListCellRenderer;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
@@ -37,6 +38,7 @@ import javax.swing.JComponent;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSlider;
@@ -52,6 +54,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
+import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.nio.file.Path;
 import java.util.List;
@@ -202,16 +205,16 @@ public final class MainWindowConfigurationPanelFactory {
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
-        JComboBox<SavedServerAuthentication> authenticationBox = nullableCombo(SavedServerAuthentication.values(), group.authenticationSettings()
-                                                                                                                        .authentication());
+        JComboBox<SavedServerAuthentication> authenticationBox = inheritedCombo(SavedServerAuthentication.values(),
+                group.authenticationSettings().authentication(), SavedServerAuthentication.PASSWORD);
         JTextField keyField = new JTextField(group.authenticationSettings()
                                                   .privateKeyFile(), 18);
         JPanel keyPanel = fileFieldPanel(frame, keyField);
         authenticationBox.addActionListener(event -> keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY));
         keyPanel.setVisible(authenticationBox.getSelectedItem() == SavedServerAuthentication.PUBLIC_KEY);
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
-        addInheritedRow(panel, "Authentication", authenticationBox, "Application default: PASSWORD", () -> authenticationBox.setSelectedItem(null));
-        addInheritedRow(panel, "Private key file", keyPanel, "Application default: none", () -> keyField.setText(""));
+        addInheritedRow(panel, "Authentication", authenticationBox, "Application default: Password", () -> authenticationBox.setSelectedItem(null));
+        addInheritedRow(panel, "Private key file", keyPanel, keyField, "Application default: none", () -> keyField.setText(""));
         model.registerDraft(tabId, () -> {
             var authentication = new InheritableAuthenticationSettings(selectedNullable(authenticationBox), keyField.getText().trim());
             return draft -> {
@@ -260,6 +263,7 @@ public final class MainWindowConfigurationPanelFactory {
             String tabId
     ) {
         JComboBox<McpAccessPreset> mcpAccessPreset = new JComboBox<>(McpAccessPreset.values());
+        mcpAccessPreset.setRenderer(choiceRenderer("None"));
         mcpAccessPreset.setSelectedItem(server.profile()
                                               .mcpAccessPreset());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
@@ -349,7 +353,8 @@ public final class MainWindowConfigurationPanelFactory {
     ) {
         SavedServerProfile profile = server.profile();
         EffectiveConnectionSettings ancestor = controller.ancestorEffectiveSettings(server);
-        JComboBox<SavedServerAuthentication> authenticationBox = nullableCombo(SavedServerAuthentication.values(), profile.authentication());
+        JComboBox<SavedServerAuthentication> authenticationBox = inheritedCombo(
+                SavedServerAuthentication.values(), profile.authentication(), ancestor.authentication());
         JTextField keyField = new JTextField(profile.privateKeyFile(), 24);
         JPanel keyPanel = fileFieldPanel(frame, keyField);
         Runnable updateVisibility = () -> keyPanel.setVisible(selectedAuthentication(authenticationBox, ancestor) == SavedServerAuthentication.PUBLIC_KEY);
@@ -365,11 +370,11 @@ public final class MainWindowConfigurationPanelFactory {
         updateVisibility.run();
 
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
-        addInheritedRow(panel, "Authentication", authenticationBox, "Ancestor value: " + ancestor.authentication(), () -> {
+        addInheritedRow(panel, "Authentication", authenticationBox, "Inherited value: " + SettingsLabels.choice(ancestor.authentication()), () -> {
             authenticationBox.setSelectedItem(null);
             updateVisibility.run();
         });
-        addInheritedRow(panel, "Private key file", keyPanel, ancestor.privateKeyFile()
+        addInheritedRow(panel, "Private key file", keyPanel, keyField, ancestor.privateKeyFile()
                                                                      .isBlank() ? "Ancestor value: none" : "Ancestor value: " + ancestor.privateKeyFile(), () -> keyField.setText(""));
         var enrollment = new JButton("SSH Key Enrollment…");
         enrollment.addActionListener(event -> controller.reviewKeyEnrollment(frame, server));
@@ -451,18 +456,17 @@ public final class MainWindowConfigurationPanelFactory {
     ) {
         AntiIdleSettings antiIdle = server.profile()
                                           .antiIdleSettings();
-        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), server.profile()
-                                                                                    .terminalPreferences()
-                                                                                    .pastePolicy());
         TerminalPreferences ancestor = controller.ancestorTerminalPreferences(server);
+        JComboBox<PastePolicy> pasteBox = inheritedCombo(PastePolicy.values(), server.profile().terminalPreferences().pastePolicy(),
+                ancestor.pastePolicy());
         JCheckBox enabledBox = new JCheckBox();
         enabledBox.setSelected(antiIdle.enabled());
         JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
         JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
         JTextField startupField = new JTextField(server.profile().startupCommand(), 24);
 
-        JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
-        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
+        JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
+        addInheritedRow(panel, "Paste policy", pasteBox, "Inherited value: " + SettingsLabels.choice(ancestor.pastePolicy()), () -> pasteBox.setSelectedItem(null));
         var startup = new JLabel("Startup command");
         startup.setLabelFor(startupField);
         panel.add(startup);
@@ -528,12 +532,14 @@ public final class MainWindowConfigurationPanelFactory {
             String tabId
     ) {
         InheritableTerminalPreferences preferences = current.get();
-        JTextField fontField = new JTextField(nullToEmpty(preferences.fontFamily()), 18);
+        JComboBox<String> fontBox = inheritedCombo(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames(),
+                null, ancestor.fontFamily());
         JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize()
                                                                                                    .toString(), 8);
-        JComboBox<TerminalThemeName> themeBox = nullableCombo(TerminalThemeName.values(), preferences.theme());
-        JComboBox<CursorStyle> cursorBox = nullableCombo(CursorStyle.values(), preferences.cursorStyle());
-        JComboBox<FontRenderingMode> fontRenderingBox = nullableCombo(FontRenderingMode.values(), preferences.fontRenderingMode());
+        JComboBox<TerminalThemeName> themeBox = inheritedCombo(TerminalThemeName.values(), preferences.theme(), ancestor.theme());
+        JComboBox<CursorStyle> cursorBox = inheritedCombo(CursorStyle.values(), preferences.cursorStyle(), ancestor.cursorStyle());
+        JComboBox<FontRenderingMode> fontRenderingBox = inheritedCombo(
+                FontRenderingMode.values(), preferences.fontRenderingMode(), ancestor.fontRenderingMode());
         JTextField scrollbackField = new JTextField(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize()
                                                                                                            .toString(), 8);
         JTextField borderColorField = new JTextField(nullToEmpty(preferences.borderColor()), 8);
@@ -546,14 +552,14 @@ public final class MainWindowConfigurationPanelFactory {
         tintStrengthSlider.setMajorTickSpacing(50);
         tintStrengthSlider.setPaintTicks(true);
         tintStrengthSlider.setPaintLabels(true);
-        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, fontField, fontSizeField, themeBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField);
+        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, fontBox, fontSizeField, themeBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         tintStrengthSlider.addChangeListener(event -> {
             int value = tintStrengthSlider.getValue();
             if (!Integer.valueOf(value).equals(optionalIntegerOrNull(tintStrengthField.getText()))) {
                 tintStrengthField.setText(Integer.toString(value));
             }
         });
-        List<JTextField> previewFields = List.of(fontField, fontSizeField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
+        List<JTextField> previewFields = List.of(borderColorField, borderSizeField, tintColorField, tintStrengthField);
         previewFields.forEach(field -> field.getDocument()
                                             .addDocumentListener((SimpleDocumentListener) visualPreview::repaint));
         themeBox.addActionListener(event -> visualPreview.repaint());
@@ -572,18 +578,29 @@ public final class MainWindowConfigurationPanelFactory {
         JLabel status = new JLabel(owner);
         panel.add(status, "span, wrap");
         JLabel effectiveFont = new JLabel();
+        Runnable updateEffectiveFont = () -> {
+            String family = Objects.requireNonNullElse(selectedNullable(fontBox), ancestor.fontFamily());
+            int size = Objects.requireNonNullElse(optionalIntegerOrNull(fontSizeField.getText()), ancestor.fontSize());
+            effectiveFont.setText(family + " " + size);
+            visualPreview.repaint();
+        };
+        fontBox.addActionListener(event -> updateEffectiveFont.run());
+        fontSizeField.getDocument().addDocumentListener((SimpleDocumentListener) updateEffectiveFont::run);
         panel.add(new JLabel("Effective font"), "");
-        panel.add(effectiveFont, "growx, wrap 2");
-        addInheritedRow(panel, "Font family", fontField, "Ancestor value: " + ancestor.fontFamily(), () -> fontField.setText(""));
+        panel.add(effectiveFont, "growx, wmin 0, wrap 2");
+        addInheritedRow(panel, "Font family", fontBox, "Inherited value: " + ancestor.fontFamily(), () -> fontBox.setSelectedItem(null));
         addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
-        addInheritedRow(panel, "Theme", themeBox, "Ancestor value: " + ancestor.theme(), () -> themeBox.setSelectedItem(null));
-        addInheritedRow(panel, "Cursor", cursorBox, "Ancestor value: " + ancestor.cursorStyle(), () -> cursorBox.setSelectedItem(null));
-        addInheritedRow(panel, "Font rendering", fontRenderingBox, "Ancestor value: " + ancestor.fontRenderingMode(), () -> fontRenderingBox.setSelectedItem(null));
+        addInheritedRow(panel, "Theme", themeBox, "Inherited value: " + SettingsLabels.choice(ancestor.theme()), () -> themeBox.setSelectedItem(null));
+        addInheritedRow(panel, "Cursor", cursorBox, "Inherited value: " + SettingsLabels.choice(ancestor.cursorStyle()), () -> cursorBox.setSelectedItem(null));
+        addInheritedRow(panel, "Font rendering", fontRenderingBox, "Inherited value: " + SettingsLabels.choice(ancestor.fontRenderingMode()), () -> fontRenderingBox.setSelectedItem(null));
         addInheritedRow(panel, "Scrollback", scrollbackField, "Ancestor value: " + ancestor.scrollbackSize(), () -> scrollbackField.setText(""));
-        addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), "Ancestor value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
+        addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), borderColorField,
+                "Inherited value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
         addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
-        addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), "Ancestor value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
-        addInheritedRow(panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), "Ancestor value: " + valueLabel(ancestor.tintStrength()), () -> {
+        addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), tintColorField,
+                "Inherited value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
+        addInheritedRow(panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), tintStrengthField,
+                "Inherited value: " + valueLabel(ancestor.tintStrength()), () -> {
             tintStrengthSlider.setValue(0);
             tintStrengthField.setText("");
         });
@@ -591,7 +608,7 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(visualPreview, "growx, h 96!, wrap 2");
         Runnable reload = () -> {
             InheritableTerminalPreferences saved = current.get();
-            fontField.setText(nullToEmpty(saved.fontFamily()));
+            selectFont(fontBox, saved.fontFamily());
             fontSizeField.setText(Objects.toString(saved.fontSize(), ""));
             themeBox.setSelectedItem(saved.theme());
             cursorBox.setSelectedItem(saved.cursorStyle());
@@ -602,15 +619,13 @@ public final class MainWindowConfigurationPanelFactory {
             tintColorField.setText(nullToEmpty(saved.tintColor()));
             tintStrengthSlider.setValue(saved.tintStrength() == null ? 0 : saved.tintStrength());
             tintStrengthField.setText(Objects.toString(saved.tintStrength(), ""));
-            var effective = saved.applyTo(ancestor);
-            effectiveFont.setText(effective.fontFamily() + " " + effective.fontSize());
+            updateEffectiveFont.run();
             status.setText(owner);
-            visualPreview.repaint();
         };
         reload.run();
         model.registerDraft(tabId, () -> {
             try {
-                var visual = new TerminalVisualPreferences(blankToNull(fontField.getText()), optionalInteger(fontSizeField.getText()),
+                var visual = new TerminalVisualPreferences(selectedNullable(fontBox), optionalInteger(fontSizeField.getText()),
                         selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
                         optionalInteger(scrollbackField.getText()), blankToNull(borderColorField.getText()),
                         optionalInteger(borderSizeField.getText()), blankToNull(tintColorField.getText()),
@@ -619,7 +634,7 @@ public final class MainWindowConfigurationPanelFactory {
             } catch (NumberFormatException failure) {
                 throw new IllegalArgumentException("Font size, scrollback, border size, and tint strength require whole numbers.");
             }
-        }, reload, fontField, fontSizeField, themeBox, cursorBox, fontRenderingBox,
+        }, reload, fontBox, fontSizeField, themeBox, cursorBox, fontRenderingBox,
                 scrollbackField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         return panel;
     }
@@ -630,9 +645,9 @@ public final class MainWindowConfigurationPanelFactory {
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
-        JComboBox<PastePolicy> pasteBox = nullableCombo(PastePolicy.values(), current.get().pastePolicy());
+        JComboBox<PastePolicy> pasteBox = inheritedCombo(PastePolicy.values(), current.get().pastePolicy(), ancestor.pastePolicy());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
-        addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
+        addInheritedRow(panel, "Paste policy", pasteBox, "Inherited value: " + SettingsLabels.choice(ancestor.pastePolicy()), () -> pasteBox.setSelectedItem(null));
         model.registerDraft(tabId, () -> {
             var policy = selectedNullable(pasteBox);
             return draft -> draft.editTerminal(terminal -> withPastePolicy(terminal, policy));
@@ -674,14 +689,39 @@ public final class MainWindowConfigurationPanelFactory {
                 p.tintStrength(), p.parserPluginId());
     }
 
-    private <T> JComboBox<T> nullableCombo(T[] values, T selected) {
-        JComboBox<T> comboBox = new JComboBox<>();
-        comboBox.addItem(null);
-        for (T value : values) {
-            comboBox.addItem(value);
-        }
+    private static <T> JComboBox<T> inheritedCombo(T[] values, T selected, T inherited) {
+        var comboBox = new JComboBox<>(values);
+        comboBox.setRenderer(choiceRenderer("Inherited (" + SettingsLabels.choice(inherited) + ")"));
         comboBox.setSelectedItem(selected);
         return comboBox;
+    }
+
+    private static DefaultListCellRenderer choiceRenderer(String emptyLabel) {
+        return new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean cellHasFocus) {
+                putClientProperty("html.disable", true);
+                return super.getListCellRendererComponent(list, value == null ? emptyLabel : SettingsLabels.choice(value),
+                        index, selected, cellHasFocus);
+            }
+        };
+    }
+
+    private static void selectFont(JComboBox<String> fonts, String family) {
+        if (family != null && !family.isBlank()) {
+            for (int i = 0; i < fonts.getItemCount(); i++) {
+                if (family.equals(fonts.getItemAt(i))) {
+                    fonts.setSelectedIndex(i);
+                    return;
+                }
+            }
+            // A saved profile may have come from a machine with different installed fonts.
+            fonts.addItem(family);
+            fonts.setSelectedItem(family);
+        } else {
+            fonts.setSelectedItem(null);
+        }
     }
 
     @SuppressWarnings("unchecked")
@@ -695,13 +735,30 @@ public final class MainWindowConfigurationPanelFactory {
     }
 
     private void addInheritedRow(JPanel panel, String label, JComponent component, String tooltip, Runnable clearAction) {
-        JButton inheritButton = new JButton(new InheritIcon());
+        addInheritedRow(panel, label, component, component, tooltip, clearAction);
+    }
+
+    private void addInheritedRow(JPanel panel, String label, JComponent component, JComponent input, String tooltip, Runnable clearAction) {
+        JButton inheritButton = new JButton("Use inherited");
         inheritButton.setToolTipText("Use inherited value · " + tooltip);
         inheritButton.getAccessibleContext().setAccessibleName("Use inherited " + label);
-        inheritButton.setPreferredSize(new Dimension(24, 24));
         inheritButton.addActionListener(event -> clearAction.run());
-        panel.add(new JLabel(label), "");
-        panel.add(component, "growx");
+        switch (input) {
+            case JTextField field -> {
+                Runnable refresh = () -> inheritButton.setEnabled(!field.getText().isBlank());
+                field.getDocument().addDocumentListener((SimpleDocumentListener) refresh::run);
+                refresh.run();
+            }
+            case JComboBox<?> box -> {
+                box.addActionListener(event -> inheritButton.setEnabled(box.getSelectedItem() != null));
+                inheritButton.setEnabled(box.getSelectedItem() != null);
+            }
+            default -> throw new IllegalArgumentException("Unsupported inherited field " + input.getClass().getSimpleName());
+        }
+        var caption = new JLabel(label);
+        caption.setLabelFor(input);
+        panel.add(caption);
+        panel.add(component, "growx, wmin 0");
         panel.add(inheritButton, "wrap");
     }
 
@@ -815,31 +872,10 @@ public final class MainWindowConfigurationPanelFactory {
         }
     }
 
-    private static final class InheritIcon implements Icon {
-
-        @Override
-        public void paintIcon(Component component, Graphics graphics, int x, int y) {
-            graphics.setColor(new Color(75, 85, 99));
-            graphics.drawArc(x + 3, y + 3, 10, 10, 45, 270);
-            graphics.drawLine(x + 4, y + 8, x + 2, y + 12);
-            graphics.drawLine(x + 4, y + 8, x + 8, y + 10);
-        }
-
-        @Override
-        public int getIconWidth() {
-            return 16;
-        }
-
-        @Override
-        public int getIconHeight() {
-            return 16;
-        }
-    }
-
     private final class TerminalVisualPreview extends JComponent {
         private static final long serialVersionUID = 1L;
         private final transient TerminalPreferences ancestor;
-        private final transient JTextField fontField;
+        private final transient JComboBox<String> fontBox;
         private final transient JTextField fontSizeField;
         private final transient JComboBox<TerminalThemeName> themeBox;
         private final transient JComboBox<FontRenderingMode> fontRenderingBox;
@@ -851,7 +887,7 @@ public final class MainWindowConfigurationPanelFactory {
 
         private TerminalVisualPreview(
                 TerminalPreferences ancestor,
-                JTextField fontField,
+                JComboBox<String> fontBox,
                 JTextField fontSizeField,
                 JComboBox<TerminalThemeName> themeBox,
                 JComboBox<FontRenderingMode> fontRenderingBox,
@@ -861,7 +897,7 @@ public final class MainWindowConfigurationPanelFactory {
                 JTextField tintStrengthField
         ) {
             this.ancestor = ancestor;
-            this.fontField = fontField;
+            this.fontBox = fontBox;
             this.fontSizeField = fontSizeField;
             this.themeBox = themeBox;
             this.fontRenderingBox = fontRenderingBox;
@@ -881,10 +917,7 @@ public final class MainWindowConfigurationPanelFactory {
                     themeName = ancestor.theme();
                 }
                 TerminalTheme theme = themeName == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
-                String fontFamily = blankToNull(fontField.getText());
-                if (fontFamily == null) {
-                    fontFamily = ancestor.fontFamily();
-                }
+                String fontFamily = Objects.requireNonNullElse(selectedNullable(fontBox), ancestor.fontFamily());
                 FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
                 if (fontRenderingMode == null) {
                     fontRenderingMode = ancestor.fontRenderingMode();

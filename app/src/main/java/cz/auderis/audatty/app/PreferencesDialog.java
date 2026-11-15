@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiLayouts;
+import cz.auderis.audatty.app.gui.SettingsLabels;
 import cz.auderis.audatty.app.gui.config.SettingsTabs;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.McpSettings;
@@ -38,7 +39,6 @@ import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
 import java.lang.reflect.InvocationTargetException;
-import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -649,29 +649,13 @@ public final class PreferencesDialog {
             panel.setOpaque(false);
             ButtonGroup group = new ButtonGroup();
             for (OptionDescriptor<?> option : options) {
-                JRadioButton button = new JRadioButton(humanize(option.value()));
+                JRadioButton button = new JRadioButton(SettingsLabels.choice(option.value()));
                 button.setOpaque(false);
                 button.setActionCommand(option.key().id());
                 group.add(button);
                 panel.add(button);
             }
             return panel;
-        }
-
-        private static String humanize(Object value) {
-            if (value instanceof Enum<?> enumValue) {
-                return Arrays.stream(enumValue.name().toLowerCase(java.util.Locale.ROOT).split("_"))
-                        .map(PreferencesView::capitalize)
-                        .reduce((left, right) -> left + " " + right)
-                        .orElse(enumValue.name());
-            }
-            return String.valueOf(value);
-        }
-
-        private static String capitalize(String value) {
-            return value.isEmpty()
-                    ? value
-                    : Character.toUpperCase(value.charAt(0)) + value.substring(1);
         }
 
         private static void chooseFont(JTextField target) {

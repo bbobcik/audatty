@@ -20,6 +20,7 @@ import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Font;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -95,18 +96,18 @@ class TerminalVisualPreferencesAcceptanceTest {
                         return;
                     }
                     var visual = tabs.getSelectedComponent();
-                    var font = find(visual, JTextField.class, field -> field.getText().equals(
+                    var font = find(visual, JComboBox.class, box -> java.util.Objects.equals(box.getSelectedItem(),
                             target == Target.LEGACY_GROUP ? "Group font" : target == Target.OPENSSH_OVERLAY ? "Overlay font" : "Local font"));
                     var tint = find(visual, JTextField.class, field -> field.getText().equals("70"));
-                    String originalFont = font.getText();
-                    font.setText("Draft font");
+                    String originalFont = (String) font.getSelectedItem();
+                    font.setSelectedItem(Font.DIALOG_INPUT);
                     tint.setText("45");
                     assertContents(settingsPath, before);
                     revert.doClick(0);
-                    assertThat(font.getText()).isEqualTo(originalFont);
+                    assertThat(font.getSelectedItem()).isEqualTo(originalFont);
                     assertThat(tint.getText()).isEqualTo("70");
                     assertContents(settingsPath, before);
-                    font.setText("New font");
+                    font.setSelectedItem(Font.MONOSPACED);
                     if (target == Target.FAILED_SAVE) {
                         write(settingsPath, "{");
                         var dismissed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -123,7 +124,7 @@ class TerminalVisualPreferencesAcceptanceTest {
                             dismissFailure.start();
                             save.doClick(0);
                             assertThat(dismissed).isTrue();
-                            assertThat(font.getText()).isEqualTo("New font");
+                            assertThat(font.getSelectedItem()).isEqualTo(Font.MONOSPACED);
                             var node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
                             var selected = (ServerNode) node.getUserObject();
                             assertThat(selected.profile().terminalPreferences().fontFamily()).isEqualTo(originalFont);
@@ -136,7 +137,7 @@ class TerminalVisualPreferencesAcceptanceTest {
                     save.doClick(0);
                     assertThat(find(frame, JTabbedPane.class, pane -> pane.indexOfTab("Appearance") >= 0)).isSameAs(tabs);
                     assertThat(tabs.getSelectedComponent()).isSameAs(visual);
-                    find(visual, JLabel.class, label -> label.getText().startsWith("New font "));
+                    find(visual, JLabel.class, label -> label.getText().startsWith(Font.MONOSPACED + " "));
                     if (otherDraft != null) {
                         assertThat(otherDraft.getText()).isEqualTo("Team");
                         tabs.setSelectedIndex(tabs.indexOfTab("Terminal"));
@@ -162,19 +163,19 @@ class TerminalVisualPreferencesAcceptanceTest {
             assertThat(profile.terminalPreferences().pastePolicy()).isEqualTo(PastePolicy.PASTE_IMMEDIATELY);
             assertThat(profile.terminalPreferences().parserPluginId()).isEqualTo("fixture-parser");
             if (target == Target.LEGACY_GROUP) {
-                assertThat(group.terminalPreferences().fontFamily()).isEqualTo("New font");
+                assertThat(group.terminalPreferences().fontFamily()).isEqualTo(Font.MONOSPACED);
                 assertThat(group.name()).isEqualTo("Team");
                 assertThat(group.terminalPreferences().tintStrength()).isEqualTo(70);
                 assertThat(group.terminalPreferences().pastePolicy()).isEqualTo(PastePolicy.REJECT_MULTILINE);
                 assertThat(profile).isEqualTo(originalProfile);
                 assertThat(EffectiveConnectionSettings.resolve(saved, List.of(group), group.servers().get(1))
-                        .terminalPreferences().fontFamily()).isEqualTo("New font");
+                        .terminalPreferences().fontFamily()).isEqualTo(Font.MONOSPACED);
                 assertThat(Files.readString(settingsPath)).contains("\"configurationTree\"");
             } else {
                 assertThat(group.terminalPreferences()).isEqualTo(originalGroup.terminalPreferences());
                 var overlay = saved.configurationTree().overlay("ssh-config", "deploy").orElseThrow();
                 assertThat(overlay.terminalPreferences().fontFamily())
-                        .isEqualTo(target == Target.OPENSSH_OVERLAY ? "New font" : "Overlay font");
+                        .isEqualTo(target == Target.OPENSSH_OVERLAY ? Font.MONOSPACED : "Overlay font");
                 assertThat(overlay.terminalPreferences().tintStrength()).isEqualTo(70);
                 assertThat(overlay.presentationTitle()).isEqualTo("Review target");
                 assertThat(saved.configurationTree().overlay("ssh-config", "offline"))
@@ -185,9 +186,9 @@ class TerminalVisualPreferencesAcceptanceTest {
                 assertThat(imported.port()).isEqualTo(2222);
                 assertThat(imported.username()).isEqualTo("remote");
                 assertThat(EffectiveConnectionSettings.resolve(saved, List.of(), imported).terminalPreferences().fontFamily())
-                        .isEqualTo(target == Target.OPENSSH_OVERLAY ? "New font" : "Overlay font");
+                        .isEqualTo(target == Target.OPENSSH_OVERLAY ? Font.MONOSPACED : "Overlay font");
                 assertThat(EffectiveConnectionSettings.resolve(saved, List.of(group), profile).terminalPreferences().fontFamily())
-                        .isEqualTo(target == Target.OPENSSH_OVERLAY ? "Local font" : "New font");
+                        .isEqualTo(target == Target.OPENSSH_OVERLAY ? "Local font" : Font.MONOSPACED);
             }
         } finally {
             System.setProperty("user.home", previousHome);
