@@ -107,6 +107,8 @@ Prefer `project-compact:` recommendations when listed; they keep console output 
   The test records delivery duration, a 10 ms EDT heartbeat sample count and p50/p95, and inbound, capture, and rendered high-water marks in the Gradle test report.
   Timing is informational by default; add `'-Paudatty.sustained.strict=true'` in PowerShell to enforce the local p95 target of 100 ms.
 - Run the application: `.\gradlew.bat :app:run --quiet --stacktrace`
+- Each `:app:run` launch uses a private runtime copy so rebuilding cannot invalidate loaded classes.
+- Restart that instance to pick up a new build.
 - Run the terminal simulator: `.\gradlew.bat :terminal:sim:run --quiet --stacktrace`
 
 The SSH gates require Docker and fail if the four Bash/Zsh authentication cases or the four Vim/less/htop/tmux cases do not execute.

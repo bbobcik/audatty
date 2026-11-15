@@ -1,5 +1,52 @@
+import java.nio.file.Files
+import javax.inject.Inject
+import org.gradle.api.file.FileSystemOperations
+import org.gradle.api.model.ObjectFactory
+import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
+
 plugins {
     id 'application'
+}
+
+abstract class DevelopmentRunClasspath implements BuildService<BuildServiceParameters.None>, AutoCloseable {
+    @Inject abstract FileSystemOperations getFileSystemOperations()
+    @Inject abstract ObjectFactory getObjects()
+
+    private File snapshot
+
+    FileCollection stage(FileCollection runtimeClasspath) {
+        File directory = Files.createTempDirectory('audatty-run-').toRealPath().toFile()
+        snapshot = directory
+        def staged = objects.fileCollection()
+        runtimeClasspath.files.eachWithIndex { File entry, int index ->
+            File destination = new File(directory, "${index}/${entry.name}")
+            fileSystemOperations.copy { spec ->
+                spec.from(entry)
+                spec.into(entry.isDirectory() ? destination : destination.parentFile)
+            }
+            staged.from(destination)
+        }
+        return staged
+    }
+
+    @Override
+    void close() {
+        File directory = snapshot
+        if (directory != null) {
+            fileSystemOperations.delete { spec -> spec.delete(directory) }
+        }
+    }
+}
+
+def developmentRunClasspath = gradle.sharedServices.registerIfAbsent(
+        'audattyDevelopmentRunClasspath', DevelopmentRunClasspath) {}
+tasks.named('run', JavaExec) {
+    usesService(developmentRunClasspath)
+    doFirst { JavaExec launch ->
+        // Recompilation can remove class files before the running JVM loads them.
+        launch.classpath = developmentRunClasspath.get().stage(launch.classpath)
+    }
 }
 
 sourceSets {
