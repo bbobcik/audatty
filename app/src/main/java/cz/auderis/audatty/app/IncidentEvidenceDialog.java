@@ -63,7 +63,8 @@ final class IncidentEvidenceDialog {
                     ? session.terminalPanel.capture(TerminalPanel.CaptureArea.SELECTION).map(capture ->
                     new IncidentEvidence.Item("Terminal selection", Instant.now(), capture.plainText(true, false)))
                     : Optional.empty()));
-            List<CommandRanges.Block> blocks = coordinator.commandRanges();
+            List<CommandRanges.Block> blocks = coordinator.commandRanges().stream()
+                    .filter(CommandRanges.Block::hasOutput).toList();
             for (int index = 0; index < blocks.size(); index++) {
                 var block = blocks.get(index);
                 int number = index + 1;

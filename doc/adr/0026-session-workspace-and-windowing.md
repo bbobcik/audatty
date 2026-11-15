@@ -54,6 +54,24 @@ Hiding the editor or returning the terminal retains that draft, and the main win
 The overview and tree shortcuts work from either terminal window.
 The overview and MCP selection use the last deliberately activated live session across both types of window.
 
+## Desktop Lifecycle
+
+Register `SystemSleepListener` when the platform advertises `APP_EVENT_SYSTEM_SLEEP`.
+The Temurin 25.0.2 Windows 11 runtime advertises this action and `APP_EVENT_USER_SESSION`.
+On suspend, seal the vault and invalidate terminal connection attempts before transport teardown.
+On wake, wait briefly for interfaces to settle and apply the operator's reconnect policy to sessions which were connected before suspend.
+A wake reconnect uses the normal host verification rules with first-use and changed-key prompts disabled.
+Existing authorization for routed sessions, keyboard-interactive authentication, and agent signing remains attempt-scoped.
+Automatically resumed shell sessions obtain their own new transport.
+
+`APP_EVENT_USER_SESSION` is a candidate for replacing polling in the vault's Windows lock monitor after matching lock and session-change behavior has been verified.
+Screen sleep and foreground, hidden, or reopened events describe different operations and should not initiate SSH disconnect or reconnect.
+The Windows runtime does not advertise those events or the OS About, Preferences, and Quit handlers.
+Platforms that expose those handlers could route them through the existing application actions and orderly shutdown.
+Although the Windows runtime advertises sudden termination, allow the application shutdown coordinator to finish the transport, SFTP, and settings cleanup.
+External browsing already uses `Desktop` where available.
+OS file, URI, print, mail, and trash handlers require a separate user workflow to define their behavior.
+
 ## References
 
 - [Java 25 focus requests](https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Component.html#requestFocusInWindow()).

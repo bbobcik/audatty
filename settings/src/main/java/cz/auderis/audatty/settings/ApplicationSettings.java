@@ -25,8 +25,19 @@ public record ApplicationSettings(
         List<InputSequence> inputSequences,
         PresentationSettings presentationSettings,
         List<SensitiveTextEntry> sensitiveTextEntries,
-        UiLayoutSettings uiLayoutSettings
+        UiLayoutSettings uiLayoutSettings,
+        SystemPreferences systemPreferences
 ) {
+
+    public ApplicationSettings(String applicationName, String lastHost, int lastPort, String lastUsername,
+                               String lastPrivateKeyFile, int scrollbackSize, TerminalPreferences terminalPreferences,
+                               ConfigurationTree configurationTree, ConnectionGroup rootGroup, McpSettings mcpSettings,
+                               List<InputSequence> inputSequences, PresentationSettings presentationSettings,
+                               List<SensitiveTextEntry> sensitiveTextEntries, UiLayoutSettings uiLayoutSettings) {
+        this(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile, scrollbackSize, terminalPreferences,
+                configurationTree, rootGroup, mcpSettings, inputSequences, presentationSettings, sensitiveTextEntries,
+                uiLayoutSettings, null);
+    }
 
     public ApplicationSettings(
             String applicationName,
@@ -88,6 +99,9 @@ public record ApplicationSettings(
         }
         if (uiLayoutSettings == null) {
             uiLayoutSettings = UiLayoutSettings.defaults();
+        }
+        if (systemPreferences == null) {
+            systemPreferences = SystemPreferences.defaults();
         }
         scrollbackSize = terminalPreferences.scrollbackSize();
     }
@@ -205,7 +219,7 @@ public record ApplicationSettings(
                 newInputSequences,
                 presentationSettings,
                 sensitiveTextEntries,
-                uiLayoutSettings);
+                uiLayoutSettings, systemPreferences);
     }
 
     /**
@@ -226,7 +240,7 @@ public record ApplicationSettings(
                 inputSequences,
                 presentationSettings,
                 newSensitiveTextEntries,
-                uiLayoutSettings);
+                uiLayoutSettings, systemPreferences);
     }
 
     /**
@@ -247,12 +261,18 @@ public record ApplicationSettings(
                 inputSequences,
                 presentationSettings,
                 sensitiveTextEntries,
-                newUiLayoutSettings);
+                newUiLayoutSettings, systemPreferences);
     }
 
     public ApplicationSettings withConfigurationTree(ConfigurationTree tree) {
         return new ApplicationSettings(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile,
                 scrollbackSize, terminalPreferences, tree, rootGroup, mcpSettings, inputSequences, presentationSettings,
-                sensitiveTextEntries, uiLayoutSettings);
+                sensitiveTextEntries, uiLayoutSettings, systemPreferences);
+    }
+
+    public ApplicationSettings withSystemPreferences(SystemPreferences preferences) {
+        return new ApplicationSettings(applicationName, lastHost, lastPort, lastUsername, lastPrivateKeyFile,
+                scrollbackSize, terminalPreferences, configurationTree, rootGroup, mcpSettings, inputSequences,
+                presentationSettings, sensitiveTextEntries, uiLayoutSettings, preferences);
     }
 }

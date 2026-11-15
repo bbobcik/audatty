@@ -167,7 +167,8 @@ final class SessionSearchDialog {
                 skipped++;
                 continue;
             }
-            var blocks = query.commands() || query.failures() ? session.coordinator.commandRanges() : List.<CommandRanges.Block>of();
+            var blocks = query.commands() || query.failures() ? session.coordinator.commandRanges().stream()
+                    .filter(CommandRanges.Block::hasOutput).toList() : List.<CommandRanges.Block>of();
             if (query.failures()) {
                 if (query.text().isBlank() || identityMatches) addFailures(session, blocks, epoch, current, matches);
                 continue;

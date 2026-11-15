@@ -1,24 +1,36 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.terminal.core.TerminalCapture;
+import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
+import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 
 import java.time.Instant;
 import java.util.ArrayDeque;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Bounded marker positions, scoped to the current connection attempt. */
 final class CommandRanges {
     private static final int LIMIT = 100;
+    private static final int PREVIEW_CELLS = 256;
 
     record Position(long epoch, long line, int column) {
-        TerminalCapture.Point point() {
-            return new TerminalCapture.Point(line, column);
+        boolean precedes(Position other) {
+            return epoch == other.epoch && (line < other.line || (line == other.line && column < other.column));
         }
     }
 
-    record Block(Position command, Position output, Position end, Integer exitCode, Instant completedAt) {}
+    record Block(Position command, Position output, Position end, Integer exitCode, Instant completedAt) {
+        boolean hasOutput() {
+            return !output.equals(end);
+        }
+    }
+
+    record Preview(TerminalCapture capture, boolean truncated) {}
+
+    private record Bounds(TerminalCapture.Point start, TerminalCapture.Point end) {}
 
     private final ArrayDeque<Block> completed = new ArrayDeque<>();
     private Position command;
@@ -39,20 +51,22 @@ final class CommandRanges {
                 }
                 output = position;
             }
-            case "D" -> {
-                if (output != null && position != null && position.epoch() == output.epoch()
-                        && (position.line() > output.line()
-                        || (position.line() == output.line() && position.column() > output.column()))) {
-                    completed.addLast(new Block(command != null && command.epoch() == output.epoch() ? command : null,
-                            output, position, exitCode(values.get("parameters")), observedAt));
-                    if (completed.size() > LIMIT) {
-                        completed.removeFirst();
-                    }
-                }
-                abandon();
-            }
+            case "D" -> complete(position, exitCode(values.get("parameters")), observedAt);
             default -> abandon();
         }
+    }
+
+    private void complete(Position end, Integer exitCode, Instant observedAt) {
+        if (output != null && end != null) {
+            Position start = command != null && command.precedes(output) ? command : null;
+            if (output.precedes(end) || (output.equals(end) && start != null)) {
+                completed.addLast(new Block(start, output, end, exitCode, observedAt));
+                if (completed.size() > LIMIT) {
+                    completed.removeFirst();
+                }
+            }
+        }
+        abandon();
     }
 
     private void abandon() {
@@ -69,12 +83,73 @@ final class CommandRanges {
         return List.copyOf(completed);
     }
 
-    static java.util.Optional<TerminalCapture> sample(cz.auderis.audatty.terminal.core.TerminalScreen screen,
-                                                    Position from, Position until) {
-        if (from == null || until == null || from.epoch() != until.epoch()
-                || from.epoch() != screen.captureEpoch() || screen.alternateScreen()
-                || from.line() > until.line() || (from.line() == until.line() && from.column() >= until.column())) {
-            return java.util.Optional.empty();
+    static Optional<TerminalCapture> sample(TerminalScreen screen, Position from, Position until) {
+        return bounds(screen, from, until)
+                .flatMap(range -> TerminalCapture.sample(screen, range.start(), range.end(), false));
+    }
+
+    static Optional<TerminalTextMatch> revealMatch(TerminalScreen screen, Block block) {
+        return bounds(screen, block.command(), block.output())
+                .or(() -> bounds(screen, block.output(), block.end()))
+                .map(range -> {
+                    var start = range.start();
+                    int right = start.line() == range.end().line() ? range.end().column()
+                            : screen.capturableLineColumns(start.line()) - 1;
+                    while (right > start.column()) {
+                        var cell = screen.lineCellAt(right, start.line());
+                        if (cell.width() == 0 || !TerminalCapture.visibleText(cell).isBlank()) {
+                            break;
+                        }
+                        right--;
+                    }
+                    return new TerminalTextMatch(start.line(), start.column(), right);
+                });
+    }
+
+    /** Reads the first logical line, up to a fixed number of cells, without retaining it with the markers. */
+    static Optional<Preview> commandPreview(TerminalScreen screen, Block block) {
+        return bounds(screen, block.command(), block.output()).flatMap(range -> preview(screen, range));
+    }
+
+    private static Optional<Preview> preview(TerminalScreen screen, Bounds range) {
+        long line = range.start().line();
+        int left = range.start().column();
+        int remaining = PREVIEW_CELLS;
+        while (line < range.end().line()) {
+            int columns = screen.capturableLineColumns(line);
+            if (remaining <= columns - left || !screen.isSoftWrappedLine(line)) {
+                int right = Math.min(columns, left + remaining) - 1;
+                return preview(screen, range.start(), line, right, true);
+            }
+            remaining -= columns - left;
+            line++;
+            left = 0;
+        }
+        int right = Math.min(range.end().column(), left + remaining - 1);
+        return preview(screen, range.start(), line, right, right < range.end().column());
+    }
+
+    private static Optional<Preview> preview(TerminalScreen screen, TerminalCapture.Point start,
+                                             long endLine, int endColumn, boolean truncated) {
+        return TerminalCapture.sample(screen, start, new TerminalCapture.Point(endLine, endColumn), false)
+                .map(capture -> new Preview(capture, truncated));
+    }
+
+    private static Optional<Bounds> bounds(TerminalScreen screen, Position from, Position until) {
+        if (from == null || until == null || !from.precedes(until)
+                || from.epoch() != screen.captureEpoch() || screen.alternateScreen()) {
+            return Optional.empty();
+        }
+        long firstLine = from.line();
+        int firstColumn = from.column();
+        int firstWidth = screen.capturableLineColumns(firstLine);
+        if (firstWidth == 0) {
+            return Optional.empty();
+        }
+        // A marker after a cell at the right margin can point at the pending wrap column.
+        if (firstColumn == firstWidth && firstLine < until.line()) {
+            firstLine++;
+            firstColumn = 0;
         }
         long lastLine = until.line();
         int lastColumn = until.column() - 1;
@@ -82,7 +157,13 @@ final class CommandRanges {
             lastLine--;
             lastColumn = screen.capturableLineColumns(lastLine) - 1;
         }
-        return TerminalCapture.sample(screen, from.point(), new TerminalCapture.Point(lastLine, lastColumn), false);
+        if (firstLine > lastLine || (firstLine == lastLine && firstColumn > lastColumn)
+                || firstColumn < 0 || firstColumn >= screen.capturableLineColumns(firstLine)
+                || lastColumn < 0 || lastColumn >= screen.capturableLineColumns(lastLine)) {
+            return Optional.empty();
+        }
+        return Optional.of(new Bounds(new TerminalCapture.Point(firstLine, firstColumn),
+                new TerminalCapture.Point(lastLine, lastColumn)));
     }
 
     private static Position parsePosition(Map<String, String> values) {

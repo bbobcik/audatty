@@ -27,4 +27,10 @@ public interface SshShellSessionConnector {
             TerminalSize initialSize,
             SshShellSessionListener listener
     ) throws IOException;
+
+    /** Opens a shell using existing trust and credentials without requesting any user interaction. */
+    default SshShellSession connectWithoutPrompts(SshConnectionParameters parameters, TerminalSize initialSize,
+                                                 SshShellSessionListener listener) throws IOException {
+        throw new IOException("This SSH connector requires user interaction. Open the connection manually.");
+    }
 }

@@ -7,14 +7,21 @@ import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.SettingsLabels;
 import cz.auderis.audatty.app.gui.config.SettingsTabs;
 import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.corusco.core.form.AbstractObservableCompositeFormModel;
+import cz.auderis.corusco.core.form.TextFieldModel;
 import cz.auderis.corusco.core.key.FieldKey;
 import cz.auderis.corusco.core.key.ResourceKey;
 import cz.auderis.corusco.core.meta.OptionDescriptor;
+import cz.auderis.corusco.core.problem.Problem;
+import cz.auderis.corusco.core.problem.ProblemCode;
+import cz.auderis.corusco.core.problem.ProblemSet;
+import cz.auderis.corusco.core.problem.ProblemSeverity;
+import cz.auderis.corusco.core.problem.ProblemTarget;
 import cz.auderis.corusco.core.resource.Resources;
 import cz.auderis.corusco.swing.behavior.BehaviorScope;
 import cz.auderis.corusco.swing.binding.Binding;
@@ -78,6 +85,9 @@ public final class PreferencesDialog {
             resource(ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, "Font rendering"),
             resource(ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, "Scrollback lines"),
             resource(ApplicationShellPreferencesEditResources.PASTE_POLICY_LABEL, "Paste policy"),
+            resource(ApplicationSystemPreferencesEditResources.WAKE_POLICY_LABEL, "After system sleep"),
+            resource(ApplicationSystemPreferencesEditResources.FIRST_CODES_LABEL, "Category 1"),
+            resource(ApplicationSystemPreferencesEditResources.SECOND_CODES_LABEL, "Category 2"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_FAMILY_LABEL, "Title font"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_SIZE_LABEL, "Title font size"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_FACE_LABEL, "Title font style"),
@@ -130,6 +140,7 @@ public final class PreferencesDialog {
             ApplicationVisualPreferencesEditBindings.install(view, session.visual(), formScope);
             ApplicationShellPreferencesEditBindings.install(view, session.shell(), formScope);
             ApplicationWorkspacePreferencesEditBindings.install(view, session.workspace(), formScope);
+            ApplicationSystemPreferencesEditBindings.install(view, session.system(), formScope);
             ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
             ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 
@@ -214,6 +225,7 @@ public final class PreferencesDialog {
         private final ApplicationVisualPreferencesEditFormModel visual;
         private final ApplicationShellPreferencesEditFormModel shell;
         private final ApplicationWorkspacePreferencesEditFormModel workspace;
+        private final ApplicationSystemPreferencesEditFormModel system;
         private final ApplicationPresentationPreferencesEditFormModel presentation;
         private final ApplicationMcpPreferencesEditFormModel mcp;
 
@@ -222,14 +234,16 @@ public final class PreferencesDialog {
                 ApplicationVisualPreferencesEditFormModel visual,
                 ApplicationShellPreferencesEditFormModel shell,
                 ApplicationWorkspacePreferencesEditFormModel workspace,
+                ApplicationSystemPreferencesEditFormModel system,
                 ApplicationPresentationPreferencesEditFormModel presentation,
                 ApplicationMcpPreferencesEditFormModel mcp
         ) {
-            super(visual, shell, workspace, presentation, mcp);
+            super(visual, shell, workspace, system, presentation, mcp);
             this.original = original;
             this.visual = visual;
             this.shell = shell;
             this.workspace = workspace;
+            this.system = system;
             this.presentation = presentation;
             this.mcp = mcp;
         }
@@ -254,6 +268,7 @@ public final class PreferencesDialog {
                     new ApplicationWorkspacePreferencesEditFormModel(new ApplicationWorkspacePreferencesEdit(
                             chrome.manager(), chrome.detailedStatus(),
                             layout.rememberConnectionTreeExpansion(), layout.showFirstOpenSshAliasOnly())),
+                    new ApplicationSystemPreferencesEditFormModel(ApplicationSystemPreferencesEdit.from(settings.systemPreferences())),
                     new ApplicationPresentationPreferencesEditFormModel(new ApplicationPresentationPreferencesEdit(
                             presentationSettings.titleFontFamily(),
                             presentationSettings.titleFontSize(),
@@ -271,6 +286,10 @@ public final class PreferencesDialog {
 
         ApplicationWorkspacePreferencesEditFormModel workspace() {
             return workspace;
+        }
+
+        ApplicationSystemPreferencesEditFormModel system() {
+            return system;
         }
 
         ApplicationVisualPreferencesEditFormModel visual() {
@@ -335,7 +354,24 @@ public final class PreferencesDialog {
                     original.inputSequences(),
                     presentationSettings,
                     original.sensitiveTextEntries())
-                    .withUiLayoutSettings(workspaceLayout(original.uiLayoutSettings(), workspaceResult));
+                    .withUiLayoutSettings(workspaceLayout(original.uiLayoutSettings(), workspaceResult))
+                    .withSystemPreferences(system.toResult().toPreferences());
+        }
+
+        @Override
+        protected ProblemSet validationProblems() {
+            return exitCodeProblems(system.firstCodes).addAll(exitCodeProblems(system.secondCodes));
+        }
+
+        private static ProblemSet exitCodeProblems(TextFieldModel<ApplicationSystemPreferencesEdit, String> field) {
+            try {
+                new CommandHistorySettings.ExitHighlight(field.value(), "#000000");
+                return ProblemSet.empty();
+            } catch (IllegalArgumentException invalidCodes) {
+                return ProblemSet.of(Problem.validation(ProblemCode.of("preferences/application/system/exit-codes"),
+                        ProblemSeverity.ERROR, new ProblemTarget.Field<>(field.fieldKey()),
+                        "Enter comma-separated exit codes or ascending ranges from 0 to 255."));
+            }
         }
 
         private static UiLayoutSettings workspaceLayout(UiLayoutSettings layout, ApplicationWorkspacePreferencesEdit preferences) {
@@ -352,6 +388,7 @@ public final class PreferencesDialog {
             implements ApplicationVisualPreferencesEditView,
             ApplicationShellPreferencesEditView,
             ApplicationWorkspacePreferencesEditView,
+            ApplicationSystemPreferencesEditView,
             ApplicationPresentationPreferencesEditView,
             ApplicationMcpPreferencesEditView {
 
@@ -375,6 +412,11 @@ public final class PreferencesDialog {
         private final JCheckBox statusBarVisible = new JCheckBox("Show status bar");
         private final JCheckBox rememberTreeExpansion = new JCheckBox("Remember expanded branches");
         private final JCheckBox firstOpenSshAliasOnly = new JCheckBox("Show one alias per OpenSSH host");
+        private final JComponent wakePolicy = radioPanel(ApplicationSystemPreferencesEditOptions.WAKE_POLICY_DESCRIPTORS);
+        private final JTextField firstCodes = new JTextField(18);
+        private final JTextField firstColor = new JTextField(8);
+        private final JTextField secondCodes = new JTextField(18);
+        private final JTextField secondColor = new JTextField(8);
         private final JTextField titleFontFamily = new JTextField(18);
         private final JTextField titleFontSize = new JTextField(6);
         private final JTextField titleFontFace = new JTextField(18);
@@ -401,6 +443,7 @@ public final class PreferencesDialog {
             tabs.addPage("Appearance", visualPanel(), true);
             tabs.addPage("Terminal", shellPanel(), true);
             tabs.addPage("Workspace", workspacePanel(), true);
+            tabs.addPage("System", systemPanel(), true);
             tabs.addPage("Presentation", presentationPanel(), true);
             tabs.addPage("AI Access", mcpPanel(), true);
             add(tabs, BorderLayout.CENTER);
@@ -443,6 +486,10 @@ public final class PreferencesDialog {
             targets.put(ApplicationVisualPreferencesEditFields.SCROLLBACK_SIZE.asFieldKey(), scrollbackSize);
             targets.put(ApplicationVisualPreferencesEditFields.TERMINAL_PADDING.asFieldKey(), terminalPadding);
             targets.put(ApplicationShellPreferencesEditFields.PASTE_POLICY, pastePolicy);
+            targets.put(ApplicationSystemPreferencesEditFields.FIRST_CODES.asFieldKey(), firstCodes);
+            targets.put(ApplicationSystemPreferencesEditFields.FIRST_COLOR.asFieldKey(), firstColor);
+            targets.put(ApplicationSystemPreferencesEditFields.SECOND_CODES.asFieldKey(), secondCodes);
+            targets.put(ApplicationSystemPreferencesEditFields.SECOND_COLOR.asFieldKey(), secondColor);
             targets.put(ApplicationPresentationPreferencesEditFields.TITLE_FONT_FAMILY.asFieldKey(), titleFontFamily);
             targets.put(ApplicationPresentationPreferencesEditFields.TITLE_FONT_SIZE.asFieldKey(), titleFontSize);
             targets.put(ApplicationPresentationPreferencesEditFields.TITLE_FOREGROUND_COLOR.asFieldKey(), titleForegroundColor);
@@ -480,6 +527,11 @@ public final class PreferencesDialog {
         @Override public JCheckBox statusBarVisibleBox() { return statusBarVisible; }
         @Override public JCheckBox rememberTreeExpansionBox() { return rememberTreeExpansion; }
         @Override public JCheckBox firstOpenSshAliasOnlyBox() { return firstOpenSshAliasOnly; }
+        @Override public JComponent wakePolicyGroup() { return wakePolicy; }
+        @Override public JTextField firstCodesField() { return firstCodes; }
+        @Override public JTextField firstColorField() { return firstColor; }
+        @Override public JTextField secondCodesField() { return secondCodes; }
+        @Override public JTextField secondColorField() { return secondColor; }
 
         @Override
         public JComponent cursorStyleGroup() {
@@ -594,6 +646,39 @@ public final class PreferencesDialog {
             var label = new JLabel(title);
             label.setFont(label.getFont().deriveFont(Font.BOLD));
             return label;
+        }
+
+        private JPanel systemPanel() {
+            var panel = sectionPanel();
+            wakePolicy.setLayout(new MigLayout("insets 0, wrap 1", "", "[]0[]0[]"));
+            addRow(panel, ApplicationSystemPreferencesEditResources.WAKE_POLICY_LABEL, wakePolicy);
+            if (!SystemSleepCoordinator.isSupported()) {
+                panel.add(new JLabel(SystemSleepCoordinator.UNAVAILABLE), "skip 1, wmin 0, wrap");
+            }
+            panel.add(sectionTitle("Command History timestamp colors"), "span, gaptop 12, wrap");
+            addExitHighlight(panel, ApplicationSystemPreferencesEditResources.FIRST_CODES_LABEL, firstCodes, firstColor);
+            addExitHighlight(panel, ApplicationSystemPreferencesEditResources.SECOND_CODES_LABEL, secondCodes, secondColor);
+            panel.add(new JLabel("Use codes or ranges such as 3, 128-255. Leave codes blank to disable a category."),
+                    "span, wmin 0, wrap");
+            return panel;
+        }
+
+        private void addExitHighlight(JPanel panel, ResourceKey<String> labelKey, JTextField codes, JTextField color) {
+            var caption = resources.require(labelKey);
+            var label = new JLabel(caption);
+            label.setLabelFor(codes);
+            codes.getAccessibleContext().setAccessibleName(caption + " exit codes");
+            color.getAccessibleContext().setAccessibleName(caption + " timestamp color");
+            var fields = new JPanel(GuiLayouts.inlineField());
+            fields.setOpaque(false);
+            fields.add(codes, "growx");
+            fields.add(color);
+            var choose = new JButton("Color…");
+            choose.getAccessibleContext().setAccessibleName("Choose " + caption.toLowerCase(java.util.Locale.ROOT) + " color");
+            choose.addActionListener(_ -> chooseColor(color));
+            fields.add(choose);
+            panel.add(label);
+            panel.add(fields, "growx, wmin 0, wrap");
         }
 
         private JPanel presentationPanel() {

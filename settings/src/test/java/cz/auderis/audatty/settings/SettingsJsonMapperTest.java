@@ -16,6 +16,24 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class SettingsJsonMapperTest {
+    @Test
+    void defaultsAndPreservesSystemPreferencesAcrossUnrelatedSettingsChanges() throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+        var settings = mapper.readValue("""
+                {"applicationName":"Audatty","lastPort":22}
+                """, ApplicationSettings.class);
+        assertThat(settings.systemPreferences()).isEqualTo(SystemPreferences.defaults());
+
+        var preferences = new SystemPreferences(SystemPreferences.WakePolicy.IF_IP_UNCHANGED,
+                new CommandHistorySettings(new CommandHistorySettings.ExitHighlight("7, 11-13", "#1A4E80"), null));
+        var changed = settings.withSystemPreferences(preferences)
+                .withInputSequences(List.of(new InputSequence("probe", "Check", "true")))
+                .withUiLayoutSettings(UiLayoutSettings.defaults());
+        var readBack = mapper.readValue(mapper.writeValueAsString(changed), ApplicationSettings.class);
+
+        assertThat(readBack.systemPreferences()).isEqualTo(preferences);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {
         """

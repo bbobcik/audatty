@@ -308,6 +308,9 @@ public final class MainWindowFactory {
             @Override public void windowClosed(WindowEvent event) { sensitiveTextVault.lock(); }
         });
         VaultScreenLock.install(frame, sensitiveTextVault);
+        SystemSleepCoordinator.install(frame, () -> settings.systemPreferences().wakePolicy(),
+                () -> sessions.stream().map(session -> session.coordinator).toList(),
+                shutdown::acceptsSessions, sensitiveTextVault::lock);
         frame.setLocationByPlatform(true);
         frame.pack();
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
@@ -774,7 +777,7 @@ public final class MainWindowFactory {
         captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(session ->
                 TerminalCaptureDialog.show(frame, session.terminalPanel, session.title)));
         commandHistoryAction = action("Command History…", () -> selectedSession().ifPresent(session ->
-                CommandNavigationDialog.show(frame, session)));
+                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory())));
         pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
@@ -1314,7 +1317,8 @@ public final class MainWindowFactory {
                 workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
                 workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
-        window.addSessionAction(workspaceAction("Command History…", () -> CommandNavigationDialog.show(window, session)));
+        window.addSessionAction(workspaceAction("Command History…",
+                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory())));
         var overview = workspaceAction("Session Overview…", () -> showSessionOverview(mainFrame));
         var focusTree = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(mainFrame));
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);
@@ -1477,7 +1481,8 @@ public final class MainWindowFactory {
                                        var candidate = new ApplicationSettings(latest.applicationName(), parameters.host(), parameters.port(), parameters.username(), privateKeyFile(parameters), latest.scrollbackSize(), latest.terminalPreferences(), latest.configurationTree()
                                                .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                                                .withVirtualServerOverlays(virtualServerOverlays()), latest.mcpSettings(), latest.inputSequences(), latest.presentationSettings(), latest.sensitiveTextEntries())
-                                               .withUiLayoutSettings(latest.uiLayoutSettings());
+                                               .withUiLayoutSettings(latest.uiLayoutSettings())
+                                               .withSystemPreferences(latest.systemPreferences());
                                        settingsStore.save(candidate);
                                        settings = candidate;
                                        log.debug("Remembered last ad-hoc connection target host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -4623,7 +4628,8 @@ public final class MainWindowFactory {
             settings = new ApplicationSettings(settings.applicationName(), settings.lastHost(), settings.lastPort(), settings.lastUsername(), settings.lastPrivateKeyFile(), settings.scrollbackSize(), settings.terminalPreferences(), settings.configurationTree()
                                                                                                                                                                                                                                                 .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                                                                                                                                                                                                                                                 .withVirtualServerOverlays(virtualServerOverlays()), settings.mcpSettings(), settings.inputSequences(), settings.presentationSettings(), settings.sensitiveTextEntries())
-                    .withUiLayoutSettings(currentUiLayoutSettings(frame));
+                    .withUiLayoutSettings(currentUiLayoutSettings(frame))
+                    .withSystemPreferences(settings.systemPreferences());
             settingsStore.save(settings);
             log.info("Connection profile settings saved groupCount={} serverCount={}", settings.rootGroup()
                                                                                                .groups()

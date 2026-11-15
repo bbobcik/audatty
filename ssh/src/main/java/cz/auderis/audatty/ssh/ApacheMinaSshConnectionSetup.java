@@ -43,8 +43,18 @@ public final class ApacheMinaSshConnectionSetup {
         this.hostKeyPolicy = hostKeyPolicy;
     }
 
-    ApacheMinaSshTransport openShell(SshConnectionParameters parameters, ShellConnectionEvents events) throws IOException {
-        return authenticate(parameters, SshSessionAuthentication.Purpose.SHELL, events);
+    private enum HostTrust { INTERACTIVE, CONFIGURED, PIN_REQUIRED }
+
+    ApacheMinaSshTransport openShell(SshConnectionParameters parameters, boolean withoutPrompts,
+                                    ShellConnectionEvents events) throws IOException {
+        var purpose = SshSessionAuthentication.Purpose.SHELL;
+        if (!withoutPrompts) return authenticate(parameters, purpose, events);
+        if (parameters.reviewedRoute() != null
+                || !(parameters.authentication() instanceof SshAuthentication.PublicKeyFile key)
+                || key.passphrasePrompt() != null) {
+            throw new SshAuthenticationException("This session requires interactive authentication. Open it manually.");
+        }
+        return authenticate(parameters, purpose, events, null, HostTrust.CONFIGURED, null, UNCONDITIONAL, null, null);
     }
 
     ChannelLease<SftpClient> openSftp(SshConnectionParameters parameters) throws IOException {
@@ -63,7 +73,7 @@ public final class ApacheMinaSshConnectionSetup {
             throw new IllegalArgumentException("A pinned probe requires a direct connection and a reviewed host fingerprint");
         }
         var transport = authenticate(parameters, SshSessionAuthentication.Purpose.PROBE, ShellConnectionEvents.NONE,
-                null, true, hostFingerprint, permitted, null, null);
+                null, HostTrust.PIN_REQUIRED, hostFingerprint, permitted, null, null);
         return openChannel(transport, session -> session.createExecChannel(command));
     }
 
@@ -128,12 +138,13 @@ public final class ApacheMinaSshConnectionSetup {
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
                                                ShellConnectionEvents events, String expectedFingerprint,
                                                boolean requireKnownHost) throws IOException {
-        return authenticate(parameters, purpose, events, expectedFingerprint, requireKnownHost, null, UNCONDITIONAL, null, null);
+        var trust = requireKnownHost ? HostTrust.PIN_REQUIRED : HostTrust.INTERACTIVE;
+        return authenticate(parameters, purpose, events, expectedFingerprint, trust, null, UNCONDITIONAL, null, null);
     }
 
     private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
                                                ShellConnectionEvents events, String expectedFingerprint,
-                                               boolean requireKnownHost, String hostFingerprint, BooleanSupplier permitted,
+                                               HostTrust trust, String hostFingerprint, BooleanSupplier permitted,
                                                RoutedHop routed, ChannelDirectTcpip channel) throws IOException {
         checkInterrupted();
         requireApproval(permitted);
@@ -152,9 +163,9 @@ public final class ApacheMinaSshConnectionSetup {
             client.setServerKeyVerifier((_, _, key) -> {
                 try {
                     requireApproval(permitted);
-                    var result = requireKnownHost
-                            ? hostKeyPolicy.verifyKnownHost(parameters.host(), parameters.port(), key)
-                            : hostKeyPolicy.verify(parameters.host(), parameters.port(), key);
+                    var result = trust == HostTrust.INTERACTIVE
+                            ? hostKeyPolicy.verify(parameters.host(), parameters.port(), key)
+                            : hostKeyPolicy.verifyKnownHost(parameters.host(), parameters.port(), key);
                     verification.set(result);
                     if (routed != null && (!result.accepted()
                             || !routed.target().verifiedHostFingerprint().equals(result.identity().keyDetails().fingerprint()))) {
@@ -168,7 +179,7 @@ public final class ApacheMinaSshConnectionSetup {
                     if (hostFingerprint != null && !hostFingerprint.equals(result.identity().keyDetails().fingerprint())) {
                         return false;
                     }
-                    return result.accepted() && (!requireKnownHost || result.status() == HostKeyVerificationStatus.KNOWN_MATCH);
+                    return result.accepted() && (trust != HostTrust.PIN_REQUIRED || result.status() == HostKeyVerificationStatus.KNOWN_MATCH);
                 } catch (IOException | IllegalStateException failure) {
                     phase.set(SshRouteException.Stage.HOST_KEY);
                     log.warn("SSH host-key verification failed purpose={} type={}", purpose, failure.getClass().getSimpleName());
@@ -260,7 +271,7 @@ public final class ApacheMinaSshConnectionSetup {
                 }
                 boolean last = index == targets.size() - 1;
                 var transport = authenticate(last ? destination : hop.target().connectionParameters(), purpose,
-                        last ? events : ShellConnectionEvents.NONE, null, true, null, UNCONDITIONAL, hop, channel);
+                        last ? events : ShellConnectionEvents.NONE, null, HostTrust.PIN_REQUIRED, null, UNCONDITIONAL, hop, channel);
                 resources.add(transport);
                 verified.add(transport.binding().verifiedPath().getFirst());
                 if (last) {

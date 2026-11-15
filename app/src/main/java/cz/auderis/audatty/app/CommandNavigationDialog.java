@@ -1,121 +1,174 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.terminal.core.TerminalCapture;
-import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import net.miginfocom.swing.MigLayout;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.JButton;
 import javax.swing.JLabel;
-import javax.swing.JList;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
-import javax.swing.ListSelectionModel;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.Component;
+import java.time.Clock;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.stream.IntStream;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
 
 /** Navigates marker-backed ranges that can still be resolved in the current screen. */
 final class CommandNavigationDialog {
+    private static final Logger LOG = LoggerFactory.getLogger(CommandNavigationDialog.class);
+
+    private enum Failure {
+        SESSION_CHANGED("The session changed. Close this history and open it again."),
+        BLOCK_UNAVAILABLE("A selected range is no longer available. Select directly in the terminal."),
+        CAPTURE_TOO_LARGE("The capture is too large. Select fewer command blocks.");
+
+        private final String guidance;
+
+        Failure(String guidance) {
+            this.guidance = guidance;
+        }
+    }
+
     private CommandNavigationDialog() {}
 
-    static void show(Component owner, ActiveSessionNode session) {
-        List<CommandRanges.Block> blocks = session.coordinator.commandRanges();
-        String[] labels = IntStream.range(0, blocks.size()).mapToObj(index -> {
-            var range = blocks.get(index);
-            return "Command " + (index + 1) + "  •  Exit " + (range.exitCode() == null ? "unknown" : range.exitCode())
-                    + "  •  " + range.completedAt();
-        }).toArray(String[]::new);
-        var list = new JList<>(labels);
-        list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        list.setVisibleRowCount(10);
-        var message = new JLabel(labels.length == 0
-                ? "No command ranges. Use manual capture or enable OSC 133 in your shell."
-                : "Select one or more command ranges.");
+    static void show(Component owner, ActiveSessionNode session, CommandHistorySettings settings) {
+        var blocks = session.coordinator.commandRanges();
+        var currentAttempt = session.coordinator.captureEvidenceTarget();
+        var table = new CommandHistoryTable(blocks, session.terminalPanel.screen(), currentAttempt, settings,
+                Clock.systemDefaultZone(), Locale.getDefault(Locale.Category.FORMAT));
+        var message = new JLabel(blocks.isEmpty()
+                ? "No command ranges. Enable OSC 133 shell integration or use manual capture."
+                : "Select commands to reveal or preview their terminal ranges.");
         var reveal = new JButton("Show in Terminal");
         var preview = new JButton("Preview Capture");
         var failures = new JButton("Next Failure");
-        var screen = session.terminalPanel.screen();
-        var currentAttempt = session.coordinator.captureEvidenceTarget();
-        reveal.addActionListener(event -> {
-            int selected = list.getSelectedIndex();
-            if (selected < 0 || !currentAttempt.getAsBoolean()) {
-                message.setText("The session changed. Close this history and open it again.");
-                return;
-            }
-            var block = blocks.get(selected);
-            var position = block.command() == null ? block.output() : block.command();
-            if (position.epoch() != screen.captureEpoch() || !session.terminalPanel.revealTextMatch(
-                    new TerminalTextMatch(position.line(), position.column(), position.column()))) {
-                message.setText("This range is no longer available. Select directly in the terminal.");
-            } else {
-                var dialog = javax.swing.SwingUtilities.getWindowAncestor(reveal);
-                if (dialog != null) dialog.dispose();
-            }
+        reveal.setEnabled(false);
+        preview.setEnabled(false);
+        failures.setEnabled(blocks.stream().anyMatch(CommandNavigationDialog::failed));
+        table.getSelectionModel().addListSelectionListener(event -> {
+            boolean hasSelection = table.getSelectedRow() >= 0;
+            reveal.setEnabled(hasSelection);
+            preview.setEnabled(hasSelection);
         });
-        failures.addActionListener(event -> {
-            for (int offset = 1; offset <= blocks.size(); offset++) {
-                int index = Math.floorMod(list.getSelectedIndex() + offset, blocks.size());
-                Integer status = blocks.get(index).exitCode();
-                if (status != null && status != 0) {
-                    list.setSelectedIndex(index);
-                    list.ensureIndexIsVisible(index);
-                    return;
-                }
-            }
-        });
+        reveal.addActionListener(event -> revealCommand(session, currentAttempt, table, reveal, message));
+        failures.addActionListener(event -> selectNextFailure(table));
         preview.addActionListener(event -> {
-            int[] indices = list.getSelectedIndices();
-            if (indices.length == 0 || !currentAttempt.getAsBoolean()) {
-                return;
+            if (currentAttempt.getAsBoolean()) {
+                previewCapture(owner, session, table, message);
+            } else {
+                report(message, Failure.SESSION_CHANGED);
             }
-            var choices = new LinkedHashMap<String, TerminalCapture>();
-            var rows = new java.util.ArrayList<TerminalCapture.Row>();
-            int cells = 0;
-            for (int index : indices) {
-                var block = blocks.get(index);
-                var output = CommandRanges.sample(screen, block.output(), block.end());
-                if (output.isEmpty()) {
-                    message.setText("A selected range is no longer available. Select directly in the terminal.");
-                    return;
-                }
-                if (indices.length == 1) {
-                    CommandRanges.sample(screen, block.command(), block.output())
-                            .ifPresent(value -> choices.put("Command", value));
-                    choices.put("Output", output.get());
-                    CommandRanges.sample(screen, block.command(), block.end())
-                            .ifPresent(value -> choices.put("Command and output", value));
-                } else {
-                    if (!rows.isEmpty()) {
-                        rows.add(new TerminalCapture.Row(List.of(), false));
-                    }
-                    var value = CommandRanges.sample(screen, block.command(), block.end()).orElse(output.get());
-                    rows.addAll(value.rows());
-                    cells += value.rows().stream().mapToInt(row -> row.cells().size()).sum();
-                    if (rows.size() > 512 || cells > 65_536) {
-                        message.setText("Select fewer command blocks.");
-                        return;
-                    }
-                    var last = rows.removeLast();
-                    rows.add(new TerminalCapture.Row(last.cells(), false));
-                }
-            }
-            if (indices.length > 1) {
-                choices.put("Selected blocks", new TerminalCapture(rows));
-            }
-            TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false);
         });
-        reveal.setEnabled(!blocks.isEmpty());
-        preview.setEnabled(!blocks.isEmpty());
-        failures.setEnabled(blocks.stream().anyMatch(block -> block.exitCode() != null && block.exitCode() != 0));
         var panel = new JPanel(new MigLayout("insets 8, fill", "[grow]", "[][grow][]"));
         panel.add(message, "wrap");
-        panel.add(new JScrollPane(list), "grow, wrap");
+        panel.add(new JScrollPane(table), "grow, wrap");
         panel.add(reveal, "split 3");
         panel.add(failures);
         panel.add(preview, "wrap");
-        ResizableOptionPane.showMessageDialog(owner, panel, "Command History", JOptionPane.PLAIN_MESSAGE);
+        var refresh = new Timer(1_000, event -> table.repaint());
+        refresh.start();
+        try {
+            ResizableOptionPane.showMessageDialog(owner, panel, "Command History", JOptionPane.PLAIN_MESSAGE);
+        } finally {
+            refresh.stop();
+        }
+    }
+
+    private static boolean failed(CommandRanges.Block block) {
+        return block.exitCode() != null && block.exitCode() != 0;
+    }
+
+    private static void revealCommand(ActiveSessionNode session, BooleanSupplier currentAttempt, CommandHistoryTable table,
+                                      Component button, JLabel message) {
+        if (!currentAttempt.getAsBoolean()) {
+            report(message, Failure.SESSION_CHANGED);
+            return;
+        }
+        var block = table.blockAt(table.getSelectedRow());
+        if (CommandRanges.revealMatch(session.terminalPanel.screen(), block)
+                .filter(session.terminalPanel::revealTextMatch).isEmpty()) {
+            report(message, Failure.BLOCK_UNAVAILABLE);
+            return;
+        }
+        var dialog = SwingUtilities.getWindowAncestor(button);
+        if (dialog != null) {
+            dialog.dispose();
+        }
+    }
+
+    private static void selectNextFailure(CommandHistoryTable table) {
+        int count = table.getRowCount();
+        for (int offset = 1; offset <= count; offset++) {
+            int row = Math.floorMod(table.getSelectedRow() + offset, count);
+            if (failed(table.blockAt(row))) {
+                table.setRowSelectionInterval(row, row);
+                table.scrollRectToVisible(table.getCellRect(row, 0, true));
+                return;
+            }
+        }
+    }
+
+    private static void previewCapture(Component owner, ActiveSessionNode session, CommandHistoryTable table, JLabel message) {
+        var screen = session.terminalPanel.screen();
+        int[] indices = table.getSelectedRows();
+        var choices = new LinkedHashMap<String, TerminalCapture>();
+        var rows = new ArrayList<TerminalCapture.Row>();
+        int cells = 0;
+        for (int index : indices) {
+            var block = table.blockAt(index);
+            var output = CommandRanges.sample(screen, block.output(), block.end());
+            if (block.hasOutput() && output.isEmpty()) {
+                report(message, Failure.BLOCK_UNAVAILABLE);
+                return;
+            }
+            if (indices.length == 1) {
+                var command = CommandRanges.sample(screen, block.command(), block.output());
+                command.ifPresent(value -> choices.put("Command", value));
+                output.ifPresent(value -> choices.put("Output", value));
+                if (command.isPresent() && output.isPresent()) {
+                    CommandRanges.sample(screen, block.command(), block.end())
+                            .ifPresent(value -> choices.put("Command and output", value));
+                }
+            } else {
+                var combined = CommandRanges.sample(screen, block.command(), block.end()).or(() -> output);
+                if (combined.isEmpty()) {
+                    report(message, Failure.BLOCK_UNAVAILABLE);
+                    return;
+                }
+                if (!rows.isEmpty()) {
+                    rows.add(new TerminalCapture.Row(List.of(), false));
+                }
+                var capture = combined.orElseThrow();
+                rows.addAll(capture.rows());
+                cells += capture.rows().stream().mapToInt(row -> row.cells().size()).sum();
+                if (rows.size() > 512 || cells > 65_536) {
+                    report(message, Failure.CAPTURE_TOO_LARGE);
+                    return;
+                }
+                var last = rows.removeLast();
+                rows.add(new TerminalCapture.Row(last.cells(), false));
+            }
+        }
+        if (indices.length > 1) {
+            choices.put("Selected blocks", new TerminalCapture(rows));
+        }
+        if (choices.isEmpty()) {
+            report(message, Failure.BLOCK_UNAVAILABLE);
+            return;
+        }
+        TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false);
+    }
+
+    private static void report(JLabel message, Failure failure) {
+        message.setText(OperationDiagnostics.report(LOG, "Command history", failure.name(), failure.guidance));
     }
 }

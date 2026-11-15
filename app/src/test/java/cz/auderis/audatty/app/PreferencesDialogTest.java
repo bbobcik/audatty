@@ -39,15 +39,28 @@ class PreferencesDialogTest {
         var tabs = dialog.contentPanel();
 
         // Then
-        assertThat(tabs.getTabCount()).isEqualTo(5);
+        assertThat(tabs.getTabCount()).isEqualTo(6);
         assertThat(tabs.getTabPlacement()).isEqualTo(javax.swing.JTabbedPane.LEFT);
         assertThat(tabs.getSelectedIndex()).isZero();
         assertThat(tabTitles(tabs)).containsExactly(
                 "Appearance",
                 "Terminal",
                 "Workspace",
+                "System",
                 "Presentation",
                 "AI Access");
+    }
+
+    @ParameterizedTest
+    @CsvSource(value = {"128-255;true", "12, 3-5;true", "255-128;false", "256;false", "3,,5;false"}, delimiter = ';')
+    void validatesHistoryRangesBeforeSavingSystemPreferences(String codes, boolean valid) {
+        try (var session = ApplicationPreferencesSession.from(ApplicationSettings.defaults())) {
+            session.system().firstCodes.setRawText(codes, StandardChangeOrigin.USER);
+            assertThat(session.isCommittable()).isEqualTo(valid);
+            if (valid) {
+                assertThat(session.toResult().systemPreferences().commandHistory().first().codes()).isEqualTo(codes);
+            }
+        }
     }
 
     @Test

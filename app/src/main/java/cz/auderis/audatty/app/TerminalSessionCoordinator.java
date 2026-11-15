@@ -362,10 +362,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the connect operation.
      */
     public void connect(SshConnectionParameters parameters) {
-        onEdt(() -> startAttempt(parameters));
+        onEdt(() -> startAttempt(parameters, false));
     }
 
-    private void startAttempt(SshConnectionParameters parameters) {
+    private void startAttempt(SshConnectionParameters parameters, boolean automaticResume) {
         if (!canConnect()) {
             return;
         }
@@ -381,7 +381,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         sensitiveAttempt = null;
         connectionAttemptsStarted++;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
-                this::applyOutput, this::publishOutputState, this::handleWriteFailure);
+                this::applyOutput, this::publishOutputState, this::handleWriteFailure, automaticResume);
         currentAttempt = attempt;
         attempts.add(attempt);
         attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> onDisposed(attempt, failure)));
@@ -394,7 +394,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         semanticModel.recordTerminalSize(initialSize);
         semanticModel.setRemoteHost(parameters.host());
         failedForwardingRules.clear();
-        reportStatus(SshConnectionState.CONNECTING, "CONNECTING");
+        reportStatus(SshConnectionState.CONNECTING, automaticResume ? "Reconnecting after system sleep…" : "CONNECTING");
         attempt.start(connector, parameters, initialSize, event -> handleEvent(attempt, event),
                 session -> installHandle(attempt, session, initialSize, reusable, forwarding, antiIdle),
                 failure -> connectFailed(attempt, failure));
@@ -448,12 +448,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         semanticModel.recordReconnectRequested();
         if (currentAttempt == null) {
-            startAttempt(parameters);
+            startAttempt(parameters, false);
             return;
         }
-        disconnectAttempt(() -> {
-            if (permitted.getAsBoolean()) {
-                startAttempt(parameters);
+        disconnectAttempt(false).thenAccept(disconnected -> {
+            if (disconnected && permitted.getAsBoolean()) {
+                startAttempt(parameters, false);
             }
         });
     }
@@ -671,13 +671,46 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the disconnect operation.
      */
     public void disconnect() {
-        onEdt(() -> disconnectAttempt(() -> {}));
+        onEdt(() -> disconnectAttempt(false));
     }
 
-    private void disconnectAttempt(Runnable afterDisconnect) {
+    record SleepSuspension(long generation, boolean wasConnected, CompletionStage<Boolean> disconnected) {}
+
+    SleepSuspension suspendForSleep() {
+        if (closed || currentAttempt == null) return null;
+        boolean wasConnected = currentState == SshConnectionState.CONNECTED && !currentAttempt.terminalSignalled();
+        return new SleepSuspension(connectionAttemptsStarted, wasConnected, disconnectAttempt(true));
+    }
+
+    void resumeAfterSleep(SleepSuspension suspension, BooleanSupplier permitted) {
+        afterSleep(suspension, permitted, () -> {
+            if (reconnectParameters == null) {
+                String recovery = "Automatic reconnect needs a direct SSH key login. Open the session manually.";
+                log.info("SSH wake reconnect skipped reason=INTERACTIVE_CONNECTION_REQUIRED. {}", recovery);
+                reportStatus(SshConnectionState.DISCONNECTED, recovery);
+                return;
+            }
+            semanticModel.recordReconnectRequested();
+            startAttempt(reconnectParameters, true);
+        });
+    }
+
+    void reportWakeSkipped(SleepSuspension suspension, BooleanSupplier permitted, String recovery) {
+        afterSleep(suspension, permitted, () -> reportStatus(SshConnectionState.DISCONNECTED, recovery));
+    }
+
+    private void afterSleep(SleepSuspension suspension, BooleanSupplier permitted, Runnable action) {
+        if (!suspension.wasConnected()) return;
+        suspension.disconnected().thenAccept(disconnected -> {
+            if (disconnected && permitted.getAsBoolean() && !closed && currentState == SshConnectionState.DISCONNECTED
+                    && suspension.generation() == connectionAttemptsStarted) action.run();
+        });
+    }
+
+    private CompletionStage<Boolean> disconnectAttempt(boolean forSleep) {
         SessionConnectionAttempt attempt = currentAttempt;
         if (attempt == null) {
-            return;
+            return CompletableFuture.completedFuture(false);
         }
         currentAttempt = null;
         endRawCapture();
@@ -686,17 +719,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         attempt.stop();
         stopAntiIdle();
         reportStatus(SshConnectionState.DISCONNECTING, "DISCONNECTING");
+        var disconnected = new CompletableFuture<Boolean>();
         attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
             if (closed) {
-                return;
-            }
-            if (failure == null) {
-                reportStatus(SshConnectionState.DISCONNECTED, "DISCONNECTED");
-                afterDisconnect.run();
+                disconnected.complete(false);
+            } else if (failure == null) {
+                reportStatus(SshConnectionState.DISCONNECTED, forSleep ? "Disconnected for system sleep" : "DISCONNECTED");
+                disconnected.complete(true);
             } else {
-                publishFailure(diagnosticMapper.mapMessage("SSH transport cleanup failed"));
+                publishFailure(diagnosticMapper.mapMessage("SSH transport cleanup failed"), forSleep);
+                disconnected.complete(false);
             }
         }));
+        return disconnected;
     }
 
     /**
@@ -792,10 +827,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     /**
      * Coordinates the report failure helper behavior for the surrounding workflow.
      */
-    private void publishFailure(UserDiagnostic diagnostic) {
+    private void publishFailure(UserDiagnostic diagnostic, boolean background) {
         log.warn("SSH session failed diagnostic={}. {}", diagnostic.title(), diagnostic.safeLogMessage());
         reportStatus(SshConnectionState.FAILED, "FAILED: " + diagnostic.message());
-        reportDiagnostic(diagnostic);
+        if (!background) reportDiagnostic(diagnostic);
     }
 
     private void reportDiagnostic(UserDiagnostic diagnostic) {
@@ -1180,7 +1215,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (failure == null) {
             reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
         } else {
-            publishFailure(failure);
+            publishFailure(failure, attempt.automaticResume);
         }
     }
 
@@ -1230,9 +1265,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         failedForwardingRules.add(rule);
         SwingUtilities.invokeLater(() -> {
             if (attempt == currentAttempt) {
-                reportDiagnostic(new UserDiagnostic(
-                        "Port Forwarding Failure",
-                        "Forwarding rule '" + rule + "' could not be started: " + attributes.getOrDefault("detail", "")));
+                if (!attempt.automaticResume) {
+                    reportDiagnostic(new UserDiagnostic(
+                            "Port Forwarding Failure",
+                            "Forwarding rule '" + rule + "' could not be started: " + attributes.getOrDefault("detail", "")));
+                }
             }
         });
     }

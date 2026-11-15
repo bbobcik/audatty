@@ -20,6 +20,7 @@ final class SessionConnectionAttempt {
 
     final SessionOutputQueue output;
     final SessionInputWriter input;
+    final boolean automaticResume;
     final CompletableFuture<Void> disposed = new CompletableFuture<>();
     private final CountDownLatch stop = new CountDownLatch(1);
     private final Object connectLock = new Object();
@@ -60,6 +61,13 @@ final class SessionConnectionAttempt {
     SessionConnectionAttempt(BiConsumer<SessionConnectionAttempt, byte[]> consume,
                              Consumer<SessionConnectionAttempt> afterBatch,
                              BiConsumer<SessionConnectionAttempt, IOException> writeFailed) {
+        this(consume, afterBatch, writeFailed, false);
+    }
+
+    SessionConnectionAttempt(BiConsumer<SessionConnectionAttempt, byte[]> consume,
+                             Consumer<SessionConnectionAttempt> afterBatch,
+                             BiConsumer<SessionConnectionAttempt, IOException> writeFailed, boolean automaticResume) {
+        this.automaticResume = automaticResume;
         output = new SessionOutputQueue(bytes -> consume.accept(this, bytes), () -> afterBatch.accept(this));
         input = new SessionInputWriter(SessionInputWriter.DEFAULT_CAPACITY, (_, failure) -> writeFailed.accept(this, failure));
     }
@@ -85,7 +93,8 @@ final class SessionConnectionAttempt {
         Exception failed = null;
         try {
             if (!stopping) {
-                session = connector.connect(parameters, size, onEvent::accept);
+                session = automaticResume ? connector.connectWithoutPrompts(parameters, size, onEvent::accept)
+                        : connector.connect(parameters, size, onEvent::accept);
             }
         } catch (IOException | RuntimeException exception) {
             failed = exception;

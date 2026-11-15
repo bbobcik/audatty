@@ -33,6 +33,22 @@ class CommandRangesTest {
         assertThat(CommandRanges.sample(screen, block.output(), block.end())).isEmpty();
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = { "0", "3", "130" })
+    void keepsACommandThatCompletesWithoutOutput(String status) {
+        var screen = new TerminalScreen(new TerminalSize(16, 4), 12);
+        var ranges = new CommandRanges();
+        parser(screen, ranges).accept(("$ " + marker("B") + "cd /\r\n"
+                + marker("C") + marker("D;" + status) + "$ ").getBytes(StandardCharsets.UTF_8));
+
+        var block = ranges.snapshot().getFirst();
+        assertThat(block.exitCode()).isEqualTo(Integer.valueOf(status));
+        assertThat(block.output()).isEqualTo(block.end());
+        assertThat(CommandRanges.sample(screen, block.command(), block.output()).orElseThrow().plainText(true, false))
+                .isEqualTo("cd /");
+        assertThat(CommandRanges.sample(screen, block.output(), block.end())).isEmpty();
+    }
+
     @Test
     void refusesAnUnpairedEndAndAbandonsRangeAcrossPromptOrAttempt() {
         var screen = new TerminalScreen(new TerminalSize(16, 4), 12);

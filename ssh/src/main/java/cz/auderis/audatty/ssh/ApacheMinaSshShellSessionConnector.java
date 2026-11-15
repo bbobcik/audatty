@@ -73,6 +73,17 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             TerminalSize initialSize,
             SshShellSessionListener listener
     ) throws IOException {
+        return connect(parameters, initialSize, listener, false);
+    }
+
+    @Override
+    public SshShellSession connectWithoutPrompts(SshConnectionParameters parameters, TerminalSize initialSize,
+                                                SshShellSessionListener listener) throws IOException {
+        return connect(parameters, initialSize, listener, true);
+    }
+
+    private SshShellSession connect(SshConnectionParameters parameters, TerminalSize initialSize,
+                                    SshShellSessionListener listener, boolean withoutPrompts) throws IOException {
         log.trace("Starting SSH shell connection to {}:{} as {}", parameters.host(), parameters.port(), parameters.username());
         listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTING));
         ApacheMinaSshTransport transport = null;
@@ -80,7 +91,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         boolean openingChannel = false;
         List<AutoCloseable> forwardingTrackers = new ArrayList<>();
         try {
-            transport = connections.openShell(parameters, new ApacheMinaSshConnectionSetup.ShellConnectionEvents() {
+            transport = connections.openShell(parameters, withoutPrompts, new ApacheMinaSshConnectionSetup.ShellConnectionEvents() {
                 @Override
                 public void connecting() {
                     listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTING", "STARTED", ""));

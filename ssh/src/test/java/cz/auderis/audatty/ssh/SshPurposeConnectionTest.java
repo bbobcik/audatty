@@ -67,6 +67,42 @@ class SshPurposeConnectionTest {
     Path directory;
 
     @ParameterizedTest
+    @ValueSource(strings = {"unknown", "matching", "changed"})
+    void reconnectWithoutPromptsRequiresExistingTrust(String pin) throws Exception {
+        try (var fixture = new Fixture()) {
+            if (!pin.equals("unknown")) {
+                var key = pin.equals("matching") ? fixture.hostPublicKey
+                        : new SshPrivateKeyValidator().loadKeyPairs(directory.resolve("fixture-key")).getFirst().getPublic();
+                fixture.pins.store(HostKeyIdentity.fromPublicKey(HOST, fixture.parameters.port(), key));
+            }
+            var prompts = new AtomicInteger();
+            var policy = new HostKeyPolicy(fixture.pins, new cz.auderis.audatty.ssh.hostkey.HostKeyPrompt() {
+                @Override public HostKeyDecision decide(HostKeyIdentity identity) {
+                    prompts.incrementAndGet();
+                    return HostKeyDecision.REJECT;
+                }
+
+                @Override public void reviewChange(HostKeyIdentity saved, HostKeyIdentity presented) {
+                    prompts.incrementAndGet();
+                }
+            });
+            var connector = new ApacheMinaSshShellSessionConnector(fixture.clients, policy);
+            var size = new TerminalSize(80, 24);
+            if (pin.equals("matching")) {
+                try (var session = connector.connectWithoutPrompts(fixture.parameters, size, _ -> {})) {
+                    assertThat(session.connectionBinding().orElseThrow().hostKey().status())
+                            .isEqualTo(HostKeyVerificationStatus.KNOWN_MATCH);
+                }
+            } else {
+                assertThatThrownBy(() -> connector.connectWithoutPrompts(fixture.parameters, size, _ -> {}))
+                        .isInstanceOf(IOException.class);
+                assertThat(fixture.authenticated).hasValue(0);
+            }
+            assertThat(prompts).hasValue(0);
+        }
+    }
+
+    @ParameterizedTest
     @EnumSource(value = SshPortForwardingKind.class, names = {"LOCAL", "DYNAMIC"})
     void namedForwardingRequiresLoopbackAndReleasesThePort(SshPortForwardingKind kind) throws Exception {
         try (var fixture = new Fixture(); var occupied = new ServerSocket(0, 1, InetAddress.getByName(HOST))) {

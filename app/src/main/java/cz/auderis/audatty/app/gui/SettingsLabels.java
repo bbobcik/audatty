@@ -2,6 +2,7 @@ package cz.auderis.audatty.app.gui;
 
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.audatty.settings.SystemPreferences.WakePolicy;
 
 import java.util.Arrays;
 import java.util.Locale;
@@ -23,6 +24,11 @@ public final class SettingsLabels {
                 case CONFIRM_MULTILINE -> "Confirm multiline paste";
                 case PASTE_IMMEDIATELY -> "Paste immediately";
                 case REJECT_MULTILINE -> "Reject multiline paste";
+            };
+            case WakePolicy policy -> switch (policy) {
+                case REMAIN_DISCONNECTED -> "Remain disconnected";
+                case IF_IP_UNCHANGED -> "Reconnect if local IP addresses are unchanged";
+                case ALWAYS -> "Always try to reconnect";
             };
             case Enum<?> option -> Arrays.stream(option.name().toLowerCase(Locale.ROOT).split("_"))
                     .map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))

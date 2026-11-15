@@ -190,6 +190,30 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
     - Remembered expansion and selection use stable connection node keys rather than Swing row numbers.
     - Runtime active-session keys are not restored as durable selected nodes.
 
+### System Sleep
+
+- JSON path: `systemPreferences.wakePolicy`
+- Default: `REMAIN_DISCONNECTED`
+- Other values: `IF_IP_UNCHANGED` and `ALWAYS`
+- UI section: Settings / System
+- Audatty closes active terminal SSH connections when the desktop delivers a system sleep event.
+- `IF_IP_UNCHANGED` compares the active local IPv4 and IPv6 addresses before sleep and after wake, excluding loopback and link-local addresses.
+- If either address snapshot is unavailable, the affected sessions stay disconnected.
+- `ALWAYS` attempts to reconnect eligible sessions after wake even when the address set changes.
+- Automatic reconnect uses an existing direct key-file configuration and configured host trust.
+- Sessions that need a password, interactive agent approval, a key passphrase, or a reviewed route need a manual connection.
+- Automatic connection failures appear in the session status and logs without opening a dialog.
+
+### Command History Timestamp Colors
+
+- JSON path: `systemPreferences.commandHistory`
+- UI section: Settings / System
+- Each category has a `color` in `#RRGGBB` format and `codes` as a comma-separated list of integers or inclusive ranges from 0 to 255.
+- An empty code list disables that category.
+- The first matching category sets the timestamp color.
+- The defaults are amber for `3` and red for `128-255`.
+- The exact timestamp tooltip uses the system formatting locale and time zone.
+
 ### MCP Settings
 
 - Appears in: Application.
