@@ -63,6 +63,9 @@ work.
 - Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
 - `Terminal > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
 - `Terminal > Command History` can locate command and output ranges when the remote shell explicitly emits OSC 133 markers.
+- In `Session > Target Server Snippets…`, choose `Enable AudaTTY Shell Integration` to add the integration to the current Bash 5.1+, Zsh, or fish shell while keeping its prompt.
+- Review and send the snippet in Command Editor, then change directories or run a command to see the results in `Session Inspector` and `Terminal > Command History`.
+- `Review Terminal Directory` in SFTP can use a fresh directory report whose hostname matches the SSH target.
   See [shell integration](doc/tty/terminal-emulation.md#shell-integration) for marker ordering and retained-history limits.
   `Terminal > Find Across Sessions` searches recent retained lines and session names and opens the matching location.
   Missing markers or terminal changes can leave a range unavailable, in which case use manual selection.

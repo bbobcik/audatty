@@ -789,7 +789,7 @@ public final class MainWindowFactory {
         prepareSudoAskpassAction = action("Prepare Temporary Sudo Askpass…",
                 () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SUDO_ASKPASS)));
         serverSnippetsAction = action("Target Server Snippets…",
-                () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.PUBLIC_KEY)));
+                () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SHELL_INTEGRATION)));
         sessionDiagnosticsAction = action("Session Inspector", () -> showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
@@ -1306,7 +1306,7 @@ public final class MainWindowFactory {
         addDetachedShortcut(window, "session.sensitive", KeyEvent.VK_U,
                 workspaceAction("Send Sensitive Text", () -> sendSensitiveText(window, session)));
         window.addSessionAction(workspaceAction("Target Server Snippets…",
-                () -> showServerSnippet(window, session, ServerSnippets.Task.PUBLIC_KEY)));
+                () -> showServerSnippet(window, session, ServerSnippets.Task.SHELL_INTEGRATION)));
         window.addSessionAction(workspaceAction("Prepare Temporary Sudo Askpass…",
                 () -> showServerSnippet(window, session, ServerSnippets.Task.SUDO_ASKPASS)));
         addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,

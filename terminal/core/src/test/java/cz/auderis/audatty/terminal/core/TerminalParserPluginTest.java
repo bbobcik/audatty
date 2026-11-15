@@ -290,6 +290,20 @@ class TerminalParserPluginTest {
                           });
     }
 
+    @Test
+    void shouldKeepCommandBoundariesWithoutRetainingCommandMetadata() {
+        var screen = new TerminalScreen(new TerminalSize(8, 1), 10);
+        List<TerminalSemanticEvent> events = new ArrayList<>();
+        var parser = new TerminalParser(screen, TerminalParserOptions.defaults(), events::add);
+
+        parser.accept(("\u001B]133;C;cmdline_url=private%20argument\u0007"
+                + "\u001B]133;D;42;private-metadata\u0007"
+                + "\u001B]133;D;invalid-status\u0007").getBytes(StandardCharsets.UTF_8));
+
+        assertThat(events).extracting(event -> event.attributes().get("marker")).containsExactly("C", "D", "D");
+        assertThat(events).extracting(event -> event.attributes().get("parameters")).containsExactly("", "42", "");
+    }
+
     /**
      * Coordinates the should emit hyperlink events for osc8 helper behavior for the surrounding workflow.
      */

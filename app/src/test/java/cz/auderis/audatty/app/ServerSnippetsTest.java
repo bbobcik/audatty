@@ -16,4 +16,13 @@ class ServerSnippetsTest {
         assertThat(sudo).contains("SUDO_ASKPASS", "command sudo -A").doesNotContain("@@SUDO_BODY@@", "audatty_sudo COMMAND");
         assertThat(sudo).contains(shell == ServerSnippets.Shell.FISH ? "function sudo" : "alias sudo=");
     }
+
+    @ParameterizedTest
+    @EnumSource(ServerSnippets.Shell.class)
+    void rendersReviewedShellIntegrationWithoutAnUnexpandedTemplate(ServerSnippets.Shell shell) throws Exception {
+        var snippet = ServerSnippets.render(ServerSnippets.Task.SHELL_INTEGRATION, shell, null);
+
+        assertThat(snippet).contains("7;file://", "133;A", "133;B", "133;C", "133;D;")
+                .doesNotContain("@@", "authorized_keys");
+    }
 }

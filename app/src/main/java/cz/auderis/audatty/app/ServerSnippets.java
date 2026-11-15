@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Map;
 
 /** Bundled templates for an explicitly selected interactive server shell. */
@@ -14,7 +15,10 @@ final class ServerSnippets {
     }
 
     enum Task {
-        PUBLIC_KEY("Install SSH Public Key"), ANSI_PROMPT("Set Up ANSI Prompt"), SUDO_ASKPASS("Enable sudo Askpass");
+        SHELL_INTEGRATION("Enable AudaTTY Shell Integration"),
+        ANSI_PROMPT("Apply Color Prompt Preset"),
+        PUBLIC_KEY("Install SSH Public Key"),
+        SUDO_ASKPASS("Enable sudo Askpass");
         private final String label;
         Task(String label) { this.label = label; }
         @Override public String toString() { return label; }
@@ -23,17 +27,19 @@ final class ServerSnippets {
     private ServerSnippets() {}
 
     static String render(Task task, Shell shell, String publicKey) throws IOException {
+        String extension = shell.name().toLowerCase(Locale.ROOT);
         return switch (task) {
             case PUBLIC_KEY -> {
                 if (publicKey == null || publicKey.isBlank()) throw new IOException("Select an OpenSSH .pub file.");
                 String body = expand(load("public-key.sh"), Map.of("PUBLIC_KEY", quotePosix(publicKey)));
                 yield shell == Shell.FISH ? "command sh -c " + quoteFish(body) + "\n" : body;
             }
-            case ANSI_PROMPT -> load(switch (shell) {
-                case BASH -> "prompt.bash";
-                case ZSH -> "prompt.zsh";
-                case FISH -> "prompt.fish";
-            });
+            case SHELL_INTEGRATION -> {
+                String template = load("integration." + extension);
+                yield shell == Shell.FISH ? template
+                        : expand(template, Map.of("DIRECTORY_HOOK", load("integration-cwd.sh").indent(4).stripTrailing()));
+            }
+            case ANSI_PROMPT -> load("prompt." + extension);
             case SUDO_ASKPASS -> {
                 String body = load("sudo-body.sh");
                 yield shell == Shell.FISH

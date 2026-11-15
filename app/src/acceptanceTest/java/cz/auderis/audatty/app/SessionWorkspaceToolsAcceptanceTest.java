@@ -128,6 +128,21 @@ class SessionWorkspaceToolsAcceptanceTest {
     }
 
     @Test
+    void opensTheShellIntegrationSnippetInTheBoundEditorByDefault() throws Exception {
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            var session = connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
+            click(dialog("Target Server Snippets"), "Review Snippet");
+            var editor = dialog("Command Editor");
+            assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("133;C", "133;D;", "7;file://");
+            assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .anyMatch(label -> ("Target: " + session.targetLabel()).equals(label.getText())))).isTrue();
+            assertThat(writes).isEmpty();
+        }
+    }
+
+    @Test
     void managesTagPropertiesAndParentFromTheHierarchy() throws Exception {
         try (var app = fixture(new LinkedBlockingQueue<>())) {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Connection Tags…").doClick(0));

@@ -61,8 +61,12 @@ final class ServerSnippetDialog {
             keyDisplay.setVisible(needsKey);
             browse.setVisible(needsKey);
             hint.setText(switch (selected) {
+                case SHELL_INTEGRATION -> """
+                        <html>Feeds command history, exit codes and the current directory to AudaTTY.<br>
+                        Keeps your prompt and applies to this shell only. Bash requires 5.1+.</html>
+                        """;
                 case PUBLIC_KEY -> "Adds this key to the connected account's authorized_keys.";
-                case ANSI_PROMPT -> "Changes the prompt for the current interactive shell.";
+                case ANSI_PROMPT -> "Replaces the current prompt with a truecolor preset.";
                 case SUDO_ASKPASS -> "Enables askpass for sudo in the current interactive shell.";
             });
             form.revalidate();

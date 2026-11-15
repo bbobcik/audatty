@@ -144,6 +144,9 @@ non-sensitive state context.
 ### Phase 7.4: OSC 7 And OSC 133 Semantic Consumers
 
 Phase 7.4 connects parsed OSC 7 and OSC 133 semantic events to the session semantic model.
+The reviewed AudaTTY Shell Integration snippet adds OSC 7 directory reports and OSC 133 lifecycle markers to the current interactive Bash, Zsh, or fish session.
+It works with the existing prompt, leaves startup files alone, and reuses native fish lifecycle markers when available.
+The parser retains a numeric exit status from the finish marker and discards other marker parameters, including command-line text attached by some shells.
 OSC 133 markers update the advisory shell state and the last command exit status when a finish marker includes one.
 `OSC 133;B` marks the prompt as idle, while subsequent local terminal input can move the advisory shell state to command
 editing.

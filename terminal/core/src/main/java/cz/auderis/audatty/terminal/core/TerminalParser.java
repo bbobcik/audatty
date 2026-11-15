@@ -798,13 +798,25 @@ public final class TerminalParser implements TerminalStreamParser {
     private void dispatchOsc133(String value) {
         int delimiter = value.indexOf(';');
         String marker = delimiter < 0 ? value : value.substring(0, delimiter);
-        String markerParameters = delimiter < 0 ? "" : value.substring(delimiter + 1);
+        String exitStatus = "D".equals(marker) && delimiter >= 0 ? osc133ExitStatus(value, delimiter + 1) : "";
         semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, markerParameters,
+                TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, exitStatus,
                         screen.alternateScreen() ? Map.of() : Map.of(
                                 "screenEpoch", Long.toString(screen.captureEpoch()),
                                 "line", Long.toString(screen.scrolledLineCount() + screen.cursor().row()),
                                 "column", Integer.toString(screen.insertionColumn()))));
+    }
+
+    private String osc133ExitStatus(String value, int start) {
+        int delimiter = value.indexOf(';', start);
+        int end = delimiter < 0 ? value.length() : delimiter;
+        if (start == end) return "";
+        try {
+            return Integer.toString(Integer.parseInt(value, start, end, 10));
+        } catch (NumberFormatException exception) {
+            log.debug("Ignoring invalid OSC 133 command exit status");
+            return "";
+        }
     }
 
     /**
