@@ -15,6 +15,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
@@ -28,6 +29,7 @@ import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
+import java.awt.Dimension;
 import java.io.File;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -90,9 +92,9 @@ final class SftpTransferDialog {
         JTextField localDirectory = new JTextField(initialLocalDirectory, 32);
         JList<File> localEntries = new JList<>(localEntryModel);
         localEntries.setCellRenderer(new LocalEntryRenderer());
-        JLabel status = new JLabel(" ");
-        JLabel remoteStatus = new JLabel(" ");
-        JLabel localStatus = new JLabel(" ");
+        JLabel status = statusLabel();
+        JLabel remoteStatus = statusLabel();
+        JLabel localStatus = statusLabel();
         JProgressBar progress = new JProgressBar(0, 100);
         JButton followCurrentDirectory = new JButton("Review Terminal Directory");
         followCurrentDirectory.setEnabled(suggestedDirectory.get().isPresent());
@@ -109,40 +111,30 @@ final class SftpTransferDialog {
         cancel.setEnabled(false);
         TransferControls controls = new TransferControls(status, progress, cancel, download, upload);
 
-        JPanel remotePanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][][grow][][]"));
-        addDirectoryRow(remotePanel, "Remote directory", remoteDirectory, refresh);
-        remotePanel.add(new JLabel("Start directory"), "");
-        remotePanel.add(followCurrentDirectory, "span 2, growx, wrap");
-        remotePanel.add(new JScrollPane(entries), "span 3, grow, wrap");
-        remotePanel.add(up, "split 3");
-        remotePanel.add(open);
-        remotePanel.add(download, "wrap");
-        remotePanel.add(remoteStatus, "span 3, growx, wrap");
-
-        JPanel localPanel = new JPanel(new MigLayout("insets 8, fill", "[][grow][]", "[][grow][][][]"));
-        addDirectoryRow(localPanel, "Local directory", localDirectory, refreshLocal);
-        localPanel.add(new JScrollPane(localEntries), "span 3, grow, wrap");
-        localPanel.add(localUp, "split 4");
-        localPanel.add(openLocal);
-        localPanel.add(upload);
-        localPanel.add(overwrite, "wrap");
-        var downloadDrop = new JLabel("Drop a remote file here to download without overwrite");
+        var downloadDrop = new JLabel("Drop here to download (no overwrite)", JLabel.CENTER);
         downloadDrop.setBorder(BorderFactory.createEtchedBorder());
-        localPanel.add(downloadDrop, "span 3, growx, wrap");
-        localPanel.add(localStatus, "span 3, growx, wrap");
+        downloadDrop.setMinimumSize(new Dimension(downloadDrop.getMinimumSize().width,
+                followCurrentDirectory.getPreferredSize().height));
+        var remotePanel = filePane("Remote directory", remoteDirectory, refresh, entries, followCurrentDirectory,
+                remoteStatus, up, open, download);
+        var localPanel = filePane("Local directory", localDirectory, refreshLocal, localEntries, downloadDrop,
+                localStatus, localUp, openLocal, upload, overwrite);
 
         JSplitPane fileSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, remotePanel, localPanel);
         fileSplit.setResizeWeight(0.5);
 
-        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[grow]", "[][grow][][]"));
+        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill][]"));
         panel.add(new ConnectionInfoPanel(parameters), "growx, wrap");
-        panel.add(fileSplit, "grow, wrap");
-        panel.add(cancel, "right, wrap");
-        panel.add(progress, "growx, wrap");
-        panel.add(status, "growx");
+        panel.add(fileSplit, "wrap");
+        var footer = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][][]", "[]"));
+        footer.add(status, "wmin 0");
+        footer.add(progress);
+        footer.add(cancel);
+        panel.add(footer, "growx");
         dialog.setContentPane(panel);
-        panel.setPreferredSize(new java.awt.Dimension(980, 620));
+        panel.setPreferredSize(new Dimension(980, 620));
         dialog.pack();
+        dialog.setMinimumSize(dialog.getMinimumSize());
         dialog.setLocationRelativeTo(owner);
 
         Runnable load = () -> {
@@ -323,12 +315,35 @@ final class SftpTransferDialog {
                 javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) == 0;
     }
 
-    private static void addDirectoryRow(JPanel pane, String title, JTextField path, JButton refresh) {
+    private static JPanel filePane(
+            String title, JTextField path, JButton refresh, JList<?> files, JComponent shortcut, JLabel status,
+            JComponent... actions
+    ) {
+        var pane = new JPanel(new MigLayout("insets 8, fill", "[grow,fill][]", "[][][grow,fill][][][]"));
         JLabel label = new JLabel(title);
         label.setLabelFor(path);
-        pane.add(label, "span 3, wrap");
-        pane.add(path, "span 2, wmin 0, growx");
+        pane.add(label, "span, wrap");
+        pane.add(path, "wmin 0");
         pane.add(refresh, "wrap");
+        pane.add(new JScrollPane(files), "span, wmin 0, hmin 80, wrap");
+        var actionRow = new JPanel(new MigLayout("insets 0", "", "[]"));
+        for (JComponent action : actions) {
+            actionRow.add(action);
+        }
+        pane.add(actionRow, "span, wrap");
+        pane.add(shortcut, "span, wrap");
+        pane.add(status, "span, wmin 0, wrap");
+        return pane;
+    }
+
+    private static JLabel statusLabel() {
+        var label = new JLabel(" ");
+        label.putClientProperty("html.disable", true);
+        label.addPropertyChangeListener("text", event -> {
+            String text = label.getText();
+            label.setToolTipText(text.isBlank() ? null : "Status · " + text);
+        });
+        return label;
     }
 
     private static void invalidateOnEdit(JTextField field, Runnable invalidate) {

@@ -8,6 +8,7 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JTextField;
+import javax.swing.JViewport;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -24,6 +25,38 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SftpPaneAcceptanceTest {
     @TempDir Path home;
+
+    @Test
+    void changesFileListHeightWhenTheWindowResizes() {
+        var owner = edt(() -> { return new JFrame(); });
+        try {
+            edt(() -> new SftpTransferDialog(new RecordingSftp(), ignored -> { }).show(owner,
+                    new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
+                    Optional.empty(), Optional::empty));
+            var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
+            edt(() -> {
+                var viewports = children(dialog).filter(JViewport.class::isInstance).map(JViewport.class::cast)
+                        .filter(viewport -> viewport.getView() instanceof JList<?>).toList();
+                assertThat(viewports).hasSize(2);
+                var tall = viewports.stream().map(JViewport::getExtentSize).mapToInt(size -> size.height).toArray();
+                dialog.setSize(dialog.getWidth(), dialog.getHeight() - 160);
+                dialog.validate();
+                for (int index = 0; index < tall.length; index++) {
+                    assertThat(tall[index] - viewports.get(index).getExtentSize().height).isEqualTo(160);
+                }
+                dialog.setSize(dialog.getMinimumSize());
+                dialog.validate();
+                assertThat(viewports).allMatch(viewport -> viewport.getExtentSize().height > 0);
+                for (var button : buttons(dialog).filter(button -> button.getText() != null && !button.getText().isBlank()).toList()) {
+                    var bounds = javax.swing.SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), dialog.getRootPane());
+                    assertThat(dialog.getRootPane().getVisibleRect().contains(bounds))
+                            .as("%s at %s within %s", button.getText(), bounds, dialog.getRootPane().getVisibleRect()).isTrue();
+                }
+            });
+        } finally {
+            edt(owner::dispose);
+        }
+    }
 
     @Test
     void shouldSubmitOnlyFilesFromTheListedDirectories() throws Exception {
