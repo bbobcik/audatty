@@ -240,6 +240,7 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - For a name shared by multiple scopes, the connection wins, then the closest group, the best matching tag, and the application.
 - Tags rank by direct membership, distance, and stable tag ID.
 - **Session > Input Sequences** shows each winning entry and its origin for the bound session.
+- Choose **Send** to insert a saved sequence or **Send + Enter** to insert it and submit it to the shell.
 - Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
 - Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
 - Enter parameter values at replay and review the expanded text and target before sending.

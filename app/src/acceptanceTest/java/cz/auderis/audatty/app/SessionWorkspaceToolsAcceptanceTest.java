@@ -11,6 +11,8 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -96,8 +98,9 @@ class SessionWorkspaceToolsAcceptanceTest {
         }
     }
 
-    @Test
-    void savesALabeledValueAndUnlocksItAfterRestart() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void savesALabeledValueAndUnlocksItAfterRestart(boolean enter) throws Exception {
         BlockingQueue<String> writes = new LinkedBlockingQueue<>();
         try (var app = fixture(writes)) {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Settings…").doClick(0));
@@ -137,11 +140,12 @@ class SessionWorkspaceToolsAcceptanceTest {
                     .contains("Fixture login", "Application", "Sensitive");
             assertThat(edt(() -> field(recalled, JTextArea.class).getText())).isEmpty();
             edt(() -> session.terminalPanel.setInputMode(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
-            click(recalled, "Send");
+            edt(() -> button(recalled, enter ? "Send + Enter" : "Send"));
+            click(recalled, enter ? "Send + Enter" : "Send");
             var unlock = dialog("Unlock Sensitive Text Vault");
             edt(() -> field(unlock, JPasswordField.class).setText("07"));
             click(unlock, "Unlock Vault");
-            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-replacement");
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo(enter ? "fixture-replacement\r" : "fixture-replacement");
             assertThat(session.coordinator.terminalEvidenceAvailable()).isFalse();
             click(recalled, "Send One-Off Sensitive Text…");
             var oneOff = dialog("Send One-Off Sensitive Text");
@@ -211,6 +215,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(edt(() -> rows.getSelectedValue().toString())).contains("Missing");
             assertThat(edt(() -> button(picker, "Set Value…").isEnabled())).isTrue();
             assertThat(edt(() -> button(picker, "Send").isEnabled())).isFalse();
+            assertThat(edt(() -> button(picker, "Send + Enter").isEnabled())).isFalse();
         }
     }
 

@@ -42,6 +42,7 @@ final class InputSequenceDialog extends JDialog {
     private final JTextArea text = new JTextArea(12, 48);
     private final JCheckBox sensitiveOnly = new JCheckBox("Sensitive only");
     private final JButton send = new JButton("Send");
+    private final JButton sendAndEnter = new JButton("Send + Enter");
     private final JButton oneOff = new JButton("Send One-Off Sensitive Text…");
     private final JButton replace = new JButton("Set Value…");
     private final JLabel notice = new JLabel(" ");
@@ -74,8 +75,9 @@ final class InputSequenceDialog extends JDialog {
             @Override public void changedUpdate(DocumentEvent event) { edited(); }
         });
         sensitiveOnly.addActionListener(event -> refreshRows());
-        send.addActionListener(event -> review(false));
-        oneOff.addActionListener(event -> review(true));
+        send.addActionListener(event -> review(false, false));
+        sendAndEnter.addActionListener(event -> review(false, true));
+        oneOff.addActionListener(event -> review(true, false));
         replace.addActionListener(event -> {
             var selected = rows.getSelectedValue();
             if (selected != null && selected.entry().sensitive()) {
@@ -87,12 +89,13 @@ final class InputSequenceDialog extends JDialog {
                 refreshRows();
             }
         });
-        var controls = new JPanel(new MigLayout("insets 8, fillx", "[][][grow][]"));
+        var controls = new JPanel(new MigLayout("insets 8, fillx", "[][][grow][][]"));
         controls.add(sensitiveOnly, "span, wrap");
         controls.add(oneOff);
         controls.add(replace);
         controls.add(notice, "growx");
         controls.add(send);
+        controls.add(sendAndEnter);
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(rows), new JScrollPane(text));
         split.setResizeWeight(0.36);
         split.setDividerLocation(245);
@@ -161,7 +164,9 @@ final class InputSequenceDialog extends JDialog {
         boolean secret = selected != null && selected.entry().sensitive();
         boolean missing = secret && (!vault.exists() || vault.isUnlocked() && !vault.contains(selected.entry().vaultId()));
         boolean enabled = target.isCurrent() && !reviewing;
-        send.setEnabled(enabled && selected != null && (secret ? !missing : !text.getText().isEmpty()));
+        boolean canSend = enabled && selected != null && (secret ? !missing : !text.getText().isEmpty());
+        send.setEnabled(canSend);
+        sendAndEnter.setEnabled(canSend);
         oneOff.setEnabled(enabled);
         replace.setEnabled(enabled && secret);
         notice.setText(missing ? "No saved value." : secret ? "Stored in the vault." : " ");
@@ -171,7 +176,7 @@ final class InputSequenceDialog extends JDialog {
         return resolve.apply(session).stream().anyMatch(current -> current.effective().equals(choice.effective()));
     }
 
-    private void review(boolean singleUse) {
+    private void review(boolean singleUse, boolean enter) {
         var selected = rows.getSelectedValue();
         var session = target.boundSession().orElse(null);
         if (reviewing || session == null || !singleUse && selected == null) return;
@@ -186,14 +191,14 @@ final class InputSequenceDialog extends JDialog {
                 if (singleUse) {
                     var typed = SensitiveTextDialog.promptSensitiveText(this, "Send One-Off Sensitive Text",
                             destination, "Sensitive text");
-                    typed.ifPresent(value -> sendSensitive(session, value, current));
+                    typed.ifPresent(value -> sendSensitive(session, value, false, current));
                 } else if (selected.entry().sensitive()) {
                     if (VaultAccessDialog.unlock(this, vault) && current.getAsBoolean()) {
-                        vault.recall(selected.entry().vaultId()).ifPresentOrElse(value -> sendSensitive(session, value, current),
+                        vault.recall(selected.entry().vaultId()).ifPresentOrElse(value -> sendSensitive(session, value, enter, current),
                                 () -> VaultAccessDialog.showProblem(this, "Send Input Sequence", "This sequence has no saved value. Use Set Value and try again."));
                     }
                 } else {
-                    reviewNormal(coordinator, destination, template, current);
+                    reviewNormal(coordinator, destination, template, enter, current);
                 }
             });
         } finally {
@@ -202,13 +207,13 @@ final class InputSequenceDialog extends JDialog {
         }
     }
 
-    private void sendSensitive(ActiveSessionNode session, char[] value, BooleanSupplier current) {
+    private void sendSensitive(ActiveSessionNode session, char[] value, boolean enter, BooleanSupplier current) {
         try {
             if (value.length == 0) {
                 ResizableOptionPane.showMessageDialog(this, "Enter a value to send.", "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            if (!session.coordinator.sendSensitiveText(value, current)) {
+            if (!session.coordinator.sendSensitiveText(value, enter, current)) {
                 String message = OperationDiagnostics.report(org.slf4j.LoggerFactory.getLogger(InputSequenceDialog.class),
                         "Send sensitive input sequence", "INPUT_TARGET_CHANGED",
                         "Sensitive text was not sent. Check the session and selected sequence, then try again.");
@@ -221,7 +226,8 @@ final class InputSequenceDialog extends JDialog {
         }
     }
 
-    private void reviewNormal(TerminalSessionCoordinator coordinator, String destination, String template, BooleanSupplier current) {
+    private void reviewNormal(TerminalSessionCoordinator coordinator, String destination, String template,
+                              boolean enter, BooleanSupplier current) {
         var values = new LinkedHashMap<String, String>();
         try {
             for (var parameter : ProcedureParameters.parameters(template)) {
@@ -233,10 +239,10 @@ final class InputSequenceDialog extends JDialog {
             if (expanded.isEmpty()) throw new IllegalArgumentException("A value did not match its parameter type.");
             var preview = new JTextArea(destination + "\n\n" + expanded.get(), 10, 58);
             preview.setEditable(false);
-            Object[] choices = {"Replay", "Cancel"};
+            Object[] choices = {enter ? sendAndEnter.getText() : send.getText(), "Cancel"};
             if (ResizableOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
-                coordinator.replayInputSequence(expanded.get(), current);
+                coordinator.replayInputSequence(expanded.get(), enter, current);
             }
         } catch (IllegalArgumentException failure) {
             ResizableOptionPane.showMessageDialog(this, failure.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);

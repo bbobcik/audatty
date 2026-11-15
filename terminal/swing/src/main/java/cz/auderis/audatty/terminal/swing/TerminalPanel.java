@@ -750,6 +750,11 @@ public final class TerminalPanel extends JComponent {
 
     /** Applies the shared paste review and sends the resulting bytes through the supplied guarded writer. */
     public boolean emitPasteText(String text, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
+        return emitPasteText(text, false, permitted, writer);
+    }
+
+    /** Sends Enter after the reviewed paste, outside the closing bracketed-paste marker. */
+    public boolean emitPasteText(String text, boolean enter, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
         if (localInputBlocked) return false;
         if (text == null || text.isEmpty()) {
             return false;
@@ -817,7 +822,7 @@ public final class TerminalPanel extends JComponent {
                 screen.bracketedPaste(),
                 inspectionResult.findings()
                                 .size());
-        return sendComposedText(textToPaste, false, writer);
+        return sendComposedText(textToPaste, enter, writer);
     }
 
     /** Sends text explicitly submitted from the local Command Editor. */

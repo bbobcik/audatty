@@ -802,11 +802,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Returns whether replay input sequence is true for the current state.
      */
     public boolean replayInputSequence(String text) {
-        return replayInputSequence(text, () -> true);
+        return replayInputSequence(text, false, () -> true);
     }
 
-    boolean replayInputSequence(String text, BooleanSupplier current) {
-        return withCurrentAttempt(() -> replayInputSequenceOnEdt(text, current));
+    boolean replayInputSequence(String text, boolean enter, BooleanSupplier current) {
+        return withCurrentAttempt(() -> replayInputSequenceOnEdt(text, enter, current));
     }
 
     boolean submitEditorText(String text, boolean enter) {
@@ -814,8 +814,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return withCurrentAttempt(() -> current.getAsBoolean() && terminalPanel.sendEditorText(text, enter));
     }
 
-    private boolean replayInputSequenceOnEdt(String text, BooleanSupplier current) {
-        boolean emitted = terminalPanel.emitPasteText(text, current, bytes -> writeUserInput(TerminalInputSource.OTHER, bytes));
+    private boolean replayInputSequenceOnEdt(String text, boolean enter, BooleanSupplier current) {
+        boolean emitted = terminalPanel.emitPasteText(text, enter, current, bytes -> writeUserInput(TerminalInputSource.OTHER, bytes));
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
             attributes.put("characters", Integer.toString(text.length()));
@@ -1223,18 +1223,22 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Returns whether send sensitive text is true for the current state.
      */
     public boolean sendSensitiveText(char[] text) {
-        return sendSensitiveText(text, captureInputTarget());
+        return sendSensitiveText(text, false, captureInputTarget());
     }
 
     boolean sendSensitiveText(char[] text, BooleanSupplier isCurrent) {
-        return withCurrentAttempt(() -> isCurrent.getAsBoolean() && sendSensitiveTextOnEdt(text));
+        return sendSensitiveText(text, false, isCurrent);
     }
 
-    private boolean sendSensitiveTextOnEdt(char[] text) {
+    boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent) {
+        return withCurrentAttempt(() -> isCurrent.getAsBoolean() && sendSensitiveTextOnEdt(text, enter));
+    }
+
+    private boolean sendSensitiveTextOnEdt(char[] text, boolean enter) {
         if (text == null || text.length == 0) {
             return false;
         }
-        byte[] bytes = encodeSensitiveText(text);
+        byte[] bytes = encodeSensitiveText(text, enter);
         try {
             boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_SENSITIVE);
             if (emitted) {
@@ -1256,11 +1260,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     /**
      * Coordinates the encode sensitive text helper behavior for the surrounding workflow.
      */
-    private byte[] encodeSensitiveText(char[] text) {
+    private byte[] encodeSensitiveText(char[] text, boolean enter) {
         ByteBuffer byteBuffer = StandardCharsets.UTF_8.encode(CharBuffer.wrap(text));
-        byte[] bytes = new byte[byteBuffer.remaining()];
+        int textLength = byteBuffer.remaining();
+        byte[] bytes = new byte[textLength + (enter ? 1 : 0)];
         try {
-            byteBuffer.get(bytes);
+            byteBuffer.get(bytes, 0, textLength);
+            if (enter) bytes[textLength] = '\r';
         } finally {
             if (byteBuffer.hasArray()) {
                 Arrays.fill(byteBuffer.array(), (byte) 0);

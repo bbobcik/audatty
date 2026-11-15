@@ -30,7 +30,7 @@ class InputSequenceDraftAcceptanceTest {
     @TempDir Path home;
 
     @ParameterizedTest
-    @ValueSource(strings = {"Cancel", "Replay"})
+    @ValueSource(strings = {"Cancel", "Send", "Send + Enter"})
     void shouldReviewDraftWithoutSaving(String decision) throws Exception {
         var writes = new ConcurrentLinkedQueue<String>();
         try (var app = fixture(writes)) {
@@ -38,17 +38,26 @@ class InputSequenceDraftAcceptanceTest {
             await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             var originalSettings = Files.readAllBytes(app.settingsFile);
             var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
-            edt(() -> text(dialog).setText("draft fixture"));
-            SwingUtilities.invokeLater(() -> button(dialog, "Send").doClick(0));
+            boolean enter = decision.equals("Send + Enter");
+            edt(() -> {
+                text(dialog).setText("draft fixture");
+                if (enter) app.sessions().findFirst().orElseThrow().terminalPanel.screen().setBracketedPaste(true);
+                button(dialog, enter ? "Send + Enter" : "Send");
+            });
+            SwingUtilities.invokeLater(() -> button(dialog, enter ? "Send + Enter" : "Send").doClick(0));
             await(() -> review(dialog) != null);
             var review = edt(() -> review(dialog));
             assertThat(edt(() -> text(review).getText())).contains("draft fixture", "gateway.example.test");
             app.answer(review, decision);
             await(() -> review(dialog) == null);
-            if (decision.equals("Replay")) await(() -> writes.contains("draft fixture"));
             assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(originalSettings);
-            if (decision.equals("Replay")) assertThat(writes).containsExactly("draft fixture");
-            else assertThat(writes).isEmpty();
+            if (decision.equals("Cancel")) {
+                assertThat(writes).isEmpty();
+            } else {
+                String sent = enter ? "\u001b[200~draft fixture\u001b[201~\r" : "draft fixture";
+                await(() -> !writes.isEmpty());
+                assertThat(writes).containsExactly(sent);
+            }
         }
     }
 
@@ -86,7 +95,7 @@ class InputSequenceDraftAcceptanceTest {
             var dialog = edt(() -> open(app, catalog::get));
             String draft = "printf %s ${word:subject}";
             edt(() -> text(dialog).setText(draft));
-            SwingUtilities.invokeLater(() -> button(dialog, "Send").doClick(0));
+            SwingUtilities.invokeLater(() -> button(dialog, "Send + Enter").doClick(0));
             await(() -> showingDialog(dialog, "Procedure Parameter") != null);
             var parameter = edt(() -> showingDialog(dialog, "Procedure Parameter"));
             if (interruption == ReplayInterruption.PARAMETER_CANCEL) {
@@ -105,7 +114,7 @@ class InputSequenceDraftAcceptanceTest {
                 if (interruption == ReplayInterruption.REPLACED_SEQUENCE) {
                     catalog.set(List.of(choice("new", "First", "another winning definition")));
                 }
-                app.answer(review, interruption == ReplayInterruption.EXPANDED_CANCEL ? "Cancel" : "Replay");
+                app.answer(review, interruption == ReplayInterruption.EXPANDED_CANCEL ? "Cancel" : "Send + Enter");
                 await(() -> !review.isShowing());
             }
             await(() -> !parameter.isShowing());
