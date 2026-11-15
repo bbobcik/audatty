@@ -17,6 +17,6 @@ public record TerminalVisualPreferences(
     public InheritableTerminalPreferences applyTo(InheritableTerminalPreferences current) {
         return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
                 scrollbackSize, current.pastePolicy(), borderColor, borderSize, tintColor, tintStrength,
-                current.parserPluginId(), fontFace);
+                current.parserPluginId(), fontFace, current.shellTimeout());
     }
 }

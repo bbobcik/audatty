@@ -17,8 +17,17 @@ public record InheritableTerminalPreferences(
         String tintColor,
         Integer tintStrength,
         String parserPluginId,
-        String fontFace
+        String fontFace,
+        ShellTimeoutSettings shellTimeout
 ) {
+    public InheritableTerminalPreferences(String fontFamily, Integer fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
+                                          FontRenderingMode fontRenderingMode, Integer scrollbackSize, PastePolicy pastePolicy,
+                                          String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
+                                          String parserPluginId, String fontFace) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy,
+                borderColor, borderSize, tintColor, tintStrength, parserPluginId, fontFace, null);
+    }
+
     public InheritableTerminalPreferences(String fontFamily, Integer fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
                                           FontRenderingMode fontRenderingMode, Integer scrollbackSize, PastePolicy pastePolicy,
                                           String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
@@ -120,7 +129,14 @@ public record InheritableTerminalPreferences(
                 tintColor == null ? fallback.tintColor() : tintColor,
                 tintStrength == null ? fallback.tintStrength() : tintStrength,
                 parserPluginId == null ? fallback.parserPluginId() : parserPluginId, fallback.padding(),
-                resolveFontFace(fontFamily, fontFace, fallback.fontFace()));
+                resolveFontFace(fontFamily, fontFace, fallback.fontFace()),
+                shellTimeout == null ? fallback.shellTimeout() : shellTimeout);
+    }
+
+    public InheritableTerminalPreferences withShellTimeout(ShellTimeoutSettings policy) {
+        return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
+                scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId,
+                fontFace, policy);
     }
 
     public static String resolveFontFace(String familyOverride, String faceOverride, String inheritedFace) {

@@ -714,7 +714,7 @@ public final class MainWindowConfigurationPanelFactory {
     private static InheritableTerminalPreferences withPastePolicy(InheritableTerminalPreferences p, PastePolicy policy) {
         return new InheritableTerminalPreferences(p.fontFamily(), p.fontSize(), p.theme(), p.cursorStyle(),
                 p.fontRenderingMode(), p.scrollbackSize(), policy, p.borderColor(), p.borderSize(), p.tintColor(),
-                p.tintStrength(), p.parserPluginId(), p.fontFace());
+                p.tintStrength(), p.parserPluginId(), p.fontFace(), p.shellTimeout());
     }
 
     private static <T> JComboBox<T> inheritedCombo(T[] values, T selected, T inherited) {

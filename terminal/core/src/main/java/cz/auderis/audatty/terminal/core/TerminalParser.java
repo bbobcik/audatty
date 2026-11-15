@@ -675,6 +675,11 @@ public final class TerminalParser implements TerminalStreamParser {
                 dispatchOsc133(value);
                 yield true;
             }
+            case ShellTimeoutSignal.OSC -> {
+                var event = ShellTimeoutSignal.parse(value, stringControlBytes);
+                if (event != null) semanticEventListener.onTerminalSemanticEvent(event);
+                yield true;
+            }
             default -> false;
         };
     }

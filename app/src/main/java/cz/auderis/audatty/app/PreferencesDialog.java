@@ -328,7 +328,8 @@ public final class PreferencesDialog {
                     currentTerminal.borderSize(),
                     currentTerminal.tintColor(),
                     currentTerminal.tintStrength(),
-                    currentTerminal.parserPluginId(), visualResult.terminalPadding(), blankToNull(visualResult.terminalFontFace()));
+                    currentTerminal.parserPluginId(), visualResult.terminalPadding(), blankToNull(visualResult.terminalFontFace()),
+                    currentTerminal.shellTimeout());
             PresentationSettings presentationSettings = new PresentationSettings(
                     trim(presentationResult.titleFontFamily()),
                     presentationResult.titleFontSize(),

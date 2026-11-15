@@ -1,0 +1,52 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
+import cz.auderis.audatty.terminal.core.ShellTimeoutSignal;
+import org.junit.jupiter.api.Test;
+
+import static cz.auderis.audatty.terminal.core.ShellTimeoutSignal.Kind.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class ShellTimeoutTest {
+    @Test
+    void roundsWarningsAndAcknowledgesOnlyTheSamePrompt() {
+        var state = new ShellTimeout();
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
+                900, "default", false, false);
+        state.receive(direct(PROMPT, 1), 0, policy);
+        assertThat(state.warning(179, policy)).isNull();
+        assertThat(state.warning(180, policy).text()).isEqualTo("02:00");
+        assertThat(state.warning(184, policy).text()).isEqualTo("02:00");
+        assertThat(state.warning(185, policy).text()).isEqualTo("01:55");
+        state.acknowledgeDirect(190, policy);
+        state.receive(direct(PROMPT, 1), 191, policy);
+        assertThat(state.candidate(295, policy, true)).isNull();
+        assertThat(state.warning(295, policy).text()).isEqualTo("00:05");
+        assertThat(state.warning(300, policy)).isNull();
+        state.receive(direct(PROMPT, 2), 302, policy);
+        assertThat(state.candidate(597, policy, true)).isNotNull();
+    }
+
+    @Test
+    void independentPanesAndStaleLeaveReports() {
+        var state = new ShellTimeout();
+        var policy = ShellTimeoutSettings.defaults();
+        state.receive(pane(PROMPT, "%7", 1, 60), 0, policy);
+        state.receive(pane(PROMPT, "%8", 1, 30), 0, policy);
+        assertThat(state.warning(0, policy).text()).isEqualTo("00:30");
+        state.receive(pane(LEAVE, "%8", 1, 0), 2, policy);
+        assertThat(state.warning(5, policy).text()).isEqualTo("00:55");
+        state.receive(pane(PROMPT, "%8", 2, 20), 5, policy);
+        state.receive(pane(LEAVE, "%8", 1, 0), 6, policy);
+        assertThat(state.warning(10, policy).text()).isEqualTo("00:15");
+        assertThat(state.candidate(20, policy, false)).isNull();
+    }
+
+    private static ShellTimeoutSignal direct(ShellTimeoutSignal.Kind kind, long prompt) {
+        return new ShellTimeoutSignal(kind, "-", "-", "bash", prompt, 300, 900, "default");
+    }
+
+    private static ShellTimeoutSignal pane(ShellTimeoutSignal.Kind kind, String pane, long prompt, int seconds) {
+        return new ShellTimeoutSignal(kind, "server", pane, "bash", prompt, seconds, 900, "default");
+    }
+}

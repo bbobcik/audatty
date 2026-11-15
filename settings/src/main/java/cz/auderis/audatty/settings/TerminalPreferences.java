@@ -17,8 +17,17 @@ public record TerminalPreferences(
         Integer tintStrength,
         String parserPluginId,
         Integer padding,
-        String fontFace
+        String fontFace,
+        ShellTimeoutSettings shellTimeout
 ) {
+    public TerminalPreferences(String fontFamily, int fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
+                               FontRenderingMode fontRenderingMode, int scrollbackSize, PastePolicy pastePolicy,
+                               String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
+                               String parserPluginId, Integer padding, String fontFace) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy,
+                borderColor, borderSize, tintColor, tintStrength, parserPluginId, padding, fontFace, null);
+    }
+
     public TerminalPreferences(String fontFamily, int fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
                                FontRenderingMode fontRenderingMode, int scrollbackSize, PastePolicy pastePolicy,
                                String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
@@ -51,6 +60,7 @@ public record TerminalPreferences(
     }
 
     public TerminalPreferences {
+        if (shellTimeout == null) shellTimeout = ShellTimeoutSettings.defaults();
         if (fontFace != null && fontFace.isBlank()) fontFace = null;
         if (padding == null) padding = 4;
         if (padding < 0 || padding > 32) throw new IllegalArgumentException("Terminal padding must be between 0 and 32 pixels.");
@@ -151,6 +161,6 @@ public record TerminalPreferences(
      */
     public TerminalPreferences withScrollbackSize(int scrollbackSize) {
         return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy,
-                borderColor, borderSize, tintColor, tintStrength, parserPluginId, padding, fontFace);
+                borderColor, borderSize, tintColor, tintStrength, parserPluginId, padding, fontFace, shellTimeout);
     }
 }
