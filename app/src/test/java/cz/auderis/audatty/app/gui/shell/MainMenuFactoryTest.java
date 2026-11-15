@@ -107,7 +107,6 @@ class MainMenuFactoryTest {
                 action,
                 action,
                 action,
-                action,
                 action("Open Session"),
                 action,
                 action,

@@ -14,8 +14,16 @@ public record VirtualServerOverlay(
         McpAccessPreset mcpAccessPreset,
         AntiIdleSettings antiIdleSettings,
         SshKeepaliveSettings keepaliveSettings,
-        List<PortForwardingRule> portForwardingRules
+        List<PortForwardingRule> portForwardingRules,
+        List<ScopedInputSequences.Entry> sequenceEntries
 ) {
+    public VirtualServerOverlay(String sourceId, String serverKey, String presentationTitle,
+                                InheritableTerminalPreferences terminalPreferences, boolean mcpAccessEnabled,
+                                McpAccessPreset mcpAccessPreset, AntiIdleSettings antiIdleSettings,
+                                SshKeepaliveSettings keepaliveSettings, List<PortForwardingRule> portForwardingRules) {
+        this(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled, mcpAccessPreset,
+                antiIdleSettings, keepaliveSettings, portForwardingRules, List.of());
+    }
 
     public VirtualServerOverlay {
         if (sourceId == null || sourceId.isBlank()) {
@@ -41,6 +49,12 @@ public record VirtualServerOverlay(
             keepaliveSettings = SshKeepaliveSettings.disabled();
         }
         portForwardingRules = portForwardingRules == null ? List.of() : List.copyOf(portForwardingRules);
+        sequenceEntries = ScopedInputSequences.validateEntries(sequenceEntries);
+    }
+
+    public VirtualServerOverlay withSequenceEntries(List<ScopedInputSequences.Entry> entries) {
+        return new VirtualServerOverlay(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled,
+                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, entries);
     }
 
     /**

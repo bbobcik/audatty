@@ -233,18 +233,19 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 
 ### Input Sequences
 
-- Appears in: Application.
-- Code field: `ApplicationSettings.inputSequences`.
-- Inherited: No.
-- Validation: Null becomes empty list.
-- Current default: empty list.
-- UI section: Terminal / Input Sequences.
-- Notes:
-    - Stores manually replayed input snippets.
-    - Sequence contents are persisted in Audatty settings JSON.
-    - Sequence contents should not contain passwords, tokens, or other secrets.
-    - Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
-    - Enter parameter values at replay and review the expanded text and target before sending.
+- Open **Settings > Input Sequences** for the application catalog.
+- Use **Input Sequences…** in a group, connection, or the tag manager to edit entries owned by that scope.
+- An OpenSSH connection stores private entries in its Audatty overlay.
+- For a name shared by multiple scopes, the connection wins, then the closest group, the best matching tag, and the application.
+- Tags rank by direct membership, distance, and stable tag ID.
+- **Session > Input Sequences** shows each winning entry and its origin for the bound session.
+- Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
+- Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
+- Enter parameter values at replay and review the expanded text and target before sending.
+- Declare stored credentials or other secret values as **Sensitive** when creating the entry.
+- A Sensitive entry stores a reference to the local PIN-protected vault in settings.
+- The picker can filter to Sensitive entries, set a missing value, and send one-off sensitive text.
+- The application catalog includes legacy saved sequences and sensitive labels after upgrade, retaining the original vault references.
 
 ### Presentation Settings
 
@@ -262,19 +263,14 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
       overlays.
     - The presentation window remains a single shared window.
 
-### Sensitive Text Entries
+### Sensitive Text Vault
 
-- Appears in: Application.
-- Code field: `ApplicationSettings.sensitiveTextEntries`.
-- Inherited: No.
-- Validation: Null becomes empty list.
-- Current default: empty list.
-- UI section: Session / Send Sensitive Text.
-- Select or create a label, enter its value, and choose **Save to Vault** to store it for future launches.
+- Create a **Sensitive** entry in an Input Sequences catalog to save its value.
 - Create a PIN of 8 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
 - Windows vault files are also protected for the Windows user account that created them.
 - **Lock Vault** locks on demand, and Audatty also locks when it detects a Windows workstation lock or exits.
-- Choose the label and press **Send** to use the saved value, or type a one-time replacement.
+- Choose the entry in **Session > Input Sequences** and press **Send** to use the saved value.
+- Choose **Send One-Off Sensitive Text…** to send a value without saving it.
 - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
 ## MCP

@@ -64,14 +64,13 @@ import cz.auderis.audatty.settings.EffectiveConnectionExplainer;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.InheritableAuthenticationSettings;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
-import cz.auderis.audatty.settings.InputSequence;
+import cz.auderis.audatty.settings.ScopedInputSequences;
 import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.PortForwardingKind;
 import cz.auderis.audatty.settings.PortForwardingRule;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
-import cz.auderis.audatty.settings.SensitiveTextEntry;
 import cz.auderis.audatty.settings.SshConfigHost;
 import cz.auderis.audatty.settings.SshConfigVirtualSource;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
@@ -206,7 +205,6 @@ public final class MainWindowFactory {
     private Action findAction;
     private Action commandEditorAction;
     private Action inputSequencesAction;
-    private Action sensitiveInputAction;
     private Action sessionDiagnosticsAction;
     private Action incidentEvidenceAction;
     private Action specialKeyModeAction;
@@ -801,7 +799,6 @@ public final class MainWindowFactory {
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         commandEditorAction = action("Command Editor", () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
-        sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
         prepareSudoAskpassAction = action("Prepare Temporary Sudo Askpass…",
                 () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SUDO_ASKPASS)));
         serverSnippetsAction = action("Target Server Snippets…",
@@ -840,7 +837,6 @@ public final class MainWindowFactory {
                 pasteAction,
                 commandEditorAction,
                 inputSequencesAction,
-                sensitiveInputAction,
                 sessionDiagnosticsAction,
                 specialKeyModeAction,
                 presentationModeAction,
@@ -1003,32 +999,141 @@ public final class MainWindowFactory {
     private void showInputSequences(JFrame frame, ActiveSessionNode detachedTarget) {
         log.info("Input sequences requested");
         if (inputSequenceDialog == null) {
-            inputSequenceDialog = new InputSequenceDialog(frame, settings.inputSequences(),
-                    sequences -> saveInputSequences(frame, sequences), new InputTargetControl(this::selectedSession));
+            inputSequenceDialog = new InputSequenceDialog(frame, new InputTargetControl(this::selectedSession),
+                    this::effectiveSequences, sensitiveTextVault,
+                    (session, choice, current) -> setSequenceValue(frame, session, choice, current));
         }
         inputSequenceDialog.selectFrom(detachedTarget == null ? this::selectedSession
                 : () -> sessions.contains(detachedTarget) ? Optional.of(detachedTarget) : Optional.empty(), detachedTarget != null);
         inputSequenceDialog.showDialog();
     }
 
-    /**
-     * Persists the save input sequences state from the current view.
-     */
-    private boolean saveInputSequences(JFrame frame, List<InputSequence> sequences) {
-        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
-            return false;
+    private record SequenceLocation(ScopedInputSequences.Scope scope, OverlayAddress overlay, String label,
+                                    BooleanSupplier current) {
+        List<ScopedInputSequences.Entry> entries(ConfigurationTree tree) {
+            return overlay == null ? tree.inputSequenceCatalog().entries(scope)
+                    : tree.overlay(overlay.sourceId(), overlay.serverKey()).map(VirtualServerOverlay::sequenceEntries).orElse(List.of());
         }
-        try {
-            var candidate = settings.withInputSequences(sequences);
-            settingsStore.save(candidate);
-            settings = candidate;
-            log.info("Input sequences saved sequenceCount={}", sequences.size());
-            return true;
-        } catch (IOException exception) {
-            configurationProblem(inputSequenceDialog == null ? frame : inputSequenceDialog, "Save input sequences",
-                    "INPUT_SEQUENCE_WRITE_FAILED", "Check the Audatty profile directory and free disk space, then retry.");
-            return false;
+
+        ConfigurationTree withEntries(ConfigurationTree tree, List<ScopedInputSequences.Entry> entries) {
+            if (overlay == null) return tree.withInputSequenceCatalog(tree.inputSequenceCatalog().with(scope, entries));
+            var empty = VirtualServerOverlay.empty(overlay.sourceId(), overlay.serverKey());
+            var updated = tree.overlay(overlay.sourceId(), overlay.serverKey()).orElse(empty).withSequenceEntries(entries);
+            var overlays = new ArrayList<>(tree.virtualServerOverlays());
+            overlays.removeIf(previous -> overlayMatches(previous, overlay.sourceId(), overlay.serverKey()));
+            if (!updated.equals(empty)) overlays.add(updated);
+            return tree.withVirtualServerOverlays(overlays);
         }
+    }
+
+    private static SequenceLocation applicationSequenceLocation() {
+        return new SequenceLocation(ScopedInputSequences.Scope.application(), null, "Application", () -> true);
+    }
+
+    private SequenceLocation tagSequenceLocation(String id) {
+        var tag = settings.configurationTree().organization().tags().stream().filter(item -> item.id().equals(id)).findFirst();
+        return new SequenceLocation(ScopedInputSequences.Scope.tag(id), null,
+                "Tag · " + tag.map(cz.auderis.audatty.settings.TagDefinition::label).orElse(id),
+                () -> settings.configurationTree().organization().tags().stream().anyMatch(item -> item.id().equals(id)));
+    }
+
+    private SequenceLocation connectionSequenceLocation(ServerNode server) {
+        var key = connectionNodeKey(server);
+        var scope = ScopedInputSequences.Scope.connection(new EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId()));
+        var overlay = server.importedHost == null ? null : new OverlayAddress(key.sourceId(), server.importedHost.pattern());
+        return new SequenceLocation(scope, overlay, "Connection · " + server.profile().name(), () -> isEditableVisualProfile(server));
+    }
+
+    private Optional<DefaultMutableTreeNode> sequenceProfile(ActiveSessionNode session) {
+        return Optional.ofNullable(session.sequenceProfile).flatMap(this::uniqueProfileRow);
+    }
+
+    private List<InputSequenceDialog.Choice> effectiveSequences(ActiveSessionNode session) {
+        var tree = settings.configurationTree();
+        var organization = tree.organization();
+        var row = sequenceProfile(session).orElse(null);
+        if (row == null) return tree.inputSequenceCatalog().entries(ScopedInputSequences.Scope.application()).stream()
+                .map(entry -> new InputSequenceDialog.Choice(new ScopedInputSequences.Effective(
+                        ScopedInputSequences.Scope.application(), entry), "Application")).toList();
+        var server = (ServerNode) row.getUserObject();
+        var source = session.sequenceProfile.sourceId();
+        var identity = new EffectiveConnectionExplanation.ProfileIdentity(source, session.sequenceProfile.nodeId());
+        var labels = new HashMap<ScopedInputSequences.Scope, String>();
+        labels.put(ScopedInputSequences.Scope.application(), "Application");
+        var connection = connectionSequenceLocation(server);
+        labels.put(connection.scope(), connection.label());
+        var groups = new ArrayList<GroupIdentity>();
+        for (var element : row.getPath()) {
+            if (((DefaultMutableTreeNode) element).getUserObject() instanceof GroupNode group) {
+                var id = new GroupIdentity(source, group.id);
+                groups.add(id);
+                labels.put(ScopedInputSequences.Scope.group(id), "Group · " + group.name());
+            }
+        }
+        organization.tags().forEach(tag -> labels.put(ScopedInputSequences.Scope.tag(tag.id()), "Tag · " + tag.label()));
+        return tree.inputSequenceCatalog().resolve(identity, groups, organization,
+                        connection.overlay() == null ? null : connection.entries(tree)).stream()
+                .map(value -> new InputSequenceDialog.Choice(value, labels.getOrDefault(value.scope(), value.scope().id())))
+                .toList();
+    }
+
+    private void setSequenceValue(JFrame frame, ActiveSessionNode session, InputSequenceDialog.Choice choice, BooleanSupplier current) {
+        var scope = choice.effective().scope();
+        var location = switch (scope.kind()) {
+            case APPLICATION -> applicationSequenceLocation();
+            case TAG -> tagSequenceLocation(scope.id());
+            case CONNECTION -> sequenceProfile(session).map(row -> connectionSequenceLocation((ServerNode) row.getUserObject()))
+                    .filter(candidate -> candidate.scope().equals(scope)).orElse(null);
+            case GROUP -> {
+                var id = new GroupIdentity(scope.source(), scope.id());
+                yield new SequenceLocation(scope, null, choice.origin(), () -> uniqueGroupNode(id) != null);
+            }
+        };
+        if (location == null || !location.current().getAsBoolean()) {
+            configurationProblem(inputSequenceDialog, "Set sequence value", "INPUT_SEQUENCE_SCOPE_UNAVAILABLE",
+                    "The owning configuration is unavailable. Choose a current input sequence.");
+            return;
+        }
+        InputSequenceCatalogEditor.setValue(inputSequenceDialog, sequenceAccess(frame, location, current),
+                sensitiveTextVault, choice.entry());
+    }
+
+    private void openSequenceEditor(JFrame frame, Component owner, SequenceLocation location) {
+        if (!location.current().getAsBoolean()) return;
+        InputSequenceCatalogEditor.show(owner, location.label(), sequenceAccess(frame, location, () -> true), sensitiveTextVault);
+    }
+
+    private InputSequenceCatalogEditor.Access sequenceAccess(JFrame frame, SequenceLocation location, BooleanSupplier reviewed) {
+        return new InputSequenceCatalogEditor.Access() {
+            @Override public List<ScopedInputSequences.Entry> entries() {
+                return location.entries(settings.configurationTree());
+            }
+
+            @Override public boolean references(String vaultId) {
+                return sequenceValueStillReferenced(vaultId);
+            }
+
+            @Override public long referenceCount(String vaultId) {
+                return settings.configurationTree().sequenceReferenceCount(vaultId);
+            }
+
+            @Override
+            public boolean canSave(Component owner, List<ScopedInputSequences.Entry> baseline) {
+                if (!location.current().getAsBoolean() || !reviewed.getAsBoolean() || !entries().equals(baseline)) {
+                    configurationProblem(owner, "Save input sequences", "INPUT_SEQUENCE_SCOPE_CHANGED",
+                            "This sequence or scope changed. Review the current catalog before saving.");
+                    return false;
+                }
+                return shutdown.acceptsSessions() && connectionSettingsWritable(owner);
+            }
+
+            @Override
+            public boolean save(Component owner, List<ScopedInputSequences.Entry> baseline, List<ScopedInputSequences.Entry> candidate) {
+                if (!canSave(owner, baseline)) return false;
+                var base = settings;
+                return commitConnectionEdit(frame, owner, base, location.withEntries(base.configurationTree(), candidate), () -> {});
+            }
+        };
     }
 
     /**
@@ -1319,9 +1424,8 @@ public final class MainWindowFactory {
         window.addSessionAction(workspaceAction("Find in Terminal", () -> showTerminalFindDialog(window, session)));
         addDetachedShortcut(window, "session.editor", KeyEvent.VK_E,
                 workspaceAction("Command Editor", () -> showSessionCommandEditor(session)));
-        window.addSessionAction(workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
-        addDetachedShortcut(window, "session.sensitive", KeyEvent.VK_U,
-                workspaceAction("Send Sensitive Text", () -> sendSensitiveText(window, session)));
+        addDetachedShortcut(window, "session.inputSequences", KeyEvent.VK_U,
+                workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
         window.addSessionAction(workspaceAction("Target Server Snippets…",
                 () -> showServerSnippet(window, session, ServerSnippets.Task.SHELL_INTEGRATION)));
         window.addSessionAction(workspaceAction("Prepare Temporary Sudo Askpass…",
@@ -1383,6 +1487,19 @@ public final class MainWindowFactory {
             @Override
             public boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate) {
                 return commitConfigurationDraft(frame, editorOwner, target, baseline, candidate);
+            }
+
+            @Override
+            public Action inputSequences(JFrame frame) {
+                if (editorOwner instanceof GroupNode group && isUniqueLocalGroup(group)) {
+                    var location = new SequenceLocation(ScopedInputSequences.Scope.group(groupIdentity(group)), null,
+                            "Group · " + group.name(), () -> isUniqueLocalGroup(group));
+                    return action("Input Sequences…", () -> openSequenceEditor(frame, frame, location));
+                }
+                if (editorOwner instanceof ServerNode server && isEditableVisualProfile(server)) {
+                    return action("Input Sequences…", () -> openSequenceEditor(frame, frame, connectionSequenceLocation(server)));
+                }
+                return null;
             }
 
             @Override
@@ -2060,6 +2177,7 @@ public final class MainWindowFactory {
                                      .toString();
         ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
                 serverNode.profile.presentationTitle(), terminalPanel, coordinator);
+        if (!serverNode.isTemporary()) sessionNode.sequenceProfile = connectionNodeKey(serverNode);
         coordinator.setShellTimeoutSettings(effective.terminalPreferences().shellTimeout());
         terminalPanel.setPasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(windowFor(sessionNode), sessionNode, activation));
@@ -2552,9 +2670,17 @@ public final class MainWindowFactory {
     private void showPreferencesDialog(JFrame frame) {
         log.info("Application settings requested");
         try {
-            var baseline = settings;
+            var baseline = new java.util.concurrent.atomic.AtomicReference<>(settings);
             var current = settingsStore.load().withUiLayoutSettings(currentUiLayoutSettings(frame));
-            new PreferencesDialog().show(frame, current).ifPresent(updated -> savePreferences(frame, baseline, updated));
+            new PreferencesDialog().show(frame, current, owner -> {
+                if (settings != baseline.get()) {
+                    configurationProblem(owner, "Manage input sequences", "EDIT_STALE",
+                            "Settings changed while this dialog was open. Reopen Settings and try again.");
+                    return;
+                }
+                openSequenceEditor(frame, owner, applicationSequenceLocation());
+                baseline.set(settings);
+            }).ifPresent(updated -> savePreferences(frame, baseline.get(), updated));
         } catch (IOException failure) {
             configurationProblem(frame, "Open settings", "SETTINGS_READ_FAILED",
                     "Application settings could not be read. Check the Audatty profile directory and try again.");
@@ -2571,7 +2697,7 @@ public final class MainWindowFactory {
         var preferences = updated.uiLayoutSettings();
         var layout = currentUiLayoutSettings(frame).withWorkspacePreferences(preferences.rememberConnectionTreeExpansion(),
                 preferences.showFirstOpenSshAliasOnly(), preferences.chromeVisibility(), preferences.chromeBeforeCompact());
-        var tree = updated.configurationTree().withInternalRoot(
+        var tree = settings.configurationTree().withInternalRoot(
                 toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                 .withVirtualServerOverlays(virtualServerOverlays());
         var candidate = updated.withConfigurationTree(tree).withUiLayoutSettings(layout);
@@ -2914,30 +3040,6 @@ public final class MainWindowFactory {
     /**
      * Coordinates the send sensitive text helper behavior for the surrounding workflow.
      */
-    private void sendSensitiveText(JFrame frame) {
-        selectedSession().ifPresent(session -> sendSensitiveText(frame, session));
-    }
-
-    private void sendSensitiveText(JFrame frame, ActiveSessionNode session) {
-        BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
-        if (!isCurrent.getAsBoolean()) return;
-        SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
-                "Send sensitive text to " + session.targetLabel() + ".",
-                settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
-                dialog -> showSessionPrompt(session, dialog), sensitiveTextVault, isCurrent).ifPresent(text -> {
-                    try {
-                        if (!session.coordinator.sendSensitiveText(text, isCurrent)) {
-                            configurationProblem(frame, "Send sensitive text", "SESSION_INPUT_UNAVAILABLE",
-                                    "The value could not be sent. Check that the session is connected, then reopen Send Sensitive Text.");
-                        } else if (session.liveCommunicationDialog != null) {
-                            session.liveCommunicationDialog.dispose();
-                        }
-                    } finally {
-                        Arrays.fill(text, '\0');
-                    }
-                });
-    }
-
     private void showServerSnippet(JFrame frame, ActiveSessionNode session, ServerSnippets.Task initial) {
         var current = session.coordinator.captureInputTarget();
         if (!current.getAsBoolean()) {
@@ -2956,27 +3058,6 @@ public final class MainWindowFactory {
     }
 
     /**
-     * Persists the save sensitive text entries state from the current view.
-     */
-    private boolean saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
-        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
-            return false;
-        }
-        try {
-            ApplicationSettings updated = settings.withSensitiveTextEntries(entries);
-            settingsStore.save(updated);
-            settings = updated;
-            log.info("Sensitive text entries saved entryCount={}", entries.size());
-            return true;
-        } catch (IOException exception) {
-            log.warn("Unable to save sensitive text entries", exception);
-            final String errorMessage = exception.getMessage();
-            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
-            return false;
-        }
-    }
-
-    /**
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
     void refreshActionState() {
@@ -2984,7 +3065,7 @@ public final class MainWindowFactory {
         if (connectAction == null || !shutdown.acceptsSessions()) {
             if (connectAction != null) {
                 for (Action action : List.of(connectAction, disconnectAction, reconnectAction, closeSessionAction,
-                        copyAction, captureAction, commandHistoryAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
+                        copyAction, captureAction, commandHistoryAction, pasteAction, findAction, commandEditorAction, inputSequencesAction,
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction,
@@ -3016,8 +3097,6 @@ public final class MainWindowFactory {
         findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
-        sensitiveInputAction.setEnabled(selectedSession.map(session -> session.coordinator.canDisconnect())
-                                                       .orElse(false));
         prepareSudoAskpassAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean())
                 .orElse(false));
         serverSnippetsAction.setEnabled(prepareSudoAskpassAction.isEnabled());
@@ -3176,9 +3255,9 @@ public final class MainWindowFactory {
                         () -> openInspectorSftp(windowFor(session), session, null)),
                 new SessionTerminalView.Tool("Command Editor", "Ctrl+Shift+E", WorkspaceIcon.EDIT, available,
                         () -> showSessionCommandEditor(session)),
-                new SessionTerminalView.Tool("Send Sensitive Text", "Ctrl+Shift+U", WorkspaceIcon.KEY,
+                new SessionTerminalView.Tool("Input Sequences", "Ctrl+Shift+U", WorkspaceIcon.KEY,
                         () -> available.getAsBoolean() && session.coordinator.captureInputTarget().getAsBoolean(),
-                        () -> sendSensitiveText(windowFor(session), session)),
+                        () -> showInputSequences(mainFrame, session)),
                 new SessionTerminalView.Tool("Session Inspector", "Ctrl+Shift+I", WorkspaceIcon.INSPECT, available,
                         () -> showSessionDiagnostics(windowFor(session), session)),
                 new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
@@ -3467,7 +3546,8 @@ public final class MainWindowFactory {
         TagManagerDialog.show(owner, () -> settings.configurationTree().organization(),
                 (dialog, tag) -> editManagedTag(frame, dialog, tag),
                 (dialog, tag) -> moveManagedTag(frame, dialog, tag),
-                (dialog, tag) -> deleteManagedTag(frame, dialog, tag));
+                (dialog, tag) -> deleteManagedTag(frame, dialog, tag),
+                (dialog, tag) -> openSequenceEditor(frame, dialog, tagSequenceLocation(tag.id())));
     }
 
     private String editManagedTag(JFrame frame, Component owner, cz.auderis.audatty.settings.TagDefinition tag) {
@@ -3509,13 +3589,18 @@ public final class MainWindowFactory {
         var base = settings;
         var organization = base.configurationTree().organization();
         if (!organization.tags().contains(tag)) return;
-        var answer = ResizableOptionPane.showConfirmDialog(owner, "Remove this tag from all profiles and groups?",
+        var scope = ScopedInputSequences.Scope.tag(tag.id());
+        var question = base.configurationTree().inputSequenceCatalog().entries(scope).isEmpty()
+                ? "Remove this tag from all profiles and groups?"
+                : "Remove this tag and its input sequences from all profiles and groups?";
+        var answer = ResizableOptionPane.showConfirmDialog(owner, question,
                 "Delete Tag", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
         if (answer != JOptionPane.OK_OPTION) return;
         try {
             var repaired = TagRelationshipsDialog.repairRemoval(owner, organization, organization.views(), TagReference.Kind.TAG, tag.id());
             if (repaired != null) commitConnectionEdit(frame, owner, base,
-                    base.configurationTree().withOrganization(organization.withViews(repaired).withoutTag(tag.id())), () -> {});
+                    base.configurationTree().withOrganization(organization.withViews(repaired).withoutTag(tag.id()))
+                            .withoutInputSequences(scope), () -> {});
         } catch (IllegalArgumentException failure) {
             configurationProblem(owner, "Delete tag", "TAG_REFERENCES_UNRESOLVED", "Review and repair the references to this tag before deleting it.");
         }
@@ -3530,6 +3615,15 @@ public final class MainWindowFactory {
         }
         if (!connectionSettingsWritable(owner)) {
             return false;
+        }
+        var retiredValues = base.configurationTree().retiredSequenceValues(tree);
+        if (!retiredValues.isEmpty() && sensitiveTextVault.exists()) {
+            if (!VaultAccessDialog.unlock(owner, sensitiveTextVault)) return false;
+            if (settings != base || !shutdown.acceptsSessions() || !connectionSettingsWritable(owner)) {
+                configurationProblem(owner, "Save configuration", "EDIT_STALE",
+                        "The configuration changed during vault unlock. Review the current settings and try again.");
+                return false;
+            }
         }
         var completion = new CompletableFuture<Void>();
         connectionSettingsWrite = completion;
@@ -3550,6 +3644,8 @@ public final class MainWindowFactory {
                 log.warn("Connection settings publication failed type={}", publicationFailure.getClass().getSimpleName());
                 recoverConnectionPublication(owner, candidate, localServers);
             }
+            if (inputSequenceDialog != null) inputSequenceDialog.refreshTarget();
+            forgetRetiredSequenceValues(owner, retiredValues);
             log.info("Connection organization saved");
             return !connectionSettingsRecoveryFailed;
         } catch (InterruptedException failure) {
@@ -3565,6 +3661,28 @@ public final class MainWindowFactory {
         } finally {
             connectionSettingsWrite = null;
             completion.complete(null);
+        }
+    }
+
+    private void forgetRetiredSequenceValues(Component owner, Set<String> retiredValues) {
+        for (String id : retiredValues) {
+            try {
+                SequenceVaultUpdates.forgetUnused(sensitiveTextVault, id, this::sequenceValueStillReferenced);
+            } catch (IOException failure) {
+                configurationProblem(owner, "Clean up input sequences", "UNUSED_VAULT_VALUE",
+                        "Configuration was saved but an unused value could not be removed. Check the vault file and permissions.");
+                return;
+            }
+        }
+    }
+
+    private boolean sequenceValueStillReferenced(String id) {
+        if (connectionSettingsRecoveryFailed || settings.configurationTree().referencesSequenceValue(id)) return true;
+        try {
+            return settingsStore.load().configurationTree().referencesSequenceValue(id);
+        } catch (IOException unreadable) {
+            log.info("Unused vault value retained because persisted input sequence references could not be checked");
+            return true;
         }
     }
 
@@ -4586,7 +4704,9 @@ public final class MainWindowFactory {
                 continue;
             }
             var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
-            if (updated.putIfAbsent(address, overlayFor(address, server.profile())) != null) {
+            var sequences = settings.configurationTree().overlay(address.sourceId(), address.serverKey())
+                    .map(VirtualServerOverlay::sequenceEntries).orElse(List.of());
+            if (updated.putIfAbsent(address, overlayFor(address, server.profile()).withSequenceEntries(sequences)) != null) {
                 ambiguous.add(address);
             }
         }
@@ -4671,7 +4791,9 @@ public final class MainWindowFactory {
 
     private static ConfigurationTree withImportedProfileOverlay(ConfigurationTree tree, ServerNode server, SavedServerProfile profile) {
         var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
-        var overlay = overlayFor(address, profile);
+        var sequences = tree.overlay(address.sourceId(), address.serverKey())
+                .map(VirtualServerOverlay::sequenceEntries).orElse(List.of());
+        var overlay = overlayFor(address, profile).withSequenceEntries(sequences);
         var overlays = new ArrayList<>(tree.virtualServerOverlays());
         for (int index = 0; index < overlays.size(); index++) {
             if (overlayMatches(overlays.get(index), address.sourceId(), address.serverKey())) {

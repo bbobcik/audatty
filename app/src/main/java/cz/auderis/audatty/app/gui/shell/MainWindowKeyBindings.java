@@ -43,7 +43,7 @@ public final class MainWindowKeyBindings {
         bind(inputMap, actionMap, "session.close", KeyStroke.getKeyStroke('W', TERMINAL_SAFE_MASK), actions.closeSession());
         bindWorkspaceCommand(frame, "session.sftp", 'S', actions.sftp());
         bindWorkspaceCommand(frame, "session.editor", 'E', actions.commandEditor());
-        bindWorkspaceCommand(frame, "session.sensitive", 'U', actions.sensitiveInput());
+        bindWorkspaceCommand(frame, "session.inputSequences", 'U', actions.inputSequences());
         bindWorkspaceCommand(frame, "session.inspector", 'I', actions.sessionDiagnostics());
         bindWorkspaceCommand(frame, "session.window", 'B', actions.detachSession());
         bind(inputMap, actionMap, "terminal.copy", KeyStroke.getKeyStroke('C', TERMINAL_SAFE_MASK), actions.copy());

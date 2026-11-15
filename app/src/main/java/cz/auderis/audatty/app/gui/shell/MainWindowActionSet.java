@@ -14,7 +14,6 @@ public record MainWindowActionSet(
         Action paste,
         Action commandEditor,
         Action inputSequences,
-        Action sensitiveInput,
         Action sessionDiagnostics,
         Action specialKeyMode,
         Action presentationMode,

@@ -48,6 +48,10 @@ final class WindowsFontChooserFixture {
             answer = accept ? OK : CANCEL;
         } finally {
             windows.PostMessageW(dialog, COMMAND, value(answer), null);
+            // A second call must not pick up the previous owned dialog while its close message is pending.
+            long expires = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+            while (owner.equals(windows.GetWindow(dialog, OWNER)) && System.nanoTime() < expires) Thread.sleep(20);
+            assertThat(windows.GetWindow(dialog, OWNER)).isNotEqualTo(owner);
         }
     }
 

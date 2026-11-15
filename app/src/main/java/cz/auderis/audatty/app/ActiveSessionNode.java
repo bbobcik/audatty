@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
+import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -28,6 +29,7 @@ final class ActiveSessionNode {
     private String roleLabel = "";
     volatile TerminalSessionStatus status;
     boolean pendingConnection;
+    ConnectionNodeKey sequenceProfile;
     CompletionStage<Void> retirement;
     boolean retirementFailed;
     final Set<JDialog> dialogs = new HashSet<>();

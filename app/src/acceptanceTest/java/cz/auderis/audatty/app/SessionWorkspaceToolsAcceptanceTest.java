@@ -97,39 +97,54 @@ class SessionWorkspaceToolsAcceptanceTest {
     void savesALabeledValueAndUnlocksItAfterRestart() throws Exception {
         BlockingQueue<String> writes = new LinkedBlockingQueue<>();
         try (var app = fixture(writes)) {
-            connected(app);
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Send Sensitive Text").doClick(0));
-            var prompt = dialog("Send Sensitive Text");
-            click(prompt, "New Label…");
-            var label = dialog("New Label");
-            edt(() -> field(label, JTextField.class).setText("Fixture login"));
-            click(label, "OK");
-            await(() -> !label.isShowing());
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Settings…").doClick(0));
+            var preferences = dialog("Settings");
             edt(() -> {
-                field(prompt, JPasswordField.class).setText("fixture-secret");
+                var tabs = field(preferences, JTabbedPane.class);
+                tabs.setSelectedIndex(tabs.indexOfTab("Input Sequences"));
             });
-            click(prompt, "Save to Vault");
+            click(preferences, "Manage Input Sequences…");
+            var catalog = dialog("Manage Input Sequences");
+            click(catalog, "New…");
+            var form = dialog("New Input Sequence");
+            edt(() -> {
+                children(form).filter(component -> component instanceof JTextField && !(component instanceof JPasswordField))
+                        .map(JTextField.class::cast).findFirst().orElseThrow().setText("Fixture login");
+                field(form, JComboBox.class).setSelectedItem("Sensitive");
+                field(form, JPasswordField.class).setText("fixture-secret");
+            });
+            click(form, "Save");
             var create = dialog("Create Sensitive Text Vault");
             edt(() -> children(create).filter(JPasswordField.class::isInstance).map(JPasswordField.class::cast)
                     .forEach(field -> field.setText("85310624")));
             click(create, "Create Vault");
-            await(() -> button(prompt, "Lock Vault").isEnabled());
+            await(() -> field(catalog, JList.class).getModel().getSize() == 1);
             assertThat(writes).isEmpty();
             assertThat(Files.readString(app.settingsFile)).contains("Fixture login").doesNotContain("fixture-secret");
-            click(prompt, "Cancel");
-            await(() -> !prompt.isShowing());
+            click(catalog, "Close");
+            click(preferences, "Cancel");
+            await(() -> !preferences.isShowing());
         }
         try (var app = fixture(writes)) {
-            connected(app);
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Send Sensitive Text").doClick(0));
-            var recalled = dialog("Send Sensitive Text");
-            edt(() -> field(recalled, JComboBox.class).setSelectedIndex(1));
-            assertThat(edt(() -> field(recalled, JPasswordField.class).getPassword())).isEmpty();
+            var session = connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Input Sequences").doClick(0));
+            var recalled = dialog("Input Sequences");
+            assertThat(edt(() -> field(recalled, JList.class).getSelectedValue().toString()))
+                    .contains("Fixture login", "Application", "Sensitive");
+            assertThat(edt(() -> field(recalled, JTextArea.class).getText())).isEmpty();
+            edt(() -> session.terminalPanel.setInputMode(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
             click(recalled, "Send");
             var unlock = dialog("Unlock Sensitive Text Vault");
             edt(() -> field(unlock, JPasswordField.class).setText("85310624"));
             click(unlock, "Unlock Vault");
             assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-secret");
+            assertThat(session.coordinator.terminalEvidenceAvailable()).isFalse();
+            click(recalled, "Send One-Off Sensitive Text…");
+            var oneOff = dialog("Send One-Off Sensitive Text");
+            edt(() -> field(oneOff, JPasswordField.class).setText("one-off-value"));
+            click(oneOff, "OK");
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("one-off-value");
+            assertThat(Files.readString(app.settingsFile)).doesNotContain("fixture-secret", "one-off-value");
         }
     }
 
@@ -145,6 +160,56 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .anyMatch(label -> ("Target: " + session.targetLabel()).equals(label.getText())))).isTrue();
             assertThat(writes).isEmpty();
+        }
+    }
+
+    @Test
+    void savesPrivateSequencesInTheOpenSshOverlayAndFiltersAfterResolving() throws Exception {
+        var sshFile = Files.createDirectories(home.resolve(".ssh")).resolve("config");
+        String sshConfig = "Host Deploy\n  HostName overlay.example.test\n  User operator\n";
+        Files.writeString(sshFile, sshConfig);
+        var settingsFile = Files.createDirectories(home.resolve(".audatty")).resolve("settings.json");
+        var store = new ApplicationSettingsStore(settingsFile, new SettingsJsonMapper());
+        store.save(cz.auderis.audatty.settings.ApplicationSettings.defaults().withSensitiveTextEntries(java.util.List.of(
+                new cz.auderis.audatty.settings.SensitiveTextEntry("shadowed-value", "Check"),
+                new cz.auderis.audatty.settings.SensitiveTextEntry("missing-value", "Missing"))));
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            var server = edt(() -> {
+                var root = (DefaultMutableTreeNode) app.factory.connectionTree.getModel().getRoot();
+                return java.util.Collections.list(root.depthFirstEnumeration()).stream()
+                        .map(DefaultMutableTreeNode.class::cast).map(DefaultMutableTreeNode::getUserObject)
+                        .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
+                        .filter(candidate -> candidate.importedHost != null).findFirst().orElseThrow();
+            });
+            app.select(server);
+            app.clickLater("Input Sequences…");
+            var editor = dialog("Manage Input Sequences");
+            click(editor, "New…");
+            var form = dialog("New Input Sequence");
+            edt(() -> {
+                field(form, JTextField.class).setText("check");
+                field(form, JTextArea.class).setText("printf overlay");
+            });
+            click(form, "Save");
+            await(() -> field(editor, JList.class).getModel().getSize() == 1);
+            click(editor, "Close");
+            assertThat(store.load().configurationTree().overlay("ssh-config", server.importedHost.pattern()).orElseThrow()
+                    .sequenceEntries()).singleElement().extracting(entry -> entry.text()).isEqualTo("printf overlay");
+            assertThat(Files.readString(sshFile)).isEqualTo(sshConfig);
+            SwingUtilities.invokeLater(() -> app.factory.openSession(app.frame, server));
+            var login = dialog("SSH Password");
+            edt(() -> field(login, JPasswordField.class).setText("fixture-authentication"));
+            click(login, "OK");
+            await(() -> app.sessions().anyMatch(session -> session.coordinator.captureInputTarget().getAsBoolean()));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Input Sequences").doClick(0));
+            var picker = dialog("Input Sequences");
+            assertThat(edt(() -> field(picker, JList.class).getModel().getElementAt(0).toString())).contains("check", "Connection");
+            edt(() -> button(picker, "Sensitive only").doClick(0));
+            var rows = field(picker, JList.class);
+            assertThat(edt(() -> rows.getModel().getSize())).isEqualTo(1);
+            assertThat(edt(() -> rows.getSelectedValue().toString())).contains("Missing");
+            assertThat(edt(() -> button(picker, "Set Value…").isEnabled())).isTrue();
+            assertThat(edt(() -> button(picker, "Send").isEnabled())).isFalse();
         }
     }
 

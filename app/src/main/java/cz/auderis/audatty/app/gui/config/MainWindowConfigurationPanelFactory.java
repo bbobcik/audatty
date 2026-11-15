@@ -91,7 +91,10 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerTab("group.timeout", ignored -> shellTimeoutPanel(group::terminalPreferences,
                 controller.ancestorTerminalPreferences(group), model, "group.timeout"));
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
-        return configurationPanelAssembler.assembleEditor(context);
+        var editor = configurationPanelAssembler.assembleEditor(context);
+        var sequences = controller.inputSequences(frame);
+        if (sequences != null) editor.addHeader(withSequences(null, sequences));
+        return editor;
     }
 
     /**
@@ -123,7 +126,7 @@ public final class MainWindowConfigurationPanelFactory {
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
-        editor.addHeader(profileHeader(frame, server, controller, model));
+        editor.addHeader(withSequences(profileHeader(frame, server, controller, model), controller.inputSequences(frame)));
         return editor;
     }
 
@@ -148,8 +151,18 @@ public final class MainWindowConfigurationPanelFactory {
         }
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
-        editor.addHeader(profileHeader(frame, server, controller, model));
+        editor.addHeader(withSequences(profileHeader(frame, server, controller, model), controller.inputSequences(frame)));
         return editor;
+    }
+
+    private static JComponent withSequences(JComponent header, javax.swing.Action sequences) {
+        if (sequences == null) return header;
+        var panel = new JPanel(new java.awt.BorderLayout());
+        if (header != null) panel.add(header, java.awt.BorderLayout.CENTER);
+        var actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 6, 3));
+        actions.add(new JButton(sequences));
+        panel.add(actions, java.awt.BorderLayout.EAST);
+        return panel;
     }
 
     private ConfigurationTarget groupTarget(GroupConfigurationModel group) {

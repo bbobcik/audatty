@@ -58,6 +58,10 @@ final class InputTargetControl extends JPanel {
         return binding != null && binding.current().getAsBoolean();
     }
 
+    Optional<ActiveSessionNode> boundSession() {
+        return Optional.ofNullable(binding).map(Binding::session);
+    }
+
     void onTargetChanged(Runnable listener) {
         stateChanged = listener;
     }

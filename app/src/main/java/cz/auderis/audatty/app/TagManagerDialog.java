@@ -32,7 +32,7 @@ final class TagManagerDialog {
 
     static void show(Component owner, Supplier<OrganizationSettings> current,
                      BiFunction<Component, TagDefinition, String> edit, BiConsumer<Component, TagDefinition> parent,
-                     BiConsumer<Component, TagDefinition> delete) {
+                     BiConsumer<Component, TagDefinition> delete, BiConsumer<Component, TagDefinition> sequences) {
         var root = new DefaultMutableTreeNode();
         var model = new DefaultTreeModel(root);
         var tree = new JTree(model);
@@ -69,8 +69,10 @@ final class TagManagerDialog {
         var editButton = new JButton("Edit Properties…");
         var parentButton = new JButton("Change Parent…");
         var deleteButton = new JButton("Delete Tag…");
+        var sequenceButton = new JButton("Input Sequences…");
         details.add(editButton, "span, split 2");
         details.add(parentButton, "wrap");
+        details.add(sequenceButton, "span, wrap");
         details.add(deleteButton, "span, wrap");
 
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(tree), details);
@@ -88,6 +90,7 @@ final class TagManagerDialog {
             editButton.setEnabled(tag != null);
             parentButton.setEnabled(tag != null);
             deleteButton.setEnabled(tag != null);
+            sequenceButton.setEnabled(tag != null);
             name.setText(tag == null ? (root.getChildCount() == 0 ? "No tags" : "Select a tag") : tag.label());
             color.setText(tag == null ? "" : tag.color() == null ? "Default" : tag.color());
             var organization = current.get();
@@ -100,6 +103,7 @@ final class TagManagerDialog {
         editButton.setEnabled(false);
         parentButton.setEnabled(false);
         deleteButton.setEnabled(false);
+        sequenceButton.setEnabled(false);
         name.setText("No tags");
 
         addButton.addActionListener(event -> {
@@ -119,6 +123,10 @@ final class TagManagerDialog {
                 parent.accept(panel, tag);
                 rebuild(current.get(), tree, model, nodes, tag.id());
             }
+        });
+        sequenceButton.addActionListener(event -> {
+            var tag = selected(tree);
+            if (tag != null) sequences.accept(panel, tag);
         });
         deleteButton.addActionListener(event -> {
             var tag = selected(tree);

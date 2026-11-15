@@ -112,8 +112,13 @@ public final class PreferencesDialog {
      * Shows the application preferences dialog.
      */
     public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings) {
+        return show(owner, settings, null);
+    }
+
+    Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings,
+                                       java.util.function.Consumer<java.awt.Component> openSequences) {
         AtomicReference<Optional<ApplicationSettings>> result = new AtomicReference<>(Optional.empty());
-        runOnEdt(() -> result.set(showOnEdt(owner, settings)));
+        runOnEdt(() -> result.set(showOnEdt(owner, settings, openSequences)));
         return result.get();
     }
 
@@ -126,11 +131,19 @@ public final class PreferencesDialog {
         return tabs.get();
     }
 
-    private Optional<ApplicationSettings> showOnEdt(Frame owner, ApplicationSettings settings) {
+    private Optional<ApplicationSettings> showOnEdt(Frame owner, ApplicationSettings settings,
+                                                     java.util.function.Consumer<java.awt.Component> openSequences) {
         SwingEdt.requireEdt();
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         PreferencesView view = new PreferencesView(RESOURCES);
+        if (openSequences != null) {
+            var panel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 12, 12));
+            var button = new JButton("Manage Input Sequences…");
+            button.addActionListener(event -> openSequences.accept(button));
+            panel.add(button);
+            view.tabbedPane().addTab("Input Sequences", panel);
+        }
         Optional<ApplicationSettings> accepted;
         try (var session = ApplicationPreferencesSession.from(effective);
              var controller = new FormDialog<>(session, view, () -> session.state().value().dirty(), confirmDiscard(owner));

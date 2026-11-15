@@ -1,263 +1,249 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
-import cz.auderis.audatty.settings.InputSequence;
+import cz.auderis.audatty.settings.ScopedInputSequences;
 import net.miginfocom.swing.MigLayout;
 
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.DefaultListModel;
-import javax.swing.JButton;
-import javax.swing.JDialog;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JList;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.WindowConstants;
+import javax.swing.*;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Dimension;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.function.Predicate;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
-/** Edits saved input sequences and reviews a single draft for replay. */
+/** Shows the effective catalog for the explicitly bound terminal. */
 final class InputSequenceDialog extends JDialog {
     private static final long serialVersionUID = 1L;
 
-    private final transient Predicate<List<InputSequence>> saver;
+    record Choice(ScopedInputSequences.Effective effective, String origin) {
+        ScopedInputSequences.Entry entry() { return effective.entry(); }
+        @Override public String toString() {
+            return entry().name() + " · " + origin + (entry().sensitive() ? " · Sensitive" : "");
+        }
+    }
+
+    @FunctionalInterface
+    interface ReplaceValue {
+        void edit(ActiveSessionNode session, Choice choice, BooleanSupplier current);
+    }
+
     private final InputTargetControl target;
-    private final DefaultListModel<Draft> rows = new DefaultListModel<>();
-    private final JList<Draft> sequenceList = new JList<>(rows);
-    private final JTextField nameField = new JTextField(24);
-    private final JTextArea textArea = new JTextArea(12, 48);
-    private final JButton save = new JButton("Save");
-    private final JButton remove = new JButton("Remove");
-    private final JButton replay = new JButton("Replay");
-    private final JLabel status = new JLabel(" ");
-    private transient List<Draft> baseline;
+    private final transient Function<ActiveSessionNode, List<Choice>> resolve;
+    private final transient SensitiveTextVault vault;
+    private final transient ReplaceValue setValue;
+    private final JList<Choice> rows = new JList<>(new DefaultListModel<>());
+    private final JTextArea text = new JTextArea(12, 48);
+    private final JCheckBox sensitiveOnly = new JCheckBox("Sensitive only");
+    private final JButton send = new JButton("Send");
+    private final JButton oneOff = new JButton("Send One-Off Sensitive Text…");
+    private final JButton replace = new JButton("Set Value…");
+    private final JLabel notice = new JLabel(" ");
+    private final transient HashMap<ScopedInputSequences.Effective, String> drafts = new HashMap<>();
+    private transient List<Choice> visible = List.of();
+    private transient ActiveSessionNode draftSession;
     private boolean loading;
     private boolean reviewing;
-    private boolean closing;
 
-    InputSequenceDialog(JFrame owner, List<InputSequence> sequences, Predicate<List<InputSequence>> saver,
-                        InputTargetControl target) {
+    InputSequenceDialog(JFrame owner, InputTargetControl target, Function<ActiveSessionNode, List<Choice>> resolve,
+                        SensitiveTextVault vault, ReplaceValue setValue) {
         super(owner, "Input Sequences", false);
-        this.saver = saver;
         this.target = target;
-        baseline = sequences.stream().map(Draft::from).toList();
-        setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
-        addWindowListener(new WindowAdapter() {
-            @Override public void windowClosing(WindowEvent event) {
-                if (canClose()) setVisible(false);
+        this.resolve = resolve;
+        this.vault = vault;
+        this.setValue = setValue;
+        setDefaultCloseOperation(HIDE_ON_CLOSE);
+        rows.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        rows.setCellRenderer(new DefaultListCellRenderer() {
+            { putClientProperty("html.disable", true); }
+        });
+        rows.getAccessibleContext().setAccessibleName("Available input sequences");
+        rows.addListSelectionListener(event -> {
+            if (!event.getValueIsAdjusting() && !loading) showSelection();
+        });
+        text.getAccessibleContext().setAccessibleName("Sequence text");
+        text.getDocument().addDocumentListener(new DocumentListener() {
+            @Override public void insertUpdate(DocumentEvent event) { edited(); }
+            @Override public void removeUpdate(DocumentEvent event) { edited(); }
+            @Override public void changedUpdate(DocumentEvent event) { edited(); }
+        });
+        sensitiveOnly.addActionListener(event -> refreshRows());
+        send.addActionListener(event -> review(false));
+        oneOff.addActionListener(event -> review(true));
+        replace.addActionListener(event -> {
+            var selected = rows.getSelectedValue();
+            if (selected != null && selected.entry().sensitive()) {
+                target.boundSession().ifPresent(session -> {
+                    var binding = target.captureReviewGuard(session.coordinator);
+                    BooleanSupplier current = () -> binding.getAsBoolean() && contains(session, selected);
+                    if (current.getAsBoolean()) setValue.edit(session, selected, current);
+                });
+                refreshRows();
             }
         });
-        setContentPane(contentPane());
-        target.onTargetChanged(this::refreshActions);
-        getContentPane().setPreferredSize(new Dimension(820, 520));
+        var controls = new JPanel(new MigLayout("insets 8, fillx", "[][][grow][]"));
+        controls.add(sensitiveOnly, "span, wrap");
+        controls.add(oneOff);
+        controls.add(replace);
+        controls.add(notice, "growx");
+        controls.add(send);
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(rows), new JScrollPane(text));
+        split.setResizeWeight(0.36);
+        split.setDividerLocation(245);
+        add(target, BorderLayout.NORTH);
+        add(split, BorderLayout.CENTER);
+        add(controls, BorderLayout.SOUTH);
+        target.onTargetChanged(this::refreshRows);
+        getContentPane().setPreferredSize(new Dimension(790, 435));
         pack();
         setLocationRelativeTo(owner);
-        resetDraft();
+        refreshRows();
     }
 
-    private JPanel contentPane() {
-        sequenceList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        sequenceList.setCellRenderer(new SequenceCellRenderer());
-        sequenceList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) showSelection();
-        });
-        var edits = new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { updateSelection(); }
-            @Override public void removeUpdate(DocumentEvent event) { updateSelection(); }
-            @Override public void changedUpdate(DocumentEvent event) { updateSelection(); }
-        };
-        nameField.getDocument().addDocumentListener(edits);
-        textArea.getDocument().addDocumentListener(edits);
-
-        JPanel editor = new JPanel(new MigLayout("fill, insets 8", "[][grow]", "[][grow]"));
-        var nameLabel = new JLabel("Name");
-        nameLabel.setLabelFor(nameField);
-        editor.add(nameLabel);
-        editor.add(nameField, "growx, wrap");
-        var textLabel = new JLabel("Text");
-        textLabel.setLabelFor(textArea);
-        editor.add(textLabel, "top");
-        editor.add(new JScrollPane(textArea), "grow, wrap");
-
-        JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[][][][0,grow][]", ""));
-        var add = new JButton("New");
-        add.addActionListener(event -> {
-            rows.addElement(Draft.from(new InputSequence("", "New Sequence", "")));
-            sequenceList.setSelectedIndex(rows.size() - 1);
-            nameField.requestFocusInWindow();
-        });
-        save.addActionListener(event -> saveAll());
-        remove.addActionListener(event -> removeSelection());
-        replay.addActionListener(event -> replaySelection());
-        buttons.add(add);
-        buttons.add(save);
-        buttons.add(remove);
-        buttons.add(status, "growx");
-        buttons.add(replay);
-
-        JPanel panel = new JPanel(new BorderLayout());
-        panel.add(target, BorderLayout.NORTH);
-        panel.add(new JScrollPane(sequenceList), BorderLayout.WEST);
-        panel.add(editor, BorderLayout.CENTER);
-        panel.add(buttons, BorderLayout.SOUTH);
-        return panel;
-    }
-
-    private void resetDraft() {
-        loading = true;
-        try {
-            rows.clear();
-            baseline.forEach(rows::addElement);
-            if (!rows.isEmpty()) sequenceList.setSelectedIndex(0);
-        } finally {
-            loading = false;
+    private void refreshRows() {
+        var session = target.boundSession().orElse(null);
+        boolean retargeted = session != draftSession;
+        if (retargeted) {
+            draftSession = session;
+            drafts.clear();
         }
-        showSelection();
-    }
-
-    private void showSelection() {
-        if (loading) return;
-        Draft selected = sequenceList.getSelectedValue();
-        loading = true;
-        try {
-            nameField.setText(selected == null ? "" : selected.name());
-            textArea.setText(selected == null ? "" : selected.text());
-        } finally {
-            loading = false;
-        }
-        refreshActions();
-    }
-
-    private void updateSelection() {
-        int index = sequenceList.getSelectedIndex();
-        if (loading || index < 0 || index >= rows.size()) return;
-        rows.set(index, new Draft(rows.get(index).id(), nameField.getText(), textArea.getText()));
-        refreshActions();
-    }
-
-    private void removeSelection() {
-        int index = sequenceList.getSelectedIndex();
-        if (index < 0) return;
-        loading = true;
-        try {
-            rows.remove(index);
-            sequenceList.setSelectedIndex(Math.min(index, rows.size() - 1));
-        } finally {
-            loading = false;
-        }
-        showSelection();
-    }
-
-    private boolean isDirty() {
-        return !baseline.equals(Collections.list(rows.elements()));
-    }
-
-    private void refreshActions() {
-        boolean selected = sequenceList.getSelectedIndex() >= 0;
-        nameField.setEnabled(selected);
-        textArea.setEnabled(selected);
-        remove.setEnabled(selected);
-        replay.setEnabled(selected && target.isCurrent() && !textArea.getText().isEmpty() && !reviewing);
-        save.setEnabled(isDirty());
-        status.setText(isDirty() ? "Unsaved changes" : " ");
-    }
-
-    private boolean saveAll() {
-        var candidate = new ArrayList<InputSequence>(rows.size());
-        for (int index = 0; index < rows.size(); index++) {
-            var draft = rows.get(index);
-            if (draft.name().isBlank()) {
-                sequenceList.setSelectedIndex(index);
-                ResizableOptionPane.showMessageDialog(this, "Enter a name for the selected sequence.",
-                        "Input Sequence", JOptionPane.WARNING_MESSAGE);
-                nameField.requestFocusInWindow();
-                return false;
+        List<Choice> effective = session == null ? List.of() : resolve.apply(session);
+        List<Choice> next = effective.stream().filter(choice -> !sensitiveOnly.isSelected() || choice.entry().sensitive()).toList();
+        if (retargeted || !visible.equals(next)) {
+            var selection = rows.getSelectedValue();
+            drafts.keySet().retainAll(effective.stream().map(Choice::effective).toList());
+            visible = next;
+            loading = true;
+            try {
+                var model = (DefaultListModel<Choice>) rows.getModel();
+                model.clear();
+                model.addAll(visible);
+                int index = selection == null ? -1 : visible.indexOf(selection);
+                if (!visible.isEmpty()) rows.setSelectedIndex(Math.max(0, index));
+            } finally {
+                loading = false;
             }
-            candidate.add(new InputSequence(draft.id(), draft.name().trim(), draft.text()));
-        }
-        if (!saver.test(List.copyOf(candidate))) return false;
-        int selected = sequenceList.getSelectedIndex();
-        baseline = candidate.stream().map(Draft::from).toList();
-        resetDraft();
-        sequenceList.setSelectedIndex(selected);
-        return true;
-    }
-
-    boolean canClose() {
-        if (reviewing || closing) return false;
-        if (!isDirty()) return true;
-        closing = true;
-        try {
-            Object[] options = {"Save", "Discard", "Stay"};
-            int choice = ResizableOptionPane.showOptionDialog(this, "Save changes to input sequences before closing?",
-                    "Unsaved Input Sequences", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
-                    null, options, options[2]);
-            if (choice == 0) return saveAll();
-            if (choice == 1) {
-                resetDraft();
-                return true;
-            }
-            return false;
-        } finally {
-            closing = false;
-        }
-    }
-
-    private void replaySelection() {
-        Draft selected = sequenceList.getSelectedValue();
-        if (reviewing || selected == null || selected.text().isEmpty()) return;
-        reviewing = true;
-        refreshActions();
-        try {
-            target.review((coordinator, destination) -> reviewReplay(coordinator, destination, selected.text()));
-        } finally {
-            reviewing = false;
+            showSelection();
+        } else {
             refreshActions();
         }
     }
 
-    private void reviewReplay(TerminalSessionCoordinator coordinator, String destination, String template) {
-        var stillCurrent = target.captureReviewGuard(coordinator);
+    private void showSelection() {
+        var selected = rows.getSelectedValue();
+        boolean normal = selected != null && !selected.entry().sensitive();
+        loading = true;
+        try {
+            text.setEditable(normal);
+            text.setText(normal ? drafts.getOrDefault(selected.effective(), selected.entry().text()) : "");
+        } finally {
+            loading = false;
+        }
+        refreshActions();
+    }
+
+    private void edited() {
+        var selected = rows.getSelectedValue();
+        if (!loading && selected != null && !selected.entry().sensitive()) {
+            drafts.put(selected.effective(), text.getText());
+        }
+        refreshActions();
+    }
+
+    private void refreshActions() {
+        var selected = rows.getSelectedValue();
+        boolean secret = selected != null && selected.entry().sensitive();
+        boolean missing = secret && (!vault.exists() || vault.isUnlocked() && !vault.contains(selected.entry().vaultId()));
+        boolean enabled = target.isCurrent() && !reviewing;
+        send.setEnabled(enabled && selected != null && (secret ? !missing : !text.getText().isEmpty()));
+        oneOff.setEnabled(enabled);
+        replace.setEnabled(enabled && secret);
+        notice.setText(missing ? "No saved value." : secret ? "Stored in the vault." : " ");
+    }
+
+    private boolean contains(ActiveSessionNode session, Choice choice) {
+        return resolve.apply(session).stream().anyMatch(current -> current.effective().equals(choice.effective()));
+    }
+
+    private void review(boolean singleUse) {
+        var selected = rows.getSelectedValue();
+        var session = target.boundSession().orElse(null);
+        if (reviewing || session == null || !singleUse && selected == null) return;
+        String template = text.getText();
+        reviewing = true;
+        refreshActions();
+        try {
+            target.review((coordinator, destination) -> {
+                var binding = target.captureReviewGuard(coordinator);
+                BooleanSupplier current = () -> binding.getAsBoolean() && (singleUse || contains(session, selected));
+                if (!current.getAsBoolean()) return;
+                if (singleUse) {
+                    var typed = SensitiveTextDialog.promptSensitiveText(this, "Send One-Off Sensitive Text",
+                            destination, "Sensitive text");
+                    typed.ifPresent(value -> sendSensitive(session, value, current));
+                } else if (selected.entry().sensitive()) {
+                    if (VaultAccessDialog.unlock(this, vault) && current.getAsBoolean()) {
+                        vault.recall(selected.entry().vaultId()).ifPresentOrElse(value -> sendSensitive(session, value, current),
+                                () -> VaultAccessDialog.showProblem(this, "Send Input Sequence", "This sequence has no saved value. Use Set Value and try again."));
+                    }
+                } else {
+                    reviewNormal(coordinator, destination, template, current);
+                }
+            });
+        } finally {
+            reviewing = false;
+            refreshRows();
+        }
+    }
+
+    private void sendSensitive(ActiveSessionNode session, char[] value, BooleanSupplier current) {
+        try {
+            if (value.length == 0) {
+                ResizableOptionPane.showMessageDialog(this, "Enter a value to send.", "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
+                return;
+            }
+            if (!session.coordinator.sendSensitiveText(value, current)) {
+                String message = OperationDiagnostics.report(org.slf4j.LoggerFactory.getLogger(InputSequenceDialog.class),
+                        "Send sensitive input sequence", "INPUT_TARGET_CHANGED",
+                        "Sensitive text was not sent. Check the session and selected sequence, then try again.");
+                ResizableOptionPane.showMessageDialog(this, message, "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
+            } else if (session.liveCommunicationDialog != null) {
+                session.liveCommunicationDialog.dispose();
+            }
+        } finally {
+            Arrays.fill(value, '\0');
+        }
+    }
+
+    private void reviewNormal(TerminalSessionCoordinator coordinator, String destination, String template, BooleanSupplier current) {
         var values = new LinkedHashMap<String, String>();
         try {
             for (var parameter : ProcedureParameters.parameters(template)) {
                 String value = ResizableOptionPane.showInputDialog(this, parameter.label(), "Procedure Parameter", JOptionPane.QUESTION_MESSAGE);
-                if (value == null || !stillCurrent.getAsBoolean()) return;
+                if (value == null || !current.getAsBoolean()) return;
                 values.put(parameter.name(), value);
             }
             var expanded = ProcedureParameters.expand(template, values);
-            if (expanded.isEmpty()) {
-                ResizableOptionPane.showMessageDialog(this, "A value did not match its parameter type.",
-                        "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
+            if (expanded.isEmpty()) throw new IllegalArgumentException("A value did not match its parameter type.");
             var preview = new JTextArea(destination + "\n\n" + expanded.get(), 10, 58);
             preview.setEditable(false);
             Object[] choices = {"Replay", "Cancel"};
             if (ResizableOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
-                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0
-                    && stillCurrent.getAsBoolean()) {
-                coordinator.replayInputSequence(expanded.get());
+                    JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
+                coordinator.replayInputSequence(expanded.get(), current);
             }
         } catch (IllegalArgumentException failure) {
             ResizableOptionPane.showMessageDialog(this, failure.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
         }
     }
+
+    boolean canClose() { return !reviewing; }
 
     void showDialog() {
         target.refresh();
@@ -269,25 +255,7 @@ final class InputSequenceDialog extends JDialog {
         if (isShowing()) target.refresh();
     }
 
-    void selectFrom(java.util.function.Supplier<java.util.Optional<ActiveSessionNode>> selection, boolean retarget) {
-        target.selectFrom(selection, retarget);
-    }
-
-    private record Draft(String id, String name, String text) {
-        static Draft from(InputSequence saved) {
-            return new Draft(saved.id(), saved.name(), saved.text());
-        }
-    }
-
-    private static final class SequenceCellRenderer extends DefaultListCellRenderer {
-        private static final long serialVersionUID = 1L;
-
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index,
-                                                       boolean isSelected, boolean cellHasFocus) {
-            super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-            if (value instanceof Draft draft) setText(draft.name().isBlank() ? "Unnamed sequence" : draft.name());
-            return this;
-        }
+    void selectFrom(Supplier<Optional<ActiveSessionNode>> selection, boolean retarget) {
+        target.selectFrom(selection, retarget || target.boundSession().isEmpty());
     }
 }

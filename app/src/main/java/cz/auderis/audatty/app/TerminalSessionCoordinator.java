@@ -791,7 +791,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Returns whether replay input sequence is true for the current state.
      */
     public boolean replayInputSequence(String text) {
-        return withCurrentAttempt(() -> replayInputSequenceOnEdt(text));
+        return replayInputSequence(text, () -> true);
+    }
+
+    boolean replayInputSequence(String text, BooleanSupplier current) {
+        return withCurrentAttempt(() -> replayInputSequenceOnEdt(text, current));
     }
 
     boolean submitEditorText(String text, boolean enter) {
@@ -799,8 +803,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return withCurrentAttempt(() -> current.getAsBoolean() && terminalPanel.sendEditorText(text, enter));
     }
 
-    private boolean replayInputSequenceOnEdt(String text) {
-        boolean emitted = terminalPanel.emitPasteText(text);
+    private boolean replayInputSequenceOnEdt(String text, BooleanSupplier current) {
+        boolean emitted = terminalPanel.emitPasteText(text, current, bytes -> writeUserInput(TerminalInputSource.OTHER, bytes));
         if (emitted) {
             Map<String, String> attributes = new LinkedHashMap<>();
             attributes.put("characters", Integer.toString(text.length()));

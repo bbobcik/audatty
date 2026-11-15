@@ -80,7 +80,7 @@ public final class MainMenuFactory {
         var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.closeSession(), actions.sftp(), actions.detachSession());
         session.setMnemonic(KeyEvent.VK_S);
         session.addSeparator();
-        addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sensitiveInput(),
+        addItems(session, actions.commandEditor(), actions.inputSequences(),
                 holdShell, serverSnippets, prepareSudoAskpass, actions.sessionDiagnostics());
 
         var terminal = menu("Terminal", actions.copy(), actions.paste(), findAction, searchSessionsAction);

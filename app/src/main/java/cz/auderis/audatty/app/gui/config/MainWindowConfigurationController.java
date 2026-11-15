@@ -14,6 +14,8 @@ public interface MainWindowConfigurationController {
 
     boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate);
 
+    default javax.swing.Action inputSequences(JFrame frame) { return null; }
+
     /**
      * Returns inherited terminal defaults that apply before this group.
      */

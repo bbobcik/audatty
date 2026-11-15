@@ -22,9 +22,9 @@ public record ApplicationSettings(
         @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
         ConnectionGroup rootGroup,
         McpSettings mcpSettings,
-        List<InputSequence> inputSequences,
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) List<InputSequence> inputSequences,
         PresentationSettings presentationSettings,
-        List<SensitiveTextEntry> sensitiveTextEntries,
+        @JsonProperty(access = JsonProperty.Access.WRITE_ONLY) List<SensitiveTextEntry> sensitiveTextEntries,
         UiLayoutSettings uiLayoutSettings,
         SystemPreferences systemPreferences
 ) {
@@ -84,18 +84,18 @@ public record ApplicationSettings(
         if (mcpSettings == null) {
             mcpSettings = McpSettings.defaults();
         }
-        if (inputSequences == null) {
-            inputSequences = List.of();
-        } else {
-            inputSequences = List.copyOf(inputSequences);
+        var applicationScope = ScopedInputSequences.Scope.application();
+        if (configurationTree.inputSequenceCatalog() == null) {
+            configurationTree = configurationTree.withInputSequenceCatalog(ScopedInputSequences.empty()
+                    .with(applicationScope, ScopedInputSequences.migrate(inputSequences, sensitiveTextEntries)));
         }
+        var global = configurationTree.inputSequenceCatalog().entries(applicationScope);
+        inputSequences = global.stream().filter(entry -> !entry.sensitive())
+                .map(entry -> new InputSequence(entry.id(), entry.name(), entry.text())).toList();
+        sensitiveTextEntries = global.stream().filter(ScopedInputSequences.Entry::sensitive)
+                .map(entry -> new SensitiveTextEntry(entry.vaultId(), entry.name())).toList();
         if (presentationSettings == null) {
             presentationSettings = PresentationSettings.defaults();
-        }
-        if (sensitiveTextEntries == null) {
-            sensitiveTextEntries = List.of();
-        } else {
-            sensitiveTextEntries = List.copyOf(sensitiveTextEntries);
         }
         if (uiLayoutSettings == null) {
             uiLayoutSettings = UiLayoutSettings.defaults();
@@ -205,42 +205,20 @@ public record ApplicationSettings(
      * Handles the with input sequences operation.
      */
     public ApplicationSettings withInputSequences(List<InputSequence> newInputSequences) {
-        return new ApplicationSettings(
-                applicationName,
-                lastHost,
-                lastPort,
-                lastUsername,
-                lastPrivateKeyFile,
-                scrollbackSize,
-                terminalPreferences,
-                configurationTree,
-                rootGroup,
-                mcpSettings,
-                newInputSequences,
-                presentationSettings,
-                sensitiveTextEntries,
-                uiLayoutSettings, systemPreferences);
+        return withLegacySequences(newInputSequences, sensitiveTextEntries);
     }
 
     /**
      * Handles the with sensitive text entries operation.
      */
     public ApplicationSettings withSensitiveTextEntries(List<SensitiveTextEntry> newSensitiveTextEntries) {
-        return new ApplicationSettings(
-                applicationName,
-                lastHost,
-                lastPort,
-                lastUsername,
-                lastPrivateKeyFile,
-                scrollbackSize,
-                terminalPreferences,
-                configurationTree,
-                rootGroup,
-                mcpSettings,
-                inputSequences,
-                presentationSettings,
-                newSensitiveTextEntries,
-                uiLayoutSettings, systemPreferences);
+        return withLegacySequences(inputSequences, newSensitiveTextEntries);
+    }
+
+    private ApplicationSettings withLegacySequences(List<InputSequence> normal, List<SensitiveTextEntry> sensitive) {
+        var catalog = configurationTree.inputSequenceCatalog().with(ScopedInputSequences.Scope.application(),
+                ScopedInputSequences.migrate(normal, sensitive));
+        return withConfigurationTree(configurationTree.withInputSequenceCatalog(catalog));
     }
 
     /**

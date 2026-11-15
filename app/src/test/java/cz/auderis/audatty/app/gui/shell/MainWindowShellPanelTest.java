@@ -64,7 +64,6 @@ class MainWindowShellPanelTest {
                 action,
                 action,
                 action,
-                action,
                 action);
     }
 }

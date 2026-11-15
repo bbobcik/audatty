@@ -10,7 +10,8 @@ public record ConfigurationTree(
         int version,
         List<ConfigurationSourceSettings> sources,
         List<VirtualServerOverlay> virtualServerOverlays,
-        OrganizationSettings organization
+        OrganizationSettings organization,
+        ScopedInputSequences inputSequenceCatalog
 ) {
 
     public static final int CURRENT_VERSION = 2;
@@ -30,6 +31,11 @@ public record ConfigurationTree(
 
     public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays) {
         this(version, sources, virtualServerOverlays, null);
+    }
+
+    public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays,
+                             OrganizationSettings organization) {
+        this(version, sources, virtualServerOverlays, organization, null);
     }
 
     /**
@@ -95,14 +101,43 @@ public record ConfigurationTree(
      * Returns a tree with virtual server overlays replaced by the supplied list.
      */
     public ConfigurationTree withVirtualServerOverlays(List<VirtualServerOverlay> overlays) {
-        return new ConfigurationTree(version, sources, overlays, organization);
+        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog);
     }
 
     public ConfigurationTree withOrganization(OrganizationSettings updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, updated);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog);
     }
 
     public ConfigurationTree withSources(List<ConfigurationSourceSettings> updated) {
-        return new ConfigurationTree(version, updated, virtualServerOverlays, organization);
+        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog);
+    }
+
+    public ConfigurationTree withInputSequenceCatalog(ScopedInputSequences updated) {
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated);
+    }
+
+    public ConfigurationTree withoutInputSequences(ScopedInputSequences.Scope scope) {
+        return inputSequenceCatalog == null ? this : withInputSequenceCatalog(inputSequenceCatalog.with(scope, List.of()));
+    }
+
+    private java.util.stream.Stream<String> sequenceReferences() {
+        var local = inputSequenceCatalog == null ? java.util.stream.Stream.<ScopedInputSequences.Entry>empty()
+                : inputSequenceCatalog.layers().stream().flatMap(layer -> layer.entries().stream());
+        var overlay = virtualServerOverlays.stream().flatMap(value -> value.sequenceEntries().stream());
+        return java.util.stream.Stream.concat(local, overlay).map(ScopedInputSequences.Entry::vaultId)
+                .filter(java.util.Objects::nonNull);
+    }
+
+    public boolean referencesSequenceValue(String vaultId) {
+        return sequenceReferences().anyMatch(vaultId::equals);
+    }
+
+    public long sequenceReferenceCount(String vaultId) {
+        return sequenceReferences().filter(vaultId::equals).count();
+    }
+
+    public java.util.Set<String> retiredSequenceValues(ConfigurationTree updated) {
+        var remaining = updated.sequenceReferences().collect(java.util.stream.Collectors.toUnmodifiableSet());
+        return sequenceReferences().filter(key -> !remaining.contains(key)).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 }
