@@ -2,18 +2,23 @@ package cz.auderis.audatty.app.gui.shell;
 
 import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.app.gui.WorkspaceIcon;
+import cz.auderis.audatty.terminal.swing.TerminalInputMode;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
 import javax.swing.JButton;
 import javax.swing.Icon;
+import javax.swing.ButtonGroup;
+import javax.swing.JPopupMenu;
+import javax.swing.JRadioButtonMenuItem;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FlowLayout;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Keeps the session identity and input status adjacent to its terminal. */
 public final class SessionTerminalView extends JPanel {
@@ -21,16 +26,21 @@ public final class SessionTerminalView extends JPanel {
     private static final int HEADER_GAP = 6;
 
     private final JLabel label = new JLabel();
-    private final JLabel input = new JLabel(WorkspaceIcon.KEYBOARD_OFF, JLabel.CENTER) {
+    private final JButton input = new JButton(WorkspaceIcon.KEYBOARD_OFF) {
         @Override
         public Dimension getPreferredSize() {
-            return new Dimension(22, 16);
+            return new Dimension(22, 22);
         }
     };
     private final JLabel environment = new JLabel();
     private final JLabel timeout = new JLabel();
     private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final JPanel header;
+    private TerminalInputMode inputMode = TerminalInputMode.ENABLE_ALL;
+    private transient Consumer<TerminalInputMode> onInputMode = ignored -> {};
+    private boolean keyboardOwner;
+    private boolean connected;
+    private String connectionState;
     private transient List<Tool> commands = List.of();
     private PresentationKeystrokeControls presentationControls;
     private boolean showTools = true;
@@ -62,6 +72,7 @@ public final class SessionTerminalView extends JPanel {
         label.setMinimumSize(new Dimension(0, 0));
         header.add(environment);
         header.add(label);
+        configureInputMenu();
         setInputState(false, "Disconnected", false);
         tools.setOpaque(false);
         tools.getAccessibleContext().setAccessibleName("Session toolbar");
@@ -164,13 +175,57 @@ public final class SessionTerminalView extends JPanel {
     }
 
     public void setInputState(boolean keyboardOwner, String state, boolean connected) {
-        String text = connected ? keyboardOwner ? "Keyboard input" : "Keyboard input elsewhere" : state;
-        if (!text.equals(input.getToolTipText())) {
-            input.setIcon(connected ? keyboardOwner ? WorkspaceIcon.KEYBOARD_ACTIVE : WorkspaceIcon.KEYBOARD_IDLE
-                    : WorkspaceIcon.KEYBOARD_OFF);
-            input.setToolTipText(text);
-            input.getAccessibleContext().setAccessibleName(text);
+        this.keyboardOwner = keyboardOwner;
+        this.connected = connected;
+        this.connectionState = state;
+        refreshInputCue();
+    }
+
+    public void onInputModeChanged(Consumer<TerminalInputMode> callback) {
+        onInputMode = callback;
+    }
+
+    private void configureInputMenu() {
+        WorkspaceToolStrip.iconButton(input, "Session input mode", "Session input mode");
+        input.setMargin(new java.awt.Insets(0, 0, 0, 0));
+        var menu = new JPopupMenu();
+        var group = new ButtonGroup();
+        for (var mode : TerminalInputMode.values()) {
+            var item = new JRadioButtonMenuItem(inputAction(mode), mode == inputMode);
+            item.addActionListener(event -> {
+                inputMode = mode;
+                onInputMode.accept(mode);
+                refreshInputCue();
+            });
+            group.add(item);
+            menu.add(item);
         }
+        input.setComponentPopupMenu(menu);
+        input.addActionListener(event -> menu.show(input, input.getWidth() - menu.getPreferredSize().width, input.getHeight()));
+    }
+
+    private void refreshInputCue() {
+        String focus = connected ? keyboardOwner ? "Keyboard input" : "Keyboard input elsewhere" : connectionState;
+        String description = inputAction(inputMode) + " · " + focus;
+        var icon = switch (inputMode) {
+            case ENABLE_ALL -> connected ? keyboardOwner ? WorkspaceIcon.KEYBOARD_ACTIVE : WorkspaceIcon.KEYBOARD_IDLE
+                    : WorkspaceIcon.KEYBOARD_OFF;
+            case DISABLE_KEYBOARD -> WorkspaceIcon.INPUT_KEYBOARD_DISABLED;
+            case DISABLE_MOUSE -> WorkspaceIcon.INPUT_MOUSE_DISABLED;
+            case DISABLE_ALL -> WorkspaceIcon.INPUT_ALL_DISABLED;
+        };
+        input.setIcon(icon);
+        input.setToolTipText(description);
+        input.getAccessibleContext().setAccessibleDescription(description);
+    }
+
+    private static String inputAction(TerminalInputMode mode) {
+        return switch (mode) {
+            case ENABLE_ALL -> "Enable all input";
+            case DISABLE_KEYBOARD -> "Disable keyboard";
+            case DISABLE_MOUSE -> "Disable mouse input";
+            case DISABLE_ALL -> "Disable all input";
+        };
     }
 
     public void setShellTimeout(String countdown, String description) {

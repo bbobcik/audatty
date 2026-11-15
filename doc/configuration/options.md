@@ -224,6 +224,13 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - UI section: Application preferences / AI integration.
 - Notes: Initial implementation exposes application status only.
 
+### Session Input Mode
+
+- Open the input icon menu in the session title to enable all input or disable keyboard input, mouse input, or both.
+- This applies to direct terminal input from the selected devices and keeps local copy, selection, scrollback, and Audatty shortcuts available.
+- Command Editor, saved sequences, and sensitive sends use their dedicated send paths.
+- The mode follows the live session across reconnect and detachment, and a new session enables both devices.
+
 ### Input Sequences
 
 - Appears in: Application.

@@ -123,8 +123,9 @@ class SessionFocusAcceptanceTest {
     }
 
     private static boolean cue(ActiveSessionNode session, String text) {
-        return children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
-                .anyMatch(label -> text.equals(label.getAccessibleContext().getAccessibleName()));
+        return children(session.view()).filter(javax.swing.JButton.class::isInstance)
+                .anyMatch(button -> "Session input mode".equals(button.getAccessibleContext().getAccessibleName())
+                        && button.getAccessibleContext().getAccessibleDescription().endsWith(" · " + text));
     }
 
     private static List<ActiveSessionNode> ready(GuiWorkspaceFixture app) {

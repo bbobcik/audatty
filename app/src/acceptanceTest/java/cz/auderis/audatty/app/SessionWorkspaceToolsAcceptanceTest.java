@@ -38,6 +38,25 @@ class SessionWorkspaceToolsAcceptanceTest {
             var toolbar = edt(() -> children(session.view()).filter(component -> component.getAccessibleContext() != null
                     && "Session toolbar".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
             await(toolbar::isShowing);
+            var input = edt(() -> buttons(session.view()).filter(button -> "Session input mode".equals(
+                    button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
+            edt(() -> {
+                var menu = input.getComponentPopupMenu();
+                var choices = Arrays.stream(menu.getComponents()).map(JRadioButtonMenuItem.class::cast).toList();
+                assertThat(choices).extracting(JRadioButtonMenuItem::getText).containsExactly(
+                        "Enable all input", "Disable keyboard", "Disable mouse input", "Disable all input");
+                var icons = new java.util.HashSet<Icon>();
+                for (var mode : cz.auderis.audatty.terminal.swing.TerminalInputMode.values()) {
+                    var item = choices.get(mode.ordinal());
+                    item.doClick(0);
+                    assertThat(choices.stream().filter(JRadioButtonMenuItem::isSelected)).containsExactly(item);
+                    assertThat(session.terminalPanel.inputMode()).isEqualTo(mode);
+                    assertThat(input.getToolTipText()).contains(item.getText());
+                    icons.add(input.getIcon());
+                }
+                assertThat(icons).hasSize(4);
+                assertThat(session.coordinator.replayInputSequence("dedicated")).isTrue();
+            });
             edt(() -> {
                 var bounds = SwingUtilities.convertRectangle(toolbar.getParent(), toolbar.getBounds(), session.view());
                 session.view().setInputState(true, "", true);
@@ -62,6 +81,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             edt(() -> tool(toolbar, "Move Session Between Windows").doClick(0));
             await(() -> SwingUtilities.getWindowAncestor(session.view()) instanceof DetachedSessionWindow);
             edt(() -> {
+                assertThat(session.terminalPanel.inputMode()).isEqualTo(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL);
                 var window = (DetachedSessionWindow) SwingUtilities.getWindowAncestor(session.view());
                 var root = window.getRootPane();
                 var keys = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -69,6 +89,7 @@ class SessionWorkspaceToolsAcceptanceTest {
                 root.getActionMap().get(move).actionPerformed(new ActionEvent(root, ActionEvent.ACTION_PERFORMED, ""));
             });
             await(() -> SwingUtilities.getWindowAncestor(session.view()) == app.frame);
+            edt(() -> assertThat(session.terminalPanel.inputMode()).isEqualTo(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
         }
     }
 

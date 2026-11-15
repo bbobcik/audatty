@@ -34,6 +34,36 @@ class TerminalPanelKeyboardTest {
     private static final int SHIFT = KeyEvent.SHIFT_DOWN_MASK;
     private static final int ALT = KeyEvent.ALT_DOWN_MASK;
 
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "ENABLE_ALL,true,true", "DISABLE_KEYBOARD,false,true",
+            "DISABLE_MOUSE,true,false", "DISABLE_ALL,false,false"
+    })
+    void appliesDeviceModeToDirectInputWhileDedicatedTextAndLocalCopyStillWork(
+            TerminalInputMode mode, boolean keyboard, boolean mouse) {
+        var fixture = new Fixture();
+        var panel = fixture.panel;
+        panel.setSize(400, 120);
+        panel.setInputMode(mode);
+        fixture.dispatch(typed(0, 'k'));
+        panel.pasteClipboardText(TerminalInputSource.KEYBOARD);
+        panel.pasteClipboardText(TerminalInputSource.MOUSE);
+        panel.pasteClipboardText(TerminalInputSource.OTHER);
+        assertThat(fixture.emittedText()).isEqualTo((keyboard ? "kclipboard" : "")
+                + (mouse ? "clipboard" : "") + (keyboard && mouse ? "clipboard" : ""));
+        panel.acceptOutput("\u001b[?1000h\u001b[?1006h".getBytes(StandardCharsets.US_ASCII));
+        panel.dispatchEvent(new java.awt.event.MouseEvent(panel, java.awt.event.MouseEvent.MOUSE_PRESSED,
+                1L, 0, 15, 15, 1, false, java.awt.event.MouseEvent.BUTTON1));
+        assertThat(fixture.emittedText().contains("\u001b[<")).isEqualTo(mouse);
+        assertThat(panel.emitPasteText("dedicated")).isTrue();
+        panel.acceptOutput("visible".getBytes(StandardCharsets.UTF_8));
+        fixture.dispatch(pressed(CTRL | SHIFT, KeyEvent.VK_C));
+        if (mouse) assertThat(fixture.clipboardText()).contains("visible");
+        else assertThat(fixture.clipboardText()).isNotBlank().doesNotContain("clipboard");
+        panel.setLocalInputBlocked(true);
+        assertThat(panel.emitPasteText("blocked during hold")).isFalse();
+    }
+
     static Stream<Arguments> keySequences() {
         return Stream.of(
                 Arguments.of("ctrl-c sends interrupt", List.of(pressed(CTRL, KeyEvent.VK_C), typed(CTRL, '\u0003')), "\u0003"),

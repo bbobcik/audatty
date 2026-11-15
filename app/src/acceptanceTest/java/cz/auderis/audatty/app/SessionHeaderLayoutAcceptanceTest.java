@@ -10,7 +10,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.AbstractAction;
 import javax.swing.Action;
-import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
 import java.awt.Component;
@@ -29,8 +28,10 @@ class SessionHeaderLayoutAcceptanceTest {
     @CsvSource({"1.0,false", "1.25,true", "1.5,true"})
     void allocatesTheToolbarOnlyWhenItsActualBoundsFit(float scale, boolean presenting) throws Exception {
         edt(() -> {
-            var terminal = new JPanel();
-            terminal.setBorder(BorderFactory.createLineBorder(java.awt.Color.ORANGE, 7));
+            var terminal = new cz.auderis.audatty.terminal.swing.TerminalPanel(
+                    new cz.auderis.audatty.terminal.core.TerminalScreen(new cz.auderis.audatty.terminal.core.TerminalSize(25, 3), 20));
+            terminal.applyPreferences(new cz.auderis.audatty.terminal.swing.TerminalPanelPreferences(
+                    null, 14, null, null, null, null, java.awt.Color.ORANGE, 7, null, 0, 2));
             var view = new SessionTerminalView("db", terminal);
             view.setAppearance(new SessionAppearance("PROD", true));
             view.setShellTimeout("02:00", "Shell timeout in 02:00");
@@ -70,6 +71,13 @@ class SessionHeaderLayoutAcceptanceTest {
             view.setSize(threshold - 1, 240);
             layout(view);
             assertThat(toolbar.isVisible()).isFalse();
+            view.setSize(72, 240);
+            layout(view);
+            var input = children(view).filter(component -> component.getAccessibleContext() != null
+                    && "Session input mode".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+            assertThat(production.getBounds().intersects(input.getBounds())).isFalse();
+            assertThat(production.getBounds().intersects(countdown.getBounds())).isFalse();
+            assertThat(input.getBounds().width).isEqualTo(input.getPreferredSize().width);
         });
     }
 

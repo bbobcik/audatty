@@ -653,11 +653,22 @@ public final class TerminalPanel extends JComponent {
      * Handles the paste clipboard text operation.
      */
     public void pasteClipboardText() {
+        var event = java.awt.EventQueue.getCurrentEvent();
+        pasteClipboardText(event instanceof KeyEvent ? TerminalInputSource.KEYBOARD
+                : event instanceof MouseEvent ? TerminalInputSource.MOUSE : TerminalInputSource.OTHER);
+    }
+
+    void pasteClipboardText(TerminalInputSource source) {
         if (localInputBlocked) return;
+        if (!inputMode.allowsPaste(source)) {
+            log.debug("Terminal clipboard paste blocked by input mode mode={} source={}", inputMode, source);
+            return;
+        }
         try {
             Object value = clipboard().getData(DataFlavor.stringFlavor);
             if (value instanceof String text) {
-                emitPasteText(text);
+                emitPasteText(text, () -> inputMode.allowsPaste(source),
+                        bytes -> emitInput(TerminalInputSource.OTHER, bytes));
             }
         } catch (UnsupportedFlavorException | IOException | IllegalStateException exception) {
             log.warn("Terminal paste failed", exception);
@@ -686,6 +697,15 @@ public final class TerminalPanel extends JComponent {
     }
 
     private boolean localInputBlocked;
+    private TerminalInputMode inputMode = TerminalInputMode.ENABLE_ALL;
+
+    public TerminalInputMode inputMode() {
+        return inputMode;
+    }
+
+    public void setInputMode(TerminalInputMode mode) {
+        inputMode = java.util.Objects.requireNonNull(mode);
+    }
 
     /** Temporarily consumes local input during a session operation. */
     public void setLocalInputBlocked(boolean blocked) {
@@ -735,7 +755,7 @@ public final class TerminalPanel extends JComponent {
             return false;
         }
         BooleanSupplier currentTarget = pasteTargetGuard.get();
-        BooleanSupplier isCurrent = () -> currentTarget.getAsBoolean() && permitted.getAsBoolean();
+        BooleanSupplier isCurrent = () -> !localInputBlocked && currentTarget.getAsBoolean() && permitted.getAsBoolean();
         if (!isCurrent.getAsBoolean()) {
             return false;
         }
@@ -1208,7 +1228,7 @@ public final class TerminalPanel extends JComponent {
         getActionMap().put("paste-clipboard", new javax.swing.AbstractAction() {
             @Override
             public void actionPerformed(java.awt.event.ActionEvent event) {
-                pasteClipboardText();
+                pasteClipboardText(TerminalInputSource.KEYBOARD);
             }
         });
         for (KeyStroke keyStroke : COPY_KEY_STROKES) {
@@ -1265,7 +1285,7 @@ public final class TerminalPanel extends JComponent {
             return;
         }
         if (screen.alternateScreen()) {
-            if (screen.alternateScrollMode() && screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
+            if (inputMode.mouseAllowed() && screen.alternateScrollMode() && screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
                 final int keyCode = rotation < 0 ? KeyEvent.VK_UP : KeyEvent.VK_DOWN;
                 final int presses = Math.abs(rotation) * WHEEL_SCROLL_LINES;
                 inputEncoder.encodePressedKey(keyCode, 0, screen.applicationCursorKeys(), screen.applicationKeypad())
@@ -1281,7 +1301,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private boolean emitMouseEvent(MouseEvent event) {
-        if (event.isShiftDown()) {
+        if (!inputMode.mouseAllowed() || event.isShiftDown()) {
             return false;
         }
         if (screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
@@ -1467,6 +1487,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void emitKeyboardInput(KeyEvent event, byte[] bytes) {
+        if (!inputMode.keyboardAllowed()) return;
         scrollToBottom();
         emitPresentationKeyLabel(event);
         log.trace(
@@ -1582,6 +1603,7 @@ public final class TerminalPanel extends JComponent {
         if (!specialKeysSentToServer || !isTerminalSpecialKey(keyCode)) {
             return false;
         }
+        if (!inputMode.keyboardAllowed()) return true;
         inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
                     .ifPresent(bytes -> {
                         scrollToBottom();
@@ -1733,9 +1755,12 @@ public final class TerminalPanel extends JComponent {
         menu.add(copy);
         var paste = new javax.swing.JMenuItem("Paste");
         boolean ready = pasteTargetGuard.get().getAsBoolean();
-        paste.setEnabled(ready && hasClipboardText());
+        boolean deviceAvailable = inputMode.keyboardAllowed() || inputMode.mouseAllowed();
+        paste.setEnabled(ready && deviceAvailable && hasClipboardText());
         if (!paste.isEnabled()) {
-            paste.setToolTipText(ready ? "Copy text to the clipboard to paste it here." : "Open or reconnect the session to paste.");
+            paste.setToolTipText(!ready ? "Open or reconnect the session to paste."
+                    : !deviceAvailable ? "Enable keyboard or mouse input using the session input menu."
+                    : "Copy text to the clipboard to paste it here.");
         }
         paste.addActionListener(action -> pasteClipboardText());
         menu.add(paste);

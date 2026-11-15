@@ -17,6 +17,7 @@ public enum WorkspaceIcon implements Icon {
     MOVE_WINDOW(0x3469A5),
     ALARM(0x927020),
     KEYBOARD_ACTIVE(0x218051), KEYBOARD_IDLE(0x687789), KEYBOARD_OFF(0x687789),
+    INPUT_KEYBOARD_DISABLED(0xAD6817), INPUT_MOUSE_DISABLED(0xAD6817), INPUT_ALL_DISABLED(0xB3342C),
     READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
 
     private final Color color;
@@ -44,14 +45,25 @@ public enum WorkspaceIcon implements Icon {
                     g.drawLine(5, 12, 3, 15);
                     g.drawLine(11, 12, 13, 15);
                 }
-                case KEYBOARD_ACTIVE, KEYBOARD_IDLE, KEYBOARD_OFF -> {
+                case KEYBOARD_ACTIVE, KEYBOARD_IDLE, KEYBOARD_OFF, INPUT_KEYBOARD_DISABLED -> {
                     g.drawRoundRect(1, 4, 14, 8, 2, 2);
                     if (this == KEYBOARD_OFF) g.drawLine(3, 13, 13, 3);
                     else {
                         g.drawLine(5, 10, 11, 10);
                         for (int key = 4; key <= 12; key += 2) g.fillRect(key, 7, 1, 1);
                         if (this == KEYBOARD_ACTIVE) g.fillOval(11, 0, 4, 4);
+                        if (this == INPUT_KEYBOARD_DISABLED) g.drawLine(3, 13, 13, 3);
                     }
+                }
+                case INPUT_MOUSE_DISABLED -> {
+                    g.drawRoundRect(4, 1, 8, 14, 5, 5);
+                    g.drawLine(8, 2, 8, 6);
+                    g.drawLine(3, 13, 13, 3);
+                }
+                case INPUT_ALL_DISABLED -> {
+                    g.drawRoundRect(3, 7, 10, 7, 2, 2);
+                    g.drawArc(5, 1, 6, 10, 0, 180);
+                    g.fillOval(7, 9, 2, 2);
                 }
                 case RECONNECT -> {
                     g.drawArc(3, 3, 10, 10, 30, 300);

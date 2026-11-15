@@ -49,6 +49,7 @@ final class ActiveSessionNode {
         this.terminalPanel = terminalPanel;
         this.coordinator = coordinator;
         this.view = new SessionTerminalView(displayLabel(), terminalPanel);
+        this.view.onInputModeChanged(terminalPanel::setInputMode);
         this.view.setAppearance(appearance());
         this.status = TerminalSessionStatus.disconnected(false);
     }
