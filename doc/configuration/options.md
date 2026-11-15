@@ -109,6 +109,12 @@ Audatty-owned overlays may still inherit or override settings when the settings 
     - Overlay settings include presentation title, terminal preferences, MCP access preset, anti-idle, SSH keepalive,
       and port forwarding rules.
 
+### Connection Tags
+
+- Open Connections > Tags > Manage Connection Tags to browse the current hierarchy.
+- Select a tag to see its color, parent, and direct assignments.
+- Edit Properties changes the name and color, and Change Parent reviews affected profiles and views before saving.
+
 ### Configuration Scope Sets
 
 - Appears in: Application, Group, Saved server, Active session.

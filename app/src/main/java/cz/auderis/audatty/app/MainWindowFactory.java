@@ -3299,44 +3299,60 @@ public final class MainWindowFactory {
     }
 
     private void manageConnectionTags(JFrame frame, Component owner) {
+        TagManagerDialog.show(owner, () -> settings.configurationTree().organization(),
+                (dialog, tag) -> editManagedTag(frame, dialog, tag),
+                (dialog, tag) -> moveManagedTag(frame, dialog, tag),
+                (dialog, tag) -> deleteManagedTag(frame, dialog, tag));
+    }
+
+    private String editManagedTag(JFrame frame, Component owner, cz.auderis.audatty.settings.TagDefinition tag) {
         var base = settings;
         var organization = base.configurationTree().organization();
-        Object[] actions = organization.tags().isEmpty()
-                ? new Object[] {"New Tag", "Cancel"} : new Object[] {"New Tag", "Edit Tag", "Delete Tag", "Cancel"};
-        int choice = ResizableOptionPane.showOptionDialog(owner, "Manage the tags used in the connection inventory.",
-                "Manage Tags", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, actions, actions[0]);
-        if (choice < 0 || choice == actions.length - 1) {
-            return;
-        }
+        if (tag != null && !organization.tags().contains(tag)) return null;
         try {
-            var tag = choice == 0 ? null : ConnectionTagDialog.select(owner, organization.tags(), actions[choice].toString());
-            if (choice != 0 && tag == null) {
-                return;
-            }
-            var edited = organization;
-            if (choice == 2) {
-                var answer = ResizableOptionPane.showConfirmDialog(owner, "Remove this tag from all profiles and groups?",
-                        "Delete Tag", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-                if (answer != JOptionPane.OK_OPTION) {
-                    return;
-                }
-                var repaired = TagRelationshipsDialog.repairRemoval(owner, organization, organization.views(),
-                        TagReference.Kind.TAG, tag.id());
-                if (repaired == null) {
-                    return;
-                }
-                edited = organization.withViews(repaired).withoutTag(tag.id());
-            } else {
-                var updated = ConnectionTagDialog.edit(owner, tag);
-                if (updated == null) {
-                    return;
-                }
-                edited = organization.withTag(updated);
-            }
-            commitConnectionEdit(frame, owner, base, base.configurationTree().withOrganization(edited), () -> {});
+            var updated = ConnectionTagDialog.edit(owner, tag);
+            if (updated == null) return null;
+            return commitConnectionEdit(frame, owner, base,
+                    base.configurationTree().withOrganization(organization.withTag(updated)), () -> {}) ? updated.id() : null;
         } catch (IllegalArgumentException failure) {
             configurationProblem(owner, "Manage tags", "INVALID_TAG",
                     "Choose a unique tag name of 1 to 60 characters and try again.");
+            return null;
+        }
+    }
+
+    private void moveManagedTag(JFrame frame, Component owner, cz.auderis.audatty.settings.TagDefinition tag) {
+        var base = settings;
+        var organization = base.configurationTree().organization();
+        if (!organization.tags().contains(tag)) return;
+        try {
+            var inventory = captureOrganizationInventory(frame);
+            var rows = inventory.search("").stream().filter(result -> !result.ambiguous()).map(ConnectionInventory.Result::row).toList();
+            var queryMatches = new HashMap<String, Set<EffectiveConnectionExplanation.ProfileIdentity>>();
+            var updated = TagRelationshipsDialog.editParent(owner, organization, organization.views(), rows,
+                    (query, row) -> queryMatches.computeIfAbsent(query.text(), text -> inventory.search(text).stream()
+                            .map(ConnectionInventory.Result::identity).collect(java.util.stream.Collectors.toUnmodifiableSet()))
+                            .contains(row.identity()), tag);
+            if (updated != null) commitConnectionEdit(frame, owner, base,
+                    base.configurationTree().withOrganization(organization.withViews(updated)), () -> {});
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(owner, "Move tag", "INVALID_TAG_PARENT", "Choose a parent outside the selected tag’s descendants.");
+        }
+    }
+
+    private void deleteManagedTag(JFrame frame, Component owner, cz.auderis.audatty.settings.TagDefinition tag) {
+        var base = settings;
+        var organization = base.configurationTree().organization();
+        if (!organization.tags().contains(tag)) return;
+        var answer = ResizableOptionPane.showConfirmDialog(owner, "Remove this tag from all profiles and groups?",
+                "Delete Tag", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+        if (answer != JOptionPane.OK_OPTION) return;
+        try {
+            var repaired = TagRelationshipsDialog.repairRemoval(owner, organization, organization.views(), TagReference.Kind.TAG, tag.id());
+            if (repaired != null) commitConnectionEdit(frame, owner, base,
+                    base.configurationTree().withOrganization(organization.withViews(repaired).withoutTag(tag.id())), () -> {});
+        } catch (IllegalArgumentException failure) {
+            configurationProblem(owner, "Delete tag", "TAG_REFERENCES_UNRESOLVED", "Review and repair the references to this tag before deleting it.");
         }
     }
 

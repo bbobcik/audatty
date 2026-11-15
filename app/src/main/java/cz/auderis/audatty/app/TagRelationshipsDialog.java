@@ -81,6 +81,12 @@ final class TagRelationshipsDialog {
         if (tag == null) {
             return null;
         }
+        return editParent(owner, organization, views, rows, textMatches, tag);
+    }
+
+    static ViewOrganization editParent(Component owner, OrganizationSettings organization, ViewOrganization views,
+                                       List<InventoryRow> rows, BiPredicate<InventoryQuery, InventoryRow> textMatches,
+                                       TagDefinition tag) {
         var parents = tagChoices(organization.tags(), Set.of(tag.id()));
         parents.addFirst(new Choice(null, "Top level"));
         var currentParent = views.tagParents().get(tag.id());

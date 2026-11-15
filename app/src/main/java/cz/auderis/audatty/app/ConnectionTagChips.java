@@ -46,6 +46,25 @@ final class ConnectionTagChips {
         };
     }
 
+    static Icon swatch(String name) {
+        Color fill = background(name);
+        return new Icon() {
+            @Override public int getIconWidth() { return 12; }
+            @Override public int getIconHeight() { return 12; }
+            @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+                var painter = graphics.create();
+                try {
+                    painter.setColor(fill);
+                    painter.fillRoundRect(x + 1, y + 1, 10, 10, 4, 4);
+                    painter.setColor(new Color(85, 89, 96));
+                    painter.drawRoundRect(x + 1, y + 1, 10, 10, 4, 4);
+                } finally {
+                    painter.dispose();
+                }
+            }
+        };
+    }
+
     private static Color background(String color) {
         return switch (color) {
             case "blue" -> new Color(190, 217, 252);
