@@ -85,7 +85,26 @@ class SessionAppearanceAcceptanceTest {
             assertThat(edt(() -> session.terminalPanel.preferences().borderColor())).isEqualTo(inherited);
             assertThat(edt(session.terminalPanel::currentTerminalSize)).isEqualTo(initialGrid);
             assertThat(edt(() -> session.terminalPanel.screen().cellAt(0, 0))).isEqualTo(initialGlyph);
-            assertThat(edt(session::toString)).contains("Gateway #1", "TEST");
+            assertThat(edt(session::toString)).contains("Gateway #1").doesNotContain("TEST");
+            edt(() -> {
+                var tree = app.factory.connectionTree;
+                var renderer = tree.getCellRenderer();
+                var row = (JLabel) renderer.getTreeCellRendererComponent(tree, app.factory.findNode(session), false, false, true, 0, false);
+                assertThat(row.getText()).isEqualTo(session.displayLabel());
+                var profile = (JLabel) renderer.getTreeCellRendererComponent(tree, app.factory.findNode(app.profile("gateway")),
+                        false, false, false, 0, false);
+                var testIcon = profile.getIcon();
+                assertThat(profile.getToolTipText()).contains("Test");
+                var other = (JLabel) renderer.getTreeCellRendererComponent(tree, app.factory.findNode(app.profile("staging")),
+                        false, false, true, 0, false);
+                assertThat(other.getIcon()).isNotEqualTo(testIcon);
+            });
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Set Profile Environment…").doClick(0));
+            var clear = app.dialog("Profile Environment");
+            edt(() -> children(clear).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                    .findFirst().orElseThrow().setSelectedItem(ExecutionContext.Environment.UNSPECIFIED));
+            app.answer(clear, "OK");
+            await(() -> !badge.isVisible());
         } finally {
             edt(PresentationWindow::stopPresenting);
         }

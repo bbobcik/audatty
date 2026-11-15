@@ -40,6 +40,12 @@ record NodeIcon(Color color, NodeIconKind kind) implements Icon {
                 graphics.setColor(Color.WHITE);
                 graphics.fillOval(x + 6, y + 6, 4, 4);
             }
+            case SESSION_HELD -> {
+                graphics.fillOval(x + 2, y + 2, 12, 12);
+                graphics.setColor(Color.WHITE);
+                graphics.fillRect(x + 5, y + 5, 2, 6);
+                graphics.fillRect(x + 9, y + 5, 2, 6);
+            }
             case SESSION_DISCONNECTED -> {
                 graphics.drawOval(x + 2, y + 2, 12, 12);
                 graphics.drawLine(x + 5, y + 8, x + 11, y + 8);

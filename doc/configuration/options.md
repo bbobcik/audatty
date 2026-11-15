@@ -548,12 +548,14 @@ Private key paths and startup command contents are hidden in the explanation.
 - AudaTTY makes one automatic attempt until the operator returns.
 - **Session > Hold Shell** explicitly requests a hold at an empty Bash prompt.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
+- A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
 - Choose **Session > Target Server Snippets > Set Up Shell Timeout**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
 - The default hold waits for Enter for a maximum of 900 seconds.
 - To use a custom response, define and review a named Bash function that accepts the configured duration in seconds.
 - Generate and install a fresh snippet after changing the function or hold duration, then start a new shell.
 - With tmux passthrough enabled, AudaTTY can show observed pane deadlines and displays the earliest by the alarm.
+- Reinstall the Shell Timeout snippet for the pause icon to follow individual held tmux panes.
 - To bulk-copy effective settings from a selected profile or group, use **Connections > Tags > Copy Shell Timeout to Tagged Profiles**.
 - **Protect tmux while disconnected** defaults to off.
 - Install **tmux Timeout Companion** from the same snippets menu, then use `audatty_tmux SESSION` from an SSH Bash session to attach to an existing tmux session.
@@ -961,7 +963,8 @@ servers.
 ## Active Session Runtime State
 
 Set a saved profile's local environment from `Connections > Set Profile Environment`.
-The workspace marks production sessions with a red perimeter and a `PROD` label beside the terminal.
+The profile's icon in Connections reflects its environment with red for production, amber for test, teal for development, and slate for an unspecified environment.
+Classified sessions show an environment badge in the terminal header, and production sessions also have a red perimeter.
 The perimeter reserves the same space in every environment, including in Presentation Mode.
 The Visual tab's border and tint apply inside the perimeter, and the tint composites over terminal content.
 Committed visual changes apply to terminals already open for that profile, including inherited changes from its groups.

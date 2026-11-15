@@ -14,6 +14,7 @@ import cz.auderis.audatty.ssh.SshShellSessionListener;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 import cz.auderis.audatty.settings.McpAccessPreset;
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
@@ -50,8 +51,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TerminalSessionCoordinatorTest {
 
     @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shellHoldGatesInputUntilMatchingShellReportsStartedOrRejected(boolean ready) throws Exception {
+    @CsvSource({"true, false", "false, false", "true, true", "false, true"})
+    void shellHoldGatesInputUntilMatchingShellReportsStartedOrRejected(boolean ready, boolean automatic) throws Exception {
         var connector = new FakeConnector();
         var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
         try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
@@ -60,7 +61,15 @@ class TerminalSessionCoordinatorTest {
             SwingUtilities.invokeAndWait(() -> {
                 timeoutReport(panel, "prompt;-;-;bash;1;60;900;default");
                 assertThat(coordinator.shellTimeoutWarning().text()).isEqualTo("01:00");
-                coordinator.holdShell();
+                if (automatic) {
+                    coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(
+                            null, 0, 120, ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP,
+                            900, "default", false, false));
+                    coordinator.runAutomaticShellHold(true);
+                } else {
+                    coordinator.holdShell();
+                }
+                assertThat(coordinator.shellHeld()).isFalse();
                 assertThat(coordinator.replayInputSequence("blocked")).isFalse();
                 assertThat(panel.emitPasteText("blocked paste")).isFalse();
             });
@@ -77,7 +86,10 @@ class TerminalSessionCoordinatorTest {
                     timeoutReport(panel, "leave;-;-;bash;1");
                     timeoutReport(panel, "started;-;-;bash;1");
                 }
+                assertThat(coordinator.shellHeld()).isEqualTo(ready);
                 assertThat(coordinator.replayInputSequence("resumed")).isTrue();
+                timeoutReport(panel, "prompt;-;-;bash;2;60;900;default");
+                assertThat(coordinator.shellHeld()).isFalse();
             });
             assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(1))).isTrue();
             assertThat(connector.session.writes.stream().map(bytes -> new String(bytes, StandardCharsets.US_ASCII)))

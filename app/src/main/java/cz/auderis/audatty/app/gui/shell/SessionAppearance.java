@@ -23,6 +23,7 @@ public record SessionAppearance(String environmentText, boolean production) {
     }
 
     public void applyToBadge(JLabel badge) {
+        badge.setVisible(!environmentText.isBlank());
         badge.setText(environmentText);
         badge.setOpaque(production);
         badge.setForeground(production ? Color.WHITE : UIManager.getColor("Label.foreground"));

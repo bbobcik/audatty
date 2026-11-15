@@ -38,6 +38,7 @@ final class ActiveSessionNode {
     ShellTimeout.Warning timeoutWarning;
     boolean timeoutWarningInBackground;
     boolean shellHoldAvailable;
+    boolean shellHeld;
     long armedTmuxPanes;
     String shellTimeoutDiagnostic = "";
     JDialog liveCommunicationDialog;
@@ -61,8 +62,7 @@ final class ActiveSessionNode {
      */
     @Override
     public String toString() {
-        return displayLabel() + " · " + appearance().environmentText()
-                + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + stateLabel() + "]";
+        return displayLabel() + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + stateLabel() + "]";
     }
 
     String stateLabel() {
@@ -79,8 +79,7 @@ final class ActiveSessionNode {
 
     void setRoleLabel(String role) {
         roleLabel = role;
-        String destination = destinationLabel();
-        view.setSessionLabel(displayLabel() + (destination.isBlank() ? "" : " · " + destination));
+        view.setSessionLabel(locationLabel());
     }
 
     long ordinal() {
@@ -96,7 +95,7 @@ final class ActiveSessionNode {
             case PRODUCTION -> new SessionAppearance("PROD", true);
             case TEST -> new SessionAppearance("TEST", false);
             case DEVELOPMENT -> new SessionAppearance("DEV", false);
-            case UNSPECIFIED -> new SessionAppearance("Unclassified", false);
+            case UNSPECIFIED -> new SessionAppearance("", false);
         };
     }
 
@@ -106,9 +105,14 @@ final class ActiveSessionNode {
                 .orElse("");
     }
 
-    String targetLabel() {
+    String locationLabel() {
         String destination = destinationLabel();
-        return displayLabel() + " · " + appearance().environmentText() + (destination.isBlank() ? "" : " · " + destination);
+        return displayLabel() + (destination.isBlank() ? "" : " · " + destination);
+    }
+
+    String targetLabel() {
+        String environment = appearance().environmentText();
+        return locationLabel() + (environment.isBlank() ? "" : " · " + environment);
     }
 
     boolean isRetiring() {

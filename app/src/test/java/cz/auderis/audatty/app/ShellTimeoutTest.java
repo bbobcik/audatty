@@ -54,6 +54,23 @@ class ShellTimeoutTest {
         assertThat(state.candidate(20, policy, false)).isNull();
     }
 
+    @Test
+    void tracksConfirmedTmuxHoldsByPaneUntilTheirNextPromptOrExpiry() {
+        var state = new ShellTimeout();
+        var policy = ShellTimeoutSettings.defaults();
+        state.receive(pane(PROMPT, "%7", 1, 60), 0, policy);
+        state.receive(pane(PROMPT, "%8", 2, 60), 0, policy);
+        state.receive(pane(STARTED, "%8", 1, 0), 1, policy);
+        assertThat(state.held(1)).isFalse();
+        state.receive(pane(STARTED, "%7", 1, 0), 2, policy);
+        state.receive(pane(STARTED, "%8", 2, 0), 3, policy);
+        state.receive(pane(PROMPT, "%8", 3, 60), 4, policy);
+        assertThat(state.held(4)).isTrue();
+        state.receive(pane(STARTED, "%7", 1, 0), 5, policy);
+        assertThat(state.held(901)).isTrue();
+        assertThat(state.held(902)).isFalse();
+    }
+
     private static ShellTimeoutSignal direct(ShellTimeoutSignal.Kind kind, long prompt) {
         return new ShellTimeoutSignal(kind, "-", "-", "bash", prompt, 300, 900, "default");
     }

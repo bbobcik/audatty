@@ -46,6 +46,7 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
             __audatty_timeout_emit "$1"
         elif [[ ${__audatty_timeout_nonce-} =~ ^[0-9a-f]{24}$ ]]; then
             __audatty_timeout_tmux set-option -p -t "$__audatty_timeout_pane" @audatty_timeout_response "$__audatty_timeout_nonce:$1"
+            if [[ $1 == started ]]; then __audatty_timeout_emit started; fi
         fi
     }
 

@@ -265,6 +265,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 ? shellTimeout.warning(timeoutNow(), timeoutSettings, !lastAlternateScreen) : null;
     }
 
+    boolean shellHeld() {
+        return currentState == SshConnectionState.CONNECTED && shellTimeout.held(timeoutNow());
+    }
+
     void acknowledgeShellTimeout() {
         var owner = SwingUtilities.getWindowAncestor(terminalPanel);
         if (owner == null || !owner.isFocused() || !terminalPanel.isFocusOwner()) return;
@@ -354,6 +358,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             case REJECTED -> endHold("Bash declined the hold. Finish or clear the draft before trying again.");
             case STARTED -> {
                 if (holdDispatched) {
+                    shellTimeout.markHeld(signal, timeoutNow());
                     endHold("");
                     log.info("Shell timeout hold started");
                 }
@@ -431,18 +436,24 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 && monotonicNanos.getAsLong() - hold.startedAt() < TimeUnit.SECONDS.toNanos(1);
         if (!tmuxTimeout.submit(attempt.handle, command, current, reply -> {
             if (reply.status() != SshTmuxTimeout.Status.READY) {
-                finishTmuxHold(reply);
+                finishTmuxHold(reply, hold, automatic);
             } else if (!promptStillReady.getAsBoolean() || !tmuxTimeout.submit(attempt.handle,
                     SshTmuxTimeout.commitHold(reply.nonce()), current,
-                    this::finishTmuxHold)) {
+                    result -> finishTmuxHold(result, hold, automatic))) {
                 endHold("The tmux prompt permit expired. Try again at an empty Bash prompt.");
             }
         })) endHold("The tmux companion is busy. Try again at an empty Bash prompt.");
     }
 
-    private void finishTmuxHold(SshTmuxTimeout.Response reply) {
+    private void finishTmuxHold(SshTmuxTimeout.Response reply, HoldRequest hold, boolean automatic) {
         switch (reply.status()) {
             case STARTED -> {
+                if (automatic) {
+                    shellTimeout.markHeld(hold.prompt(), timeoutNow());
+                } else {
+                    shellTimeout.markUnidentifiedTmuxHold(TimeUnit.NANOSECONDS.toSeconds(hold.startedAt() - timeoutClockOrigin),
+                            timeoutSettings.holdSeconds(), timeoutNow());
+                }
                 endHold("");
                 log.info("Tmux shell timeout hold started");
             }

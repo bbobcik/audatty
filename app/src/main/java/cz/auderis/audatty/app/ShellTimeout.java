@@ -19,6 +19,7 @@ final class ShellTimeout {
     private final Map<Pane, Prompt> prompts = new LinkedHashMap<>();
     private final Set<Pane> tmuxAutomaticConsumed = new HashSet<>();
     private boolean automaticConsumed;
+    private long unidentifiedTmuxHoldUntil;
 
     private record Pane(String server, String id) {
         static Pane of(ShellTimeoutSignal signal) {
@@ -33,6 +34,8 @@ final class ShellTimeout {
         private boolean acknowledged;
         private boolean attempted;
         private boolean armed;
+        private long holdStartedAt;
+        private long heldUntil;
 
         private Prompt(ShellTimeoutSignal signal, long receivedAt) {
             this.signal = signal;
@@ -62,16 +65,43 @@ final class ShellTimeout {
             if (previous != null && matches(previous.signal, signal)) previous.left = true;
             return false;
         }
+        if (!signal.direct() && signal.kind() == ShellTimeoutSignal.Kind.STARTED) {
+            if (markHeld(signal, now)) unidentifiedTmuxHoldUntil = 0;
+            return false;
+        }
         if (signal.kind() != ShellTimeoutSignal.Kind.PROMPT) return false;
         if (previous != null && previous.signal.shell().equals(signal.shell())
                 && previous.signal.prompt() >= signal.prompt()) return false;
         if (previous == null && prompts.size() == MAX_PANES) {
-            prompts.entrySet().removeIf(entry -> entry.getValue().remaining(now, policy) == 0);
+            prompts.values().removeIf(prompt -> prompt.heldUntil <= now && prompt.remaining(now, policy) == 0);
             tmuxAutomaticConsumed.retainAll(prompts.keySet());
             if (prompts.size() == MAX_PANES) return false;
         }
         prompts.put(pane, new Prompt(signal, now));
+        if (!signal.direct()) unidentifiedTmuxHoldUntil = 0;
         return true;
+    }
+
+    boolean markHeld(ShellTimeoutSignal signal, long now) {
+        var prompt = prompts.get(Pane.of(signal));
+        if (prompt == null || !matches(prompt.signal, signal)
+                || prompt.signal.holdSeconds() <= 0 || prompt.heldUntil > 0) return false;
+        prompt.left = true;
+        prompt.holdStartedAt = now;
+        prompt.heldUntil = now + prompt.signal.holdSeconds();
+        return true;
+    }
+
+    void markUnidentifiedTmuxHold(long requestedAt, int duration, long now) {
+        boolean paneReported = prompts.values().stream().anyMatch(prompt -> !prompt.signal.direct()
+                && prompt.heldUntil > now && prompt.holdStartedAt >= requestedAt);
+        if (!paneReported) {
+            unidentifiedTmuxHoldUntil = now + duration;
+        }
+    }
+
+    boolean held(long now) {
+        return unidentifiedTmuxHoldUntil > now || prompts.values().stream().anyMatch(prompt -> prompt.heldUntil > now);
     }
 
     Warning warning(long now, ShellTimeoutSettings policy) {
@@ -184,6 +214,7 @@ final class ShellTimeout {
 
     void clear() {
         prompts.clear();
+        unidentifiedTmuxHoldUntil = 0;
         automaticConsumed = false;
         tmuxAutomaticConsumed.clear();
     }

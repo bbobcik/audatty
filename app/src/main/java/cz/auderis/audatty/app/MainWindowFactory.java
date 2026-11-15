@@ -420,7 +420,7 @@ public final class MainWindowFactory {
         connectionTree = new JTree(treeModel);
         connectionTree.setRootVisible(true);
         connectionTree.setShowsRootHandles(true);
-        connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode));
+        connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode, this::displayedEnvironment));
         javax.swing.ToolTipManager.sharedInstance().registerComponent(connectionTree);
         connectionTree.addTreeSelectionListener(event -> {
             if (checkingEditorNavigation) return;
@@ -1409,7 +1409,7 @@ public final class MainWindowFactory {
 
     private void showDetachedPlaceholder(ActiveSessionNode session) {
         var panel = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 12, fillx", "[0,grow,fill]", ""));
-        var label = new javax.swing.JLabel(session.targetLabel() + " is in a separate window");
+        var label = new javax.swing.JLabel(session.locationLabel() + " is in a separate window");
         label.putClientProperty("html.disable", true);
         panel.add(label, "wrap");
         panel.add(new javax.swing.JButton(workspaceAction("Show Session Window", () -> activateSession(session, true))), "left, split 2");
@@ -3199,6 +3199,11 @@ public final class MainWindowFactory {
         return LocalEnvironmentSettings.read(connectionNodeKey(server).externalForm());
     }
 
+    private ExecutionContext.Environment displayedEnvironment(ServerNode server) {
+        if (server.displayedEnvironment == null) server.displayedEnvironment = localEnvironment(server);
+        return server.displayedEnvironment;
+    }
+
     private void chooseEnvironment(JFrame frame) {
         var node = selectedTreeNode().orElse(null);
         if (node != null && node.getUserObject() instanceof ActiveSessionNode
@@ -3222,6 +3227,8 @@ public final class MainWindowFactory {
                         "Profile Environment", JOptionPane.ERROR_MESSAGE);
                 return;
             }
+            server.displayedEnvironment = environment;
+            treeModel.nodeChanged(node);
             activeSessions(node).forEach(session -> {
                 session.coordinator.setEnvironment(environment);
                 refreshInputWindows(session);
@@ -4836,6 +4843,9 @@ public final class MainWindowFactory {
             }
             String message = session.coordinator.shellTimeoutDiagnostic();
             long armed = session.coordinator.armedTmuxPanes();
+            boolean held = !session.isRetiring() && session.coordinator.shellHeld();
+            boolean holdChanged = held != session.shellHeld;
+            session.shellHeld = held;
             boolean protectionChanged = armed != session.armedTmuxPanes;
             boolean changed = !java.util.Objects.equals(warning, session.timeoutWarning) || protectionChanged;
             if (changed) {
@@ -4845,7 +4855,7 @@ public final class MainWindowFactory {
                         warning == null ? null : ShellTimeout.describe(warning)
                                 + (armed > 0 ? " · " + ShellTimeout.describeArmed(armed) : ""));
             }
-            if (changed || !message.equals(session.shellTimeoutDiagnostic)) {
+            if (changed || holdChanged || !message.equals(session.shellTimeoutDiagnostic)) {
                 boolean diagnosticChanged = !message.equals(session.shellTimeoutDiagnostic);
                 session.shellTimeoutDiagnostic = message;
                 var row = findNode(session);

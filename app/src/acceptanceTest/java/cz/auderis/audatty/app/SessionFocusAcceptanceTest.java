@@ -9,6 +9,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JLabel;
+import javax.swing.tree.TreeCellRenderer;
 import javax.swing.tree.DefaultMutableTreeNode;
 import java.awt.KeyboardFocusManager;
 import java.awt.Component;
@@ -64,8 +65,13 @@ class SessionFocusAcceptanceTest {
                 reportShellTimeout(session, "started;-;-;bash;1");
             });
             await(() -> !hold.isEnabled() && focusOwner() == session.terminalPanel);
+            await(() -> sessionRow(app, session).getAccessibleContext().getAccessibleName().contains("Shell held"));
+            assertThat(edt(() -> sessionRow(app, session).getIcon())).isInstanceOfSatisfying(NodeIcon.class,
+                    icon -> assertThat(icon.kind().name()).isEqualTo("SESSION_HELD"));
             press(KeyEvent.VK_ENTER, 0);
             await(() -> writes.contains("1:\r"));
+            edt(() -> reportShellTimeout(session, "prompt;-;-;bash;2;0;900;default"));
+            await(() -> !sessionRow(app, session).getAccessibleContext().getAccessibleName().contains("Shell held"));
             assertThat(edt(() -> javax.swing.SwingUtilities.getWindowAncestor(session.view()))).isSameAs(app.frame);
         }
     }
@@ -172,6 +178,12 @@ class SessionFocusAcceptanceTest {
         return children(session.view()).filter(javax.swing.JButton.class::isInstance)
                 .anyMatch(button -> "Session input mode".equals(button.getAccessibleContext().getAccessibleName())
                         && button.getAccessibleContext().getAccessibleDescription().endsWith(" · " + text));
+    }
+
+    private static JLabel sessionRow(GuiWorkspaceFixture app, ActiveSessionNode session) {
+        var tree = app.factory.connectionTree;
+        TreeCellRenderer renderer = tree.getCellRenderer();
+        return (JLabel) renderer.getTreeCellRendererComponent(tree, app.factory.findNode(session), false, false, true, 0, false);
     }
 
     private static List<ActiveSessionNode> ready(GuiWorkspaceFixture app) {

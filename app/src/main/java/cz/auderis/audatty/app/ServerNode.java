@@ -20,6 +20,7 @@ final class ServerNode implements ServerConfigurationModel {
     final List<UnsupportedDirective> sourceDirectives;
     final FileInventoryTarget inventoryTarget;
     SavedServerProfile profile;
+    ExecutionContext.Environment displayedEnvironment;
 
     ServerNode(SavedServerProfile profile) {
         this(profile, true);

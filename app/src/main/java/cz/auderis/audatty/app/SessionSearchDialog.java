@@ -48,7 +48,7 @@ final class SessionSearchDialog {
 
     record Match(ActiveSessionNode session, TerminalTextMatch position, long epoch, String description, BooleanSupplier current) {
         @Override public String toString() {
-            return session.targetLabel() + " — " + description;
+            return session.locationLabel() + " — " + description;
         }
     }
 

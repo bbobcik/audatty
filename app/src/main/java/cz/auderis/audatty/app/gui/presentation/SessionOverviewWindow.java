@@ -52,8 +52,7 @@ public final class SessionOverviewWindow extends JDialog {
     public record Entry(String id, String label, SessionAppearance appearance, String state,
                         TerminalPanel source, boolean committed) {
         @Override public String toString() {
-            return label + " · " + appearance.accessibleEnvironment() + " · " + state
-                    + (committed ? " · Displayed" : "");
+            return label + " · " + state + (committed ? " · Displayed" : "");
         }
     }
 
@@ -293,7 +292,6 @@ public final class SessionOverviewWindow extends JDialog {
                 appearance = entry.appearance();
                 tile.setBorder(appearance.perimeter());
                 appearance.applyToBadge(badge);
-                badge.setVisible(!"Unclassified".equals(appearance.environmentText()));
             }
             title.setText(entry.label());
             String connectionState = entry.state().substring(0, 1) + entry.state().substring(1).toLowerCase(java.util.Locale.ROOT);

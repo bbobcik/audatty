@@ -59,12 +59,12 @@ public final class SessionTerminalView extends JPanel {
 
             @Override public Dimension getPreferredSize() {
                 var insets = getInsets();
-                int height = Math.max(environment.getPreferredSize().height, label.getPreferredSize().height);
-                height = Math.max(height, input.getPreferredSize().height);
+                int height = Math.max(label.getPreferredSize().height, input.getPreferredSize().height);
+                if (environment.isVisible()) height = Math.max(height, environment.getPreferredSize().height);
                 if (timeout.isVisible()) height = Math.max(height, timeout.getPreferredSize().height);
                 if (showTools) height = Math.max(height, tools.getPreferredSize().height);
-                return new Dimension(insets.left + insets.right + environment.getPreferredSize().width
-                        + titleReservation() + rightWidth(showTools) + HEADER_GAP * 2,
+                return new Dimension(insets.left + insets.right + identityInset()
+                        + titleReservation() + rightWidth(showTools) + HEADER_GAP,
                         insets.top + insets.bottom + height);
             }
         };
@@ -148,6 +148,10 @@ public final class SessionTerminalView extends JPanel {
         return Math.min(label.getPreferredSize().width, 12 * label.getFontMetrics(label.getFont()).charWidth('m'));
     }
 
+    private int identityInset() {
+        return environment.isVisible() ? environment.getPreferredSize().width + HEADER_GAP : 0;
+    }
+
     private int rightWidth(boolean withTools) {
         return input.getPreferredSize().width
                 + (timeout.isVisible() ? timeout.getPreferredSize().width + HEADER_GAP : 0)
@@ -158,17 +162,17 @@ public final class SessionTerminalView extends JPanel {
         var insets = header.getInsets();
         int width = Math.max(0, header.getWidth() - insets.left - insets.right);
         int height = Math.max(0, header.getHeight() - insets.top - insets.bottom);
-        boolean fits = showTools && width >= environment.getPreferredSize().width + titleReservation()
-                + HEADER_GAP * 2 + rightWidth(true);
+        boolean fits = showTools && width >= identityInset() + titleReservation() + HEADER_GAP + rightWidth(true);
         tools.setVisible(fits);
 
         int right = insets.left + width;
         right = placeTrailing(input, right, insets.left, insets.top, height);
         if (tools.isVisible()) right = placeTrailing(tools, right, insets.left, insets.top, height);
         if (timeout.isVisible()) right = placeTrailing(timeout, right, insets.left, insets.top, height);
-        int badgeWidth = Math.min(environment.getPreferredSize().width, right - insets.left);
-        environment.setBounds(insets.left, insets.top, badgeWidth, height);
-        int titleStart = Math.min(right, insets.left + badgeWidth + HEADER_GAP);
+        int titleStart = Math.min(right, insets.left + identityInset());
+        if (environment.isVisible()) {
+            environment.setBounds(insets.left, insets.top, Math.max(0, titleStart - insets.left - HEADER_GAP), height);
+        }
         label.setBounds(titleStart, insets.top, right - titleStart, height);
     }
 
@@ -183,6 +187,7 @@ public final class SessionTerminalView extends JPanel {
     public void setAppearance(SessionAppearance appearance) {
         appearance.applyToBadge(environment);
         setBorder(appearance.perimeter());
+        refreshToolbarLayout();
     }
 
     public void setSessionLabel(String name) {
