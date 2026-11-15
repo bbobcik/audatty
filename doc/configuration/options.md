@@ -700,7 +700,8 @@ servers.
   becomes `Monospaced`.
 - Current application default: `Monospaced`.
 - UI sections: Application / Appearance, Group / Appearance, Saved server / Appearance.
-- Group and profile editors list installed fonts and retain a saved font even when it is unavailable on this machine.
+- **Choose Font…** opens a font dialog with a preview in group and profile editors.
+- A saved font remains selected when it is unavailable on this machine.
 - Use the **Use inherited** button to remove a group or profile font override.
 
 ### Font Size

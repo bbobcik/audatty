@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.gui.dialog.FontFamilyDialog;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.SettingsLabels;
 import cz.auderis.audatty.app.gui.config.SettingsTabs;
@@ -34,7 +35,6 @@ import java.awt.Color;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Frame;
-import java.awt.GraphicsEnvironment;
 import java.awt.event.ActionEvent;
 import java.awt.event.ActionListener;
 import java.awt.event.KeyEvent;
@@ -48,7 +48,6 @@ import javax.swing.AbstractAction;
 import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComboBox;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
@@ -655,19 +654,8 @@ public final class PreferencesDialog {
         }
 
         private static void chooseFont(JTextField target) {
-            JComboBox<String> fonts = new JComboBox<>(GraphicsEnvironment.getLocalGraphicsEnvironment()
-                    .getAvailableFontFamilyNames());
-            String currentFont = target.getText();
-            fonts.setSelectedItem(currentFont.isBlank() ? Font.MONOSPACED : currentFont);
-            int result = ResizableOptionPane.showConfirmDialog(
-                    target,
-                    fonts,
-                    "Choose Font",
-                    JOptionPane.OK_CANCEL_OPTION,
-                    JOptionPane.PLAIN_MESSAGE);
-            if (result == JOptionPane.OK_OPTION) {
-                target.setText(String.valueOf(fonts.getSelectedItem()));
-            }
+            String chosen = FontFamilyDialog.choose(target, target.getText());
+            if (chosen != null) target.setText(chosen);
         }
 
         private static void chooseColor(JTextField target) {

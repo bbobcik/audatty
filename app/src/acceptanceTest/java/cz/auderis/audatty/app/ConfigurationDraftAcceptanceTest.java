@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JComboBox;
@@ -15,7 +16,8 @@ import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Rectangle;
-import java.awt.GraphicsEnvironment;
+import java.awt.Component;
+import java.awt.Font;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
@@ -143,38 +145,82 @@ class ConfigurationDraftAcceptanceTest {
     void shouldChooseAndInheritFontsInAppearance(boolean group) throws Exception {
         try (var app = fixture()) {
             app.select(edt(() -> app.profile("gateway")));
-            var family = GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()[0];
+            var family = Font.DIALOG_INPUT;
             edt(() -> {
                 if (group) app.factory.connectionTree.setSelectionPath(app.factory.connectionTree.getSelectionPath().getParentPath());
                 var tabs = tabs(app);
                 tabs.setSelectedIndex(tabs.indexOfTab("Appearance"));
                 var appearance = tabs.getSelectedComponent();
                 var combos = children(appearance).filter(JComboBox.class::isInstance).map(JComboBox.class::cast).toList();
-                assertThat(combos).hasSize(4);
-                var font = combos.get(0);
-                assertThat(font.isEditable()).isFalse();
-                font.setSelectedItem(family);
-                assertThat(font.getSelectedItem()).isEqualTo(family);
+                assertThat(combos).hasSize(3);
+                assertThat(appearanceField(appearance, "Font family").isEditable()).isFalse();
                 @SuppressWarnings("unchecked")
-                var rendering = (JComboBox<FontRenderingMode>) combos.get(3);
+                var rendering = (JComboBox<FontRenderingMode>) combos.get(2);
                 var rendered = rendering.getRenderer().getListCellRendererComponent(new JList<>(),
                         FontRenderingMode.CLEAR_TYPE, 0, false, false);
                 assertThat(((JLabel) rendered).getText()).isEqualTo("ClearType");
-                saveButton(app).doClick(0);
             });
+            app.clickLater("Choose Font…");
+            var cancelled = app.dialog("Choose Font");
+            chooseDialogFamily(cancelled, family);
+            app.answer(cancelled, "Cancel");
+            await(() -> !cancelled.isShowing());
+            assertThat(edt(() -> appearanceField(tabs(app).getSelectedComponent(), "Font family").getText())).isEmpty();
+            app.clickLater("Choose Font…");
+            var confirmed = app.dialog("Choose Font");
+            chooseDialogFamily(confirmed, family);
+            app.answer(confirmed, "Choose Font");
+            await(() -> family.equals(appearanceField(tabs(app).getSelectedComponent(), "Font family").getText()));
+            edt(() -> saveButton(app).doClick(0));
             assertThat(Files.readString(app.settingsFile)).contains(family);
             edt(() -> {
                 var appearance = tabs(app).getSelectedComponent();
                 buttons(appearance).filter(button -> "Use inherited".equals(button.getText())
                         && "Use inherited Font family".equals(button.getAccessibleContext().getAccessibleName()))
                         .findFirst().orElseThrow().doClick(0);
-                var font = children(appearance).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
-                        .findFirst().orElseThrow();
-                assertThat(font.getSelectedItem()).isNull();
+                assertThat(appearanceField(appearance, "Font family").getText()).isEmpty();
                 saveButton(app).doClick(0);
             });
             assertThat(Files.readString(app.settingsFile)).doesNotContain(family);
         }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"Font size,0,14", "Scrollback,-1,0", "Border size,-5,2", "Tint strength,101,25"})
+    void shouldMarkInvalidAppearanceNumbersBeforeSaving(String label, String invalid, String valid) throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            edt(() -> {
+                var tabs = tabs(app);
+                tabs.setSelectedIndex(tabs.indexOfTab("Appearance"));
+                var field = appearanceField(tabs.getSelectedComponent(), label);
+                assertThat(field.getClientProperty("JComponent.outline")).isNull();
+                for (String input : new String[]{"not a number", "2147483648", invalid}) {
+                    field.setText(input);
+                    assertThat(field.getClientProperty("JComponent.outline")).isEqualTo("error");
+                    assertThat(field.getToolTipText()).startsWith(label);
+                }
+                field.setText(valid);
+                assertThat(field.getClientProperty("JComponent.outline")).isNull();
+                field.setText("");
+                assertThat(field.getClientProperty("JComponent.outline")).isNull();
+            });
+        }
+    }
+
+    private static void chooseDialogFamily(Component dialog, String family) {
+        edt(() -> {
+            var fonts = children(dialog).filter(JList.class::isInstance).map(JList.class::cast)
+                    .findFirst().orElseThrow();
+            fonts.setSelectedValue(family, true);
+            assertThat(fonts.getSelectedValue()).isEqualTo(family);
+        });
+    }
+
+    private static JTextField appearanceField(Component appearance, String label) {
+        return children(appearance).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                .filter(caption -> label.equals(caption.getText())).map(JLabel::getLabelFor)
+                .filter(JTextField.class::isInstance).map(JTextField.class::cast).findFirst().orElseThrow();
     }
 
     private GuiWorkspaceFixture fixture() throws java.io.IOException {

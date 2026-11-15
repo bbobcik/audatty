@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.gui.config;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.dialog.FontFamilyDialog;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.PortForwardingRuleLineCodec;
@@ -54,7 +55,6 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
-import java.awt.GraphicsEnvironment;
 import java.awt.RenderingHints;
 import java.nio.file.Path;
 import java.util.List;
@@ -310,6 +310,7 @@ public final class MainWindowConfigurationPanelFactory {
         JTextField hostField = new JTextField(profile.host(), 24);
         final String initialPortText = Integer.toString(profile.port());
         JTextField portField = new JTextField(initialPortText, 8);
+        watchProblem(portField, () -> validatedPort(portField.getText()));
         JTextField userField = new JTextField(profile.username(), 24);
 
         JPanel panel = editorPanel("[left]16[0,grow,fill]");
@@ -532,8 +533,18 @@ public final class MainWindowConfigurationPanelFactory {
             String tabId
     ) {
         InheritableTerminalPreferences preferences = current.get();
-        JComboBox<String> fontBox = inheritedCombo(GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames(),
-                null, ancestor.fontFamily());
+        var fontField = new JTextField(18);
+        fontField.setEditable(false);
+        fontField.putClientProperty("JTextField.placeholderText", "Inherited (" + ancestor.fontFamily() + ")");
+        var fontRow = new JPanel(GuiLayouts.inlineField());
+        var chooseFont = new JButton("Choose Font…");
+        chooseFont.addActionListener(event -> {
+            String selected = FontFamilyDialog.choose(chooseFont,
+                    Objects.requireNonNullElse(blankToNull(fontField.getText()), ancestor.fontFamily()));
+            if (selected != null) fontField.setText(selected);
+        });
+        fontRow.add(fontField, "growx, wmin 0");
+        fontRow.add(chooseFont);
         JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize()
                                                                                                    .toString(), 8);
         JComboBox<TerminalThemeName> themeBox = inheritedCombo(TerminalThemeName.values(), preferences.theme(), ancestor.theme());
@@ -548,11 +559,15 @@ public final class MainWindowConfigurationPanelFactory {
         JTextField tintColorField = new JTextField(nullToEmpty(preferences.tintColor()), 8);
         JTextField tintStrengthField = new JTextField(preferences.tintStrength() == null ? "" : preferences.tintStrength()
                                                                                                            .toString(), 8);
+        var fontSize = appearanceNumber(fontSizeField, 1, Integer.MAX_VALUE, "Font size must be a positive whole number.");
+        var scrollback = appearanceNumber(scrollbackField, 0, Integer.MAX_VALUE, "Scrollback must be zero or a positive whole number.");
+        var borderSize = appearanceNumber(borderSizeField, 0, Integer.MAX_VALUE, "Border size must be zero or a positive whole number.");
+        var tintStrength = appearanceNumber(tintStrengthField, 0, 100, "Tint strength must be a whole number from 0 to 100.");
         JSlider tintStrengthSlider = new JSlider(0, 100, preferences.tintStrength() == null ? 0 : preferences.tintStrength());
         tintStrengthSlider.setMajorTickSpacing(50);
         tintStrengthSlider.setPaintTicks(true);
         tintStrengthSlider.setPaintLabels(true);
-        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, fontBox, fontSizeField, themeBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField);
+        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, fontField, fontSizeField, themeBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         tintStrengthSlider.addChangeListener(event -> {
             int value = tintStrengthSlider.getValue();
             if (!Integer.valueOf(value).equals(optionalIntegerOrNull(tintStrengthField.getText()))) {
@@ -579,16 +594,16 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(status, "span, wrap");
         JLabel effectiveFont = new JLabel();
         Runnable updateEffectiveFont = () -> {
-            String family = Objects.requireNonNullElse(selectedNullable(fontBox), ancestor.fontFamily());
+            String family = Objects.requireNonNullElse(blankToNull(fontField.getText()), ancestor.fontFamily());
             int size = Objects.requireNonNullElse(optionalIntegerOrNull(fontSizeField.getText()), ancestor.fontSize());
             effectiveFont.setText(family + " " + size);
             visualPreview.repaint();
         };
-        fontBox.addActionListener(event -> updateEffectiveFont.run());
+        fontField.getDocument().addDocumentListener((SimpleDocumentListener) updateEffectiveFont::run);
         fontSizeField.getDocument().addDocumentListener((SimpleDocumentListener) updateEffectiveFont::run);
         panel.add(new JLabel("Effective font"), "");
         panel.add(effectiveFont, "growx, wmin 0, wrap 2");
-        addInheritedRow(panel, "Font family", fontBox, "Inherited value: " + ancestor.fontFamily(), () -> fontBox.setSelectedItem(null));
+        addInheritedRow(panel, "Font family", fontRow, fontField, "Inherited value: " + ancestor.fontFamily(), () -> fontField.setText(""));
         addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
         addInheritedRow(panel, "Theme", themeBox, "Inherited value: " + SettingsLabels.choice(ancestor.theme()), () -> themeBox.setSelectedItem(null));
         addInheritedRow(panel, "Cursor", cursorBox, "Inherited value: " + SettingsLabels.choice(ancestor.cursorStyle()), () -> cursorBox.setSelectedItem(null));
@@ -608,7 +623,7 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(visualPreview, "growx, h 96!, wrap 2");
         Runnable reload = () -> {
             InheritableTerminalPreferences saved = current.get();
-            selectFont(fontBox, saved.fontFamily());
+            fontField.setText(nullToEmpty(saved.fontFamily()));
             fontSizeField.setText(Objects.toString(saved.fontSize(), ""));
             themeBox.setSelectedItem(saved.theme());
             cursorBox.setSelectedItem(saved.cursorStyle());
@@ -624,17 +639,12 @@ public final class MainWindowConfigurationPanelFactory {
         };
         reload.run();
         model.registerDraft(tabId, () -> {
-            try {
-                var visual = new TerminalVisualPreferences(selectedNullable(fontBox), optionalInteger(fontSizeField.getText()),
-                        selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
-                        optionalInteger(scrollbackField.getText()), blankToNull(borderColorField.getText()),
-                        optionalInteger(borderSizeField.getText()), blankToNull(tintColorField.getText()),
-                        optionalInteger(tintStrengthField.getText()));
-                return draft -> draft.editTerminal(visual::applyTo);
-            } catch (NumberFormatException failure) {
-                throw new IllegalArgumentException("Font size, scrollback, border size, and tint strength require whole numbers.");
-            }
-        }, reload, fontBox, fontSizeField, themeBox, cursorBox, fontRenderingBox,
+            var visual = new TerminalVisualPreferences(blankToNull(fontField.getText()), fontSize.get(),
+                    selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
+                    scrollback.get(), blankToNull(borderColorField.getText()), borderSize.get(),
+                    blankToNull(tintColorField.getText()), tintStrength.get());
+            return draft -> draft.editTerminal(visual::applyTo);
+        }, reload, fontField, fontSizeField, themeBox, cursorBox, fontRenderingBox,
                 scrollbackField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
         return panel;
     }
@@ -706,22 +716,6 @@ public final class MainWindowConfigurationPanelFactory {
                         index, selected, cellHasFocus);
             }
         };
-    }
-
-    private static void selectFont(JComboBox<String> fonts, String family) {
-        if (family != null && !family.isBlank()) {
-            for (int i = 0; i < fonts.getItemCount(); i++) {
-                if (family.equals(fonts.getItemAt(i))) {
-                    fonts.setSelectedIndex(i);
-                    return;
-                }
-            }
-            // A saved profile may have come from a machine with different installed fonts.
-            fonts.addItem(family);
-            fonts.setSelectedItem(family);
-        } else {
-            fonts.setSelectedItem(null);
-        }
     }
 
     @SuppressWarnings("unchecked")
@@ -815,11 +809,39 @@ public final class MainWindowConfigurationPanelFactory {
         return value.isEmpty() ? null : Integer.parseInt(value);
     }
 
+    private Supplier<Integer> appearanceNumber(JTextField field, int minimum, int maximum, String recovery) {
+        Supplier<Integer> parse = () -> {
+            if (field.getText().isBlank()) return null;
+            Integer number = optionalIntegerOrNull(field.getText());
+            if (number == null || number < minimum || number > maximum) {
+                throw new IllegalArgumentException(recovery);
+            }
+            return number;
+        };
+        watchProblem(field, parse);
+        return parse;
+    }
+
+    private static void watchProblem(JTextField field, Supplier<?> parse) {
+        Runnable refresh = () -> {
+            String problem = null;
+            try {
+                parse.get();
+            } catch (IllegalArgumentException invalid) {
+                problem = invalid.getMessage();
+            }
+            field.putClientProperty("JComponent.outline", problem == null ? null : "error");
+            field.setToolTipText(problem);
+            field.getAccessibleContext().setAccessibleDescription(problem);
+        };
+        field.getDocument().addDocumentListener((SimpleDocumentListener) refresh::run);
+        refresh.run();
+    }
+
     private Integer optionalIntegerOrNull(String text) {
         try {
             return optionalInteger(text);
         } catch (NumberFormatException exception) {
-            log.trace("Ignoring non-numeric optional integer while updating live preview value={}", text, exception);
             return null;
         }
     }
@@ -875,7 +897,7 @@ public final class MainWindowConfigurationPanelFactory {
     private final class TerminalVisualPreview extends JComponent {
         private static final long serialVersionUID = 1L;
         private final transient TerminalPreferences ancestor;
-        private final transient JComboBox<String> fontBox;
+        private final transient JTextField fontField;
         private final transient JTextField fontSizeField;
         private final transient JComboBox<TerminalThemeName> themeBox;
         private final transient JComboBox<FontRenderingMode> fontRenderingBox;
@@ -887,7 +909,7 @@ public final class MainWindowConfigurationPanelFactory {
 
         private TerminalVisualPreview(
                 TerminalPreferences ancestor,
-                JComboBox<String> fontBox,
+                JTextField fontField,
                 JTextField fontSizeField,
                 JComboBox<TerminalThemeName> themeBox,
                 JComboBox<FontRenderingMode> fontRenderingBox,
@@ -897,7 +919,7 @@ public final class MainWindowConfigurationPanelFactory {
                 JTextField tintStrengthField
         ) {
             this.ancestor = ancestor;
-            this.fontBox = fontBox;
+            this.fontField = fontField;
             this.fontSizeField = fontSizeField;
             this.themeBox = themeBox;
             this.fontRenderingBox = fontRenderingBox;
@@ -917,7 +939,7 @@ public final class MainWindowConfigurationPanelFactory {
                     themeName = ancestor.theme();
                 }
                 TerminalTheme theme = themeName == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
-                String fontFamily = Objects.requireNonNullElse(selectedNullable(fontBox), ancestor.fontFamily());
+                String fontFamily = Objects.requireNonNullElse(blankToNull(fontField.getText()), ancestor.fontFamily());
                 FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
                 if (fontRenderingMode == null) {
                     fontRenderingMode = ancestor.fontRenderingMode();

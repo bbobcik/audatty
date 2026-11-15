@@ -96,18 +96,18 @@ class TerminalVisualPreferencesAcceptanceTest {
                         return;
                     }
                     var visual = tabs.getSelectedComponent();
-                    var font = find(visual, JComboBox.class, box -> java.util.Objects.equals(box.getSelectedItem(),
+                    var font = find(visual, JTextField.class, field -> field.getText().equals(
                             target == Target.LEGACY_GROUP ? "Group font" : target == Target.OPENSSH_OVERLAY ? "Overlay font" : "Local font"));
                     var tint = find(visual, JTextField.class, field -> field.getText().equals("70"));
-                    String originalFont = (String) font.getSelectedItem();
-                    font.setSelectedItem(Font.DIALOG_INPUT);
+                    String originalFont = font.getText();
+                    font.setText(Font.DIALOG_INPUT);
                     tint.setText("45");
                     assertContents(settingsPath, before);
                     revert.doClick(0);
-                    assertThat(font.getSelectedItem()).isEqualTo(originalFont);
+                    assertThat(font.getText()).isEqualTo(originalFont);
                     assertThat(tint.getText()).isEqualTo("70");
                     assertContents(settingsPath, before);
-                    font.setSelectedItem(Font.MONOSPACED);
+                    font.setText(Font.MONOSPACED);
                     if (target == Target.FAILED_SAVE) {
                         write(settingsPath, "{");
                         var dismissed = new java.util.concurrent.atomic.AtomicBoolean();
@@ -124,7 +124,7 @@ class TerminalVisualPreferencesAcceptanceTest {
                             dismissFailure.start();
                             save.doClick(0);
                             assertThat(dismissed).isTrue();
-                            assertThat(font.getSelectedItem()).isEqualTo(Font.MONOSPACED);
+                            assertThat(font.getText()).isEqualTo(Font.MONOSPACED);
                             var node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();
                             var selected = (ServerNode) node.getUserObject();
                             assertThat(selected.profile().terminalPreferences().fontFamily()).isEqualTo(originalFont);
