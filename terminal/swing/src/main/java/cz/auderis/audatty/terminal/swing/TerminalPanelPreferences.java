@@ -18,8 +18,16 @@ public record TerminalPanelPreferences(
         int borderSize,
         Color tintColor,
         int tintStrength,
-        int padding
+        int padding,
+        Font font
 ) {
+    public TerminalPanelPreferences(String fontFamily, int fontSize, TerminalTheme theme, TerminalCursorStyle cursorStyle,
+                                    TerminalFontRendering fontRendering, TerminalPastePolicy pastePolicy,
+                                    Color borderColor, int borderSize, Color tintColor, int tintStrength, int padding) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRendering, pastePolicy, borderColor, borderSize,
+                tintColor, tintStrength, padding, null);
+    }
+
     public TerminalPanelPreferences(String fontFamily, int fontSize, TerminalTheme theme, TerminalCursorStyle cursorStyle,
                                     TerminalFontRendering fontRendering, TerminalPastePolicy pastePolicy,
                                     Color borderColor, int borderSize, Color tintColor, int tintStrength) {
@@ -45,6 +53,9 @@ public record TerminalPanelPreferences(
         }
         if (fontSize <= 0) {
             fontSize = 14;
+        }
+        if (font == null) {
+            font = new Font(fontFamily, Font.PLAIN, fontSize);
         }
         if (theme == null) {
             theme = TerminalTheme.dark();

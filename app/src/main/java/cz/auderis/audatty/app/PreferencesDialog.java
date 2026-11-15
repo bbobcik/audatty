@@ -1,7 +1,8 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
-import cz.auderis.audatty.app.gui.dialog.FontFamilyDialog;
+import cz.auderis.audatty.app.gui.dialog.FontChoice;
+import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.SettingsLabels;
 import cz.auderis.audatty.app.gui.config.SettingsTabs;
@@ -70,6 +71,7 @@ public final class PreferencesDialog {
     private static final Resources RESOURCES = Resources.of(Map.ofEntries(
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FAMILY_LABEL, "Font"),
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, "Font size"),
+            resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FACE_LABEL, "Font style"),
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_PADDING_LABEL, "Terminal padding (px)"),
             resource(ApplicationVisualPreferencesEditResources.THEME_LABEL, "Color scheme"),
             resource(ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, "Cursor"),
@@ -78,6 +80,7 @@ public final class PreferencesDialog {
             resource(ApplicationShellPreferencesEditResources.PASTE_POLICY_LABEL, "Paste policy"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_FAMILY_LABEL, "Title font"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_SIZE_LABEL, "Title font size"),
+            resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_FACE_LABEL, "Title font style"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FOREGROUND_COLOR_LABEL, "Title foreground"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_BACKGROUND_COLOR_LABEL, "Title background"),
             resource(ApplicationPresentationPreferencesEditResources.SHOW_SPECIAL_KEYS_LABEL, "Show special keys"),
@@ -242,6 +245,7 @@ public final class PreferencesDialog {
                     new ApplicationVisualPreferencesEditFormModel(new ApplicationVisualPreferencesEdit(
                             terminal.fontFamily(),
                             terminal.fontSize(),
+                            nullToEmpty(terminal.fontFace()),
                             terminal.theme(),
                             terminal.cursorStyle(),
                             terminal.fontRenderingMode(),
@@ -253,6 +257,7 @@ public final class PreferencesDialog {
                     new ApplicationPresentationPreferencesEditFormModel(new ApplicationPresentationPreferencesEdit(
                             presentationSettings.titleFontFamily(),
                             presentationSettings.titleFontSize(),
+                            nullToEmpty(presentationSettings.titleFontFace()),
                             nullToEmpty(presentationSettings.titleForegroundColor()),
                             nullToEmpty(presentationSettings.titleBackgroundColor()),
                             presentationSettings.showSpecialKeys())),
@@ -304,13 +309,13 @@ public final class PreferencesDialog {
                     currentTerminal.borderSize(),
                     currentTerminal.tintColor(),
                     currentTerminal.tintStrength(),
-                    currentTerminal.parserPluginId(), visualResult.terminalPadding());
+                    currentTerminal.parserPluginId(), visualResult.terminalPadding(), blankToNull(visualResult.terminalFontFace()));
             PresentationSettings presentationSettings = new PresentationSettings(
                     trim(presentationResult.titleFontFamily()),
                     presentationResult.titleFontSize(),
                     blankToNull(presentationResult.titleForegroundColor()),
                     blankToNull(presentationResult.titleBackgroundColor()),
-                    presentationResult.showSpecialKeys());
+                    presentationResult.showSpecialKeys(), blankToNull(presentationResult.titleFontFace()));
             McpSettings mcpSettings = new McpSettings(
                     mcpResult.enabled(),
                     trim(mcpResult.bindAddress()),
@@ -359,6 +364,7 @@ public final class PreferencesDialog {
         private final JLabel validationSummary = new JLabel();
         private final JTextField terminalFontFamily = new JTextField(18);
         private final JTextField terminalFontSize = new JTextField(6);
+        private final JTextField terminalFontFace = new JTextField(18);
         private final JComponent theme = radioPanel(ApplicationVisualPreferencesEditOptions.THEME_DESCRIPTORS);
         private final JComponent cursorStyle = radioPanel(ApplicationVisualPreferencesEditOptions.CURSOR_STYLE_DESCRIPTORS);
         private final JComponent fontRenderingMode = radioPanel(ApplicationVisualPreferencesEditOptions.FONT_RENDERING_MODE_DESCRIPTORS);
@@ -371,6 +377,7 @@ public final class PreferencesDialog {
         private final JCheckBox firstOpenSshAliasOnly = new JCheckBox("Show one alias per OpenSSH host");
         private final JTextField titleFontFamily = new JTextField(18);
         private final JTextField titleFontSize = new JTextField(6);
+        private final JTextField titleFontFace = new JTextField(18);
         private final JTextField titleForegroundColor = new JTextField(8);
         private final JTextField titleBackgroundColor = new JTextField(8);
         private final JCheckBox showSpecialKeys = new JCheckBox();
@@ -386,7 +393,11 @@ public final class PreferencesDialog {
             super(new BorderLayout());
             this.resources = resources;
             terminalFontFamily.setEditable(false);
+            terminalFontFace.setEditable(false);
+            terminalFontFace.putClientProperty("JTextField.placeholderText", "Regular");
             titleFontFamily.setEditable(false);
+            titleFontFace.setEditable(false);
+            titleFontFace.putClientProperty("JTextField.placeholderText", "Bold");
             tabs.addPage("Appearance", visualPanel(), true);
             tabs.addPage("Terminal", shellPanel(), true);
             tabs.addPage("Workspace", workspacePanel(), true);
@@ -459,6 +470,11 @@ public final class PreferencesDialog {
             return terminalFontSize;
         }
 
+        @Override
+        public JTextField terminalFontFaceField() {
+            return terminalFontFace;
+        }
+
         @Override public JComponent themeGroup() { return theme; }
         @Override public JCheckBox connectionsVisibleBox() { return connectionsVisible; }
         @Override public JCheckBox statusBarVisibleBox() { return statusBarVisible; }
@@ -495,6 +511,11 @@ public final class PreferencesDialog {
         @Override
         public JTextField titleFontSizeField() {
             return titleFontSize;
+        }
+
+        @Override
+        public JTextField titleFontFaceField() {
+            return titleFontFace;
         }
 
         @Override
@@ -542,6 +563,7 @@ public final class PreferencesDialog {
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FAMILY_LABEL,
                     fontFieldPanel(terminalFontFamily, ApplicationPreferencesActionsActions.chooseTerminalFontCommand(actions())));
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, terminalFontSize);
+            addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FACE_LABEL, terminalFontFace);
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_PADDING_LABEL, terminalPadding);
             addRow(panel, ApplicationVisualPreferencesEditResources.THEME_LABEL, theme);
             addRow(panel, ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, cursorStyle);
@@ -579,6 +601,7 @@ public final class PreferencesDialog {
             addRow(panel, ApplicationPresentationPreferencesEditResources.TITLE_FONT_FAMILY_LABEL,
                     fontFieldPanel(titleFontFamily, ApplicationPreferencesActionsActions.chooseTitleFontCommand(actions())));
             addRow(panel, ApplicationPresentationPreferencesEditResources.TITLE_FONT_SIZE_LABEL, titleFontSize);
+            addRow(panel, ApplicationPresentationPreferencesEditResources.TITLE_FONT_FACE_LABEL, titleFontFace);
             addRow(panel, ApplicationPresentationPreferencesEditResources.TITLE_FOREGROUND_COLOR_LABEL,
                     colorFieldPanel(titleForegroundColor, ApplicationPreferencesActionsActions.chooseTitleForegroundColorCommand(actions())));
             addRow(panel, ApplicationPresentationPreferencesEditResources.TITLE_BACKGROUND_COLOR_LABEL,
@@ -641,8 +664,8 @@ public final class PreferencesDialog {
 
         private ApplicationPreferencesActions actions() {
             return new ApplicationPreferencesActions(
-                    () -> chooseFont(terminalFontFamily),
-                    () -> chooseFont(titleFontFamily),
+                    () -> chooseFont(terminalFontFamily, terminalFontFace, terminalFontSize, Font.PLAIN, 14, 72),
+                    () -> chooseFont(titleFontFamily, titleFontFace, titleFontSize, Font.BOLD, 28, 96),
                     () -> chooseColor(titleForegroundColor),
                     () -> chooseColor(titleBackgroundColor));
         }
@@ -661,9 +684,21 @@ public final class PreferencesDialog {
             return panel;
         }
 
-        private static void chooseFont(JTextField target) {
-            String chosen = FontFamilyDialog.choose(target, target.getText());
-            if (chosen != null) target.setText(chosen);
+        private static void chooseFont(JTextField family, JTextField face, JTextField size,
+                                       int defaultStyle, int defaultSize, int maximum) {
+            int pointSize;
+            try {
+                pointSize = Integer.parseInt(size.getText().strip());
+            } catch (NumberFormatException ignored) {
+                pointSize = defaultSize;
+            }
+            var initial = new FontChoice(family.getText(), blankToNull(face.getText()), pointSize);
+            FontChoice chosen = FontChooserDialog.choose(family, initial, defaultStyle, 6, maximum);
+            if (chosen != null) {
+                family.setText(chosen.family());
+                face.setText(nullToEmpty(chosen.face()));
+                size.setText(Integer.toString(chosen.size()));
+            }
         }
 
         private static void chooseColor(JTextField target) {

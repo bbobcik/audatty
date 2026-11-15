@@ -2,6 +2,7 @@ package cz.auderis.audatty.settings;
 
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 
 import java.util.stream.Stream;
@@ -62,5 +63,25 @@ class TerminalPreferencesTest {
         assertThatThrownBy(() -> new TerminalPreferences("Monospaced", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, scrollbackSize, PastePolicy.CONFIRM_MULTILINE))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessage("Scrollback size must not be negative");
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            ,              ,                 'Monospaced', 'Monospaced Bold'
+            'Courier New', ,                 'Courier New',
+            'Courier New', 'Courier New Italic', 'Courier New', 'Courier New Italic'
+            """)
+    void shouldInheritFaceWithItsFamily(String family, String face, String expectedFamily, String expectedFace) {
+        var ancestor = new TerminalPreferences("Monospaced", 14, TerminalThemeName.DARK, CursorStyle.BLOCK,
+                FontRenderingMode.ANTIALIAS, 100, PastePolicy.CONFIRM_MULTILINE,
+                null, null, null, null, null, 4, "Monospaced Bold");
+        var overrides = new InheritableTerminalPreferences(family, 16, null, null, null, null, null,
+                null, null, null, null, null, face);
+
+        TerminalPreferences resolved = overrides.applyTo(ancestor).withScrollbackSize(200);
+
+        assertThat(resolved.fontFamily()).isEqualTo(expectedFamily);
+        assertThat(resolved.fontFace()).isEqualTo(expectedFace);
+        assertThat(resolved.fontSize()).isEqualTo(16);
     }
 }

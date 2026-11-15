@@ -45,8 +45,10 @@ class ApplicationSettingsStoreTest {
                 16,
                 TerminalThemeName.LIGHT,
                 CursorStyle.BAR,
+                FontRenderingMode.ANTIALIAS,
                 500,
-                PastePolicy.PASTE_IMMEDIATELY);
+                PastePolicy.PASTE_IMMEDIATELY,
+                null, null, null, null, "vt-xterm", 4, "JetBrains Mono Light");
         ApplicationSettings settings = new ApplicationSettings("Audatty", "host", 2022, "user", "C:\\keys\\id.txt", 500, preferences);
 
         // When

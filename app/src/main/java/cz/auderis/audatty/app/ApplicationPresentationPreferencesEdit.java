@@ -14,6 +14,7 @@ import cz.auderis.corusco.annotations.validation.Required;
 record ApplicationPresentationPreferencesEdit(
         @TextField @Required String titleFontFamily,
         @TextField @Required @IntRange(min = 6, max = 96) int titleFontSize,
+        @TextField String titleFontFace,
         @TextField @Regex("#[0-9a-fA-F]{6}") String titleForegroundColor,
         @TextField @Regex("#[0-9a-fA-F]{6}") String titleBackgroundColor,
         @CheckBox boolean showSpecialKeys

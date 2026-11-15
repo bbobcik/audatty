@@ -29,7 +29,6 @@ import javax.swing.KeyStroke;
 import javax.swing.Timer;
 import java.awt.Cursor;
 import java.awt.Dimension;
-import java.awt.Font;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -492,9 +491,7 @@ public final class TerminalPanel extends JComponent {
      */
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
-        final String fontFamily = this.preferences.fontFamily();
-        final int fontSize = this.preferences.fontSize();
-        setFont(new Font(fontFamily, Font.PLAIN, fontSize));
+        setFont(this.preferences.font());
         setForeground(this.preferences.theme()
                                       .foreground());
         setBackground(this.preferences.theme()

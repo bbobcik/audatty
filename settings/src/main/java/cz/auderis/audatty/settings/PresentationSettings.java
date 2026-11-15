@@ -9,10 +9,16 @@ public record PresentationSettings(
         int titleFontSize,
         String titleForegroundColor,
         String titleBackgroundColor,
-        boolean showSpecialKeys
+        boolean showSpecialKeys,
+        String titleFontFace
 ) {
+    public PresentationSettings(String titleFontFamily, int titleFontSize, String titleForegroundColor,
+                                String titleBackgroundColor, boolean showSpecialKeys) {
+        this(titleFontFamily, titleFontSize, titleForegroundColor, titleBackgroundColor, showSpecialKeys, null);
+    }
 
     public PresentationSettings {
+        if (titleFontFace != null && titleFontFace.isBlank()) titleFontFace = null;
         if (titleFontFamily == null || titleFontFamily.isBlank()) {
             titleFontFamily = "Monospaced";
         }

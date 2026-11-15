@@ -221,9 +221,11 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - Code field: `ApplicationSettings.presentationSettings`.
 - Inherited: No.
 - Validation: Null becomes default presentation settings.
-- Current default: title font `Monospaced`, title size `28`, terminal-derived title colors, special-key overlay
+- Current default: title font `Monospaced` Bold, title size `28`, terminal-derived title colors, special-key overlay
   disabled.
 - UI section: Application preferences / Presentation.
+- **Choose** opens the font dialog with family, style, and point size.
+- The selected title face is stored in `PresentationSettings.titleFontFace`.
 - Notes:
     - These settings control presentation title rendering and whether invisible special keys are shown as transient
       overlays.
@@ -727,9 +729,18 @@ servers.
   becomes `Monospaced`.
 - Current application default: `Monospaced`.
 - UI sections: Application / Appearance, Group / Appearance, Saved server / Appearance.
-- **Choose Font…** opens a font dialog with a preview in group and profile editors.
+- **Choose Font…** selects the family, style, and point size together in the Windows font dialog or the Swing font dialog on other platforms.
 - A saved font remains selected when it is unavailable on this machine.
 - Use the **Use inherited** button to remove a group or profile font override.
+
+### Font Style
+
+- Appears in: Application, Group, Saved server.
+- Code fields: `TerminalPreferences.fontFace` and `InheritableTerminalPreferences.fontFace`.
+- The chosen style is saved as the installed font's full face name.
+- Overriding the family without a face uses that family's regular style.
+- A size-only override inherits the family and style.
+- Older settings that specify only a family and size use the regular face.
 
 ### Font Size
 

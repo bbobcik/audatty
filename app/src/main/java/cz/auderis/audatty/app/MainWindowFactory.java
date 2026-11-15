@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.TerminalFindDialog;
 
 import com.google.inject.Inject;
@@ -4602,7 +4603,7 @@ public final class MainWindowFactory {
             var effective = toTerminalPanelPreferences(effectiveSettings(server).terminalPreferences());
             var visuals = new TerminalPanelPreferences(effective.fontFamily(), effective.fontSize(), effective.theme(),
                     effective.cursorStyle(), effective.fontRendering(), previous.pastePolicy(), effective.borderColor(),
-                    effective.borderSize(), effective.tintColor(), effective.tintStrength(), effective.padding());
+                    effective.borderSize(), effective.tintColor(), effective.tintStrength(), effective.padding(), effective.font());
             if (!previous.equals(visuals)) {
                 session.terminalPanel.applyPreferences(visuals);
                 PresentationWindow.updateSourceAppearance(session.terminalPanel, session.appearance());
@@ -4733,7 +4734,8 @@ public final class MainWindowFactory {
                 toTerminalCursorStyle(preferences.cursorStyle()), toTerminalFontRendering(preferences.fontRenderingMode()),
                 toTerminalPastePolicy(preferences.pastePolicy()), parseColor(preferences.borderColor()).orElse(null),
                 preferences.borderSize() == null ? 0 : preferences.borderSize(), parseColor(preferences.tintColor()).orElse(null),
-                preferences.tintStrength() == null ? 0 : preferences.tintStrength(), preferences.padding());
+                preferences.tintStrength() == null ? 0 : preferences.tintStrength(), preferences.padding(),
+                FontChoice.terminal(preferences).font());
     }
 
     /**

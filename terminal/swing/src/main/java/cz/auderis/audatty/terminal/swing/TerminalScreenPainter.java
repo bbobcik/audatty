@@ -324,15 +324,15 @@ final class TerminalScreenPainter {
     /**
      * Coordinates the font for helper behavior for the surrounding workflow.
      */
-    private static Font fontFor(Font baseFont, TerminalTextStyle style) {
-        int fontStyle = Font.PLAIN;
+    static Font fontFor(Font baseFont, TerminalTextStyle style) {
+        int fontStyle = baseFont.getStyle();
         if (style.bold()) {
             fontStyle |= Font.BOLD;
         }
         if (style.italic()) {
             fontStyle |= Font.ITALIC;
         }
-        return baseFont.deriveFont(fontStyle);
+        return fontStyle == baseFont.getStyle() ? baseFont : baseFont.deriveFont(fontStyle);
     }
 
     /**

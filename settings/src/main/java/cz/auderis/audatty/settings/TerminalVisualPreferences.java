@@ -11,10 +11,12 @@ public record TerminalVisualPreferences(
         String borderColor,
         Integer borderSize,
         String tintColor,
-        Integer tintStrength
+        Integer tintStrength,
+        String fontFace
 ) {
     public InheritableTerminalPreferences applyTo(InheritableTerminalPreferences current) {
         return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
-                scrollbackSize, current.pastePolicy(), borderColor, borderSize, tintColor, tintStrength, current.parserPluginId());
+                scrollbackSize, current.pastePolicy(), borderColor, borderSize, tintColor, tintStrength,
+                current.parserPluginId(), fontFace);
     }
 }

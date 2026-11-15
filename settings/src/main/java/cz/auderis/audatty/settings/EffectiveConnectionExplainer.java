@@ -171,6 +171,9 @@ public final class EffectiveConnectionExplainer {
 
     private enum TerminalOption {
         FONT("terminal.font.family", "Font family", TerminalPreferences::fontFamily, InheritableTerminalPreferences::fontFamily),
+        FACE("terminal.font.face", "Font style",
+                preferences -> preferences.fontFace() == null ? "Regular" : preferences.fontFace(),
+                preferences -> preferences.fontFace() != null ? preferences.fontFace() : preferences.fontFamily()),
         SIZE("terminal.font.size", "Font size", TerminalPreferences::fontSize, InheritableTerminalPreferences::fontSize),
         THEME("terminal.theme", "Theme", TerminalPreferences::theme, InheritableTerminalPreferences::theme),
         CURSOR("terminal.cursor.style", "Cursor style", TerminalPreferences::cursorStyle, InheritableTerminalPreferences::cursorStyle),

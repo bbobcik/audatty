@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FontChoice;
+
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
@@ -192,10 +194,7 @@ final class PresentationWindow extends JFrame {
                 .orElse(source.preferences()
                               .theme()
                               .background()));
-        presentationTitleLabel.setFont(new Font(
-                effectiveSettings.titleFontFamily(),
-                Font.BOLD,
-                effectiveSettings.titleFontSize()));
+        presentationTitleLabel.setFont(FontChoice.title(effectiveSettings).font(Font.BOLD));
         if (mirror != null) {
             mirrorLayer.remove(mirror);
         }

@@ -16,8 +16,16 @@ public record InheritableTerminalPreferences(
         Integer borderSize,
         String tintColor,
         Integer tintStrength,
-        String parserPluginId
+        String parserPluginId,
+        String fontFace
 ) {
+    public InheritableTerminalPreferences(String fontFamily, Integer fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
+                                          FontRenderingMode fontRenderingMode, Integer scrollbackSize, PastePolicy pastePolicy,
+                                          String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
+                                          String parserPluginId) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy,
+                borderColor, borderSize, tintColor, tintStrength, parserPluginId, null);
+    }
 
     public InheritableTerminalPreferences(
             String fontFamily,
@@ -36,6 +44,7 @@ public record InheritableTerminalPreferences(
     }
 
     public InheritableTerminalPreferences {
+        if (fontFace != null && fontFace.isBlank()) fontFace = null;
         if (fontFamily != null && fontFamily.isBlank()) {
             fontFamily = null;
         }
@@ -110,6 +119,11 @@ public record InheritableTerminalPreferences(
                 borderSize == null ? fallback.borderSize() : borderSize,
                 tintColor == null ? fallback.tintColor() : tintColor,
                 tintStrength == null ? fallback.tintStrength() : tintStrength,
-                parserPluginId == null ? fallback.parserPluginId() : parserPluginId, fallback.padding());
+                parserPluginId == null ? fallback.parserPluginId() : parserPluginId, fallback.padding(),
+                resolveFontFace(fontFamily, fontFace, fallback.fontFace()));
+    }
+
+    public static String resolveFontFace(String familyOverride, String faceOverride, String inheritedFace) {
+        return familyOverride == null && faceOverride == null ? inheritedFace : faceOverride;
     }
 }

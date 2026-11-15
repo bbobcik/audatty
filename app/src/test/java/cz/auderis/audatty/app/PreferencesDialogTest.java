@@ -141,6 +141,7 @@ class PreferencesDialogTest {
                 new ApplicationVisualPreferencesEdit(
                         "Monospaced",
                         14,
+                        "",
                         TerminalThemeName.DARK,
                         CursorStyle.BLOCK,
                         FontRenderingMode.ANTIALIAS,

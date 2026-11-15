@@ -2,11 +2,13 @@ package cz.auderis.audatty.terminal.swing;
 
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.TerminalTextStyle;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,6 +43,27 @@ class TerminalMirrorPanelTest {
         assertThat(fontSize).isPositive();
         assertThat(fits(panel, fontSize, columns, rows, width, height)).isTrue();
         assertThat(fits(panel, fontSize + 1, columns, rows, width, height)).isFalse();
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            Monospaced.plain,  Monospaced.bold
+            Monospaced.italic, Monospaced.bolditalic
+            Monospaced.bold,   Monospaced.bold
+            """)
+    void shouldPreserveChosenFaceInMirrorAndApplyBoldPerCell(String face, String boldFace) {
+        var settings = TerminalPanelPreferences.defaults();
+        var choice = new TerminalPanelPreferences(settings.fontFamily(), settings.fontSize(), settings.theme(),
+                settings.cursorStyle(), settings.fontRendering(), settings.pastePolicy(),
+                null, 0, null, 0, 0, new Font(face, Font.PLAIN, settings.fontSize()));
+        var mirror = new TerminalMirrorPanel(new TerminalScreen(new TerminalSize(10, 2), 10), choice);
+        mirror.setSize(300, 120);
+
+        Font font = mirror.presentationFont();
+        assertThat(font.getFontName(Locale.ROOT)).isEqualTo(face);
+        assertThat(TerminalScreenPainter.fontFor(font, TerminalTextStyle.defaults())).isSameAs(font);
+        assertThat(TerminalScreenPainter.fontFor(font, TerminalTextStyle.defaults().withBold(true))
+                .getFontName(Locale.ROOT)).isEqualTo(boldFace);
     }
 
     private static boolean fits(

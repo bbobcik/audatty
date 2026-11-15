@@ -84,7 +84,7 @@ public final class TerminalMirrorPanel extends JComponent {
     }
 
     Font presentationFont() {
-        return new Font(preferences.fontFamily(), Font.PLAIN, presentationFontSize());
+        return preferences.font().deriveFont((float) presentationFontSize());
     }
 
     /**
@@ -119,7 +119,7 @@ public final class TerminalMirrorPanel extends JComponent {
      * the available pixel area.
      */
     private boolean fits(int fontSize, int columns, int rows, int availableWidth, int availableHeight) {
-        Font font = new Font(preferences.fontFamily(), Font.PLAIN, fontSize);
+        Font font = preferences.font().deriveFont((float) fontSize);
         FontMetrics metrics = getFontMetrics(font);
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());

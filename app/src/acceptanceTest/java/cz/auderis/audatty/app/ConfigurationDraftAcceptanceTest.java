@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import com.sun.jna.Platform;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.FontRenderingMode;
 import org.junit.jupiter.api.Test;
@@ -12,6 +13,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
 import javax.swing.JList;
+import javax.swing.JSpinner;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
@@ -20,6 +22,7 @@ import java.awt.Component;
 import java.awt.Font;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Locale;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -145,7 +148,8 @@ class ConfigurationDraftAcceptanceTest {
     void shouldChooseAndInheritFontsInAppearance(boolean group) throws Exception {
         try (var app = fixture()) {
             app.select(edt(() -> app.profile("gateway")));
-            var family = Font.DIALOG_INPUT;
+            String family = Platform.isWindows() ? "Courier New" : Font.DIALOG_INPUT;
+            String face = new Font(family, Font.BOLD | Font.ITALIC, 19).getFontName(Locale.ROOT);
             edt(() -> {
                 if (group) app.factory.connectionTree.setSelectionPath(app.factory.connectionTree.getSelectionPath().getParentPath());
                 var tabs = tabs(app);
@@ -160,19 +164,14 @@ class ConfigurationDraftAcceptanceTest {
                         FontRenderingMode.CLEAR_TYPE, 0, false, false);
                 assertThat(((JLabel) rendered).getText()).isEqualTo("ClearType");
             });
-            app.clickLater("Choose Font…");
-            var cancelled = app.dialog("Choose Font");
-            chooseDialogFamily(cancelled, family);
-            app.answer(cancelled, "Cancel");
-            await(() -> !cancelled.isShowing());
+            chooseFont(app, family, face, false);
             assertThat(edt(() -> appearanceField(tabs(app).getSelectedComponent(), "Font family").getText())).isEmpty();
-            app.clickLater("Choose Font…");
-            var confirmed = app.dialog("Choose Font");
-            chooseDialogFamily(confirmed, family);
-            app.answer(confirmed, "Choose Font");
+            assertThat(edt(() -> appearanceField(tabs(app).getSelectedComponent(), "Font size").getText())).isEmpty();
+            chooseFont(app, family, face, true);
             await(() -> family.equals(appearanceField(tabs(app).getSelectedComponent(), "Font family").getText()));
+            assertThat(edt(() -> appearanceField(tabs(app).getSelectedComponent(), "Font size").getText())).isEqualTo("19");
             edt(() -> saveButton(app).doClick(0));
-            assertThat(Files.readString(app.settingsFile)).contains(family);
+            assertThat(Files.readString(app.settingsFile)).contains(family, face);
             edt(() -> {
                 var appearance = tabs(app).getSelectedComponent();
                 buttons(appearance).filter(button -> "Use inherited".equals(button.getText())
@@ -181,7 +180,7 @@ class ConfigurationDraftAcceptanceTest {
                 assertThat(appearanceField(appearance, "Font family").getText()).isEmpty();
                 saveButton(app).doClick(0);
             });
-            assertThat(Files.readString(app.settingsFile)).doesNotContain(family);
+            assertThat(Files.readString(app.settingsFile)).doesNotContain(family, face);
         }
     }
 
@@ -208,13 +207,23 @@ class ConfigurationDraftAcceptanceTest {
         }
     }
 
-    private static void chooseDialogFamily(Component dialog, String family) {
+    private static void chooseFont(GuiWorkspaceFixture app, String family, String face, boolean accept) throws InterruptedException {
+        if (Platform.isWindows()) {
+            WindowsFontChooserFixture.choose(app, family, 19, accept);
+            return;
+        }
+        app.clickLater("Choose Font…");
+        var dialog = app.dialog("Choose Font");
         edt(() -> {
-            var fonts = children(dialog).filter(JList.class::isInstance).map(JList.class::cast)
-                    .findFirst().orElseThrow();
-            fonts.setSelectedValue(family, true);
-            assertThat(fonts.getSelectedValue()).isEqualTo(family);
+            var options = children(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast).toList();
+            options.get(0).setSelectedItem(family);
+            options.get(1).setSelectedItem(face);
+            assertThat(options.get(1).getSelectedItem()).isEqualTo(face);
+            children(dialog).filter(JSpinner.class::isInstance).map(JSpinner.class::cast)
+                    .findFirst().orElseThrow().setValue(19);
         });
+        app.answer(dialog, accept ? "Choose Font" : "Cancel");
+        await(() -> !dialog.isShowing());
     }
 
     private static JTextField appearanceField(Component appearance, String label) {

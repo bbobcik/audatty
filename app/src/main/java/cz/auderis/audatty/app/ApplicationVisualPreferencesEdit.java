@@ -16,6 +16,7 @@ import cz.auderis.corusco.annotations.validation.Required;
 record ApplicationVisualPreferencesEdit(
         @TextField @Required String terminalFontFamily,
         @TextField @Required @IntRange(min = 6, max = 72) int terminalFontSize,
+        @TextField String terminalFontFace,
         @RadioGroup TerminalThemeName theme,
         @RadioGroup CursorStyle cursorStyle,
         @RadioGroup FontRenderingMode fontRenderingMode,
