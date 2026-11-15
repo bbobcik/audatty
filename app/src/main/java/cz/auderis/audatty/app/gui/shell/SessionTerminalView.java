@@ -18,6 +18,7 @@ import java.util.function.BooleanSupplier;
 /** Keeps the session identity and input status adjacent to its terminal. */
 public final class SessionTerminalView extends JPanel {
     private static final long serialVersionUID = 1L;
+    private static final int HEADER_GAP = 6;
 
     private final JLabel label = new JLabel();
     private final JLabel input = new JLabel(WorkspaceIcon.KEYBOARD_OFF, JLabel.CENTER) {
@@ -38,10 +39,20 @@ public final class SessionTerminalView extends JPanel {
 
     public SessionTerminalView(String name, JComponent terminal) {
         super(new BorderLayout());
-        header = new JPanel(new BorderLayout(6, 0)) {
+        header = new JPanel(null) {
             @Override public void doLayout() {
-                refreshToolVisibility();
-                super.doLayout();
+                layoutHeader();
+            }
+
+            @Override public Dimension getPreferredSize() {
+                var insets = getInsets();
+                int height = Math.max(environment.getPreferredSize().height, label.getPreferredSize().height);
+                height = Math.max(height, input.getPreferredSize().height);
+                if (timeout.isVisible()) height = Math.max(height, timeout.getPreferredSize().height);
+                if (showTools) height = Math.max(height, tools.getPreferredSize().height);
+                return new Dimension(insets.left + insets.right + environment.getPreferredSize().width
+                        + titleReservation() + rightWidth(showTools) + HEADER_GAP * 2,
+                        insets.top + insets.bottom + height);
             }
         };
         header.setBackground(GuiDefaults.TOOL_SURFACE);
@@ -49,19 +60,16 @@ public final class SessionTerminalView extends JPanel {
         label.putClientProperty("html.disable", true);
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         label.setMinimumSize(new Dimension(0, 0));
-        header.add(environment, BorderLayout.WEST);
-        header.add(label, BorderLayout.CENTER);
+        header.add(environment);
+        header.add(label);
         setInputState(false, "Disconnected", false);
-        var right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
-        right.setOpaque(false);
         tools.setOpaque(false);
         tools.getAccessibleContext().setAccessibleName("Session toolbar");
         timeout.setIcon(WorkspaceIcon.ALARM);
         timeout.setVisible(false);
-        right.add(timeout);
-        right.add(tools);
-        right.add(input);
-        header.add(right, BorderLayout.EAST);
+        header.add(timeout);
+        header.add(tools);
+        header.add(input);
         add(header, BorderLayout.NORTH);
         add(terminal, BorderLayout.CENTER);
         setSessionLabel(name);
@@ -81,6 +89,7 @@ public final class SessionTerminalView extends JPanel {
         }
         if (presentationControls != null) tools.add(presentationControls);
         refreshTools();
+        refreshToolbarLayout();
     }
 
     public void refreshTools() {
@@ -102,16 +111,45 @@ public final class SessionTerminalView extends JPanel {
     }
 
     private void refreshToolbarLayout() {
-        refreshToolVisibility();
+        layoutHeader();
         header.revalidate();
         header.repaint();
     }
 
-    private void refreshToolVisibility() {
-        int reserved = 170 + environment.getPreferredSize().width + input.getPreferredSize().width
-                + (timeout.isVisible() ? timeout.getPreferredSize().width + 6 : 0);
-        boolean fits = showTools && header.getWidth() >= reserved + tools.getPreferredSize().width;
-        if (tools.isVisible() != fits) tools.setVisible(fits);
+    private int titleReservation() {
+        return Math.min(label.getPreferredSize().width, 12 * label.getFontMetrics(label.getFont()).charWidth('m'));
+    }
+
+    private int rightWidth(boolean withTools) {
+        return input.getPreferredSize().width
+                + (timeout.isVisible() ? timeout.getPreferredSize().width + HEADER_GAP : 0)
+                + (withTools ? tools.getPreferredSize().width + HEADER_GAP : 0);
+    }
+
+    private void layoutHeader() {
+        var insets = header.getInsets();
+        int width = Math.max(0, header.getWidth() - insets.left - insets.right);
+        int height = Math.max(0, header.getHeight() - insets.top - insets.bottom);
+        boolean fits = showTools && width >= environment.getPreferredSize().width + titleReservation()
+                + HEADER_GAP * 2 + rightWidth(true);
+        tools.setVisible(fits);
+
+        int right = insets.left + width;
+        right = placeTrailing(input, right, insets.left, insets.top, height);
+        if (tools.isVisible()) right = placeTrailing(tools, right, insets.left, insets.top, height);
+        if (timeout.isVisible()) right = placeTrailing(timeout, right, insets.left, insets.top, height);
+        int badgeWidth = Math.min(environment.getPreferredSize().width, right - insets.left);
+        environment.setBounds(insets.left, insets.top, badgeWidth, height);
+        int titleStart = Math.min(right, insets.left + badgeWidth + HEADER_GAP);
+        label.setBounds(titleStart, insets.top, right - titleStart, height);
+    }
+
+    private static int placeTrailing(JComponent child, int right, int left, int y, int height) {
+        var preferred = child.getPreferredSize();
+        int width = Math.min(preferred.width, right - left);
+        int childHeight = Math.min(preferred.height, height);
+        child.setBounds(right - width, y + (height - childHeight) / 2, width, childHeight);
+        return Math.max(left, right - width - HEADER_GAP);
     }
 
     public void setAppearance(SessionAppearance appearance) {
@@ -140,9 +178,7 @@ public final class SessionTerminalView extends JPanel {
         timeout.setText(countdown);
         timeout.setToolTipText(description);
         timeout.getAccessibleContext().setAccessibleName(description);
-        if (timeout.isVisible() != visible) {
-            timeout.setVisible(visible);
-            refreshToolbarLayout();
-        }
+        timeout.setVisible(visible);
+        refreshToolbarLayout();
     }
 }
