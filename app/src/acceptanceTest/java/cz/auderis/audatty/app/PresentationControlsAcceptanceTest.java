@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -9,7 +10,11 @@ import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.JMenu;
 import javax.swing.JToggleButton;
+import javax.swing.SwingUtilities;
+import java.awt.Component;
+import java.awt.Window;
 import java.nio.file.Path;
+import java.util.Arrays;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -18,31 +23,71 @@ class PresentationControlsAcceptanceTest {
     @TempDir Path home;
 
     @Test
-    void shouldOfferTheSamePresentationControlsWithTheSidebarHidden() throws Exception {
+    void bindsKeystrokeControlsToThePresentingSessionToolbar() throws Exception {
         try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
             @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
             @Override public void write(byte[] bytes) {}
             @Override public void resize(TerminalSize size) {}
             @Override public void close() {}
         })) {
+            edt(() -> app.frame.setSize(1200, 700));
             app.open("gateway");
             await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> menuItem(app.frame, "Presentation Mode").doClick(0));
             await(PresentationWindow::isPresenting);
+            var toolbar = edt(() -> children(session.view())
+                    .filter(c -> c.getAccessibleContext() != null
+                            && "Session toolbar".equals(c.getAccessibleContext().getAccessibleName()))
+                    .findFirst().orElseThrow());
             edt(() -> {
-                var palette = children(app.frame).filter(JToggleButton.class::isInstance).map(JToggleButton.class::cast)
-                        .filter(button -> button.isShowing() && button.getAccessibleContext().getAccessibleName() != null)
-                        .toList();
-                assertThat(palette).hasSizeGreaterThanOrEqualTo(3).allMatch(button -> button.isFocusable());
-                edt(() -> menuItem(app.frame, "Compact Mode").doClick(0));
-                assertThat(app.factory.connectionTree.isShowing()).isFalse();
+                var choices = buttons(toolbar).filter(JToggleButton.class::isInstance).toList();
+                assertThat(choices).hasSize(3).allMatch(button -> button.isShowing() && button.isFocusable());
+                var presentation = presentationWindow();
+                assertThat(buttons(presentation).filter(JToggleButton.class::isInstance)).isEmpty();
                 var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
-                assertThat(modes.getItemCount()).isEqualTo(3);
-                modes.getItem(2).doClick(0);
-                assertThat(session.terminalPanel.presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
+                choices.get(2).doClick(0);
+                assertThat(session.terminalPanel.presentationKeystrokeMode())
+                        .isEqualTo(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
                 assertThat(modes.getItem(2).isSelected()).isTrue();
+                assertThat(choices.get(2).isSelected()).isTrue();
+
+                menuItem(app.frame, "Compact Mode").doClick(0);
+                assertThat(app.factory.connectionTree.isShowing()).isFalse();
+                assertThat(toolbar.isShowing()).isFalse();
+                modes.getItem(1).doClick(0);
+                assertThat(session.terminalPanel.presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.SPECIAL_ONLY);
+                assertThat(choices.get(1).isSelected()).isTrue();
+                menuItem(app.frame, "Compact Mode").doClick(0);
+            });
+            await(toolbar::isShowing);
+            edt(() -> buttons(toolbar).filter(button -> "Move Session Between Windows".equals(name(button)))
+                    .findFirst().orElseThrow().doClick(0));
+            await(() -> SwingUtilities.getWindowAncestor(toolbar) instanceof DetachedSessionWindow && toolbar.isShowing());
+
+            app.open("staging");
+            await(() -> app.sessions().anyMatch(other -> other != session && other.view().isShowing()));
+            edt(() -> {
+                var other = app.sessions().filter(candidate -> candidate != session).findFirst().orElseThrow();
+                assertThat(buttons(other.view()).filter(JToggleButton.class::isInstance)).isEmpty();
+                assertThat(buttons(toolbar).filter(JToggleButton.class::isInstance)).hasSize(3);
+                presentationWindow().dispose();
+            });
+            await(() -> buttons(toolbar).noneMatch(JToggleButton.class::isInstance));
+            edt(() -> {
+                assertThat(session.terminalPanel.presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.NONE);
+                var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
+                assertThat(modes.getItem(1).isEnabled()).isFalse();
             });
         }
+    }
+
+    private static String name(Component component) {
+        return component.getAccessibleContext().getAccessibleName();
+    }
+
+    private static Window presentationWindow() {
+        return Arrays.stream(Window.getWindows()).filter(PresentationWindow.class::isInstance)
+                .filter(Window::isShowing).findFirst().orElseThrow();
     }
 }

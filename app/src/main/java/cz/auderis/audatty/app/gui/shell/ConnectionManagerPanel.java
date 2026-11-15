@@ -1,7 +1,6 @@
 package cz.auderis.audatty.app.gui.shell;
 
 import cz.auderis.audatty.app.gui.GuiDefaults;
-import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JPanel;
@@ -12,24 +11,18 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 
 /**
- * Left-side connection manager containing the tree and presentation palette.
+ * Left-side connection manager containing the connection tree.
  */
 public final class ConnectionManagerPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
-    public ConnectionManagerPanel(
-            JTree connectionTree,
-            PresentationPalettePanel presentationPalettePanel
-    ) {
+    public ConnectionManagerPanel(JTree connectionTree) {
         super(new BorderLayout());
         setMinimumSize(new Dimension(0, 0));
         add(header(), BorderLayout.NORTH);
         var scroll = new JScrollPane(connectionTree);
         scroll.setBorder(null);
-        var body = new JPanel(new BorderLayout());
-        body.add(scroll, BorderLayout.CENTER);
-        body.add(presentationPalettePanel, BorderLayout.EAST);
-        add(body, BorderLayout.CENTER);
+        add(scroll, BorderLayout.CENTER);
     }
 
     private static JPanel header() {

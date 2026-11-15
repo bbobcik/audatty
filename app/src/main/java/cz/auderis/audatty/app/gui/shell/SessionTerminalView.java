@@ -30,6 +30,7 @@ public final class SessionTerminalView extends JPanel {
     private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final JPanel header;
     private transient List<Tool> commands = List.of();
+    private PresentationKeystrokeControls presentationControls;
     private boolean showTools = true;
 
     public record Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke) {}
@@ -74,6 +75,7 @@ public final class SessionTerminalView extends JPanel {
             });
             tools.add(button);
         }
+        if (presentationControls != null) tools.add(presentationControls);
         refreshTools();
     }
 
@@ -85,6 +87,17 @@ public final class SessionTerminalView extends JPanel {
 
     public void setToolsVisible(boolean visible) {
         showTools = visible;
+        refreshToolbarLayout();
+    }
+
+    public void setPresentationControls(PresentationKeystrokeControls controls) {
+        if (presentationControls != null) tools.remove(presentationControls);
+        presentationControls = controls;
+        if (controls != null) tools.add(controls);
+        refreshToolbarLayout();
+    }
+
+    private void refreshToolbarLayout() {
         refreshToolVisibility();
         header.revalidate();
         header.repaint();

@@ -29,11 +29,10 @@ Exact styled cell rendering, transient screenshots, and graphic annotation are d
 The presentation window can show a transient special-key overlay when enabled in application presentation settings.
 The overlay is painted over the terminal mirror and does not participate in layout sizing.
 Repeated special keys within the overlay timeout are appended to the visible overlay text.
-While presentation mode is active, the main window shows an icon-only vertical presentation palette on the right edge of
-the connection manager.
-The prototype palette controls the runtime keystroke overlay mode for the currently presented session.
-The supported modes are no keystrokes, special keystrokes only, and special keystrokes plus following printable keys
-typed within the overlay timeout.
+While presentation mode is active, icon-only controls in the presenting session's toolbar set the runtime keystroke overlay mode.
+The controls follow the session when it moves between the workspace and a detached window.
+The supported modes are no keystrokes, special keystrokes only, and special keystrokes plus following printable keys typed within the overlay timeout.
+The main window's `View > Presentation Keystrokes` menu also works when the session toolbar is hidden.
 
 ## Feature List
 
@@ -47,7 +46,7 @@ typed within the overlay timeout.
 - Do not route keyboard input from the presentation window to SSH.
 - Do not resize the source terminal or change its negotiated row and column count.
 - Document the initial presentation mode behavior.
-- Show a presentation-only operator palette while presentation mode is active.
+- Show the keystroke controls in the presenting session's toolbar while presentation mode is active.
 - Let the operator choose the current session keystroke overlay mode from icon-only radio controls.
 
 ## Out Of Scope
@@ -90,7 +89,6 @@ The presentation window should stop its refresh timer when closed.
 The source terminal remains the only component that determines terminal size.
 The special-key display should remain a transient overlay in the lower part of the mirror.
 It must not resize the mirrored terminal component.
-The presentation palette belongs to the main operator window rather than the presentation window.
 The presentation window remains capture-friendly and does not contain operator controls.
 
 ## Validation Plan

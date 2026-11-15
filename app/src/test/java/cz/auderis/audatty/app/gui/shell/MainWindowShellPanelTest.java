@@ -1,6 +1,5 @@
 package cz.auderis.audatty.app.gui.shell;
 
-import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import net.miginfocom.swing.MigLayout;
 import org.junit.jupiter.api.Test;
@@ -21,10 +20,7 @@ class MainWindowShellPanelTest {
         // Given
         WorkspacePanel workspacePanel = new WorkspacePanel();
         StatusBarPanel statusBarPanel = new StatusBarPanel();
-        ConnectionManagerPanel connectionManagerPanel = new ConnectionManagerPanel(
-                new JTree(),
-                new PresentationPalettePanel(java.util.Arrays.stream(cz.auderis.audatty.terminal.swing.PresentationKeystrokeMode.values())
-                        .collect(java.util.stream.Collectors.toMap(mode -> mode, mode -> actions().presentationMode()))));
+        ConnectionManagerPanel connectionManagerPanel = new ConnectionManagerPanel(new JTree());
 
         // When
         MainWindowShellPanel shellPanel = new MainWindowShellPanel(

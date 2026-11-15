@@ -20,9 +20,9 @@ import cz.auderis.audatty.app.gui.connection.ConnectionTreeActions;
 import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
-import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
 import cz.auderis.audatty.app.gui.shell.ApplicationOverviewPanel;
 import cz.auderis.audatty.app.gui.shell.ConnectionManagerPanel;
+import cz.auderis.audatty.app.gui.shell.PresentationKeystrokeControls;
 import cz.auderis.audatty.app.gui.shell.MainMenuFactory;
 import cz.auderis.audatty.app.gui.shell.MainWindowActionSet;
 import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
@@ -241,7 +241,7 @@ public final class MainWindowFactory {
     private Action settingsAction;
     private Action overviewAction;
     private Action findProfilesAction;
-    private PresentationPalettePanel presentationPalettePanel;
+    private PresentationKeystrokeControls presentationKeystrokeControls;
     JTree connectionTree;
     DefaultTreeModel treeModel;
     private OpenSshAliasTreeModel aliasTreeModel;
@@ -422,8 +422,8 @@ public final class MainWindowFactory {
         ConnectionTreeActions.install(connectionTree, path -> activateTreeRow(frame, path), path -> treeRowMenu(frame, path));
         observeInputFocus(frame);
 
-        presentationPalettePanel = new PresentationPalettePanel(presentationModeActions);
-        var managerPanel = new ConnectionManagerPanel(connectionTree, presentationPalettePanel);
+        presentationKeystrokeControls = new PresentationKeystrokeControls(presentationModeActions);
+        var managerPanel = new ConnectionManagerPanel(connectionTree);
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
         chromeBeforeCompact = layoutSettings.chromeBeforeCompact();
         overviewPlacement = layoutSettings.overviewWindowPlacement();
@@ -1026,34 +1026,28 @@ public final class MainWindowFactory {
         }
         log.info("Presentation mode toggle requested: start");
         selectedSession().ifPresent(session -> {
+            stopPresentationControls();
             presentingSession = session;
-            PresentationKeystrokeMode initialMode = settings.presentationSettings()
-                                                            .showSpecialKeys() ? PresentationKeystrokeMode.SPECIAL_ONLY : PresentationKeystrokeMode.NONE;
+            PresentationKeystrokeMode initialMode = settings.presentationSettings().showSpecialKeys()
+                    ? PresentationKeystrokeMode.SPECIAL_ONLY : PresentationKeystrokeMode.NONE;
             session.terminalPanel.setPresentationKeystrokeMode(initialMode);
-            updatePresentationPalette(initialMode);
+            updatePresentationModeActions(initialMode);
+            session.view().setPresentationControls(presentationKeystrokeControls);
             PresentationWindow.present(session.displayLabel(), session.presentationTitle, settings.presentationSettings(),
                     session.terminalPanel, session.appearance(), () -> {
-                presentationModeAction.putValue(Action.SELECTED_KEY, false);
-                stopPresentationControls();
+                if (!PresentationWindow.isPresenting()) stopPresentationControls();
             });
             refreshActionState();
         });
     }
 
-    /**
-     * Coordinates the stop presentation controls helper behavior for the surrounding workflow.
-     */
     private void stopPresentationControls() {
-        if (presentingSession != null) {
-            presentingSession.terminalPanel.setPresentationKeystrokeMode(PresentationKeystrokeMode.NONE);
-        }
+        if (presentingSession == null) return;
+        presentingSession.view().setPresentationControls(null);
+        presentingSession.terminalPanel.setPresentationKeystrokeMode(PresentationKeystrokeMode.NONE);
         presentingSession = null;
-        presentationModeActions.values().forEach(action -> action.setEnabled(false));
-        if (presentationPalettePanel != null) {
-            presentationPalettePanel.setVisible(false);
-            presentationPalettePanel.revalidate();
-            presentationPalettePanel.repaint();
-        }
+        presentationModeAction.putValue(Action.SELECTED_KEY, false);
+        updatePresentationModeActions(PresentationKeystrokeMode.NONE);
         log.debug("Presentation controls hidden");
     }
 
@@ -1066,24 +1060,15 @@ public final class MainWindowFactory {
             return;
         }
         session.terminalPanel.setPresentationKeystrokeMode(mode);
-        updatePresentationPalette(mode);
+        updatePresentationModeActions(mode);
         log.info("Presentation keystroke mode selected sessionId={} title={} mode={}", session.id, session.title, mode);
     }
 
-    /**
-     * Updates the update presentation palette state from the latest inputs.
-     */
-    private void updatePresentationPalette(PresentationKeystrokeMode mode) {
-        if (presentationPalettePanel == null) {
-            return;
-        }
-        presentationPalettePanel.setVisible(PresentationWindow.isPresenting() || presentingSession != null);
+    private void updatePresentationModeActions(PresentationKeystrokeMode mode) {
         presentationModeActions.forEach((value, action) -> {
             action.putValue(Action.SELECTED_KEY, value == mode);
             action.setEnabled(presentingSession != null);
         });
-        presentationPalettePanel.revalidate();
-        presentationPalettePanel.repaint();
     }
 
     /**
@@ -3025,11 +3010,6 @@ public final class MainWindowFactory {
         specialKeyModeAction.putValue(Action.SELECTED_KEY, selectedSession.map(session -> session.terminalPanel.specialKeysSentToServer())
                                                                           .orElse(false));
         presentationModeAction.putValue(Action.SELECTED_KEY, PresentationWindow.isPresenting());
-        if (presentingSession != null) {
-            updatePresentationPalette(presentingSession.terminalPanel.presentationKeystrokeMode());
-        } else if (presentationPalettePanel != null) {
-            presentationPalettePanel.setVisible(false);
-        }
         refreshConnectionEditingActions();
     }
 
