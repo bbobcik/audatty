@@ -5,11 +5,16 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JLabel;
 import javax.swing.tree.DefaultMutableTreeNode;
 import java.awt.KeyboardFocusManager;
+import java.awt.Component;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Comparator;
@@ -23,6 +28,47 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionFocusAcceptanceTest {
     @TempDir Path home;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void holdToolbarReturnsFocusToTheTerminalForEnter(boolean activateByKeyboard) throws Exception {
+        var writes = new ConcurrentLinkedQueue<String>();
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> session(1, writes))) {
+            app.open("gateway");
+            await(() -> ready(app).size() == 1);
+            var session = edt(() -> ready(app).getFirst());
+            var hold = edt(() -> {
+                app.frame.setSize(1200, 700);
+                app.frame.toFront();
+                app.factory.activateSession(session, true);
+                reportShellTimeout(session, "prompt;-;-;bash;1;60;900;default");
+                return buttons(session.view()).filter(button -> "Hold Shell".equals(
+                        button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+            });
+            await(() -> hold.isShowing() && hold.isEnabled() && session.terminalPanel.isFocusOwner());
+            if (activateByKeyboard) {
+                edt(() -> hold.requestFocusInWindow());
+                await(hold::isFocusOwner);
+                edt(() -> {
+                    sendKey(KeyEvent.KEY_PRESSED, KeyEvent.VK_SPACE, 0, ' ');
+                    sendKey(KeyEvent.KEY_RELEASED, KeyEvent.VK_SPACE, 0, ' ');
+                });
+            } else {
+                edt(() -> clickWithMouse(hold));
+            }
+            await(() -> writes.contains("1:\u001b[983~"));
+            edt(() -> reportShellTimeout(session, "ready;-;-;bash;1"));
+            await(() -> writes.contains("1:\u001b[984~"));
+            edt(() -> {
+                reportShellTimeout(session, "leave;-;-;bash;1");
+                reportShellTimeout(session, "started;-;-;bash;1");
+            });
+            await(() -> !hold.isEnabled() && focusOwner() == session.terminalPanel);
+            press(KeyEvent.VK_ENTER, 0);
+            await(() -> writes.contains("1:\r"));
+            assertThat(edt(() -> javax.swing.SwingUtilities.getWindowAncestor(session.view()))).isSameAs(app.frame);
+        }
+    }
 
     @Test
     void shouldKeepTreeFocusUntilLocalActivation() throws Exception {
@@ -145,6 +191,21 @@ class SessionFocusAcceptanceTest {
         var manager = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         var owner = manager.getFocusOwner();
         manager.redispatchEvent(owner, new KeyEvent(owner, id, System.currentTimeMillis(), modifiers, key, character));
+    }
+
+    private static void clickWithMouse(Component button) {
+        int x = button.getWidth() / 2;
+        int y = button.getHeight() / 2;
+        long now = System.currentTimeMillis();
+        button.dispatchEvent(new MouseEvent(button, MouseEvent.MOUSE_PRESSED, now, InputEvent.BUTTON1_DOWN_MASK,
+                x, y, 1, false, MouseEvent.BUTTON1));
+        button.dispatchEvent(new MouseEvent(button, MouseEvent.MOUSE_RELEASED, now, 0,
+                x, y, 1, false, MouseEvent.BUTTON1));
+    }
+
+    private static void reportShellTimeout(ActiveSessionNode session, String payload) {
+        session.terminalPanel.acceptOutput(("\u001b]8247;audatty-timeout;1;" + payload + "\u0007")
+                .getBytes(StandardCharsets.US_ASCII));
     }
 
     private static SshShellSession session(int ordinal, ConcurrentLinkedQueue<String> writes) {

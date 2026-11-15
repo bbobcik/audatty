@@ -3,6 +3,7 @@ package cz.auderis.audatty.app.gui.shell;
 import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.app.gui.WorkspaceIcon;
 import cz.auderis.audatty.terminal.swing.TerminalInputMode;
+import javax.swing.AbstractButton;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
@@ -36,6 +37,7 @@ public final class SessionTerminalView extends JPanel {
     private final JLabel timeout = new JLabel();
     private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final JPanel header;
+    private final JComponent terminal;
     private TerminalInputMode inputMode = TerminalInputMode.ENABLE_ALL;
     private transient Consumer<TerminalInputMode> onInputMode = ignored -> {};
     private boolean keyboardOwner;
@@ -49,6 +51,7 @@ public final class SessionTerminalView extends JPanel {
 
     public SessionTerminalView(String name, JComponent terminal) {
         super(new BorderLayout());
+        this.terminal = terminal;
         header = new JPanel(null) {
             @Override public void doLayout() {
                 layoutHeader();
@@ -92,9 +95,12 @@ public final class SessionTerminalView extends JPanel {
         for (var command : commands) {
             var button = new JButton(command.icon());
             String hint = command.shortcut().isEmpty() ? command.name() : command.name() + " (" + command.shortcut() + ")";
-            WorkspaceToolStrip.iconButton(button, command.name(), hint);
+            configureToolbarButton(button, command.name(), hint);
             button.addActionListener(event -> {
-                if (command.enabled().getAsBoolean()) command.invoke().run();
+                if (command.enabled().getAsBoolean()) {
+                    terminal.requestFocusInWindow();
+                    command.invoke().run();
+                }
             });
             tools.add(button);
         }
@@ -115,10 +121,21 @@ public final class SessionTerminalView extends JPanel {
     }
 
     public void setPresentationControls(PresentationKeystrokeControls controls) {
-        if (presentationControls != null) tools.remove(presentationControls);
+        if (presentationControls != null) {
+            tools.remove(presentationControls);
+            presentationControls.setFocusAfterActivation(() -> {});
+        }
         presentationControls = controls;
-        if (controls != null) tools.add(controls);
+        if (controls != null) {
+            controls.setFocusAfterActivation(terminal::requestFocusInWindow);
+            tools.add(controls);
+        }
         refreshToolbarLayout();
+    }
+
+    static void configureToolbarButton(AbstractButton button, String name, String tooltip) {
+        WorkspaceToolStrip.iconButton(button, name, tooltip);
+        button.setRequestFocusEnabled(false);
     }
 
     private void refreshToolbarLayout() {
@@ -186,7 +203,7 @@ public final class SessionTerminalView extends JPanel {
     }
 
     private void configureInputMenu() {
-        WorkspaceToolStrip.iconButton(input, "Session input mode", "Session input mode");
+        configureToolbarButton(input, "Session input mode", "Session input mode");
         input.setMargin(new java.awt.Insets(0, 0, 0, 0));
         var menu = new JPopupMenu();
         var group = new ButtonGroup();
@@ -196,6 +213,7 @@ public final class SessionTerminalView extends JPanel {
                 inputMode = mode;
                 onInputMode.accept(mode);
                 refreshInputCue();
+                terminal.requestFocusInWindow();
             });
             group.add(item);
             menu.add(item);

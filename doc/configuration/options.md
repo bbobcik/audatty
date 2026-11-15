@@ -547,6 +547,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - **When Unattended** requests a hold in the final five seconds after the alarm appears, unless the operator acknowledged the warning by returning to the session or using the foreground terminal.
 - AudaTTY makes one automatic attempt until the operator returns.
 - **Session > Hold Shell** explicitly requests a hold at an empty Bash prompt.
+- After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - Choose **Session > Target Server Snippets > Set Up Shell Timeout**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
 - The default hold waits for Enter for a maximum of 900 seconds.

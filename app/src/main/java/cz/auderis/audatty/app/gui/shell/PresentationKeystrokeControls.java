@@ -22,6 +22,7 @@ import java.util.Map;
 public final class PresentationKeystrokeControls extends JPanel {
 
     private static final long serialVersionUID = 1L;
+    private transient Runnable focusAfterActivation = () -> {};
 
     public PresentationKeystrokeControls(Map<PresentationKeystrokeMode, Action> modes) {
         super(new FlowLayout(FlowLayout.LEADING, 0, 0));
@@ -33,11 +34,16 @@ public final class PresentationKeystrokeControls extends JPanel {
             Action action = modes.get(mode);
             String name = (String) action.getValue(Action.NAME);
             var button = new JToggleButton(action);
-            WorkspaceToolStrip.iconButton(button, name, name);
+            SessionTerminalView.configureToolbarButton(button, name, name);
+            button.addActionListener(event -> focusAfterActivation.run());
             button.setIcon(new KeystrokeIcon(mode));
             group.add(button);
             add(button);
         }
+    }
+
+    void setFocusAfterActivation(Runnable request) {
+        focusAfterActivation = request;
     }
 
     private record KeystrokeIcon(PresentationKeystrokeMode mode) implements Icon {
