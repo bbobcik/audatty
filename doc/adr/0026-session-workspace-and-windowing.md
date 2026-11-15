@@ -22,7 +22,8 @@ Open Session on a selected saved profile is the operator's decision to open that
 Authentication, host verification, inventory freshness checks, and current-target checks still apply.
 Review remains part of launcher references and saved workspace restoration.
 
-The normal workspace has a compact strip for Connections, Session Overview, and Compact Mode.
+The normal workspace has a compact left strip for workspace commands, opening or finding connections, and editing the selected tree row.
+Tree actions stay in place and are disabled when the tree is hidden or the selection does not support them.
 Compact Mode hides the strip and optional panels while the menu and its shortcut provide a way to restore them.
 The terminal header retains the session identity and environment and the status bar uses a smaller type size for supplemental information.
 Application, profile, and group editors use left-side categories and share a single set of commit controls per editor.

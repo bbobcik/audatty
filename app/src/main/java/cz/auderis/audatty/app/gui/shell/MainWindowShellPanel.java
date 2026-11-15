@@ -29,7 +29,9 @@ public final class MainWindowShellPanel extends JPanel {
             UiLayoutSettings layoutSettings,
             Action connections,
             Action overview,
-            Action compact
+            Action compact,
+            MainWindowActionSet actions,
+            Action findConnections
     ) {
         super(new MigLayout("insets 0, fill, gap 0, hidemode 3", "[][0,grow,fill]", "[0,grow,fill][]"));
         this.managerPanel = connectionManagerPanel;
@@ -38,7 +40,7 @@ public final class MainWindowShellPanel extends JPanel {
         splitPane.setResizeWeight(0.0);
         dividerSize = splitPane.getDividerSize();
         expandedDivider = layoutSettings.connectionManagerDividerLocation();
-        controls = new WorkspaceToolStrip(connections, overview, compact);
+        controls = new WorkspaceToolStrip(connections, overview, compact, actions, findConnections);
         add(controls, "cell 0 0, growy");
         add(splitPane, "cell 1 0, grow");
         add(statusBarPanel, "cell 0 1 2 1, growx");
@@ -73,7 +75,6 @@ public final class MainWindowShellPanel extends JPanel {
         if (visibility != null && visibility.manager()) expandedDivider = expandedDividerLocation();
         boolean managerChanged = visibility == null || visibility.manager() != next.manager();
         visibility = next;
-        managerPanel.setEditingToolbarVisible(next.editingToolbar());
         statusBar.setDetailsVisible(next.detailedStatus());
         if (managerChanged) {
             splitPane.setLeftComponent(next.manager() ? managerPanel : null);

@@ -33,7 +33,6 @@ class SessionRemovalAcceptanceTest {
             await(() -> app.sessions().count() == 2
                     && app.sessions().allMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             var gateway = edt(() -> app.sessions().filter(node -> node.title.equals("Gateway")).findFirst().orElseThrow());
-            edt(() -> GuiWorkspaceFixture.menuItem(app.frame, "Connection Editing Toolbar").doClick(0));
             edt(() -> app.factory.connectionTree.setSelectionPath(new TreePath(app.factory.findNode(gateway).getPath())));
             app.clickLater("Close Session…");
             app.answer(app.dialog("Close Session"), "Yes");
@@ -57,7 +56,6 @@ class SessionRemovalAcceptanceTest {
             await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             byte[] before = Files.readAllBytes(app.settingsFile);
             var profile = edt(() -> app.profile("gateway"));
-            edt(() -> GuiWorkspaceFixture.menuItem(app.frame, "Connection Editing Toolbar").doClick(0));
             app.select(profile);
             app.clickLater("Remove Profile…");
             app.answer(app.dialog("Remove Profile"), "Cancel");
@@ -84,7 +82,6 @@ class SessionRemovalAcceptanceTest {
             var profile = edt(() -> app.profile("gateway"));
             var path = app.settingsFile;
             if (writeFails) Files.writeString(path, "{");
-            edt(() -> GuiWorkspaceFixture.menuItem(app.frame, "Connection Editing Toolbar").doClick(0));
             app.select(profile);
             app.clickLater("Remove Profile…");
             app.answer(app.dialog("Remove Profile"), "Remove Profile");

@@ -17,7 +17,7 @@ import java.awt.event.KeyEvent;
  */
 public final class MainMenuFactory {
 
-    public record WorkspaceActions(Action overview, Action connections, Action editingToolbar, Action statusBar,
+    public record WorkspaceActions(Action overview, Action connections, Action statusBar,
                                    Action compact, Action saveLayout, Action restoreLayout) {}
 
     @Inject
@@ -89,7 +89,7 @@ public final class MainMenuFactory {
         addItems(view, workspace.overview());
         view.add(new JCheckBoxMenuItem(workspace.compact()));
         var panels = menu("Panels", focusConnectionTreeAction);
-        for (Action action : List.of(workspace.connections(), workspace.editingToolbar(), workspace.statusBar())) {
+        for (Action action : List.of(workspace.connections(), workspace.statusBar())) {
             panels.add(new JCheckBoxMenuItem(action));
         }
         view.add(panels);

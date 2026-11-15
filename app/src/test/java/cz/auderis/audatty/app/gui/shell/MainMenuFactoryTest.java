@@ -63,7 +63,7 @@ class MainMenuFactoryTest {
                 action("Keyboard Shortcuts"),
                 java.util.List.of(),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
-                        action("Editing toolbar"), action("Status bar"), action("Compact Mode"),
+                        action("Status bar"), action("Compact Mode"),
                         action("Save Layout"), action("Restore Layout")));
 
         // Then

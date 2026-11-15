@@ -9,6 +9,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.JLabel;
+import javax.swing.AbstractButton;
 import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import java.nio.file.Path;
@@ -18,6 +19,37 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class CompactWorkspaceAcceptanceTest {
     @TempDir Path home;
+
+    @Test
+    void shouldKeepConnectionsCommandsOnTheLeftStripAndDisableUnavailableEdits() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
+            throw new AssertionError("Unexpected connection");
+        })) {
+            edt(() -> {
+                var strip = children(app.frame).filter(component -> component.getAccessibleContext() != null
+                        && "Workspace controls".equals(component.getAccessibleContext().getAccessibleName()))
+                        .findFirst().orElseThrow();
+                var controls = buttons(strip).toList();
+                assertThat(controls).allMatch(AbstractButton::isShowing)
+                        .extracting(button -> button.getAccessibleContext().getAccessibleName())
+                        .contains("Connection Manager", "Session Overview", "Compact Mode", "New Connection",
+                                "Find Saved Connections", "Add Server", "Add Group", "Duplicate", "Move Up", "Move Down");
+                var group = controls.stream().filter(button -> "Add Group".equals(button.getAccessibleContext().getAccessibleName()))
+                        .findFirst().orElseThrow();
+                app.select(app.profile("gateway"));
+                app.factory.connectionTree.setSelectionPath(app.factory.connectionTree.getSelectionPath().getParentPath());
+                assertThat(group.isEnabled()).isTrue();
+                menuItem(app.frame, "Connection Manager").doClick(0);
+                assertThat(group.isShowing()).isTrue();
+                assertThat(group.isEnabled()).isFalse();
+                assertThat(controls).filteredOn(button -> "New Connection".equals(button.getAccessibleContext().getAccessibleName())
+                        || "Find Saved Connections".equals(button.getAccessibleContext().getAccessibleName()))
+                        .hasSize(2).allMatch(AbstractButton::isEnabled);
+                menuItem(app.frame, "Connection Manager").doClick(0);
+                assertThat(group.isEnabled()).isTrue();
+            });
+        }
+    }
 
     @Test
     void shouldReclaimTerminalAreaAndRestoreThePreviousChrome() throws Exception {
@@ -33,7 +65,6 @@ class CompactWorkspaceAcceptanceTest {
             await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             assertThat(edt(() -> session.terminalPanel.getVisibleRect().width)).isGreaterThanOrEqualTo(600);
-            assertThat(edt(() -> menuItem(app.frame, "Connection Editing Toolbar").isSelected())).isFalse();
 
             var connections = edt(() -> buttons(app.frame).filter(button ->
                     "Connection Manager".equals(button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
@@ -56,7 +87,6 @@ class CompactWorkspaceAcceptanceTest {
             });
             edt(() -> menuItem(app.frame, "Compact Mode").doClick(0));
             await(() -> app.factory.connectionTree.isShowing());
-            assertThat(edt(() -> menuItem(app.frame, "Connection Editing Toolbar").isSelected())).isFalse();
             assertThat(edt(() -> menuItem(app.frame, "Detailed Status").isSelected())).isTrue();
         }
     }

@@ -12,7 +12,7 @@ import java.awt.RenderingHints;
 public enum WorkspaceIcon implements Icon {
     CONNECT(0x218051), NEW_CONNECTION(0x218051), FIND(0x3469A5), CONNECTIONS(0x3469A5),
     OVERVIEW(0x3469A5), FOCUS(0x555F6F), SETTINGS(0x555F6F), FILES(0x927020),
-    ADD_GROUP(0x927020), DUPLICATE(0x3469A5), UP(0x555F6F), DOWN(0x555F6F), REMOVE(0xB3342C),
+    ADD_SERVER(0x218051), ADD_GROUP(0x927020), DUPLICATE(0x3469A5), UP(0x555F6F), DOWN(0x555F6F), REMOVE(0xB3342C),
     READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
 
     private final Color color;
@@ -77,6 +77,13 @@ public enum WorkspaceIcon implements Icon {
                 }
                 case FILES -> {
                     g.drawPolyline(new int[]{2, 2, 6, 8, 14, 13, 2}, new int[]{13, 4, 4, 6, 6, 13, 13}, 7);
+                }
+                case ADD_SERVER -> {
+                    g.drawRoundRect(2, 2, 11, 4, 2, 2);
+                    g.drawRoundRect(2, 8, 6, 4, 2, 2);
+                    g.drawLine(4, 4, 5, 4);
+                    g.drawLine(9, 11, 15, 11);
+                    g.drawLine(12, 8, 12, 14);
                 }
                 case ADD_GROUP -> {
                     g.drawPolyline(new int[]{12, 3, 2, 2, 6, 8, 13}, new int[]{13, 13, 12, 4, 4, 6, 6}, 7);

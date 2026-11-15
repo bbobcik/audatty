@@ -248,7 +248,7 @@ public final class PreferencesDialog {
                             terminal.scrollbackSize())),
                     new ApplicationShellPreferencesEditFormModel(new ApplicationShellPreferencesEdit(terminal.pastePolicy())),
                     new ApplicationWorkspacePreferencesEditFormModel(new ApplicationWorkspacePreferencesEdit(
-                            chrome.manager(), chrome.editingToolbar(), chrome.detailedStatus(),
+                            chrome.manager(), chrome.detailedStatus(),
                             layout.rememberConnectionTreeExpansion(), layout.showFirstOpenSshAliasOnly())),
                     new ApplicationPresentationPreferencesEditFormModel(new ApplicationPresentationPreferencesEdit(
                             presentationSettings.titleFontFamily(),
@@ -334,8 +334,7 @@ public final class PreferencesDialog {
         }
 
         private static UiLayoutSettings workspaceLayout(UiLayoutSettings layout, ApplicationWorkspacePreferencesEdit preferences) {
-            var normal = new UiLayoutSettings.ChromeVisibility(preferences.connectionsVisible(),
-                    preferences.editingToolbarVisible(), preferences.statusBarVisible());
+            var normal = new UiLayoutSettings.ChromeVisibility(preferences.connectionsVisible(), preferences.statusBarVisible());
             boolean compact = layout.chromeBeforeCompact() != null;
             return layout.withWorkspacePreferences(preferences.rememberTreeExpansion(), preferences.firstOpenSshAliasOnly(),
                     compact ? layout.chromeVisibility() : normal, compact ? normal : null);
@@ -364,7 +363,6 @@ public final class PreferencesDialog {
         private final JTextField scrollbackSize = new JTextField(8);
         private final JComponent pastePolicy = radioPanel(ApplicationShellPreferencesEditOptions.PASTE_POLICY_DESCRIPTORS);
         private final JCheckBox connectionsVisible = new JCheckBox("Show Connections");
-        private final JCheckBox editingToolbarVisible = new JCheckBox("Show profile-editing buttons");
         private final JCheckBox statusBarVisible = new JCheckBox("Show status bar");
         private final JCheckBox rememberTreeExpansion = new JCheckBox("Remember expanded branches");
         private final JCheckBox firstOpenSshAliasOnly = new JCheckBox("Show one alias per OpenSSH host");
@@ -459,7 +457,6 @@ public final class PreferencesDialog {
 
         @Override public JComponent themeGroup() { return theme; }
         @Override public JCheckBox connectionsVisibleBox() { return connectionsVisible; }
-        @Override public JCheckBox editingToolbarVisibleBox() { return editingToolbarVisible; }
         @Override public JCheckBox statusBarVisibleBox() { return statusBarVisible; }
         @Override public JCheckBox rememberTreeExpansionBox() { return rememberTreeExpansion; }
         @Override public JCheckBox firstOpenSshAliasOnlyBox() { return firstOpenSshAliasOnly; }
@@ -557,7 +554,6 @@ public final class PreferencesDialog {
             panel.setOpaque(false);
             panel.add(sectionTitle("Panels in normal mode"));
             panel.add(connectionsVisible);
-            panel.add(editingToolbarVisible);
             panel.add(statusBarVisible);
             panel.add(sectionTitle("Connection tree"), "gaptop 14");
             panel.add(rememberTreeExpansion);

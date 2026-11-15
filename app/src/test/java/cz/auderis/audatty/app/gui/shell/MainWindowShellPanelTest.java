@@ -23,10 +23,8 @@ class MainWindowShellPanelTest {
         StatusBarPanel statusBarPanel = new StatusBarPanel();
         ConnectionManagerPanel connectionManagerPanel = new ConnectionManagerPanel(
                 new JTree(),
-                new ConnectionManagerToolbarPanel(actions()),
                 new PresentationPalettePanel(java.util.Arrays.stream(cz.auderis.audatty.terminal.swing.PresentationKeystrokeMode.values())
-                        .collect(java.util.stream.Collectors.toMap(mode -> mode, mode -> actions().presentationMode()))),
-                actions().connect(), actions().connect());
+                        .collect(java.util.stream.Collectors.toMap(mode -> mode, mode -> actions().presentationMode()))));
 
         // When
         MainWindowShellPanel shellPanel = new MainWindowShellPanel(
@@ -34,7 +32,7 @@ class MainWindowShellPanelTest {
                 workspacePanel,
                 statusBarPanel,
                 new UiLayoutSettings(1200, 800, 320, false, null, null),
-                actions().connect(), actions().connect(), actions().connect());
+                actions().connect(), actions().connect(), actions().connect(), actions(), actions().connect());
 
         // Then
         assertThat(shellPanel.getLayout()).isInstanceOf(MigLayout.class);

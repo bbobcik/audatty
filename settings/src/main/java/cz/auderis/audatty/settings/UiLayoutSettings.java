@@ -1,5 +1,7 @@
 package cz.auderis.audatty.settings;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+
 import java.util.List;
 
 /**
@@ -25,9 +27,10 @@ public record UiLayoutSettings(
     public static final int DEFAULT_CONNECTION_MANAGER_DIVIDER_LOCATION = 246;
     public static final String APPLICATION_NODE_KEY = "application";
 
-    public record ChromeVisibility(boolean manager, boolean editingToolbar, boolean detailedStatus) {
+    @JsonIgnoreProperties("editingToolbar")
+    public record ChromeVisibility(boolean manager, boolean detailedStatus) {
         public static ChromeVisibility defaults() {
-            return new ChromeVisibility(true, false, true);
+            return new ChromeVisibility(true, true);
         }
     }
 

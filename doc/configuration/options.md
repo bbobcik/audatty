@@ -150,9 +150,10 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 Use View > Session Overview or Ctrl+Shift+O to preview open sessions.
 Choose a session with the arrow keys and activate it with Enter.
 Escape closes the preview and returns to the previous workspace.
-Use the left workspace strip for Connections, Session Overview, and Compact Mode.
-Use View > Compact Mode or Ctrl+Shift+M to hide the workspace strip, Connections, and the status bar.
+The left toolbar includes the workspace, connection, and tree-editing commands.
+Use View > Compact Mode or Ctrl+Shift+M to hide the toolbar, Connections, and the status bar.
 Use View > Panels for individual visibility toggles.
+Tree-editing buttons stay on the toolbar when Connections is hidden and become available again when the tree is visible and the selection supports them.
 Use Audatty > Settings > Workspace to save the normal workspace's panel visibility, tree expansion preference, and OpenSSH alias display.
 Toggling Compact Mode off restores the prior visibility settings and divider position.
 Ctrl+Shift+L shows and focuses the connection tree.

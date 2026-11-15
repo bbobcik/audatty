@@ -23,7 +23,6 @@ import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.gui.presentation.PresentationPalettePanel;
 import cz.auderis.audatty.app.gui.shell.ApplicationOverviewPanel;
 import cz.auderis.audatty.app.gui.shell.ConnectionManagerPanel;
-import cz.auderis.audatty.app.gui.shell.ConnectionManagerToolbarPanel;
 import cz.auderis.audatty.app.gui.shell.MainMenuFactory;
 import cz.auderis.audatty.app.gui.shell.MainWindowActionSet;
 import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
@@ -232,7 +231,6 @@ public final class MainWindowFactory {
     private ActiveSessionNode sessionBeforeOverview;
     private UiLayoutSettings.ChromeVisibility chromeBeforeCompact;
     private Action managerVisibilityAction;
-    private Action editingToolbarVisibilityAction;
     private Action detailedStatusVisibilityAction;
     private Action compactModeAction;
     private Action settingsAction;
@@ -415,16 +413,12 @@ public final class MainWindowFactory {
         observeInputFocus(frame);
 
         presentationPalettePanel = new PresentationPalettePanel(presentationModeActions);
-        ConnectionManagerPanel managerPanel = new ConnectionManagerPanel(
-                connectionTree,
-                new ConnectionManagerToolbarPanel(actionSet),
-                presentationPalettePanel,
-                connectAction, findProfilesAction);
+        var managerPanel = new ConnectionManagerPanel(connectionTree, presentationPalettePanel);
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
         chromeBeforeCompact = layoutSettings.chromeBeforeCompact();
         overviewPlacement = layoutSettings.overviewWindowPlacement();
         shellPanel = new MainWindowShellPanel(managerPanel, workspacePanel, statusBarPanel, layoutSettings,
-                managerVisibilityAction, overviewAction, compactModeAction);
+                managerVisibilityAction, overviewAction, compactModeAction, actionSet, findProfilesAction);
         connectionManagerModel.restoreExpansion(
                 connectionTree,
                 layoutSettings.rememberConnectionTreeExpansion(),
@@ -599,7 +593,7 @@ public final class MainWindowFactory {
     private void toggleCompactMode(JFrame frame) {
         var previous = chromeBeforeCompact;
         chromeBeforeCompact = previous == null ? shellPanel.chromeVisibility() : null;
-        applyChrome(frame, previous == null ? new UiLayoutSettings.ChromeVisibility(false, false, false) : previous);
+        applyChrome(frame, previous == null ? new UiLayoutSettings.ChromeVisibility(false, false) : previous);
     }
 
     private void changeChrome(JFrame frame, java.util.function.UnaryOperator<UiLayoutSettings.ChromeVisibility> edit) {
@@ -614,14 +608,14 @@ public final class MainWindowFactory {
         shellPanel.setCompactMode(compact);
         frame.setMinimumSize(compact ? new Dimension(640, 420) : new Dimension(920, 560));
         managerVisibilityAction.putValue(Action.SELECTED_KEY, visibility.manager());
-        editingToolbarVisibilityAction.putValue(Action.SELECTED_KEY, visibility.editingToolbar());
         detailedStatusVisibilityAction.putValue(Action.SELECTED_KEY, visibility.detailedStatus());
         compactModeAction.putValue(Action.SELECTED_KEY, compact);
+        refreshConnectionEditingActions();
     }
 
     private void focusConnectionTree(JFrame frame) {
         if (!shellPanel.chromeVisibility().manager()) {
-            changeChrome(frame, prior -> new UiLayoutSettings.ChromeVisibility(true, prior.editingToolbar(), prior.detailedStatus()));
+            changeChrome(frame, prior -> new UiLayoutSettings.ChromeVisibility(true, prior.detailedStatus()));
         }
         frame.setExtendedState(frame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
         if (!frame.isFocused()) frame.toFront();
@@ -652,11 +646,9 @@ public final class MainWindowFactory {
         final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(frame));
         overviewAction = workspaceAction("Session Overview…", () -> showSessionOverview(frame));
         managerVisibilityAction = workspaceToggle("Connection Manager", () -> changeChrome(frame, prior ->
-                new UiLayoutSettings.ChromeVisibility(!shellPanel.chromeVisibility().manager(), prior.editingToolbar(), prior.detailedStatus())));
-        editingToolbarVisibilityAction = workspaceToggle("Connection Editing Toolbar", () -> changeChrome(frame, prior ->
-                new UiLayoutSettings.ChromeVisibility(prior.manager(), !shellPanel.chromeVisibility().editingToolbar(), prior.detailedStatus())));
+                new UiLayoutSettings.ChromeVisibility(!shellPanel.chromeVisibility().manager(), prior.detailedStatus())));
         detailedStatusVisibilityAction = workspaceToggle("Detailed Status", () -> changeChrome(frame, prior ->
-                new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.editingToolbar(), !shellPanel.chromeVisibility().detailedStatus())));
+                new UiLayoutSettings.ChromeVisibility(prior.manager(), !shellPanel.chromeVisibility().detailedStatus())));
         compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
         findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
         settingsAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.SETTINGS);
@@ -730,7 +722,7 @@ public final class MainWindowFactory {
                                 + "Shift+F10   Show actions for the focused row",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
-                new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction, editingToolbarVisibilityAction,
+                new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
                         detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction));
     }
 
@@ -2885,19 +2877,25 @@ public final class MainWindowFactory {
         } else if (presentationPalettePanel != null) {
             presentationPalettePanel.setVisible(false);
         }
-        addGroupAction.setEnabled(selectedGroupTreeNode().isPresent());
-        addServerAction.setEnabled(selectedGroupTreeNode().isPresent());
-        duplicateNodeAction.setEnabled(selectedTreeNode().filter(node -> !isProtectedRootNode(node))
+        refreshConnectionEditingActions();
+    }
+
+    private void refreshConnectionEditingActions() {
+        boolean canEdit = shutdown.acceptsSessions() && (shellPanel == null || shellPanel.chromeVisibility().manager());
+        boolean hasEditableGroup = canEdit && selectedGroupTreeNode().isPresent();
+        addGroupAction.setEnabled(hasEditableGroup);
+        addServerAction.setEnabled(hasEditableGroup);
+        duplicateNodeAction.setEnabled(canEdit && selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                                          .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
                                                          .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
                                                          .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
                                                          .isPresent());
-        moveUpAction.setEnabled(canMoveSelectedNode(-1));
-        moveDownAction.setEnabled(canMoveSelectedNode(1));
+        moveUpAction.setEnabled(canEdit && canMoveSelectedNode(-1));
+        moveDownAction.setEnabled(canEdit && canMoveSelectedNode(1));
         Object row = selectedUserObject().orElse(null);
         deleteNodeAction.putValue(Action.NAME, row instanceof ActiveSessionNode ? "Close Session…"
                 : row instanceof GroupNode ? "Remove Group…" : "Remove Profile…");
-        deleteNodeAction.setEnabled(switch (row) {
+        deleteNodeAction.setEnabled(canEdit && switch (row) {
             case ActiveSessionNode session -> !session.isRetiring();
             case ServerNode server -> server.persisted() && !pendingProfileRemovals.contains(server);
             case GroupNode group -> group.persisted && selectedTreeNode().filter(node -> !isProtectedRootNode(node)).isPresent();

@@ -19,13 +19,26 @@ class UiLayoutSettingsTest {
         var legacy = json.readValue("""
                 {"mainWindowWidth":1100,"mainWindowHeight":720,"connectionManagerDividerLocation":280}
                 """, UiLayoutSettings.class);
-        assertThat(legacy.chromeVisibility()).isEqualTo(new UiLayoutSettings.ChromeVisibility(true, false, true));
+        assertThat(legacy.chromeVisibility()).isEqualTo(new UiLayoutSettings.ChromeVisibility(true, true));
         assertThat(legacy.chromeBeforeCompact()).isNull();
-        var compact = legacy.withChrome(new UiLayoutSettings.ChromeVisibility(false, false, false), legacy.chromeVisibility())
+        var compact = legacy.withChrome(new UiLayoutSettings.ChromeVisibility(false, false), legacy.chromeVisibility())
                 .withShowFirstOpenSshAliasOnly(true);
         var restored = json.readValue(json.writeValueAsBytes(compact), UiLayoutSettings.class);
         assertThat(restored).isEqualTo(compact);
         assertThat(restored.connectionManagerDividerLocation()).isEqualTo(280);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true", "false"})
+    void shouldIgnoreTheFormerEditingToolbarSettingWhenReadingSavedLayouts(boolean editingToolbar) throws Exception {
+        var json = new SettingsJsonMapper().objectMapper();
+        UiLayoutSettings.ChromeVisibility chrome = json.readerFor(UiLayoutSettings.ChromeVisibility.class)
+                .with(com.fasterxml.jackson.databind.DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
+                .readValue("""
+                        {"manager":false,"editingToolbar":%s,"detailedStatus":true}
+                        """.formatted(editingToolbar));
+        assertThat(chrome).isEqualTo(new UiLayoutSettings.ChromeVisibility(false, true));
+        assertThat(json.writeValueAsString(chrome)).doesNotContain("editingToolbar");
     }
 
     @ParameterizedTest
