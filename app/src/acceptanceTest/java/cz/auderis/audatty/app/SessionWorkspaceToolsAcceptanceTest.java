@@ -73,7 +73,7 @@ class SessionWorkspaceToolsAcceptanceTest {
     }
 
     @Test
-    void remembersAndSendsALabeledValueThroughTheSessionGuard() throws Exception {
+    void savesALabeledValueAndUnlocksItAfterRestart() throws Exception {
         BlockingQueue<String> writes = new LinkedBlockingQueue<>();
         try (var app = fixture(writes)) {
             connected(app);
@@ -86,17 +86,28 @@ class SessionWorkspaceToolsAcceptanceTest {
             await(() -> !label.isShowing());
             edt(() -> {
                 field(prompt, JPasswordField.class).setText("fixture-secret");
-                button(prompt, "Remember this value for 15 minutes").doClick(0);
             });
-            click(prompt, "Send");
-            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-secret");
+            click(prompt, "Save to Vault");
+            var create = dialog("Create Sensitive Text Vault");
+            edt(() -> children(create).filter(JPasswordField.class::isInstance).map(JPasswordField.class::cast)
+                    .forEach(field -> field.setText("85310624")));
+            click(create, "Create Vault");
+            await(() -> button(prompt, "Lock Vault").isEnabled());
+            assertThat(writes).isEmpty();
             assertThat(Files.readString(app.settingsFile)).contains("Fixture login").doesNotContain("fixture-secret");
-
+            click(prompt, "Cancel");
+            await(() -> !prompt.isShowing());
+        }
+        try (var app = fixture(writes)) {
+            connected(app);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Send Sensitive Text").doClick(0));
             var recalled = dialog("Send Sensitive Text");
             edt(() -> field(recalled, JComboBox.class).setSelectedIndex(1));
             assertThat(edt(() -> field(recalled, JPasswordField.class).getPassword())).isEmpty();
             click(recalled, "Send");
+            var unlock = dialog("Unlock Sensitive Text Vault");
+            edt(() -> field(unlock, JPasswordField.class).setText("85310624"));
+            click(unlock, "Unlock Vault");
             assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-secret");
         }
     }

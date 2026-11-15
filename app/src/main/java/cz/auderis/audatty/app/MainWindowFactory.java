@@ -253,6 +253,7 @@ public final class MainWindowFactory {
     private DefaultMutableTreeNode rootTreeNode;
     private DefaultMutableTreeNode internalRootTreeNode;
     private ApplicationSettings settings;
+    private SensitiveTextVault sensitiveTextVault;
     private CompletableFuture<Void> connectionSettingsWrite;
     private boolean connectionSettingsRecoveryFailed;
     private CommandEditorDialog commandEditorDialog;
@@ -278,6 +279,7 @@ public final class MainWindowFactory {
         JFrame frame = new JFrame("Audatty");
         mainFrame = frame;
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        sensitiveTextVault = new SensitiveTextVault(ApplicationPaths.audattyHome().resolve("sensitive-text.vault"));
         settings = loadSettings(frame);
         shutdown = new ApplicationShutdown(
                 () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
@@ -301,7 +303,9 @@ public final class MainWindowFactory {
             public void windowClosing(WindowEvent event) {
                 requestExit();
             }
+            @Override public void windowClosed(WindowEvent event) { sensitiveTextVault.lock(); }
         });
+        VaultScreenLock.install(frame, sensitiveTextVault);
         frame.setLocationByPlatform(true);
         frame.pack();
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
@@ -332,6 +336,7 @@ public final class MainWindowFactory {
     }
 
     private CompletionStage<Void> beginShutdown(JFrame frame) {
+        sensitiveTextVault.lock();
         if (connectionSettingsWrite != null) {
             return connectionSettingsWrite.thenComposeAsync(ignored -> beginShutdown(frame), SwingUtilities::invokeLater);
         }
@@ -2903,12 +2908,11 @@ public final class MainWindowFactory {
 
     private void sendSensitiveText(JFrame frame, ActiveSessionNode session) {
         BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
-        var credentials = session.coordinator.currentCredentialCache();
-        if (credentials.isEmpty()) return;
+        if (!isCurrent.getAsBoolean()) return;
         SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
                 "Send sensitive text to " + session.targetLabel() + ".",
                 settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
-                dialog -> showSessionPrompt(session, dialog), credentials.get(), isCurrent).ifPresent(text -> {
+                dialog -> showSessionPrompt(session, dialog), sensitiveTextVault, isCurrent).ifPresent(text -> {
                     try {
                         if (!session.coordinator.sendSensitiveText(text, isCurrent)) {
                             configurationProblem(frame, "Send sensitive text", "SESSION_INPUT_UNAVAILABLE",
@@ -2945,12 +2949,9 @@ public final class MainWindowFactory {
             return false;
         }
         try {
-            var ids = entries.stream().map(SensitiveTextEntry::id).collect(java.util.stream.Collectors.toSet());
-            var removed = settings.sensitiveTextEntries().stream().map(SensitiveTextEntry::id).filter(id -> !ids.contains(id)).toList();
             ApplicationSettings updated = settings.withSensitiveTextEntries(entries);
             settingsStore.save(updated);
             settings = updated;
-            for (var session : sessions) session.coordinator.currentCredentialCache().ifPresent(cache -> removed.forEach(cache::forget));
             log.info("Sensitive text entries saved entryCount={}", entries.size());
             return true;
         } catch (IOException exception) {

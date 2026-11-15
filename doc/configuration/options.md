@@ -237,9 +237,11 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - Validation: Null becomes empty list.
 - Current default: empty list.
 - UI section: Session / Send Sensitive Text.
-- Select or create a label to remember a value for up to 15 minutes on the current connection.
-- Choose the label again and press Send to recall the value, or type a replacement.
-- Labels persist in settings and values stay in the live connection's memory.
+- Select or create a label, enter its value, and choose **Save to Vault** to store it for future launches.
+- Create a PIN of 8 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
+- Windows vault files are also protected for the Windows user account that created them.
+- **Lock Vault** locks on demand, and Audatty also locks when it detects a Windows workstation lock or exits.
+- Choose the label and press **Send** to use the saved value, or type a one-time replacement.
 - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
 ## MCP

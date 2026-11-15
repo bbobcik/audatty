@@ -8,11 +8,13 @@ Audatty prompts for terminal text at the point of use and sends it only to the c
 Token mode starts listening only after the user enters a token for the running MCP endpoint.
 Stopping the listener ends that credential's lifetime.
 
-The A01 provider is a bounded volatile cache scoped to a live connection attempt and the selected sensitive-text label.
-The user must opt in for each credential and explicitly release it to the bound attempt.
-The provider must cap entries and bytes, expire entries after at most 15 minutes, and clear values on deletion, attempt replacement, disconnect, or shutdown.
-Missing, expired, or mismatched entries prompt for re-entry.
-The provider uses memory only and holds up to 16 labeled values of up to 1,024 characters each.
+The sensitive-text vault replaces the original attempt-scoped recall cache.
+It stores up to 128 explicitly saved values of up to 2,048 characters in a separate authenticated, encrypted file.
+The user chooses an 8-to-32-digit PIN on first use, and a fresh salt feeds PBKDF2-HMAC-SHA-256 with 600,000 iterations.
+AES-256-GCM uses a fresh nonce for each atomic replacement.
+On Windows, user-scoped DPAPI adds account protection to the encrypted file.
+Vault data decrypted for use is cleared on manual lock, application exit, and when the Windows session monitor detects a workstation lock.
+One-time sends require no vault access, and all sends require an explicit operator action and the original connection-attempt guard.
 
 ## Migration and recovery
 

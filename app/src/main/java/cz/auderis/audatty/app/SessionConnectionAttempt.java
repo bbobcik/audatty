@@ -20,8 +20,6 @@ final class SessionConnectionAttempt {
 
     final SessionOutputQueue output;
     final SessionInputWriter input;
-    final SessionCredentialCache credentials = new SessionCredentialCache();
-    javax.swing.Timer credentialExpiry;
     final CompletableFuture<Void> disposed = new CompletableFuture<>();
     private final CountDownLatch stop = new CountDownLatch(1);
     private final Object connectLock = new Object();
@@ -42,7 +40,6 @@ final class SessionConnectionAttempt {
         if (lifecycle.getAndSet(2) == 2) {
             return;
         }
-        credentials.retire();
         if (!writerAlreadyClosed) {
             input.close();
         }
@@ -121,10 +118,6 @@ final class SessionConnectionAttempt {
     }
 
     void stop() {
-        credentials.retire();
-        if (credentialExpiry != null) {
-            credentialExpiry.stop();
-        }
         lifecycle.set(2);
         output.close();
         input.close();

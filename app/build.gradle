@@ -44,6 +44,7 @@ dependencies {
     implementation libs.bundles.commandLine
     implementation libs.bundles.dependencyInjection
     implementation libs.bundles.desktopUi
+    implementation libs.jna
     implementation libs.bundles.corusco
     implementation libs.bundles.jsonLibs
     implementation libs.bundles.loggingApi

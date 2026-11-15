@@ -42,8 +42,8 @@ final class SensitiveTextDialog {
 
     static Optional<char[]> promptLabeledSensitiveText(Component owner, String title, String prompt,
             List<SensitiveTextEntry> entries, Predicate<List<SensitiveTextEntry>> saver,
-            Consumer<JDialog> showPrompt, SessionCredentialCache credentials, BooleanSupplier isCurrent) {
-        return new SendForm(entries, saver, credentials, isCurrent).show(owner, title, prompt, showPrompt);
+            Consumer<JDialog> showPrompt, SensitiveTextVault vault, BooleanSupplier isCurrent) {
+        return new SendForm(entries, saver, vault, isCurrent).show(owner, title, prompt, showPrompt);
     }
 
     private record Choice(SensitiveTextEntry entry) {
@@ -53,22 +53,23 @@ final class SensitiveTextDialog {
     private static final class SendForm {
         private final JComboBox<Choice> choices = new JComboBox<>();
         private final JPasswordField value = new JPasswordField(30);
-        private final JCheckBox remember = new JCheckBox("Remember this value for 15 minutes");
+        private final JButton saveValue = new JButton("Save to Vault");
         private final JButton forget = new JButton("Forget Value");
+        private final JButton lock = new JButton("Lock Vault");
         private final JButton rename = new JButton("Rename Label…");
         private final JButton delete = new JButton("Delete Label…");
         private final JButton send = new JButton("Send");
         private final JLabel state = new JLabel(" ");
         private final Predicate<List<SensitiveTextEntry>> saver;
-        private final SessionCredentialCache credentials;
+        private final SensitiveTextVault vault;
         private final BooleanSupplier current;
         private List<SensitiveTextEntry> labels;
 
         SendForm(List<SensitiveTextEntry> entries, Predicate<List<SensitiveTextEntry>> saver,
-                 SessionCredentialCache credentials, BooleanSupplier current) {
+                 SensitiveTextVault vault, BooleanSupplier current) {
             this.labels = List.copyOf(entries);
             this.saver = saver;
-            this.credentials = credentials;
+            this.vault = vault;
             this.current = current;
             choices.setRenderer(new DefaultListCellRenderer() {
                 @Override public Component getListCellRendererComponent(JList<?> list, Object item, int index,
@@ -80,7 +81,6 @@ final class SensitiveTextDialog {
             loadLabels(null);
             choices.addActionListener(event -> {
                 value.setText("");
-                remember.setSelected(false);
                 refresh();
             });
             value.getDocument().addDocumentListener(new DocumentListener() {
@@ -88,9 +88,9 @@ final class SensitiveTextDialog {
                 @Override public void removeUpdate(DocumentEvent event) { refresh(); }
                 @Override public void changedUpdate(DocumentEvent event) { refresh(); }
             });
-            forget.addActionListener(event -> {
-                var entry = selected();
-                if (entry != null) credentials.forget(entry.id());
+            lock.addActionListener(event -> {
+                vault.lock();
+                value.setText("");
                 refresh();
             });
             refresh();
@@ -112,8 +112,14 @@ final class SensitiveTextDialog {
             panel.add(value, "growx, wmin 0");
             panel.add(reveal(value), "wrap");
             panel.add(state, "skip, span 2, wrap");
-            panel.add(remember, "skip, span 2, split 2");
-            panel.add(forget, "wrap");
+            saveValue.addActionListener(event -> saveValue(panel));
+            forget.addActionListener(event -> {
+                var entry = selected();
+                if (entry != null && forgetValue(panel, entry)) refresh();
+            });
+            panel.add(saveValue, "skip, span 2, split 3");
+            panel.add(forget);
+            panel.add(lock, "wrap");
 
             var pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
                     null, new Object[]{send, "Cancel"}, send);
@@ -123,15 +129,12 @@ final class SensitiveTextDialog {
                 var label = selected();
                 char[] text = value.getPassword();
                 if (text.length == 0) {
-                    text = label == null ? text : credentials.remembered(label.id()).orElse(text);
+                    if (label == null || !vault.exists() || !VaultAccessDialog.unlock(panel, vault) || !current.getAsBoolean()) return;
+                    text = vault.recall(label.id()).orElse(text);
                     if (text.length == 0) {
                         refresh();
                         return;
                     }
-                } else if (label != null && remember.isSelected() && !credentials.remember(label.id(), text)) {
-                    Arrays.fill(text, '\0');
-                    state.setText("Remembered values are full or this value exceeds 1,024 characters.");
-                    return;
                 }
                 result.set(text);
                 pane.setValue(send);
@@ -139,9 +142,7 @@ final class SensitiveTextDialog {
             var dialog = ResizableOptionPane.createDialog(pane, owner, title);
             dialog.getRootPane().setDefaultButton(send);
             SwingUtilities.invokeLater(value::requestFocusInWindow);
-            var timer = new Timer(1000, event -> {
-                if (!current.getAsBoolean() || value.getDocument().getLength() == 0) refresh();
-            });
+            var timer = new Timer(1000, event -> refresh());
             try {
                 timer.start();
                 showPrompt.accept(dialog);
@@ -158,18 +159,48 @@ final class SensitiveTextDialog {
         private void refresh() {
             var label = selected();
             boolean live = current.getAsBoolean();
-            boolean recalled = live && label != null && credentials.hasRemembered(label.id());
+            boolean saved = label != null && vault.contains(label.id());
+            boolean locked = vault.exists() && !vault.isUnlocked();
             boolean typed = value.getDocument().getLength() > 0;
-            send.setEnabled(live && (typed || recalled));
-            remember.setEnabled(live && label != null && typed);
-            forget.setEnabled(recalled);
+            send.setEnabled(live && (typed || saved || label != null && locked));
+            saveValue.setEnabled(label != null && typed);
+            forget.setEnabled(saved || label != null && locked);
+            lock.setEnabled(vault.isUnlocked());
             rename.setEnabled(label != null);
             delete.setEnabled(label != null);
             String caption = " ";
             if (!live) caption = "This connection is no longer available.";
-            else if (recalled) caption = typed ? "Send will use the value you entered." : "A value is remembered for this connection.";
+            else if (saved) caption = typed ? "Send will use the value you entered." : "Ready to use the saved value.";
+            else if (label != null && locked && !typed) caption = "Unlock the vault to use a saved value.";
             else if (label != null) caption = "Enter a value for this label.";
             state.setText(caption);
+        }
+
+        private void saveValue(Component owner) {
+            var entry = selected();
+            if (entry == null || !VaultAccessDialog.unlock(owner, vault)) return;
+            char[] text = value.getPassword();
+            try {
+                vault.save(entry.id(), text);
+                value.setText("");
+                refresh();
+            } catch (java.io.IOException failure) {
+                VaultAccessDialog.showProblem(owner, "Save Sensitive Text", VaultAccessDialog.displayFailure(failure));
+            } finally {
+                Arrays.fill(text, '\0');
+            }
+        }
+
+        private boolean forgetValue(Component owner, SensitiveTextEntry entry) {
+            if (!vault.exists()) return true;
+            if (!VaultAccessDialog.unlock(owner, vault)) return false;
+            try {
+                vault.forget(entry.id());
+                return true;
+            } catch (java.io.IOException failure) {
+                VaultAccessDialog.showProblem(owner, "Forget Sensitive Text", VaultAccessDialog.displayFailure(failure));
+                return false;
+            }
         }
 
         private SensitiveTextEntry selected() {
@@ -201,8 +232,7 @@ final class SensitiveTextDialog {
             if (entry == null || ResizableOptionPane.showConfirmDialog(owner, "Delete this label and forget its value?",
                     "Delete Label", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
             var updated = labels.stream().filter(label -> !label.id().equals(entry.id())).toList();
-            if (saver.test(updated)) {
-                credentials.forget(entry.id());
+            if (forgetValue(owner, entry) && saver.test(updated)) {
                 labels = updated;
                 loadLabels(null);
             }
