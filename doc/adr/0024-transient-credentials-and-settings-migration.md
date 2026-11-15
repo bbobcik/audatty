@@ -48,12 +48,14 @@ Remote echo may appear on the interactive terminal, but no subsequent bytes from
 
 ## Sudo companion evaluation
 
-Session > Prepare Temporary Sudo Askpass opens a reviewed shell function in the Command Editor for the exact connected session.
-After sending the function, use `audatty_sudo COMMAND` in that interactive POSIX shell.
-The function creates a private executable helper for each invocation and cleans up its temporary directory when the invocation ends.
+Session > Prepare Temporary Sudo Askpass selects a shell template from the target-server snippet library and opens it for review in the Command Editor.
+After sending the reviewed snippet to the connected interactive shell, use `sudo COMMAND`.
+The Bash and Zsh variants install a session-only alias, and fish uses a session-only function.
+The snippet leaves an existing sudo alias or function in place and preserves explicit sudo authentication flags.
+Each wrapped invocation creates a private executable helper and cleans up its temporary directory when the invocation ends.
 The helper reads the password from the controlling terminal with echo disabled and returns it to sudo on standard output.
-It needs an interactive TTY and an executable temporary directory on the host.
-Use the ordinary sudo command when the host requires a different PAM conversation or an administrator-provided askpass helper.
+It needs an interactive TTY and an executable temporary directory in the remote account's home.
+Use `command sudo` for the shell's ordinary sudo behavior, or remove the wrapper using the undo command in the snippet.
 
 Keep the companion optional and separate from the credential cache.
 `sudo -A` can invoke an unprivileged helper and read its response from a private pipe.

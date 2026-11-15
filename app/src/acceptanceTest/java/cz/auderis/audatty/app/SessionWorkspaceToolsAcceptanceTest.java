@@ -118,8 +118,9 @@ class SessionWorkspaceToolsAcceptanceTest {
         try (var app = fixture(writes)) {
             var session = connected(app);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Prepare Temporary Sudo Askpass…").doClick(0));
+            click(dialog("Target Server Snippets"), "Review Snippet");
             var editor = dialog("Command Editor");
-            assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("audatty_sudo()", "SUDO_ASKPASS");
+            assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("alias sudo=", "SUDO_ASKPASS");
             assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .anyMatch(label -> ("Target: " + session.targetLabel()).equals(label.getText())))).isTrue();
             assertThat(writes).isEmpty();

@@ -503,6 +503,14 @@ Private key paths and startup command contents are hidden in the explanation.
     - Sequence contents are persisted in Audatty settings JSON.
     - Sequence contents should not contain passwords, tokens, or other secrets.
 
+### Target Server Snippets
+
+- Open **Session > Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
+- **Install SSH Public Key** accepts an OpenSSH `.pub` file and adds the key to the connected account's `authorized_keys`.
+- **Set Up ANSI Prompt** sets a color prompt for the current shell.
+- **Enable sudo Askpass** sets up ordinary `sudo` invocations in the current interactive shell.
+- The sudo helper uses an interactive TTY and an executable directory in the remote account's home.
+
 ### SSH Keepalive Settings
 
 - Appears in: Saved server.

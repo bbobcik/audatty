@@ -63,6 +63,7 @@ class MainMenuFactoryTest {
                 action("Keyboard Shortcuts"),
                 java.util.List.of(),
                 action("Prepare Temporary Sudo Askpass"),
+                action("Target Server Snippets"),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
                         action("Status bar"), action("Compact Mode"),
                         action("Save Layout"), action("Restore Layout"), action("Session Toolbar")));

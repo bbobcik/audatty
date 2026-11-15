@@ -236,6 +236,7 @@ public final class MainWindowFactory {
     private Action detailedStatusVisibilityAction;
     private Action sessionToolbarVisibilityAction;
     private Action prepareSudoAskpassAction;
+    private Action serverSnippetsAction;
     private Action compactModeAction;
     private Action settingsAction;
     private Action overviewAction;
@@ -739,6 +740,7 @@ public final class MainWindowFactory {
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
                 prepareSudoAskpassAction,
+                serverSnippetsAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
                         detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction, sessionToolbarVisibilityAction));
     }
@@ -785,7 +787,9 @@ public final class MainWindowFactory {
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
         sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
         prepareSudoAskpassAction = action("Prepare Temporary Sudo Askpass…",
-                () -> selectedSession().ifPresent(session -> prepareSudoAskpass(frame, session)));
+                () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SUDO_ASKPASS)));
+        serverSnippetsAction = action("Target Server Snippets…",
+                () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.PUBLIC_KEY)));
         sessionDiagnosticsAction = action("Session Inspector", () -> showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
@@ -1316,7 +1320,10 @@ public final class MainWindowFactory {
         window.addSessionAction(workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
         addDetachedShortcut(window, "session.sensitive", KeyEvent.VK_U,
                 workspaceAction("Send Sensitive Text", () -> sendSensitiveText(window, session)));
-        window.addSessionAction(workspaceAction("Prepare Temporary Sudo Askpass…", () -> prepareSudoAskpass(window, session)));
+        window.addSessionAction(workspaceAction("Target Server Snippets…",
+                () -> showServerSnippet(window, session, ServerSnippets.Task.PUBLIC_KEY)));
+        window.addSessionAction(workspaceAction("Prepare Temporary Sudo Askpass…",
+                () -> showServerSnippet(window, session, ServerSnippets.Task.SUDO_ASKPASS)));
         addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,
                 workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
@@ -2926,18 +2933,19 @@ public final class MainWindowFactory {
                 });
     }
 
-    private void prepareSudoAskpass(JFrame frame, ActiveSessionNode session) {
+    private void showServerSnippet(JFrame frame, ActiveSessionNode session, ServerSnippets.Task initial) {
         var current = session.coordinator.captureInputTarget();
         if (!current.getAsBoolean()) {
-            configurationProblem(frame, "Prepare sudo askpass", "SESSION_NOT_CONNECTED", "Connect the target session and try again.");
+            configurationProblem(frame, "Review server snippet", "SESSION_NOT_CONNECTED", "Connect the target session and try again.");
             return;
         }
-        try (var resource = MainWindowFactory.class.getResourceAsStream("audatty-sudo.sh")) {
-            if (resource == null) throw new IOException("Missing sudo helper resource");
-            String script = new String(resource.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n");
-            showCommandEditor(frame, session, current, script);
+        try {
+            String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial);
+            if (script != null) showCommandEditor(frame, session, current, script);
         } catch (IOException failure) {
-            configurationProblem(frame, "Prepare sudo askpass", "HELPER_UNAVAILABLE", "Reinstall Audatty to restore its sudo helper.");
+            String message = failure.getClass() == IOException.class ? failure.getMessage()
+                    : "Check that the .pub file is readable, then try again.";
+            configurationProblem(frame, "Review server snippet", "SNIPPET_UNAVAILABLE", message);
         }
     }
 
@@ -2974,7 +2982,7 @@ public final class MainWindowFactory {
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction,
-                        prepareSudoAskpassAction)) {
+                        prepareSudoAskpassAction, serverSnippetsAction)) {
                     action.setEnabled(false);
                 }
             }
@@ -3006,6 +3014,7 @@ public final class MainWindowFactory {
                                                        .orElse(false));
         prepareSudoAskpassAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean())
                 .orElse(false));
+        serverSnippetsAction.setEnabled(prepareSudoAskpassAction.isEnabled());
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         incidentEvidenceAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);

@@ -41,6 +41,31 @@ public final class SshEnrollmentKey {
         return publicPart(new SshPrivateKeyValidator().loadSelectedKey(selectedPrivateKey));
     }
 
+    /** Loads an OpenSSH public-key line and emits only its canonical key type and data. */
+    public static String readPublicLine(Path file) throws IOException {
+        if (!file.getFileName().toString().endsWith(".pub") || !Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+            throw new IOException("Select a regular OpenSSH .pub file.");
+        }
+        try (var input = Channels.newInputStream(Files.newByteChannel(file, Set.of(StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)))) {
+            byte[] bytes = input.readNBytes(16_385);
+            if (bytes.length > 16_384) throw new IOException("The public-key file is too large.");
+            String line = new String(bytes, java.nio.charset.StandardCharsets.UTF_8).strip();
+            if (line.lines().count() != 1 || line.codePoints().anyMatch(c -> Character.isISOControl(c) && c != '\t')) {
+                throw new IOException("Select a file containing one OpenSSH public key.");
+            }
+            try {
+                String[] fields = line.split("\\s+", 3);
+                if (fields.length < 2) throw new IllegalArgumentException();
+                var entry = PublicKeyEntry.parsePublicKeyEntry(fields[0] + " " + fields[1]);
+                var key = entry == null ? null : entry.resolvePublicKey(null, java.util.Map.of(), null);
+                if (key == null) throw new IllegalArgumentException();
+                return PublicKeyEntry.toString(key);
+            } catch (IOException | GeneralSecurityException | RuntimeException invalid) {
+                throw new IOException("Select a file containing one supported OpenSSH public key.");
+            }
+        }
+    }
+
     /**
      * Creates one Ed25519 key with private access set at creation.
      * Providers without verifiable initial access restrictions are refused.

@@ -1,0 +1,2 @@
+# Bash prompt for the current shell with truecolor identity and directory segments.
+PS1='\[\e[38;2;71;174;139m\]\u@\h\[\e[0m\] \[\e[38;2;100;156;237m\]\w\[\e[0m\] \$ '
