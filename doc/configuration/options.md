@@ -79,6 +79,8 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Values: `INTERNAL`, `SSH_CONFIG`, `FILE_INVENTORY`.
 - Current default: `INTERNAL`.
 - Notes: `SSH_CONFIG` represents server definitions loaded from the OpenSSH client configuration file.
+- Open **Copy to Local Profile…** on an OpenSSH profile or a current file-inventory profile to choose a local group and name.
+- The new profile has its own identity and starts with AI access off.
 
 ### Read-Only File Inventory
 

@@ -1,22 +1,32 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.McpAccessPreset;
+import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JMenuItem;
+import javax.swing.JComboBox;
 import javax.swing.JPopupMenu;
 import javax.swing.JTextField;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
+import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.TreePath;
 import java.awt.event.ActionEvent;
 import java.awt.event.MouseEvent;
 import java.nio.file.Path;
+import java.nio.file.Files;
+import java.util.Collections;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentLinkedQueue;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
@@ -24,6 +34,87 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ConnectionTreeActionAcceptanceTest {
     @TempDir Path home;
+
+    @ParameterizedTest
+    @CsvSource({"false,true", "false,false", "true,true"})
+    void shouldCopyTheReviewedVirtualProfileIntoTheChosenLocalGroup(boolean fileInventory, boolean confirm) throws Exception {
+        var mapper = new SettingsJsonMapper();
+        var profileFolder = Files.createDirectories(home.resolve(".audatty"));
+        String sourceId = fileInventory ? "file-inventory" : "ssh-config";
+        String profileId = fileInventory ? "origin" : "ssh-config:origin";
+        Path sourceFile = fileInventory ? home.resolve("inventory.json")
+                : Files.createDirectories(home.resolve(".ssh")).resolve("config");
+        String source = fileInventory ? """
+                {"schemaVersion":1,"profiles":[{"id":"origin","name":"Inventory Origin","host":"origin.example.test",
+                  "port":2222,"account":"operator"}]}
+                """ : """
+                Host origin
+                    HostName origin.example.test
+                    Port 2222
+                    User operator
+                """;
+        Files.writeString(sourceFile, source);
+        String declaration = fileInventory ? """
+                {"id":"file-inventory","name":"Inventory","type":"FILE_INVENTORY","enabled":true,"location":%s}
+                """.formatted(mapper.objectMapper().writeValueAsString(sourceFile.toString())) : """
+                {"id":"ssh-config","name":"OpenSSH","type":"SSH_CONFIG","enabled":true}
+                """;
+        Path settingsFile = Files.writeString(profileFolder.resolve("settings.json"), """
+                {"applicationName":"Audatty copy fixture","lastPort":22,"configurationTree":{"version":2,"sources":[
+                  {"id":"internal","name":"Audatty","type":"INTERNAL","enabled":true,
+                   "rootGroup":{"id":"root","name":"Connections","groups":[{"id":"ops","name":"Ops"}]}},%s],
+                  "virtualServerOverlays":[{"sourceId":"ssh-config","serverKey":"origin","mcpAccessPreset":"READ_ONLY",
+                    "terminalPreferences":{"fontSize":17}}]}}
+                """.formatted(declaration));
+        new ApplicationSettingsStore(settingsFile, mapper).load();
+        try (var app = new GuiWorkspaceFixture(home, (p, size, listener) -> {
+            throw new AssertionError("Copying a profile must not connect");
+        })) {
+            await(() -> treeProfile(app, sourceId, profileId).isPresent());
+            LocalEnvironmentSettings.write(ConnectionNodeKey.server(sourceId, profileId).externalForm(),
+                    ExecutionContext.Environment.PRODUCTION);
+            app.select(edt(() -> treeProfile(app, sourceId, profileId).orElseThrow()));
+            app.clickLater("Copy to Local Profile…");
+            var dialog = app.dialog("Copy to Local Profile");
+            edt(() -> {
+                var destination = children(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                        .findFirst().orElseThrow();
+                assertThat(destination.getItemAt(1).toString()).endsWith("Ops");
+                destination.setSelectedIndex(1);
+                var name = children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                        .filter(JTextField::isEditable).findFirst().orElseThrow();
+                name.setText("Local origin");
+            });
+            app.answer(dialog, confirm ? "Copy Profile" : "Cancel");
+            await(() -> !dialog.isShowing());
+            var store = new ApplicationSettingsStore(app.settingsFile, mapper);
+            if (confirm) {
+                await(() -> ((DefaultMutableTreeNode) app.factory.connectionTree.getLastSelectedPathComponent())
+                        .getUserObject() instanceof ServerNode selected && selected.persisted());
+                var copied = store.load().rootGroup().groups().getFirst().servers().getFirst();
+                assertThat(copied.id()).isNotEqualTo(profileId);
+                assertThat(copied.name()).isEqualTo("Local origin");
+                assertThat(copied.host()).isEqualTo("origin.example.test");
+                assertThat(copied.port()).isEqualTo(2222);
+                assertThat(copied.username()).isEqualTo("operator");
+                assertThat(copied.mcpAccessPreset()).isEqualTo(McpAccessPreset.OFF);
+                if (!fileInventory) assertThat(copied.terminalPreferences().fontSize()).isEqualTo(17);
+                assertThat(LocalEnvironmentSettings.read(ConnectionNodeKey.server("internal", copied.id()).externalForm()))
+                        .isEqualTo(ExecutionContext.Environment.PRODUCTION);
+            } else {
+                assertThat(store.load().rootGroup().groups().getFirst().servers()).isEmpty();
+            }
+            assertThat(edt(() -> treeProfile(app, sourceId, profileId).orElseThrow().persisted())).isFalse();
+            assertThat(Files.readString(sourceFile)).isEqualTo(source);
+        }
+    }
+
+    private static Optional<ServerNode> treeProfile(GuiWorkspaceFixture app, String source, String id) {
+        var root = (DefaultMutableTreeNode) app.factory.connectionTree.getModel().getRoot();
+        return Collections.list(root.depthFirstEnumeration()).stream().map(DefaultMutableTreeNode.class::cast)
+                .map(DefaultMutableTreeNode::getUserObject).filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
+                .filter(server -> source.equals(server.sourceId()) && id.equals(server.profile().id())).findFirst();
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"Enter", "Double click", "Profile button", "Connections menu", "Row popup", "External review"})

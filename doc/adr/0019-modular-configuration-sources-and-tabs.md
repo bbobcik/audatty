@@ -39,6 +39,8 @@ Supported `Host` entries become virtual saved-server nodes.
 OpenSSH-owned fields such as host, port, user, and identity file are read-only in Audatty.
 Audatty may persist overlays for presentation, terminal preferences, MCP access preset, keepalive, anti-idle, and
 forwarding settings when those settings groups allow virtual-server scope.
+An operator can copy one OpenSSH or current file-inventory entry into a chosen Audatty-owned group.
+The copy uses a new profile identity and starts with MCP access off.
 
 Runtime active sessions remain non-persisted children under server nodes.
 They are configuration targets for runtime-only session settings, not persisted configuration nodes.

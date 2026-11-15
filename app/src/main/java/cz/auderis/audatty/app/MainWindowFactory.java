@@ -484,6 +484,9 @@ public final class MainWindowFactory {
                 }
                 if (uniqueProfileRow(key).isPresent()) menu.add(action(server.inventoryTarget != null ? "Connection Details" : "Edit Profile…",
                         () -> editSavedConnection(frame, key)));
+                if (canCopyVirtualProfile(server) && uniqueProfileRow(key).isPresent()) {
+                    menu.add(action("Copy to Local Profile…", () -> copyVirtualProfile(frame, server)));
+                }
                 if (server.persisted() && uniqueProfileRow(key).isPresent()) menu.add(action("Remove Profile…",
                         () -> uniqueProfileRow(key).ifPresent(current -> removeProfile(frame, current, (ServerNode) current.getUserObject()))));
             }
@@ -1555,11 +1558,94 @@ public final class MainWindowFactory {
         }
     }
 
+    private boolean canCopyVirtualProfile(ServerNode server) {
+        return server.importedHost != null || server.inventoryTarget != null && inventoryCurrent(server);
+    }
+
+    private void copyVirtualProfile(JFrame frame, ServerNode server) {
+        if (!canLeaveEditor()) return;
+        var key = connectionNodeKey(server);
+        var source = uniqueProfileRow(key).filter(row -> row.getUserObject() == server).orElse(null);
+        if (source == null || !canCopyVirtualProfile(server)) {
+            configurationProblem(frame, "Copy virtual profile", "SOURCE_UNAVAILABLE",
+                    "Select a current, unambiguous source profile and try again.");
+            return;
+        }
+        var base = settings;
+        var reviewed = server.profile();
+        var environment = localEnvironment(server);
+        var destinations = groupDestinations(base.rootGroup(), null);
+        if (destinations.length == 0) {
+            configurationProblem(frame, "Copy virtual profile", "NO_LOCAL_DESTINATIONS", "Create a local destination group and try again.");
+            return;
+        }
+
+        var name = new javax.swing.JTextField(reviewed.name(), 28);
+        var group = new javax.swing.JComboBox<>(destinations);
+        selectedGroupTreeNode().map(node -> groupIdentity((GroupNode) node.getUserObject())).ifPresent(selectedGroup ->
+            java.util.Arrays.stream(destinations).filter(choice -> choice.destination().group().equals(selectedGroup))
+                    .findFirst().ifPresent(group::setSelectedItem));
+        var dialog = new javax.swing.JPanel(cz.auderis.audatty.app.gui.GuiLayouts.settingsForm());
+        var sourceAddress = new javax.swing.JTextField(endpoint(reviewed), 28);
+        sourceAddress.setEditable(false);
+        var sourceLabel = new javax.swing.JLabel("Source endpoint");
+        sourceLabel.setLabelFor(sourceAddress);
+        dialog.add(sourceLabel);
+        dialog.add(sourceAddress, "growx, wrap");
+        var nameLabel = new javax.swing.JLabel("Profile name");
+        nameLabel.setLabelFor(name);
+        dialog.add(nameLabel);
+        dialog.add(name, "growx, wrap");
+        var groupLabel = new javax.swing.JLabel("Destination group");
+        groupLabel.setLabelFor(group);
+        dialog.add(groupLabel);
+        dialog.add(group, "growx, wmax 480, wrap");
+        dialog.add(new javax.swing.JLabel("The local profile is edited separately from its source."), "span, wrap");
+        Object[] options = {"Copy Profile", "Cancel"};
+        if (ResizableOptionPane.showOptionDialog(frame, dialog, "Copy to Local Profile",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]) != 0) return;
+
+        var destination = (GroupDestination) group.getSelectedItem();
+        var parent = destination == null ? null : uniqueGroupNode(destination.destination().group());
+        if (settings != base || findNode(server) != source || uniqueProfileRow(key).orElse(null) != source
+                || server.profile() != reviewed || !canCopyVirtualProfile(server) || parent == null
+                || localEnvironment(server) != environment) {
+            configurationProblem(frame, "Copy virtual profile", "EDIT_STALE",
+                    "The source or destination changed. Reopen the copy dialog and review the current configuration.");
+            return;
+        }
+        String label = name.getText().strip();
+        if (label.isEmpty()) {
+            configurationProblem(frame, "Copy virtual profile", "PROFILE_NAME_REQUIRED", "Enter a name for the local profile and try again.");
+            return;
+        }
+        var created = new SavedServerProfile("", label, reviewed.host(), reviewed.port(), reviewed.username(),
+                reviewed.authentication(), reviewed.privateKeyFile(), reviewed.startupCommand(), reviewed.presentationTitle(),
+                reviewed.terminalPreferences(), McpAccessPreset.OFF, reviewed.antiIdleSettings(), reviewed.keepaliveSettings(),
+                reviewed.portForwardingRules());
+        if (storeNewProfile(frame, parent, created, true)) {
+            if (environment != ExecutionContext.Environment.UNSPECIFIED) {
+                try {
+                    LocalEnvironmentSettings.write(ConnectionNodeKey.server("internal", created.id()).externalForm(), environment);
+                } catch (IOException | RuntimeException failure) {
+                    configurationProblem(frame, "Copy profile environment", "ENVIRONMENT_WRITE_FAILED",
+                            "The profile was copied. Set its environment under Connections > Set Profile Environment.");
+                    return;
+                }
+            }
+            statusBarPanel.setStatusText("Copied " + label + " to " + destination.destination().path());
+        }
+    }
+
     /**
      * Coordinates the duplicate selected node helper behavior for the surrounding workflow.
      */
     private void duplicateSelectedNode(JFrame frame) {
         selectedTreeNode().ifPresent(node -> {
+            if (node.getUserObject() instanceof ServerNode server && !server.persisted()) {
+                if (canCopyVirtualProfile(server)) copyVirtualProfile(frame, server);
+                return;
+            }
             if (isProtectedRootNode(node) || node.getUserObject() instanceof ActiveSessionNode) {
                 return;
             }
@@ -1813,9 +1899,7 @@ public final class MainWindowFactory {
     }
 
     private GroupIdentity chooseGroupDestination(JFrame frame, ConnectionGroup root, GroupIdentity excluded, String title) {
-        var destinations = ConnectionGroupChange.destinations(root).stream()
-                .filter(choice -> !choice.group().equals(excluded) && (excluded == null || !choice.ancestors().contains(excluded)))
-                .map(GroupDestination::new).toArray(GroupDestination[]::new);
+        var destinations = groupDestinations(root, excluded);
         if (destinations.length == 0) {
             configurationProblem(frame, title, "NO_LOCAL_DESTINATIONS", "Create a local group outside the selected group and try again.");
             return null;
@@ -1823,6 +1907,12 @@ public final class MainWindowFactory {
         var answer = (GroupDestination) ResizableOptionPane.showInputDialog(frame, "Destination group", title,
                 JOptionPane.PLAIN_MESSAGE, null, destinations, destinations[0]);
         return answer == null ? null : answer.destination().group();
+    }
+
+    private static GroupDestination[] groupDestinations(ConnectionGroup root, GroupIdentity excluded) {
+        return ConnectionGroupChange.destinations(root).stream()
+                .filter(choice -> !choice.group().equals(excluded) && (excluded == null || !choice.ancestors().contains(excluded)))
+                .map(GroupDestination::new).toArray(GroupDestination[]::new);
     }
 
     private record GroupDestination(ConnectionGroupChange.Destination destination) {
@@ -2885,14 +2975,16 @@ public final class MainWindowFactory {
         boolean hasEditableGroup = canEdit && selectedGroupTreeNode().isPresent();
         addGroupAction.setEnabled(hasEditableGroup);
         addServerAction.setEnabled(hasEditableGroup);
+        Object row = selectedUserObject().orElse(null);
+        boolean virtualCopy = row instanceof ServerNode server && canCopyVirtualProfile(server);
+        duplicateNodeAction.putValue(Action.NAME, virtualCopy ? "Copy to Local Profile…" : "Duplicate");
         duplicateNodeAction.setEnabled(canEdit && selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                                          .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
                                                          .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
-                                                         .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
+                                                         .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted() || virtualCopy)
                                                          .isPresent());
         moveUpAction.setEnabled(canEdit && canMoveSelectedNode(-1));
         moveDownAction.setEnabled(canEdit && canMoveSelectedNode(1));
-        Object row = selectedUserObject().orElse(null);
         deleteNodeAction.putValue(Action.NAME, row instanceof ActiveSessionNode ? "Close Session…"
                 : row instanceof GroupNode ? "Remove Group…" : "Remove Profile…");
         deleteNodeAction.setEnabled(canEdit && switch (row) {
