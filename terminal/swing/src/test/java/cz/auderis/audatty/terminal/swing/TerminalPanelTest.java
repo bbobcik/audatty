@@ -791,6 +791,30 @@ class TerminalPanelTest {
         assertThat(activations).isEmpty();
     }
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"true, true, true", "true, false, false", "false, true, false"})
+    void shouldOfferUsableTerminalPopupActions(boolean connected, boolean hasText, boolean pasteEnabled) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 2), 10));
+            panel.setSize(240, 60);
+            panel.setPasteTargetGuard(() -> () -> connected);
+            var clipboard = new java.awt.datatransfer.Clipboard("Terminal popup fixture");
+            if (hasText) clipboard.setContents(new java.awt.datatransfer.StringSelection("fixture paste"), null);
+            panel.useClipboard(clipboard);
+            var writes = new ArrayList<String>();
+            panel.addInputListener(bytes -> writes.add(new String(bytes, StandardCharsets.UTF_8)));
+            panel.acceptOutput("visible fixture".getBytes(StandardCharsets.UTF_8));
+            var popup = panel.localPopupAt(new java.awt.Point(6, 6));
+            var copy = (javax.swing.JMenuItem) popup.getComponent(0);
+            var paste = (javax.swing.JMenuItem) popup.getComponent(1);
+            assertThat(copy.getText()).isEqualTo("Copy Visible Text");
+            assertThat(copy.isEnabled()).isTrue();
+            assertThat(paste.isEnabled()).isEqualTo(pasteEnabled);
+            paste.doClick(0);
+            assertThat(writes).containsExactlyElementsOf(pasteEnabled ? List.of("fixture paste") : List.of());
+        });
+    }
+
     @Test
     void shouldPublishOnlyTheFinalViewportAfterReparenting() throws Exception {
         var sizes = new java.util.concurrent.LinkedBlockingQueue<TerminalSize>();

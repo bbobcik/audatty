@@ -1690,13 +1690,36 @@ public final class TerminalPanel extends JComponent {
 
     private void showLocalPopup(MouseEvent event) {
         if (!event.isPopupTrigger()) return;
-        var menu = new javax.swing.JPopupMenu();
-        menu.add(new javax.swing.JMenuItem("Copy")).addActionListener(action -> copyVisibleTextToClipboard());
-        menu.add(new javax.swing.JMenuItem("Paste")).addActionListener(action -> pasteClipboardText());
-        linkAt(event.getPoint()).ifPresent(activation ->
-                menu.add(new javax.swing.JMenuItem("Open Link…")).addActionListener(action -> hyperlinkActivationHandler.activate(activation)));
-        if (isShowing()) menu.show(this, event.getX(), event.getY());
+        if (isShowing()) localPopupAt(event.getPoint()).show(this, event.getX(), event.getY());
         event.consume();
+    }
+
+    javax.swing.JPopupMenu localPopupAt(java.awt.Point point) {
+        var menu = new javax.swing.JPopupMenu();
+        boolean selection = frozenSelection != null || selectionAnchor != null;
+        var copy = new javax.swing.JMenuItem(selection ? "Copy Selection" : "Copy Visible Text");
+        copy.setEnabled(selection ? !selectedText().isEmpty() : !visibleText().isBlank());
+        copy.addActionListener(action -> copyVisibleTextToClipboard());
+        menu.add(copy);
+        var paste = new javax.swing.JMenuItem("Paste");
+        boolean ready = pasteTargetGuard.get().getAsBoolean();
+        paste.setEnabled(ready && hasClipboardText());
+        if (!paste.isEnabled()) {
+            paste.setToolTipText(ready ? "Copy text to the clipboard to paste it here." : "Open or reconnect the session to paste.");
+        }
+        paste.addActionListener(action -> pasteClipboardText());
+        menu.add(paste);
+        linkAt(point).ifPresent(activation ->
+                menu.add(new javax.swing.JMenuItem("Open Link…")).addActionListener(action -> hyperlinkActivationHandler.activate(activation)));
+        return menu;
+    }
+
+    private boolean hasClipboardText() {
+        try {
+            return clipboard().isDataFlavorAvailable(DataFlavor.stringFlavor);
+        } catch (IllegalStateException | java.awt.HeadlessException unavailable) {
+            return false;
+        }
     }
 
     private void updateLinkCursor(java.awt.Point pointer, int modifiers) {
