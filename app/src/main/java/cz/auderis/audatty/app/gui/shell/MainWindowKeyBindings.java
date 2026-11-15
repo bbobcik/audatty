@@ -41,6 +41,11 @@ public final class MainWindowKeyBindings {
         bind(inputMap, actionMap, "connection.disconnect", KeyStroke.getKeyStroke('D', TERMINAL_SAFE_MASK), actions.disconnect());
         bind(inputMap, actionMap, "connection.reconnect", KeyStroke.getKeyStroke('R', TERMINAL_SAFE_MASK), actions.reconnect());
         bind(inputMap, actionMap, "session.close", KeyStroke.getKeyStroke('W', TERMINAL_SAFE_MASK), actions.closeSession());
+        bindWorkspaceCommand(frame, "session.sftp", 'S', actions.sftp());
+        bindWorkspaceCommand(frame, "session.editor", 'E', actions.commandEditor());
+        bindWorkspaceCommand(frame, "session.sensitive", 'U', actions.sensitiveInput());
+        bindWorkspaceCommand(frame, "session.inspector", 'I', actions.sessionDiagnostics());
+        bindWorkspaceCommand(frame, "session.window", 'B', actions.detachSession());
         bind(inputMap, actionMap, "terminal.copy", KeyStroke.getKeyStroke('C', TERMINAL_SAFE_MASK), actions.copy());
         bind(inputMap, actionMap, "terminal.paste", KeyStroke.getKeyStroke('V', TERMINAL_SAFE_MASK), actions.paste());
         bind(inputMap, actionMap, "terminal.special-keys", KeyStroke.getKeyStroke('K', InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK), actions.specialKeyMode());

@@ -13,6 +13,8 @@ public enum WorkspaceIcon implements Icon {
     CONNECT(0x218051), NEW_CONNECTION(0x218051), FIND(0x3469A5), CONNECTIONS(0x3469A5),
     OVERVIEW(0x3469A5), FOCUS(0x555F6F), SETTINGS(0x555F6F), FILES(0x927020),
     ADD_SERVER(0x218051), ADD_GROUP(0x927020), DUPLICATE(0x3469A5), UP(0x555F6F), DOWN(0x555F6F), REMOVE(0xB3342C),
+    RECONNECT(0x218051), DISCONNECT(0xB3342C), EDIT(0x3469A5), KEY(0x927020), INSPECT(0x3469A5), CLOSE(0xB3342C),
+    MOVE_WINDOW(0x3469A5),
     READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
 
     private final Color color;
@@ -32,6 +34,35 @@ public enum WorkspaceIcon implements Icon {
             g.setColor(component == null || component.isEnabled() ? color : new Color(0x9AA2AC));
             g.setStroke(new BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             switch (this) {
+                case RECONNECT -> {
+                    g.drawArc(3, 3, 10, 10, 30, 300);
+                    g.drawPolyline(new int[]{13, 13, 9}, new int[]{2, 6, 6}, 3);
+                }
+                case DISCONNECT -> g.drawRect(4, 4, 8, 8);
+                case EDIT -> {
+                    g.drawLine(4, 12, 12, 4);
+                    g.drawPolyline(new int[]{10, 13, 14}, new int[]{3, 6, 5}, 3);
+                    g.drawLine(3, 13, 7, 13);
+                }
+                case KEY -> {
+                    g.drawOval(2, 3, 6, 6);
+                    g.drawLine(7, 8, 13, 14);
+                    g.drawLine(11, 11, 13, 9);
+                }
+                case INSPECT -> {
+                    g.drawOval(2, 2, 12, 12);
+                    g.drawLine(8, 7, 8, 11);
+                    g.fillOval(7, 4, 2, 2);
+                }
+                case CLOSE -> {
+                    g.drawLine(4, 4, 12, 12);
+                    g.drawLine(12, 4, 4, 12);
+                }
+                case MOVE_WINDOW -> {
+                    g.drawPolyline(new int[]{7, 3, 3, 12, 12}, new int[]{4, 4, 13, 13, 9}, 5);
+                    g.drawPolyline(new int[]{9, 14, 14}, new int[]{2, 2, 7}, 3);
+                    g.drawLine(8, 8, 14, 2);
+                }
                 case CONNECT -> {
                     g.drawPolyline(new int[]{3, 6, 3}, new int[]{4, 7, 10}, 3);
                     g.drawLine(8, 11, 13, 11);

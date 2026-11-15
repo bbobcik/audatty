@@ -2,60 +2,36 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.SensitiveTextEntry;
-import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.DefaultListModel;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JDialog;
-import javax.swing.JLabel;
-import javax.swing.JList;
-import javax.swing.JOptionPane;
-import javax.swing.JPanel;
-import javax.swing.JPasswordField;
-import javax.swing.JScrollPane;
-import javax.swing.JTextField;
+import javax.swing.*;
+import javax.swing.event.DocumentEvent;
+import javax.swing.event.DocumentListener;
 import java.awt.Component;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Optional;
-import java.util.function.Consumer;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BooleanSupplier;
-import javax.swing.JComboBox;
+import java.util.function.Consumer;
+import java.util.function.Predicate;
 
-/**
- * Provides sensitive text dialog behavior for desktop application code.
- */
-
-@Slf4j
+/** Prompts for credentials and manages labeled recall for one live connection. */
 final class SensitiveTextDialog {
-
-    private SensitiveTextDialog() {
-    }
+    private SensitiveTextDialog() {}
 
     static Optional<char[]> promptPassword(Component owner, String title, String prompt) {
         return promptSensitiveText(owner, title, prompt, "Password");
     }
 
-    /**
-     * Coordinates the prompt sensitive text helper behavior for the surrounding workflow.
-     */
     static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
-        log.trace("Showing sensitive text prompt title={}", title);
-        JPasswordField field = new JPasswordField(24);
-        char echoChar = field.getEchoChar();
-        JCheckBox show = new JCheckBox("Show");
-        show.addActionListener(event -> field.setEchoChar(show.isSelected() ? (char) 0 : echoChar));
-
-        JPanel panel = new JPanel(new MigLayout("fillx, insets 0", "[][grow]", ""));
-        panel.add(new JLabel(prompt), "span 2, wrap");
-        panel.add(new JLabel(fieldLabel == null || fieldLabel.isBlank() ? "Sensitive text" : fieldLabel));
-        panel.add(field, "split 2, growx");
-        panel.add(show, "wrap");
-
+        var field = new JPasswordField(24);
+        var panel = new JPanel(new MigLayout("fillx, insets 0", "[][grow][]", ""));
+        panel.add(plainLabel(prompt), "span, wrap");
+        panel.add(caption(fieldLabel == null || fieldLabel.isBlank() ? "Sensitive text" : fieldLabel, field));
+        panel.add(field, "growx");
+        panel.add(reveal(field), "wrap");
         try {
             int result = ResizableOptionPane.showConfirmDialog(owner, panel, title, JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             return result == JOptionPane.OK_OPTION ? Optional.of(field.getPassword()) : Optional.empty();
@@ -64,178 +40,199 @@ final class SensitiveTextDialog {
         }
     }
 
-    static Optional<char[]> promptLabeledSensitiveText(
-            Component owner,
-            String title,
-            String prompt,
-            List<SensitiveTextEntry> entries,
-            Consumer<List<SensitiveTextEntry>> saver,
-            Consumer<JDialog> showPrompt,
-            SessionCredentialCache credentials,
-            BooleanSupplier isCurrent
-    ) {
-        DefaultListModel<SensitiveTextEntry> listModel = new DefaultListModel<>();
-        (entries == null ? List.<SensitiveTextEntry>of() : entries).forEach(listModel::addElement);
-        JList<SensitiveTextEntry> entryList = new JList<>(listModel);
-        entryList.setCellRenderer(new EntryRenderer());
-        JTextField nameField = new JTextField(24);
-        JPasswordField valueField = new JPasswordField(24);
-        char echoChar = valueField.getEchoChar();
-        JCheckBox show = new JCheckBox("Show");
-        show.addActionListener(event -> valueField.setEchoChar(show.isSelected() ? (char) 0 : echoChar));
-        var purpose = new JComboBox<>(SessionCredentialCache.Purpose.values());
-        var remember = new JCheckBox("Remember for this connection (15 minutes)");
-        var forget = new JButton("Forget");
-        var lock = new JButton("Lock all");
-        Runnable updateCredentialState = () -> forget.setEnabled(isCurrent.getAsBoolean()
-                && credentials.available((SessionCredentialCache.Purpose) purpose.getSelectedItem()));
-        purpose.addActionListener(event -> updateCredentialState.run());
-        forget.addActionListener(event -> {
-            credentials.remove((SessionCredentialCache.Purpose) purpose.getSelectedItem());
-            updateCredentialState.run();
-        });
-        lock.addActionListener(event -> {
-            credentials.lock();
-            valueField.setText("");
-            remember.setSelected(false);
-            updateCredentialState.run();
-        });
-        updateCredentialState.run();
+    static Optional<char[]> promptLabeledSensitiveText(Component owner, String title, String prompt,
+            List<SensitiveTextEntry> entries, Predicate<List<SensitiveTextEntry>> saver,
+            Consumer<JDialog> showPrompt, SessionCredentialCache credentials, BooleanSupplier isCurrent) {
+        return new SendForm(entries, saver, credentials, isCurrent).show(owner, title, prompt, showPrompt);
+    }
 
-        JButton addButton = new JButton("Add");
-        JButton saveButton = new JButton("Save Label");
-        JButton deleteButton = new JButton("Delete");
-        entryList.addListSelectionListener(event -> {
-            if (!event.getValueIsAdjusting()) {
-                SensitiveTextEntry selected = entryList.getSelectedValue();
-                if (selected != null) {
-                    nameField.setText(selected.name());
-                    valueField.setText("");
+    private record Choice(SensitiveTextEntry entry) {
+        @Override public String toString() { return entry == null ? "One-time value" : entry.name(); }
+    }
+
+    private static final class SendForm {
+        private final JComboBox<Choice> choices = new JComboBox<>();
+        private final JPasswordField value = new JPasswordField(30);
+        private final JCheckBox remember = new JCheckBox("Remember this value for 15 minutes");
+        private final JButton forget = new JButton("Forget Value");
+        private final JButton rename = new JButton("Rename Label…");
+        private final JButton delete = new JButton("Delete Label…");
+        private final JButton send = new JButton("Send");
+        private final JLabel state = new JLabel(" ");
+        private final Predicate<List<SensitiveTextEntry>> saver;
+        private final SessionCredentialCache credentials;
+        private final BooleanSupplier current;
+        private List<SensitiveTextEntry> labels;
+
+        SendForm(List<SensitiveTextEntry> entries, Predicate<List<SensitiveTextEntry>> saver,
+                 SessionCredentialCache credentials, BooleanSupplier current) {
+            this.labels = List.copyOf(entries);
+            this.saver = saver;
+            this.credentials = credentials;
+            this.current = current;
+            choices.setRenderer(new DefaultListCellRenderer() {
+                @Override public Component getListCellRendererComponent(JList<?> list, Object item, int index,
+                                                                         boolean selected, boolean focused) {
+                    putClientProperty("html.disable", true);
+                    return super.getListCellRendererComponent(list, item, index, selected, focused);
                 }
+            });
+            loadLabels(null);
+            choices.addActionListener(event -> {
+                value.setText("");
+                remember.setSelected(false);
+                refresh();
+            });
+            value.getDocument().addDocumentListener(new DocumentListener() {
+                @Override public void insertUpdate(DocumentEvent event) { refresh(); }
+                @Override public void removeUpdate(DocumentEvent event) { refresh(); }
+                @Override public void changedUpdate(DocumentEvent event) { refresh(); }
+            });
+            forget.addActionListener(event -> {
+                var entry = selected();
+                if (entry != null) credentials.forget(entry.id());
+                refresh();
+            });
+            refresh();
+        }
+
+        Optional<char[]> show(Component owner, String title, String prompt, Consumer<JDialog> showPrompt) {
+            var panel = new JPanel(new MigLayout("fillx, insets 0, gapy 7", "[][grow,fill][]", ""));
+            panel.add(plainLabel(prompt), "span, wmin 0, wrap");
+            panel.add(caption("Label", choices));
+            panel.add(choices, "span 2, w 260:350:520, wrap");
+            var add = new JButton("New Label…");
+            add.addActionListener(event -> editLabel(panel, null));
+            rename.addActionListener(event -> editLabel(panel, selected()));
+            delete.addActionListener(event -> deleteLabel(panel));
+            panel.add(add, "skip, span 2, split 3");
+            panel.add(rename);
+            panel.add(delete, "wrap");
+            panel.add(caption("Sensitive text", value), "gaptop 5");
+            panel.add(value, "growx, wmin 0");
+            panel.add(reveal(value), "wrap");
+            panel.add(state, "skip, span 2, wrap");
+            panel.add(remember, "skip, span 2, split 2");
+            panel.add(forget, "wrap");
+
+            var pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
+                    null, new Object[]{send, "Cancel"}, send);
+            var result = new AtomicReference<char[]>();
+            send.addActionListener(event -> {
+                if (!current.getAsBoolean()) return;
+                var label = selected();
+                char[] text = value.getPassword();
+                if (text.length == 0) {
+                    text = label == null ? text : credentials.remembered(label.id()).orElse(text);
+                    if (text.length == 0) {
+                        refresh();
+                        return;
+                    }
+                } else if (label != null && remember.isSelected() && !credentials.remember(label.id(), text)) {
+                    Arrays.fill(text, '\0');
+                    state.setText("Remembered values are full or this value exceeds 1,024 characters.");
+                    return;
+                }
+                result.set(text);
+                pane.setValue(send);
+            });
+            var dialog = ResizableOptionPane.createDialog(pane, owner, title);
+            dialog.getRootPane().setDefaultButton(send);
+            SwingUtilities.invokeLater(value::requestFocusInWindow);
+            var timer = new Timer(1000, event -> {
+                if (!current.getAsBoolean() || value.getDocument().getLength() == 0) refresh();
+            });
+            try {
+                timer.start();
+                showPrompt.accept(dialog);
+                if (pane.getValue() == send && current.getAsBoolean()) return Optional.ofNullable(result.getAndSet(null));
+                return Optional.empty();
+            } finally {
+                timer.stop();
+                value.setText("");
+                char[] unused = result.getAndSet(null);
+                if (unused != null) Arrays.fill(unused, '\0');
             }
-        });
-        addButton.addActionListener(event -> {
-            SensitiveTextEntry entry = new SensitiveTextEntry("", "New Sensitive Text");
-            listModel.addElement(entry);
-            entryList.setSelectedValue(entry, true);
-            log.debug("Sensitive text entry added entryCount={}", listModel.size());
-            persist(listModel, saver);
-        });
-        saveButton.addActionListener(event -> {
-            int index = entryList.getSelectedIndex();
-            final String entryName = nameField.getText()
-                                              .trim();
-            if (entryName.isEmpty()) {
+        }
+
+        private void refresh() {
+            var label = selected();
+            boolean live = current.getAsBoolean();
+            boolean recalled = live && label != null && credentials.hasRemembered(label.id());
+            boolean typed = value.getDocument().getLength() > 0;
+            send.setEnabled(live && (typed || recalled));
+            remember.setEnabled(live && label != null && typed);
+            forget.setEnabled(recalled);
+            rename.setEnabled(label != null);
+            delete.setEnabled(label != null);
+            String caption = " ";
+            if (!live) caption = "This connection is no longer available.";
+            else if (recalled) caption = typed ? "Send will use the value you entered." : "A value is remembered for this connection.";
+            else if (label != null) caption = "Enter a value for this label.";
+            state.setText(caption);
+        }
+
+        private SensitiveTextEntry selected() {
+            return choices.getSelectedItem() instanceof Choice choice ? choice.entry() : null;
+        }
+
+        private void editLabel(Component owner, SensitiveTextEntry old) {
+            var field = new JTextField(old == null ? "" : old.name(), 24);
+            String title = old == null ? "New Label" : "Rename Label";
+            if (ResizableOptionPane.showConfirmDialog(owner, new Object[]{"Label name", field}, title,
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
+            String name = field.getText().strip();
+            if (name.isBlank() || labels.stream().anyMatch(label -> label != old && label.name().equalsIgnoreCase(name))) {
+                ResizableOptionPane.showMessageDialog(owner, "Enter a unique label name.", title, JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            if (index < 0) {
-                SensitiveTextEntry entry = new SensitiveTextEntry("", entryName);
-                listModel.addElement(entry);
-                entryList.setSelectedValue(entry, true);
-            } else {
-                listModel.set(index, listModel.get(index)
-                                              .withName(entryName));
+            var updated = new ArrayList<>(labels);
+            var entry = old == null ? new SensitiveTextEntry("", name) : old.withName(name);
+            if (old == null) updated.add(entry);
+            else updated.set(updated.indexOf(old), entry);
+            if (saver.test(List.copyOf(updated))) {
+                labels = List.copyOf(updated);
+                loadLabels(entry);
             }
-            log.debug("Sensitive text entry saved selectedIndex={} entryCount={}", entryList.getSelectedIndex(), listModel.size());
-            persist(listModel, saver);
-        });
-        deleteButton.addActionListener(event -> {
-            int index = entryList.getSelectedIndex();
-            if (index >= 0) {
-                credentials.lock();
-                updateCredentialState.run();
-                listModel.remove(index);
-                log.debug("Sensitive text entry deleted index={} entryCount={}", index, listModel.size());
-                persist(listModel, saver);
-            }
-        });
+        }
 
-        JPanel panel = new JPanel(new MigLayout("fill, insets 0", "[180!][grow]", "[][grow][][]"));
-        var destination = new JLabel(prompt);
-        destination.putClientProperty("html.disable", true);
-        panel.add(destination, "span 2, growx, wrap");
-        panel.add(new JScrollPane(entryList), "grow, spany 3");
-        panel.add(new JLabel("Label (saved)"), "");
-        panel.add(nameField, "growx, wrap");
-        panel.add(new JLabel("Sensitive text"), "");
-        panel.add(valueField, "split 2, growx");
-        panel.add(show, "wrap");
-        panel.add(addButton, "split 3");
-        panel.add(saveButton);
-        panel.add(deleteButton, "wrap");
-        panel.add(new JLabel("Purpose"), "skip 1");
-        panel.add(purpose, "growx, wrap");
-        panel.add(remember, "skip 1, span 2, wrap");
-        panel.add(forget, "skip 1, split 2");
-        panel.add(lock, "wrap");
+        private void deleteLabel(Component owner) {
+            var entry = selected();
+            if (entry == null || ResizableOptionPane.showConfirmDialog(owner, "Delete this label and forget its value?",
+                    "Delete Label", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) return;
+            var updated = labels.stream().filter(label -> !label.id().equals(entry.id())).toList();
+            if (saver.test(updated)) {
+                credentials.forget(entry.id());
+                labels = updated;
+                loadLabels(null);
+            }
+        }
 
-        JOptionPane pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.OK_CANCEL_OPTION,
-                null, new Object[] { "Send Typed Value", "Send Remembered Value", "Cancel" }, "Cancel");
-        try {
-            showPrompt.accept(ResizableOptionPane.createDialog(pane, owner, title));
-            if (!isCurrent.getAsBoolean()) {
-                return Optional.empty();
-            }
-            var selected = (SessionCredentialCache.Purpose) purpose.getSelectedItem();
-            if ("Send Remembered Value".equals(pane.getValue())) {
-                Optional<char[]> recalled = credentials.recall(selected);
-                if (recalled.isEmpty()) {
-                    ResizableOptionPane.showMessageDialog(owner, "No remembered value for this connection and purpose. Enter the value again.",
-                            title, JOptionPane.INFORMATION_MESSAGE);
-                }
-                return recalled;
-            }
-            if (!"Send Typed Value".equals(pane.getValue())) {
-                return Optional.empty();
-            }
-            char[] value = valueField.getPassword();
-            if (value.length == 0) {
-                Arrays.fill(value, '\0');
-                return Optional.empty();
-            }
-            if (remember.isSelected()) {
-                credentials.store(selected, value);
-            }
-            return Optional.of(value);
-        } finally {
-            valueField.setText("");
+        private void loadLabels(SensitiveTextEntry selected) {
+            var model = new DefaultComboBoxModel<Choice>();
+            model.addElement(new Choice(null));
+            labels.forEach(entry -> model.addElement(new Choice(entry)));
+            choices.setModel(model);
+            choices.setSelectedItem(new Choice(selected));
         }
     }
 
-    /**
-     * Coordinates the persist helper behavior for the surrounding workflow.
-     */
-    private static void persist(DefaultListModel<SensitiveTextEntry> listModel, Consumer<List<SensitiveTextEntry>> saver) {
-        if (saver == null) {
-            log.trace("Sensitive text entry persistence skipped; saver missing");
-            return;
-        }
-        List<SensitiveTextEntry> values = new ArrayList<>(listModel.size());
-        for (int index = 0; index < listModel.size(); index++) {
-            values.add(listModel.get(index));
-        }
-        log.trace("Persisting sensitive text entries entryCount={}", values.size());
-        saver.accept(values);
+    private static JLabel plainLabel(String text) {
+        var label = new JLabel(text);
+        label.putClientProperty("html.disable", true);
+        return label;
     }
 
-    /**
-     * Provides entry renderer behavior for desktop application code.
-     */
-    private static final class EntryRenderer extends DefaultListCellRenderer {
-
-        private static final long serialVersionUID = 1L;
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
-            if (value instanceof SensitiveTextEntry entry) {
-                label.setText(entry.name());
-            }
-            return label;
-        }
+    private static JLabel caption(String text, JComponent field) {
+        var label = plainLabel(text);
+        label.setLabelFor(field);
+        return label;
     }
 
+    private static JCheckBox reveal(JPasswordField field) {
+        char echo = field.getEchoChar();
+        var show = new JCheckBox("Show");
+        show.addActionListener(event -> field.setEchoChar(show.isSelected() ? (char) 0 : echo));
+        return show;
+    }
 }

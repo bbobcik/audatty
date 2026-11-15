@@ -26,6 +26,10 @@ The normal workspace has a compact left strip for workspace commands, opening or
 Tree actions stay in place and are disabled when the tree is hidden or the selection does not support them.
 Compact Mode hides the strip and optional panels while the menu and its shortcut provide a way to restore them.
 The terminal header retains the session identity and environment and the status bar uses a smaller type size for supplemental information.
+The title bar includes session-bound action buttons in both docked and detached windows.
+The buttons hide when the header needs room for the session identity and keyboard input status.
+The View menu controls the persisted toolbar preference, and Compact Mode hides it until the normal layout is restored.
+Terminal padding is an application appearance setting measured inside the session border and participates in the viewport, cursor, and pointer geometry.
 Application, profile, and group editors use left-side categories and share a single set of commit controls per editor.
 
 An authorized lifecycle open registers a session in the background.

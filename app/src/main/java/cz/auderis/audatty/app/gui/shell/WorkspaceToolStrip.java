@@ -55,7 +55,7 @@ final class WorkspaceToolStrip extends JPanel {
         return button;
     }
 
-    private static AbstractButton iconButton(AbstractButton button, String accessibleName, String tooltip) {
+    static AbstractButton iconButton(AbstractButton button, String accessibleName, String tooltip) {
         button.setHideActionText(true);
         button.setFocusable(true);
         button.putClientProperty("JButton.buttonType", "toolBarButton");

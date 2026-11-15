@@ -27,6 +27,8 @@ import cz.auderis.audatty.app.gui.shell.MainMenuFactory;
 import cz.auderis.audatty.app.gui.shell.MainWindowActionSet;
 import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
+import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
+import cz.auderis.audatty.app.gui.WorkspaceIcon;
 import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
@@ -232,6 +234,8 @@ public final class MainWindowFactory {
     private UiLayoutSettings.ChromeVisibility chromeBeforeCompact;
     private Action managerVisibilityAction;
     private Action detailedStatusVisibilityAction;
+    private Action sessionToolbarVisibilityAction;
+    private Action prepareSudoAskpassAction;
     private Action compactModeAction;
     private Action settingsAction;
     private Action overviewAction;
@@ -596,7 +600,7 @@ public final class MainWindowFactory {
     private void toggleCompactMode(JFrame frame) {
         var previous = chromeBeforeCompact;
         chromeBeforeCompact = previous == null ? shellPanel.chromeVisibility() : null;
-        applyChrome(frame, previous == null ? new UiLayoutSettings.ChromeVisibility(false, false) : previous);
+        applyChrome(frame, previous == null ? new UiLayoutSettings.ChromeVisibility(false, false, false) : previous);
     }
 
     private void changeChrome(JFrame frame, java.util.function.UnaryOperator<UiLayoutSettings.ChromeVisibility> edit) {
@@ -612,13 +616,15 @@ public final class MainWindowFactory {
         frame.setMinimumSize(compact ? new Dimension(640, 420) : new Dimension(920, 560));
         managerVisibilityAction.putValue(Action.SELECTED_KEY, visibility.manager());
         detailedStatusVisibilityAction.putValue(Action.SELECTED_KEY, visibility.detailedStatus());
+        sessionToolbarVisibilityAction.putValue(Action.SELECTED_KEY, visibility.sessionToolbar());
+        sessions.forEach(session -> session.view().setToolsVisible(visibility.sessionToolbar()));
         compactModeAction.putValue(Action.SELECTED_KEY, compact);
         refreshConnectionEditingActions();
     }
 
     private void focusConnectionTree(JFrame frame) {
         if (!shellPanel.chromeVisibility().manager()) {
-            changeChrome(frame, prior -> new UiLayoutSettings.ChromeVisibility(true, prior.detailedStatus()));
+            changeChrome(frame, prior -> new UiLayoutSettings.ChromeVisibility(true, prior.detailedStatus(), prior.sessionToolbar()));
         }
         frame.setExtendedState(frame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
         if (!frame.isFocused()) frame.toFront();
@@ -649,9 +655,11 @@ public final class MainWindowFactory {
         final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(frame));
         overviewAction = workspaceAction("Session Overview…", () -> showSessionOverview(frame));
         managerVisibilityAction = workspaceToggle("Connection Manager", () -> changeChrome(frame, prior ->
-                new UiLayoutSettings.ChromeVisibility(!shellPanel.chromeVisibility().manager(), prior.detailedStatus())));
+                new UiLayoutSettings.ChromeVisibility(!shellPanel.chromeVisibility().manager(), prior.detailedStatus(), prior.sessionToolbar())));
         detailedStatusVisibilityAction = workspaceToggle("Detailed Status", () -> changeChrome(frame, prior ->
-                new UiLayoutSettings.ChromeVisibility(prior.manager(), !shellPanel.chromeVisibility().detailedStatus())));
+                new UiLayoutSettings.ChromeVisibility(prior.manager(), !shellPanel.chromeVisibility().detailedStatus(), prior.sessionToolbar())));
+        sessionToolbarVisibilityAction = workspaceToggle("Session Toolbar", () -> changeChrome(frame, prior ->
+                new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.detailedStatus(), !shellPanel.chromeVisibility().sessionToolbar())));
         compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
         findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
         settingsAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.SETTINGS);
@@ -725,8 +733,9 @@ public final class MainWindowFactory {
                                 + "Shift+F10   Show actions for the focused row",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
+                prepareSudoAskpassAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
-                        detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction));
+                        detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction, sessionToolbarVisibilityAction));
     }
 
     /**
@@ -770,6 +779,8 @@ public final class MainWindowFactory {
         commandEditorAction = action("Command Editor", () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
         sensitiveInputAction = action("Send Sensitive Text", () -> sendSensitiveText(frame));
+        prepareSudoAskpassAction = action("Prepare Temporary Sudo Askpass…",
+                () -> selectedSession().ifPresent(session -> prepareSudoAskpass(frame, session)));
         sessionDiagnosticsAction = action("Session Inspector", () -> showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
@@ -1196,9 +1207,11 @@ public final class MainWindowFactory {
     boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean requestKeyboardFocus) {
         if (!canMoveSession(session) || sessionWorkspace.detachedWindow(session).isPresent()) return false;
         boolean displayed = selectedSession().orElse(null) == session;
-        var window = new DetachedSessionWindow(mainFrame, session.view(),
-                workspaceAction("Return Session to Main Window", () -> reattachSession(session, true)),
-                workspaceAction("Close Session…", () -> requestCloseSession(windowFor(session), session)));
+        var returnToMain = workspaceAction("Return Session to Main Window", () -> reattachSession(session, true));
+        var close = workspaceAction("Close Session…", () -> requestCloseSession(windowFor(session), session));
+        var window = new DetachedSessionWindow(mainFrame, session.view(), returnToMain, close);
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.window", KeyEvent.VK_B, returnToMain);
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.close", KeyEvent.VK_W, close);
         window.setTitle(session.displayLabel());
         addDetachedSessionActions(window, session);
         session.terminalPanel.setViewportResizeSuspended(true);
@@ -1286,15 +1299,23 @@ public final class MainWindowFactory {
     }
 
     private void addDetachedSessionActions(DetachedSessionWindow window, ActiveSessionNode session) {
-        window.addSessionAction(workspaceAction("Disconnect Session", session.coordinator::disconnect));
-        window.addSessionAction(workspaceAction("Reconnect Session", () -> reconnectSession(session, () -> true)));
+        addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
+                workspaceAction("Disconnect Session", session.coordinator::disconnect));
+        addDetachedShortcut(window, "session.reconnect", KeyEvent.VK_R,
+                workspaceAction("Reconnect Session", () -> reconnectSession(session, () -> true)));
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel::copyVisibleTextToClipboard));
         window.addSessionAction(workspaceAction("Paste", session.terminalPanel::pasteClipboardText));
         window.addSessionAction(workspaceAction("Find in Terminal", () -> showTerminalFindDialog(window, session)));
-        window.addSessionAction(workspaceAction("Command Editor", () -> showSessionCommandEditor(session)));
+        addDetachedShortcut(window, "session.editor", KeyEvent.VK_E,
+                workspaceAction("Command Editor", () -> showSessionCommandEditor(session)));
         window.addSessionAction(workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
-        window.addSessionAction(workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
-        window.addSessionAction(workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
+        addDetachedShortcut(window, "session.sensitive", KeyEvent.VK_U,
+                workspaceAction("Send Sensitive Text", () -> sendSensitiveText(window, session)));
+        window.addSessionAction(workspaceAction("Prepare Temporary Sudo Askpass…", () -> prepareSudoAskpass(window, session)));
+        addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,
+                workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
+        addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
+                workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
         window.addSessionAction(workspaceAction("Command History…", () -> CommandNavigationDialog.show(window, session)));
         var overview = workspaceAction("Session Overview…", () -> showSessionOverview(mainFrame));
         var focusTree = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(mainFrame));
@@ -1302,6 +1323,11 @@ public final class MainWindowFactory {
         MainWindowKeyBindings.bindWorkspaceCommand(window, "connection.focus-tree", KeyEvent.VK_L, focusTree);
         window.addSessionAction(overview);
         window.addSessionAction(focusTree);
+    }
+
+    private static void addDetachedShortcut(DetachedSessionWindow window, String id, int key, Action action) {
+        MainWindowKeyBindings.bindWorkspaceCommand(window, id, key, action);
+        window.addSessionAction(action);
     }
 
     private ConfigurationEditorPanel currentEditor() {
@@ -2031,6 +2057,7 @@ public final class MainWindowFactory {
             }
         });
         sessions.add(sessionNode);
+        installSessionTools(sessionNode);
         sessionNode.pendingConnection = true;
         final SshConnectionParameters connectionParameters = parameters.get();
         log.info("SSH session node created sessionId={} title={} host={} port={} username={}", sessionNode.id, sessionNode.title, connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
@@ -2871,44 +2898,66 @@ public final class MainWindowFactory {
      * Coordinates the send sensitive text helper behavior for the surrounding workflow.
      */
     private void sendSensitiveText(JFrame frame) {
-        selectedSession().ifPresent(session -> {
-            BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
-            var credentials = session.coordinator.currentCredentialCache();
-            if (credentials.isEmpty()) {
-                return;
-            }
-            SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
-                    "Send sensitive text to " + session.targetLabel() + ".",
-                    settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
-                    dialog -> showSessionPrompt(session, dialog), credentials.get(), isCurrent).ifPresent(text -> {
-                        try {
-                            if (session.coordinator.sendSensitiveText(text, isCurrent)
-                                    && session.liveCommunicationDialog != null) {
-                                session.liveCommunicationDialog.dispose();
-                            }
-                        } finally {
-                            Arrays.fill(text, '\0');
+        selectedSession().ifPresent(session -> sendSensitiveText(frame, session));
+    }
+
+    private void sendSensitiveText(JFrame frame, ActiveSessionNode session) {
+        BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
+        var credentials = session.coordinator.currentCredentialCache();
+        if (credentials.isEmpty()) return;
+        SensitiveTextDialog.promptLabeledSensitiveText(frame, "Send Sensitive Text",
+                "Send sensitive text to " + session.targetLabel() + ".",
+                settings.sensitiveTextEntries(), entries -> saveSensitiveTextEntries(frame, entries),
+                dialog -> showSessionPrompt(session, dialog), credentials.get(), isCurrent).ifPresent(text -> {
+                    try {
+                        if (!session.coordinator.sendSensitiveText(text, isCurrent)) {
+                            configurationProblem(frame, "Send sensitive text", "SESSION_INPUT_UNAVAILABLE",
+                                    "The value could not be sent. Check that the session is connected, then reopen Send Sensitive Text.");
+                        } else if (session.liveCommunicationDialog != null) {
+                            session.liveCommunicationDialog.dispose();
                         }
-                    });
-        });
+                    } finally {
+                        Arrays.fill(text, '\0');
+                    }
+                });
+    }
+
+    private void prepareSudoAskpass(JFrame frame, ActiveSessionNode session) {
+        var current = session.coordinator.captureInputTarget();
+        if (!current.getAsBoolean()) {
+            configurationProblem(frame, "Prepare sudo askpass", "SESSION_NOT_CONNECTED", "Connect the target session and try again.");
+            return;
+        }
+        try (var resource = MainWindowFactory.class.getResourceAsStream("audatty-sudo.sh")) {
+            if (resource == null) throw new IOException("Missing sudo helper resource");
+            String script = new String(resource.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).replace("\r\n", "\n");
+            showCommandEditor(frame, session, current, script);
+        } catch (IOException failure) {
+            configurationProblem(frame, "Prepare sudo askpass", "HELPER_UNAVAILABLE", "Reinstall Audatty to restore its sudo helper.");
+        }
     }
 
     /**
      * Persists the save sensitive text entries state from the current view.
      */
-    private void saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
+    private boolean saveSensitiveTextEntries(JFrame frame, List<SensitiveTextEntry> entries) {
         if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
-            return;
+            return false;
         }
         try {
+            var ids = entries.stream().map(SensitiveTextEntry::id).collect(java.util.stream.Collectors.toSet());
+            var removed = settings.sensitiveTextEntries().stream().map(SensitiveTextEntry::id).filter(id -> !ids.contains(id)).toList();
             ApplicationSettings updated = settings.withSensitiveTextEntries(entries);
             settingsStore.save(updated);
             settings = updated;
+            for (var session : sessions) session.coordinator.currentCredentialCache().ifPresent(cache -> removed.forEach(cache::forget));
             log.info("Sensitive text entries saved entryCount={}", entries.size());
+            return true;
         } catch (IOException exception) {
             log.warn("Unable to save sensitive text entries", exception);
             final String errorMessage = exception.getMessage();
             ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            return false;
         }
     }
 
@@ -2916,13 +2965,15 @@ public final class MainWindowFactory {
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
     void refreshActionState() {
+        sessions.stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
         if (connectAction == null || !shutdown.acceptsSessions()) {
             if (connectAction != null) {
                 for (Action action : List.of(connectAction, disconnectAction, reconnectAction, closeSessionAction,
                         copyAction, captureAction, commandHistoryAction, pasteAction, findAction, commandEditorAction, inputSequencesAction, sensitiveInputAction,
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
-                        liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction)) {
+                        liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction,
+                        prepareSudoAskpassAction)) {
                     action.setEnabled(false);
                 }
             }
@@ -2952,6 +3003,8 @@ public final class MainWindowFactory {
         inputSequencesAction.setEnabled(hasSelectedSession);
         sensitiveInputAction.setEnabled(selectedSession.map(session -> session.coordinator.canDisconnect())
                                                        .orElse(false));
+        prepareSudoAskpassAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean())
+                .orElse(false));
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         incidentEvidenceAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
@@ -3085,11 +3138,40 @@ public final class MainWindowFactory {
     }
 
     private void refreshInputWindows(ActiveSessionNode session) {
+        session.view().refreshTools();
         if (commandEditorDialog != null) commandEditorDialog.refreshTarget();
         if (inputSequenceDialog != null) inputSequenceDialog.refreshTarget();
         for (var dialog : session.dialogs) {
             if (dialog instanceof CommandEditorDialog editor && editor != commandEditorDialog) editor.refreshTarget();
         }
+    }
+
+    private void installSessionTools(ActiveSessionNode session) {
+        var view = session.view();
+        BooleanSupplier available = () -> shutdown.acceptsSessions() && sessions.contains(session) && !session.isRetiring();
+        view.setTools(List.of(
+                new SessionTerminalView.Tool("Reconnect", "Ctrl+Shift+R", WorkspaceIcon.RECONNECT,
+                        () -> available.getAsBoolean() && session.coordinator.canReconnect(), () -> reconnectSession(session, available)),
+                new SessionTerminalView.Tool("Disconnect", "Ctrl+Shift+D", WorkspaceIcon.DISCONNECT,
+                        () -> available.getAsBoolean() && session.coordinator.canDisconnect(), session.coordinator::disconnect),
+                new SessionTerminalView.Tool("Open SFTP", "Ctrl+Shift+S", WorkspaceIcon.FILES,
+                        () -> available.getAsBoolean() && sessionSftpBlocker(session).isEmpty(),
+                        () -> openInspectorSftp(windowFor(session), session, null)),
+                new SessionTerminalView.Tool("Command Editor", "Ctrl+Shift+E", WorkspaceIcon.EDIT, available,
+                        () -> showSessionCommandEditor(session)),
+                new SessionTerminalView.Tool("Send Sensitive Text", "Ctrl+Shift+U", WorkspaceIcon.KEY,
+                        () -> available.getAsBoolean() && session.coordinator.captureInputTarget().getAsBoolean(),
+                        () -> sendSensitiveText(windowFor(session), session)),
+                new SessionTerminalView.Tool("Session Inspector", "Ctrl+Shift+I", WorkspaceIcon.INSPECT, available,
+                        () -> showSessionDiagnostics(windowFor(session), session)),
+                new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
+                        () -> available.getAsBoolean() && canMoveSession(session), () -> {
+                            if (sessionWorkspace.detachedWindow(session).isPresent()) reattachSession(session, true);
+                            else detachSession(session, null, true);
+                        }),
+                new SessionTerminalView.Tool("Close Session", "Ctrl+Shift+W", WorkspaceIcon.CLOSE, available,
+                        () -> requestCloseSession(windowFor(session), session))));
+        view.setToolsVisible(shellPanel.chromeVisibility().sessionToolbar());
     }
 
     private Optional<Object> selectedUserObject() {

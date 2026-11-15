@@ -5,9 +5,14 @@ import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
+import javax.swing.JButton;
+import javax.swing.Icon;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.FlowLayout;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 
 /** Keeps the session identity and input status adjacent to its terminal. */
 public final class SessionTerminalView extends JPanel {
@@ -22,10 +27,21 @@ public final class SessionTerminalView extends JPanel {
         }
     };
     private final JLabel environment = new JLabel();
+    private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
+    private final JPanel header;
+    private transient List<Tool> commands = List.of();
+    private boolean showTools = true;
+
+    public record Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke) {}
 
     public SessionTerminalView(String name, JComponent terminal) {
         super(new BorderLayout());
-        var header = new JPanel(new BorderLayout(6, 0));
+        header = new JPanel(new BorderLayout(6, 0)) {
+            @Override public void doLayout() {
+                refreshToolVisibility();
+                super.doLayout();
+            }
+        };
         header.setBackground(GuiDefaults.TOOL_SURFACE);
         header.setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 8));
         label.putClientProperty("html.disable", true);
@@ -35,10 +51,50 @@ public final class SessionTerminalView extends JPanel {
         header.add(label, BorderLayout.CENTER);
         input.getAccessibleContext().setAccessibleName(input.getText());
         GuiDefaults.applyInfoFont(input);
-        header.add(input, BorderLayout.EAST);
+        var right = new JPanel(new BorderLayout(8, 0));
+        right.setOpaque(false);
+        tools.setOpaque(false);
+        tools.getAccessibleContext().setAccessibleName("Session toolbar");
+        right.add(tools, BorderLayout.WEST);
+        right.add(input, BorderLayout.EAST);
+        header.add(right, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         add(terminal, BorderLayout.CENTER);
         setSessionLabel(name);
+    }
+
+    public void setTools(List<Tool> commands) {
+        this.commands = List.copyOf(commands);
+        tools.removeAll();
+        for (var command : commands) {
+            var button = new JButton(command.icon());
+            String hint = command.shortcut().isEmpty() ? command.name() : command.name() + " (" + command.shortcut() + ")";
+            WorkspaceToolStrip.iconButton(button, command.name(), hint);
+            button.addActionListener(event -> {
+                if (command.enabled().getAsBoolean()) command.invoke().run();
+            });
+            tools.add(button);
+        }
+        refreshTools();
+    }
+
+    public void refreshTools() {
+        for (int index = 0; index < commands.size(); index++) {
+            tools.getComponent(index).setEnabled(commands.get(index).enabled().getAsBoolean());
+        }
+    }
+
+    public void setToolsVisible(boolean visible) {
+        showTools = visible;
+        refreshToolVisibility();
+        header.revalidate();
+        header.repaint();
+    }
+
+    private void refreshToolVisibility() {
+        int reserved = 170 + environment.getPreferredSize().width + input.getPreferredSize().width;
+        boolean fits = showTools && header.getWidth() >= reserved + tools.getPreferredSize().width;
+        if (tools.isVisible() != fits) tools.setVisible(fits);
     }
 
     public void setAppearance(SessionAppearance appearance) {

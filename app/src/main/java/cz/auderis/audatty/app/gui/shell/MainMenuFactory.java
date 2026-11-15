@@ -18,7 +18,7 @@ import java.awt.event.KeyEvent;
 public final class MainMenuFactory {
 
     public record WorkspaceActions(Action overview, Action connections, Action statusBar,
-                                   Action compact, Action saveLayout, Action restoreLayout) {}
+                                   Action compact, Action saveLayout, Action restoreLayout, Action sessionToolbar) {}
 
     @Inject
     public MainMenuFactory() {
@@ -60,6 +60,7 @@ public final class MainMenuFactory {
             Action exitAction,
             Action shortcutHelpAction,
             List<Action> presentationModes,
+            Action prepareSudoAskpass,
             WorkspaceActions workspace
     ) {
         var menuBar = new JMenuBar();
@@ -76,7 +77,8 @@ public final class MainMenuFactory {
         var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.closeSession(), actions.sftp(), actions.detachSession());
         session.setMnemonic(KeyEvent.VK_S);
         session.addSeparator();
-        addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sensitiveInput(), actions.sessionDiagnostics());
+        addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sensitiveInput(),
+                prepareSudoAskpass, actions.sessionDiagnostics());
 
         var terminal = menu("Terminal", actions.copy(), actions.paste(), findAction, searchSessionsAction);
         terminal.setMnemonic(KeyEvent.VK_T);
@@ -89,7 +91,7 @@ public final class MainMenuFactory {
         addItems(view, workspace.overview());
         view.add(new JCheckBoxMenuItem(workspace.compact()));
         var panels = menu("Panels", focusConnectionTreeAction);
-        for (Action action : List.of(workspace.connections(), workspace.statusBar())) {
+        for (Action action : List.of(workspace.connections(), workspace.statusBar(), workspace.sessionToolbar())) {
             panels.add(new JCheckBoxMenuItem(action));
         }
         view.add(panels);

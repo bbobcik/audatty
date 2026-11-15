@@ -28,7 +28,13 @@ public record UiLayoutSettings(
     public static final String APPLICATION_NODE_KEY = "application";
 
     @JsonIgnoreProperties("editingToolbar")
-    public record ChromeVisibility(boolean manager, boolean detailedStatus) {
+    public record ChromeVisibility(boolean manager, boolean detailedStatus, Boolean sessionToolbar) {
+        public ChromeVisibility(boolean manager, boolean detailedStatus) { this(manager, detailedStatus, true); }
+
+        public ChromeVisibility {
+            if (sessionToolbar == null) sessionToolbar = true;
+        }
+
         public static ChromeVisibility defaults() {
             return new ChromeVisibility(true, true);
         }

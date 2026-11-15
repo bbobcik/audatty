@@ -62,9 +62,10 @@ class MainMenuFactoryTest {
                 action("Exit"),
                 action("Keyboard Shortcuts"),
                 java.util.List.of(),
+                action("Prepare Temporary Sudo Askpass"),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
                         action("Status bar"), action("Compact Mode"),
-                        action("Save Layout"), action("Restore Layout")));
+                        action("Save Layout"), action("Restore Layout"), action("Session Toolbar")));
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())

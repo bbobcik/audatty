@@ -8,11 +8,11 @@ Audatty prompts for terminal text at the point of use and sends it only to the c
 Token mode starts listening only after the user enters a token for the running MCP endpoint.
 Stopping the listener ends that credential's lifetime.
 
-The first A01 provider is a bounded volatile cache scoped to a live connection attempt and selected purpose.
+The A01 provider is a bounded volatile cache scoped to a live connection attempt and the selected sensitive-text label.
 The user must opt in for each credential and explicitly release it to the bound attempt.
 The provider must cap entries and bytes, expire entries after at most 15 minutes, and clear values on deletion, attempt replacement, disconnect, or shutdown.
 Missing, expired, or mismatched entries prompt for re-entry.
-The first provider holds one value per supported purpose and uses memory only.
+The provider uses memory only and holds up to 16 labeled values of up to 1,024 characters each.
 
 ## Migration and recovery
 
@@ -45,6 +45,13 @@ An accepted sensitive send closes the current viewer and disables raw capture fo
 Remote echo may appear on the interactive terminal, but no subsequent bytes from that attempt are eligible for raw capture.
 
 ## Sudo companion evaluation
+
+Session > Prepare Temporary Sudo Askpass opens a reviewed shell function in the Command Editor for the exact connected session.
+After sending the function, use `audatty_sudo COMMAND` in that interactive POSIX shell.
+The function creates a private executable helper for each invocation and cleans up its temporary directory when the invocation ends.
+The helper reads the password from the controlling terminal with echo disabled and returns it to sudo on standard output.
+It needs an interactive TTY and an executable temporary directory on the host.
+Use the ordinary sudo command when the host requires a different PAM conversation or an administrator-provided askpass helper.
 
 Keep the companion optional and separate from the credential cache.
 `sudo -A` can invoke an unprivileged helper and read its response from a private pipe.

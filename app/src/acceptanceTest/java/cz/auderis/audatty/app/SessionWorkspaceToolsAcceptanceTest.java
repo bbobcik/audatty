@@ -1,0 +1,190 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
+import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.SettingsJsonMapper;
+import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshShellSession;
+import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.swing.*;
+import javax.swing.tree.DefaultMutableTreeNode;
+import java.awt.Component;
+import java.awt.Window;
+import java.awt.event.ActionEvent;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Arrays;
+import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
+
+import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class SessionWorkspaceToolsAcceptanceTest {
+    @TempDir Path home;
+
+    @Test
+    void headerToolsFollowWidthAndVisibilityAndStayBoundToTheirSession() throws Exception {
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            edt(() -> app.frame.setSize(1200, 700));
+            var session = connected(app);
+            var toolbar = edt(() -> children(session.view()).filter(component -> component.getAccessibleContext() != null
+                    && "Session toolbar".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
+            await(toolbar::isShowing);
+            var split = edt(() -> children(app.frame).filter(JSplitPane.class::isInstance).map(JSplitPane.class::cast)
+                    .findFirst().orElseThrow());
+            edt(() -> split.setDividerLocation(970));
+            await(() -> !toolbar.isShowing());
+            edt(() -> split.setDividerLocation(245));
+            await(toolbar::isShowing);
+            edt(() -> menuItem(app.frame, "Session Toolbar").doClick(0));
+            await(() -> !toolbar.isShowing());
+            edt(() -> menuItem(app.frame, "Session Toolbar").doClick(0));
+            await(toolbar::isShowing);
+            edt(() -> tool(toolbar, "Move Session Between Windows").doClick(0));
+            await(() -> SwingUtilities.getWindowAncestor(session.view()) instanceof DetachedSessionWindow);
+            edt(() -> {
+                var window = (DetachedSessionWindow) SwingUtilities.getWindowAncestor(session.view());
+                var root = window.getRootPane();
+                var keys = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
+                var move = keys.get(KeyStroke.getKeyStroke(KeyEvent.VK_B, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
+                root.getActionMap().get(move).actionPerformed(new ActionEvent(root, ActionEvent.ACTION_PERFORMED, ""));
+            });
+            await(() -> SwingUtilities.getWindowAncestor(session.view()) == app.frame);
+        }
+    }
+
+    @Test
+    void remembersAndSendsALabeledValueThroughTheSessionGuard() throws Exception {
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Send Sensitive Text").doClick(0));
+            var prompt = dialog("Send Sensitive Text");
+            click(prompt, "New Label…");
+            var label = dialog("New Label");
+            edt(() -> field(label, JTextField.class).setText("Fixture login"));
+            click(label, "OK");
+            await(() -> !label.isShowing());
+            edt(() -> {
+                field(prompt, JPasswordField.class).setText("fixture-secret");
+                button(prompt, "Remember this value for 15 minutes").doClick(0);
+            });
+            click(prompt, "Send");
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-secret");
+            assertThat(Files.readString(app.settingsFile)).contains("Fixture login").doesNotContain("fixture-secret");
+
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Send Sensitive Text").doClick(0));
+            var recalled = dialog("Send Sensitive Text");
+            edt(() -> field(recalled, JComboBox.class).setSelectedIndex(1));
+            assertThat(edt(() -> field(recalled, JPasswordField.class).getPassword())).isEmpty();
+            click(recalled, "Send");
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-secret");
+        }
+    }
+
+    @Test
+    void opensReviewedSudoFunctionInTheBoundEditorWithoutSendingIt() throws Exception {
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            var session = connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Prepare Temporary Sudo Askpass…").doClick(0));
+            var editor = dialog("Command Editor");
+            assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("audatty_sudo()", "SUDO_ASKPASS");
+            assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                    .anyMatch(label -> ("Target: " + session.targetLabel()).equals(label.getText())))).isTrue();
+            assertThat(writes).isEmpty();
+        }
+    }
+
+    @Test
+    void managesTagPropertiesAndParentFromTheHierarchy() throws Exception {
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Connection Tags…").doClick(0));
+            var manager = dialog("Manage Connection Tags");
+            addTag(manager, "Operations");
+            addTag(manager, "Database");
+            click(manager, "Edit Properties…");
+            var properties = dialog("Edit Tag");
+            edt(() -> field(properties, JTextField.class).setText("Database Operations"));
+            click(properties, "OK");
+            await(() -> selectedTag(manager).toString().equals("Database Operations"));
+
+            click(manager, "Change Parent…");
+            var choose = dialog("Set Tag Parent");
+            edt(() -> {
+                var combo = field(choose, JComboBox.class);
+                combo.setSelectedIndex(1);
+            });
+            click(choose, "OK");
+            click(dialog("Review Tag Move"), "Move Tag");
+            await(() -> selectedTag(manager).getParent() instanceof DefaultMutableTreeNode parent
+                    && "Operations".equals(parent.toString()));
+            click(manager, "Close");
+            var saved = new ApplicationSettingsStore(app.settingsFile, new SettingsJsonMapper()).load().configurationTree().organization();
+            var ids = saved.tags().stream().collect(java.util.stream.Collectors.toMap(tag -> tag.label(), tag -> tag.id()));
+            assertThat(saved.views().tagParents()).containsEntry(ids.get("Database Operations"), ids.get("Operations"));
+        }
+    }
+
+    private GuiWorkspaceFixture fixture(BlockingQueue<String> writes) throws Exception {
+        return new GuiWorkspaceFixture(home, (p, size, listener) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) { writes.add(new String(bytes, StandardCharsets.UTF_8)); }
+            @Override public void resize(TerminalSize size) {}
+            @Override public void close() {}
+        });
+    }
+
+    private static ActiveSessionNode connected(GuiWorkspaceFixture app) throws Exception {
+        app.open("gateway");
+        await(() -> app.sessions().anyMatch(session -> session.coordinator.captureInputTarget().getAsBoolean()));
+        return edt(() -> app.sessions().findFirst().orElseThrow());
+    }
+
+    private static void addTag(JDialog manager, String name) throws Exception {
+        click(manager, "New Tag…");
+        var form = dialog("New Tag");
+        edt(() -> field(form, JTextField.class).setText(name));
+        click(form, "OK");
+        await(() -> selectedTag(manager).toString().equals(name));
+    }
+
+    private static DefaultMutableTreeNode selectedTag(JDialog manager) {
+        var path = field(manager, JTree.class).getSelectionPath();
+        return path == null ? new DefaultMutableTreeNode() : (DefaultMutableTreeNode) path.getLastPathComponent();
+    }
+
+    private static JDialog dialog(String title) throws Exception {
+        await(() -> findDialog(title) != null);
+        return edt(() -> findDialog(title));
+    }
+
+    private static JDialog findDialog(String title) {
+        return Arrays.stream(Window.getWindows()).filter(JDialog.class::isInstance).map(JDialog.class::cast)
+                .filter(dialog -> dialog.isShowing() && title.equals(dialog.getTitle())).findFirst().orElse(null);
+    }
+
+    private static <T> T field(Component root, Class<T> type) {
+        return children(root).filter(type::isInstance).map(type::cast).findFirst().orElseThrow();
+    }
+
+    private static AbstractButton button(Component root, String title) {
+        return buttons(root).filter(b -> title.equals(b.getText())).findFirst().orElseThrow();
+    }
+
+    private static void click(Component root, String title) {
+        SwingUtilities.invokeLater(() -> button(root, title).doClick(0));
+    }
+
+    private static AbstractButton tool(Component strip, String title) {
+        return buttons(strip).filter(b -> title.equals(b.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+    }
+}

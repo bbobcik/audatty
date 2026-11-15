@@ -334,7 +334,9 @@ public final class PreferencesDialog {
         }
 
         private static UiLayoutSettings workspaceLayout(UiLayoutSettings layout, ApplicationWorkspacePreferencesEdit preferences) {
-            var normal = new UiLayoutSettings.ChromeVisibility(preferences.connectionsVisible(), preferences.statusBarVisible());
+            var previous = layout.chromeBeforeCompact() == null ? layout.chromeVisibility() : layout.chromeBeforeCompact();
+            var normal = new UiLayoutSettings.ChromeVisibility(preferences.connectionsVisible(), preferences.statusBarVisible(),
+                    previous.sessionToolbar());
             boolean compact = layout.chromeBeforeCompact() != null;
             return layout.withWorkspacePreferences(preferences.rememberTreeExpansion(), preferences.firstOpenSshAliasOnly(),
                     compact ? layout.chromeVisibility() : normal, compact ? normal : null);

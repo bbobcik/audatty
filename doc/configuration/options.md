@@ -161,6 +161,9 @@ Escape closes the preview and returns to the previous workspace.
 The left toolbar includes the workspace, connection, and tree-editing commands.
 Use View > Compact Mode or Ctrl+Shift+M to hide the toolbar, Connections, and the status bar.
 Use View > Panels for individual visibility toggles.
+Use View > Panels > Session Toolbar to show or hide session actions in terminal headers.
+The header hides those actions automatically when the terminal is too narrow.
+Session toolbar tooltips and the Session menu show the keyboard shortcuts, which work in both window types.
 Tree-editing buttons stay on the toolbar when Connections is hidden and become available again when the tree is visible and the selection supports them.
 Use Audatty > Settings > Workspace to save the normal workspace's panel visibility, tree expansion preference, and OpenSSH alias display.
 Toggling Compact Mode off restores the prior visibility settings and divider position.
@@ -233,11 +236,11 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - Inherited: No.
 - Validation: Null becomes empty list.
 - Current default: empty list.
-- UI section: Terminal / Send Sensitive Text.
-- Notes:
-    - Audatty saves entry labels and IDs in settings JSON.
-    - Enter the value each time you send sensitive text.
-    - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
+- UI section: Session / Send Sensitive Text.
+- Select or create a label to remember a value for up to 15 minutes on the current connection.
+- Choose the label again and press Send to recall the value, or type a replacement.
+- Labels persist in settings and values stay in the live connection's memory.
+- Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
 ## MCP
 
