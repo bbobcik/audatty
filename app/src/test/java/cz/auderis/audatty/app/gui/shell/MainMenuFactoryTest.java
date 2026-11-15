@@ -35,6 +35,7 @@ class MainMenuFactoryTest {
                 action("Manage Connection Tags"),
                 action("Edit Selected Tags"),
                 action("Tag Relationships"),
+                action("Copy Shell Timeout to Tagged Profiles"),
                 action("Rename Group"),
                 action("Move to Group"),
                 action("Remove Group"),

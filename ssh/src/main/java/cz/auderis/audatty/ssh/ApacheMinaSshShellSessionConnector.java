@@ -304,6 +304,38 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         }
 
         @Override
+        public SshTmuxTimeout.Response tmuxTimeout(SshTmuxTimeout.Request request) throws IOException {
+            if (closed.get() || transport.binding() == null) return SshTmuxTimeout.Response.unavailable();
+            var exec = transport.session().createExecChannel(request.command());
+            var response = new java.io.ByteArrayOutputStream(128);
+            int limit = 512;
+            exec.setOut(new OutputStream() {
+                @Override
+                public void write(int value) {
+                    if (response.size() <= limit) response.write(value);
+                }
+
+                @Override
+                public void write(byte[] bytes, int offset, int length) {
+                    int accepted = Math.min(length, limit + 1 - response.size());
+                    if (accepted > 0) response.write(bytes, offset, accepted);
+                }
+            });
+            exec.setErr(OutputStream.nullOutputStream());
+            try {
+                exec.open().verify(java.time.Duration.ofMillis(500));
+                var events = exec.waitFor(java.util.EnumSet.of(org.apache.sshd.client.channel.ClientChannelEvent.CLOSED), 1500);
+                if (events.contains(org.apache.sshd.client.channel.ClientChannelEvent.TIMEOUT)
+                        || !Integer.valueOf(0).equals(exec.getExitStatus()) || response.size() > limit) {
+                    return SshTmuxTimeout.Response.unavailable();
+                }
+                return SshTmuxTimeout.decode(response.toString(java.nio.charset.StandardCharsets.US_ASCII));
+            } finally {
+                exec.close(true);
+            }
+        }
+
+        @Override
         public void write(byte[] bytes) throws IOException {
             log.trace("Writing {} byte(s) to SSH shell channel", bytes.length);
             OutputStream input = channel.getInvertedIn();

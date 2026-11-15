@@ -1,19 +1,23 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
+import cz.auderis.audatty.ssh.SshTmuxTimeout;
 import cz.auderis.audatty.terminal.core.ShellTimeoutSignal;
 
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 
 /** EDT-owned prompt state for one SSH connection attempt. */
 final class ShellTimeout {
     private static final int MAX_PANES = 128;
     private static final int HOLD_LEAD_SECONDS = 5;
     private final Map<Pane, Prompt> prompts = new LinkedHashMap<>();
+    private final Set<Pane> tmuxAutomaticConsumed = new HashSet<>();
     private boolean automaticConsumed;
 
     private record Pane(String server, String id) {
@@ -28,6 +32,7 @@ final class ShellTimeout {
         private boolean left;
         private boolean acknowledged;
         private boolean attempted;
+        private boolean armed;
 
         private Prompt(ShellTimeoutSignal signal, long receivedAt) {
             this.signal = signal;
@@ -50,21 +55,23 @@ final class ShellTimeout {
         }
     }
 
-    void receive(ShellTimeoutSignal signal, long now, ShellTimeoutSettings policy) {
+    boolean receive(ShellTimeoutSignal signal, long now, ShellTimeoutSettings policy) {
         var pane = Pane.of(signal);
         var previous = prompts.get(pane);
         if (signal.kind() == ShellTimeoutSignal.Kind.LEAVE) {
             if (previous != null && matches(previous.signal, signal)) previous.left = true;
-            return;
+            return false;
         }
-        if (signal.kind() != ShellTimeoutSignal.Kind.PROMPT) return;
+        if (signal.kind() != ShellTimeoutSignal.Kind.PROMPT) return false;
         if (previous != null && previous.signal.shell().equals(signal.shell())
-                && previous.signal.prompt() >= signal.prompt()) return;
+                && previous.signal.prompt() >= signal.prompt()) return false;
         if (previous == null && prompts.size() == MAX_PANES) {
             prompts.entrySet().removeIf(entry -> entry.getValue().remaining(now, policy) == 0);
-            if (prompts.size() == MAX_PANES) return;
+            tmuxAutomaticConsumed.retainAll(prompts.keySet());
+            if (prompts.size() == MAX_PANES) return false;
         }
         prompts.put(pane, new Prompt(signal, now));
+        return true;
     }
 
     Warning warning(long now, ShellTimeoutSettings policy) {
@@ -87,10 +94,18 @@ final class ShellTimeout {
                 .collect(java.util.stream.Collectors.joining(" · "));
     }
 
+    static String describeArmed(long panes) {
+        return "Detached hold armed for " + panes + (panes == 1 ? " tmux pane" : " tmux panes");
+    }
+
     void acknowledgeDirect(long now, ShellTimeoutSettings policy) {
         automaticConsumed = false;
         var prompt = directPrompt();
         if (prompt != null && isWarning(prompt, now, policy)) prompt.acknowledged = true;
+    }
+
+    void recordTmuxActivity() {
+        tmuxAutomaticConsumed.clear();
     }
 
     ShellTimeoutSignal candidate(long now, ShellTimeoutSettings policy, boolean displayAsleep) {
@@ -99,7 +114,7 @@ final class ShellTimeout {
                 || policy.hold() == ShellTimeoutSettings.Hold.OFF
                 || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP && !displayAsleep) return null;
         var remaining = prompt.remaining(now, policy);
-        return remaining > 0 && (remaining <= HOLD_LEAD_SECONDS || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP)
+        return remaining > 0 && (remaining <= holdLead(policy) || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP)
                 ? manualCandidate(now, policy) : null;
     }
 
@@ -113,14 +128,64 @@ final class ShellTimeout {
     }
 
     void markAttempted(ShellTimeoutSignal signal) {
-        var prompt = directPrompt();
+        var prompt = prompts.get(Pane.of(signal));
         if (prompt != null && matches(prompt.signal, signal)) prompt.attempted = true;
-        automaticConsumed = true;
+        if (signal.direct()) automaticConsumed = true;
+        else tmuxAutomaticConsumed.add(Pane.of(signal));
+    }
+
+    void markArmed(ShellTimeoutSignal signal) {
+        var prompt = prompts.get(Pane.of(signal));
+        if (prompt != null && matches(prompt.signal, signal)) prompt.armed = true;
+    }
+
+    boolean mayArm(ShellTimeoutSignal signal) {
+        return !tmuxAutomaticConsumed.contains(Pane.of(signal));
+    }
+
+    void markAcknowledged(SshTmuxTimeout.Prompt identity) {
+        var prompt = prompts.get(new Pane(identity.server(), identity.pane()));
+        if (prompt != null && prompt.signal.shell().equals(identity.shell()) && prompt.signal.prompt() == identity.serial()) {
+            prompt.acknowledged = true;
+            prompt.armed = false;
+        }
+    }
+
+    long armedPanes(long now, ShellTimeoutSettings policy) {
+        return prompts.values().stream().filter(prompt -> prompt.armed && prompt.remaining(now, policy) > 0).count();
+    }
+
+    void clearArmedPanes() {
+        prompts.values().forEach(prompt -> prompt.armed = false);
+    }
+
+    ShellTimeoutSignal tmuxCandidate(long now, ShellTimeoutSettings policy, boolean asleep, boolean automatic) {
+        if (!policy.protectDetachedTmux() || automatic && (policy.hold() == ShellTimeoutSettings.Hold.OFF
+                || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP && !asleep)) return null;
+        return prompts.values().stream()
+                .filter(prompt -> !prompt.signal.direct() && !prompt.left && matchesAction(prompt.signal, policy))
+                .filter(prompt -> prompt.remaining(now, policy) > 0
+                        || !automatic && policy.source() == ShellTimeoutSettings.Source.FROM_SHELL && prompt.signal.seconds() <= 0)
+                .filter(prompt -> !automatic || !prompt.acknowledged && !prompt.attempted
+                        && mayArm(prompt.signal)
+                        && (prompt.remaining(now, policy) <= holdLead(policy)
+                            || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP))
+                .min(Comparator.comparingLong(prompt -> prompt.remaining(now, policy)))
+                .map(prompt -> prompt.signal).orElse(null);
+    }
+
+    static boolean matchesAction(ShellTimeoutSignal signal, ShellTimeoutSettings policy) {
+        return signal.holdSeconds() == policy.holdSeconds() && signal.action().equals(policy.action());
+    }
+
+    private static int holdLead(ShellTimeoutSettings policy) {
+        return Math.min(HOLD_LEAD_SECONDS, policy.warningSeconds());
     }
 
     void clear() {
         prompts.clear();
         automaticConsumed = false;
+        tmuxAutomaticConsumed.clear();
     }
 
     private Prompt directPrompt() {

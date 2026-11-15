@@ -62,9 +62,25 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class SshPurposeConnectionTest {
     private static final String HOST = "127.0.0.1";
     private static final String ACCOUNT = "fixture-user";
+    private static final String TMUX_GENERATION = "0".repeat(32);
     private static final SshProbeDefinition PROBE = SshProbeDefinition.readOnly("fixture", "Fixture", "", "fixture", List.of());
     @TempDir
     Path directory;
+
+    @Test
+    void tmuxCompanionUsesTheAuthenticatedShellTransportWithoutAPty() throws Exception {
+        try (var fixture = new Fixture()) {
+            var connector = new ApacheMinaSshShellSessionConnector(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            try (var session = connector.connect(fixture.parameters, new TerminalSize(80, 24), _ -> {})) {
+                var response = session.tmuxTimeout(SshTmuxTimeout.cancel(TMUX_GENERATION));
+                assertThat(response.status()).isEqualTo(SshTmuxTimeout.Status.CANCELLED);
+                assertThat(fixture.authenticated).hasValue(1);
+                assertThat(fixture.companionTransport.get()).isSameAs(fixture.shellTransport.get()).isNotNull();
+                assertThat(fixture.companionTerminal.get()).isNull();
+            }
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"unknown", "matching", "changed"})
@@ -406,6 +422,9 @@ class SshPurposeConnectionTest {
         private final CountDownLatch commandStarted = new CountDownLatch(1);
         private final CountDownLatch commandDestroyed = new CountDownLatch(1);
         private final CountDownLatch transportClosed = new CountDownLatch(1);
+        private final AtomicReference<Session> shellTransport = new AtomicReference<>();
+        private final AtomicReference<Session> companionTransport = new AtomicReference<>();
+        private final AtomicReference<String> companionTerminal = new AtomicReference<>();
         private final SshConnectionParameters parameters;
         private final String userFingerprint;
         private final String hostFingerprint;
@@ -514,9 +533,16 @@ class SshPurposeConnectionTest {
             @Override
             public void start(ChannelSession channel, Environment environment) throws IOException {
                 commandStarted.countDown();
+                if (command.isEmpty()) shellTransport.set(channel.getSession());
                 if (exitOnStart) {
                     if ("whoami".equals(command)) {
                         output.write((ACCOUNT + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                        output.flush();
+                    }
+                    if (command.equals(SshTmuxTimeout.cancel(TMUX_GENERATION).command())) {
+                        companionTransport.set(channel.getSession());
+                        companionTerminal.set(environment.getEnv().get("TERM"));
+                        output.write("audatty-timeout-1 cancelled\n".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
                         output.flush();
                     }
                     callback.onExit(0);

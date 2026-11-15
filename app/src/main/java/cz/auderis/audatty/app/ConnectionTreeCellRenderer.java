@@ -47,6 +47,9 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         if (userObject instanceof ActiveSessionNode session && !session.shellTimeoutDiagnostic.isBlank()) {
             timeout += " · " + session.shellTimeoutDiagnostic;
         }
+        if (userObject instanceof ActiveSessionNode session && session.armedTmuxPanes > 0) {
+            timeout += " · " + ShellTimeout.describeArmed(session.armedTmuxPanes);
+        }
         getAccessibleContext().setAccessibleName(userObject instanceof ActiveSessionNode session
                 ? session.displayLabel() + " · " + session.appearance().accessibleEnvironment() + " · " + session.stateLabel()
                     + timeout

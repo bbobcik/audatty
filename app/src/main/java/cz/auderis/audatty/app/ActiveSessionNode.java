@@ -36,6 +36,7 @@ final class ActiveSessionNode {
     ShellTimeout.Warning timeoutWarning;
     boolean timeoutWarningInBackground;
     boolean shellHoldAvailable;
+    long armedTmuxPanes;
     String shellTimeoutDiagnostic = "";
     JDialog liveCommunicationDialog;
 

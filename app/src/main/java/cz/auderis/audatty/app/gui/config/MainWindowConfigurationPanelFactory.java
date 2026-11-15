@@ -545,6 +545,8 @@ public final class MainWindowConfigurationPanelFactory {
         var duration = timeoutSeconds();
         var action = new JTextField(18);
         var sound = new JCheckBox("Play a sound when a background session needs attention");
+        var detached = new JCheckBox("Protect tmux while disconnected");
+        detached.setToolTipText("Install the tmux Timeout Companion and attach with audatty_tmux.");
         var panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
         panel.add(inherit, "span, wrap");
         addTimeoutField(panel, "Timeout source", source);
@@ -555,6 +557,7 @@ public final class MainWindowConfigurationPanelFactory {
         addTimeoutField(panel, "Bash hold function", action);
         action.setToolTipText("Use default for the built-in hold, or enter the name of a reviewed Bash function.");
         panel.add(sound, "span, wrap");
+        panel.add(detached, "span, wrap");
         panel.add(new JLabel("Install the Shell Timeout snippet on the server after changing the hold duration or function."),
                 "span, wmin 0, wrap");
 
@@ -567,6 +570,7 @@ public final class MainWindowConfigurationPanelFactory {
             duration.setEnabled(edit);
             action.setEnabled(edit);
             sound.setEnabled(edit);
+            detached.setEnabled(edit);
         };
         var reload = (Runnable) () -> {
             var own = current.get().shellTimeout();
@@ -579,10 +583,12 @@ public final class MainWindowConfigurationPanelFactory {
             duration.setValue(value.holdSeconds());
             action.setText(value.action());
             sound.setSelected(value.backgroundSound());
+            detached.setSelected(value.protectDetachedTmux());
             availability.run();
         };
         inherit.addActionListener(event -> availability.run());
         source.addActionListener(event -> availability.run());
+        reload.run();
         model.registerDraft(tab, () -> {
             ShellTimeoutSettings value = null;
             if (!inherit.isSelected()) {
@@ -590,17 +596,26 @@ public final class MainWindowConfigurationPanelFactory {
                 value = new ShellTimeoutSettings(mode,
                         mode == ShellTimeoutSettings.Source.FIXED ? timeoutValue(fixed) : 0, timeoutValue(warning),
                         (ShellTimeoutSettings.Hold) automatic.getSelectedItem(), timeoutValue(duration),
-                        action.getText().strip(), sound.isSelected(), false);
+                        action.getText().strip(), sound.isSelected(), detached.isSelected());
             }
             var override = value;
             return draft -> draft.editTerminal(terminal -> terminal.withShellTimeout(override));
         }, reload, inherit, source, (JSpinner.DefaultEditor) fixed.getEditor(), (JSpinner.DefaultEditor) warning.getEditor(),
-                automatic, (JSpinner.DefaultEditor) duration.getEditor(), action, sound);
+                automatic, (JSpinner.DefaultEditor) duration.getEditor(), action, sound, detached);
         return panel;
     }
 
     private static JSpinner timeoutSeconds() {
-        return new JSpinner(new SpinnerNumberModel(1, 1, ShellTimeoutSettings.MAX_SECONDS, 1));
+        var spinner = new JSpinner(new SpinnerNumberModel(1, 1, ShellTimeoutSettings.MAX_SECONDS, 1));
+        var field = ((JSpinner.DefaultEditor) spinner.getEditor()).getTextField();
+        watchProblem(field, () -> {
+            try {
+                return field.getFormatter().stringToValue(field.getText());
+            } catch (java.text.ParseException invalid) {
+                throw new IllegalArgumentException("Enter a duration from 1 to 86400 seconds.");
+            }
+        });
+        return spinner;
     }
 
     private static int timeoutValue(JSpinner spinner) {

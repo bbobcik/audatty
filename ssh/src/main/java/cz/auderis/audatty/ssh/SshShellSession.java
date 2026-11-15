@@ -19,6 +19,10 @@ public interface SshShellSession extends Closeable {
         return Optional.empty();
     }
 
+    default SshTmuxTimeout.Response tmuxTimeout(SshTmuxTimeout.Request request) throws IOException {
+        return SshTmuxTimeout.Response.unavailable();
+    }
+
     void write(byte[] bytes) throws IOException;
 
     void resize(TerminalSize size) throws IOException;

@@ -33,6 +33,7 @@ public final class MainMenuFactory {
             Action manageTagsAction,
             Action editTagsAction,
             Action tagRelationshipsAction,
+            Action tagTimeoutAction,
             Action renameGroupAction,
             Action moveGroupAction,
             Action removeGroupAction,
@@ -73,7 +74,7 @@ public final class MainMenuFactory {
         connections.addSeparator();
         connections.add(menu("Profiles and Groups", actions.addServer(), actions.addGroup(), actions.duplicateNode(),
                 renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown(), removeGroupAction, actions.removeProfile()));
-        connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction));
+        connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction));
         addItems(connections, environmentAction, fileInventoryAction);
 
         var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.closeSession(), actions.sftp(), actions.detachSession());

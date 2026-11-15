@@ -689,6 +689,7 @@ public final class MainWindowFactory {
         final Action manageTagsAction = action("Manage Connection Tags…", () -> manageConnectionTags(frame, frame));
         final Action editTagsAction = action("Edit Selected Tags…", () -> editSelectedConnectionTags(frame));
         final Action tagRelationshipsAction = action("Tag Relationships…", () -> manageTagRelationships(frame));
+        final Action tagTimeoutAction = action("Copy Shell Timeout to Tagged Profiles…", () -> copyTimeoutToTag(frame));
         final Action renameGroupAction = action("Rename Group…", () -> renameConnectionGroup(frame));
         final Action moveGroupAction = action("Move to Group…", () -> moveConnectionItem(frame));
         final Action removeGroupAction = action("Remove Group…", () -> removeConnectionGroup(frame));
@@ -720,6 +721,7 @@ public final class MainWindowFactory {
                 manageTagsAction,
                 editTagsAction,
                 tagRelationshipsAction,
+                tagTimeoutAction,
                 renameGroupAction,
                 moveGroupAction,
                 removeGroupAction,
@@ -3104,9 +3106,11 @@ public final class MainWindowFactory {
                 + (signals ? "  ·  Inspect session" : "");
         String timeout = session.shellTimeoutDiagnostic;
         if (!timeout.isBlank()) text = timeout;
-        statusBarPanel.setStatus(text, timeout.isBlank() ? icon : WorkspaceIcon.WAITING,
-                timeout.isBlank() ? session.status.displayText() + " | " + session.coordinator.executionContext().statusText() : timeout);
+        String details = session.status.displayText() + " | " + session.coordinator.executionContext().statusText();
+        if (session.armedTmuxPanes > 0) details += " | " + ShellTimeout.describeArmed(session.armedTmuxPanes);
+        statusBarPanel.setStatus(text, timeout.isBlank() ? icon : WorkspaceIcon.WAITING, timeout.isBlank() ? details : timeout);
     }
+
 
     private ExecutionContext.Environment localEnvironment(ServerNode server) {
         if (!server.persisted() && "internal".equals(server.sourceId())) {
@@ -3348,6 +3352,70 @@ public final class MainWindowFactory {
         }
         configurationProblem(frame, "Edit tags", "NO_SAVED_TARGET",
                 "Select a saved profile or group in the connection tree, then choose Edit Selected Tags.");
+    }
+
+    private void copyTimeoutToTag(JFrame frame) {
+        if (!canLeaveEditor()) return;
+        var selected = selectedUserObject().orElse(null);
+        var source = switch (selected) {
+            case ServerNode server when !server.isTemporary() -> effectiveSettings(server).terminalPreferences().shellTimeout();
+            case GroupNode group -> group.terminalPreferences().applyTo(ancestorTerminalPreferences(group)).shellTimeout();
+            case null, default -> null;
+        };
+        if (source == null) {
+            configurationProblem(frame, "Copy shell timeout", "NO_TIMEOUT_SOURCE",
+                    "Select a saved profile or group to copy its effective Shell Timeout settings.");
+            return;
+        }
+        var base = settings;
+        var tags = base.configurationTree().organization().tags();
+        if (tags.isEmpty()) {
+            configurationProblem(frame, "Copy shell timeout", "NO_TAGS", "Create a tag and assign it to the destination profiles.");
+            return;
+        }
+        var choices = new javax.swing.JComboBox<>(tags.stream().map(cz.auderis.audatty.settings.TagDefinition::label).toArray(String[]::new));
+        Object[] select = {"Review Profiles", "Cancel"};
+        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{"Copy the selected profile or group’s Shell Timeout settings to profiles with this tag.", choices},
+                "Copy Shell Timeout", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, select, select[0]) != 0) return;
+        if (settings != base) {
+            configurationProblem(frame, "Copy shell timeout", "EDIT_STALE", "The configuration changed. Review the current settings and try again.");
+            return;
+        }
+        var tag = tags.get(choices.getSelectedIndex());
+        var memberships = base.configurationTree().organization().membershipIndex();
+        var updated = new LinkedHashMap<ServerNode, SavedServerProfile>();
+        var tree = base.configurationTree();
+        for (var server : configurationServers()) {
+            var key = connectionNodeKey(server);
+            var identity = new EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId());
+            if (!memberships.profileTags(identity).contains(tag.id()) || !isEditableVisualProfile(server)) continue;
+            var previous = server.profile();
+            var replacement = previous.withTerminalPreferences(previous.terminalPreferences().withShellTimeout(source));
+            if (previous.equals(replacement)) continue;
+            tree = server.persisted() ? GroupEdits.replaceProfile(tree, identity, previous, replacement)
+                    : withImportedProfileOverlay(tree, server, replacement);
+            updated.put(server, replacement);
+        }
+        if (updated.isEmpty()) {
+            configurationProblem(frame, "Copy shell timeout", "NO_TIMEOUT_DESTINATIONS",
+                    "Choose a tag with editable profiles whose Shell Timeout settings need to change.");
+            return;
+        }
+        Object[] apply = {"Apply to " + updated.size() + (updated.size() == 1 ? " Profile" : " Profiles"), "Cancel"};
+        var names = new javax.swing.JList<>(updated.values().stream().map(SavedServerProfile::name).toArray(String[]::new));
+        names.setVisibleRowCount(Math.min(updated.size(), 8));
+        if (ResizableOptionPane.showOptionDialog(frame,
+                new Object[]{"Replace the Shell Timeout settings for these profiles?", new javax.swing.JScrollPane(names)},
+                "Review Shell Timeout Changes", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, apply, apply[1]) != 0) return;
+        commitConnectionEdit(frame, frame, base, tree, () -> {
+            updated.forEach((server, profile) -> {
+                server.profile(profile);
+                var node = findNode(server);
+                if (node != null) treeModel.nodeChanged(node);
+            });
+            refreshOpenTerminalVisuals();
+            showSelectedNode(frame);
+        });
     }
 
     private void revealConnectionNode(DefaultMutableTreeNode node) {
@@ -4627,30 +4695,39 @@ public final class MainWindowFactory {
                 session.timeoutWarningInBackground = false;
             } else if (session.timeoutWarning == null && !foreground) {
                 session.timeoutWarningInBackground = true;
-                if (session.coordinator.shellTimeoutSettings().backgroundSound()) Toolkit.getDefaultToolkit().beep();
+                if (!displayAsleep && session.coordinator.shellTimeoutSettings().backgroundSound()) Toolkit.getDefaultToolkit().beep();
             } else if (session.timeoutWarningInBackground && foreground) {
                 session.timeoutWarningInBackground = false;
                 session.coordinator.acknowledgeShellTimeout();
             }
-            if (!session.isRetiring()) session.coordinator.runAutomaticShellHold(displayAsleep);
+            boolean alarmWasShown = warning != null && session.timeoutWarning != null;
+            if (!session.isRetiring() && (alarmWasShown
+                    || session.coordinator.shellTimeoutSettings().hold()
+                    == cz.auderis.audatty.settings.ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP)) {
+                session.coordinator.runAutomaticShellHold(displayAsleep);
+            }
             boolean available = !session.isRetiring() && session.coordinator.canHoldShell();
             if (available != session.shellHoldAvailable) {
                 session.shellHoldAvailable = available;
                 session.view().refreshTools();
             }
             String message = session.coordinator.shellTimeoutDiagnostic();
-            boolean changed = !java.util.Objects.equals(warning, session.timeoutWarning);
+            long armed = session.coordinator.armedTmuxPanes();
+            boolean protectionChanged = armed != session.armedTmuxPanes;
+            boolean changed = !java.util.Objects.equals(warning, session.timeoutWarning) || protectionChanged;
             if (changed) {
                 session.timeoutWarning = warning;
+                session.armedTmuxPanes = armed;
                 session.view().setShellTimeout(warning == null ? null : warning.text(),
-                        warning == null ? null : ShellTimeout.describe(warning));
+                        warning == null ? null : ShellTimeout.describe(warning)
+                                + (armed > 0 ? " · " + ShellTimeout.describeArmed(armed) : ""));
             }
             if (changed || !message.equals(session.shellTimeoutDiagnostic)) {
                 boolean diagnosticChanged = !message.equals(session.shellTimeoutDiagnostic);
                 session.shellTimeoutDiagnostic = message;
                 var row = findNode(session);
                 if (row != null) treeModel.nodeChanged(row);
-                if (diagnosticChanged && workspaceOwner == session) updateStatus(session);
+                if ((diagnosticChanged || protectionChanged) && workspaceOwner == session) updateStatus(session);
             }
         }
         holdShellAction.setEnabled(selectedSession().map(session -> session.shellHoldAvailable).orElse(false));

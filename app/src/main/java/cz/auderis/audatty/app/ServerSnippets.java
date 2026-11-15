@@ -19,6 +19,7 @@ final class ServerSnippets {
     enum Task {
         SHELL_INTEGRATION("Enable AudaTTY Shell Integration"),
         SHELL_TIMEOUT("Set Up Shell Timeout"),
+        TMUX_TIMEOUT("Install tmux Timeout Companion"),
         ANSI_PROMPT("Apply Color Prompt Preset"),
         PUBLIC_KEY("Install SSH Public Key"),
         SUDO_ASKPASS("Enable sudo Askpass");
@@ -50,6 +51,10 @@ final class ServerSnippets {
                 if (shell != Shell.BASH) throw new IOException("Choose Bash for the Shell Timeout snippet.");
                 yield expand(load("timeout.bash"), Map.of("ACTION", quotePosix(timeout.action()),
                         "HOLD_SECONDS", Integer.toString(timeout.holdSeconds())));
+            }
+            case TMUX_TIMEOUT -> {
+                if (shell != Shell.BASH) throw new IOException("Choose Bash for the tmux Timeout Companion.");
+                yield expand(load("tmux-timeout.sh"), Map.of("COMPANION", load("tmux-timeout.py").stripTrailing()));
             }
             case ANSI_PROMPT -> load("prompt." + extension);
             case SUDO_ASKPASS -> {

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted for direct shells and tmux countdowns.
+Accepted for direct shells and optional tmux timeout protection.
 
 ## Context
 
@@ -43,5 +43,11 @@ The default hold uses a finite Bash `read -t` and the reviewed named-function va
 ## Consequences
 
 Per-pane countdowns show observed prompt reports while attached to tmux.
-Tmux input targeting and detached protection require owner and pane verification over a separate channel.
+An optional per-account helper links the tmux client process and PTY to its SSH connection.
+The app sends typed requests over no-PTY channels on the same verified SSH transport.
+The helper checks the real tmux client, server, pane, prompt and local policy before it acts.
+The attached handshake uses a one-time server permit that expires within 500 milliseconds, and AudaTTY accepts readiness only during the first second of its input guard.
+The detached worker holds at most one lease per pane and prompt and needs the tmux server to have zero attached clients when it probes and dispatches.
+The worker checks the lease again immediately before dispatch.
+Explicit cancellation acquires the same final dispatch lock and acknowledges that it has removed the pending leases.
 The remaining native tmux roadmap in ADR 0018 stays outside this protocol.

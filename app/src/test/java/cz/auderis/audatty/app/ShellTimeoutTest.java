@@ -9,6 +9,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ShellTimeoutTest {
     @Test
+    void automaticHoldForAShortWarningWaitsForTheWarningWindow() {
+        var state = new ShellTimeout();
+        var policy = new ShellTimeoutSettings(null, 0, 3, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
+                900, "default", false, false);
+        state.receive(direct(PROMPT, 1), 0, policy);
+        assertThat(state.candidate(295, policy, false)).isNull();
+        assertThat(state.candidate(297, policy, false)).isNotNull();
+        state.acknowledgeDirect(298, policy);
+        assertThat(state.candidate(299, policy, false)).isNull();
+    }
+
+    @Test
     void roundsWarningsAndAcknowledgesOnlyTheSamePrompt() {
         var state = new ShellTimeout();
         var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
