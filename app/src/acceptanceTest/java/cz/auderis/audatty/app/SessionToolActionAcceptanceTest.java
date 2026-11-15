@@ -29,13 +29,7 @@ class SessionToolActionAcceptanceTest {
                 @Override public void close() { }
             };
         })) {
-            edt(() -> {
-                var profile = app.profile("gateway").profile;
-                app.profile("gateway").profile(new cz.auderis.audatty.settings.SavedServerProfile(profile.id(), profile.name(),
-                        profile.host(), profile.port(), profile.username(),
-                        cz.auderis.audatty.settings.SavedServerAuthentication.PUBLIC_KEY, "fixture-key", "",
-                        profile.terminalPreferences()));
-            });
+            app.useFixturePublicKey("gateway");
             app.open("gateway");
             await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             var shell = edt(() -> app.sessions().findFirst().orElseThrow());

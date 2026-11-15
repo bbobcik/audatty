@@ -1,8 +1,10 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.settings.SavedServerAuthentication;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JComboBox;
@@ -73,6 +75,48 @@ class ConfigurationDraftAcceptanceTest {
             await(() -> children(tabs(app)).filter(javax.swing.JLabel.class::isInstance)
                     .map(javax.swing.JLabel.class::cast).anyMatch(label -> "operator@staging.example.test:22".equals(label.getText())));
             assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(baseline);
+        }
+    }
+
+    private enum Rejection { INVALID_PORT, WRITE_FAILURE, REPLACED_PROFILE }
+
+    @ParameterizedTest
+    @EnumSource(Rejection.class)
+    void shouldKeepAllTabsDirtyAfterRejectedSave(Rejection rejection) throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            var originalProfile = edt(() -> app.profile("gateway").profile);
+            if (rejection == Rejection.WRITE_FAILURE) Files.writeString(app.settingsFile, "{");
+            byte[] previousSettings = Files.readAllBytes(app.settingsFile);
+            var tabs = edt(() -> tabs(app));
+            int connectionTab = edt(() -> tabs.indexOfTab("Connection"));
+            int authTab = edt(() -> tabs.indexOfTab("Authentication"));
+            edt(() -> {
+                tabs.setSelectedIndex(connectionTab);
+                textField(tabs, originalProfile.host()).setText("draft.example.test");
+                if (rejection == Rejection.INVALID_PORT) {
+                    textField(tabs, Integer.toString(originalProfile.port())).setText("65536");
+                }
+                tabs.setSelectedIndex(authTab);
+                authenticationField(tabs).setSelectedItem(SavedServerAuthentication.PASSWORD);
+            });
+            if (rejection == Rejection.REPLACED_PROFILE) app.replaceFixtureHost("gateway");
+            var publishedProfile = edt(() -> app.profile("gateway").profile);
+            SwingUtilities.invokeLater(() -> saveButton(app).doClick(0));
+            var feedback = app.dialog(rejection == Rejection.INVALID_PORT ? "Check Configuration" : "Save configuration");
+            app.answer(feedback, "OK");
+            await(() -> !feedback.isShowing());
+            edt(() -> {
+                assertThat(app.profile("gateway").profile).isEqualTo(publishedProfile);
+                if (rejection == Rejection.INVALID_PORT) assertThat(tabs.getSelectedIndex()).isEqualTo(connectionTab);
+                assertThat(tabs.getTitleAt(connectionTab)).isEqualTo("Connection *");
+                assertThat(tabs.getTitleAt(authTab)).isEqualTo("Authentication *");
+                tabs.setSelectedIndex(authTab);
+                assertThat(authenticationField(tabs).getSelectedItem()).isEqualTo(SavedServerAuthentication.PASSWORD);
+                tabs.setSelectedIndex(connectionTab);
+                assertThat(textField(tabs, "draft.example.test").getText()).isEqualTo("draft.example.test");
+            });
+            assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(previousSettings);
         }
     }
 

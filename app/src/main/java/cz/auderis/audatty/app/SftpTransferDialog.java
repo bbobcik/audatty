@@ -240,34 +240,32 @@ final class SftpTransferDialog {
                 loadLocal.run();
             }
         });
-        download.addActionListener(event -> {
-            if (!download.isEnabled()) return;
+        Function<Boolean, Optional<TransferRequest>> downloadRequest = replace -> {
+            if (!download.isEnabled()) return Optional.empty();
             var row = entries.getSelectedValue();
-            var destination = localPane.current().orElseThrow().path();
-            boolean replace = overwrite.isSelected();
-            if (confirmOverwrite(dialog, replace, row.path(), destination.resolve(row.name()).toString())
-                    && row == entries.getSelectedValue()) {
-                download(parameters, controls, row, destination, replace, loadLocal);
+            return Optional.of(transferRequest(row.name(), ignored -> row.path(), replace));
+        };
+        download.addActionListener(event -> downloadRequest.apply(overwrite.isSelected()).ifPresent(request -> {
+            if (confirmOverwrite(dialog, request.overwrite(), request.remoteFile(), request.localFile().toString())
+                    && downloadRequest.apply(request.overwrite()).filter(request::equals).isPresent()) {
+                download(parameters, controls, request, loadLocal);
             }
-        });
-        new SftpDownloadDrag(entries, downloadDrop, () -> {
-            return download.isEnabled() ? localPane.current().map(SftpPaneState.Listing::path) : Optional.empty();
-        }, (entry, destination) -> download(parameters, controls, entry, destination, false, loadLocal));
+        }));
+        new SftpDownloadDrag<>(entries, downloadDrop, () -> downloadRequest.apply(false),
+                request -> download(parameters, controls, request, loadLocal));
         entries.setDragEnabled(true);
         upload.addActionListener(event -> {
             if (!upload.isEnabled()) return;
             File selected = localEntries.getSelectedValue();
             if (selected != null && selected.isFile()) {
-                String fileName = selected.getName();
-                Path localPath = localPane.current().orElseThrow().path().resolve(fileName);
-                final String remoteDirectoryName = remotePane.current().orElseThrow().path();
-                String remotePath = child(remoteDirectoryName, fileName);
-                boolean replace = overwrite.isSelected();
-                if (!confirmOverwrite(dialog, replace, localPath.toString(), remotePath)
-                        || selected != localEntries.getSelectedValue()) return;
-                startTransfer(controls, SftpTransferActivity.started("UPLOAD", replace),
-                        "Uploading " + fileName + "...", load,
-                        listener -> transferService.upload(parameters, localPath, remotePath, replace, listener));
+                var request = transferRequest(selected.getName(), directory -> child(directory, selected.getName()),
+                        overwrite.isSelected());
+                if (!confirmOverwrite(dialog, request.overwrite(), request.localFile().toString(), request.remoteFile())
+                        || !upload.isEnabled() || selected != localEntries.getSelectedValue()
+                        || !localPane.isCurrent(request.localGeneration()) || !remotePane.isCurrent(request.remoteGeneration())) return;
+                startTransfer(controls, SftpTransferActivity.started("UPLOAD", request.overwrite()),
+                        "Uploading " + request.fileName() + "...", load,
+                        listener -> transferService.upload(parameters, request.localFile(), request.remoteFile(), request.overwrite(), listener));
             }
         });
         cancel.addActionListener(event -> {
@@ -310,16 +308,19 @@ final class SftpTransferDialog {
         dialog.setVisible(true);
     }
 
-    private boolean confirmOverwrite(JDialog owner, boolean overwrite, String from, String to) {
-        if (!overwrite) return true;
+    private TransferRequest transferRequest(String fileName, Function<String, String> resolveRemoteFile, boolean overwrite) {
         var remote = remotePane.current().orElseThrow();
         var local = localPane.current().orElseThrow();
+        return new TransferRequest(local.path(), fileName, resolveRemoteFile.apply(remote.path()), overwrite,
+                local.generation(), remote.generation());
+    }
+
+    private static boolean confirmOverwrite(JDialog owner, boolean overwrite, String from, String to) {
+        if (!overwrite) return true;
         Object[] choices = { "Overwrite", "Cancel" };
-        int choice = cz.auderis.audatty.app.gui.dialog.ResizableOptionPane.showOptionDialog(owner,
+        return cz.auderis.audatty.app.gui.dialog.ResizableOptionPane.showOptionDialog(owner,
                 "Copy " + from + "\nto " + to + " and replace an existing file?", "Review overwrite",
-                javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, choices, choices[1]);
-        return choice == 0 && !closed && activeTransfer == null
-                && remotePane.isCurrent(remote.generation()) && localPane.isCurrent(local.generation());
+                javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) == 0;
     }
 
     private static void addDirectoryRow(JPanel pane, String title, JTextField path, JButton refresh) {
@@ -370,11 +371,16 @@ final class SftpTransferDialog {
         });
     }
 
-    private void download(SshConnectionParameters parameters, TransferControls controls, SftpFileEntry selected,
-                          Path destination, boolean overwrite, Runnable refresh) {
-        startTransfer(controls, SftpTransferActivity.started("DOWNLOAD", overwrite),
-                "Downloading " + selected.name() + "...", refresh,
-                listener -> transferService.download(parameters, selected.path(), destination, selected.name(), overwrite, listener));
+    private void download(SshConnectionParameters parameters, TransferControls controls, TransferRequest request, Runnable refresh) {
+        startTransfer(controls, SftpTransferActivity.started("DOWNLOAD", request.overwrite()),
+                "Downloading " + request.fileName() + "...", refresh,
+                listener -> transferService.download(parameters, request.remoteFile(), request.localDirectory(), request.fileName(),
+                        request.overwrite(), listener));
+    }
+
+    record TransferRequest(Path localDirectory, String fileName, String remoteFile, boolean overwrite,
+                           long localGeneration, long remoteGeneration) {
+        Path localFile() { return localDirectory.resolve(fileName); }
     }
 
     private void loadDirectory(SshConnectionParameters parameters, String directory, JLabel status) {

@@ -13,6 +13,7 @@ import javax.swing.SwingUtilities;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -60,6 +61,30 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             var logs = edt(() -> app.sessions().filter(n -> "logs".equals(n.roleLabel())).findFirst().orElseThrow());
             assertThat(edt(() -> app.factory.windowFor(logs))).isNotSameAs(app.frame);
             assertThat(edt(previous.view()::isShowing)).isTrue();
+            app.answer(result, "OK");
+        }
+    }
+
+    @Test
+    void shouldRejectAPendingSlotWhenItsProfileChangesDuringReview() throws Exception {
+        var connectorCalls = new AtomicInteger();
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
+            connectorCalls.incrementAndGet();
+            throw new AssertionError("An obsolete layout review must not open a connection");
+        })) {
+            var layout = new WorkspaceLayout(List.of(new WorkspaceLayout.Slot("control", "server:internal:gateway", null)),
+                    "control", null, null, UiLayoutSettings.ChromeVisibility.defaults(), null, 280);
+            SwingUtilities.invokeLater(() -> app.factory.restoreWorkspaceLayout(app.frame, "Operations", layout));
+            app.answer(app.dialog("Restore Workspace Layout"), "Review Connections");
+            var review = app.dialog("Open Saved Connection");
+            app.replaceFixtureHost("gateway");
+            app.answer(review, "Connect");
+            app.answer(app.dialog("Open saved connection"), "OK");
+            var result = app.dialog("Workspace Restore Result");
+            assertThat(edt(() -> children(result).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                    .findFirst().orElseThrow().getText())).contains("control · profile changed during review");
+            assertThat(connectorCalls.get()).isZero();
+            assertThat(edt(() -> app.sessions().count())).isZero();
             app.answer(result, "OK");
         }
     }

@@ -25,7 +25,7 @@ class ConnectionTreeActionAcceptanceTest {
     @TempDir Path home;
 
     @ParameterizedTest
-    @ValueSource(strings = {"Enter", "Profile button", "Row popup"})
+    @ValueSource(strings = {"Enter", "Profile button", "Row popup", "Stale row"})
     void shouldReviewTheExactProfileFromEveryLaunchSurface(String surface) throws Exception {
         var connected = new ConcurrentLinkedQueue<String>();
         try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
@@ -41,7 +41,8 @@ class ConnectionTreeActionAcceptanceTest {
             SwingUtilities.invokeLater(() -> {
                 var tree = app.factory.connectionTree;
                 switch (surface) {
-                    case "Enter" -> tree.getActionMap().get("activate-row").actionPerformed(new ActionEvent(tree, 0, "activate-row"));
+                    case "Enter", "Stale row" -> tree.getActionMap().get("activate-row")
+                            .actionPerformed(new ActionEvent(tree, 0, "activate-row"));
                     case "Profile button" -> buttons(app.frame).filter(button -> "Open Session…".equals(button.getText()))
                             .findFirst().orElseThrow().doClick(0);
                     default -> {
@@ -61,6 +62,13 @@ class ConnectionTreeActionAcceptanceTest {
             assertThat(edt(() -> children(review).filter(JTextField.class::isInstance).map(JTextField.class::cast)
                     .findFirst().orElseThrow().getText())).isEqualTo("operator@staging.example.test:22");
             assertThat(connected).isEmpty();
+            if (surface.equals("Stale row")) {
+                app.replaceFixtureHost("staging");
+                app.answer(review, "Connect");
+                app.answer(app.dialog("Open saved connection"), "OK");
+                assertThat(connected).isEmpty();
+                return;
+            }
             app.answer(review, "Connect");
             await(() -> connected.contains("staging.example.test"));
             assertThat(connected).containsExactly("staging.example.test");

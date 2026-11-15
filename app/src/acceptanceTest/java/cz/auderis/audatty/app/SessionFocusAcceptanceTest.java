@@ -99,6 +99,29 @@ class SessionFocusAcceptanceTest {
         }
     }
 
+    @Test
+    void shouldParkKeyboardOnALocalControlDuringAuthorizedSelectionInCompactMode() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> session(1, new ConcurrentLinkedQueue<>()))) {
+            app.open("gateway");
+            await(() -> ready(app).size() == 1);
+            var first = edt(() -> ready(app).getFirst());
+            edt(() -> new SwingSessionLifecycleDelegate(app.factory, app.frame)
+                    .run(AppMcpSessionLifecycleService.Action.OPEN, "staging", "", () -> true));
+            await(() -> ready(app).size() == 2);
+            var second = edt(() -> ready(app).getLast());
+            edt(() -> {
+                menuItem(app.frame, "Compact Mode").doClick(0);
+                app.factory.activateSession(first, true);
+            });
+            await(() -> !app.factory.connectionTree.isShowing() && focusOwner() == first.terminalPanel);
+            edt(() -> new SwingSessionLifecycleDelegate(app.factory, app.frame)
+                    .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id, () -> true));
+            await(() -> second.view().isShowing()
+                    && focusOwner() instanceof cz.auderis.audatty.app.gui.shell.WorkspacePanel);
+            assertThat(edt(() -> cue(second, "Keyboard input elsewhere"))).isTrue();
+        }
+    }
+
     private static boolean cue(ActiveSessionNode session, String text) {
         return children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                 .anyMatch(label -> text.equals(label.getText()));

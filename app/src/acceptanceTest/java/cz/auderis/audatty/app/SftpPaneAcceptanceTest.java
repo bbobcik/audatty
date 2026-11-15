@@ -11,10 +11,13 @@ import javax.swing.JTextField;
 import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -70,7 +73,80 @@ class SftpPaneAcceptanceTest {
         }
     }
 
-    private static final class RecordingSftp implements SftpTransferService {
+    @Test
+    void shouldKeepObsoleteResultsOutOfTheVisibleRemotePane() throws Exception {
+        var oldStarted = new CountDownLatch(1);
+        var allowOld = new CountDownLatch(1);
+        var newStarted = new CountDownLatch(1);
+        var allowNew = new CountDownLatch(1);
+        var fresh = new SftpFileEntry("new.txt", "/new/new.txt", false, 4, Instant.EPOCH);
+        var service = new RecordingSftp() {
+            @Override public List<SftpFileEntry> list(SshConnectionParameters parameters, String directory) {
+                return switch (directory) {
+                    case "/old" -> {
+                        oldStarted.countDown();
+                        release(allowOld);
+                        yield List.of(new SftpFileEntry("old.txt", "/old/old.txt", false, 4, Instant.EPOCH));
+                    }
+                    case "/new" -> {
+                        newStarted.countDown();
+                        release(allowNew);
+                        yield List.of(fresh);
+                    }
+                    default -> List.of();
+                };
+            }
+        };
+        var owner = edt(() -> new JFrame());
+        try {
+            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+                    new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
+                    Optional.empty(), Optional::empty));
+            var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
+            var remote = edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                    .findFirst().orElseThrow());
+            var files = edt(() -> children(dialog).filter(JList.class::isInstance).map(JList.class::cast)
+                    .findFirst().orElseThrow());
+            var download = edt(() -> buttons(dialog).filter(b -> "Download".equals(b.getText())).findFirst().orElseThrow());
+            edt(() -> navigate(remote, "/old"));
+            assertThat(oldStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            edt(() -> navigate(remote, "/new"));
+            allowOld.countDown();
+            assertThat(newStarted.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(edt(() -> files.getModel().getSize())).isZero();
+            assertThat(edt(download::isEnabled)).isFalse();
+            allowNew.countDown();
+            await(() -> files.getModel().getSize() == 1);
+            assertThat(edt(() -> files.getModel().getElementAt(0))).isEqualTo(fresh);
+            assertThat(service.uploaded).isEmpty();
+        } finally {
+            allowOld.countDown();
+            allowNew.countDown();
+            edt(() -> {
+                for (var window : owner.getOwnedWindows()) window.dispose();
+                owner.dispose();
+            });
+        }
+    }
+
+    private static void navigate(JTextField field, String directory) {
+        field.setText(directory);
+        field.postActionEvent();
+    }
+
+    private static void release(CountDownLatch latch) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadline) {
+            try {
+                if (latch.await(deadline - System.nanoTime(), TimeUnit.NANOSECONDS)) return;
+            } catch (InterruptedException ignored) {
+                // Model an old directory request that still returns after cancellation.
+            }
+        }
+        throw new AssertionError("Directory request did not receive a result");
+    }
+
+    private static class RecordingSftp implements SftpTransferService {
         final List<String> requests = new CopyOnWriteArrayList<>();
         final List<String> uploaded = new CopyOnWriteArrayList<>();
 

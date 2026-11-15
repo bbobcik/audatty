@@ -16,6 +16,7 @@ public final class WorkspacePanel extends JPanel {
     @Inject
     public WorkspacePanel() {
         super(new MigLayout("insets 0, fill", "[0,grow,fill]", "[0,grow,fill]"));
+        setFocusable(true);
     }
 
     /**

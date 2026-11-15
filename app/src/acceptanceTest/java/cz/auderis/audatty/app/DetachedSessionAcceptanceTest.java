@@ -5,12 +5,16 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import java.awt.KeyboardFocusManager;
 import java.awt.Window;
+import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowEvent;
 import java.nio.charset.StandardCharsets;
@@ -66,6 +70,33 @@ class DetachedSessionAcceptanceTest {
             await(() -> writes.contains("gateway.example.test:b"));
             assertThat(writes).containsExactly("staging.example.test:a", "gateway.example.test:b");
 
+            edt(() -> workspaceKey(KeyEvent.VK_O));
+            var detachedOverview = app.dialog("Session Overview");
+            app.answer(detachedOverview, "Cancel");
+            await(() -> !detachedOverview.isShowing() && currentFocus() == terminal);
+            edt(() -> workspaceKey(KeyEvent.VK_L));
+            await(() -> currentFocus() == app.factory.connectionTree);
+            assertThat(writes).containsExactly("staging.example.test:a", "gateway.example.test:b");
+
+            edt(() -> {
+                app.frame.toFront();
+                staging.terminalPanel.dispatchEvent(new java.awt.event.MouseEvent(staging.terminalPanel,
+                        java.awt.event.MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, 8, 8, 1, false,
+                        java.awt.event.MouseEvent.BUTTON1));
+            });
+            await(() -> currentFocus() == staging.terminalPanel);
+            edt(() -> type('c'));
+            await(() -> writes.contains("staging.example.test:c"));
+            assertThat(writes).containsExactly("staging.example.test:a", "gateway.example.test:b", "staging.example.test:c");
+            edt(() -> menuItem(app.frame, "Session Overview…").doClick(0));
+            var overview = app.dialog("Session Overview");
+            var committed = edt(() -> children(overview).filter(javax.swing.JList.class::isInstance)
+                    .map(javax.swing.JList.class::cast).findFirst().orElseThrow().getSelectedValue());
+            assertThat(committed).isInstanceOfSatisfying(cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow.Entry.class,
+                    entry -> assertThat(entry.id()).isEqualTo(staging.id));
+            app.answer(overview, "Cancel");
+            await(() -> !overview.isShowing());
+
             edt(() -> detached.dispatchEvent(new WindowEvent(detached, WindowEvent.WINDOW_CLOSING)));
             await(() -> !detached.isDisplayable() && SwingUtilities.getWindowAncestor(terminal) == app.frame);
             assertThat(edt(() -> app.factory.findSessionById(original.id).orElseThrow())).isSameAs(original);
@@ -83,6 +114,55 @@ class DetachedSessionAcceptanceTest {
             app.answer(closePrompt(detachedAgain), "Yes");
             await(() -> closes.get() == 1 && !detachedAgain.isDisplayable() && app.factory.findNode(original) == null);
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepTheEditorDraftWhenHiddenAndWhenTheSessionReturns(boolean useWindowClose) throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) { throw new AssertionError("A draft must not send input"); }
+            @Override public void resize(TerminalSize size) { }
+            @Override public void close() { }
+        })) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            var session = edt(() -> app.sessions().findFirst().orElseThrow());
+            edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
+            var detached = edt(() -> app.factory.windowFor(session));
+            edt(() -> menuItem(detached, "Command Editor").doClick(0));
+            var editor = edt(() -> showingEditor(app.frame, detached));
+            edt(() -> {
+                editorText(editor).setText("unsent fixture text");
+                editor.dispatchEvent(new WindowEvent(editor, WindowEvent.WINDOW_CLOSING));
+            });
+            await(() -> !editor.isShowing());
+            edt(() -> menuItem(detached, "Command Editor").doClick(0));
+            assertThat(edt(() -> editorText(showingEditor(app.frame, detached)).getText()))
+                    .isEqualTo("unsent fixture text");
+
+            edt(() -> {
+                if (useWindowClose) detached.dispatchEvent(new WindowEvent(detached, WindowEvent.WINDOW_CLOSING));
+                else menuItem(detached, "Return Session to Main Window").doClick(0);
+            });
+            await(() -> !detached.isDisplayable() && app.factory.windowFor(session) == app.frame);
+            edt(() -> menuItem(app.frame, "Command Editor").doClick(0));
+            var returnedEditor = app.dialog("Command Editor");
+            assertThat(edt(() -> editorText(returnedEditor).getText())).isEqualTo("unsent fixture text");
+            assertThat(edt(() -> children(returnedEditor).filter(javax.swing.JLabel.class::isInstance)
+                    .map(javax.swing.JLabel.class::cast).map(javax.swing.JLabel::getText)
+                    .anyMatch(text -> text.startsWith("Target: " + session.displayLabel())))).isTrue();
+        }
+    }
+
+    private static JDialog showingEditor(JFrame... owners) {
+        return Arrays.stream(owners).flatMap(frame -> Arrays.stream(frame.getOwnedWindows()))
+                .filter(Window::isShowing).filter(JDialog.class::isInstance).map(JDialog.class::cast)
+                .filter(dialog -> "Command Editor".equals(dialog.getTitle())).findFirst().orElseThrow();
+    }
+
+    private static JTextArea editorText(JDialog editor) {
+        return children(editor).filter(JTextArea.class::isInstance).map(JTextArea.class::cast).findFirst().orElseThrow();
     }
 
     private static JDialog closePrompt(JFrame owner) throws Exception {
@@ -104,5 +184,12 @@ class DetachedSessionAcceptanceTest {
         var owner = currentFocus();
         KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(owner,
                 new KeyEvent(owner, KeyEvent.KEY_TYPED, System.currentTimeMillis(), 0, KeyEvent.VK_UNDEFINED, character));
+    }
+
+    private static void workspaceKey(int key) {
+        var owner = currentFocus();
+        KeyboardFocusManager.getCurrentKeyboardFocusManager().redispatchEvent(owner,
+                new KeyEvent(owner, KeyEvent.KEY_PRESSED, System.currentTimeMillis(),
+                        InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, key, KeyEvent.CHAR_UNDEFINED));
     }
 }

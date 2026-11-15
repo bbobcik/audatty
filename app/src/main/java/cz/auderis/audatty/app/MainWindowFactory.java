@@ -545,8 +545,13 @@ public final class MainWindowFactory {
         var originalSession = sessionBeforeOverview;
         focusBeforeOverview = null;
         sessionBeforeOverview = null;
-        if (previous != null && previous.isShowing() && sessionWorkspace.committedSession().orElse(null) == originalSession) {
-            SwingUtilities.invokeLater(previous::requestFocusInWindow);
+        if (previous != null) {
+            SwingUtilities.invokeLater(() -> {
+                if (!previous.isShowing() || sessionWorkspace.committedSession().orElse(null) != originalSession) return;
+                var owner = SwingUtilities.getWindowAncestor(previous);
+                if (owner != null && !owner.isFocused()) owner.toFront();
+                previous.requestFocusInWindow();
+            });
         }
     }
 
@@ -576,6 +581,8 @@ public final class MainWindowFactory {
         if (!shellPanel.chromeVisibility().manager()) {
             changeChrome(frame, prior -> new UiLayoutSettings.ChromeVisibility(true, prior.editingToolbar(), prior.detailedStatus()));
         }
+        frame.setExtendedState(frame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
+        if (!frame.isFocused()) frame.toFront();
         connectionTree.requestFocusInWindow();
     }
 
@@ -822,10 +829,25 @@ public final class MainWindowFactory {
      */
     private void showCommandEditor(JFrame frame) {
         log.info("Command editor requested");
+        var sessionEditor = selectedSession().map(session -> session.commandEditor);
+        if (sessionEditor.isPresent()) {
+            sessionEditor.get().showDialog();
+            return;
+        }
         if (commandEditorDialog == null) {
             commandEditorDialog = new CommandEditorDialog(frame, new InputTargetControl(this::selectedSession));
         }
         commandEditorDialog.showDialog();
+    }
+
+    private void showSessionCommandEditor(ActiveSessionNode session) {
+        if (!sessions.contains(session) || !shutdown.acceptsSessions()) return;
+        if (session.commandEditor == null) {
+            var target = new InputTargetControl(() -> findSessionById(session.id));
+            session.commandEditor = new CommandEditorDialog(mainFrame, target);
+            trackSessionDialog(session, session.commandEditor);
+        }
+        session.commandEditor.showDialog();
     }
 
     /**
@@ -1076,7 +1098,8 @@ public final class MainWindowFactory {
         var node = findNode(session);
         if (node == null || !sessions.contains(session)) return false;
         if (!requestKeyboardFocus && selectedSession().filter(previous -> previous != session && previous.terminalPanel.isFocusOwner()).isPresent()) {
-            connectionTree.requestFocusInWindow();
+            Component localFocus = connectionTree.isShowing() ? connectionTree : workspacePanel;
+            localFocus.requestFocusInWindow();
         }
         if (searchSession != session && searchSession != null && windowFor(searchSession) == mainFrame) closeFindDialog();
         workspaceOwner = session;
@@ -1220,12 +1243,17 @@ public final class MainWindowFactory {
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel::copyVisibleTextToClipboard));
         window.addSessionAction(workspaceAction("Paste", session.terminalPanel::pasteClipboardText));
         window.addSessionAction(workspaceAction("Find in Terminal", () -> showTerminalFindDialog(window, session)));
-        window.addSessionAction(workspaceAction("Command Editor", () ->
-                showCommandEditor(window, session, session.coordinator.captureInputTarget(), "")));
+        window.addSessionAction(workspaceAction("Command Editor", () -> showSessionCommandEditor(session)));
         window.addSessionAction(workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
         window.addSessionAction(workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
         window.addSessionAction(workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
         window.addSessionAction(workspaceAction("Command History…", () -> CommandNavigationDialog.show(window, session)));
+        var overview = workspaceAction("Session Overview…", () -> showSessionOverview(mainFrame));
+        var focusTree = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(mainFrame));
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "connection.focus-tree", KeyEvent.VK_L, focusTree);
+        window.addSessionAction(overview);
+        window.addSessionAction(focusTree);
     }
 
     private ConfigurationEditorPanel currentEditor() {
@@ -1860,8 +1888,8 @@ public final class MainWindowFactory {
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(windowFor(sessionNode), sessionNode, request, isCurrent));
         terminalPanel.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent event) {
-                if (SwingUtilities.isLeftMouseButton(event) && sessions.contains(sessionNode)
-                        && sessionWorkspace.detachedWindow(sessionNode).isPresent()) {
+                if (SwingUtilities.isLeftMouseButton(event) && sessionNode.terminalPanel.isShowing()
+                        && sessions.contains(sessionNode) && sessionWorkspace.committedSession().orElse(null) != sessionNode) {
                     commitSessionActivation(sessionNode);
                     refreshActionState();
                 }
@@ -2272,6 +2300,7 @@ public final class MainWindowFactory {
         if (closing != null) treeModel.nodeChanged(closing);
         var detached = sessionWorkspace.removeDetached(session);
         if (detached != null) detached.dispose();
+        if (session.commandEditor != null) session.commandEditor.dispose();
         if (workspaceOwner == session) {
             sessionWorkspace.clear();
             workspaceOwner = null;

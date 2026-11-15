@@ -31,6 +31,7 @@ final class ActiveSessionNode {
     CompletionStage<Void> retirement;
     boolean retirementFailed;
     final Set<JDialog> dialogs = new HashSet<>();
+    CommandEditorDialog commandEditor;
     volatile String remoteTitle = "";
     JDialog liveCommunicationDialog;
 
