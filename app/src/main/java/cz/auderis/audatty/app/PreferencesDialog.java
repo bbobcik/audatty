@@ -116,9 +116,9 @@ public final class PreferencesDialog {
     }
 
     Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings,
-                                       java.util.function.Consumer<java.awt.Component> openSequences) {
+                                       InputSequenceCatalogEditor catalog) {
         AtomicReference<Optional<ApplicationSettings>> result = new AtomicReference<>(Optional.empty());
-        runOnEdt(() -> result.set(showOnEdt(owner, settings, openSequences)));
+        runOnEdt(() -> result.set(showOnEdt(owner, settings, catalog)));
         return result.get();
     }
 
@@ -132,21 +132,16 @@ public final class PreferencesDialog {
     }
 
     private Optional<ApplicationSettings> showOnEdt(Frame owner, ApplicationSettings settings,
-                                                     java.util.function.Consumer<java.awt.Component> openSequences) {
+                                                     InputSequenceCatalogEditor catalog) {
         SwingEdt.requireEdt();
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         PreferencesView view = new PreferencesView(RESOURCES);
-        if (openSequences != null) {
-            var panel = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 12, 12));
-            var button = new JButton("Manage Input Sequences…");
-            button.addActionListener(event -> openSequences.accept(button));
-            panel.add(button);
-            view.tabbedPane().addTab("Input Sequences", panel);
-        }
+        if (catalog != null) view.tabs.addPage("Input Sequences", catalog, false);
         Optional<ApplicationSettings> accepted;
         try (var session = ApplicationPreferencesSession.from(effective);
-             var controller = new FormDialog<>(session, view, () -> session.state().value().dirty(), confirmDiscard(owner));
+             var controller = new FormDialog<>(session, view,
+                     () -> session.state().value().dirty() || catalog != null && catalog.hasDraft(), confirmDiscard(owner));
              var shell = FormDialogShell.create(owner, DIALOG_TITLE, controller);
              var lifecycle = FormDialogLifecycle.of(controller)) {
             BehaviorScope formScope = lifecycle.addBinding(new BehaviorScope());
@@ -165,8 +160,10 @@ public final class PreferencesDialog {
 
             FormDialogValidationBinding validation = lifecycle.addBinding(
                     FormDialogValidationBinding.install(controller, view.validationSummary(), view.problemFocusResolver()));
-            view.installDialogBindings(shell, controller, validation, lifecycle);
+            view.installDialogBindings(shell, controller, validation, lifecycle, catalog);
             accepted = shell.showModal().acceptedValue();
+        } finally {
+            if (catalog != null) catalog.discardDraft();
         }
         accepted.ifPresent(updated -> log.info(
                 "Application preferences accepted mcpEnabled={} presentationSpecialKeys={} fontFamily={} fontSize={}",
@@ -476,11 +473,16 @@ public final class PreferencesDialog {
                 FormDialogShell<ApplicationPreferencesSession, ApplicationSettings> shell,
                 FormDialog<ApplicationPreferencesSession, ApplicationSettings> controller,
                 FormDialogValidationBinding validation,
-                FormDialogLifecycle lifecycle
+                FormDialogLifecycle lifecycle,
+                InputSequenceCatalogEditor catalog
         ) {
             lifecycle.addBinding(BindingFactory.enabled(saveButton, controller.okCommand().enabled()));
             lifecycle.addBinding(BindingFactory.enabled(cancelButton, controller.cancelCommand().enabled()));
             addButtonAction(lifecycle, saveButton, event -> {
+                if (catalog != null && !catalog.canLeave()) {
+                    tabs.reveal(catalog);
+                    return;
+                }
                 if (!shell.accept()) {
                     validation.focusFirstProblem();
                 }

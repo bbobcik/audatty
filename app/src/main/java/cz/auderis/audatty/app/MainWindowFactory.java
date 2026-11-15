@@ -1098,12 +1098,16 @@ public final class MainWindowFactory {
                 sensitiveTextVault, choice.entry());
     }
 
-    private void openSequenceEditor(JFrame frame, Component owner, SequenceLocation location) {
-        if (!location.current().getAsBoolean()) return;
-        InputSequenceCatalogEditor.show(owner, location.label(), sequenceAccess(frame, location, () -> true), sensitiveTextVault);
+    private InputSequenceCatalogEditor createSequenceEditor(JFrame frame, SequenceLocation location) {
+        return new InputSequenceCatalogEditor(location.label(), sequenceAccess(frame, location, () -> true), sensitiveTextVault);
     }
 
     private InputSequenceCatalogEditor.Access sequenceAccess(JFrame frame, SequenceLocation location, BooleanSupplier reviewed) {
+        return sequenceAccess(frame, location, reviewed, () -> {});
+    }
+
+    private InputSequenceCatalogEditor.Access sequenceAccess(JFrame frame, SequenceLocation location, BooleanSupplier reviewed,
+                                                              Runnable onSaved) {
         return new InputSequenceCatalogEditor.Access() {
             @Override public List<ScopedInputSequences.Entry> entries() {
                 return location.entries(settings.configurationTree());
@@ -1131,7 +1135,7 @@ public final class MainWindowFactory {
             public boolean save(Component owner, List<ScopedInputSequences.Entry> baseline, List<ScopedInputSequences.Entry> candidate) {
                 if (!canSave(owner, baseline)) return false;
                 var base = settings;
-                return commitConnectionEdit(frame, owner, base, location.withEntries(base.configurationTree(), candidate), () -> {});
+                return commitConnectionEdit(frame, owner, base, location.withEntries(base.configurationTree(), candidate), onSaved);
             }
         };
     }
@@ -1490,14 +1494,14 @@ public final class MainWindowFactory {
             }
 
             @Override
-            public Action inputSequences(JFrame frame) {
+            public InputSequenceCatalogEditor inputSequences(JFrame frame) {
                 if (editorOwner instanceof GroupNode group && isUniqueLocalGroup(group)) {
                     var location = new SequenceLocation(ScopedInputSequences.Scope.group(groupIdentity(group)), null,
                             "Group · " + group.name(), () -> isUniqueLocalGroup(group));
-                    return action("Input Sequences…", () -> openSequenceEditor(frame, frame, location));
+                    return createSequenceEditor(frame, location);
                 }
                 if (editorOwner instanceof ServerNode server && isEditableVisualProfile(server)) {
-                    return action("Input Sequences…", () -> openSequenceEditor(frame, frame, connectionSequenceLocation(server)));
+                    return createSequenceEditor(frame, connectionSequenceLocation(server));
                 }
                 return null;
             }
@@ -2672,15 +2676,12 @@ public final class MainWindowFactory {
         try {
             var baseline = new java.util.concurrent.atomic.AtomicReference<>(settings);
             var current = settingsStore.load().withUiLayoutSettings(currentUiLayoutSettings(frame));
-            new PreferencesDialog().show(frame, current, owner -> {
-                if (settings != baseline.get()) {
-                    configurationProblem(owner, "Manage input sequences", "EDIT_STALE",
-                            "Settings changed while this dialog was open. Reopen Settings and try again.");
-                    return;
-                }
-                openSequenceEditor(frame, owner, applicationSequenceLocation());
-                baseline.set(settings);
-            }).ifPresent(updated -> savePreferences(frame, baseline.get(), updated));
+            var location = applicationSequenceLocation();
+            var catalog = new InputSequenceCatalogEditor(location.label(),
+                    sequenceAccess(frame, location, () -> settings == baseline.get(), () -> baseline.set(settings)),
+                    sensitiveTextVault);
+            new PreferencesDialog().show(frame, current, catalog)
+                    .ifPresent(updated -> savePreferences(frame, baseline.get(), updated));
         } catch (IOException failure) {
             configurationProblem(frame, "Open settings", "SETTINGS_READ_FAILED",
                     "Application settings could not be read. Check the Audatty profile directory and try again.");
@@ -3547,7 +3548,7 @@ public final class MainWindowFactory {
                 (dialog, tag) -> editManagedTag(frame, dialog, tag),
                 (dialog, tag) -> moveManagedTag(frame, dialog, tag),
                 (dialog, tag) -> deleteManagedTag(frame, dialog, tag),
-                (dialog, tag) -> openSequenceEditor(frame, dialog, tagSequenceLocation(tag.id())));
+                tag -> createSequenceEditor(frame, tagSequenceLocation(tag.id())));
     }
 
     private String editManagedTag(JFrame frame, Component owner, cz.auderis.audatty.settings.TagDefinition tag) {

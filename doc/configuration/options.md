@@ -234,7 +234,8 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 ### Input Sequences
 
 - Open **Settings > Input Sequences** for the application catalog.
-- Use **Input Sequences…** in a group, connection, or the tag manager to edit entries owned by that scope.
+- Open the **Input Sequences** tab in a group, connection, or the tag manager to edit entries owned by that scope.
+- Use **Save Entry** to save a sequence directly from its tab.
 - An OpenSSH connection stores private entries in its Audatty overlay.
 - For a name shared by multiple scopes, the connection wins, then the closest group, the best matching tag, and the application.
 - Tags rank by direct membership, distance, and stable tag ID.

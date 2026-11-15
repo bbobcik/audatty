@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.InputSequenceCatalogEditor;
 import cz.auderis.audatty.app.PortForwardingRuleLineCodec;
 import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
@@ -90,10 +91,11 @@ public final class MainWindowConfigurationPanelFactory {
                 controller.ancestorTerminalPreferences(group), model, "group.shell"));
         model.registerTab("group.timeout", ignored -> shellTimeoutPanel(group::terminalPreferences,
                 controller.ancestorTerminalPreferences(group), model, "group.timeout"));
+        var sequences = controller.inputSequences(frame);
+        registerSequences(model, "group.sequences", sequences);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
-        var sequences = controller.inputSequences(frame);
-        if (sequences != null) editor.addHeader(withSequences(null, sequences));
+        editor.setSequenceEditor(sequences);
         return editor;
     }
 
@@ -124,9 +126,12 @@ public final class MainWindowConfigurationPanelFactory {
         registerServerTimeout(model, "server.timeout", server, controller);
         model.registerTab("server.presentation", ignored -> serverPresentationPanel(server, model, "server.presentation"));
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
+        var sequences = controller.inputSequences(frame);
+        registerSequences(model, "server.sequences", sequences);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
-        editor.addHeader(withSequences(profileHeader(frame, server, controller, model), controller.inputSequences(frame)));
+        editor.addHeader(profileHeader(frame, server, controller, model));
+        editor.setSequenceEditor(sequences);
         return editor;
     }
 
@@ -149,20 +154,18 @@ public final class MainWindowConfigurationPanelFactory {
         } else {
             model.registerReadOnlyTab("virtual-server.timeout", ignored -> new JLabel("This source has no writable Audatty overlay."));
         }
+        var sequences = controller.inputSequences(frame);
+        registerSequences(model, "virtual-server.sequences", sequences);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
-        editor.addHeader(withSequences(profileHeader(frame, server, controller, model), controller.inputSequences(frame)));
+        editor.addHeader(profileHeader(frame, server, controller, model));
+        editor.setSequenceEditor(sequences);
         return editor;
     }
 
-    private static JComponent withSequences(JComponent header, javax.swing.Action sequences) {
-        if (sequences == null) return header;
-        var panel = new JPanel(new java.awt.BorderLayout());
-        if (header != null) panel.add(header, java.awt.BorderLayout.CENTER);
-        var actions = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 6, 3));
-        actions.add(new JButton(sequences));
-        panel.add(actions, java.awt.BorderLayout.EAST);
-        return panel;
+    private static void registerSequences(SwitchingConfigurationTabModel model, String id, InputSequenceCatalogEditor catalog) {
+        model.registerReadOnlyTab(id, ignored -> catalog != null ? catalog
+                : new JLabel("This configuration has no writable input sequence catalog."));
     }
 
     private ConfigurationTarget groupTarget(GroupConfigurationModel group) {

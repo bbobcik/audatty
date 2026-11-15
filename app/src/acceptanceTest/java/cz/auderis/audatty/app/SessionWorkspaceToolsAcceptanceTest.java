@@ -2,6 +2,9 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
+import cz.auderis.audatty.settings.GroupIdentity;
+import cz.auderis.audatty.settings.ScopedInputSequences.Scope;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
@@ -99,29 +102,30 @@ class SessionWorkspaceToolsAcceptanceTest {
         try (var app = fixture(writes)) {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Settings…").doClick(0));
             var preferences = dialog("Settings");
+            var catalog = sequenceTab(preferences);
+            click(catalog, "New");
             edt(() -> {
-                var tabs = field(preferences, JTabbedPane.class);
-                tabs.setSelectedIndex(tabs.indexOfTab("Input Sequences"));
-            });
-            click(preferences, "Manage Input Sequences…");
-            var catalog = dialog("Manage Input Sequences");
-            click(catalog, "New…");
-            var form = dialog("New Input Sequence");
-            edt(() -> {
-                children(form).filter(component -> component instanceof JTextField && !(component instanceof JPasswordField))
+                children(catalog).filter(component -> component instanceof JTextField && !(component instanceof JPasswordField))
                         .map(JTextField.class::cast).findFirst().orElseThrow().setText("Fixture login");
-                field(form, JComboBox.class).setSelectedItem("Sensitive");
-                field(form, JPasswordField.class).setText("fixture-secret");
+                field(catalog, JComboBox.class).setSelectedItem("Sensitive");
+                field(catalog, JPasswordField.class).setText("fixture-secret");
             });
-            click(form, "Save");
+            assertThat(edt(() -> findDialog("Manage Input Sequences"))).isNull();
+            assertThat(edt(() -> findDialog("New Input Sequence"))).isNull();
+            click(catalog, "Save Entry");
             var create = dialog("Create Sensitive Text Vault");
             edt(() -> children(create).filter(JPasswordField.class::isInstance).map(JPasswordField.class::cast)
-                    .forEach(field -> field.setText("85310624")));
+                    .forEach(field -> field.setText("07")));
             click(create, "Create Vault");
             await(() -> field(catalog, JList.class).getModel().getSize() == 1);
             assertThat(writes).isEmpty();
             assertThat(Files.readString(app.settingsFile)).contains("Fixture login").doesNotContain("fixture-secret");
-            click(catalog, "Close");
+            click(catalog, "Set Value");
+            await(() -> field(catalog, JPasswordField.class).isShowing());
+            edt(() -> field(catalog, JPasswordField.class).setText("fixture-replacement"));
+            click(catalog, "Save Entry");
+            await(() -> !field(catalog, JPasswordField.class).isShowing());
+            assertThat(edt(() -> findDialog("Set Sensitive Sequence Value"))).isNull();
             click(preferences, "Cancel");
             await(() -> !preferences.isShowing());
         }
@@ -135,16 +139,16 @@ class SessionWorkspaceToolsAcceptanceTest {
             edt(() -> session.terminalPanel.setInputMode(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
             click(recalled, "Send");
             var unlock = dialog("Unlock Sensitive Text Vault");
-            edt(() -> field(unlock, JPasswordField.class).setText("85310624"));
+            edt(() -> field(unlock, JPasswordField.class).setText("07"));
             click(unlock, "Unlock Vault");
-            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-secret");
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("fixture-replacement");
             assertThat(session.coordinator.terminalEvidenceAvailable()).isFalse();
             click(recalled, "Send One-Off Sensitive Text…");
             var oneOff = dialog("Send One-Off Sensitive Text");
             edt(() -> field(oneOff, JPasswordField.class).setText("one-off-value"));
             click(oneOff, "OK");
             assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("one-off-value");
-            assertThat(Files.readString(app.settingsFile)).doesNotContain("fixture-secret", "one-off-value");
+            assertThat(Files.readString(app.settingsFile)).doesNotContain("fixture-secret", "fixture-replacement", "one-off-value");
         }
     }
 
@@ -182,17 +186,14 @@ class SessionWorkspaceToolsAcceptanceTest {
                         .filter(candidate -> candidate.importedHost != null).findFirst().orElseThrow();
             });
             app.select(server);
-            app.clickLater("Input Sequences…");
-            var editor = dialog("Manage Input Sequences");
-            click(editor, "New…");
-            var form = dialog("New Input Sequence");
+            var editor = sequenceTab(app.frame);
+            click(editor, "New");
             edt(() -> {
-                field(form, JTextField.class).setText("check");
-                field(form, JTextArea.class).setText("printf overlay");
+                field(editor, JTextField.class).setText("check");
+                field(editor, JTextArea.class).setText("printf overlay");
             });
-            click(form, "Save");
+            click(editor, "Save Entry");
             await(() -> field(editor, JList.class).getModel().getSize() == 1);
-            click(editor, "Close");
             assertThat(store.load().configurationTree().overlay("ssh-config", server.importedHost.pattern()).orElseThrow()
                     .sequenceEntries()).singleElement().extracting(entry -> entry.text()).isEqualTo("printf overlay");
             assertThat(Files.readString(sshFile)).isEqualTo(sshConfig);
@@ -229,6 +230,36 @@ class SessionWorkspaceToolsAcceptanceTest {
     }
 
     @Test
+    void editsGroupAndProfileEntriesInlineAndKeepsTheDraftOnItsProfile() throws Exception {
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            var gateway = app.profile("gateway");
+            app.select(gateway);
+            var profileEditor = sequenceTab(app.frame);
+            startNormalEntry(profileEditor, "Health check", "printf profile");
+            var tree = app.factory.connectionTree;
+            var groupPath = edt(() -> tree.getSelectionPath().getParentPath());
+            SwingUtilities.invokeLater(() -> tree.setSelectionPath(groupPath));
+            var unsaved = dialog("Unsaved Input Sequence");
+            click(unsaved, "Keep Editing");
+            await(() -> !unsaved.isShowing() && edt(() -> app.factory.findNode(gateway) == tree.getLastSelectedPathComponent()));
+            assertThat(edt(() -> field(profileEditor, JTextArea.class).getText())).isEqualTo("printf profile");
+            click(profileEditor, "Save Entry");
+            await(() -> field(profileEditor, JList.class).getModel().getSize() == 1);
+
+            edt(() -> tree.setSelectionPath(groupPath));
+            var groupEditor = sequenceTab(app.frame);
+            saveNormalEntry(groupEditor, "Health check", "printf group");
+
+            var catalog = new ApplicationSettingsStore(app.settingsFile, new SettingsJsonMapper())
+                    .load().configurationTree().inputSequenceCatalog();
+            assertThat(catalog.entries(Scope.connection(new ProfileIdentity("internal", "gateway"))))
+                    .singleElement().extracting(entry -> entry.text()).isEqualTo("printf profile");
+            assertThat(catalog.entries(Scope.group(new GroupIdentity("internal", "root"))))
+                    .singleElement().extracting(entry -> entry.text()).isEqualTo("printf group");
+        }
+    }
+
+    @Test
     void managesTagPropertiesAndParentFromTheHierarchy() throws Exception {
         try (var app = fixture(new LinkedBlockingQueue<>())) {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Connection Tags…").doClick(0));
@@ -251,10 +282,23 @@ class SessionWorkspaceToolsAcceptanceTest {
             click(dialog("Review Tag Move"), "Move Tag");
             await(() -> selectedTag(manager).getParent() instanceof DefaultMutableTreeNode parent
                     && "Operations".equals(parent.toString()));
+            var editor = sequenceTab(manager);
+            saveNormalEntry(editor, "Tag check", "printf tag");
+            startNormalEntry(editor, "Discarded", "printf draft");
             click(manager, "Close");
-            var saved = new ApplicationSettingsStore(app.settingsFile, new SettingsJsonMapper()).load().configurationTree().organization();
+            var unsaved = dialog("Unsaved Input Sequence");
+            click(unsaved, "Keep Editing");
+            await(() -> !unsaved.isShowing() && field(editor, JTextArea.class).isShowing());
+            assertThat(edt(() -> field(editor, JTextArea.class).getText())).isEqualTo("printf draft");
+            click(manager, "Close");
+            click(dialog("Unsaved Input Sequence"), "Discard");
+            await(() -> !manager.isShowing());
+            var configuration = new ApplicationSettingsStore(app.settingsFile, new SettingsJsonMapper()).load().configurationTree();
+            var saved = configuration.organization();
             var ids = saved.tags().stream().collect(java.util.stream.Collectors.toMap(tag -> tag.label(), tag -> tag.id()));
             assertThat(saved.views().tagParents()).containsEntry(ids.get("Database Operations"), ids.get("Operations"));
+            assertThat(configuration.inputSequenceCatalog().entries(Scope.tag(ids.get("Database Operations"))))
+                    .singleElement().extracting(entry -> entry.text()).isEqualTo("printf tag");
         }
     }
 
@@ -300,12 +344,40 @@ class SessionWorkspaceToolsAcceptanceTest {
         return children(root).filter(type::isInstance).map(type::cast).findFirst().orElseThrow();
     }
 
+    private static Component sequenceTab(Component root) {
+        return edt(() -> {
+            var tabs = field(root, JTabbedPane.class);
+            int index = tabs.indexOfTab("Input Sequences");
+            assertThat(index).isNotNegative();
+            tabs.setSelectedIndex(index);
+            return tabs.getSelectedComponent();
+        });
+    }
+
+    private static void startNormalEntry(Component catalog, String name, String text) {
+        edt(() -> {
+            button(catalog, "New").doClick(0);
+            field(catalog, JTextField.class).setText(name);
+            field(catalog, JTextArea.class).setText(text);
+        });
+    }
+
+    private static void saveNormalEntry(Component catalog, String name, String text) throws InterruptedException {
+        startNormalEntry(catalog, name, text);
+        click(catalog, "Save Entry");
+        await(() -> field(catalog, JList.class).getModel().getSize() == 1);
+    }
+
     private static AbstractButton button(Component root, String title) {
         return buttons(root).filter(b -> title.equals(b.getText())).findFirst().orElseThrow();
     }
 
     private static void click(Component root, String title) {
-        SwingUtilities.invokeLater(() -> button(root, title).doClick(0));
+        SwingUtilities.invokeLater(() -> {
+            var target = button(root, title);
+            assertThat(target.isShowing()).as("%s is visible", title).isTrue();
+            target.doClick(0);
+        });
     }
 
     private static AbstractButton tool(Component strip, String title) {

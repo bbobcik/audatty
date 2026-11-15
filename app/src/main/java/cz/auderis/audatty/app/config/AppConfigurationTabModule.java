@@ -29,6 +29,7 @@ public final class AppConfigurationTabModule extends AbstractModule {
                 contribution("group.visual", "Appearance", 30, "group.visual", "Visual inheritance", ConfigurationScopes.internalGroupsOnly()),
                 contribution("group.shell", "Terminal", 40, "group.shell", "Shell integration inheritance", ConfigurationScopes.internalGroupsOnly()),
                 contribution("group.timeout", "Shell Timeout", 45, "group.timeout", "Shell timeout", ConfigurationScopes.internalGroupsOnly()),
+                contribution("group.sequences", "Input Sequences", 50, "group.sequences", "Group input sequences", ConfigurationScopes.internalGroupsOnly()),
                 contribution("virtual-group.overview", "Overview", 10, "virtual-group.overview", "Virtual source overview", ConfigurationScopes.virtualGroupsOnly()),
                 contribution("server.access", "AI Access", 80, "server.access", "AI access", ConfigurationScopes.internalServersOnly()),
                 contribution("server.effective", "Effective settings", 90, "server.effective", "Effective settings",
@@ -39,9 +40,11 @@ public final class AppConfigurationTabModule extends AbstractModule {
                 contribution("server.shell", "Terminal", 50, "server.shell", "Shell integration", ConfigurationScopes.internalServersOnly()),
                 contribution("server.timeout", "Shell Timeout", 55, "server.timeout", "Shell timeout", ConfigurationScopes.internalServersOnly()),
                 contribution("server.visual", "Appearance", 60, "server.visual", "Visual", ConfigurationScopes.internalServersOnly()),
+                contribution("server.sequences", "Input Sequences", 65, "server.sequences", "Connection input sequences", ConfigurationScopes.internalServersOnly()),
                 contribution("server.presentation", "Presentation", 70, "server.presentation", "Presentation", ConfigurationScopes.internalServersOnly()),
                 contribution("virtual-server.main", "Connection", 10, "virtual-server.summary", "Virtual server summary", ConfigurationScopes.virtualServersOnly()),
                 contribution("virtual-server.presentation", "Presentation", 60, "virtual-server.presentation", "Presentation overlay", ConfigurationScopes.virtualServersOnly()),
+                contribution("virtual-server.sequences", "Input Sequences", 65, "virtual-server.sequences", "Connection input sequences", ConfigurationScopes.virtualServersOnly()),
                 contribution("virtual-server.timeout", "Shell Timeout", 55, "virtual-server.timeout", "Shell timeout overlay", ConfigurationScopes.virtualServersOnly()),
                 contribution("virtual-server.visual", "Appearance", 50, "virtual-server.visual", "Visual overlay", ConfigurationScopes.virtualServersOnly()));
     }

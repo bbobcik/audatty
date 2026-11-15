@@ -5,25 +5,39 @@ import cz.auderis.audatty.settings.OrganizationSettings;
 import cz.auderis.audatty.settings.TagDefinition;
 import net.miginfocom.swing.MigLayout;
 
+import javax.swing.AbstractAction;
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
+import javax.swing.JTabbedPane;
 import javax.swing.JTree;
+import javax.swing.KeyStroke;
+import javax.swing.WindowConstants;
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeCellRenderer;
 import javax.swing.tree.DefaultTreeModel;
 import javax.swing.tree.TreePath;
+import javax.swing.tree.TreeSelectionModel;
+import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.event.ActionEvent;
+import java.awt.event.KeyEvent;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Browses the personal tag tree and edits the selected tag without leaving the manager. */
@@ -32,12 +46,13 @@ final class TagManagerDialog {
 
     static void show(Component owner, Supplier<OrganizationSettings> current,
                      BiFunction<Component, TagDefinition, String> edit, BiConsumer<Component, TagDefinition> parent,
-                     BiConsumer<Component, TagDefinition> delete, BiConsumer<Component, TagDefinition> sequences) {
+                     BiConsumer<Component, TagDefinition> delete, Function<TagDefinition, InputSequenceCatalogEditor> sequences) {
         var root = new DefaultMutableTreeNode();
         var model = new DefaultTreeModel(root);
         var tree = new JTree(model);
         tree.setRootVisible(false);
         tree.setShowsRootHandles(true);
+        tree.getSelectionModel().setSelectionMode(TreeSelectionModel.SINGLE_TREE_SELECTION);
         tree.getAccessibleContext().setAccessibleName("Tag hierarchy");
         var renderer = new DefaultTreeCellRenderer() {
             @Override
@@ -69,28 +84,53 @@ final class TagManagerDialog {
         var editButton = new JButton("Edit Properties…");
         var parentButton = new JButton("Change Parent…");
         var deleteButton = new JButton("Delete Tag…");
-        var sequenceButton = new JButton("Input Sequences…");
         details.add(editButton, "span, split 2");
         details.add(parentButton, "wrap");
-        details.add(sequenceButton, "span, wrap");
         details.add(deleteButton, "span, wrap");
 
-        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(tree), details);
-        split.setDividerLocation(230);
-        split.setResizeWeight(0.4);
+        var tabs = new JTabbedPane();
+        var sequencePane = new JPanel(new BorderLayout());
+        tabs.addTab("Properties", details);
+        tabs.addTab("Input Sequences", sequencePane);
+        tabs.setEnabledAt(1, false);
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(tree), tabs);
+        split.setDividerLocation(190);
+        split.setResizeWeight(0.25);
         var panel = new JPanel(new MigLayout("insets 0, fill", "[grow,fill]", "[][grow,fill]"));
         var addButton = new JButton("New Tag…");
         panel.add(addButton, "left, w pref!, wrap");
         panel.add(split);
-        panel.setPreferredSize(new Dimension(630, 390));
+        panel.setPreferredSize(new Dimension(700, 420));
 
         Map<String, DefaultMutableTreeNode> nodes = new LinkedHashMap<>();
+        var catalog = new AtomicReference<InputSequenceCatalogEditor>();
+        var checkingSelection = new AtomicBoolean();
         tree.addTreeSelectionListener(event -> {
+            if (!checkingSelection.compareAndSet(false, true)) return;
+            try {
+                if (!canLeave(catalog.get())) {
+                    tree.setSelectionPath(event.getOldLeadSelectionPath());
+                    tabs.setSelectedComponent(sequencePane);
+                    return;
+                }
+            } finally {
+                checkingSelection.set(false);
+            }
             TagDefinition tag = selected(tree);
             editButton.setEnabled(tag != null);
             parentButton.setEnabled(tag != null);
             deleteButton.setEnabled(tag != null);
-            sequenceButton.setEnabled(tag != null);
+            sequencePane.removeAll();
+            if (tag == null) {
+                catalog.set(null);
+                tabs.setSelectedComponent(details);
+            } else {
+                catalog.set(sequences.apply(tag));
+                sequencePane.add(catalog.get(), BorderLayout.CENTER);
+            }
+            tabs.setEnabledAt(1, tag != null);
+            sequencePane.revalidate();
+            sequencePane.repaint();
             name.setText(tag == null ? (root.getChildCount() == 0 ? "No tags" : "Select a tag") : tag.label());
             color.setText(tag == null ? "" : tag.color() == null ? "Default" : tag.color());
             var organization = current.get();
@@ -103,43 +143,67 @@ final class TagManagerDialog {
         editButton.setEnabled(false);
         parentButton.setEnabled(false);
         deleteButton.setEnabled(false);
-        sequenceButton.setEnabled(false);
         name.setText("No tags");
 
         addButton.addActionListener(event -> {
+            if (!canLeave(catalog.get())) return;
             var id = edit.apply(panel, null);
             if (id != null) rebuild(current.get(), tree, model, nodes, id);
         });
         editButton.addActionListener(event -> {
             var tag = selected(tree);
-            if (tag != null) {
+            if (tag != null && canLeave(catalog.get())) {
                 var id = edit.apply(panel, tag);
                 if (id != null) rebuild(current.get(), tree, model, nodes, id);
             }
         });
         parentButton.addActionListener(event -> {
             var tag = selected(tree);
-            if (tag != null) {
+            if (tag != null && canLeave(catalog.get())) {
                 parent.accept(panel, tag);
                 rebuild(current.get(), tree, model, nodes, tag.id());
             }
         });
-        sequenceButton.addActionListener(event -> {
-            var tag = selected(tree);
-            if (tag != null) sequences.accept(panel, tag);
-        });
         deleteButton.addActionListener(event -> {
             var tag = selected(tree);
-            if (tag != null) {
+            if (tag != null && canLeave(catalog.get())) {
                 delete.accept(panel, tag);
                 rebuild(current.get(), tree, model, nodes, tag.id());
                 if (root.getChildCount() == 0) name.setText("No tags");
             }
         });
         rebuild(current.get(), tree, model, nodes, null);
-        Object[] options = {"Close"};
-        ResizableOptionPane.showOptionDialog(owner, panel, "Manage Connection Tags",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0]);
+        var close = new JButton("Close");
+        var pane = new JOptionPane(panel, JOptionPane.PLAIN_MESSAGE, JOptionPane.DEFAULT_OPTION, null,
+                new Object[]{close}, close);
+        var dialog = ResizableOptionPane.createDialog(pane, owner, "Manage Connection Tags");
+        dialog.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
+        Runnable closeManager = () -> {
+            if (canLeave(catalog.get())) dialog.dispose();
+            else tabs.setSelectedComponent(sequencePane);
+        };
+        close.addActionListener(event -> closeManager.run());
+        pane.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW).put(KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), "closeTagManager");
+        pane.getActionMap().put("closeTagManager", new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) {
+                closeManager.run();
+            }
+        });
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosing(WindowEvent event) {
+                closeManager.run();
+            }
+        });
+        try {
+            dialog.setVisible(true);
+        } finally {
+            if (catalog.get() != null) catalog.get().discardDraft();
+            dialog.dispose();
+        }
+    }
+
+    private static boolean canLeave(InputSequenceCatalogEditor catalog) {
+        return catalog == null || catalog.canLeave();
     }
 
     private static void rebuild(OrganizationSettings organization, JTree tree, DefaultTreeModel model,

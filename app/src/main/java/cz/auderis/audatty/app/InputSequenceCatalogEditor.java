@@ -1,21 +1,25 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.settings.ScopedInputSequences;
 import cz.auderis.audatty.settings.ScopedInputSequences.Entry;
 import net.miginfocom.swing.MigLayout;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import java.awt.Component;
-import java.awt.Dimension;
+import java.awt.event.HierarchyEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
 import java.util.UUID;
 
 /** Edits the entries owned by a single configuration scope. */
-final class InputSequenceCatalogEditor {
+public final class InputSequenceCatalogEditor extends JPanel {
+    private static final long serialVersionUID = 1L;
+
     interface Access {
         List<Entry> entries();
         boolean canSave(Component owner, List<Entry> baseline);
@@ -24,11 +28,40 @@ final class InputSequenceCatalogEditor {
         long referenceCount(String vaultId);
     }
 
-    private InputSequenceCatalogEditor() {}
+    private enum Mode { VIEW, NEW, EDIT, VALUE }
 
-    static void show(Component owner, String scope, Access access, SensitiveTextVault vault) {
-        var model = new DefaultListModel<Entry>();
-        var list = new JList<>(model);
+    private final transient Access access;
+    private final transient SensitiveTextVault vault;
+    private final DefaultListModel<Entry> entries = new DefaultListModel<>();
+    private final JList<Entry> list = new JList<>(entries);
+    private final JTextField name = new JTextField(20);
+    private final JComboBox<String> kind = new JComboBox<>(new String[]{"Normal", "Sensitive"});
+    private final JTextArea body = new JTextArea(6, 24);
+    private final JScrollPane text = new JScrollPane(body);
+    private final JPasswordField value = new JPasswordField(20);
+    private final JLabel bodyLabel = new JLabel("Text");
+    private final JLabel valueLabel = new JLabel("Sensitive text");
+    private final JLabel valueStatus = new JLabel(" ");
+    private final JPanel form = new JPanel(new MigLayout("insets 0, fill, hidemode 3", "[][0,grow,fill]", "[][][0,grow][]"));
+    private final JButton edit = new JButton("Edit");
+    private final JButton setValue = new JButton("Set Value");
+    private final JButton remove = new JButton("Remove…");
+    private final JButton add = new JButton("New");
+    private final JButton lock = new JButton("Lock Vault");
+    private final JButton save = new JButton("Save Entry");
+    private final JButton cancel = new JButton("Cancel Edit");
+    private transient List<Entry> baseline = List.of();
+    private transient Entry previous;
+    private Mode mode = Mode.VIEW;
+    private boolean saving;
+
+    InputSequenceCatalogEditor(String scope, Access access, SensitiveTextVault vault) {
+        super(new MigLayout("insets 8 12, fill, hidemode 3", "[110:155:210, grow 25,fill][0,grow 75,fill]",
+                "[][0,grow,fill][]"));
+        this.access = access;
+        this.vault = vault;
+        getAccessibleContext().setAccessibleName("Input sequence catalog");
+        list.getAccessibleContext().setAccessibleName("Saved input sequences");
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(new DefaultListCellRenderer() {
             @Override
@@ -40,117 +73,197 @@ final class InputSequenceCatalogEditor {
                 return this;
             }
         });
-        var edit = new JButton("Edit…");
-        var setValue = new JButton("Set Value…");
-        var remove = new JButton("Remove…");
-        var add = new JButton("New…");
-        var lock = new JButton("Lock Vault");
-        var panel = new JPanel(new MigLayout("insets 0, fill", "[][][][][grow]", "[][grow,fill][]"));
         var title = new JLabel(scope);
         title.putClientProperty("html.disable", true);
-        panel.add(title, "span, wrap");
-        panel.add(new JScrollPane(list), "span, grow, wrap");
-        panel.add(add);
-        panel.add(edit);
-        panel.add(setValue);
-        panel.add(remove);
-        panel.add(lock);
-        panel.setPreferredSize(new Dimension(560, 340));
-        Runnable enable = () -> {
-            var selected = list.getSelectedValue();
-            edit.setEnabled(selected != null);
-            remove.setEnabled(selected != null);
-            setValue.setEnabled(selected != null && selected.sensitive());
-            lock.setEnabled(vault.isUnlocked());
-        };
-        Runnable reload = () -> {
-            var previous = list.getSelectedValue();
-            model.clear();
-            model.addAll(access.entries());
-            if (previous != null) {
-                for (int i = 0; i < model.size(); i++) {
-                    if (model.get(i).id().equals(previous.id())) {
-                        list.setSelectedIndex(i);
-                        break;
-                    }
-                }
+        add(title, "span, wrap");
+        add(new JScrollPane(list), "grow");
+        add(form, "grow, wrap");
+        addField(form, new JLabel("Name"), name, "growx, wrap");
+        addField(form, new JLabel("Type"), kind, "growx, wrap");
+        bodyLabel.setLabelFor(body);
+        addField(form, bodyLabel, text, "grow, wrap");
+        addField(form, valueLabel, value, "growx, top, wrap");
+        form.add(valueStatus, "skip, top, wrap");
+        var actions = new JPanel(new MigLayout("insets 0, fillx, hidemode 3, wrap 3", "[][][grow, left]"));
+        for (var button : List.of(add, edit, setValue, remove, lock, save, cancel)) actions.add(button);
+        add(actions, "span, growx");
+
+        list.addListSelectionListener(event -> { if (mode == Mode.VIEW && !event.getValueIsAdjusting()) showSelected(); });
+        kind.addActionListener(event -> refreshForm());
+        add.addActionListener(event -> begin(Mode.NEW, null));
+        edit.addActionListener(event -> begin(Mode.EDIT, list.getSelectedValue()));
+        setValue.addActionListener(event -> begin(Mode.VALUE, list.getSelectedValue()));
+        remove.addActionListener(event -> {
+            remove(this, access, list.getSelectedValue());
+            reload(selectedId());
+        });
+        lock.addActionListener(event -> { vault.lock(); refreshForm(); });
+        save.addActionListener(event -> saveEntry());
+        cancel.addActionListener(event -> discardDraft());
+        addHierarchyListener(event -> {
+            if ((event.getChangeFlags() & HierarchyEvent.SHOWING_CHANGED) != 0 && isShowing() && mode == Mode.VIEW) {
+                reload(selectedId());
             }
-            if (list.isSelectionEmpty() && !model.isEmpty()) list.setSelectedIndex(0);
-            enable.run();
-        };
-        list.addListSelectionListener(event -> enable.run());
-        add.addActionListener(event -> { editEntry(panel, access, vault, null); reload.run(); });
-        edit.addActionListener(event -> { editEntry(panel, access, vault, list.getSelectedValue()); reload.run(); });
-        setValue.addActionListener(event -> { setValue(panel, access, vault, list.getSelectedValue()); reload.run(); });
-        remove.addActionListener(event -> { remove(panel, access, vault, list.getSelectedValue()); reload.run(); });
-        lock.addActionListener(event -> { vault.lock(); enable.run(); });
-        reload.run();
-        Object[] close = {"Close"};
-        ResizableOptionPane.showOptionDialog(owner, panel, "Manage Input Sequences", JOptionPane.DEFAULT_OPTION,
-                JOptionPane.PLAIN_MESSAGE, null, close, close[0]);
+        });
+        reload(null);
     }
 
-    private static void editEntry(Component owner, Access access, SensitiveTextVault vault, Entry previous) {
-        var baseline = access.entries();
-        if (previous != null && !baseline.contains(previous)) return;
-        var name = new JTextField(previous == null ? "" : previous.name(), 30);
-        var kind = new JComboBox<>(new String[]{"Normal", "Sensitive"});
-        if (previous != null && previous.sensitive()) kind.setSelectedIndex(1);
-        var body = new JTextArea(previous == null ? "" : previous.text(), 7, 34);
-        var editor = new JScrollPane(body);
-        var value = new JPasswordField(30);
-        var bodyLabel = new JLabel("Text");
-        var valueLabel = new JLabel("Sensitive text");
-        var form = new JPanel(new MigLayout("insets 0, fillx, hidemode 3", "[][grow,fill]"));
-        addField(form, new JLabel("Name"), name);
-        if (previous == null) addField(form, new JLabel("Type"), kind);
-        bodyLabel.setLabelFor(body);
-        addField(form, bodyLabel, editor);
-        addField(form, valueLabel, value);
-        Runnable showFields = () -> {
-            boolean normal = kind.getSelectedIndex() == 0;
-            editor.setVisible(normal);
-            bodyLabel.setVisible(normal);
-            value.setVisible(!normal && previous == null);
-            valueLabel.setVisible(value.isVisible());
-        };
-        kind.addActionListener(event -> showFields.run());
-        showFields.run();
-        var title = previous == null ? "New Input Sequence" : "Edit Input Sequence";
-        var choices = new Object[]{"Save", "Cancel"};
-        try {
-            while (ResizableOptionPane.showOptionDialog(owner, form, title, JOptionPane.DEFAULT_OPTION,
-                    JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]) == 0) {
-                String label = name.getText().strip();
-                if (label.isEmpty() || baseline.stream().anyMatch(entry -> entry != previous
-                        && cz.auderis.audatty.settings.ScopedInputSequences.nameKey(label)
-                                .equals(cz.auderis.audatty.settings.ScopedInputSequences.nameKey(entry.name())))) {
-                    problem(owner, "INPUT_SEQUENCE_NAME", "Enter a distinct name for this scope.");
-                    continue;
-                }
-                String id = previous == null ? UUID.randomUUID().toString() : previous.id();
-                if (kind.getSelectedIndex() == 0) {
-                    access.save(owner, baseline, replace(baseline, previous, Entry.normal(id, label, body.getText())));
-                    return;
-                }
-                if (previous != null) {
-                    access.save(owner, baseline, replace(baseline, previous, Entry.sensitive(id, label, previous.vaultId())));
-                    return;
-                }
-                char[] entered = value.getPassword();
-                try {
-                    if (entered.length == 0 || entered.length > 2048) {
-                        problem(owner, "INVALID_SEQUENCE_VALUE", "Enter 1 to 2,048 characters.");
-                        continue;
-                    }
-                    if (VaultAccessDialog.unlock(owner, vault)) storeValue(owner, access, vault, baseline, null, id, label, entered);
-                    return;
-                } finally {
-                    Arrays.fill(entered, '\0');
-                }
+    private String selectedId() {
+        var entry = list.getSelectedValue();
+        return entry == null ? null : entry.id();
+    }
+
+    private void reload(String selectedId) {
+        var current = access.entries();
+        entries.clear();
+        entries.addAll(current);
+        for (int index = 0; index < entries.size(); index++) {
+            if (entries.get(index).id().equals(selectedId)) {
+                list.setSelectedIndex(index);
+                break;
             }
+        }
+        if (list.isSelectionEmpty() && !entries.isEmpty()) list.setSelectedIndex(0);
+        showSelected();
+    }
+
+    private void showSelected() {
+        fillFields(list.getSelectedValue());
+    }
+
+    private void fillFields(Entry entry) {
+        name.setText(entry == null ? "" : entry.name());
+        body.setText(entry == null ? "" : entry.text());
+        body.setCaretPosition(0);
+        value.setText("");
+        kind.setSelectedIndex(entry != null && entry.sensitive() ? 1 : 0);
+        refreshForm();
+    }
+
+    private void begin(Mode next, Entry entry) {
+        baseline = access.entries();
+        if (entry != null && !baseline.contains(entry)) {
+            reload(entry.id());
+            return;
+        }
+        mode = next;
+        previous = entry;
+        fillFields(entry);
+        (mode == Mode.VALUE ? value : name).requestFocusInWindow();
+    }
+
+    private void refreshForm() {
+        var selected = list.getSelectedValue();
+        boolean viewing = mode == Mode.VIEW;
+        boolean normal = kind.getSelectedIndex() == 0;
+        boolean editable = !viewing && !saving;
+        list.setEnabled(viewing);
+        name.setEditable(editable && mode != Mode.VALUE);
+        kind.setEnabled(editable && mode == Mode.NEW);
+        body.setEditable(editable && normal);
+        text.setVisible(normal);
+        bodyLabel.setVisible(normal);
+        value.setVisible(!normal && (mode == Mode.NEW || mode == Mode.VALUE));
+        valueLabel.setVisible(value.isVisible());
+        value.setEditable(editable);
+        valueStatus.setVisible(!normal && !value.isVisible());
+        if (!normal && !value.isVisible()) {
+            if (!vault.exists()) valueStatus.setText("No saved value.");
+            else if (!vault.isUnlocked()) valueStatus.setText("Vault locked.");
+            else valueStatus.setText(selected != null && vault.contains(selected.vaultId())
+                    ? "Value stored in the vault." : "No saved value.");
+        }
+        add.setVisible(viewing);
+        edit.setVisible(viewing);
+        edit.setEnabled(selected != null);
+        remove.setVisible(viewing);
+        remove.setEnabled(selected != null);
+        setValue.setVisible(viewing);
+        setValue.setEnabled(selected != null && selected.sensitive());
+        lock.setVisible(viewing);
+        lock.setEnabled(vault.isUnlocked());
+        save.setVisible(!viewing);
+        save.setEnabled(editable);
+        cancel.setVisible(!viewing);
+        cancel.setEnabled(editable);
+    }
+
+    public boolean hasDraft() {
+        return switch (mode) {
+            case VIEW -> false;
+            case NEW -> !name.getText().isBlank() || !body.getText().isEmpty() || value.getDocument().getLength() > 0;
+            case EDIT -> !name.getText().strip().equals(previous.name())
+                    || !previous.sensitive() && !body.getText().equals(previous.text());
+            case VALUE -> value.getDocument().getLength() > 0;
+        };
+    }
+
+    public void discardDraft() {
+        if (mode == Mode.VIEW) return;
+        mode = Mode.VIEW;
+        previous = null;
+        baseline = List.of();
+        reload(selectedId());
+    }
+
+    public boolean canLeave() {
+        if (saving) return false;
+        if (!hasDraft()) {
+            discardDraft();
+            return true;
+        }
+        Object[] options = {"Save Entry", "Discard", "Keep Editing"};
+        int choice = ResizableOptionPane.showOptionDialog(this, "Save the input sequence before leaving?",
+                "Unsaved Input Sequence", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[2]);
+        if (choice == 0) return saveEntry();
+        if (choice != 1) return false;
+        discardDraft();
+        return true;
+    }
+
+    private boolean saveEntry() {
+        if (mode == Mode.VIEW || saving) return false;
+        String label = name.getText().strip();
+        String key = ScopedInputSequences.nameKey(label);
+        if (key.isEmpty() || baseline.stream().anyMatch(entry -> !Objects.equals(previous, entry)
+                && key.equals(ScopedInputSequences.nameKey(entry.name())))) {
+            problem(this, "INPUT_SEQUENCE_NAME", "Enter a distinct name for this scope.");
+            name.requestFocusInWindow();
+            return false;
+        }
+        String id = previous == null ? UUID.randomUUID().toString() : previous.id();
+        saving = true;
+        refreshForm();
+        try {
+            boolean saved = switch (kind.getSelectedIndex()) {
+                case 0 -> access.save(this, baseline, replace(baseline, previous, Entry.normal(id, label, body.getText())));
+                default -> mode == Mode.EDIT
+                        ? access.save(this, baseline, replace(baseline, previous, Entry.sensitive(id, label, previous.vaultId())))
+                        : saveSensitiveValue(id, label);
+            };
+            if (!saved) return false;
+            mode = Mode.VIEW;
+            previous = null;
+            baseline = List.of();
+            reload(id);
+            return true;
         } finally {
-            value.setText("");
+            saving = false;
+            refreshForm();
+        }
+    }
+
+    private boolean saveSensitiveValue(String id, String label) {
+        char[] entered = value.getPassword();
+        try {
+            if (entered.length == 0 || entered.length > 2048) {
+                problem(this, "INVALID_SEQUENCE_VALUE", "Enter 1 to 2,048 characters.");
+                return false;
+            }
+            return access.canSave(this, baseline) && VaultAccessDialog.unlock(this, vault)
+                    && storeValue(this, access, vault, baseline, previous, id, label, entered);
+        } finally {
+            Arrays.fill(entered, '\0');
         }
     }
 
@@ -169,23 +282,24 @@ final class InputSequenceCatalogEditor {
                 });
     }
 
-    private static void storeValue(Component owner, Access access, SensitiveTextVault vault, List<Entry> baseline,
+    private static boolean storeValue(Component owner, Access access, SensitiveTextVault vault, List<Entry> baseline,
                                    Entry old, String id, String name, char[] entered) {
-        if (!access.canSave(owner, baseline)) return;
+        if (!access.canSave(owner, baseline)) return false;
         String newId = UUID.randomUUID().toString();
         var updated = replace(baseline, old, Entry.sensitive(id, name, newId));
         try {
             if (old != null && access.referenceCount(old.vaultId()) == 1 && vault.contains(old.vaultId())) {
                 vault.save(old.vaultId(), entered);
-            } else {
-                SequenceVaultUpdates.publish(vault, newId, entered, () -> access.save(owner, baseline, updated), access::references);
+                return true;
             }
+            return SequenceVaultUpdates.publish(vault, newId, entered, () -> access.save(owner, baseline, updated), access::references);
         } catch (IOException failure) {
             VaultAccessDialog.showProblem(owner, "Save Input Sequence", VaultAccessDialog.displayFailure(failure));
+            return false;
         }
     }
 
-    private static void remove(Component owner, Access access, SensitiveTextVault vault, Entry entry) {
+    private static void remove(Component owner, Access access, Entry entry) {
         var baseline = access.entries();
         if (entry == null || !baseline.contains(entry)) return;
         Object[] options = {"Remove", "Cancel"};
@@ -202,10 +316,10 @@ final class InputSequenceCatalogEditor {
         return List.copyOf(result);
     }
 
-    private static void addField(JPanel panel, JLabel label, JComponent field) {
+    private static void addField(JPanel panel, JLabel label, JComponent field, String constraints) {
         if (label.getLabelFor() == null) label.setLabelFor(field);
         panel.add(label, "top");
-        panel.add(field, "growx, wrap");
+        panel.add(field, constraints);
     }
 
     private static void problem(Component owner, String reason, String recovery) {
