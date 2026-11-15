@@ -2,6 +2,8 @@ package cz.auderis.audatty.app;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,6 +16,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SensitiveTextVaultTest {
     @TempDir Path home;
+
+    @ParameterizedTest
+    @CsvSource({"0,false", "02,true", "12345678901234567890123456789012,true",
+            "123456789012345678901234567890123,false", "0a,false"})
+    void acceptsOnlyTwoToThirtyTwoDigits(String pin, boolean valid) {
+        assertThat(SensitiveTextVault.validPin(pin.toCharArray())).isEqualTo(valid);
+    }
 
     @Test
     void reopensEncryptedValuesRejectsAnIncorrectPinAndPersistsDeletion() throws Exception {

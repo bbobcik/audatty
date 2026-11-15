@@ -10,7 +10,7 @@ Stopping the listener ends that credential's lifetime.
 
 The sensitive-text vault replaces the original attempt-scoped recall cache.
 It stores up to 128 explicitly saved values of up to 2,048 characters in a separate authenticated, encrypted file.
-The user chooses an 8-to-32-digit PIN on first use, and a fresh salt feeds PBKDF2-HMAC-SHA-256 with 600,000 iterations.
+The user chooses a 2-to-32-digit PIN on first use, and a fresh salt feeds PBKDF2-HMAC-SHA-256 with 600,000 iterations.
 AES-256-GCM uses a fresh nonce for each atomic replacement.
 On Windows, user-scoped DPAPI adds account protection to the encrypted file.
 Vault data decrypted for use is cleared on manual lock, application exit, and when the Windows session monitor detects a workstation lock.

@@ -21,7 +21,7 @@ final class VaultAccessDialog {
         var pin = new JPasswordField(24);
         var confirm = new JPasswordField(24);
         var panel = new JPanel(new MigLayout("insets 0, fillx", "[][grow,fill]", ""));
-        if (create) panel.add(new JLabel("Choose a PIN of 8 to 32 digits."), "span, wrap");
+        if (create) panel.add(new JLabel("Choose a PIN of " + SensitiveTextVault.PIN_LENGTH_DESCRIPTION + "."), "span, wrap");
         addField(panel, "PIN", pin);
         if (create) addField(panel, "Confirm PIN", confirm);
         String title = create ? "Create Sensitive Text Vault" : "Unlock Sensitive Text Vault";

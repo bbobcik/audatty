@@ -61,15 +61,17 @@ final class SensitiveTextVault {
 
     synchronized boolean isUnlocked() { return key != null; }
 
+    static final String PIN_LENGTH_DESCRIPTION = "2 to 32 digits";
+
     static boolean validPin(char[] pin) {
-        if (pin.length < 8 || pin.length > 32) return false;
+        if (pin.length < 2 || pin.length > 32) return false;
         for (char digit : pin) if (digit < '0' || digit > '9') return false;
         return true;
     }
 
     synchronized void open(char[] pin, boolean create) throws IOException {
         if (isUnlocked()) return;
-        if (!validPin(pin)) throw new IOException("Use a PIN of 8 to 32 digits.");
+        if (!validPin(pin)) throw new IOException("Use a PIN of " + PIN_LENGTH_DESCRIPTION + ".");
         if (create == exists()) throw new IOException("The vault changed. Open the prompt again.");
         byte[] nextSalt = new byte[SALT_BYTES];
         byte[] nextKey = null;

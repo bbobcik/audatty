@@ -266,7 +266,7 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 ### Sensitive Text Vault
 
 - Create a **Sensitive** entry in an Input Sequences catalog to save its value.
-- Create a PIN of 8 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
+- Create a PIN of 2 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
 - Windows vault files are also protected for the Windows user account that created them.
 - **Lock Vault** locks on demand, and Audatty also locks when it detects a Windows workstation lock or exits.
 - Choose the entry in **Session > Input Sequences** and press **Send** to use the saved value.
