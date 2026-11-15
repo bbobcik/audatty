@@ -14,6 +14,7 @@ final class ShellTimeout {
     private static final int MAX_PANES = 128;
     private static final int HOLD_LEAD_SECONDS = 5;
     private final Map<Pane, Prompt> prompts = new LinkedHashMap<>();
+    private boolean automaticConsumed;
 
     private record Pane(String server, String id) {
         static Pane of(ShellTimeoutSignal signal) {
@@ -67,7 +68,12 @@ final class ShellTimeout {
     }
 
     Warning warning(long now, ShellTimeoutSettings policy) {
+        return warning(now, policy, true);
+    }
+
+    Warning warning(long now, ShellTimeoutSettings policy, boolean includeDirect) {
         var panes = prompts.values().stream()
+                .filter(prompt -> includeDirect || !prompt.signal.direct())
                 .filter(prompt -> isWarning(prompt, now, policy))
                 .sorted(Comparator.comparingLong(prompt -> prompt.remaining(now, policy)))
                 .map(prompt -> new Countdown(prompt.signal.pane(), format(prompt.remaining(now, policy))))
@@ -75,23 +81,31 @@ final class ShellTimeout {
         return panes.isEmpty() ? null : new Warning(panes);
     }
 
+    static String describe(Warning warning) {
+        return warning.panes().stream()
+                .map(pane -> ("-".equals(pane.pane()) ? "Shell timeout" : "Pane " + pane.pane()) + " in " + pane.text())
+                .collect(java.util.stream.Collectors.joining(" · "));
+    }
+
     void acknowledgeDirect(long now, ShellTimeoutSettings policy) {
+        automaticConsumed = false;
         var prompt = directPrompt();
         if (prompt != null && isWarning(prompt, now, policy)) prompt.acknowledged = true;
     }
 
     ShellTimeoutSignal candidate(long now, ShellTimeoutSettings policy, boolean displayAsleep) {
         var prompt = directPrompt();
-        if (prompt == null || prompt.acknowledged || policy.hold() == ShellTimeoutSettings.Hold.OFF
+        if (prompt == null || prompt.acknowledged || prompt.attempted || automaticConsumed
+                || policy.hold() == ShellTimeoutSettings.Hold.OFF
                 || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP && !displayAsleep) return null;
         var remaining = prompt.remaining(now, policy);
-        return remaining > 0 && (remaining <= HOLD_LEAD_SECONDS || displayAsleep)
+        return remaining > 0 && (remaining <= HOLD_LEAD_SECONDS || policy.hold() == ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP)
                 ? manualCandidate(now, policy) : null;
     }
 
     ShellTimeoutSignal manualCandidate(long now, ShellTimeoutSettings policy) {
         var prompt = directPrompt();
-        if (prompt == null || prompt.left || prompt.attempted || prompt.signal.holdSeconds() != policy.holdSeconds()
+        if (prompt == null || prompt.left || prompt.signal.holdSeconds() != policy.holdSeconds()
                 || !prompt.signal.action().equals(policy.action())) return null;
         if ((policy.source() == ShellTimeoutSettings.Source.FIXED || prompt.signal.seconds() > 0)
                 && prompt.remaining(now, policy) == 0) return null;
@@ -101,10 +115,12 @@ final class ShellTimeout {
     void markAttempted(ShellTimeoutSignal signal) {
         var prompt = directPrompt();
         if (prompt != null && matches(prompt.signal, signal)) prompt.attempted = true;
+        automaticConsumed = true;
     }
 
     void clear() {
         prompts.clear();
+        automaticConsumed = false;
     }
 
     private Prompt directPrompt() {

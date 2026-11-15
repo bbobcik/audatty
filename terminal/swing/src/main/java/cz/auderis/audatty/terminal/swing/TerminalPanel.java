@@ -653,6 +653,7 @@ public final class TerminalPanel extends JComponent {
      * Handles the paste clipboard text operation.
      */
     public void pasteClipboardText() {
+        if (localInputBlocked) return;
         try {
             Object value = clipboard().getData(DataFlavor.stringFlavor);
             if (value instanceof String text) {
@@ -684,6 +685,37 @@ public final class TerminalPanel extends JComponent {
         processKeyEvent(event);
     }
 
+    private boolean localInputBlocked;
+
+    /** Temporarily consumes local input during a session operation. */
+    public void setLocalInputBlocked(boolean blocked) {
+        localInputBlocked = blocked;
+    }
+
+    @Override
+    protected void processKeyEvent(KeyEvent event) {
+        if (localInputBlocked) event.consume();
+        else super.processKeyEvent(event);
+    }
+
+    @Override
+    protected void processMouseEvent(MouseEvent event) {
+        if (localInputBlocked) event.consume();
+        else super.processMouseEvent(event);
+    }
+
+    @Override
+    protected void processMouseMotionEvent(MouseEvent event) {
+        if (localInputBlocked) event.consume();
+        else super.processMouseMotionEvent(event);
+    }
+
+    @Override
+    protected void processMouseWheelEvent(MouseWheelEvent event) {
+        if (localInputBlocked) event.consume();
+        else super.processMouseWheelEvent(event);
+    }
+
     /**
      * Inspects, authorizes, transforms, encodes, and emits paste text.
      * <p>
@@ -698,6 +730,7 @@ public final class TerminalPanel extends JComponent {
 
     /** Applies the shared paste review and sends the resulting bytes through the supplied guarded writer. */
     public boolean emitPasteText(String text, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
+        if (localInputBlocked) return false;
         if (text == null || text.isEmpty()) {
             return false;
         }

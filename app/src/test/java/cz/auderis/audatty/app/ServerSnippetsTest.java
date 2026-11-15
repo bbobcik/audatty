@@ -7,6 +7,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ServerSnippetsTest {
     @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"default, 900", "reviewed_hold, 60"})
+    void pinsTheHoldFunctionAndDurationInTheReviewedSnippet(String action, int seconds) throws Exception {
+        var policy = new cz.auderis.audatty.settings.ShellTimeoutSettings(null, 0, 120, null, seconds, action, false, false);
+        var snippet = ServerSnippets.render(ServerSnippets.Task.SHELL_TIMEOUT, ServerSnippets.Shell.BASH, null, policy);
+        assertThat(snippet).contains("__audatty_timeout_action='" + action + "'", "__audatty_timeout_duration=" + seconds)
+                .doesNotContain("@@", "\r");
+    }
+
+    @ParameterizedTest
     @EnumSource(ServerSnippets.Shell.class)
     void createsACompleteVariantForEachTask(ServerSnippets.Shell shell) throws Exception {
         var publicKey = ServerSnippets.render(ServerSnippets.Task.PUBLIC_KEY, shell, "ssh-ed25519 AAAAFixture");

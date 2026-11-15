@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.TagDefinition;
+import cz.auderis.audatty.app.gui.WorkspaceIcon;
 
 import javax.swing.Icon;
 import javax.swing.JTree;
@@ -35,33 +36,46 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         } else if (userObject instanceof ServerNode) {
             setIcon(new NodeIcon(new Color(74, 128, 191), NodeIconKind.SERVER));
         } else if (userObject instanceof ActiveSessionNode session) {
-            setIcon(sessionIcon(session));
+            var warning = session.timeoutWarning;
+            setIcon(warning == null ? sessionIcon(session) : beside(sessionIcon(session), WorkspaceIcon.ALARM));
             String environment = session.appearance().environmentText();
-            setText(session.displayLabel() + ("Unclassified".equals(environment) ? "" : " · " + environment));
+            setText((warning == null ? "" : warning.text() + "  ") + session.displayLabel()
+                    + ("Unclassified".equals(environment) ? "" : " · " + environment));
+        }
+        String timeout = userObject instanceof ActiveSessionNode session && session.timeoutWarning != null
+                ? " · " + ShellTimeout.describe(session.timeoutWarning) : "";
+        if (userObject instanceof ActiveSessionNode session && !session.shellTimeoutDiagnostic.isBlank()) {
+            timeout += " · " + session.shellTimeoutDiagnostic;
         }
         getAccessibleContext().setAccessibleName(userObject instanceof ActiveSessionNode session
                 ? session.displayLabel() + " · " + session.appearance().accessibleEnvironment() + " · " + session.stateLabel()
+                    + timeout
                 : getText());
         var definitions = tags.apply((DefaultMutableTreeNode) value);
         Icon chips = ConnectionTagChips.icon(definitions, getFontMetrics(getFont()));
         if (chips != null && getIcon() != null) {
-            Icon original = getIcon();
-            setIcon(new Icon() {
-                @Override public int getIconWidth() { return original.getIconWidth() + 5 + chips.getIconWidth(); }
-                @Override public int getIconHeight() { return Math.max(original.getIconHeight(), chips.getIconHeight()); }
-                @Override public void paintIcon(Component owner, Graphics graphics, int x, int y) {
-                    original.paintIcon(owner, graphics, x, y + (getIconHeight() - original.getIconHeight()) / 2);
-                    chips.paintIcon(owner, graphics, x + original.getIconWidth() + 5, y);
-                }
-            });
-            setToolTipText(definitions.stream().map(TagDefinition::label).collect(java.util.stream.Collectors.joining(", ", "Tags: ", "")));
+            setIcon(userObject instanceof ActiveSessionNode session && session.timeoutWarning != null
+                    ? beside(beside(sessionIcon(session), chips), WorkspaceIcon.ALARM) : beside(getIcon(), chips));
+            setToolTipText(definitions.stream().map(TagDefinition::label)
+                    .collect(java.util.stream.Collectors.joining(", ", "Tags: ", timeout)));
         } else if (userObject instanceof ActiveSessionNode session) {
             setToolTipText(session.targetLabel() + " · " + session.stateLabel()
-                    + (session.remoteTitle.isBlank() ? "" : " · " + session.remoteTitle));
+                    + (session.remoteTitle.isBlank() ? "" : " · " + session.remoteTitle) + timeout);
         } else {
             setToolTipText(null);
         }
         return component;
+    }
+
+    private static Icon beside(Icon first, Icon second) {
+        return new Icon() {
+            @Override public int getIconWidth() { return first.getIconWidth() + 5 + second.getIconWidth(); }
+            @Override public int getIconHeight() { return Math.max(first.getIconHeight(), second.getIconHeight()); }
+            @Override public void paintIcon(Component owner, Graphics graphics, int x, int y) {
+                first.paintIcon(owner, graphics, x, y + (getIconHeight() - first.getIconHeight()) / 2);
+                second.paintIcon(owner, graphics, x + first.getIconWidth() + 5, y + (getIconHeight() - second.getIconHeight()) / 2);
+            }
+        };
     }
 
     private Icon sessionIcon(ActiveSessionNode session) {

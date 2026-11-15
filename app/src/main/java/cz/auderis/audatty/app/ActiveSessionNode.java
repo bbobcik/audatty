@@ -33,6 +33,10 @@ final class ActiveSessionNode {
     final Set<JDialog> dialogs = new HashSet<>();
     CommandEditorDialog commandEditor;
     volatile String remoteTitle = "";
+    ShellTimeout.Warning timeoutWarning;
+    boolean timeoutWarningInBackground;
+    boolean shellHoldAvailable;
+    String shellTimeoutDiagnostic = "";
     JDialog liveCommunicationDialog;
 
     ActiveSessionNode(String id, long ordinal, String title, String presentationTitle,

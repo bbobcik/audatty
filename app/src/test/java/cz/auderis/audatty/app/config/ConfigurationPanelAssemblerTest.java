@@ -91,10 +91,10 @@ class ConfigurationPanelAssemblerTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
-            INTERNAL_GROUP, 4, General|Authentication|Appearance|Terminal
+            INTERNAL_GROUP, 5, General|Authentication|Appearance|Terminal|Shell Timeout
             VIRTUAL_GROUP, 1, Overview
-            INTERNAL_SERVER, 8, Connection|Authentication|SSH|Terminal|Appearance|Presentation|AI Access|Effective settings
-            VIRTUAL_SERVER, 4, Connection|Appearance|Presentation|Effective settings
+            INTERNAL_SERVER, 9, Connection|Authentication|SSH|Terminal|Shell Timeout|Appearance|Presentation|AI Access|Effective settings
+            VIRTUAL_SERVER, 5, Connection|Appearance|Shell Timeout|Presentation|Effective settings
             """)
     void shouldAssembleStandardInjectedTabsByTargetScope(ConfigurationScope scope, int count, String expectedTitles) {
         // Given

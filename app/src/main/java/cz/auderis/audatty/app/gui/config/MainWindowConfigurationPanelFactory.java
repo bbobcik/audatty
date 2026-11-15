@@ -23,6 +23,7 @@ import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.settings.SshKeepaliveSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.TerminalThemeName;
@@ -87,6 +88,8 @@ public final class MainWindowConfigurationPanelFactory {
                 () -> controller.ancestorTerminalPreferences(group));
         model.registerTab("group.shell", ignored -> terminalShellIntegrationPanel(group::terminalPreferences,
                 controller.ancestorTerminalPreferences(group), model, "group.shell"));
+        model.registerTab("group.timeout", ignored -> shellTimeoutPanel(group::terminalPreferences,
+                controller.ancestorTerminalPreferences(group), model, "group.timeout"));
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
         return configurationPanelAssembler.assembleEditor(context);
     }
@@ -115,6 +118,7 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerTab("server.authentication", ignored -> serverAuthenticationPanel(frame, server, controller, model, "server.authentication"));
         model.registerTab("server.network", ignored -> serverNetworkPanel(frame, server, controller, model, "server.network"));
         model.registerTab("server.shell", ignored -> serverShellIntegrationPanel(server, controller, model, "server.shell"));
+        registerServerTimeout(model, "server.timeout", server, controller);
         model.registerTab("server.presentation", ignored -> serverPresentationPanel(server, model, "server.presentation"));
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
@@ -137,6 +141,11 @@ public final class MainWindowConfigurationPanelFactory {
             model.registerReadOnlyTab("virtual-server.presentation", ignored -> new JLabel(server.profile().presentationTitle()));
         }
         registerServerTerminalVisual(model, "virtual-server.visual", frame, server, controller);
+        if (controller.canEditTerminalVisual(server)) {
+            registerServerTimeout(model, "virtual-server.timeout", server, controller);
+        } else {
+            model.registerReadOnlyTab("virtual-server.timeout", ignored -> new JLabel("This source has no writable Audatty overlay."));
+        }
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
         editor.addHeader(profileHeader(frame, server, controller, model));
@@ -509,6 +518,100 @@ public final class MainWindowConfigurationPanelFactory {
                 : "Saved to this profile’s Audatty overlay. OpenSSH fields are read-only.";
         registerTerminalVisual(model, tabId, controller.canEditTerminalVisual(server), owner,
                 frame, () -> server.profile().terminalPreferences(), () -> controller.ancestorTerminalPreferences(server));
+    }
+
+    private void registerServerTimeout(SwitchingConfigurationTabModel model, String id,
+                                       ServerConfigurationModel server, MainWindowConfigurationController controller) {
+        model.registerTab(id, ignored -> shellTimeoutPanel(() -> server.profile().terminalPreferences(),
+                controller.ancestorTerminalPreferences(server), model, id));
+    }
+
+    private JPanel shellTimeoutPanel(Supplier<InheritableTerminalPreferences> current, TerminalPreferences ancestor,
+                                    SwitchingConfigurationTabModel model, String tab) {
+        var inherit = new JCheckBox("Use inherited settings");
+        var source = new JComboBox<>(ShellTimeoutSettings.Source.values());
+        source.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                return super.getListCellRendererComponent(list,
+                        value == ShellTimeoutSettings.Source.FIXED ? "Fixed estimate" : "From shell", index, selected, focused);
+            }
+        });
+        var fixed = timeoutSeconds();
+        var warning = timeoutSeconds();
+        var automatic = new JComboBox<>(ShellTimeoutSettings.Hold.values());
+        automatic.setRenderer(choiceRenderer(""));
+        var duration = timeoutSeconds();
+        var action = new JTextField(18);
+        var sound = new JCheckBox("Play a sound when a background session needs attention");
+        var panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
+        panel.add(inherit, "span, wrap");
+        addTimeoutField(panel, "Timeout source", source);
+        addTimeoutField(panel, "Fixed timeout (seconds)", fixed);
+        addTimeoutField(panel, "Warn before expiry (seconds)", warning);
+        addTimeoutField(panel, "Automatic hold", automatic);
+        addTimeoutField(panel, "Hold duration (seconds)", duration);
+        addTimeoutField(panel, "Bash hold function", action);
+        action.setToolTipText("Use default for the built-in hold, or enter the name of a reviewed Bash function.");
+        panel.add(sound, "span, wrap");
+        panel.add(new JLabel("Install the Shell Timeout snippet on the server after changing the hold duration or function."),
+                "span, wmin 0, wrap");
+
+        Runnable availability = () -> {
+            boolean edit = !inherit.isSelected();
+            source.setEnabled(edit);
+            fixed.setEnabled(edit && source.getSelectedItem() == ShellTimeoutSettings.Source.FIXED);
+            warning.setEnabled(edit);
+            automatic.setEnabled(edit);
+            duration.setEnabled(edit);
+            action.setEnabled(edit);
+            sound.setEnabled(edit);
+        };
+        var reload = (Runnable) () -> {
+            var own = current.get().shellTimeout();
+            var value = own == null ? ancestor.shellTimeout() : own;
+            inherit.setSelected(own == null);
+            source.setSelectedItem(value.source());
+            fixed.setValue(value.fixedSeconds() > 0 ? value.fixedSeconds() : 300);
+            warning.setValue(value.warningSeconds());
+            automatic.setSelectedItem(value.hold());
+            duration.setValue(value.holdSeconds());
+            action.setText(value.action());
+            sound.setSelected(value.backgroundSound());
+            availability.run();
+        };
+        inherit.addActionListener(event -> availability.run());
+        source.addActionListener(event -> availability.run());
+        model.registerDraft(tab, () -> {
+            ShellTimeoutSettings value = null;
+            if (!inherit.isSelected()) {
+                var mode = (ShellTimeoutSettings.Source) source.getSelectedItem();
+                value = new ShellTimeoutSettings(mode,
+                        mode == ShellTimeoutSettings.Source.FIXED ? timeoutValue(fixed) : 0, timeoutValue(warning),
+                        (ShellTimeoutSettings.Hold) automatic.getSelectedItem(), timeoutValue(duration),
+                        action.getText().strip(), sound.isSelected(), false);
+            }
+            var override = value;
+            return draft -> draft.editTerminal(terminal -> terminal.withShellTimeout(override));
+        }, reload, inherit, source, (JSpinner.DefaultEditor) fixed.getEditor(), (JSpinner.DefaultEditor) warning.getEditor(),
+                automatic, (JSpinner.DefaultEditor) duration.getEditor(), action, sound);
+        return panel;
+    }
+
+    private static JSpinner timeoutSeconds() {
+        return new JSpinner(new SpinnerNumberModel(1, 1, ShellTimeoutSettings.MAX_SECONDS, 1));
+    }
+
+    private static int timeoutValue(JSpinner spinner) {
+        return spinnerValue(spinner, "Enter a duration from 1 to 86400 seconds.");
+    }
+
+    private static void addTimeoutField(JPanel panel, String name, JComponent field) {
+        var label = new JLabel(name);
+        label.setLabelFor(field);
+        panel.add(label);
+        panel.add(field, "growx, wrap");
     }
 
     private void registerTerminalVisual(SwitchingConfigurationTabModel model, String tabId, boolean editable, String owner,

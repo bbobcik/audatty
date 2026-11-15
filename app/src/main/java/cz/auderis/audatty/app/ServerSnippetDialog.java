@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.ssh.SshEnrollmentKey;
 import net.miginfocom.swing.MigLayout;
 
@@ -22,7 +23,7 @@ import java.util.concurrent.atomic.AtomicReference;
 final class ServerSnippetDialog {
     private ServerSnippetDialog() {}
 
-    static String choose(Component owner, String target, ServerSnippets.Task initial) throws IOException {
+    static String choose(Component owner, String target, ServerSnippets.Task initial, ShellTimeoutSettings timeout) throws IOException {
         var task = new JComboBox<>(ServerSnippets.Task.values());
         task.setSelectedItem(initial);
         var shell = new JComboBox<>(ServerSnippets.Shell.values());
@@ -56,6 +57,7 @@ final class ServerSnippetDialog {
         form.add(hint, "span, wrap");
         Runnable update = () -> {
             var selected = (ServerSnippets.Task) task.getSelectedItem();
+            shell.setEnabled(selected != ServerSnippets.Task.SHELL_TIMEOUT);
             boolean needsKey = selected == ServerSnippets.Task.PUBLIC_KEY;
             keyLabel.setVisible(needsKey);
             keyDisplay.setVisible(needsKey);
@@ -66,6 +68,8 @@ final class ServerSnippetDialog {
                         Keeps your prompt and applies to this shell only. Bash requires 5.1+.</html>
                         """;
                 case PUBLIC_KEY -> "Adds this key to the connected account's authorized_keys.";
+                case SHELL_TIMEOUT -> "<html>Copy to your interactive Bash setup (.bashrc) after your prompt hooks.<br>"
+                        + "Hold function " + timeout.action() + " · " + timeout.holdSeconds() + " seconds.</html>";
                 case ANSI_PROMPT -> "Replaces the current prompt with a truecolor preset.";
                 case SUDO_ASKPASS -> "Enables askpass for sudo in the current interactive shell.";
             });
@@ -83,7 +87,9 @@ final class ServerSnippetDialog {
             if (path == null) throw new IOException("Choose a public-key file before reviewing.");
             key = SshEnrollmentKey.readPublicLine(path);
         }
-        return ServerSnippets.render(selected, (ServerSnippets.Shell) shell.getSelectedItem(), key);
+        var selectedShell = selected == ServerSnippets.Task.SHELL_TIMEOUT
+                ? ServerSnippets.Shell.BASH : (ServerSnippets.Shell) shell.getSelectedItem();
+        return ServerSnippets.render(selected, selectedShell, key, timeout);
     }
 
     private static JLabel label(String text, Component field) {

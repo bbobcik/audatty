@@ -529,6 +529,28 @@ Private key paths and startup command contents are hidden in the explanation.
     - Sequence contents are persisted in Audatty settings JSON.
     - Sequence contents should not contain passwords, tokens, or other secrets.
 
+### Shell Timeout
+
+- Appears in **Shell Timeout** for saved servers, groups, and OpenSSH profiles with local overlays.
+- The whole policy inherits from the parent group unless the profile specifies its own policy.
+- **From shell** reads Bash's reported `TMOUT`.
+- **Fixed estimate** uses the configured number of seconds from each reported primary prompt.
+- **Warn before expiry** defaults to 120 seconds.
+- The alarm and countdown appear in the session title and Connections row and refresh in five-second steps.
+- The optional sound plays when a warning first appears in a background session.
+- **Automatic hold** defaults to **Off**.
+- **On Display Sleep** requests a hold when the desktop reports the display is off and the shell has a known deadline.
+- **When Unattended** requests a hold five seconds before expiry unless the operator acknowledged the warning by returning to the session or using the foreground terminal.
+- AudaTTY makes one automatic attempt until the operator returns.
+- **Session > Hold Shell** explicitly requests a hold at an empty direct Bash prompt.
+- Choose **Session > Target Server Snippets > Set Up Shell Timeout**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
+- The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
+- The default hold waits for Enter for a maximum of 900 seconds.
+- To use a custom response, define and review a named Bash function that accepts the configured duration in seconds.
+- Generate and install a fresh snippet after changing the function or hold duration, then start a new shell.
+- With tmux passthrough enabled, AudaTTY can show observed pane deadlines and displays the earliest by the alarm.
+- Tmux panes currently support countdowns while attached.
+
 ### Target Server Snippets
 
 - Open **Session > Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.

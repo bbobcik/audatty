@@ -24,6 +24,8 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionEventType;
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
+import cz.auderis.audatty.terminal.core.ShellTimeoutSignal;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -70,6 +72,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final CommandRanges commandRanges = new CommandRanges();
+    private final ShellTimeout shellTimeout = new ShellTimeout();
+    private static final byte[] HOLD_PROBE = "\u001b[983~".getBytes(StandardCharsets.US_ASCII);
+    private static final byte[] HOLD_DISPATCH = "\u001b[984~".getBytes(StandardCharsets.US_ASCII);
+    private static final long HOLD_GUARD_NANOS = TimeUnit.SECONDS.toNanos(2);
+    private record HoldRequest(ShellTimeoutSignal prompt, long startedAt) {}
+    private volatile HoldRequest holdRequest;
+    private boolean holdDispatched;
+    private String shellTimeoutDiagnostic = "";
+    private final javax.swing.Timer holdWatchdog = new javax.swing.Timer(2_000, event ->
+            endHold("The shell did not confirm the hold. Check the Shell Timeout snippet and retry at an empty Bash prompt."));
+    private ShellTimeoutSettings timeoutSettings = ShellTimeoutSettings.defaults();
+    private final long timeoutClockOrigin;
     private PendingMcpCommand pendingMcpCommand;
     private String runningMcpCommand;
     private final java.util.LinkedHashMap<String, McpTerminalInputTarget.CommandCompletion> mcpCompletions =
@@ -120,6 +134,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         this.terminalPanel = terminalPanel;
         this.connector = connector;
         this.monotonicNanos = monotonicNanos;
+        this.timeoutClockOrigin = monotonicNanos.getAsLong();
+        holdWatchdog.setRepeats(false);
         this.diagnosticMapper = new UserDiagnosticMapper();
         this.semanticModel = new DefaultSessionSemanticModel();
         this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
@@ -157,6 +173,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         });
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
+        terminalPanel.addKeyListener(new java.awt.event.KeyAdapter() {
+            @Override public void keyPressed(java.awt.event.KeyEvent event) { acknowledgeShellTimeout(); }
+        });
+        var mouse = new java.awt.event.MouseAdapter() {
+            @Override public void mousePressed(java.awt.event.MouseEvent event) { acknowledgeShellTimeout(); }
+            @Override public void mouseMoved(java.awt.event.MouseEvent event) { acknowledgeShellTimeout(); }
+            @Override public void mouseDragged(java.awt.event.MouseEvent event) { acknowledgeShellTimeout(); }
+            @Override public void mouseWheelMoved(java.awt.event.MouseWheelEvent event) { acknowledgeShellTimeout(); }
+        };
+        terminalPanel.addMouseListener(mouse);
+        terminalPanel.addMouseMotionListener(mouse);
+        terminalPanel.addMouseWheelListener(mouse);
         terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
                 SessionLocalActivityType.PASTE,
                 "terminal-panel",
@@ -182,6 +210,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the handle terminal semantic event event for the current state.
      */
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
+        if (event.type() == TerminalSemanticEventType.SHELL_TIMEOUT) {
+            if (currentState == SshConnectionState.CONNECTED) {
+                var signal = ShellTimeoutSignal.fromEvent(event);
+                if (!signal.direct() || !terminalPanel.alternateScreen()) {
+                    shellTimeout.receive(signal, timeoutNow(), timeoutSettings);
+                    if (signal.direct()) observeHold(signal);
+                }
+            }
+            return;
+        }
         if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
             commandRanges.observe(event, java.time.Instant.now());
             observeMcpCommand(event);
@@ -202,6 +240,111 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         } else {
             semanticModel.acceptTerminalEvent(event);
         }
+    }
+
+    void setShellTimeoutSettings(ShellTimeoutSettings policy) {
+        if (!timeoutSettings.equals(policy) && holdRequest != null) endHold("Shell timeout settings changed during the hold request.");
+        timeoutSettings = policy;
+    }
+
+    ShellTimeoutSettings shellTimeoutSettings() {
+        return timeoutSettings;
+    }
+
+    ShellTimeout.Warning shellTimeoutWarning() {
+        return currentState == SshConnectionState.CONNECTED
+                ? shellTimeout.warning(timeoutNow(), timeoutSettings, !lastAlternateScreen) : null;
+    }
+
+    void acknowledgeShellTimeout() {
+        var owner = SwingUtilities.getWindowAncestor(terminalPanel);
+        if (!lastAlternateScreen && owner != null && owner.isFocused() && terminalPanel.isFocusOwner()) {
+            shellTimeout.acknowledgeDirect(timeoutNow(), timeoutSettings);
+        }
+    }
+
+    void runAutomaticShellHold(boolean displaySleep) {
+        if (canRequestShellHold()) requestHold(shellTimeout.candidate(timeoutNow(), timeoutSettings, displaySleep));
+    }
+
+    boolean canHoldShell() {
+        return canRequestShellHold() && shellTimeout.manualCandidate(timeoutNow(), timeoutSettings) != null;
+    }
+
+    void holdShell() {
+        if (canRequestShellHold()) requestHold(shellTimeout.manualCandidate(timeoutNow(), timeoutSettings));
+    }
+
+    String shellTimeoutDiagnostic() {
+        return shellTimeoutDiagnostic;
+    }
+
+    private boolean canRequestShellHold() {
+        return !closed && currentState == SshConnectionState.CONNECTED && !terminalPanel.alternateScreen()
+                && holdRequest == null && !clipboardApprovalPending && pendingMcpCommand == null && runningMcpCommand == null;
+    }
+
+    private void requestHold(ShellTimeoutSignal candidate) {
+        var attempt = currentAttempt;
+        if (candidate == null || attempt == null || attempt.handle == null || attempt.terminalSignalled()) return;
+        shellTimeout.markAttempted(candidate);
+        shellTimeoutDiagnostic = "";
+        var request = new HoldRequest(candidate, monotonicNanos.getAsLong());
+        holdRequest = request;
+        holdDispatched = false;
+        terminalPanel.setLocalInputBlocked(true);
+        holdWatchdog.restart();
+        if (!writeHoldKey(attempt, request, HOLD_PROBE)) endHold("The session could not queue a hold. Try again at the next Bash prompt.");
+    }
+
+    private boolean writeHoldKey(SessionConnectionAttempt attempt, HoldRequest request, byte[] key) {
+        return attempt != null && attempt.handle != null && attempt.input.write(attempt.handle, key, () ->
+                currentAttempt == attempt && holdRequest == request && !attempt.terminalSignalled()
+                        && monotonicNanos.getAsLong() - request.startedAt() < HOLD_GUARD_NANOS);
+    }
+
+    private void observeHold(ShellTimeoutSignal signal) {
+        var request = holdRequest;
+        if (request == null) return;
+        if (!ShellTimeout.matches(request.prompt(), signal)) {
+            if (signal.kind() == ShellTimeoutSignal.Kind.PROMPT) {
+                endHold("The Bash prompt changed before the hold. Try again at the new prompt.");
+            }
+            return;
+        }
+        switch (signal.kind()) {
+            case READY -> {
+                if (!holdDispatched) {
+                    holdDispatched = true;
+                    if (!writeHoldKey(currentAttempt, request, HOLD_DISPATCH)) {
+                        endHold("The session could not dispatch the hold. Try again at the next Bash prompt.");
+                    }
+                }
+            }
+            case REJECTED -> endHold("Bash declined the hold. Finish or clear the draft before trying again.");
+            case STARTED -> {
+                if (holdDispatched) {
+                    endHold("");
+                    log.info("Shell timeout hold started");
+                }
+            }
+            case LEAVE -> {
+                if (!holdDispatched) endHold("Bash left the prompt before the hold. Try again at the next prompt.");
+            }
+            case PROMPT -> { }
+        }
+    }
+
+    private void endHold(String message) {
+        holdRequest = null;
+        holdWatchdog.stop();
+        terminalPanel.setLocalInputBlocked(false);
+        shellTimeoutDiagnostic = message;
+        if (!message.isEmpty()) log.info("Shell timeout hold: {}", message);
+    }
+
+    private long timeoutNow() {
+        return TimeUnit.NANOSECONDS.toSeconds(monotonicNanos.getAsLong() - timeoutClockOrigin);
     }
 
     List<CommandRanges.Block> commandRanges() {
@@ -817,6 +960,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Coordinates the report status helper behavior for the surrounding workflow.
      */
     private void reportStatus(SshConnectionState state, String message) {
+        if (state != SshConnectionState.CONNECTED) {
+            shellTimeout.clear();
+            if (holdRequest != null) endHold("The connection closed during the shell hold. Reconnect and check the shell state.");
+            else shellTimeoutDiagnostic = "";
+        }
         semanticModel.recordConnectionState(state.name());
         lastAlternateScreen = terminalPanel.alternateScreen();
         semanticModel.recordAlternateScreen(lastAlternateScreen);
@@ -943,7 +1091,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind,
                                BooleanSupplier permitted) {
         SessionConnectionAttempt attempt = currentAttempt;
-        if (attempt == null || attempt.handle == null || attempt.terminalSignalled()) {
+        if (attempt == null || attempt.handle == null || attempt.terminalSignalled() || holdRequest != null) {
             return false;
         }
         if (!attempt.input.write(attempt.handle, bytes, permitted)) {
@@ -1169,6 +1317,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     private boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
         return withCurrentAttempt(() -> {
+            if (holdRequest != null) return false;
             if (source != TerminalInputSource.TERMINAL_REPLY) {
                 invalidateMcpCommand();
             }
@@ -1246,6 +1395,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         boolean alternateScreen = terminalPanel.alternateScreen();
         if (attempt == currentAttempt && alternateScreen != lastAlternateScreen) {
             lastAlternateScreen = alternateScreen;
+            if (alternateScreen && holdRequest != null) {
+                endHold("The terminal entered an alternate screen during the shell hold. Return to Bash and try again.");
+            }
             semanticModel.recordAlternateScreen(alternateScreen);
             statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), alternateScreen));
         }
@@ -1287,7 +1439,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         log.info("SSH shell anti-idle started intervalSeconds={} bytes={}", intervalSeconds, bytes.length);
         antiIdleTask = antiIdleExecutor.scheduleAtFixedRate(
                 () -> SwingUtilities.invokeLater(() -> {
-                    if (attempt == currentAttempt && attempt.handle != null && attempt.input.write(attempt.handle, bytes)) {
+                    if (attempt == currentAttempt && holdRequest == null && attempt.handle != null
+                            && attempt.input.write(attempt.handle, bytes)) {
                         if (attempt == captureAttempt) {
                             rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
                         }

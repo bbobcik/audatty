@@ -49,6 +49,47 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TerminalSessionCoordinatorTest {
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shellHoldGatesInputUntilMatchingShellReportsStartedOrRejected(boolean ready) throws Exception {
+        var connector = new FakeConnector();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> {
+                timeoutReport(panel, "prompt;-;-;bash;1;60;900;default");
+                assertThat(coordinator.shellTimeoutWarning().text()).isEqualTo("01:00");
+                coordinator.holdShell();
+                assertThat(coordinator.replayInputSequence("blocked")).isFalse();
+                assertThat(panel.emitPasteText("blocked paste")).isFalse();
+            });
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(1))).isTrue();
+            SwingUtilities.invokeAndWait(() -> {
+                timeoutReport(panel, "ready;-;-;bash;2");
+                assertThat(coordinator.replayInputSequence("still blocked")).isFalse();
+                timeoutReport(panel, (ready ? "ready" : "rejected") + ";-;-;bash;1");
+            });
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(1))).isTrue();
+            SwingUtilities.invokeAndWait(() -> {
+                if (ready) {
+                    assertThat(coordinator.replayInputSequence("still blocked")).isFalse();
+                    timeoutReport(panel, "leave;-;-;bash;1");
+                    timeoutReport(panel, "started;-;-;bash;1");
+                }
+                assertThat(coordinator.replayInputSequence("resumed")).isTrue();
+            });
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(1))).isTrue();
+            assertThat(connector.session.writes.stream().map(bytes -> new String(bytes, StandardCharsets.US_ASCII)))
+                    .containsExactlyElementsOf(ready ? List.of("\u001b[983~", "\u001b[984~", "resumed")
+                            : List.of("\u001b[983~", "resumed"));
+        }
+    }
+
+    private static void timeoutReport(TerminalPanel panel, String payload) {
+        panel.acceptOutput(("\u001b]8247;audatty-timeout;1;" + payload + "\u0007").getBytes(StandardCharsets.US_ASCII));
+    }
+
     @Test
     void earlyReadFailureNeverPublishesConnectedAndDrainsStartupOutput() throws Exception {
         FakeSession session = new FakeSession();

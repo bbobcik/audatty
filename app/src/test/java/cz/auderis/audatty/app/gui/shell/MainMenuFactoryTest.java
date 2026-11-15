@@ -64,6 +64,7 @@ class MainMenuFactoryTest {
                 java.util.List.of(),
                 action("Prepare Temporary Sudo Askpass"),
                 action("Target Server Snippets"),
+                action("Hold Shell"),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
                         action("Status bar"), action("Compact Mode"),
                         action("Save Layout"), action("Restore Layout"), action("Session Toolbar")));

@@ -62,6 +62,7 @@ public final class MainMenuFactory {
             List<Action> presentationModes,
             Action prepareSudoAskpass,
             Action serverSnippets,
+            Action holdShell,
             WorkspaceActions workspace
     ) {
         var menuBar = new JMenuBar();
@@ -79,7 +80,7 @@ public final class MainMenuFactory {
         session.setMnemonic(KeyEvent.VK_S);
         session.addSeparator();
         addItems(session, actions.commandEditor(), actions.inputSequences(), actions.sensitiveInput(),
-                serverSnippets, prepareSudoAskpass, actions.sessionDiagnostics());
+                holdShell, serverSnippets, prepareSudoAskpass, actions.sessionDiagnostics());
 
         var terminal = menu("Terminal", actions.copy(), actions.paste(), findAction, searchSessionsAction);
         terminal.setMnemonic(KeyEvent.VK_T);

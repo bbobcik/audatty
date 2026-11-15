@@ -27,6 +27,7 @@ public final class SessionTerminalView extends JPanel {
         }
     };
     private final JLabel environment = new JLabel();
+    private final JLabel timeout = new JLabel();
     private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final JPanel header;
     private transient List<Tool> commands = List.of();
@@ -51,12 +52,15 @@ public final class SessionTerminalView extends JPanel {
         header.add(environment, BorderLayout.WEST);
         header.add(label, BorderLayout.CENTER);
         setInputState(false, "Disconnected", false);
-        var right = new JPanel(new BorderLayout(8, 0));
+        var right = new JPanel(new FlowLayout(FlowLayout.TRAILING, 6, 0));
         right.setOpaque(false);
         tools.setOpaque(false);
         tools.getAccessibleContext().setAccessibleName("Session toolbar");
-        right.add(tools, BorderLayout.WEST);
-        right.add(input, BorderLayout.EAST);
+        timeout.setIcon(WorkspaceIcon.ALARM);
+        timeout.setVisible(false);
+        right.add(timeout);
+        right.add(tools);
+        right.add(input);
         header.add(right, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         add(terminal, BorderLayout.CENTER);
@@ -104,7 +108,8 @@ public final class SessionTerminalView extends JPanel {
     }
 
     private void refreshToolVisibility() {
-        int reserved = 170 + environment.getPreferredSize().width + input.getPreferredSize().width;
+        int reserved = 170 + environment.getPreferredSize().width + input.getPreferredSize().width
+                + (timeout.isVisible() ? timeout.getPreferredSize().width + 6 : 0);
         boolean fits = showTools && header.getWidth() >= reserved + tools.getPreferredSize().width;
         if (tools.isVisible() != fits) tools.setVisible(fits);
     }
@@ -127,6 +132,17 @@ public final class SessionTerminalView extends JPanel {
                     : WorkspaceIcon.KEYBOARD_OFF);
             input.setToolTipText(text);
             input.getAccessibleContext().setAccessibleName(text);
+        }
+    }
+
+    public void setShellTimeout(String countdown, String description) {
+        boolean visible = countdown != null;
+        timeout.setText(countdown);
+        timeout.setToolTipText(description);
+        timeout.getAccessibleContext().setAccessibleName(description);
+        if (timeout.isVisible() != visible) {
+            timeout.setVisible(visible);
+            refreshToolbarLayout();
         }
     }
 }

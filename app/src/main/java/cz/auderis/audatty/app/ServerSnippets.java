@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
+
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -16,6 +18,7 @@ final class ServerSnippets {
 
     enum Task {
         SHELL_INTEGRATION("Enable AudaTTY Shell Integration"),
+        SHELL_TIMEOUT("Set Up Shell Timeout"),
         ANSI_PROMPT("Apply Color Prompt Preset"),
         PUBLIC_KEY("Install SSH Public Key"),
         SUDO_ASKPASS("Enable sudo Askpass");
@@ -27,6 +30,10 @@ final class ServerSnippets {
     private ServerSnippets() {}
 
     static String render(Task task, Shell shell, String publicKey) throws IOException {
+        return render(task, shell, publicKey, ShellTimeoutSettings.defaults());
+    }
+
+    static String render(Task task, Shell shell, String publicKey, ShellTimeoutSettings timeout) throws IOException {
         String extension = shell.name().toLowerCase(Locale.ROOT);
         return switch (task) {
             case PUBLIC_KEY -> {
@@ -38,6 +45,11 @@ final class ServerSnippets {
                 String template = load("integration." + extension);
                 yield shell == Shell.FISH ? template
                         : expand(template, Map.of("DIRECTORY_HOOK", load("integration-cwd.sh").indent(4).stripTrailing()));
+            }
+            case SHELL_TIMEOUT -> {
+                if (shell != Shell.BASH) throw new IOException("Choose Bash for the Shell Timeout snippet.");
+                yield expand(load("timeout.bash"), Map.of("ACTION", quotePosix(timeout.action()),
+                        "HOLD_SECONDS", Integer.toString(timeout.holdSeconds())));
             }
             case ANSI_PROMPT -> load("prompt." + extension);
             case SUDO_ASKPASS -> {

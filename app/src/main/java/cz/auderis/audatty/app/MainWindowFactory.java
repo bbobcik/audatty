@@ -238,6 +238,8 @@ public final class MainWindowFactory {
     private Action sessionToolbarVisibilityAction;
     private Action prepareSudoAskpassAction;
     private Action serverSnippetsAction;
+    private Action holdShellAction;
+    private boolean displayAsleep;
     private Action compactModeAction;
     private Action settingsAction;
     private Action overviewAction;
@@ -300,14 +302,20 @@ public final class MainWindowFactory {
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
         applyChrome(frame, settings.uiLayoutSettings().chromeVisibility());
+        var shellTimeoutTimer = new Timer(250, event -> refreshShellTimeouts());
+        shellTimeoutTimer.start();
         frame.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosing(WindowEvent event) {
                 requestExit();
             }
-            @Override public void windowClosed(WindowEvent event) { sensitiveTextVault.lock(); }
+            @Override public void windowClosed(WindowEvent event) {
+                shellTimeoutTimer.stop();
+                sensitiveTextVault.lock();
+            }
         });
         VaultScreenLock.install(frame, sensitiveTextVault);
+        DisplaySleepMonitor.install(frame, asleep -> displayAsleep = asleep);
         SystemSleepCoordinator.install(frame, () -> settings.systemPreferences().wakePolicy(),
                 () -> sessions.stream().map(session -> session.coordinator).toList(),
                 shutdown::acceptsSessions, sensitiveTextVault::lock);
@@ -415,6 +423,7 @@ public final class MainWindowFactory {
         connectionTree.setRootVisible(true);
         connectionTree.setShowsRootHandles(true);
         connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode));
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(connectionTree);
         connectionTree.addTreeSelectionListener(event -> {
             if (checkingEditorNavigation) return;
             if (selectedSession().isPresent() || selectedUserObject().orElse(null) instanceof ActiveSessionNode) {
@@ -745,6 +754,7 @@ public final class MainWindowFactory {
                 List.copyOf(presentationModeActions.values()),
                 prepareSudoAskpassAction,
                 serverSnippetsAction,
+                holdShellAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
                         detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction, sessionToolbarVisibilityAction));
     }
@@ -794,6 +804,7 @@ public final class MainWindowFactory {
                 () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SUDO_ASKPASS)));
         serverSnippetsAction = action("Target Server Snippets…",
                 () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SHELL_INTEGRATION)));
+        holdShellAction = action("Hold Shell", () -> selectedSession().ifPresent(session -> session.coordinator.holdShell()));
         sessionDiagnosticsAction = action("Session Inspector", () -> showSessionDiagnostics(frame));
         incidentEvidenceAction = action("Export Incident Evidence…", () -> showIncidentEvidence(frame));
         presentationModeAction = action("Presentation Mode", this::togglePresentationMode);
@@ -2047,6 +2058,7 @@ public final class MainWindowFactory {
                                      .toString();
         ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
                 serverNode.profile.presentationTitle(), terminalPanel, coordinator);
+        coordinator.setShellTimeoutSettings(effective.terminalPreferences().shellTimeout());
         terminalPanel.setPasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(windowFor(sessionNode), sessionNode, activation));
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(windowFor(sessionNode), sessionNode, request, isCurrent));
@@ -2931,7 +2943,8 @@ public final class MainWindowFactory {
             return;
         }
         try {
-            String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial);
+            String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial,
+                    session.coordinator.shellTimeoutSettings());
             if (script != null) showCommandEditor(frame, session, current, script);
         } catch (IOException failure) {
             String message = failure.getClass() == IOException.class ? failure.getMessage()
@@ -2973,7 +2986,7 @@ public final class MainWindowFactory {
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction,
-                        prepareSudoAskpassAction, serverSnippetsAction)) {
+                        prepareSudoAskpassAction, serverSnippetsAction, holdShellAction)) {
                     action.setEnabled(false);
                 }
             }
@@ -3006,6 +3019,7 @@ public final class MainWindowFactory {
         prepareSudoAskpassAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean())
                 .orElse(false));
         serverSnippetsAction.setEnabled(prepareSudoAskpassAction.isEnabled());
+        holdShellAction.setEnabled(selectedSession.map(session -> session.coordinator.canHoldShell()).orElse(false));
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         incidentEvidenceAction.setEnabled(hasSelectedSession);
         specialKeyModeAction.setEnabled(hasSelectedSession);
@@ -3088,7 +3102,10 @@ public final class MainWindowFactory {
                 + (session.status.alternateScreen() ? "  ·  Alternate screen" : "")
                 + "  ·  " + keyMode
                 + (signals ? "  ·  Inspect session" : "");
-        statusBarPanel.setStatus(text, icon, session.status.displayText() + " | " + session.coordinator.executionContext().statusText());
+        String timeout = session.shellTimeoutDiagnostic;
+        if (!timeout.isBlank()) text = timeout;
+        statusBarPanel.setStatus(text, timeout.isBlank() ? icon : WorkspaceIcon.WAITING,
+                timeout.isBlank() ? session.status.displayText() + " | " + session.coordinator.executionContext().statusText() : timeout);
     }
 
     private ExecutionContext.Environment localEnvironment(ServerNode server) {
@@ -3160,6 +3177,8 @@ public final class MainWindowFactory {
                         () -> sendSensitiveText(windowFor(session), session)),
                 new SessionTerminalView.Tool("Session Inspector", "Ctrl+Shift+I", WorkspaceIcon.INSPECT, available,
                         () -> showSessionDiagnostics(windowFor(session), session)),
+                new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
+                        () -> available.getAsBoolean() && session.coordinator.canHoldShell(), session.coordinator::holdShell),
                 new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
                         () -> available.getAsBoolean() && canMoveSession(session), () -> {
                             if (sessionWorkspace.detachedWindow(session).isPresent()) reattachSession(session, true);
@@ -4599,13 +4618,53 @@ public final class MainWindowFactory {
         return tree.withVirtualServerOverlays(overlays);
     }
 
+    private void refreshShellTimeouts() {
+        if (!shutdown.acceptsSessions()) return;
+        for (var session : sessions) {
+            var warning = session.isRetiring() ? null : session.coordinator.shellTimeoutWarning();
+            boolean foreground = session.terminalPanel.isShowing() && session.terminalPanel.isFocusOwner();
+            if (warning == null) {
+                session.timeoutWarningInBackground = false;
+            } else if (session.timeoutWarning == null && !foreground) {
+                session.timeoutWarningInBackground = true;
+                if (session.coordinator.shellTimeoutSettings().backgroundSound()) Toolkit.getDefaultToolkit().beep();
+            } else if (session.timeoutWarningInBackground && foreground) {
+                session.timeoutWarningInBackground = false;
+                session.coordinator.acknowledgeShellTimeout();
+            }
+            if (!session.isRetiring()) session.coordinator.runAutomaticShellHold(displayAsleep);
+            boolean available = !session.isRetiring() && session.coordinator.canHoldShell();
+            if (available != session.shellHoldAvailable) {
+                session.shellHoldAvailable = available;
+                session.view().refreshTools();
+            }
+            String message = session.coordinator.shellTimeoutDiagnostic();
+            boolean changed = !java.util.Objects.equals(warning, session.timeoutWarning);
+            if (changed) {
+                session.timeoutWarning = warning;
+                session.view().setShellTimeout(warning == null ? null : warning.text(),
+                        warning == null ? null : ShellTimeout.describe(warning));
+            }
+            if (changed || !message.equals(session.shellTimeoutDiagnostic)) {
+                boolean diagnosticChanged = !message.equals(session.shellTimeoutDiagnostic);
+                session.shellTimeoutDiagnostic = message;
+                var row = findNode(session);
+                if (row != null) treeModel.nodeChanged(row);
+                if (diagnosticChanged && workspaceOwner == session) updateStatus(session);
+            }
+        }
+        holdShellAction.setEnabled(selectedSession().map(session -> session.shellHoldAvailable).orElse(false));
+    }
+
     private void refreshOpenTerminalVisuals() {
         for (var session : sessions) {
             var row = findNode(session);
             if (row == null || !(row.getParent() instanceof DefaultMutableTreeNode parent)
                     || !(parent.getUserObject() instanceof ServerNode server)) continue;
             var previous = session.terminalPanel.preferences();
-            var effective = toTerminalPanelPreferences(effectiveSettings(server).terminalPreferences());
+            var policy = effectiveSettings(server).terminalPreferences();
+            session.coordinator.setShellTimeoutSettings(policy.shellTimeout());
+            var effective = toTerminalPanelPreferences(policy);
             var visuals = new TerminalPanelPreferences(effective.fontFamily(), effective.fontSize(), effective.theme(),
                     effective.cursorStyle(), effective.fontRendering(), previous.pastePolicy(), effective.borderColor(),
                     effective.borderSize(), effective.tintColor(), effective.tintStrength(), effective.padding(), effective.font());
