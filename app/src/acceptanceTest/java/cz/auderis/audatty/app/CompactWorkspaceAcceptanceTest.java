@@ -110,6 +110,9 @@ class CompactWorkspaceAcceptanceTest {
                 assertThat(tabs.getTitleAt(tabs.getSelectedIndex())).isEqualTo("Appearance");
                 buttons(tabs.getSelectedComponent()).filter(button -> "Light".equals(button.getText()))
                         .findFirst().orElseThrow().doClick(0);
+                var paddingLabel = children(tabs.getSelectedComponent()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                        .filter(label -> "Terminal padding (px)".equals(label.getText())).findFirst().orElseThrow();
+                ((javax.swing.JTextField) paddingLabel.getLabelFor()).setText("12");
                 tabs.setSelectedIndex(tabs.indexOfTab("Workspace"));
                 for (String caption : new String[]{"Show Connections", "Show status bar", "Remember expanded branches",
                         "Show one alias per OpenSSH host"}) {
@@ -122,6 +125,8 @@ class CompactWorkspaceAcceptanceTest {
             assertThat(edt(session.view()::isShowing)).isTrue();
             var saved = new ApplicationSettingsStore(app.settingsFile, new cz.auderis.audatty.settings.SettingsJsonMapper()).load();
             assertThat(saved.terminalPreferences().theme()).isEqualTo(TerminalThemeName.LIGHT);
+            assertThat(saved.terminalPreferences().padding()).isEqualTo(12);
+            assertThat(edt(() -> session.terminalPanel.preferences().padding())).isEqualTo(12);
             assertThat(saved.uiLayoutSettings().chromeVisibility().manager()).isFalse();
             assertThat(saved.uiLayoutSettings().chromeVisibility().detailedStatus()).isFalse();
             assertThat(saved.uiLayoutSettings().rememberConnectionTreeExpansion()).isTrue();

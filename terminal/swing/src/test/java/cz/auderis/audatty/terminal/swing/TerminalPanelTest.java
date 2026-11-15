@@ -33,6 +33,23 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class TerminalPanelTest {
     @ParameterizedTest
+    @CsvSource({"0,20,6", "4,19,5"})
+    void reservesPaddingAndBorderWhenSizingTheTerminalGrid(int padding, int columns, int rows) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 6), 10));
+            var defaults = panel.preferences();
+            panel.applyPreferences(new TerminalPanelPreferences(defaults.fontFamily(), defaults.fontSize(),
+                    defaults.theme(), defaults.cursorStyle(), defaults.fontRendering(), defaults.pastePolicy(),
+                    Color.RED, 2, null, 0, padding));
+            var metrics = panel.getFontMetrics(panel.getFont());
+            var scroll = Arrays.stream(panel.getComponents()).filter(javax.swing.JScrollBar.class::isInstance)
+                    .findFirst().orElseThrow();
+            panel.setSize(metrics.charWidth('W') * 20 + scroll.getPreferredSize().width + 4, metrics.getHeight() * 6 + 4);
+            assertThat(panel.estimateTerminalSize()).isEqualTo(new TerminalSize(columns, rows));
+        });
+    }
+
+    @ParameterizedTest
     @CsvSource({"false,false", "false,true", "true,false", "true,true"})
     void sendsEditorTextWithoutPasteReviewAndWithEnterOutsideTheMarkers(boolean bracketed, boolean enter) {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));

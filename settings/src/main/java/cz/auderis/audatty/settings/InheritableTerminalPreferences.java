@@ -110,6 +110,6 @@ public record InheritableTerminalPreferences(
                 borderSize == null ? fallback.borderSize() : borderSize,
                 tintColor == null ? fallback.tintColor() : tintColor,
                 tintStrength == null ? fallback.tintStrength() : tintStrength,
-                parserPluginId == null ? fallback.parserPluginId() : parserPluginId);
+                parserPluginId == null ? fallback.parserPluginId() : parserPluginId, fallback.padding());
     }
 }

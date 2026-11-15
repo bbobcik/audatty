@@ -19,6 +19,7 @@ record ApplicationVisualPreferencesEdit(
         @RadioGroup TerminalThemeName theme,
         @RadioGroup CursorStyle cursorStyle,
         @RadioGroup FontRenderingMode fontRenderingMode,
-        @TextField @Required @IntRange(min = 0, max = 1_000_000) int scrollbackSize
+        @TextField @Required @IntRange(min = 0, max = 1_000_000) int scrollbackSize,
+        @TextField @Required @IntRange(min = 0, max = 32) int terminalPadding
 ) {
 }

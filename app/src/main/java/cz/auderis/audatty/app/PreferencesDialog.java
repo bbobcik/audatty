@@ -70,6 +70,7 @@ public final class PreferencesDialog {
     private static final Resources RESOURCES = Resources.of(Map.ofEntries(
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FAMILY_LABEL, "Font"),
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, "Font size"),
+            resource(ApplicationVisualPreferencesEditResources.TERMINAL_PADDING_LABEL, "Terminal padding (px)"),
             resource(ApplicationVisualPreferencesEditResources.THEME_LABEL, "Color scheme"),
             resource(ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, "Cursor"),
             resource(ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, "Font rendering"),
@@ -244,7 +245,7 @@ public final class PreferencesDialog {
                             terminal.theme(),
                             terminal.cursorStyle(),
                             terminal.fontRenderingMode(),
-                            terminal.scrollbackSize())),
+                            terminal.scrollbackSize(), terminal.padding())),
                     new ApplicationShellPreferencesEditFormModel(new ApplicationShellPreferencesEdit(terminal.pastePolicy())),
                     new ApplicationWorkspacePreferencesEditFormModel(new ApplicationWorkspacePreferencesEdit(
                             chrome.manager(), chrome.detailedStatus(),
@@ -303,7 +304,7 @@ public final class PreferencesDialog {
                     currentTerminal.borderSize(),
                     currentTerminal.tintColor(),
                     currentTerminal.tintStrength(),
-                    currentTerminal.parserPluginId());
+                    currentTerminal.parserPluginId(), visualResult.terminalPadding());
             PresentationSettings presentationSettings = new PresentationSettings(
                     trim(presentationResult.titleFontFamily()),
                     presentationResult.titleFontSize(),
@@ -360,6 +361,7 @@ public final class PreferencesDialog {
         private final JComponent cursorStyle = radioPanel(ApplicationVisualPreferencesEditOptions.CURSOR_STYLE_DESCRIPTORS);
         private final JComponent fontRenderingMode = radioPanel(ApplicationVisualPreferencesEditOptions.FONT_RENDERING_MODE_DESCRIPTORS);
         private final JTextField scrollbackSize = new JTextField(8);
+        private final JTextField terminalPadding = new JTextField(8);
         private final JComponent pastePolicy = radioPanel(ApplicationShellPreferencesEditOptions.PASTE_POLICY_DESCRIPTORS);
         private final JCheckBox connectionsVisible = new JCheckBox("Show Connections");
         private final JCheckBox statusBarVisible = new JCheckBox("Show status bar");
@@ -426,6 +428,7 @@ public final class PreferencesDialog {
             targets.put(ApplicationVisualPreferencesEditFields.CURSOR_STYLE, cursorStyle);
             targets.put(ApplicationVisualPreferencesEditFields.FONT_RENDERING_MODE, fontRenderingMode);
             targets.put(ApplicationVisualPreferencesEditFields.SCROLLBACK_SIZE.asFieldKey(), scrollbackSize);
+            targets.put(ApplicationVisualPreferencesEditFields.TERMINAL_PADDING.asFieldKey(), terminalPadding);
             targets.put(ApplicationShellPreferencesEditFields.PASTE_POLICY, pastePolicy);
             targets.put(ApplicationPresentationPreferencesEditFields.TITLE_FONT_FAMILY.asFieldKey(), titleFontFamily);
             targets.put(ApplicationPresentationPreferencesEditFields.TITLE_FONT_SIZE.asFieldKey(), titleFontSize);
@@ -474,6 +477,8 @@ public final class PreferencesDialog {
         public JTextField scrollbackSizeField() {
             return scrollbackSize;
         }
+
+        @Override public JTextField terminalPaddingField() { return terminalPadding; }
 
         @Override
         public JComponent pastePolicyGroup() {
@@ -535,6 +540,7 @@ public final class PreferencesDialog {
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FAMILY_LABEL,
                     fontFieldPanel(terminalFontFamily, ApplicationPreferencesActionsActions.chooseTerminalFontCommand(actions())));
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, terminalFontSize);
+            addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_PADDING_LABEL, terminalPadding);
             addRow(panel, ApplicationVisualPreferencesEditResources.THEME_LABEL, theme);
             addRow(panel, ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, cursorStyle);
             addRow(panel, ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, fontRenderingMode);

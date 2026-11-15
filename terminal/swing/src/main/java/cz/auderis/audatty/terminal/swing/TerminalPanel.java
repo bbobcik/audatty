@@ -446,7 +446,7 @@ public final class TerminalPanel extends JComponent {
             return lastReportedSize;
         }
         FontMetrics metrics = getFontMetrics(getFont());
-        int border = outerBorderSize();
+        int border = contentInset();
         int contentWidth = Math.max(1, contentAreaWidth() - border * 2);
         int contentHeight = Math.max(1, getHeight() - border * 2);
         final int measuredCellWidth = Math.max(1, metrics.charWidth('W'));
@@ -467,8 +467,8 @@ public final class TerminalPanel extends JComponent {
         repaint();
     }
 
-    private int outerBorderSize() {
-        return TerminalScreenPainter.outerBorderSize(preferences);
+    private int contentInset() {
+        return TerminalScreenPainter.contentInset(preferences);
     }
 
     /**
@@ -1340,7 +1340,7 @@ public final class TerminalPanel extends JComponent {
         FontMetrics metrics = getFontMetrics(getFont());
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
-        int border = outerBorderSize();
+        int border = contentInset();
         setPreferredSize(new Dimension(
                 DEFAULT_COLUMNS * cellWidth + border * 2 + scrollBarWidth(),
                 DEFAULT_ROWS * cellHeight + border * 2));
@@ -1757,7 +1757,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private TerminalPoint visibleCell(java.awt.Point position) {
-        int border = outerBorderSize();
+        int border = contentInset();
         var metrics = getFontMetrics(getFont());
         int x = position.x - border;
         int y = position.y - border;
@@ -1903,7 +1903,7 @@ public final class TerminalPanel extends JComponent {
         FontMetrics metrics = getFontMetrics(getFont());
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
-        int border = outerBorderSize();
+        int border = contentInset();
         final int rawColumn = (event.getX() - border) / cellWidth;
         final int maxColumn = screen.size()
                                     .columns() - 1;

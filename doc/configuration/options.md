@@ -696,6 +696,12 @@ These settings affect terminal rendering and interaction behavior. They can be
 defined at application level as defaults and inherited through groups and saved
 servers.
 
+### Terminal Padding
+
+- UI section: Audatty / Settings / Appearance / Terminal Padding.
+- Values: 0 to 32 logical pixels on each side, with 4 pixels by default.
+- The gap is inside the terminal perimeter and applies to docked and detached sessions.
+
 ### Font Family
 
 - Appears in: Application, Group, Saved server.

@@ -92,7 +92,7 @@ public final class TerminalMirrorPanel extends JComponent {
      * the current component bounds.
      */
     int presentationFontSize() {
-        int border = TerminalScreenPainter.outerBorderSize(preferences);
+        int border = TerminalScreenPainter.contentInset(preferences);
         int availableWidth = Math.max(1, getWidth() - border * 2);
         int availableHeight = Math.max(1, getHeight() - border * 2);
         int columns = source.size()

@@ -15,8 +15,15 @@ public record TerminalPreferences(
         Integer borderSize,
         String tintColor,
         Integer tintStrength,
-        String parserPluginId
+        String parserPluginId,
+        Integer padding
 ) {
+    public TerminalPreferences(String fontFamily, int fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
+                               FontRenderingMode fontRenderingMode, int scrollbackSize, PastePolicy pastePolicy,
+                               String borderColor, Integer borderSize, String tintColor, Integer tintStrength, String parserPluginId) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy,
+                borderColor, borderSize, tintColor, tintStrength, parserPluginId, null);
+    }
 
     public TerminalPreferences(
             String fontFamily,
@@ -35,6 +42,8 @@ public record TerminalPreferences(
     }
 
     public TerminalPreferences {
+        if (padding == null) padding = 4;
+        if (padding < 0 || padding > 32) throw new IllegalArgumentException("Terminal padding must be between 0 and 32 pixels.");
         if (fontFamily == null || fontFamily.isBlank()) {
             fontFamily = "Monospaced";
         }
@@ -131,6 +140,7 @@ public record TerminalPreferences(
      * Handles the with scrollback size operation.
      */
     public TerminalPreferences withScrollbackSize(int scrollbackSize) {
-        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId);
+        return new TerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy,
+                borderColor, borderSize, tintColor, tintStrength, parserPluginId, padding);
     }
 }

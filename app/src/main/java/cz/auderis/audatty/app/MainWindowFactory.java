@@ -4530,7 +4530,7 @@ public final class MainWindowFactory {
             var effective = toTerminalPanelPreferences(effectiveSettings(server).terminalPreferences());
             var visuals = new TerminalPanelPreferences(effective.fontFamily(), effective.fontSize(), effective.theme(),
                     effective.cursorStyle(), effective.fontRendering(), previous.pastePolicy(), effective.borderColor(),
-                    effective.borderSize(), effective.tintColor(), effective.tintStrength());
+                    effective.borderSize(), effective.tintColor(), effective.tintStrength(), effective.padding());
             if (!previous.equals(visuals)) {
                 session.terminalPanel.applyPreferences(visuals);
                 PresentationWindow.updateSourceAppearance(session.terminalPanel, session.appearance());
@@ -4657,7 +4657,11 @@ public final class MainWindowFactory {
      */
     private TerminalPanelPreferences toTerminalPanelPreferences(TerminalPreferences preferences) {
         TerminalTheme theme = preferences.theme() == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
-        return new TerminalPanelPreferences(preferences.fontFamily(), preferences.fontSize(), theme, toTerminalCursorStyle(preferences.cursorStyle()), toTerminalFontRendering(preferences.fontRenderingMode()), toTerminalPastePolicy(preferences.pastePolicy()), parseColor(preferences.borderColor()).orElse(null), preferences.borderSize() == null ? 0 : preferences.borderSize(), parseColor(preferences.tintColor()).orElse(null), preferences.tintStrength() == null ? 0 : preferences.tintStrength());
+        return new TerminalPanelPreferences(preferences.fontFamily(), preferences.fontSize(), theme,
+                toTerminalCursorStyle(preferences.cursorStyle()), toTerminalFontRendering(preferences.fontRenderingMode()),
+                toTerminalPastePolicy(preferences.pastePolicy()), parseColor(preferences.borderColor()).orElse(null),
+                preferences.borderSize() == null ? 0 : preferences.borderSize(), parseColor(preferences.tintColor()).orElse(null),
+                preferences.tintStrength() == null ? 0 : preferences.tintStrength(), preferences.padding());
     }
 
     /**

@@ -17,8 +17,15 @@ public record TerminalPanelPreferences(
         Color borderColor,
         int borderSize,
         Color tintColor,
-        int tintStrength
+        int tintStrength,
+        int padding
 ) {
+    public TerminalPanelPreferences(String fontFamily, int fontSize, TerminalTheme theme, TerminalCursorStyle cursorStyle,
+                                    TerminalFontRendering fontRendering, TerminalPastePolicy pastePolicy,
+                                    Color borderColor, int borderSize, Color tintColor, int tintStrength) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRendering, pastePolicy, borderColor, borderSize,
+                tintColor, tintStrength, 0);
+    }
 
     public TerminalPanelPreferences(
             String fontFamily,
@@ -32,6 +39,7 @@ public record TerminalPanelPreferences(
     }
 
     public TerminalPanelPreferences {
+        if (padding < 0 || padding > 32) throw new IllegalArgumentException("Terminal padding must be between 0 and 32 pixels.");
         if (fontFamily == null || fontFamily.isBlank()) {
             fontFamily = Font.MONOSPACED;
         }

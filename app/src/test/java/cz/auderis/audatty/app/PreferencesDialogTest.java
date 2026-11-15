@@ -144,7 +144,7 @@ class PreferencesDialogTest {
                         TerminalThemeName.DARK,
                         CursorStyle.BLOCK,
                         FontRenderingMode.ANTIALIAS,
-                        1_000));
+                        1_000, 4));
 
         // When
         model.terminalFontSize.setRawText(rawFontSize, StandardChangeOrigin.USER);

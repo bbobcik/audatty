@@ -70,23 +70,24 @@ final class TerminalScreenPainter {
         int cellHeight = Math.max(1, metrics.getHeight());
         int baselineOffset = metrics.getAscent();
         int border = outerBorderSize(preferences);
+        int inset = contentInset(preferences);
         for (int row = 0; row < screen.size()
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()
                                                 .columns(); column++) {
-                paintCellBackground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, cellWidth, cellHeight, border, column, row, selection);
+                paintCellBackground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, cellWidth, cellHeight, inset, column, row, selection);
             }
         }
         for (int row = 0; row < screen.size()
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()
                                                 .columns(); column++) {
-                paintCellForeground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, font, metrics, cellWidth, cellHeight, baselineOffset, border, column, row, selection);
+                paintCellForeground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, font, metrics, cellWidth, cellHeight, baselineOffset, inset, column, row, selection);
             }
         }
         paintTint(graphics, preferences, border, width, height);
         if (cursorVisible) {
-            paintCursor(graphics, preferences, screen, cellWidth, cellHeight, border, scrollOffset);
+            paintCursor(graphics, preferences, screen, cellWidth, cellHeight, inset, scrollOffset);
         }
         paintOuterBorder(graphics, preferences, border, width, height);
     }
@@ -111,6 +112,10 @@ final class TerminalScreenPainter {
 
     static int outerBorderSize(TerminalPanelPreferences preferences) {
         return preferences.borderColor() == null ? 0 : preferences.borderSize();
+    }
+
+    static int contentInset(TerminalPanelPreferences preferences) {
+        return outerBorderSize(preferences) + preferences.padding();
     }
 
     private static void paintCellBackground(
