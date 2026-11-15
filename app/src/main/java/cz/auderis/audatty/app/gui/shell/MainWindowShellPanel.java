@@ -5,6 +5,7 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JSplitPane;
 import javax.swing.JPanel;
+import javax.swing.Action;
 
 /**
  * High-level composition component for the main application window.
@@ -16,6 +17,7 @@ public final class MainWindowShellPanel extends JPanel {
     private final JSplitPane splitPane;
     private final ConnectionManagerPanel managerPanel;
     private final StatusBarPanel statusBar;
+    private final WorkspaceToolStrip controls;
     private final int dividerSize;
     private int expandedDivider;
     private transient UiLayoutSettings.ChromeVisibility visibility;
@@ -24,18 +26,27 @@ public final class MainWindowShellPanel extends JPanel {
             ConnectionManagerPanel connectionManagerPanel,
             WorkspacePanel workspacePanel,
             StatusBarPanel statusBarPanel,
-            UiLayoutSettings layoutSettings
+            UiLayoutSettings layoutSettings,
+            Action connections,
+            Action overview,
+            Action compact
     ) {
-        super(new MigLayout("insets 0, fill, gap 0, hidemode 3", "[0,grow,fill]", "[0,grow,fill][]"));
+        super(new MigLayout("insets 0, fill, gap 0, hidemode 3", "[][0,grow,fill]", "[0,grow,fill][]"));
         this.managerPanel = connectionManagerPanel;
         this.statusBar = statusBarPanel;
         splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, connectionManagerPanel, workspacePanel);
         splitPane.setResizeWeight(0.0);
         dividerSize = splitPane.getDividerSize();
         expandedDivider = layoutSettings.connectionManagerDividerLocation();
-        add(splitPane, "cell 0 0, grow");
-        add(statusBarPanel, "cell 0 1, growx");
+        controls = new WorkspaceToolStrip(connections, overview, compact);
+        add(controls, "cell 0 0, growy");
+        add(splitPane, "cell 1 0, grow");
+        add(statusBarPanel, "cell 0 1 2 1, growx");
         setChromeVisibility(layoutSettings.chromeVisibility());
+    }
+
+    public void setCompactMode(boolean compact) {
+        controls.setVisible(!compact);
     }
 
     /**

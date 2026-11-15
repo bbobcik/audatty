@@ -112,8 +112,8 @@ class FileInventoryAcceptanceTest {
                 assertThat(visible(finder, JList.class).getModel().getSize()).isEqualTo(1);
             });
             render(finder, "offline-browsing");
-            assertThat(onEdt(() -> button(finder, "Open…").isEnabled())).isFalse();
-            assertThat(onEdt(() -> button(finder, "Open…").getToolTipText())).contains("Refresh the inventory");
+            assertThat(onEdt(() -> button(finder, "Open Session").isEnabled())).isFalse();
+            assertThat(onEdt(() -> button(finder, "Open Session").getToolTipText())).contains("Refresh the inventory");
             assertThat(attempts).hasValue(0);
             onEdt(finder::dispose);
 
@@ -132,7 +132,7 @@ class FileInventoryAcceptanceTest {
     }
 
     @Test
-    void opensTheReviewedDirectEndpointWithLocallyEnteredAuthentication() throws Exception {
+    void opensTheSelectedDirectEndpointWithLocallyEnteredAuthentication() throws Exception {
         var previousHome = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
         var calls = new LinkedBlockingQueue<Endpoint>();
@@ -153,16 +153,12 @@ class FileInventoryAcceptanceTest {
             onEdtLater(() -> menuItem(frame, "Find Saved Connections…").doClick(0));
             var finder = awaitDialog(frame, "Find Saved Connections");
             onEdt(() -> visible(finder, JTextField.class).setText(PROFILE_NAME));
-            onEdtLater(() -> button(finder, "Open…").doClick(0));
-            JDialog review = awaitDialog(frame, "Open Saved Connection");
-            assertThat(onEdt(() -> text(review))).contains("fixture@fixture.example:2222");
-            assertThat(calls).isEmpty();
-            render(review, "fresh-reviewed-endpoint");
-
-            onEdtLater(() -> button(review, "Connect").doClick(0));
+            onEdtLater(() -> button(finder, "Open Session").doClick(0));
             JDialog password = awaitDialog(frame, "SSH Password");
             assertThat(onEdt(() -> text(password))).contains("fixture@fixture.example");
             assertThat(calls).isEmpty();
+            assertThat(onEdt(() -> java.util.Arrays.stream(frame.getOwnedWindows()).noneMatch(child ->
+                    child instanceof JDialog dialog && child.isShowing() && "Open Saved Connection".equals(dialog.getTitle())))).isTrue();
             onEdt(() -> {
                 visible(password, JPasswordField.class).setText("disposable-fixture-password");
                 button(password, "OK").doClick(0);

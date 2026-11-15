@@ -79,14 +79,14 @@ class TerminalVisualPreferencesAcceptanceTest {
                             break;
                         }
                     }
-                    var tabs = find(frame, JTabbedPane.class, pane -> pane.indexOfTab("Visual") >= 0);
+                    var tabs = find(frame, JTabbedPane.class, pane -> pane.indexOfTab("Appearance") >= 0);
                     JTextField otherDraft = null;
                     if (target == Target.LEGACY_GROUP) {
-                        otherDraft = find(tabs.getComponentAt(tabs.indexOfTab("Main")), JTextField.class,
+                        otherDraft = find(tabs.getComponentAt(tabs.indexOfTab("General")), JTextField.class,
                                 field -> field.getText().equals("Team"));
                         otherDraft.setText("Unsaved group name");
                     }
-                    tabs.setSelectedIndex(tabs.indexOfTab("Visual"));
+                    tabs.setSelectedIndex(tabs.indexOfTab("Appearance"));
                     var save = find(frame, JButton.class, button -> "Save All".equals(button.getText()));
                     var revert = find(frame, JButton.class, button -> "Revert All".equals(button.getText()));
                     if (target == Target.DUPLICATE_PROFILE) {
@@ -134,12 +134,12 @@ class TerminalVisualPreferencesAcceptanceTest {
                         }
                     }
                     save.doClick(0);
-                    assertThat(find(frame, JTabbedPane.class, pane -> pane.indexOfTab("Visual") >= 0)).isSameAs(tabs);
+                    assertThat(find(frame, JTabbedPane.class, pane -> pane.indexOfTab("Appearance") >= 0)).isSameAs(tabs);
                     assertThat(tabs.getSelectedComponent()).isSameAs(visual);
                     find(visual, JLabel.class, label -> label.getText().startsWith("New font "));
                     if (otherDraft != null) {
                         assertThat(otherDraft.getText()).isEqualTo("Team");
-                        tabs.setSelectedIndex(tabs.indexOfTab("Shell integration"));
+                        tabs.setSelectedIndex(tabs.indexOfTab("Terminal"));
                         var pastePolicy = find(tabs.getSelectedComponent(), JComboBox.class, box -> true);
                         pastePolicy.setSelectedItem(PastePolicy.REJECT_MULTILINE);
                         save.doClick(0);

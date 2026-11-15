@@ -38,7 +38,7 @@ class TemporaryConnectionAcceptanceTest {
                 @Override public void close() {}
             };
         })) {
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "New Connection").doClick(0));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "New Connection…").doClick(0));
             var connect = app.dialog("Connect");
             edt(() -> {
                 var fields = children(connect).filter(JTextField.class::isInstance).map(JTextField.class::cast).toList();

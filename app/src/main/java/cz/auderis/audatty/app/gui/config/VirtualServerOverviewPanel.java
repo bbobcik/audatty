@@ -3,7 +3,6 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.settings.SavedServerProfile;
 
-import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 
@@ -14,18 +13,16 @@ public final class VirtualServerOverviewPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
-    public VirtualServerOverviewPanel(SavedServerProfile profile, String sourceId, Runnable openSessionAction) {
+    public VirtualServerOverviewPanel(SavedServerProfile profile, String sourceId) {
         super(GuiLayouts.settingsForm());
-        add(new JLabel("Virtual server"), "");
-        add(new JLabel(profile.name()), "growx, wrap");
-        add(new JLabel("Endpoint"), "");
-        add(new JLabel(profile.username() + "@" + profile.host() + ":" + profile.port()), "growx, wrap");
+        setOpaque(false);
         add(new JLabel("Source"), "");
         add(new JLabel(sourceId), "growx, wrap");
-        add(new JLabel("Editability"), "");
-        add(new JLabel("Host, port, user, and key path are owned by OpenSSH config."), "growx, wrap");
-        JButton connectButton = new JButton("Open Session");
-        connectButton.addActionListener(event -> openSessionAction.run());
-        add(connectButton, "skip, right");
+        var guidance = new javax.swing.JTextArea("Edit the host, port, account, and key path in OpenSSH config. Use Appearance for this profile’s Audatty overrides.");
+        guidance.setEditable(false);
+        guidance.setOpaque(false);
+        guidance.setLineWrap(true);
+        guidance.setWrapStyleWord(true);
+        add(guidance, "span, growx, wmin 0, wrap");
     }
 }

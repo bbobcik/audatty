@@ -1,12 +1,10 @@
 package cz.auderis.audatty.app.config;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.gui.config.SettingsTabs;
 import cz.auderis.audatty.settings.ConfigurationScope;
 
 import javax.swing.JTabbedPane;
-import javax.swing.JComponent;
-import javax.swing.JScrollPane;
-import java.awt.Dimension;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -60,8 +58,7 @@ public final class ConfigurationPanelAssembler {
      * Builds a modeless editor for explicit tab contributions.
      */
     public ConfigurationEditorPanel assembleEditor(ConfigurationEditorContext context, List<ConfigurationTabContribution> tabContributions) {
-        JTabbedPane tabs = new JTabbedPane(JTabbedPane.TOP, JTabbedPane.SCROLL_TAB_LAYOUT);
-        tabs.setMinimumSize(new Dimension(0, 0));
+        var tabs = new SettingsTabs();
         var model = context.model(ConfigurationTabModel.class);
         List<String> tabIds = new ArrayList<>();
         tabContributions.stream()
@@ -70,15 +67,7 @@ public final class ConfigurationPanelAssembler {
                         .peek(this::validate)
                         .filter(contribution -> contribution.appliesTo(context.target()))
                         .forEach(contribution -> {
-                            JComponent content = contribution.create(context);
-                            if (!model.isReadOnly(contribution.id())) {
-                                var scroll = new JScrollPane(content);
-                                scroll.setBorder(null);
-                                scroll.setMinimumSize(new Dimension(0, 0));
-                                scroll.getVerticalScrollBar().setUnitIncrement(16);
-                                content = scroll;
-                            }
-                            tabs.addTab(contribution.title(), content);
+                            tabs.addPage(contribution.title(), contribution.create(context), !model.isReadOnly(contribution.id()));
                             tabIds.add(contribution.id());
                         });
         return new ConfigurationEditorPanel(context, tabs, tabIds);

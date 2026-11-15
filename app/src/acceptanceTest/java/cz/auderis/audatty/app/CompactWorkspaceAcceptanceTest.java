@@ -3,10 +3,13 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.TerminalThemeName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.JLabel;
+import javax.swing.JTabbedPane;
 import javax.swing.SwingUtilities;
 import java.nio.file.Path;
 
@@ -32,6 +35,14 @@ class CompactWorkspaceAcceptanceTest {
             assertThat(edt(() -> session.terminalPanel.getVisibleRect().width)).isGreaterThanOrEqualTo(600);
             assertThat(edt(() -> menuItem(app.frame, "Connection Editing Toolbar").isSelected())).isFalse();
 
+            var connections = edt(() -> buttons(app.frame).filter(button ->
+                    "Connection Manager".equals(button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
+            assertThat(edt(connections::isFocusable)).isTrue();
+            edt(() -> connections.doClick(0));
+            await(() -> !app.factory.connectionTree.isShowing() && connections.isShowing() && session.view().isShowing());
+            edt(() -> connections.doClick(0));
+            await(() -> app.factory.connectionTree.isShowing());
+
             edt(() -> menuItem(app.frame, "Compact Mode").doClick(0));
             await(() -> !app.factory.connectionTree.isShowing()
                     && session.terminalPanel.getVisibleRect().width >= app.frame.getContentPane().getWidth() * 9 / 10);
@@ -47,6 +58,44 @@ class CompactWorkspaceAcceptanceTest {
             await(() -> app.factory.connectionTree.isShowing());
             assertThat(edt(() -> menuItem(app.frame, "Connection Editing Toolbar").isSelected())).isFalse();
             assertThat(edt(() -> menuItem(app.frame, "Detailed Status").isSelected())).isTrue();
+        }
+    }
+
+    @Test
+    void shouldSaveWorkspaceAndTerminalChoicesFromTheSameSettingsDialog() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) {}
+            @Override public void resize(TerminalSize size) {}
+            @Override public void close() {}
+        })) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            var session = edt(() -> app.sessions().findFirst().orElseThrow());
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Settings…").doClick(0));
+            var dialog = app.dialog("Settings");
+            edt(() -> {
+                var tabs = children(dialog).filter(JTabbedPane.class::isInstance).map(JTabbedPane.class::cast)
+                        .findFirst().orElseThrow();
+                assertThat(tabs.getTitleAt(tabs.getSelectedIndex())).isEqualTo("Appearance");
+                buttons(tabs.getSelectedComponent()).filter(button -> "Light".equals(button.getText()))
+                        .findFirst().orElseThrow().doClick(0);
+                tabs.setSelectedIndex(tabs.indexOfTab("Workspace"));
+                for (String caption : new String[]{"Show Connections", "Show status bar", "Remember expanded branches",
+                        "Show one alias per OpenSSH host"}) {
+                    buttons(tabs.getSelectedComponent()).filter(button -> caption.equals(button.getText()))
+                            .findFirst().orElseThrow().doClick(0);
+                }
+            });
+            app.answer(dialog, "Save");
+            await(() -> !dialog.isShowing() && !app.factory.connectionTree.isShowing());
+            assertThat(edt(session.view()::isShowing)).isTrue();
+            var saved = new ApplicationSettingsStore(app.settingsFile, new cz.auderis.audatty.settings.SettingsJsonMapper()).load();
+            assertThat(saved.terminalPreferences().theme()).isEqualTo(TerminalThemeName.LIGHT);
+            assertThat(saved.uiLayoutSettings().chromeVisibility().manager()).isFalse();
+            assertThat(saved.uiLayoutSettings().chromeVisibility().detailedStatus()).isFalse();
+            assertThat(saved.uiLayoutSettings().rememberConnectionTreeExpansion()).isTrue();
+            assertThat(saved.uiLayoutSettings().showFirstOpenSshAliasOnly()).isTrue();
         }
     }
 }

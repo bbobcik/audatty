@@ -36,6 +36,8 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
             setIcon(new NodeIcon(new Color(74, 128, 191), NodeIconKind.SERVER));
         } else if (userObject instanceof ActiveSessionNode session) {
             setIcon(sessionIcon(session));
+            String environment = session.appearance().environmentText();
+            setText(session.displayLabel() + ("Unclassified".equals(environment) ? "" : " · " + environment));
         }
         getAccessibleContext().setAccessibleName(userObject instanceof ActiveSessionNode session
                 ? session.displayLabel() + " · " + session.appearance().accessibleEnvironment() + " · " + session.stateLabel()
@@ -53,6 +55,9 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
                 }
             });
             setToolTipText(definitions.stream().map(TagDefinition::label).collect(java.util.stream.Collectors.joining(", ", "Tags: ", "")));
+        } else if (userObject instanceof ActiveSessionNode session) {
+            setToolTipText(session.targetLabel() + " · " + session.stateLabel()
+                    + (session.remoteTitle.isBlank() ? "" : " · " + session.remoteTitle));
         } else {
             setToolTipText(null);
         }

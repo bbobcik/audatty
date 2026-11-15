@@ -18,6 +18,14 @@ While a terminal occupies the workspace, tree selection updates the available tr
 Enter, double-click, session search activation, and a local open can commit a new workspace view.
 Clicking either mounted terminal commits that session.
 Profile and group editors retain automatic tree navigation and guard dirty drafts when leaving.
+Open Session on a selected saved profile is the operator's decision to open that profile.
+Authentication, host verification, inventory freshness checks, and current-target checks still apply.
+Review remains part of launcher references and saved workspace restoration.
+
+The normal workspace has a compact strip for Connections, Session Overview, and Compact Mode.
+Compact Mode hides the strip and optional panels while the menu and its shortcut provide a way to restore them.
+The terminal header retains the session identity and environment and the status bar uses a smaller type size for supplemental information.
+Application, profile, and group editors use left-side categories and share a single set of commit controls per editor.
 
 An authorized lifecycle open registers a session in the background.
 An authorized select commits the requested session without moving focus to its terminal.
@@ -43,3 +51,6 @@ The overview and MCP selection use the last deliberately activated live session 
 ## References
 
 - [Java 25 focus requests](https://docs.oracle.com/en/java/javase/25/docs/api/java.desktop/java/awt/Component.html#requestFocusInWindow()).
+- [PuTTY configuration categories](https://the.earth.li/~sgtatham/putty/0.85/htmldoc/Chapter4.html).
+- [KiTTY session launch and display features](https://github.com/cyd01/KiTTY/wiki).
+- [IntelliJ IDEA tool windows](https://www.jetbrains.com/help/idea/tool-windows.html).

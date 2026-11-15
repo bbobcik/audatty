@@ -100,7 +100,8 @@ final class GuiWorkspaceFixture implements AutoCloseable {
     }
 
     void clickLater(String action) {
-        SwingUtilities.invokeLater(() -> buttons(frame).filter(b -> action.equals(b.getText()) && b.isEnabled())
+        SwingUtilities.invokeLater(() -> buttons(frame).filter(b -> b.isShowing() && b.isEnabled()
+                        && (action.equals(b.getText()) || action.equals(b.getAccessibleContext().getAccessibleName())))
                 .findFirst().orElseThrow().doClick(0));
     }
 
@@ -138,13 +139,23 @@ final class GuiWorkspaceFixture implements AutoCloseable {
 
     static JMenuItem menuItem(JFrame frame, String name) {
         for (int index = 0; index < frame.getJMenuBar().getMenuCount(); index++) {
-            JMenu menu = frame.getJMenuBar().getMenu(index);
-            for (int item = 0; item < menu.getItemCount(); item++) {
-                JMenuItem action = menu.getItem(item);
-                if (action != null && name.equals(action.getText())) return action;
-            }
+            var item = findMenuItem(frame.getJMenuBar().getMenu(index), name);
+            if (item != null) return item;
         }
         throw new IllegalArgumentException("Missing menu item " + name);
+    }
+
+    private static JMenuItem findMenuItem(JMenu menu, String name) {
+        for (int index = 0; index < menu.getItemCount(); index++) {
+            var item = menu.getItem(index);
+            if (item == null) continue;
+            if (name.equals(item.getText())) return item;
+            if (item instanceof JMenu submenu) {
+                var match = findMenuItem(submenu, name);
+                if (match != null) return match;
+            }
+        }
+        return null;
     }
 
     static void await(BooleanSupplier condition) throws InterruptedException {

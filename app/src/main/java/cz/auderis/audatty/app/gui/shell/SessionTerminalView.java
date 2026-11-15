@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app.gui.shell;
 
-import net.miginfocom.swing.MigLayout;
-
+import cz.auderis.audatty.app.gui.GuiDefaults;
+import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
 import javax.swing.JPanel;
@@ -14,19 +14,28 @@ public final class SessionTerminalView extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final JLabel label = new JLabel();
-    private final JLabel input = new JLabel("Disconnected");
+    private final JLabel input = new JLabel("Disconnected") {
+        @Override
+        public Dimension getPreferredSize() {
+            var size = super.getPreferredSize();
+            return new Dimension(size.width + 6, size.height);
+        }
+    };
     private final JLabel environment = new JLabel();
 
     public SessionTerminalView(String name, JComponent terminal) {
         super(new BorderLayout());
-        var header = new JPanel(new MigLayout("insets 3 7 3 7, fillx", "[][0,grow,fill][]", ""));
+        var header = new JPanel(new BorderLayout(6, 0));
+        header.setBackground(GuiDefaults.TOOL_SURFACE);
+        header.setBorder(BorderFactory.createEmptyBorder(1, 6, 1, 8));
         label.putClientProperty("html.disable", true);
         label.setFont(label.getFont().deriveFont(Font.BOLD));
         label.setMinimumSize(new Dimension(0, 0));
-        header.add(environment);
-        header.add(label, "growx");
+        header.add(environment, BorderLayout.WEST);
+        header.add(label, BorderLayout.CENTER);
         input.getAccessibleContext().setAccessibleName(input.getText());
-        header.add(input, "right");
+        GuiDefaults.applyInfoFont(input);
+        header.add(input, BorderLayout.EAST);
         add(header, BorderLayout.NORTH);
         add(terminal, BorderLayout.CENTER);
         setSessionLabel(name);

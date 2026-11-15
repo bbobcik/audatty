@@ -82,7 +82,8 @@ class ConnectionInventoryAcceptanceTest {
                     var query = findComponent(dialog, JTextField.class);
                     query.setText("deploy-alias");
                     assertThat(findComponent(dialog, JList.class).getModel().getSize()).isEqualTo(1);
-                    query.postActionEvent();
+                    GuiWorkspaceFixture.buttons(dialog).filter(button -> "Show Profile".equals(button.getText()))
+                            .findFirst().orElseThrow().doClick(0);
                     assertThat(tree.getLastSelectedPathComponent().toString()).isEqualTo("deploy-alias");
                     assertThat(model.getIndexOfChild(group, tree.getLastSelectedPathComponent())).isEqualTo(1);
 
@@ -116,7 +117,7 @@ class ConnectionInventoryAcceptanceTest {
     }
 
     @Test
-    void opensAnExactSameNamedProfileFromTheProductionMenuWithKeyboardActions() throws Exception {
+    void revealsAnExactSameNamedProfileFromTheFinderAfterKeyboardSelection() throws Exception {
         var previousHome = System.getProperty("user.home");
         System.setProperty("user.home", home.toString());
         try {
@@ -158,7 +159,7 @@ class ConnectionInventoryAcceptanceTest {
                     dialog.setSize(570, 330);
                     dialog.validate();
                     var open = components(dialog).filter(JButton.class::isInstance).map(JButton.class::cast)
-                            .filter(button -> button.getText().equals("Open…")).findFirst().orElseThrow();
+                            .filter(button -> button.getText().equals("Open Session")).findFirst().orElseThrow();
                     assertThat(open.getVisibleRect().getSize()).isEqualTo(open.getSize());
                     render(dialog, "tag-filter-resized");
                     tagFilter.setSelectedIndex(0);
@@ -168,7 +169,8 @@ class ConnectionInventoryAcceptanceTest {
                         assertThat(result.destination()).isEqualTo("remote@remote.example:2222");
                     });
                     render(dialog);
-                    query.postActionEvent();
+                    GuiWorkspaceFixture.buttons(dialog).filter(button -> "Show Profile".equals(button.getText()))
+                            .findFirst().orElseThrow().doClick(0);
                     assertThat(dialog.isShowing()).isFalse();
                     var tree = components(owner).filter(JTree.class::isInstance).map(JTree.class::cast).findFirst().orElseThrow();
                     var node = (DefaultMutableTreeNode) tree.getLastSelectedPathComponent();

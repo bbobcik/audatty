@@ -105,16 +105,18 @@ public final class MainWindowConfigurationPanelFactory {
     public JComponent serverPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
         model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
-        model.registerTab("server.main", ignored -> serverMainPanel(frame, server, controller, model, "server.main"));
+        model.registerTab("server.access", ignored -> serverAccessPanel(server, model, "server.access"));
         registerEffectiveSettings(model, server, controller);
         model.registerTab("server.connection", ignored -> serverConnectionPanel(server, model, "server.connection"));
         model.registerTab("server.authentication", ignored -> serverAuthenticationPanel(frame, server, controller, model, "server.authentication"));
-        model.registerTab("server.network", ignored -> serverNetworkPanel(server, model, "server.network"));
+        model.registerTab("server.network", ignored -> serverNetworkPanel(frame, server, controller, model, "server.network"));
         model.registerTab("server.shell", ignored -> serverShellIntegrationPanel(server, controller, model, "server.shell"));
         model.registerTab("server.presentation", ignored -> serverPresentationPanel(server, model, "server.presentation"));
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
-        return configurationPanelAssembler.assembleEditor(context);
+        var editor = configurationPanelAssembler.assembleEditor(context);
+        editor.addHeader(profileHeader(frame, server, controller, model));
+        return editor;
     }
 
     /**
@@ -123,7 +125,7 @@ public final class MainWindowConfigurationPanelFactory {
     public JComponent virtualServerPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
         model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
-        model.registerReadOnlyTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId(), () -> controller.openSession(frame, server)));
+        model.registerReadOnlyTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId()));
         registerEffectiveSettings(model, server, controller);
         if (controller.canEditTerminalVisual(server)) {
             model.registerTab("virtual-server.presentation", ignored -> serverPresentationPanel(server, model, "virtual-server.presentation"));
@@ -132,7 +134,9 @@ public final class MainWindowConfigurationPanelFactory {
         }
         registerServerTerminalVisual(model, "virtual-server.visual", frame, server, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
-        return configurationPanelAssembler.assembleEditor(context);
+        var editor = configurationPanelAssembler.assembleEditor(context);
+        editor.addHeader(profileHeader(frame, server, controller, model));
+        return editor;
     }
 
     private ConfigurationTarget groupTarget(GroupConfigurationModel group) {
@@ -224,10 +228,34 @@ public final class MainWindowConfigurationPanelFactory {
         return panel;
     }
 
-    private JPanel serverMainPanel(
-            JFrame frame,
+    private static JPanel profileHeader(JFrame frame, ServerConfigurationModel server,
+                                        MainWindowConfigurationController controller, SwitchingConfigurationTabModel model) {
+        var header = new JPanel(new MigLayout("insets 8 12, fillx, gapy 1", "[0,grow,fill][]", "[][]"));
+        var title = new JLabel();
+        title.putClientProperty("html.disable", true);
+        title.setFont(title.getFont().deriveFont(Font.BOLD, title.getFont().getSize2D() + 3));
+        var endpoint = new JLabel();
+        endpoint.putClientProperty("html.disable", true);
+        Runnable reload = () -> {
+            var profile = server.profile();
+            title.setText(profile.name());
+            String host = profile.host();
+            if (host.contains(":") && !host.startsWith("[")) host = "[" + host + "]";
+            endpoint.setText((profile.username().isBlank() ? "" : profile.username() + "@") + host + ":" + profile.port());
+            endpoint.setToolTipText(endpoint.getText());
+        };
+        reload.run();
+        model.afterSave(reload);
+        var open = new JButton("Open Session", cz.auderis.audatty.app.gui.WorkspaceIcon.CONNECT);
+        open.addActionListener(event -> controller.openSession(frame, server));
+        header.add(title, "cell 0 0, wmin 0");
+        header.add(endpoint, "cell 0 1, wmin 0");
+        header.add(open, "cell 1 0 1 2");
+        return header;
+    }
+
+    private JPanel serverAccessPanel(
             ServerConfigurationModel server,
-            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -235,40 +263,16 @@ public final class MainWindowConfigurationPanelFactory {
         mcpAccessPreset.setSelectedItem(server.profile()
                                               .mcpAccessPreset());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
-        panel.add(new JLabel("Saved server"), "");
-        var profileName = new JLabel(server.profile().name());
-        panel.add(profileName, "growx, wrap");
-        panel.add(new JLabel("Endpoint"), "");
-        var endpoint = new JLabel();
-        Runnable reload = () -> {
-            var saved = server.profile();
-            profileName.setText(saved.name());
-            endpoint.setText(saved.username() + "@" + saved.host() + ":" + saved.port());
-            endpoint.setToolTipText(endpoint.getText());
-            mcpAccessPreset.setSelectedItem(saved.mcpAccessPreset());
-        };
-        reload.run();
-        panel.add(endpoint, "wmin 0, growx, wrap");
-        panel.add(new JLabel("MCP access"), "");
+        var access = new JLabel("MCP access");
+        access.setLabelFor(mcpAccessPreset);
+        panel.add(access);
         panel.add(mcpAccessPreset, "growx, wrap");
-        JButton connectButton = new JButton("Open Session…");
-        connectButton.addActionListener(event -> controller.openSession(frame, server));
-        JButton sftpButton = new JButton("SFTP Transfer");
-        sftpButton.addActionListener(event -> controller.openSftpTransfer(frame, server));
-        JButton enrollmentButton = new JButton("SSH Key Enrollment…");
-        enrollmentButton.addActionListener(event -> controller.reviewKeyEnrollment(frame, server));
-        JButton routeButton = new JButton("Open via Route…");
-        routeButton.addActionListener(event -> controller.reviewSshRoute(frame, server));
         model.registerDraft(tabId, () -> {
             var preset = (McpAccessPreset) mcpAccessPreset.getSelectedItem();
             return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
                     old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(),
                     old.terminalPreferences(), preset, old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
-        }, reload, mcpAccessPreset);
-        panel.add(connectButton, "skip, split 2, right");
-        panel.add(sftpButton, "right, wrap");
-        panel.add(routeButton, "skip, split 2, right");
-        panel.add(enrollmentButton, "right");
+        }, () -> mcpAccessPreset.setSelectedItem(server.profile().mcpAccessPreset()), mcpAccessPreset);
         return panel;
     }
 
@@ -303,29 +307,21 @@ public final class MainWindowConfigurationPanelFactory {
         final String initialPortText = Integer.toString(profile.port());
         JTextField portField = new JTextField(initialPortText, 8);
         JTextField userField = new JTextField(profile.username(), 24);
-        JTextField startupField = new JTextField(profile.startupCommand(), 24);
 
-        JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
-        panel.add(new JLabel("Name"), "");
-        panel.add(nameField, "growx, wrap");
-        panel.add(new JLabel("Host"), "");
-        panel.add(hostField, "growx, wrap");
-        panel.add(new JLabel("Port"), "");
-        panel.add(portField, "growx, wrap");
-        panel.add(new JLabel("Username"), "");
-        panel.add(userField, "growx, wrap");
-        panel.add(new JLabel("Startup command"), "");
-        panel.add(startupField, "growx, wrap");
+        JPanel panel = editorPanel("[left]16[0,grow,fill]");
+        connectionField(panel, "Name", nameField, 340);
+        connectionField(panel, "Host", hostField, 340);
+        connectionField(panel, "Port", portField, 90);
+        connectionField(panel, "Username", userField, 260);
         model.registerDraft(tabId, () -> {
             String name = nameField.getText().trim();
             String host = hostField.getText().trim();
             String user = userField.getText().trim();
-            String startup = startupField.getText().trim();
             if (name.isEmpty()) throw new IllegalArgumentException("Enter a saved server name.");
             if (host.isEmpty()) throw new IllegalArgumentException("Enter a host name.");
             int port = validatedPort(portField.getText());
             return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), name, host, port, user,
-                    old.authentication(), old.privateKeyFile(), startup, old.presentationTitle(), old.terminalPreferences(),
+                    old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(),
                     old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
         }, () -> {
             SavedServerProfile currentProfile = server.profile();
@@ -333,9 +329,15 @@ public final class MainWindowConfigurationPanelFactory {
             hostField.setText(currentProfile.host());
             portField.setText(Integer.toString(currentProfile.port()));
             userField.setText(currentProfile.username());
-            startupField.setText(currentProfile.startupCommand());
-        }, nameField, hostField, portField, userField, startupField);
+        }, nameField, hostField, portField, userField);
         return panel;
+    }
+
+    private static void connectionField(JPanel panel, String caption, JTextField field, int maximumWidth) {
+        var label = new JLabel(caption);
+        label.setLabelFor(field);
+        panel.add(label);
+        panel.add(field, "growx, left, wmin 0, wmax " + maximumWidth + ", wrap");
     }
 
     private JPanel serverAuthenticationPanel(
@@ -369,6 +371,9 @@ public final class MainWindowConfigurationPanelFactory {
         });
         addInheritedRow(panel, "Private key file", keyPanel, ancestor.privateKeyFile()
                                                                      .isBlank() ? "Ancestor value: none" : "Ancestor value: " + ancestor.privateKeyFile(), () -> keyField.setText(""));
+        var enrollment = new JButton("SSH Key Enrollment…");
+        enrollment.addActionListener(event -> controller.reviewKeyEnrollment(frame, server));
+        panel.add(enrollment, "skip, left, span 2, wrap, gaptop 12");
         model.registerDraft(tabId, () -> {
             var authentication = selectedNullable(authenticationBox);
             String privateKeyFile = keyField.getText().trim();
@@ -385,7 +390,9 @@ public final class MainWindowConfigurationPanelFactory {
     }
 
     private JPanel serverNetworkPanel(
+            JFrame frame,
             ServerConfigurationModel server,
+            MainWindowConfigurationController controller,
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
@@ -405,8 +412,19 @@ public final class MainWindowConfigurationPanelFactory {
         panel.add(keepaliveIntervalSpinner, "growx, wrap");
         panel.add(new JLabel("Forwarding rules"), "top");
         panel.add(new JScrollPane(forwardingRules), "growx, wrap");
-        panel.add(new JLabel("Note"), "");
-        panel.add(new JLabel("Forwarding syntax: LOCAL ENABLED name bindHost bindPort targetHost targetPort; DYNAMIC ENABLED name bindHost bindPort."), "growx, wrap");
+        var syntax = new JTextArea("LOCAL ENABLED name bindHost bindPort targetHost targetPort\n"
+                + "DYNAMIC ENABLED name bindHost bindPort");
+        syntax.setEditable(false);
+        syntax.setLineWrap(true);
+        syntax.setWrapStyleWord(true);
+        syntax.setOpaque(false);
+        panel.add(syntax, "skip, growx, wmin 0, wrap");
+        var sftp = new JButton("Open SFTP…");
+        sftp.addActionListener(event -> controller.openSftpTransfer(frame, server));
+        var route = new JButton("Open via Route…");
+        route.addActionListener(event -> controller.reviewSshRoute(frame, server));
+        panel.add(sftp, "skip, split 2, left, gaptop 10");
+        panel.add(route, "left, wrap");
         model.registerDraft(tabId, () -> {
             var keepaliveSettings = new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(),
                     spinnerValue(keepaliveIntervalSpinner, "Enter an SSH keepalive interval from 1 to 86400 seconds."));
@@ -441,9 +459,14 @@ public final class MainWindowConfigurationPanelFactory {
         enabledBox.setSelected(antiIdle.enabled());
         JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
         JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
+        JTextField startupField = new JTextField(server.profile().startupCommand(), 24);
 
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
         addInheritedRow(panel, "Paste policy", pasteBox, "Ancestor value: " + ancestor.pastePolicy(), () -> pasteBox.setSelectedItem(null));
+        var startup = new JLabel("Startup command");
+        startup.setLabelFor(startupField);
+        panel.add(startup);
+        panel.add(startupField, "growx, wrap");
         panel.add(new JLabel("Shell anti-idle"), "");
         panel.add(enabledBox, "growx, wrap");
         panel.add(new JLabel("Interval seconds"), "");
@@ -458,7 +481,7 @@ public final class MainWindowConfigurationPanelFactory {
                     spinnerValue(intervalSpinner, "Enter a shell anti-idle interval from 1 to 86400 seconds."),
                     sequenceField.getText());
             return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
-                    old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(),
+                    old.username(), old.authentication(), old.privateKeyFile(), startupField.getText().trim(), old.presentationTitle(),
                     withPastePolicy(old.terminalPreferences(), pastePolicy), old.mcpAccessPreset(), antiIdleSettings,
                     old.keepaliveSettings(), old.portForwardingRules()));
         }, () -> {
@@ -469,7 +492,8 @@ public final class MainWindowConfigurationPanelFactory {
             enabledBox.setSelected(currentAntiIdle.enabled());
             intervalSpinner.setValue(currentAntiIdle.intervalSeconds());
             sequenceField.setText(currentAntiIdle.sequence());
-        }, pasteBox, enabledBox, (JSpinner.DefaultEditor) intervalSpinner.getEditor(), sequenceField);
+            startupField.setText(currentProfile.startupCommand());
+        }, pasteBox, enabledBox, (JSpinner.DefaultEditor) intervalSpinner.getEditor(), sequenceField, startupField);
         return panel;
     }
 
@@ -617,7 +641,9 @@ public final class MainWindowConfigurationPanelFactory {
     }
 
     private JPanel editorPanel(String columns) {
-        return new JPanel(GuiLayouts.settingsForm(columns));
+        var panel = new JPanel(GuiLayouts.settingsForm(columns));
+        panel.setOpaque(false);
+        return panel;
     }
 
     private static int validatedPort(String text) {
@@ -670,7 +696,8 @@ public final class MainWindowConfigurationPanelFactory {
 
     private void addInheritedRow(JPanel panel, String label, JComponent component, String tooltip, Runnable clearAction) {
         JButton inheritButton = new JButton(new InheritIcon());
-        inheritButton.setToolTipText(tooltip);
+        inheritButton.setToolTipText("Use inherited value · " + tooltip);
+        inheritButton.getAccessibleContext().setAccessibleName("Use inherited " + label);
         inheritButton.setPreferredSize(new Dimension(24, 24));
         inheritButton.addActionListener(event -> clearAction.run());
         panel.add(new JLabel(label), "");

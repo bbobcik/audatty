@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.JButton;
+import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
@@ -31,14 +32,22 @@ public final class ConfigurationEditorPanel extends JPanel {
      * Creates an editor shell around the supplied tabbed content.
      */
     public ConfigurationEditorPanel(ConfigurationEditorContext context, JTabbedPane tabs, List<String> tabIds) {
-        super(new MigLayout("insets 0, fill", "[0,grow,fill]", "[0,grow][]"));
+        super(new MigLayout("insets 0, fill, gap 0", "[0,grow,fill]", "[][0,grow][]"));
         this.context = context;
         this.tabs = tabs;
         this.tabIds = List.copyOf(tabIds);
         this.titles = java.util.stream.IntStream.range(0, tabs.getTabCount()).mapToObj(tabs::getTitleAt).toList();
         this.model = context.model(ConfigurationTabModel.class);
-        add(tabs, "grow, wmin 0, hmin 0, wrap");
-        add(buttonRow(), "growx");
+        add(tabs, "cell 0 1, grow, wmin 0, hmin 0");
+        add(buttonRow(), "cell 0 2, growx");
+    }
+
+    public void addHeader(JComponent header) {
+        add(header, "cell 0 0, growx, wmin 0");
+    }
+
+    public void focusCategory() {
+        javax.swing.SwingUtilities.invokeLater(tabs::requestFocusInWindow);
     }
 
     private JPanel buttonRow() {
@@ -94,7 +103,7 @@ public final class ConfigurationEditorPanel extends JPanel {
 
     private boolean saveAll() {
         setFeedback(" ");
-        return model.saveAll(context, (tab, message) -> {
+        boolean saved = model.saveAll(context, (tab, message) -> {
             int index = tabIds.indexOf(tab);
             tabs.setSelectedIndex(index);
             String recovery = "Check the fields on the " + titles.get(index) + " tab and try again.";
@@ -104,6 +113,8 @@ public final class ConfigurationEditorPanel extends JPanel {
                     "Check Configuration", JOptionPane.WARNING_MESSAGE);
             tabs.getSelectedComponent().requestFocusInWindow();
         });
+        if (saved) setFeedback("Saved");
+        return saved;
     }
 
     private void setFeedback(String text) {

@@ -42,7 +42,7 @@ class ConnectDialogAcceptanceTest {
         try (var app = new GuiWorkspaceFixture(temporary, (parameters, size, listener) -> {
             throw new AssertionError("Unexpected connection");
         })) {
-            SwingUtilities.invokeLater(() -> GuiWorkspaceFixture.menuItem(app.frame, "New Connection").doClick(0));
+            SwingUtilities.invokeLater(() -> GuiWorkspaceFixture.menuItem(app.frame, "New Connection…").doClick(0));
             var connect = app.dialog("Connect");
             GuiWorkspaceFixture.edt(() -> {
                 var labels = components(connect).filter(JLabel.class::isInstance).map(JLabel.class::cast)
@@ -138,6 +138,7 @@ class ConnectDialogAcceptanceTest {
                                     .map(JTextField.class::cast).toList();
                             assertThat(values).hasSize(5);
                             assertThat(values.get(4).isEnabled()).isFalse();
+                            assertThat(values.get(4).isShowing()).isFalse();
                             values.get(0).setText("app.example.test");
                             values.get(1).setText("70000");
                             values.get(2).setText("operator");
@@ -158,6 +159,8 @@ class ConnectDialogAcceptanceTest {
                             components(dialog).filter(JRadioButton.class::isInstance).map(JRadioButton.class::cast)
                                     .filter(method -> "Private key".equals(method.getText())).findFirst().orElseThrow().doClick(0);
                             assertThat(values.get(4).isEnabled()).isTrue();
+                            assertThat(values.get(4).isShowing()).isTrue();
+                            assertThat(values.get(3).getVisibleRect().width).isGreaterThanOrEqualTo(100);
                             values.get(3).setText(report.resolve("missing-key").toAbsolutePath().toString());
                             button(dialog, "Validate key").doClick(0);
                             assertThat(button(dialog, "Connect").isEnabled()).isFalse();

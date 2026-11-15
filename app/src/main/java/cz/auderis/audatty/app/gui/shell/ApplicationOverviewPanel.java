@@ -1,7 +1,8 @@
 package cz.auderis.audatty.app.gui.shell;
 
-import cz.auderis.audatty.app.gui.GuiLayouts;
+import net.miginfocom.swing.MigLayout;
 
+import javax.swing.Action;
 import javax.swing.JButton;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
@@ -13,15 +14,14 @@ public final class ApplicationOverviewPanel extends JPanel {
 
     private static final long serialVersionUID = 1L;
 
-    public ApplicationOverviewPanel(String applicationName, int sourceCount, Runnable preferencesAction) {
-        super(GuiLayouts.settingsForm());
-        add(new JLabel("Application"), "");
-        add(new JLabel(applicationName), "growx, wrap");
-        add(new JLabel("Sources"), "");
-        final String sourceCountText = Integer.toString(sourceCount);
-        add(new JLabel(sourceCountText), "growx, wrap");
-        JButton preferencesButton = new JButton("Application Preferences");
-        preferencesButton.addActionListener(event -> preferencesAction.run());
-        add(preferencesButton, "skip, right");
+    public ApplicationOverviewPanel(Action connect, Action find, Action settings) {
+        super(new MigLayout("insets 28, fill, align center", "[align center]", "[grow][]8[]12[][][] [grow]"));
+        var heading = new JLabel("Open an SSH session");
+        heading.setFont(heading.getFont().deriveFont(java.awt.Font.BOLD, heading.getFont().getSize2D() + 6));
+        add(heading, "cell 0 1");
+        add(new JLabel("Double-click a saved connection, or start a new one."), "cell 0 2");
+        add(new JButton(connect), "cell 0 3");
+        add(new JButton(find), "cell 0 4");
+        add(new JButton(settings), "cell 0 5, gaptop 4");
     }
 }

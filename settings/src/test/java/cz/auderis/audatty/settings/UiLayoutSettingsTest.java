@@ -30,8 +30,8 @@ class UiLayoutSettingsTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
-            0, 0, 0, 1100, 720, 280
-            -1, -1, -1, 1100, 720, 280
+            0, 0, 0, 1100, 720, 246
+            -1, -1, -1, 1100, 720, 246
             1400, 900, 320, 1400, 900, 320
             """)
     void shouldNormalizeInvalidDimensions(

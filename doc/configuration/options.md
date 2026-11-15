@@ -121,7 +121,7 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 ### Connection Tags, Saved Views, And Favorites
 
 - Storage: `ConfigurationTree.organization` in local settings.
-- UI: Find Saved Connections → Filters & Views and Manage Tags, and View → Tag Relationships.
+- UI: Find Saved Connections → Filters & Views, and Connections → Tags.
 - Saved views store a named filter with a stable ID.
 - The finder applies fuzzy text search, requires every included tag or predicate, and rejects profiles matching an excluded tag or predicate.
 - Selected sources and selected groups are alternatives within their respective filters.
@@ -150,7 +150,10 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 Use View > Session Overview or Ctrl+Shift+O to preview open sessions.
 Choose a session with the arrow keys and activate it with Enter.
 Escape closes the preview and returns to the previous workspace.
-Use View > Compact Mode or Ctrl+Shift+M to hide the connection manager, editing toolbar, and detailed status.
+Use the left workspace strip for Connections, Session Overview, and Compact Mode.
+Use View > Compact Mode or Ctrl+Shift+M to hide the workspace strip, Connections, and the status bar.
+Use View > Panels for individual visibility toggles.
+Use Audatty > Settings > Workspace to save the normal workspace's panel visibility, tree expansion preference, and OpenSSH alias display.
 Toggling Compact Mode off restores the prior visibility settings and divider position.
 Ctrl+Shift+L shows and focuses the connection tree.
 Audatty remembers the normal bounds of the main window and Session Overview in logical display coordinates.
@@ -158,16 +161,16 @@ It restores the main window's maximized state and fits both windows to the usabl
 If a remembered display is unavailable, Audatty centers the window in the primary work area.
 Use Session > Move Session to Separate Window to place an existing terminal on another display.
 Closing the separate window returns the live terminal to the main window.
-Use View > Save Workspace Layout to name session roles and record the windows, divider, and visible controls.
+Use View > Workspaces > Save Workspace Layout to name session roles and record the windows, divider, and visible controls.
 Restoring a layout reviews each saved profile before connecting and reports missing or declined roles.
 The layout file contains local placement and profile references.
-Profile bookmarks are still available through Connections and the `--workspace` launch option.
+Profile bookmarks are available through View > Workspaces and the `--workspace` launch option.
 
 - Appears in: Application.
 - Code field: `ApplicationSettings.uiLayoutSettings`.
 - Inherited: No.
 - Validation: Missing or invalid dimensions use default main-window size and divider values.
-- Current default: main window `1100x720`, connection manager divider `280`, no remembered expansion state, and
+- Current default: main window `1100x720`, connection manager divider `246`, no remembered expansion state, and
   selected node `application`.
 - UI section: Implicit main-window layout state.
 - Notes:
@@ -225,7 +228,7 @@ Profile bookmarks are still available through Connections and the `--workspace` 
 - Notes:
     - Audatty saves entry labels and IDs in settings JSON.
     - Enter the value each time you send sensitive text.
-    - Use **Tools > Credential Migration** for legacy settings with saved values.
+    - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
 ## MCP
 
@@ -420,7 +423,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Required, non-blank.
 - Current default: `New Server` for manually added servers.
-- UI sections: Saved server / Main, Saved server / Connection.
+- UI section: Saved server / Connection.
 
 ### Host
 
@@ -479,7 +482,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Null becomes disabled settings.
 - Current default: disabled, interval `300`, empty sequence.
-- UI section: Saved server / Shell integration.
+- UI section: Saved server / Terminal.
 - Notes:
     - Shell anti-idle sends configured text to the remote shell.
     - Shell anti-idle is distinct from SSH keepalive.
@@ -493,7 +496,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Null becomes disabled settings.
 - Current default: disabled, interval `60`.
-- UI section: Saved server / Shell integration.
+- UI section: Saved server / Terminal.
 - Notes:
     - SSH keepalive uses SSH protocol heartbeat messages.
     - SSH keepalive is distinct from shell anti-idle and does not send shell input.
@@ -505,7 +508,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Boolean.
 - Current default: `false`.
-- UI section: Saved server / Shell integration.
+- UI section: Saved server / Terminal.
 
 ### SSH Keepalive Interval Seconds
 
@@ -514,7 +517,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Non-positive values become `60`.
 - Current default: `60`.
-- UI section: Saved server / Shell integration.
+- UI section: Saved server / Terminal.
 
 ### Port Forwarding Rules
 
@@ -612,7 +615,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: One of `OFF`, `READ_ONLY`, or `CONTROL_AND_PROBES`.
 - Current default: `OFF`.
-- UI section: Saved server / Main.
+- UI section: Saved server / AI Access.
 - Notes:
     - `OFF` hides the saved server and its sessions from MCP.
     - `READ_ONLY` exposes redacted profile and session context.
@@ -732,7 +735,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Values: `BLOCK`, `UNDERLINE`, `BAR`.
 - Current application default: `BLOCK`.
-- UI sections: Application preferences / Shell integration, Group / Shell integration, Saved server / Shell integration.
+- UI sections: Settings / Appearance, Group / Appearance, Saved server / Appearance.
 
 ### Font Rendering Mode
 
@@ -761,7 +764,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Validation: Non-negative integer.
 - Current application default: `1000`.
-- UI sections: Application Preferences / Visual, Group / Visual, Saved server / Visual.
+- UI sections: Settings / Terminal, Group / Appearance, Saved server / Appearance.
 - Notes: `ApplicationSettings.scrollbackSize` is retained for compatibility and
   mirrors `terminalPreferences.scrollbackSize`.
   A new session uses the resolved value as its history limit.
@@ -777,7 +780,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Values: confirm multiline, paste immediately, reject multiline.
 - Current application default: confirm multiline.
-- UI sections: Application preferences / Shell integration, Group / Shell integration, Saved server / Shell integration.
+- UI sections: Settings / Terminal, Group / Terminal, Saved server / Terminal.
 
 ### Terminal Parser Plug-In
 

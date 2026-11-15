@@ -27,7 +27,7 @@ A later feature flag or policy gate can restrict it further.
 
 ## Decision
 
-Add a modeless live communication diagnostics window under `Tools > Live communication`.
+Add a modeless live communication diagnostics window under `Tools > Diagnostics > Live communication`.
 The neighboring application log action is named `Application log` in the same diagnostics submenu.
 The live communication action operates on the currently selected foreground session.
 Each session owns at most one live communication window.

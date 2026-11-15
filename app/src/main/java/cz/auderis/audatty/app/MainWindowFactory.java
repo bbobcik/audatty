@@ -235,6 +235,9 @@ public final class MainWindowFactory {
     private Action editingToolbarVisibilityAction;
     private Action detailedStatusVisibilityAction;
     private Action compactModeAction;
+    private Action settingsAction;
+    private Action overviewAction;
+    private Action findProfilesAction;
     private PresentationPalettePanel presentationPalettePanel;
     JTree connectionTree;
     DefaultTreeModel treeModel;
@@ -415,11 +418,13 @@ public final class MainWindowFactory {
         ConnectionManagerPanel managerPanel = new ConnectionManagerPanel(
                 connectionTree,
                 new ConnectionManagerToolbarPanel(actionSet),
-                presentationPalettePanel);
+                presentationPalettePanel,
+                connectAction, findProfilesAction);
         final UiLayoutSettings layoutSettings = settings.uiLayoutSettings();
         chromeBeforeCompact = layoutSettings.chromeBeforeCompact();
         overviewPlacement = layoutSettings.overviewWindowPlacement();
-        shellPanel = new MainWindowShellPanel(managerPanel, workspacePanel, statusBarPanel, layoutSettings);
+        shellPanel = new MainWindowShellPanel(managerPanel, workspacePanel, statusBarPanel, layoutSettings,
+                managerVisibilityAction, overviewAction, compactModeAction);
         connectionManagerModel.restoreExpansion(
                 connectionTree,
                 layoutSettings.rememberConnectionTreeExpansion(),
@@ -441,8 +446,7 @@ public final class MainWindowFactory {
         var row = (DefaultMutableTreeNode) path.getLastPathComponent();
         switch (row.getUserObject()) {
             case ActiveSessionNode session -> activateSession(session, true);
-            case ServerNode server when !server.isTemporary() -> reviewConnection(frame,
-                    new ConnectionOpenIntent(connectionNodeKey(server)), true);
+            case ServerNode server when !server.isTemporary() -> openSavedConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server)));
             default -> showEditor(frame, row);
         }
     }
@@ -453,7 +457,19 @@ public final class MainWindowFactory {
         var key = connectionNodeKey(row.getUserObject());
         switch (row.getUserObject()) {
             case ActiveSessionNode session when !session.isRetiring() -> {
-                menu.add(workspaceAction("Activate Session", () -> findSessionById(session.id).ifPresent(current -> activateSession(current, true))));
+                menu.add(workspaceAction("Focus Terminal", () -> activateSession(session, true)));
+                profileFor(session).map(this::connectionNodeKey).ifPresent(profile ->
+                        menu.add(action("Open Another Session", () -> openSavedConnection(frame, new ConnectionOpenIntent(profile)))));
+                if (session.coordinator.canReconnect()) {
+                    menu.add(action("Reconnect", () -> reconnectSession(session, () -> true)));
+                }
+                if (session.coordinator.canDisconnect()) {
+                    menu.add(action("Disconnect", session.coordinator::disconnect));
+                }
+                if (sessionSftpBlocker(session).isEmpty()) {
+                    menu.add(action("Open SFTP…", () -> openInspectorSftp(windowFor(session), session, null)));
+                }
+                menu.addSeparator();
                 if (sessionWorkspace.detachedWindow(session).isPresent()) {
                     menu.add(action("Return Session to Main Window", () -> reattachSession(session, true)));
                 } else {
@@ -462,22 +478,33 @@ public final class MainWindowFactory {
                 menu.add(action("Close Session…", () -> findSessionById(session.id).ifPresent(current -> requestCloseSession(windowFor(current), current))));
             }
             case ServerNode server when server.isTemporary() -> {
-                menu.add(action("Show Temporary Connection", () -> showEditor(frame, row)));
                 menu.add(action("Save as Profile…", () -> saveTemporaryAsProfile(frame, server)));
             }
             case ServerNode server -> {
-                var open = action("Open Session…", () -> reviewConnection(frame, new ConnectionOpenIntent(key), true));
-                open.setEnabled(inventoryCurrent(server));
-                if (!open.isEnabled()) open.putValue(Action.SHORT_DESCRIPTION, "Refresh this inventory before connecting.");
-                menu.add(open);
-                menu.add(action("Edit Profile…", () -> uniqueProfileRow(key).ifPresent(current -> showEditor(frame, current))));
-                if (server.persisted()) menu.add(action("Remove Profile…",
+                if (profileFor(server).isPresent() && !pendingProfileRemovals.contains(server)) {
+                    var open = action("Open Session", () -> openSavedConnection(frame, new ConnectionOpenIntent(key)));
+                    open.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.CONNECT);
+                    menu.add(open);
+                } else if (!inventoryCurrent(server)) {
+                    menu.add(action("Refresh Inventory", () -> configuredFileInventory().ifPresent(source -> refreshFileInventory(frame, source))));
+                }
+                if (uniqueProfileRow(key).isPresent()) menu.add(action(server.inventoryTarget != null ? "Connection Details" : "Edit Profile…",
+                        () -> editSavedConnection(frame, key)));
+                if (server.persisted() && uniqueProfileRow(key).isPresent()) menu.add(action("Remove Profile…",
                         () -> uniqueProfileRow(key).ifPresent(current -> removeProfile(frame, current, (ServerNode) current.getUserObject()))));
             }
-            case GroupNode group -> menu.add(action("Show Group", () -> {
-                var current = group.persisted ? uniqueGroupNode(groupIdentity(group)) : findNode(group);
-                if (current != null) showEditor(frame, current);
-            }));
+            case GroupNode group -> {
+                if (!treeModel.isLeaf(row)) {
+                    boolean expanded = connectionTree.isExpanded(path);
+                    menu.add(action(expanded ? "Collapse Group" : "Expand Group", () -> {
+                        if (expanded) connectionTree.collapsePath(path);
+                        else connectionTree.expandPath(path);
+                    }));
+                }
+                if (!group.persisted || uniqueGroupNode(groupIdentity(group)) != null) {
+                    menu.add(action(group.persisted ? "Edit Group" : "Source Details", () -> showEditor(frame, row)));
+                }
+            }
             default -> { }
         }
         return menu;
@@ -485,10 +512,24 @@ public final class MainWindowFactory {
 
     private boolean showEditor(JFrame frame, DefaultMutableTreeNode row) {
         if (row.getRoot() != rootTreeNode) return false;
+        var editor = currentEditor();
+        if (workspaceOwner == row.getUserObject() && editor != null) {
+            editor.focusCategory();
+            return true;
+        }
         if (workspaceOwner != row.getUserObject() && !canLeaveEditor()) return false;
         revealConnectionNode(row);
         showSelectedNode(frame);
+        editor = currentEditor();
+        if (editor != null && workspaceOwner == row.getUserObject()) editor.focusCategory();
         return true;
+    }
+
+    private void editSavedConnection(JFrame frame, ConnectionNodeKey key) {
+        var row = uniqueProfileRow(key).orElse(null);
+        if (row != null) showEditor(frame, row);
+        else configurationProblem(frame, "Edit profile", "PROFILE_REFERENCE_UNAVAILABLE",
+                "The profile is unavailable or ambiguous. Choose it again from Connections.");
     }
 
     private void observeInputFocus(JFrame frame) {
@@ -570,6 +611,7 @@ public final class MainWindowFactory {
     private void applyChrome(JFrame frame, UiLayoutSettings.ChromeVisibility visibility) {
         shellPanel.setChromeVisibility(visibility);
         boolean compact = chromeBeforeCompact != null;
+        shellPanel.setCompactMode(compact);
         frame.setMinimumSize(compact ? new Dimension(640, 420) : new Dimension(920, 560));
         managerVisibilityAction.putValue(Action.SELECTED_KEY, visibility.manager());
         editingToolbarVisibilityAction.putValue(Action.SELECTED_KEY, visibility.editingToolbar());
@@ -591,7 +633,10 @@ public final class MainWindowFactory {
     }
 
     private static String mcpStatusText(McpRuntimeStatus status) {
-        return "MCP: " + status.state();
+        return switch (status.state()) {
+            case STOPPED -> "";
+            default -> "MCP · " + status.state().name().toLowerCase(java.util.Locale.ROOT);
+        };
     }
 
     void updateMcpStatus(McpRuntimeStatus status) {
@@ -603,9 +648,9 @@ public final class MainWindowFactory {
      */
     private JMenuBar menuBar(JFrame frame) {
         ensureActions(frame);
-        final Action preferencesAction = action("Application Preferences", () -> showPreferencesDialog(frame));
+        settingsAction = action("Settings…", () -> showPreferencesDialog(frame));
         final Action focusTreeAction = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(frame));
-        final Action overviewAction = workspaceAction("Session Overview…", () -> showSessionOverview(frame));
+        overviewAction = workspaceAction("Session Overview…", () -> showSessionOverview(frame));
         managerVisibilityAction = workspaceToggle("Connection Manager", () -> changeChrome(frame, prior ->
                 new UiLayoutSettings.ChromeVisibility(!shellPanel.chromeVisibility().manager(), prior.editingToolbar(), prior.detailedStatus())));
         editingToolbarVisibilityAction = workspaceToggle("Connection Editing Toolbar", () -> changeChrome(frame, prior ->
@@ -613,7 +658,12 @@ public final class MainWindowFactory {
         detailedStatusVisibilityAction = workspaceToggle("Detailed Status", () -> changeChrome(frame, prior ->
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.editingToolbar(), !shellPanel.chromeVisibility().detailedStatus())));
         compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
-        final Action findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
+        findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
+        settingsAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.SETTINGS);
+        overviewAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.OVERVIEW);
+        managerVisibilityAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.CONNECTIONS);
+        compactModeAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.FOCUS);
+        findProfilesAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.FIND);
         final Action manageTagsAction = action("Manage Connection Tags…", () -> manageConnectionTags(frame, frame));
         final Action editTagsAction = action("Edit Selected Tags…", () -> editSelectedConnectionTags(frame));
         final Action tagRelationshipsAction = action("Tag Relationships…", () -> manageTagRelationships(frame));
@@ -639,7 +689,7 @@ public final class MainWindowFactory {
         final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
         final Action exitAction = action("Exit", this::requestExit);
-        MainWindowKeyBindings.installDefaults(frame, actionSet, preferencesAction, focusTreeAction, exitAction);
+        MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "workspace.compact", KeyEvent.VK_M, compactModeAction);
         return mainMenuFactory.create(
@@ -662,7 +712,7 @@ public final class MainWindowFactory {
                 searchSessionsAction,
                 saveWorkspaceAction,
                 restoreWorkspaceAction,
-                preferencesAction,
+                settingsAction,
                 focusTreeAction,
                 diagnosticsAction,
                 liveCommunicationAction,
@@ -680,8 +730,8 @@ public final class MainWindowFactory {
                                 + "Shift+F10   Show actions for the focused row",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
-                overviewAction, managerVisibilityAction, editingToolbarVisibilityAction, detailedStatusVisibilityAction, compactModeAction,
-                saveLayoutAction, restoreLayoutAction);
+                new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction, editingToolbarVisibilityAction,
+                        detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction));
     }
 
     /**
@@ -691,15 +741,18 @@ public final class MainWindowFactory {
         if (connectAction != null) {
             return;
         }
-        connectAction = action("New Connection", () -> showConnectFlow(frame));
-        openProfileAction = action("Open Session…", () -> selectedUserObject().filter(ServerNode.class::isInstance)
-                .map(this::connectionNodeKey).ifPresent(key -> reviewConnection(frame, new ConnectionOpenIntent(key), true)));
+        connectAction = action("New Connection…", () -> showConnectFlow(frame));
+        openProfileAction = action("Open Session", () -> selectedUserObject().filter(ServerNode.class::isInstance)
+                .map(this::connectionNodeKey).ifPresent(key -> openSavedConnection(frame, new ConnectionOpenIntent(key))));
         editProfileAction = action("Edit Profile…", () -> selectedUserObject().filter(ServerNode.class::isInstance)
-                .map(this::connectionNodeKey).flatMap(this::uniqueProfileRow).ifPresent(row -> showEditor(frame, row)));
+                .map(this::connectionNodeKey).ifPresent(key -> editSavedConnection(frame, key)));
         removeProfileAction = action("Remove Profile…", () -> selectedTreeNode().ifPresent(row -> {
             if (row.getUserObject() instanceof ServerNode server && server.persisted()) removeProfile(frame, row, server);
         }));
         sftpAction = action("Open SFTP…", () -> selectedSession().ifPresent(session -> openInspectorSftp(frame, session, null)));
+        connectAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.NEW_CONNECTION);
+        openProfileAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.CONNECT);
+        sftpAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.FILES);
         detachSessionAction = workspaceAction("Move Session to Separate Window",
                 () -> selectedSession().ifPresent(session -> detachSession(session, null, true)));
         disconnectAction = action("Disconnect Selected Session", this::disconnectSelectedSession);
@@ -1286,7 +1339,7 @@ public final class MainWindowFactory {
     }
 
     private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
-        return new ApplicationOverviewPanel(applicationNode.name(), rootTreeNode.getChildCount(), () -> showPreferencesDialog(frame));
+        return new ApplicationOverviewPanel(connectAction, findProfilesAction, settingsAction);
     }
 
     private MainWindowConfigurationController configurationController(Object editorOwner) {
@@ -1328,7 +1381,7 @@ public final class MainWindowFactory {
 
             @Override
             public void openSession(JFrame frame, ServerConfigurationModel server) {
-                reviewConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server)), true);
+                openSavedConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server)));
             }
 
             @Override
@@ -2371,43 +2424,46 @@ public final class MainWindowFactory {
      * Shows the show preferences dialog UI or diagnostic view.
      */
     private void showPreferencesDialog(JFrame frame) {
-        log.info("Application preferences requested");
+        log.info("Application settings requested");
         try {
             var baseline = settings;
-            ApplicationSettings current = settingsStore.load();
-            new PreferencesDialog().show(frame, current)
-                                                              .ifPresent(updatedSettings -> {
-                                                                  if (!shutdown.acceptsSessions()) {
-                                                                      return;
-                                                                  }
-                                                                  if (settings != baseline) {
-                                                                      configurationProblem(frame, "Save preferences", "EDIT_STALE",
-                                                                              "The configuration changed during review. Reopen Application Preferences and try again.");
-                                                                      return;
-                                                                  }
-                                                                  if (!connectionSettingsWritable(frame)) {
-                                                                      return;
-                                                                  }
-                                                                  try {
-                                                                      settings = new ApplicationSettings(updatedSettings.applicationName(), updatedSettings.lastHost(), updatedSettings.lastPort(), updatedSettings.lastUsername(), updatedSettings.lastPrivateKeyFile(), updatedSettings.scrollbackSize(), updatedSettings.terminalPreferences(), updatedSettings.configurationTree()
-                                                                                                                                                                                                                                                                                                                                                                  .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
-                                                                                                                                                                                                                                                                                                                                                                  .withVirtualServerOverlays(virtualServerOverlays()), updatedSettings.mcpSettings(), updatedSettings.inputSequences(), updatedSettings.presentationSettings(), updatedSettings.sensitiveTextEntries())
-                                                                              .withUiLayoutSettings(currentUiLayoutSettings(frame));
-                                                                      settingsStore.save(settings);
-                                                                      log.info("Application preferences saved mcpEnabled={} showSpecialKeys={}", settings.mcpSettings()
-                                                                                                                                                         .enabled(), settings.presentationSettings()
-                                                                                                                                                                             .showSpecialKeys());
-                                                                  } catch (IOException exception) {
-                                                                      log.warn("Unable to save application preferences", exception);
-                                                                      final String errorMessage = exception.getMessage();
-                                                                      ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
-                                                                  }
-                                                              });
-        } catch (IOException exception) {
-            log.warn("Unable to load application preferences", exception);
-            final String errorMessage = exception.getMessage();
-            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            var current = settingsStore.load().withUiLayoutSettings(currentUiLayoutSettings(frame));
+            new PreferencesDialog().show(frame, current).ifPresent(updated -> savePreferences(frame, baseline, updated));
+        } catch (IOException failure) {
+            configurationProblem(frame, "Open settings", "SETTINGS_READ_FAILED",
+                    "Application settings could not be read. Check the Audatty profile directory and try again.");
         }
+    }
+
+    private void savePreferences(JFrame frame, ApplicationSettings baseline, ApplicationSettings updated) {
+        if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) return;
+        if (settings != baseline) {
+            configurationProblem(frame, "Save settings", "EDIT_STALE",
+                    "The configuration changed while Settings was open. Reopen Settings and try again.");
+            return;
+        }
+        var preferences = updated.uiLayoutSettings();
+        var layout = currentUiLayoutSettings(frame).withWorkspacePreferences(preferences.rememberConnectionTreeExpansion(),
+                preferences.showFirstOpenSshAliasOnly(), preferences.chromeVisibility(), preferences.chromeBeforeCompact());
+        var tree = updated.configurationTree().withInternalRoot(
+                toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
+                .withVirtualServerOverlays(virtualServerOverlays());
+        var candidate = updated.withConfigurationTree(tree).withUiLayoutSettings(layout);
+        try {
+            settingsStore.save(candidate);
+        } catch (IOException failure) {
+            configurationProblem(frame, "Save settings", "SETTINGS_WRITE_FAILED",
+                    "Application settings could not be saved. Check that the Audatty profile directory is writable, then retry.");
+            return;
+        }
+        boolean aliasesChanged = baseline.uiLayoutSettings().showFirstOpenSshAliasOnly() != layout.showFirstOpenSshAliasOnly();
+        settings = candidate;
+        chromeBeforeCompact = layout.chromeBeforeCompact();
+        applyChrome(frame, layout.chromeVisibility());
+        if (aliasesChanged) applyOpenSshAliasDisplay(layout.showFirstOpenSshAliasOnly());
+        refreshOpenTerminalVisuals();
+        log.info("Application settings saved mcpEnabled={} showSpecialKeys={}", settings.mcpSettings().enabled(),
+                settings.presentationSettings().showSpecialKeys());
     }
 
     /**
@@ -2808,7 +2864,7 @@ public final class MainWindowFactory {
         copyAction.setEnabled(hasSelectedSession);
         captureAction.setEnabled(hasSelectedSession);
         commandHistoryAction.setEnabled(hasSelectedSession);
-        pasteAction.setEnabled(hasSelectedSession);
+        pasteAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean()).orElse(false));
         findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
@@ -2873,13 +2929,27 @@ public final class MainWindowFactory {
      */
     private void updateStatus(ActiveSessionNode session) {
         updateKeyboardCue(session);
-        String keyMode = session.terminalPanel.specialKeysSentToServer() ? "SPECIAL KEYS: SERVER" : "SPECIAL KEYS: APP";
-        String semanticStatus = session.coordinator.semanticStateSource()
-                                                   .snapshot()
-                                                   .discrepancies()
-                                                   .isEmpty() ? "" : " | SEMANTIC: CHECK";
-        statusBarPanel.setStatusText(session.status.displayText() + " | " + session.coordinator.executionContext().statusText()
-                + " | " + keyMode + semanticStatus);
+        var state = session.status.connectionState();
+        String connection = switch (state) {
+            case CONNECTED -> "Connected";
+            case CONNECTING -> "Connecting…";
+            case DISCONNECTING -> "Disconnecting…";
+            case DISCONNECTED -> "Disconnected";
+            case FAILED -> "Connection failed";
+        };
+        var icon = switch (state) {
+            case CONNECTED -> cz.auderis.audatty.app.gui.WorkspaceIcon.READY;
+            case CONNECTING, DISCONNECTING -> cz.auderis.audatty.app.gui.WorkspaceIcon.WAITING;
+            case FAILED -> cz.auderis.audatty.app.gui.WorkspaceIcon.ERROR;
+            case DISCONNECTED -> cz.auderis.audatty.app.gui.WorkspaceIcon.INACTIVE;
+        };
+        String keyMode = session.terminalPanel.specialKeysSentToServer() ? "Keys to shell" : "Keys to Audatty";
+        boolean signals = !session.coordinator.semanticStateSource().snapshot().discrepancies().isEmpty();
+        String text = connection
+                + (session.status.alternateScreen() ? "  ·  Alternate screen" : "")
+                + "  ·  " + keyMode
+                + (signals ? "  ·  Inspect session" : "");
+        statusBarPanel.setStatus(text, icon, session.status.displayText() + " | " + session.coordinator.executionContext().statusText());
     }
 
     private ExecutionContext.Environment localEnvironment(ServerNode server) {
@@ -2942,7 +3012,7 @@ public final class MainWindowFactory {
                 () -> captureOrganizationInventory(frame),
                 result -> revealInventoryResult(frame, result),
                 result -> ConnectionInventory.resolve(rootTreeNode, result).isPresent()
-                        && reviewConnection(frame, new ConnectionOpenIntent(result.key()), true).isPresent(),
+                        && openSavedConnection(frame, new ConnectionOpenIntent(result.key())).isPresent(),
                 () -> settings.configurationTree().organization().tags(),
                 (results, dialog) -> editConnectionTags(frame, dialog, results, Set.of()),
                 dialog -> manageConnectionTags(frame, dialog),
@@ -3512,8 +3582,8 @@ public final class MainWindowFactory {
 
     private JComponent fileInventoryProfilePanel(JFrame frame, ServerNode server) {
         var panel = new javax.swing.JPanel(new net.miginfocom.swing.MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill]"));
-        var open = new javax.swing.JButton("Review and Connect…");
-        open.addActionListener(event -> reviewExternalConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server))));
+        var open = new javax.swing.JButton("Open Session");
+        open.addActionListener(event -> openSavedConnection(frame, new ConnectionOpenIntent(connectionNodeKey(server))));
         open.setEnabled(inventoryCurrent(server));
         if (open.isEnabled()) {
             panel.add(open, "left, wrap");
@@ -3540,7 +3610,10 @@ public final class MainWindowFactory {
         return nodes.size() == 1 ? Optional.of(nodes.getFirst()) : Optional.empty();
     }
 
-    Optional<ActiveSessionNode> reviewConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate) {
+    private record SavedConnection(ServerNode server, SavedServerProfile profile, ExecutionContext.Environment environment,
+                                   BooleanSupplier current) {}
+
+    private Optional<SavedConnection> resolveSavedConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate) {
         if (!shutdown.acceptsSessions() || (activate && !canLeaveEditor())) return Optional.empty();
         var node = uniqueProfileRow(intent.profile()).orElse(null);
         if (node == null) {
@@ -3557,19 +3630,30 @@ public final class MainWindowFactory {
                 && server.profile == profile && effectiveSettings(server).equals(effective)
                 && localEnvironment(server) == environment
                 && uniqueProfileRow(intent.profile()).filter(candidate -> candidate == node).isPresent();
+        return Optional.of(new SavedConnection(server, profile, environment, current));
+    }
+
+    private Optional<ActiveSessionNode> openSavedConnection(JFrame frame, ConnectionOpenIntent intent) {
+        return resolveSavedConnection(frame, intent, true)
+                .flatMap(target -> openSession(frame, target.server(), Optional.empty(), target.current(), true));
+    }
+
+    Optional<ActiveSessionNode> reviewConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate) {
+        var target = resolveSavedConnection(frame, intent, activate).orElse(null);
+        if (target == null) return Optional.empty();
         Object[] options = { "Connect", "Cancel" };
-        var destination = new javax.swing.JTextField(endpoint(profile));
+        var destination = new javax.swing.JTextField(endpoint(target.profile()));
         destination.setEditable(false);
         int response = ResizableOptionPane.showOptionDialog(frame,
-                new Object[]{"Connect to this saved profile?", destination, "Environment: " + environment},
+                new Object[]{"Connect to this saved profile?", destination, "Environment: " + target.environment()},
                 "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]);
-        if (response != 0 || !shutdown.acceptsSessions() || !inventoryAdmission(frame, server)) return Optional.empty();
-        if (!current.getAsBoolean()) {
+        if (response != 0 || !shutdown.acceptsSessions() || !inventoryAdmission(frame, target.server())) return Optional.empty();
+        if (!target.current().getAsBoolean()) {
             configurationProblem(frame, "Open saved connection", "PROFILE_CHANGED_DURING_REVIEW",
                     "The profile changed during review. Select the current profile and review its destination again.");
             return Optional.empty();
         }
-        return openSession(frame, server, Optional.empty(), current, activate);
+        return openSession(frame, target.server(), Optional.empty(), target.current(), activate);
     }
 
     private static String endpoint(SavedServerProfile profile) {
@@ -4188,6 +4272,12 @@ public final class MainWindowFactory {
             return false;
         }
         settings = candidate;
+        applyOpenSshAliasDisplay(firstOnly);
+        log.info("OpenSSH alias display saved firstOnly={}", firstOnly);
+        return true;
+    }
+
+    private void applyOpenSshAliasDisplay(boolean firstOnly) {
         var selected = connectionTree.getSelectionPath();
         var expanded = connectionManagerModel.expandedKeys(connectionTree);
         aliasTreeModel.setFirstOnly(firstOnly);
@@ -4196,8 +4286,6 @@ public final class MainWindowFactory {
             connectionTree.setSelectionPath(selected);
             connectionTree.expandPath(selected);
         }
-        log.info("OpenSSH alias display saved firstOnly={}", firstOnly);
-        return true;
     }
 
     /**
@@ -4426,7 +4514,7 @@ public final class MainWindowFactory {
                 width,
                 height,
                 dividerLocation,
-                true,
+                fallback.rememberConnectionTreeExpansion(),
                 expandedKeys,
                 selectedConnectionNodeKey(),
                 fallback.showFirstOpenSshAliasOnly(),

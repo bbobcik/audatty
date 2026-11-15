@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.FontRenderingMode;
+import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.corusco.annotations.form.CoruscoForm;
 import cz.auderis.corusco.annotations.form.RadioGroup;
 import cz.auderis.corusco.annotations.form.TextField;
@@ -15,6 +16,7 @@ import cz.auderis.corusco.annotations.validation.Required;
 record ApplicationVisualPreferencesEdit(
         @TextField @Required String terminalFontFamily,
         @TextField @Required @IntRange(min = 6, max = 72) int terminalFontSize,
+        @RadioGroup TerminalThemeName theme,
         @RadioGroup CursorStyle cursorStyle,
         @RadioGroup FontRenderingMode fontRenderingMode,
         @TextField @Required @IntRange(min = 0, max = 1_000_000) int scrollbackSize

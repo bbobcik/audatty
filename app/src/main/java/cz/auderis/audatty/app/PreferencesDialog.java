@@ -2,10 +2,12 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiLayouts;
+import cz.auderis.audatty.app.gui.config.SettingsTabs;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
+import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.corusco.core.form.AbstractObservableCompositeFormModel;
 import cz.auderis.corusco.core.key.FieldKey;
 import cz.auderis.corusco.core.key.ResourceKey;
@@ -65,14 +67,14 @@ import javax.swing.SwingUtilities;
 @Slf4j
 public final class PreferencesDialog {
 
-    private static final String DIALOG_TITLE = "Application Configuration";
+    private static final String DIALOG_TITLE = "Settings";
     private static final Resources RESOURCES = Resources.of(Map.ofEntries(
-            resource(ApplicationIdentityPreferencesEditResources.APPLICATION_NAME_LABEL, "Application name"),
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FAMILY_LABEL, "Font"),
             resource(ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, "Font size"),
+            resource(ApplicationVisualPreferencesEditResources.THEME_LABEL, "Color scheme"),
             resource(ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, "Cursor"),
             resource(ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, "Font rendering"),
-            resource(ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, "Scrollback"),
+            resource(ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, "Scrollback lines"),
             resource(ApplicationShellPreferencesEditResources.PASTE_POLICY_LABEL, "Paste policy"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_FAMILY_LABEL, "Title font"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_SIZE_LABEL, "Title font size"),
@@ -122,13 +124,13 @@ public final class PreferencesDialog {
              var shell = FormDialogShell.create(owner, DIALOG_TITLE, controller);
              var lifecycle = FormDialogLifecycle.of(controller)) {
             BehaviorScope formScope = lifecycle.addBinding(new BehaviorScope());
-            ApplicationIdentityPreferencesEditBindings.install(view, session.identity(), formScope);
             ApplicationVisualPreferencesEditBindings.install(view, session.visual(), formScope);
             ApplicationShellPreferencesEditBindings.install(view, session.shell(), formScope);
+            ApplicationWorkspacePreferencesEditBindings.install(view, session.workspace(), formScope);
             ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
             ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 
-            shell.dialog().getContentPane().setPreferredSize(new Dimension(760, 560));
+            shell.dialog().getContentPane().setPreferredSize(new Dimension(680, 420));
             shell.dialog().setResizable(true);
             shell.dialog().pack();
             shell.dialog()
@@ -206,25 +208,25 @@ public final class PreferencesDialog {
     static final class ApplicationPreferencesSession extends AbstractObservableCompositeFormModel<ApplicationSettings> {
 
         private final ApplicationSettings original;
-        private final ApplicationIdentityPreferencesEditFormModel identity;
         private final ApplicationVisualPreferencesEditFormModel visual;
         private final ApplicationShellPreferencesEditFormModel shell;
+        private final ApplicationWorkspacePreferencesEditFormModel workspace;
         private final ApplicationPresentationPreferencesEditFormModel presentation;
         private final ApplicationMcpPreferencesEditFormModel mcp;
 
         private ApplicationPreferencesSession(
                 ApplicationSettings original,
-                ApplicationIdentityPreferencesEditFormModel identity,
                 ApplicationVisualPreferencesEditFormModel visual,
                 ApplicationShellPreferencesEditFormModel shell,
+                ApplicationWorkspacePreferencesEditFormModel workspace,
                 ApplicationPresentationPreferencesEditFormModel presentation,
                 ApplicationMcpPreferencesEditFormModel mcp
         ) {
-            super(identity, visual, shell, presentation, mcp);
+            super(visual, shell, workspace, presentation, mcp);
             this.original = original;
-            this.identity = identity;
             this.visual = visual;
             this.shell = shell;
+            this.workspace = workspace;
             this.presentation = presentation;
             this.mcp = mcp;
         }
@@ -233,16 +235,21 @@ public final class PreferencesDialog {
             TerminalPreferences terminal = settings.terminalPreferences();
             PresentationSettings presentationSettings = settings.presentationSettings();
             McpSettings mcpSettings = settings.mcpSettings();
+            var layout = settings.uiLayoutSettings();
+            var chrome = layout.chromeBeforeCompact() == null ? layout.chromeVisibility() : layout.chromeBeforeCompact();
             return new ApplicationPreferencesSession(
                     settings,
-                    new ApplicationIdentityPreferencesEditFormModel(new ApplicationIdentityPreferencesEdit(settings.applicationName())),
                     new ApplicationVisualPreferencesEditFormModel(new ApplicationVisualPreferencesEdit(
                             terminal.fontFamily(),
                             terminal.fontSize(),
+                            terminal.theme(),
                             terminal.cursorStyle(),
                             terminal.fontRenderingMode(),
                             terminal.scrollbackSize())),
                     new ApplicationShellPreferencesEditFormModel(new ApplicationShellPreferencesEdit(terminal.pastePolicy())),
+                    new ApplicationWorkspacePreferencesEditFormModel(new ApplicationWorkspacePreferencesEdit(
+                            chrome.manager(), chrome.editingToolbar(), chrome.detailedStatus(),
+                            layout.rememberConnectionTreeExpansion(), layout.showFirstOpenSshAliasOnly())),
                     new ApplicationPresentationPreferencesEditFormModel(new ApplicationPresentationPreferencesEdit(
                             presentationSettings.titleFontFamily(),
                             presentationSettings.titleFontSize(),
@@ -257,8 +264,8 @@ public final class PreferencesDialog {
                             mcpSettings.accessTokenHttpHeader())));
         }
 
-        ApplicationIdentityPreferencesEditFormModel identity() {
-            return identity;
+        ApplicationWorkspacePreferencesEditFormModel workspace() {
+            return workspace;
         }
 
         ApplicationVisualPreferencesEditFormModel visual() {
@@ -279,16 +286,16 @@ public final class PreferencesDialog {
 
         @Override
         protected ApplicationSettings createResult() {
-            ApplicationIdentityPreferencesEdit identityResult = identity.toResult();
             ApplicationVisualPreferencesEdit visualResult = visual.toResult();
             ApplicationShellPreferencesEdit shellResult = shell.toResult();
+            ApplicationWorkspacePreferencesEdit workspaceResult = workspace.toResult();
             ApplicationPresentationPreferencesEdit presentationResult = presentation.toResult();
             ApplicationMcpPreferencesEdit mcpResult = mcp.toResult();
             TerminalPreferences currentTerminal = original.terminalPreferences();
             TerminalPreferences terminalPreferences = new TerminalPreferences(
                     trim(visualResult.terminalFontFamily()),
                     visualResult.terminalFontSize(),
-                    currentTerminal.theme(),
+                    visualResult.theme(),
                     visualResult.cursorStyle(),
                     visualResult.fontRenderingMode(),
                     visualResult.scrollbackSize(),
@@ -311,7 +318,7 @@ public final class PreferencesDialog {
                     mcpResult.authorizationMode(),
                     trim(mcpResult.accessTokenHttpHeader()));
             return new ApplicationSettings(
-                    trim(identityResult.applicationName()),
+                    original.applicationName(),
                     original.lastHost(),
                     original.lastPort(),
                     original.lastUsername(),
@@ -323,15 +330,22 @@ public final class PreferencesDialog {
                     original.inputSequences(),
                     presentationSettings,
                     original.sensitiveTextEntries())
-                    .withUiLayoutSettings(original.uiLayoutSettings());
+                    .withUiLayoutSettings(workspaceLayout(original.uiLayoutSettings(), workspaceResult));
         }
 
+        private static UiLayoutSettings workspaceLayout(UiLayoutSettings layout, ApplicationWorkspacePreferencesEdit preferences) {
+            var normal = new UiLayoutSettings.ChromeVisibility(preferences.connectionsVisible(),
+                    preferences.editingToolbarVisible(), preferences.statusBarVisible());
+            boolean compact = layout.chromeBeforeCompact() != null;
+            return layout.withWorkspacePreferences(preferences.rememberTreeExpansion(), preferences.firstOpenSshAliasOnly(),
+                    compact ? layout.chromeVisibility() : normal, compact ? normal : null);
+        }
     }
 
     private static final class PreferencesView extends JPanel
-            implements ApplicationIdentityPreferencesEditView,
-            ApplicationVisualPreferencesEditView,
+            implements ApplicationVisualPreferencesEditView,
             ApplicationShellPreferencesEditView,
+            ApplicationWorkspacePreferencesEditView,
             ApplicationPresentationPreferencesEditView,
             ApplicationMcpPreferencesEditView {
 
@@ -340,15 +354,20 @@ public final class PreferencesDialog {
         private static final String ESCAPE_ACTION_KEY = "audatty.preferences.cancel";
 
         private final transient Resources resources;
-        private final JTabbedPane tabs = new JTabbedPane();
+        private final SettingsTabs tabs = new SettingsTabs();
         private final JLabel validationSummary = new JLabel();
-        private final JTextField applicationName = new JTextField(18);
         private final JTextField terminalFontFamily = new JTextField(18);
         private final JTextField terminalFontSize = new JTextField(6);
+        private final JComponent theme = radioPanel(ApplicationVisualPreferencesEditOptions.THEME_DESCRIPTORS);
         private final JComponent cursorStyle = radioPanel(ApplicationVisualPreferencesEditOptions.CURSOR_STYLE_DESCRIPTORS);
         private final JComponent fontRenderingMode = radioPanel(ApplicationVisualPreferencesEditOptions.FONT_RENDERING_MODE_DESCRIPTORS);
         private final JTextField scrollbackSize = new JTextField(8);
         private final JComponent pastePolicy = radioPanel(ApplicationShellPreferencesEditOptions.PASTE_POLICY_DESCRIPTORS);
+        private final JCheckBox connectionsVisible = new JCheckBox("Show Connections");
+        private final JCheckBox editingToolbarVisible = new JCheckBox("Show profile-editing buttons");
+        private final JCheckBox statusBarVisible = new JCheckBox("Show status bar");
+        private final JCheckBox rememberTreeExpansion = new JCheckBox("Remember expanded branches");
+        private final JCheckBox firstOpenSshAliasOnly = new JCheckBox("Show one alias per OpenSSH host");
         private final JTextField titleFontFamily = new JTextField(18);
         private final JTextField titleFontSize = new JTextField(6);
         private final JTextField titleForegroundColor = new JTextField(8);
@@ -363,16 +382,15 @@ public final class PreferencesDialog {
         private final JButton cancelButton = new JButton(resolve(FormDialog.CANCEL_TEXT));
 
         PreferencesView(Resources resources) {
-            super(new BorderLayout(8, 8));
+            super(new BorderLayout());
             this.resources = resources;
-            applicationName.setEditable(false);
             terminalFontFamily.setEditable(false);
             titleFontFamily.setEditable(false);
-            tabs.addTab("Application", identityPanel());
-            tabs.addTab("Visual", visualPanel());
-            tabs.addTab("Shell integration", shellPanel());
-            tabs.addTab("Presentation", presentationPanel());
-            tabs.addTab("AI integration", mcpPanel());
+            tabs.addPage("Appearance", visualPanel(), true);
+            tabs.addPage("Terminal", shellPanel(), true);
+            tabs.addPage("Workspace", workspacePanel(), true);
+            tabs.addPage("Presentation", presentationPanel(), true);
+            tabs.addPage("AI Access", mcpPanel(), true);
             add(tabs, BorderLayout.CENTER);
             add(buttonPanel(), BorderLayout.SOUTH);
         }
@@ -405,9 +423,9 @@ public final class PreferencesDialog {
 
         ProblemFocusResolver problemFocusResolver() {
             Map<FieldKey<?, ?>, JComponent> targets = new LinkedHashMap<>();
-            targets.put(ApplicationIdentityPreferencesEditFields.APPLICATION_NAME.asFieldKey(), applicationName);
             targets.put(ApplicationVisualPreferencesEditFields.TERMINAL_FONT_FAMILY.asFieldKey(), terminalFontFamily);
             targets.put(ApplicationVisualPreferencesEditFields.TERMINAL_FONT_SIZE.asFieldKey(), terminalFontSize);
+            targets.put(ApplicationVisualPreferencesEditFields.THEME, theme);
             targets.put(ApplicationVisualPreferencesEditFields.CURSOR_STYLE, cursorStyle);
             targets.put(ApplicationVisualPreferencesEditFields.FONT_RENDERING_MODE, fontRenderingMode);
             targets.put(ApplicationVisualPreferencesEditFields.SCROLLBACK_SIZE.asFieldKey(), scrollbackSize);
@@ -422,12 +440,11 @@ public final class PreferencesDialog {
             targets.put(ApplicationMcpPreferencesEditFields.PORT.asFieldKey(), mcpPort);
             targets.put(ApplicationMcpPreferencesEditFields.AUTHORIZATION_MODE, mcpAuthorizationMode);
             targets.put(ApplicationMcpPreferencesEditFields.ACCESS_TOKEN_HTTP_HEADER.asFieldKey(), mcpAccessTokenHttpHeader);
-            return ProblemFocusResolver.fieldTargets(targets);
-        }
-
-        @Override
-        public JTextField applicationNameField() {
-            return applicationName;
+            var resolver = ProblemFocusResolver.fieldTargets(targets);
+            return problem -> resolver.resolve(problem).map(field -> {
+                tabs.reveal(field);
+                return field;
+            });
         }
 
         @Override
@@ -439,6 +456,13 @@ public final class PreferencesDialog {
         public JTextField terminalFontSizeField() {
             return terminalFontSize;
         }
+
+        @Override public JComponent themeGroup() { return theme; }
+        @Override public JCheckBox connectionsVisibleBox() { return connectionsVisible; }
+        @Override public JCheckBox editingToolbarVisibleBox() { return editingToolbarVisible; }
+        @Override public JCheckBox statusBarVisibleBox() { return statusBarVisible; }
+        @Override public JCheckBox rememberTreeExpansionBox() { return rememberTreeExpansion; }
+        @Override public JCheckBox firstOpenSshAliasOnlyBox() { return firstOpenSshAliasOnly; }
 
         @Override
         public JComponent cursorStyleGroup() {
@@ -510,27 +534,41 @@ public final class PreferencesDialog {
             return mcpAccessTokenHttpHeader;
         }
 
-        private JPanel identityPanel() {
-            JPanel panel = sectionPanel();
-            addRow(panel, ApplicationIdentityPreferencesEditResources.APPLICATION_NAME_LABEL, applicationName);
-            return panel;
-        }
-
         private JPanel visualPanel() {
             JPanel panel = sectionPanel();
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FAMILY_LABEL,
                     fontFieldPanel(terminalFontFamily, ApplicationPreferencesActionsActions.chooseTerminalFontCommand(actions())));
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, terminalFontSize);
+            addRow(panel, ApplicationVisualPreferencesEditResources.THEME_LABEL, theme);
             addRow(panel, ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, cursorStyle);
             addRow(panel, ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, fontRenderingMode);
-            addRow(panel, ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, scrollbackSize);
             return panel;
         }
 
         private JPanel shellPanel() {
             JPanel panel = sectionPanel();
+            addRow(panel, ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, scrollbackSize);
             addRow(panel, ApplicationShellPreferencesEditResources.PASTE_POLICY_LABEL, pastePolicy);
             return panel;
+        }
+
+        private JPanel workspacePanel() {
+            var panel = new JPanel(new MigLayout(GuiLayouts.FORM_INSETS + ", wrap 1", "[grow]", ""));
+            panel.setOpaque(false);
+            panel.add(sectionTitle("Panels in normal mode"));
+            panel.add(connectionsVisible);
+            panel.add(editingToolbarVisible);
+            panel.add(statusBarVisible);
+            panel.add(sectionTitle("Connection tree"), "gaptop 14");
+            panel.add(rememberTreeExpansion);
+            panel.add(firstOpenSshAliasOnly);
+            return panel;
+        }
+
+        private static JLabel sectionTitle(String title) {
+            var label = new JLabel(title);
+            label.setFont(label.getFont().deriveFont(Font.BOLD));
+            return label;
         }
 
         private JPanel presentationPanel() {
@@ -553,10 +591,8 @@ public final class PreferencesDialog {
             addRow(panel, ApplicationMcpPreferencesEditResources.PORT_LABEL, mcpPort);
             addRow(panel, ApplicationMcpPreferencesEditResources.AUTHORIZATION_MODE_LABEL, mcpAuthorizationMode);
             addRow(panel, ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_HTTP_HEADER_LABEL, mcpAccessTokenHttpHeader);
-            panel.add(new JLabel("Restart"));
-            panel.add(new JLabel("Changes take effect after application restart."), "growx");
-            panel.add(new JLabel("Token mode"), "newline");
-            panel.add(new JLabel("Enter a token for this run from Help > MCP Status."), "growx");
+            panel.add(new JLabel("Changes take effect after restart."), "skip, wrap");
+            panel.add(new JLabel("Enter a runtime token from Tools > AI Access > MCP Status."), "skip, wrap");
             return panel;
         }
 
@@ -571,16 +607,22 @@ public final class PreferencesDialog {
         }
 
         private JPanel sectionPanel() {
-            return new JPanel(GuiLayouts.settingsForm());
+            var panel = new JPanel(GuiLayouts.settingsForm("[left]16[0,grow,fill]"));
+            panel.setOpaque(false);
+            return panel;
         }
 
         private void addRow(JPanel panel, ResourceKey<String> labelKey, JComponent component) {
-            panel.add(new JLabel(resources.require(labelKey)));
-            panel.add(component, "growx, wrap");
+            var label = new JLabel(resources.require(labelKey));
+            label.setLabelFor(component);
+            panel.add(label);
+            String width = component instanceof JTextField text && text.getColumns() <= 8 ? ", wmax 104" : "";
+            panel.add(component, "growx, left, wmin 0" + width + ", wrap");
         }
 
         private JPanel fontFieldPanel(JTextField field, cz.auderis.corusco.core.command.Command command) {
             JPanel panel = new JPanel(GuiLayouts.inlineField());
+            panel.setOpaque(false);
             panel.add(field, "growx");
             panel.add(new JButton(new SwingActionAdapter(command, COMMAND_RESOURCES)));
             return panel;
@@ -588,6 +630,7 @@ public final class PreferencesDialog {
 
         private JPanel colorFieldPanel(JTextField field, cz.auderis.corusco.core.command.Command command) {
             JPanel panel = new JPanel(GuiLayouts.inlineField());
+            panel.setOpaque(false);
             panel.add(field, "growx");
             panel.add(new JButton(new SwingActionAdapter(command, COMMAND_RESOURCES)));
             return panel;
@@ -603,9 +646,11 @@ public final class PreferencesDialog {
 
         private static JComponent radioPanel(List<? extends OptionDescriptor<?>> options) {
             JPanel panel = new JPanel(new MigLayout("insets 0, flowx", "", ""));
+            panel.setOpaque(false);
             ButtonGroup group = new ButtonGroup();
             for (OptionDescriptor<?> option : options) {
                 JRadioButton button = new JRadioButton(humanize(option.value()));
+                button.setOpaque(false);
                 button.setActionCommand(option.key().id());
                 group.add(button);
                 panel.add(button);

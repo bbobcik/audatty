@@ -1,0 +1,112 @@
+package cz.auderis.audatty.app.gui;
+
+import javax.swing.Icon;
+import java.awt.BasicStroke;
+import java.awt.Color;
+import java.awt.Component;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+
+/** Small action icons for the workspace and its menus. Color follows the action or state. */
+public enum WorkspaceIcon implements Icon {
+    CONNECT(0x218051), NEW_CONNECTION(0x218051), FIND(0x3469A5), CONNECTIONS(0x3469A5),
+    OVERVIEW(0x3469A5), FOCUS(0x555F6F), SETTINGS(0x555F6F), FILES(0x927020),
+    ADD_GROUP(0x927020), DUPLICATE(0x3469A5), UP(0x555F6F), DOWN(0x555F6F), REMOVE(0xB3342C),
+    READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
+
+    private final Color color;
+
+    WorkspaceIcon(int rgb) {
+        color = new Color(rgb);
+    }
+
+    @Override public int getIconWidth() { return 16; }
+    @Override public int getIconHeight() { return 16; }
+
+    @Override
+    public void paintIcon(Component component, Graphics graphics, int x, int y) {
+        var g = (Graphics2D) graphics.create(x, y, getIconWidth(), getIconHeight());
+        try {
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+            g.setColor(component == null || component.isEnabled() ? color : new Color(0x9AA2AC));
+            g.setStroke(new BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
+            switch (this) {
+                case CONNECT -> {
+                    g.drawPolyline(new int[]{3, 6, 3}, new int[]{4, 7, 10}, 3);
+                    g.drawLine(8, 11, 13, 11);
+                }
+                case NEW_CONNECTION -> {
+                    g.drawRoundRect(2, 3, 11, 8, 2, 2);
+                    g.drawLine(4, 13, 8, 13);
+                    g.setColor(component == null ? Color.WHITE : component.getBackground());
+                    g.fillRect(8, 7, 7, 7);
+                    g.setColor(component == null || component.isEnabled() ? color : new Color(0x9AA2AC));
+                    g.drawLine(8, 11, 14, 11);
+                    g.drawLine(11, 8, 11, 14);
+                }
+                case FIND -> {
+                    g.drawOval(2, 2, 8, 8);
+                    g.drawLine(9, 9, 13, 13);
+                }
+                case CONNECTIONS -> {
+                    g.drawRoundRect(2, 3, 12, 10, 2, 2);
+                    g.drawLine(6, 3, 6, 13);
+                    g.drawLine(8, 7, 12, 7);
+                    g.drawLine(8, 10, 11, 10);
+                }
+                case OVERVIEW -> {
+                    g.drawRect(2, 3, 5, 4);
+                    g.drawRect(10, 3, 4, 4);
+                    g.drawRect(2, 10, 5, 4);
+                    g.drawRect(10, 10, 4, 4);
+                }
+                case FOCUS -> {
+                    g.drawPolyline(new int[]{2, 2, 5}, new int[]{5, 2, 2}, 3);
+                    g.drawPolyline(new int[]{10, 13, 13}, new int[]{2, 2, 5}, 3);
+                    g.drawPolyline(new int[]{2, 2, 5}, new int[]{10, 13, 13}, 3);
+                    g.drawPolyline(new int[]{10, 13, 13}, new int[]{13, 13, 10}, 3);
+                }
+                case SETTINGS -> {
+                    g.drawLine(2, 4, 14, 4);
+                    g.drawLine(2, 8, 14, 8);
+                    g.drawLine(2, 12, 14, 12);
+                    g.fillRoundRect(5, 2, 3, 5, 2, 2);
+                    g.fillRoundRect(9, 6, 3, 5, 2, 2);
+                    g.fillRoundRect(5, 10, 3, 5, 2, 2);
+                }
+                case FILES -> {
+                    g.drawPolyline(new int[]{2, 2, 6, 8, 14, 13, 2}, new int[]{13, 4, 4, 6, 6, 13, 13}, 7);
+                }
+                case ADD_GROUP -> {
+                    g.drawPolyline(new int[]{12, 3, 2, 2, 6, 8, 13}, new int[]{13, 13, 12, 4, 4, 6, 6}, 7);
+                    g.drawLine(9, 10, 15, 10);
+                    g.drawLine(12, 7, 12, 13);
+                }
+                case DUPLICATE -> {
+                    g.drawRect(2, 2, 8, 8);
+                    g.drawRect(6, 6, 8, 8);
+                }
+                case UP -> g.drawPolyline(new int[]{4, 8, 12}, new int[]{10, 6, 10}, 3);
+                case DOWN -> g.drawPolyline(new int[]{4, 8, 12}, new int[]{6, 10, 6}, 3);
+                case REMOVE -> {
+                    g.drawLine(4, 4, 12, 12);
+                    g.drawLine(4, 12, 12, 4);
+                }
+                case READY -> g.drawPolyline(new int[]{4, 7, 12}, new int[]{8, 11, 5}, 3);
+                case WAITING -> {
+                    g.drawOval(3, 3, 10, 10);
+                    g.drawPolyline(new int[]{8, 8, 10}, new int[]{5, 8, 10}, 3);
+                }
+                case ERROR -> {
+                    g.drawOval(3, 3, 10, 10);
+                    g.drawLine(8, 5, 8, 8);
+                    g.fillOval(7, 10, 2, 2);
+                }
+                case INACTIVE -> g.drawLine(4, 8, 12, 8);
+            }
+        } finally {
+            g.dispose();
+        }
+    }
+}

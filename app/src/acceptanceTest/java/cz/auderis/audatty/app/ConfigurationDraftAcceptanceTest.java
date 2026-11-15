@@ -72,7 +72,7 @@ class ConfigurationDraftAcceptanceTest {
             assertThat(edt(() -> textField(tabs(app), "draft.example.test").getText())).isEqualTo("draft.example.test");
             SwingUtilities.invokeLater(() -> app.select(app.profile("staging")));
             app.answer(app.dialog("Unsaved Changes"), "Discard");
-            await(() -> children(tabs(app)).filter(javax.swing.JLabel.class::isInstance)
+            await(() -> children(app.frame).filter(javax.swing.JLabel.class::isInstance)
                     .map(javax.swing.JLabel.class::cast).anyMatch(label -> "operator@staging.example.test:22".equals(label.getText())));
             assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(baseline);
         }
@@ -153,7 +153,7 @@ class ConfigurationDraftAcceptanceTest {
     }
 
     private static javax.swing.AbstractButton saveButton(GuiWorkspaceFixture app) {
-        return buttons(app.frame).filter(button -> button.isShowing() && button.getText().startsWith("Save"))
+        return buttons(app.frame).filter(button -> button.isShowing() && "Save All".equals(button.getText()))
                 .findFirst().orElseThrow();
     }
 }

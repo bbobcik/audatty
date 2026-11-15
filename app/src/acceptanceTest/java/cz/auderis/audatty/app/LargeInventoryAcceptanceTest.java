@@ -113,7 +113,7 @@ class LargeInventoryAcceptanceTest {
                 finder.validate();
                 assertThat(finder.isResizable()).isTrue();
                 components(finder).filter(JButton.class::isInstance).map(JButton.class::cast)
-                        .filter(button -> button.getText().equals("Open…") || button.getText().equals("Close"))
+                        .filter(button -> button.getText().equals("Open Session") || button.getText().equals("Close"))
                         .forEach(button -> assertThat(button.getVisibleRect().getSize()).isEqualTo(button.getSize()));
                 render(finder, "large-resized.png");
 
@@ -127,7 +127,8 @@ class LargeInventoryAcceptanceTest {
                 tag.setSelectedIndex(0);
                 awaitRows(results, 3);
                 press(query, KeyEvent.VK_UP);
-                query.postActionEvent();
+                GuiWorkspaceFixture.buttons(finder).filter(button -> "Show Profile".equals(button.getText()))
+                        .findFirst().orElseThrow().doClick(0);
                 assertThat(finder.isShowing()).isFalse();
                 var selected = (DefaultMutableTreeNode) visible(owner, JTree.class).getLastSelectedPathComponent();
                 assertThat(selected.getUserObject()).isInstanceOfSatisfying(ServerNode.class, server -> {

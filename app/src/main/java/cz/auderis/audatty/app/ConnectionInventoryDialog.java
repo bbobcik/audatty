@@ -71,14 +71,15 @@ final class ConnectionInventoryDialog {
         scroll.setPreferredSize(new Dimension(660, 280));
 
         var status = new JLabel(" ");
-        var identity = new JLabel(" ");
-        identity.putClientProperty("html.disable", true);
+        var unavailable = new JLabel();
+        unavailable.setVisible(false);
         var metadata = new JButton("Profile Details…");
         metadata.setEnabled(false);
         var showProfile = new JButton("Show Profile");
-        var openProfile = new JButton("Open…");
-        var editTags = new JButton("Edit Tags…");
-        var manageTags = new JButton("Manage Tags…");
+        var openProfile = new JButton("Open Session");
+        var editTags = new javax.swing.JMenuItem("Edit Tags…");
+        editTags.setEnabled(false);
+        var manageTags = new javax.swing.JMenuItem("Manage Tags…");
         var options = new JButton("Filters & Views…");
         var filterTag = new JComboBox<TagChoice>();
         var filterLabel = new JLabel("Tag");
@@ -197,6 +198,9 @@ final class ConnectionInventoryDialog {
             private void viewActions() {
                 var views = actions.views().get();
                 var choices = new javax.swing.JPopupMenu();
+                choices.add(editTags);
+                choices.add(manageTags);
+                choices.addSeparator();
                 menuItem(choices, "Edit Filters…", () -> {
                     TagChoice tag = (TagChoice) filterTag.getSelectedItem();
                     var edited = actions.editFilter().apply(dialog, activeFilter(tag == null ? "" : tag.id()));
@@ -313,8 +317,8 @@ final class ConnectionInventoryDialog {
             var blocker = single ? actions.openBlocker().apply(result) : Optional.<String>empty();
             openProfile.setEnabled(single && blocker.isEmpty());
             openProfile.setToolTipText(blocker.orElse(null));
-            identity.setText(single ? result.key().sourceId() + " / " + result.key().nodeId()
-                    + blocker.map(reason -> " · " + reason).orElse("") : " ");
+            unavailable.setText(blocker.orElse(""));
+            unavailable.setVisible(blocker.isPresent());
         };
         results.addListSelectionListener(event -> {
             var result = results.getSelectedValue();
@@ -330,7 +334,6 @@ final class ConnectionInventoryDialog {
             @Override public void windowOpened(java.awt.event.WindowEvent event) { availability.start(); }
             @Override public void windowClosed(java.awt.event.WindowEvent event) { availability.stop(); }
         });
-        query.addActionListener(event -> choose.run());
         showProfile.addActionListener(event -> choose.run());
         openProfile.addActionListener(event -> {
             var result = results.getSelectedValue();
@@ -338,7 +341,7 @@ final class ConnectionInventoryDialog {
                 dialog.dispose();
             } else {
                 search.refresh();
-                status.setText("That profile changed or is unavailable. Choose a current result.");
+                status.setText("Choose a current profile to try opening the session again.");
             }
         });
         metadata.addActionListener(event -> {
@@ -366,12 +369,23 @@ final class ConnectionInventoryDialog {
         options.addActionListener(event -> search.viewActions());
         clearView.addActionListener(event -> search.apply(InventoryQuery.empty(), null, " ", false));
         close.addActionListener(event -> dialog.dispose());
+        Runnable openSelected = () -> openProfile.doClick(0);
+        query.addActionListener(event -> openSelected.run());
+        dialog.getRootPane().setDefaultButton(openProfile);
         bind(query, JComponent.WHEN_FOCUSED, KeyEvent.VK_DOWN, "next-profile", () -> move(results, 1));
         bind(query, JComponent.WHEN_FOCUSED, KeyEvent.VK_UP, "previous-profile", () -> move(results, -1));
-        bind(results, JComponent.WHEN_FOCUSED, KeyEvent.VK_ENTER, "show-profile", choose);
+        bind(results, JComponent.WHEN_FOCUSED, KeyEvent.VK_ENTER, "open-profile", openSelected);
+        results.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseClicked(java.awt.event.MouseEvent event) {
+                int row = results.locationToIndex(event.getPoint());
+                if (event.getClickCount() == 2 && javax.swing.SwingUtilities.isLeftMouseButton(event)
+                        && row >= 0 && results.getCellBounds(row, row).contains(event.getPoint())) openSelected.run();
+            }
+        });
         bind(dialog.getRootPane(), JComponent.WHEN_IN_FOCUSED_WINDOW, KeyEvent.VK_ESCAPE, "close-inventory", dialog::dispose);
 
-        var view = new JPanel(new MigLayout("insets 12, fill", "[][grow]", "[][][grow][][][]"));
+        var view = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[][grow]", "[][][grow][][][]"));
         view.add(queryLabel);
         view.add(query, "growx, wrap");
         view.add(filterLabel);
@@ -382,15 +396,13 @@ final class ConnectionInventoryDialog {
         scope.add(clearView);
         view.add(scope, "span, growx, wrap, hidemode 3");
         view.add(scroll, "span, grow, wrap");
-        view.add(identity, "span, growx, wmin 0, wrap");
+        view.add(unavailable, "span, growx, wmin 0, wrap");
         view.add(status, "span, growx, wmin 0, wrap");
-        var buttons = new JPanel(new java.awt.GridLayout(2, 3, 6, 4));
-        buttons.add(manageTags);
+        var buttons = new JPanel(new MigLayout("insets 0, fillx", "[][grow][][][]", ""));
         buttons.add(options);
-        buttons.add(editTags);
-        buttons.add(showProfile);
-        buttons.add(openProfile);
+        buttons.add(showProfile, "skip");
         buttons.add(close);
+        buttons.add(openProfile);
         view.add(buttons, "span, right, growx");
         dialog.setContentPane(view);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);

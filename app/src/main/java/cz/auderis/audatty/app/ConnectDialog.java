@@ -1,12 +1,15 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
+import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshPrivateKeyValidationResult;
 import cz.auderis.audatty.ssh.SshPrivateKeyValidator;
+import cz.auderis.corusco.core.form.TextFieldModel;
 import cz.auderis.corusco.swing.behavior.BehaviorScope;
+import cz.auderis.corusco.swing.behavior.StandardBehaviors;
 import cz.auderis.corusco.swing.command.SwingActionAdapter;
 import net.miginfocom.swing.MigLayout;
 
@@ -31,6 +34,7 @@ import java.awt.event.KeyEvent;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.ExecutionException;
 
@@ -42,7 +46,7 @@ public final class ConnectDialog {
             var form = new ConnectEditFormModel(new ConnectEdit(settings.lastHost(), settings.lastPort(),
                     settings.lastUsername(), settings.lastPrivateKeyFile()));
             var view = new View(owner, form, !settings.lastPrivateKeyFile().isBlank());
-            ConnectEditBindings.install(view, form, scope);
+            view.bindInputs(scope);
             try {
                 view.dialog.setVisible(true);
                 return Optional.ofNullable(view.selection);
@@ -52,7 +56,7 @@ public final class ConnectDialog {
         }
     }
 
-    private static final class View implements ConnectEditView {
+    private static final class View {
         private final Frame owner;
         private final JDialog dialog;
         private final ConnectEditFormModel form;
@@ -69,6 +73,7 @@ public final class ConnectDialog {
         private final JButton check;
         private final JButton browse = new JButton("Browse…");
         private final JButton browseCertificate = new JButton("Choose Certificate…");
+        private final JPanel keyFields = new JPanel(new MigLayout("insets 0, fillx", "[0,grow,fill][][]", ""));
         private SwingWorker<SshPrivateKeyValidationResult, Void> worker;
         private SshConnectionParameters selection;
 
@@ -110,31 +115,51 @@ public final class ConnectDialog {
             dialog.setLocationRelativeTo(owner);
         }
 
+        private void bindInputs(BehaviorScope scope) {
+            bindText(scope, host, form.host);
+            bindText(scope, port, form.port);
+            bindText(scope, username, form.username);
+            bindText(scope, privateKey, form.privateKey);
+        }
+
+        private static void bindText(BehaviorScope scope, JTextField input, TextFieldModel<?, ?> field) {
+            // Connect reports and focuses invalid fields when submitted.
+            scope.install(input, List.of(StandardBehaviors.textFieldBinding(field), StandardBehaviors.selectAllOnFocus()));
+        }
+
         private JPanel content(JButton cancel) {
-            var panel = new JPanel(new MigLayout("insets 12, fillx", "[][0,grow,fill]", ""));
+            var panel = new JPanel(new MigLayout("insets 14 16, fillx, hidemode 3", "[][0,grow,fill]", ""));
+            panel.add(heading("Destination"), "span 2, wrap");
             panel.add(label("Host", host, KeyEvent.VK_H));
             panel.add(host, "growx, wmin 0, wrap");
             panel.add(label("Port", port, KeyEvent.VK_P));
             panel.add(port, "wrap");
             panel.add(label("Username", username, KeyEvent.VK_U));
             panel.add(username, "growx, wmin 0, wrap");
-            panel.add(new JLabel("Authentication"));
-            panel.add(usePassword, "split 3");
+            panel.add(heading("Authentication"), "span 2, wrap, gaptop 10");
+            panel.add(usePassword, "span 2, split 3");
             panel.add(useKey);
             panel.add(useChallenge, "wrap");
-            panel.add(label("Private key", privateKey, KeyEvent.VK_K));
-            panel.add(privateKey, "split 3, growx, wmin 0");
-            panel.add(browse);
-            panel.add(check, "wrap");
+            keyFields.add(label("Private key", privateKey, KeyEvent.VK_K), "span, wrap");
+            keyFields.add(privateKey, "growx, wmin 110");
+            keyFields.add(browse);
+            keyFields.add(check, "wrap");
             var certificateLabel = new JLabel("User certificate (optional)");
             certificateLabel.setLabelFor(certificate);
-            panel.add(certificateLabel);
-            panel.add(certificate, "split 2, growx, wmin 0");
-            panel.add(browseCertificate, "wrap");
+            keyFields.add(certificateLabel, "span, wrap");
+            keyFields.add(certificate, "span 2, growx, wmin 110");
+            keyFields.add(browseCertificate, "wrap");
+            panel.add(keyFields, "span 2, growx, wrap");
             panel.add(status, "span 2, growx, wrap");
-            panel.add(connect, "span 2, split 2, right");
-            panel.add(cancel);
+            panel.add(cancel, "span 2, split 2, right");
+            panel.add(connect);
             return panel;
+        }
+
+        private static JLabel heading(String text) {
+            var label = new JLabel(text);
+            GuiDefaults.applySummaryFont(label);
+            return label;
         }
 
         private static JLabel label(String name, JTextField field, int mnemonic) {
@@ -147,6 +172,8 @@ public final class ConnectDialog {
         private void syncFields() {
             boolean idle = worker == null;
             boolean key = idle && useKey.isSelected();
+            boolean revealKey = useKey.isSelected() && !keyFields.isVisible();
+            keyFields.setVisible(useKey.isSelected());
             host.setEnabled(idle);
             port.setEnabled(idle);
             username.setEnabled(idle);
@@ -159,6 +186,11 @@ public final class ConnectDialog {
             certificate.setEnabled(key);
             browseCertificate.setEnabled(key);
             connect.setEnabled(idle);
+            if (dialog.isShowing() && revealKey) {
+                var preferred = dialog.getPreferredSize();
+                dialog.setSize(Math.max(dialog.getWidth(), preferred.width), Math.max(dialog.getHeight(), preferred.height));
+                dialog.validate();
+            }
         }
 
         private void chooseKeyFile() {
@@ -275,9 +307,5 @@ public final class ConnectDialog {
             dialog.dispose();
         }
 
-        @Override public JTextField hostField() { return host; }
-        @Override public JTextField portField() { return port; }
-        @Override public JTextField usernameField() { return username; }
-        @Override public JTextField privateKeyField() { return privateKey; }
     }
 }

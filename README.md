@@ -12,21 +12,25 @@ work.
 ## Current Behavior
 
 - The left-docked connection manager contains groups, saved servers, and active sessions.
-- Use `Connection > Find Saved Connections` or `Ctrl+Shift+P` to search profile names, accounts, hosts, groups, and source labels.
-  Use Up or Down to choose a result and Enter to show its settings in the connection manager.
+- Use `Connections > Find Saved Connections` or `Ctrl+Shift+P` to search profile names, accounts, hosts, groups, and source labels.
+  Use Up or Down to choose a result and Enter to open it.
+  Use `Show Profile` to reveal the result in the tree.
   The results distinguish saved Audatty profiles from OpenSSH profiles read at application startup.
   Open the profile's `Effective settings` tab to see where inherited and imported values come from.
-- Selecting a group or saved server replaces the main panel with non-modal configuration.
-- Selecting an active session replaces the main panel with that session terminal.
+- Browse the tree while a session is displayed, or use `Edit Profile…` to enter its editor.
+- Open a saved profile with Enter, a double-click, or `Open Session`.
+- Use the left workspace strip to hide or restore Connections, open Session Overview, or enter Compact Mode.
+  Press `Ctrl+Shift+M` to restore the panels after entering Compact Mode.
+- Open `Audatty > Settings` for application defaults, or select a profile and choose a category in its editor.
 - Saved servers can be created, edited, duplicated, moved, deleted, and launched.
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Password authentication uses transient sensitive-entry dialogs with a show toggle.
-- `Terminal > Send Sensitive Text` sends values entered for the current attempt.
+- `Session > Send Sensitive Text` sends values entered for the current attempt.
   Choose a purpose and explicitly remember a value to recall it on that connection for up to 15 minutes.
   Choose `Send Remembered Value` to release it, `Forget` to remove it, or `Lock all` to clear the cache.
   Audatty saves only the entry labels, and the remote application can still echo a sent value.
-- Use `Help > Credential Migration` to review legacy plaintext settings before replacing them.
+- Use `Tools > SSH Trust and Credentials > Credential Migration` to review legacy plaintext settings before replacing them.
 - Saved servers can configure explicit shell anti-idle sequences; this is separate from SSH keepalive and is disabled by
   default.
 - Saved servers can configure SSH protocol keepalive independently from shell anti-idle.
@@ -34,9 +38,9 @@ work.
   Audatty authenticates with the credential selected for the profile.
   A matching OpenSSH rule that redirects the endpoint or requires a proxy stops the attempt and reports the reason in the application log.
 - Saved servers can define local, remote, and dynamic SSH port-forwarding rules that start with the session.
-- `Connection > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
+- `Tools > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
 - Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.
-- `Help > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
+- `Tools > SSH Trust and Credentials > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
 - Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
   Drag a single remote file row onto the local download drop zone to copy it to the listed local directory without overwriting an existing file.
   SFTP opened from the Session Inspector can review a recent directory from that live SSH session before navigating there.
@@ -133,14 +137,14 @@ If the file is unreadable or contains invalid or conflicting pins, verification 
 
 Audatty includes an optional local MCP endpoint for read and bounded control integration.
 It is disabled by default.
-Enable it in Application Preferences, then restart the application.
+Enable it in `Audatty > Settings > AI Access`, then restart the application.
 
 The default streamable HTTP endpoint is `http://127.0.0.1:37701/mcp`.
 
 The MCP surface exposes application status, MCP capability coverage, MCP-enabled saved-server summaries, active-session
 summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, structured diagnostics logs,
 terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
-Saved servers are hidden from MCP unless their Saved server / Main configuration has MCP access enabled.
+Saved servers opt in through the profile's `AI Access` category.
 Saved servers must use the control-and-probes preset before MCP clients can request terminal control or run probes.
 The current preset applies to sessions already open, and downgrading it cancels queued MCP control actions.
 Closing or reconnecting a session requires an active control grant for that session.

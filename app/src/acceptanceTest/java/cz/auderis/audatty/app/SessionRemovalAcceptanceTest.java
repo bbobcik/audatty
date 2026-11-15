@@ -35,10 +35,7 @@ class SessionRemovalAcceptanceTest {
             var gateway = edt(() -> app.sessions().filter(node -> node.title.equals("Gateway")).findFirst().orElseThrow());
             edt(() -> GuiWorkspaceFixture.menuItem(app.frame, "Connection Editing Toolbar").doClick(0));
             edt(() -> app.factory.connectionTree.setSelectionPath(new TreePath(app.factory.findNode(gateway).getPath())));
-            SwingUtilities.invokeLater(() -> GuiWorkspaceFixture.buttons(app.frame)
-                    .filter(button -> button.isShowing() && button.isEnabled() && ("Delete".equals(button.getText())
-                            || button.getText().startsWith("Close Session")))
-                    .findFirst().orElseThrow().doClick(0));
+            app.clickLater("Close Session…");
             app.answer(app.dialog("Close Session"), "Yes");
 
             await(() -> closed.contains("gateway.example.test"));

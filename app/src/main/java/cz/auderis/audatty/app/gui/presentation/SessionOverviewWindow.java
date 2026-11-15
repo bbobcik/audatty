@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.presentation;
 
+import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
 import cz.auderis.audatty.settings.WindowPlacement;
@@ -8,6 +9,7 @@ import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
 
 import javax.swing.AbstractAction;
+import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
 import javax.swing.DefaultListModel;
 import javax.swing.JButton;
@@ -27,6 +29,7 @@ import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Frame;
+import java.awt.Font;
 import java.awt.event.ActionEvent;
 import java.awt.event.ComponentAdapter;
 import java.awt.event.ComponentEvent;
@@ -59,7 +62,13 @@ public final class SessionOverviewWindow extends JDialog {
     private final transient Runnable cancel;
     private final transient Map<String, Preview> previews = new HashMap<>();
     private final DefaultListModel<Entry> sessions = new DefaultListModel<>();
-    private final JList<Entry> list = new JList<>(sessions);
+    private final JList<Entry> list = new JList<>(sessions) {
+        @Override public String getToolTipText(MouseEvent event) {
+            int index = locationToIndex(event.getPoint());
+            if (index < 0 || !getCellBounds(index, index).contains(event.getPoint())) return null;
+            return "Session " + getModel().getElementAt(index);
+        }
+    };
     private final JScrollPane scroll = new JScrollPane(list);
     private final JCheckBox listView = new JCheckBox("List view");
     private final JButton open = new JButton("Activate Session");
@@ -79,6 +88,12 @@ public final class SessionOverviewWindow extends JDialog {
         placement = new WindowPlacementSupport(this);
 
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+        list.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
+        list.setToolTipText("");
+        scroll.setBorder(null);
+        scroll.getViewport().addComponentListener(new ComponentAdapter() {
+            @Override public void componentResized(ComponentEvent event) { updateTileSize(); }
+        });
         list.getAccessibleContext().setAccessibleName("Open sessions");
         var simpleRenderer = new DefaultListCellRenderer();
         simpleRenderer.putClientProperty("html.disable", true);
@@ -103,11 +118,17 @@ public final class SessionOverviewWindow extends JDialog {
         var close = new JButton("Cancel");
         close.addActionListener(event -> cancel());
         listView.addActionListener(event -> changeListMode());
-        var actions = new JPanel(new FlowLayout(FlowLayout.TRAILING));
-        actions.add(listView);
-        actions.add(status);
-        actions.add(close);
-        actions.add(open);
+        var actions = new JPanel(new BorderLayout());
+        actions.setBorder(BorderFactory.createMatteBorder(1, 0, 0, 0, GuiDefaults.TOOL_EDGE));
+        var displayControls = new JPanel(new FlowLayout(FlowLayout.LEADING, 8, 5));
+        displayControls.add(listView);
+        displayControls.add(status);
+        var buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 5));
+        buttons.add(close);
+        buttons.add(open);
+        actions.add(displayControls, BorderLayout.WEST);
+        actions.add(buttons, BorderLayout.EAST);
+        getRootPane().setDefaultButton(open);
         add(scroll, BorderLayout.CENTER);
         add(actions, BorderLayout.SOUTH);
         changeListMode();
@@ -151,9 +172,24 @@ public final class SessionOverviewWindow extends JDialog {
     private void changeListMode() {
         list.setLayoutOrientation(listView.isSelected() ? JList.VERTICAL : JList.HORIZONTAL_WRAP);
         list.setVisibleRowCount(0);
-        list.setFixedCellWidth(listView.isSelected() ? -1 : 248);
-        list.setFixedCellHeight(listView.isSelected() ? -1 : 158);
+        if (listView.isSelected()) {
+            list.setFixedCellWidth(-1);
+            list.setFixedCellHeight(-1);
+        } else {
+            updateTileSize();
+        }
         list.repaint();
+    }
+
+    private void updateTileSize() {
+        if (listView.isSelected()) return;
+        var insets = list.getInsets();
+        int available = scroll.getViewport().getWidth() - insets.left - insets.right;
+        int columns = Math.min(Math.max(1, available / 228), Math.max(1, sessions.size()));
+        int width = available > 0 ? Math.clamp(available / columns, 208, 376) : 248;
+        int height = Math.round(width * 0.60f + 20);
+        if (list.getFixedCellWidth() != width) list.setFixedCellWidth(width);
+        if (list.getFixedCellHeight() != height) list.setFixedCellHeight(height);
     }
 
     private void updateSessions() {
@@ -173,6 +209,7 @@ public final class SessionOverviewWindow extends JDialog {
         list.clearSelection();
         sessions.clear();
         sessions.addAll(latest);
+        updateTileSize();
         previews.keySet().retainAll(latest.stream().map(Entry::id).collect(java.util.stream.Collectors.toSet()));
         if (selectedId != null) {
             for (int i = 0; i < latest.size(); i++) {
@@ -220,7 +257,11 @@ public final class SessionOverviewWindow extends JDialog {
 
     private static final class Preview {
         private final JPanel cell = new JPanel(new BorderLayout());
+        private final JPanel tile = new JPanel(new BorderLayout());
+        private final JPanel heading = new JPanel(new BorderLayout());
         private final JLabel title = new JLabel();
+        private final JLabel metadata = new JLabel();
+        private final JLabel badge = new JLabel();
         private final TerminalMirrorPanel mirror;
         private TerminalPanelPreferences preferences;
         private SessionAppearance appearance;
@@ -229,9 +270,18 @@ public final class SessionOverviewWindow extends JDialog {
             preferences = entry.source().preferences();
             mirror = new TerminalMirrorPanel(entry.source().screen(), preferences);
             mirror.setCursorVisible(false);
+            cell.setOpaque(false);
+            cell.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
             title.putClientProperty("html.disable", true);
-            cell.add(title, BorderLayout.NORTH);
-            cell.add(mirror, BorderLayout.CENTER);
+            title.setFont(title.getFont().deriveFont(Font.BOLD));
+            GuiDefaults.applyInfoFont(metadata);
+            heading.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
+            heading.add(title, BorderLayout.CENTER);
+            heading.add(badge, BorderLayout.EAST);
+            heading.add(metadata, BorderLayout.SOUTH);
+            tile.add(heading, BorderLayout.NORTH);
+            tile.add(mirror, BorderLayout.CENTER);
+            cell.add(tile, BorderLayout.CENTER);
         }
 
         private Component update(Entry entry, JLabel palette) {
@@ -241,12 +291,16 @@ public final class SessionOverviewWindow extends JDialog {
             }
             if (!entry.appearance().equals(appearance)) {
                 appearance = entry.appearance();
-                cell.setBorder(appearance.perimeter());
+                tile.setBorder(appearance.perimeter());
+                appearance.applyToBadge(badge);
+                badge.setVisible(!"Unclassified".equals(appearance.environmentText()));
             }
-            title.setText(entry.toString());
+            title.setText(entry.label());
+            String connectionState = entry.state().substring(0, 1) + entry.state().substring(1).toLowerCase(java.util.Locale.ROOT);
+            metadata.setText(connectionState + (entry.committed() ? " · Displayed" : ""));
             title.setForeground(palette.getForeground());
-            title.setBackground(palette.getBackground());
-            title.setOpaque(true);
+            metadata.setForeground(palette.getForeground());
+            heading.setBackground(palette.getBackground());
             cell.getAccessibleContext().setAccessibleName(entry.toString());
             return cell;
         }

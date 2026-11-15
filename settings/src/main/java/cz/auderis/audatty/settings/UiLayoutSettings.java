@@ -22,7 +22,7 @@ public record UiLayoutSettings(
 
     public static final int DEFAULT_MAIN_WINDOW_WIDTH = 1_100;
     public static final int DEFAULT_MAIN_WINDOW_HEIGHT = 720;
-    public static final int DEFAULT_CONNECTION_MANAGER_DIVIDER_LOCATION = 280;
+    public static final int DEFAULT_CONNECTION_MANAGER_DIVIDER_LOCATION = 246;
     public static final String APPLICATION_NODE_KEY = "application";
 
     public record ChromeVisibility(boolean manager, boolean editingToolbar, boolean detailedStatus) {
@@ -51,9 +51,14 @@ public record UiLayoutSettings(
     }
 
     public UiLayoutSettings withChrome(ChromeVisibility current, ChromeVisibility beforeCompact) {
+        return withWorkspacePreferences(rememberConnectionTreeExpansion, showFirstOpenSshAliasOnly, current, beforeCompact);
+    }
+
+    public UiLayoutSettings withWorkspacePreferences(boolean rememberExpansion, boolean firstAliasOnly,
+                                                       ChromeVisibility current, ChromeVisibility beforeCompact) {
         return new UiLayoutSettings(mainWindowWidth, mainWindowHeight, connectionManagerDividerLocation,
-                rememberConnectionTreeExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey,
-                showFirstOpenSshAliasOnly, current, beforeCompact, mainWindowPlacement, overviewWindowPlacement);
+                rememberExpansion, expandedConnectionNodeKeys, selectedConnectionNodeKey,
+                firstAliasOnly, current, beforeCompact, mainWindowPlacement, overviewWindowPlacement);
     }
 
     public UiLayoutSettings(int mainWindowWidth, int mainWindowHeight, int connectionManagerDividerLocation,

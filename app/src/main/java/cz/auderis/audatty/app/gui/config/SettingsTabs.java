@@ -1,0 +1,58 @@
+package cz.auderis.audatty.app.gui.config;
+
+import javax.swing.BorderFactory;
+import javax.swing.JComponent;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JScrollPane;
+import javax.swing.JTabbedPane;
+import javax.swing.UIManager;
+import java.awt.BorderLayout;
+import java.awt.Dimension;
+import java.awt.Font;
+import static com.formdev.flatlaf.FlatClientProperties.*;
+
+/** Category navigation shared by application, profile, and group settings. */
+public final class SettingsTabs extends JTabbedPane {
+    private static final long serialVersionUID = 1L;
+
+    public SettingsTabs() {
+        super(LEFT, SCROLL_TAB_LAYOUT);
+        setFocusable(true);
+        setMinimumSize(new Dimension(0, 0));
+        putClientProperty(TABBED_PANE_TAB_HEIGHT, 29);
+        putClientProperty(TABBED_PANE_TAB_INSETS, new java.awt.Insets(4, 11, 4, 11));
+        putClientProperty(TABBED_PANE_MINIMUM_TAB_WIDTH, 112);
+        putClientProperty(TABBED_PANE_TAB_ALIGNMENT, TABBED_PANE_ALIGN_LEADING);
+        getAccessibleContext().setAccessibleName("Settings categories");
+    }
+
+    public void addPage(String title, JComponent content, boolean scroll) {
+        var page = new JPanel(new BorderLayout());
+        page.setBackground(UIManager.getColor("TextField.background"));
+        var heading = new JLabel(title);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD, heading.getFont().getSize2D() + 4));
+        heading.setBorder(BorderFactory.createEmptyBorder(14, 17, 2, 12));
+        page.add(heading, BorderLayout.NORTH);
+        if (scroll) {
+            var pane = new JScrollPane(content);
+            pane.setBorder(null);
+            pane.setMinimumSize(new Dimension(0, 0));
+            pane.getViewport().setBackground(page.getBackground());
+            pane.getVerticalScrollBar().setUnitIncrement(16);
+            page.add(pane, BorderLayout.CENTER);
+        } else {
+            page.add(content, BorderLayout.CENTER);
+        }
+        addTab(title, page);
+    }
+
+    public void reveal(JComponent field) {
+        for (int index = 0; index < getTabCount(); index++) {
+            if (javax.swing.SwingUtilities.isDescendingFrom(field, getComponentAt(index))) {
+                setSelectedIndex(index);
+                return;
+            }
+        }
+    }
+}

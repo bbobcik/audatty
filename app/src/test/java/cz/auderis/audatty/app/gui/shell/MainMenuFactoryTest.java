@@ -61,21 +61,32 @@ class MainMenuFactoryTest {
                 action("About Audatty"),
                 action("Exit"),
                 action("Keyboard Shortcuts"),
-                java.util.List.of());
+                java.util.List.of(),
+                new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
+                        action("Editing toolbar"), action("Status bar"), action("Compact Mode"),
+                        action("Save Layout"), action("Restore Layout")));
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
                 .mapToObj(index -> menuBar.getMenu(index).getText()))
-                .containsExactly("Audatty", "Connections", "Session", "View", "Tools", "Help");
-        assertThat(menuBar.getMenu(4).getItem(1).getText()).isEqualTo("Canary Probes");
-        assertThat(menuBar.getMenu(4).getItem(3 + menuIndex).getText()).isEqualTo(expectedText);
-        assertThat(menuBar.getMenu(4).getItem(6).getText()).isEqualTo("SSH Host Pins");
-        assertThat(menuBar.getMenu(4).getItem(7).getText()).isEqualTo("Credential Migration");
+                .containsExactly("Audatty", "Connections", "Session", "Terminal", "View", "Tools", "Help");
+        var connections = menuBar.getMenu(1);
+        assertThat(connections.getItem(0).getText()).isEqualTo("Open Session");
+        assertThat(connections.getItem(1).getText()).isEqualTo("New Connection");
+        assertThat(connections.getItem(2).getText()).isEqualTo("Find Saved Connections");
+        assertThat(connections.getItem(5)).isInstanceOf(JMenu.class);
+        assertThat(menuBar.getMenu(4).getItem(0).getText()).isEqualTo("Session Overview");
+        assertThat(menuBar.getMenu(4).getItem(1).getText()).isEqualTo("Compact Mode");
+        var tools = menuBar.getMenu(5);
+        assertThat(((JMenu) tools.getItem(1)).getItem(1).getText()).isEqualTo("Canary Probes");
+        assertThat(((JMenu) tools.getItem(2)).getItem(menuIndex).getText()).isEqualTo(expectedText);
+        assertThat(((JMenu) tools.getItem(3)).getItem(0).getText()).isEqualTo("SSH Host Pins");
     }
 
     private static MainWindowActionSet actions() {
         Action action = action("x");
         return new MainWindowActionSet(
+                action("New Connection"),
                 action,
                 action,
                 action,
@@ -93,8 +104,7 @@ class MainMenuFactoryTest {
                 action,
                 action,
                 action,
-                action,
-                action,
+                action("Open Session"),
                 action,
                 action,
                 action,

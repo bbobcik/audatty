@@ -7,6 +7,7 @@ import cz.auderis.audatty.settings.FontRenderingMode;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.PastePolicy;
+import cz.auderis.audatty.settings.TerminalThemeName;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.corusco.core.value.StandardChangeOrigin;
 import cz.auderis.corusco.swing.binding.SwingEdt;
@@ -30,7 +31,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PreferencesDialogTest {
 
     @Test
-    void shouldAssembleApplicationTabsThroughCoruscoView() {
+    void shouldStartOnEditableAppearanceSettingsAndShowTaskCategories() {
         // Given
         PreferencesDialog dialog = new PreferencesDialog();
 
@@ -39,12 +40,14 @@ class PreferencesDialogTest {
 
         // Then
         assertThat(tabs.getTabCount()).isEqualTo(5);
+        assertThat(tabs.getTabPlacement()).isEqualTo(javax.swing.JTabbedPane.LEFT);
+        assertThat(tabs.getSelectedIndex()).isZero();
         assertThat(tabTitles(tabs)).containsExactly(
-                "Application",
-                "Visual",
-                "Shell integration",
+                "Appearance",
+                "Terminal",
+                "Workspace",
                 "Presentation",
-                "AI integration");
+                "AI Access");
     }
 
     @Test
@@ -110,11 +113,13 @@ class PreferencesDialogTest {
             try (var session = ApplicationPreferencesSession.from(original);
                  var dialog = new FormDialog<>(session, new JPanel())) {
                 session.visual().terminalFontSize.setRawText("24", StandardChangeOrigin.USER);
+                session.visual().theme.setValue(TerminalThemeName.LIGHT, StandardChangeOrigin.USER);
                 session.shell().pastePolicy.setValue(PastePolicy.REJECT_MULTILINE, StandardChangeOrigin.USER);
 
                 assertThat(dialog.accept()).isTrue();
                 ApplicationSettings saved = dialog.result().acceptedValue().orElseThrow();
                 assertThat(saved.terminalPreferences().fontSize()).isEqualTo(24);
+                assertThat(saved.terminalPreferences().theme()).isEqualTo(TerminalThemeName.LIGHT);
                 assertThat(saved.terminalPreferences().pastePolicy()).isEqualTo(PastePolicy.REJECT_MULTILINE);
                 assertThat(saved.uiLayoutSettings()).isEqualTo(layout);
                 assertThat(saved.mcpSettings()).isEqualTo(original.mcpSettings());
@@ -136,6 +141,7 @@ class PreferencesDialogTest {
                 new ApplicationVisualPreferencesEdit(
                         "Monospaced",
                         14,
+                        TerminalThemeName.DARK,
                         CursorStyle.BLOCK,
                         FontRenderingMode.ANTIALIAS,
                         1_000));
