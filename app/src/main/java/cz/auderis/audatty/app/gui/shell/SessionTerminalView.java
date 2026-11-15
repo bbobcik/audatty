@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.gui.shell;
 
 import cz.auderis.audatty.app.gui.GuiDefaults;
+import cz.auderis.audatty.app.gui.WorkspaceIcon;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.JComponent;
@@ -19,11 +20,10 @@ public final class SessionTerminalView extends JPanel {
     private static final long serialVersionUID = 1L;
 
     private final JLabel label = new JLabel();
-    private final JLabel input = new JLabel("Disconnected") {
+    private final JLabel input = new JLabel(WorkspaceIcon.KEYBOARD_OFF, JLabel.CENTER) {
         @Override
         public Dimension getPreferredSize() {
-            var size = super.getPreferredSize();
-            return new Dimension(size.width + 6, size.height);
+            return new Dimension(22, 16);
         }
     };
     private final JLabel environment = new JLabel();
@@ -49,8 +49,7 @@ public final class SessionTerminalView extends JPanel {
         label.setMinimumSize(new Dimension(0, 0));
         header.add(environment, BorderLayout.WEST);
         header.add(label, BorderLayout.CENTER);
-        input.getAccessibleContext().setAccessibleName(input.getText());
-        GuiDefaults.applyInfoFont(input);
+        setInputState(false, "Disconnected", false);
         var right = new JPanel(new BorderLayout(8, 0));
         right.setOpaque(false);
         tools.setOpaque(false);
@@ -110,8 +109,10 @@ public final class SessionTerminalView extends JPanel {
 
     public void setInputState(boolean keyboardOwner, String state, boolean connected) {
         String text = connected ? keyboardOwner ? "Keyboard input" : "Keyboard input elsewhere" : state;
-        if (!text.equals(input.getText())) {
-            input.setText(text);
+        if (!text.equals(input.getToolTipText())) {
+            input.setIcon(connected ? keyboardOwner ? WorkspaceIcon.KEYBOARD_ACTIVE : WorkspaceIcon.KEYBOARD_IDLE
+                    : WorkspaceIcon.KEYBOARD_OFF);
+            input.setToolTipText(text);
             input.getAccessibleContext().setAccessibleName(text);
         }
     }

@@ -62,7 +62,7 @@ class SessionAppearanceAcceptanceTest {
             String cue = terminalFocused ? "Keyboard input" : "Keyboard input elsewhere";
             if (!terminalFocused) edt(() -> app.factory.connectionTree.requestFocusInWindow());
             await(() -> children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
-                    .anyMatch(label -> cue.equals(label.getText())));
+                    .anyMatch(label -> cue.equals(label.getAccessibleContext().getAccessibleName())));
             assertThat(edt(() -> children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .anyMatch(label -> label.getToolTipText() != null && label.getToolTipText().contains(host)))).isTrue();
             edt(() -> session.terminalPanel.acceptOutput("\u001b[31mFixture\u001b[0m".getBytes(StandardCharsets.UTF_8)));

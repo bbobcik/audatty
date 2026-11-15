@@ -82,7 +82,7 @@ class CompactWorkspaceAcceptanceTest {
             edt(() -> {
                 var labels = children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast).toList();
                 assertThat(labels).anyMatch(label -> "PROD".equals(label.getText()));
-                assertThat(labels.stream().filter(label -> label.getText().startsWith("Keyboard"))).allMatch(label ->
+                assertThat(labels.stream().filter(label -> label.getToolTipText() != null && label.getToolTipText().startsWith("Keyboard"))).allMatch(label ->
                         session.view().getVisibleRect().contains(SwingUtilities.convertRectangle(label.getParent(), label.getBounds(), session.view())));
             });
             edt(() -> menuItem(app.frame, "Compact Mode").doClick(0));

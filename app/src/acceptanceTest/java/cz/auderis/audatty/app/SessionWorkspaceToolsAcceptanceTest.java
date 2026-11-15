@@ -38,6 +38,17 @@ class SessionWorkspaceToolsAcceptanceTest {
             var toolbar = edt(() -> children(session.view()).filter(component -> component.getAccessibleContext() != null
                     && "Session toolbar".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
             await(toolbar::isShowing);
+            edt(() -> {
+                var bounds = SwingUtilities.convertRectangle(toolbar.getParent(), toolbar.getBounds(), session.view());
+                session.view().setInputState(true, "", true);
+                app.frame.validate();
+                assertThat(SwingUtilities.convertRectangle(toolbar.getParent(), toolbar.getBounds(), session.view()))
+                        .isEqualTo(bounds);
+                session.view().setInputState(false, "", true);
+                app.frame.validate();
+                assertThat(SwingUtilities.convertRectangle(toolbar.getParent(), toolbar.getBounds(), session.view()))
+                        .isEqualTo(bounds);
+            });
             var split = edt(() -> children(app.frame).filter(JSplitPane.class::isInstance).map(JSplitPane.class::cast)
                     .findFirst().orElseThrow());
             edt(() -> split.setDividerLocation(970));
