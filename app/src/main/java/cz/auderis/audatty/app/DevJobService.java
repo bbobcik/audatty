@@ -80,6 +80,9 @@ final class DevJobService {
         instance.stderr.setLength(0);
         instance.exitStatus = null;
         instance.record(State.RUNNING, "DISPATCHING");
+        String sessionId = instance.target.sessionId();
+        sessions.watches().register(sessionId, instance.operation,
+                identity -> identity == instance.client && instance.target.permitted().getAsBoolean());
         var command = instance.request("RUN", recipeId, "");
         Thread.startVirtualThread(() -> send(instance, command));
         return instance.latest();
@@ -191,8 +194,12 @@ final class DevJobService {
                 if (previous != State.RUNNING || event.exitStatus() == null) throw new IOException("Unexpected completion");
                 instance.exitStatus = event.exitStatus();
                 instance.record(State.COMPLETED, event.exitStatus() == 0 ? "COMPLETED" : "COMMAND_FAILED");
+                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED, true);
             }
-            case BLOCKED -> instance.record(State.BLOCKED, "OPERATOR_ATTENTION");
+            case BLOCKED -> {
+                instance.record(State.BLOCKED, "OPERATOR_ATTENTION");
+                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.OPERATOR_ATTENTION, false);
+            }
             case CANCELLED -> {
                 if (!instance.stopping) throw new IOException("Unexpected cancellation");
                 instance.record(State.STOPPED, "STOPPED");
@@ -237,6 +244,7 @@ final class DevJobService {
             State previous = instance.latest().state();
             if (previous == State.RUNNING || previous == State.BLOCKED) {
                 instance.record(State.OUTCOME_UNKNOWN, "OUTCOME_UNKNOWN");
+                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, false);
             } else if (previous != State.COMPLETED) {
                 instance.record(State.STOPPED, "CHANNEL_CLOSED");
             }
@@ -249,6 +257,13 @@ final class DevJobService {
                 log.warn("Development job channel cleanup failed instanceId={}", instance.id);
             }
         }
+    }
+
+    private void publishWatch(Instance instance, cz.auderis.audatty.mcp.api.McpWatch.Kind kind, boolean evidence) {
+        String session = instance.target.sessionId();
+        var ref = evidence ? new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(session, instance.operation, "") : null;
+        sessions.watches().publish(session, new cz.auderis.audatty.mcp.api.McpWatch.Event(0, instance.operation, kind,
+                java.time.Instant.now(), "SSH_DEV_JOB_PROTOCOL", "HIGH", ref));
     }
 
     private static String id() { return UUID.randomUUID().toString(); }

@@ -2210,6 +2210,7 @@ public final class MainWindowFactory {
         }
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
+        coordinator.setWatchEvents(event -> mcpSessionRegistry.watches().publish(sessionNode.id, event));
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
             refreshInputWindows(sessionNode);

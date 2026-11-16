@@ -41,6 +41,19 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
     private final Object controlLock = new Object();
+    private final McpWatchService watches = new McpWatchService(java.time.Clock.systemUTC());
+
+    McpWatchService watches() { return watches; }
+
+    boolean shareWatch(String sessionId, String operationId, McpClientIdentity recipient,
+                       TerminalSessionCoordinator coordinator) {
+        var permit = permitSession(sessionId, recipient);
+        if (permit == null) return false;
+        var attempt = coordinator.captureEvidenceTarget();
+        watches.register(sessionId, operationId, client -> client == recipient && permit.isCurrent()
+                && sessions.containsKey(sessionId) && attempt.getAsBoolean());
+        return true;
+    }
     private final McpStagedCommandService stagedCommands = new McpStagedCommandService(java.time.Clock.systemUTC());
     private volatile java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> stagePresenter;
 
@@ -135,6 +148,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         var permit = permitSession(sessionId, recipient);
         if (permit != null) {
             var attempt = coordinator.captureEvidenceTarget();
+            shareWatch(sessionId, operationId, recipient, coordinator);
             evidence.register(new McpCommandEvidence.Ref(sessionId, operationId, ""),
                     recipient, () -> permit.isCurrent() && sessions.containsKey(sessionId) && attempt.getAsBoolean()
                             && coordinator.terminalEvidenceAvailable());

@@ -79,8 +79,19 @@ final class CommandNavigationDialog {
         var panel = new JPanel(new MigLayout("insets 8, fill", "[grow]", "[][grow][]"));
         panel.add(message, "wrap");
         panel.add(new JScrollPane(table), "grow, wrap");
-        panel.add(reveal, "split 4");
+        panel.add(reveal, "split 5");
         panel.add(share);
+        var watch = new JButton("Share Running Command Watch…");
+        watch.addActionListener(event -> {
+            var recipient = registry.evidenceRecipient(session.id);
+            String operation = session.coordinator.watchedCommandId();
+            boolean shared = recipient != null && operation != null && currentAttempt.getAsBoolean()
+                    && registry.shareWatch(session.id, operation, recipient, session.coordinator);
+            message.setText(shared ? "Running command watch shared." :
+                    OperationDiagnostics.report(LOG, "Share command watch", "WATCH_UNAVAILABLE",
+                            "Start a command in this session and give the agent control."));
+        });
+        panel.add(watch, "wrap");
         panel.add(failures);
         panel.add(preview, "wrap");
         var refresh = new Timer(1_000, event -> table.repaint());

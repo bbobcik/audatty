@@ -73,6 +73,23 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final CommandRanges commandRanges = new CommandRanges();
+    private Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> watchEvents = ignored -> {};
+    private String watchedCommandId;
+
+    void setWatchEvents(Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> listener) {
+        watchEvents = listener;
+    }
+
+    String watchedCommandId() { return watchedCommandId; }
+
+    private void publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind kind, String source, String confidence,
+                              boolean attachEvidence) {
+        if (watchedCommandId == null) return;
+        var ref = attachEvidence
+                ? new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(timeoutSessionId(), watchedCommandId, "") : null;
+        watchEvents.accept(new cz.auderis.audatty.mcp.api.McpWatch.Event(0, watchedCommandId, kind,
+                java.time.Instant.now(), source, confidence, ref));
+    }
     private final java.util.LinkedHashMap<String, CommandRanges.Block> mcpEvidenceAnchors = new java.util.LinkedHashMap<>();
     private final ShellTimeout shellTimeout = new ShellTimeout();
     private final TmuxTimeoutControl tmuxTimeout = new TmuxTimeoutControl();
@@ -557,15 +574,21 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             runningMcpCommand = pendingMcpCommand != null && pendingMcpCommand.sent().get()
                     && monotonicNanos.getAsLong() < pendingMcpCommand.expiresAt() ? pendingMcpCommand.id() : null;
             pendingMcpCommand = null;
-        } else if ("D".equals(marker) && runningMcpCommand != null) {
+            watchedCommandId = runningMcpCommand == null ? java.util.UUID.randomUUID().toString() : runningMcpCommand;
+        } else if ("D".equals(marker)) {
+            if (watchedCommandId != null) {
+                var watchId = watchedCommandId;
+                anchor.ifPresent(block -> {
+                    mcpEvidenceAnchors.put(watchId, block);
+                    if (mcpEvidenceAnchors.size() > 32) mcpEvidenceAnchors.pollFirstEntry();
+                });
+                publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED,
+                        "OSC133", anchor.isPresent() ? "MEDIUM" : "LOW", anchor.isPresent());
+                watchedCommandId = null;
+            }
+            if (runningMcpCommand == null) return;
             String completed = runningMcpCommand;
             runningMcpCommand = null;
-            anchor.ifPresent(block -> {
-                mcpEvidenceAnchors.put(completed, block);
-                if (mcpEvidenceAnchors.size() > 32) {
-                    mcpEvidenceAnchors.pollFirstEntry();
-                }
-            });
             String rawStatus = event.attributes().getOrDefault("parameters", "").split(";", 2)[0];
             try {
                 int status = Integer.parseInt(rawStatus);
@@ -577,6 +600,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 // Missing or malformed status has no correlated completion.
             }
         } else if ("A".equals(marker)) {
+            watchedCommandId = null;
             pendingMcpCommand = null;
             runningMcpCommand = null;
         }
@@ -1630,6 +1654,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt != currentAttempt) {
             return;
         }
+        publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, "SSH_CHANNEL", "HIGH", false);
+        watchedCommandId = null;
         currentAttempt = null;
         tmuxControlUsed = false;
         endRawCapture();
@@ -1675,6 +1701,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 endHold("The terminal entered an alternate screen during the shell hold. Return to Bash and try again.");
             }
             stagedPromptRevision++;
+            if (alternateScreen) publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.OPERATOR_ATTENTION,
+                    "ALTERNATE_SCREEN", "LOW", false);
             semanticModel.recordAlternateScreen(alternateScreen);
             statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), alternateScreen));
         }

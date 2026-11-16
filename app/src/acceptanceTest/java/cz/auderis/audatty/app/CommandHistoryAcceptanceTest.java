@@ -114,9 +114,21 @@ class CommandHistoryAcceptanceTest {
             registry.updateTerminalInputTarget(session.id, session.coordinator);
             assertThat(registry.requestControl(session.id, recipient).granted()).isTrue();
 
-            String stream = marker("B") + "build\r\n" + marker("C") + "selected output\r\n" + marker("D;7");
+            String stream = marker("B") + "build\r\n" + marker("C") + "selected output\r\n";
             edt(() -> session.terminalPanel.acceptOutput(stream.getBytes(StandardCharsets.UTF_8)));
+            await(() -> session.coordinator.watchedCommandId() != null);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command History…").doClick(0));
+            var runningHistory = app.dialog("Command History");
+            app.answer(runningHistory, "Share Running Command Watch…");
+            await(() -> registry.watches().list(session.id, recipient).size() == 1);
+            String operation = registry.watches().list(session.id, recipient).getFirst();
+            String watch = registry.watches().start(session.id, operation, recipient);
+            edt(() -> runningHistory.dispose());
+            edt(() -> session.terminalPanel.acceptOutput(marker("D;7").getBytes(StandardCharsets.UTF_8)));
             await(() -> session.coordinator.commandRanges().size() == 1);
+            var event = registry.watches().read(watch, 0, recipient).terminalEvent();
+            assertThat(event.kind()).isEqualTo(cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED);
+            assertThat(event.evidence().operationId()).isEqualTo(operation);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command History…").doClick(0));
             var history = app.dialog("Command History");
             edt(() -> children(history).filter(CommandHistoryTable.class::isInstance)
@@ -130,6 +142,7 @@ class CommandHistoryAcceptanceTest {
             app.answer(preview, "OK");
             await(() -> registry.evidence().list(session.id, recipient).size() == 1);
             var reference = registry.evidence().list(session.id, recipient).getFirst();
+            assertThat(reference.operationId()).isEqualTo(operation);
             assertThat(registry.evidence().read(reference, recipient).text()).isEqualTo(shown);
             app.answer(history, "Show in Terminal");
             await(() -> !history.isShowing());

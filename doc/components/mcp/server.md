@@ -43,3 +43,11 @@ Rendered ranges depend on OSC 133, the current connection attempt, and retained 
 The engineer may edit the proposal and choose **Run Reviewed Command**.
 `terminal.command.stage.status` reports when an accepted proposal is queued, sent, declined, or stale.
 The operation ID becomes available after the SSH writer confirms the send.
+
+## Watching an operation
+
+Use **Share Running Command Watch…** in Command History to make the current operation visible to the agent.
+The agent can list shared operation IDs, start a watch, and retrieve events after a cursor.
+A cursor gap includes the terminal event when available.
+An alternate-screen transition is a low-confidence reason for operator attention.
+Output travels only through the reviewed evidence tools.
