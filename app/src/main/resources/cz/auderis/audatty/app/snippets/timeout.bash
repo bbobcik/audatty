@@ -71,6 +71,10 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
         __audatty_timeout_packet "$1" "${2-}" > /dev/tty
     }
 
+    __audatty_timeout_clear_draft() {
+        unset __audatty_timeout_draft __audatty_timeout_draft_point __audatty_timeout_draft_mark __audatty_timeout_draft_prompt
+    }
+
     __audatty_timeout_prompt() {
         local result=$? timeout=- action=- duration=0
         if [[ ${TMOUT-} =~ ^[0-9]{1,10}$ ]] && (( 10#$TMOUT <= 2147483647 )); then
@@ -78,7 +82,12 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
         fi
         ((__audatty_timeout_prompt_id += 1))
         unset __audatty_timeout_left __audatty_timeout_secondary __audatty_timeout_armed __audatty_timeout_accepted
+        unset __audatty_timeout_probed_draft
         unset __audatty_timeout_nonce __audatty_timeout_observed_request __audatty_timeout_pane_report
+        if [[ -v __audatty_timeout_draft_prompt ]] &&
+            (( __audatty_timeout_prompt_id != __audatty_timeout_draft_prompt + 1 )); then
+            __audatty_timeout_clear_draft
+        fi
         if [[ ${__audatty_timeout_bindings-} == yes && -o emacs ]] &&
            [[ $__audatty_timeout_action == default || $(type -t "$__audatty_timeout_action") == function ]]; then
             action=$__audatty_timeout_action
@@ -93,14 +102,24 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
         return "$result"
     }
 
-    __audatty_timeout_at_empty_prompt() {
+    __audatty_timeout_at_holdable_prompt() {
         [[ $__audatty_timeout_prompt_id -gt 0 && ! -v __audatty_timeout_left &&
-           ! -v __audatty_timeout_secondary && ! -v __audatty_timeout_accepted &&
-           -v READLINE_LINE && -z $READLINE_LINE ]]
+           ! -v __audatty_timeout_secondary && ! -v __audatty_timeout_accepted && -v READLINE_LINE ]] &&
+            { (( ${#READLINE_LINE} == 0 )) ||
+              [[ $__audatty_timeout_pane == - && $__audatty_timeout_action == default && $- != *x* ]]; }
+    }
+
+    __audatty_timeout_draft_is_unchanged() {
+        if [[ ! -v __audatty_timeout_probed_draft ]]; then
+            (( ${#READLINE_LINE} == 0 ))
+        else
+            [[ $- != *x* && $READLINE_LINE == "$__audatty_timeout_probed_draft" ]]
+        fi
     }
 
     __audatty_timeout_probe() {
         unset __audatty_timeout_armed __audatty_timeout_nonce __audatty_timeout_observed_request
+        unset __audatty_timeout_probed_draft
         if [[ $__audatty_timeout_pane != - ]]; then
             local request
             request=$(__audatty_timeout_request) || return
@@ -108,7 +127,8 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
             __audatty_timeout_nonce=${BASH_REMATCH[1]}
             __audatty_timeout_observed_request=$request
         fi
-        if __audatty_timeout_at_empty_prompt; then
+        if __audatty_timeout_at_holdable_prompt; then
+            if (( ${#READLINE_LINE} > 0 )); then __audatty_timeout_probed_draft=$READLINE_LINE; fi
             __audatty_timeout_armed=$EPOCHREALTIME
             __audatty_timeout_reply ready
         else
@@ -120,16 +140,35 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
         bind -m emacs-standard -x '"\e[985~"::'
         local armed=${__audatty_timeout_armed-}
         unset __audatty_timeout_armed
-        if [[ -n $armed ]] && __audatty_timeout_at_empty_prompt &&
+        if [[ -n $armed ]] && __audatty_timeout_at_holdable_prompt && __audatty_timeout_draft_is_unchanged &&
             { [[ $__audatty_timeout_pane == - ]] ||
               [[ ${__audatty_timeout_observed_request-} == "$(__audatty_timeout_request)" ]]; } &&
             (( ${EPOCHREALTIME/./} - ${armed/./} < 2000000 )) &&
             bind -m emacs-standard '"\e[985~":accept-line'; then
+            if (( ${#READLINE_LINE} > 0 )); then
+                __audatty_timeout_draft=$READLINE_LINE
+                __audatty_timeout_draft_point=$READLINE_POINT
+                __audatty_timeout_draft_mark=${READLINE_MARK:-0}
+                __audatty_timeout_draft_prompt=$__audatty_timeout_prompt_id
+            fi
             __audatty_timeout_accepted=yes
             READLINE_LINE=' __audatty_timeout_hold'
             READLINE_POINT=${#READLINE_LINE}
         else
             __audatty_timeout_reply rejected
+        fi
+        unset __audatty_timeout_probed_draft
+    }
+
+    __audatty_timeout_restore_draft() {
+        if [[ $- != *x* && -v __audatty_timeout_draft_prompt && -v READLINE_LINE &&
+              ! -v __audatty_timeout_left && ! -v __audatty_timeout_secondary ]] &&
+            (( __audatty_timeout_prompt_id == __audatty_timeout_draft_prompt + 1 &&
+               ${#READLINE_LINE} == 0 )); then
+            READLINE_LINE=$__audatty_timeout_draft
+            READLINE_POINT=$__audatty_timeout_draft_point
+            READLINE_MARK=$__audatty_timeout_draft_mark
+            __audatty_timeout_clear_draft
         fi
     }
 
@@ -159,8 +198,15 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
     if [[ $__audatty_timeout_pane == - || -n ${__audatty_timeout_socket-} ]] && [[ -o emacs ]] &&
         bind -m emacs-standard -x '"\e[983~":__audatty_timeout_probe' &&
         bind -m emacs-standard -x '"\e[987~":__audatty_timeout_dispatch' &&
-        bind -m emacs-standard -x '"\e[985~"::' &&
-        bind -m emacs-standard '"\e[984~":"\e[987~\e[985~"'; then
-        __audatty_timeout_bindings=yes
+        bind -m emacs-standard -x '"\e[985~"::'; then
+        if [[ $__audatty_timeout_pane == - && $__audatty_timeout_action == default ]]; then
+            # The final macro key runs at the fresh prompt after the hold's plain read returns.
+            if bind -m emacs-standard -x '"\e[986~":__audatty_timeout_restore_draft' &&
+                bind -m emacs-standard '"\e[984~":"\e[987~\e[985~\e[986~"'; then
+                __audatty_timeout_bindings=yes
+            fi
+        elif bind -m emacs-standard '"\e[984~":"\e[987~\e[985~"'; then
+            __audatty_timeout_bindings=yes
+        fi
     fi
 fi

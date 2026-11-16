@@ -34,7 +34,10 @@ A fixed estimate still requires a prompt report.
 OSC is advisory.
 A direct hold requires a current prompt with the exact locally configured function and duration, and either a manual request or the corresponding automatic policy.
 The client sends fixed probe and dispatch keys, and only dispatches after a matching ready report.
-The snippet checks that Bash is at the same empty primary Readline prompt both times.
+The snippet checks that Bash is at the same primary Readline prompt both times and that the draft has stayed the same since the probe.
+The built-in hold in a direct Bash session saves the draft and cursor locally in Bash and restores them at the next primary prompt.
+The restoration binding edits the line buffer, so the draft requires its own Enter to run.
+Custom hold functions and tmux holds require an empty prompt.
 Only a successful check sets the input to invoke the bundled hold function and enables the macro's private accept key.
 A rejected check leaves typed input in place.
 The client guards terminal input for at most two seconds and releases the guard after confirmation, rejection, or connection loss.

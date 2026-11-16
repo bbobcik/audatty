@@ -558,12 +558,16 @@ Private key paths and startup command contents are hidden in the explanation.
 - The countdown alarm is green while an automatic hold is armed, red after keyboard acknowledgement, and amber when neither state applies.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
-- **Session > Hold Shell** explicitly requests a hold at an empty Bash prompt.
+- **Session > Hold Shell** explicitly requests a hold at the primary Bash prompt.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
 - Choose **Session > Target Server Snippets > Set Up Shell Timeout**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
 - The default hold waits for Enter for a maximum of 900 seconds.
+- In a direct Bash session, the built-in hold restores the draft and cursor when the hold ends.
+- Press Enter again if you want to run the restored draft.
+- Custom hold functions and tmux holds require an empty primary prompt.
+- Reinstall the **Set Up Shell Timeout** snippet and start a fresh Bash shell to enable draft restoration.
 - To use a custom response, define and review a named Bash function that accepts the configured duration in seconds.
 - Generate and install a fresh snippet after changing the function or hold duration, then start a new shell.
 - With tmux passthrough enabled, AudaTTY can show observed pane deadlines and displays the earliest by the alarm.
