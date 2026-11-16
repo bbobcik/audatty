@@ -30,7 +30,7 @@ class LauncherFailureAcceptanceTest {
             public McpRuntimeStatus status() { return null; }
         };
         var launcher = new AudattyLauncher(injector.getInstance(LookAndFeelInstaller.class),
-                injector.getInstance(MainWindowFactory.class), runtime);
+                injector.getInstance(MainWindowFactory.class), runtime, injector.getInstance(SwingMcpApprovalHandler.class));
         var lifetime = new AtomicReference<CompletableFuture<Void>>();
         SwingTestSupport.runOnEdtAndWait(() -> lifetime.set(launcher.launch()));
         assertThatThrownBy(() -> lifetime.get().get(15, TimeUnit.SECONDS))

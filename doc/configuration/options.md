@@ -342,6 +342,8 @@ The continuation credential stays in volatile memory, expires after fifteen minu
 An invalid, expired, or revoked continuation returns HTTP 403 without opening another dialog; discard it and initialize again for fresh approval.
 There can be at most sixty-four approved clients and one approval dialog in progress.
 The legacy tool `clientId` argument remains accepted for compatibility but does not confer authority or choose the authenticated identity.
+The prompt blocks Audatty's other windows while it waits for an answer.
+When Audatty is in the background, the app requests a desktop notification and taskbar attention where supported.
 Control grants additionally expire after five minutes and bind to the authenticated principal, session, profile destination, and current preset.
 Preset changes, profile replacement, session removal, grant release, expiry, and access resets invalidate the corresponding queued permits before execution.
 

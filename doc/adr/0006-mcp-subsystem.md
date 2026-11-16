@@ -147,6 +147,8 @@ Internal domain objects must not be serialized directly.
 `APPROVAL_DIALOG` is the default authorization mode.
 In this mode, a new local MCP client must initialize to obtain a short-lived continuation.
 The approval dialog asks the user to allow the request and offers optional automatic approval for the current listener run.
+The prompt is modal across Audatty's windows.
+When Audatty is in the background, it requests a desktop notification and taskbar attention where the platform supports them.
 **Help > Reset AI access** revokes active approvals and restores prompting.
 See [ADR 0017](0017-comprehensive-mcp-agent-control-surface.md) for the current authority model.
 

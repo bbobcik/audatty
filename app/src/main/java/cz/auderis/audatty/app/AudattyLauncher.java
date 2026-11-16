@@ -24,6 +24,7 @@ public final class AudattyLauncher {
     private final LookAndFeelInstaller lookAndFeelInstaller;
     private final MainWindowFactory mainWindowFactory;
     private final McpRuntime mcpRuntime;
+    private final SwingMcpApprovalHandler mcpApproval;
 
     /**
      * Handles the launch operation.
@@ -101,6 +102,7 @@ public final class AudattyLauncher {
         lookAndFeelInstaller.install();
         GuiDefaults.install();
         JFrame frame = mainWindowFactory.create();
+        mcpApproval.setMainWindow(frame);
         log.info("Audatty main window created");
         return frame;
     }
