@@ -1159,6 +1159,7 @@ public final class TerminalPanel extends JComponent {
                     selectionEnd = selectionPoint(event);
                 }
                 frozenSelection = sampleSelection().orElse(null);
+                    isFocusOwner(),
                 repaint();
             }
 
@@ -1443,6 +1444,7 @@ public final class TerminalPanel extends JComponent {
         if (selectionAnchor == null || selectionEnd == null || selectionAlternateScreen != screen.alternateScreen()
                 || selectionAnchor.row() < first || selectionEnd.row() < first) {
             selectionAnchor = new SelectionPoint(screen.cursor().column(), screen.scrolledLineCount() + screen.cursor().row());
+        repaint();
             selectionEnd = selectionAnchor;
             rectangularSelection = false;
             selectionAlternateScreen = screen.alternateScreen();

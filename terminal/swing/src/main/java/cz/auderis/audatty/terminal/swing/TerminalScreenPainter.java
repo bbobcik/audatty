@@ -42,7 +42,7 @@ final class TerminalScreenPainter {
             Selection selection,
             boolean cursorVisible
     ) {
-        paint(graphics, screen, preferences, font, width, height, selection, cursorVisible, 0);
+        paint(graphics, screen, preferences, font, width, height, selection, cursorVisible, false, 0);
     }
 
     /**
@@ -58,6 +58,7 @@ final class TerminalScreenPainter {
             int height,
             Selection selection,
             boolean cursorVisible,
+            boolean cursorFocused,
             int scrollOffset
     ) {
         graphics.setColor(preferences.theme()
@@ -88,7 +89,8 @@ final class TerminalScreenPainter {
         }
         paintTint(graphics, preferences, border, width, height);
         if (cursorVisible) {
-            paintCursor(graphics, preferences, screen, cellWidth, cellHeight, inset, scrollOffset);
+            paintCursor(graphics, preferences, screen, font, fallbackFont, metrics, cellWidth, cellHeight,
+                    inset, scrollOffset, cursorFocused);
         }
         paintOuterBorder(graphics, preferences, border, width, height);
     }
@@ -274,10 +276,14 @@ final class TerminalScreenPainter {
             Graphics2D graphics,
             TerminalPanelPreferences preferences,
             TerminalScreen screen,
+            Font font,
+            Font fallbackFont,
+            FontMetrics metrics,
             int cellWidth,
             int cellHeight,
             int border,
-            int scrollOffset
+            int scrollOffset,
+            boolean focused
     ) {
         TerminalCursor cursor = screen.cursor();
         if (!cursor.visible() || cursor.row() + scrollOffset >= screen.size()
@@ -289,9 +295,29 @@ final class TerminalScreenPainter {
         int x = border + cursor.column() * cellWidth;
         int y = border + (cursor.row() + scrollOffset) * cellHeight;
         switch (cursorStyle(preferences, screen.cursorShape())) {
-            case BLOCK -> graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
-            case UNDERLINE -> graphics.fillRect(x, y + cellHeight - 2, cellWidth, 2);
-            case BAR -> graphics.fillRect(x, y, 2, cellHeight);
+            case BLOCK -> {
+                if (!focused) {
+                    graphics.drawRect(x, y, cellWidth - 1, cellHeight - 1);
+                    return;
+                }
+                graphics.fillRect(x, y, cellWidth, cellHeight);
+                var cell = screen.viewCellAt(cursor.column(), cursor.row() + scrollOffset, scrollOffset);
+                if (!cell.style().invisible() && !cell.text().isBlank()) {
+                    var glyph = (Graphics2D) graphics.create(x, y, cellWidth, cellHeight);
+                    try {
+                        glyph.setColor(preferences.theme().background());
+                        glyph.setFont(fontForText(font, fallbackFont, cell.style(), cell.text()));
+                        glyph.drawString(cell.text(), 0, metrics.getAscent());
+                    } finally {
+                        glyph.dispose();
+                    }
+                }
+            }
+            case UNDERLINE -> {
+                int thickness = focused ? 2 : 1;
+                graphics.fillRect(x, y + cellHeight - thickness, cellWidth, thickness);
+            }
+            case BAR -> graphics.fillRect(x, y, focused ? 2 : 1, cellHeight);
         }
     }
 

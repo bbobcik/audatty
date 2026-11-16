@@ -5,9 +5,11 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalTextStyle;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.awt.Font;
 import java.awt.FontMetrics;
+import java.awt.image.BufferedImage;
 import java.util.Locale;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -17,6 +19,30 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalMirrorPanelTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void blockCursorPaintsItsCenterOnlyWithKeyboardFocus(boolean focused) {
+        var preferences = TerminalPanelPreferences.defaults();
+        var screen = new TerminalScreen(new TerminalSize(4, 2), 4);
+        var image = new BufferedImage(100, 80, BufferedImage.TYPE_INT_RGB);
+        var graphics = image.createGraphics();
+        try {
+            Font font = preferences.font();
+            TerminalScreenPainter.paint(graphics, screen, preferences, font, 100, 80, null, true, focused, 0);
+            var metrics = graphics.getFontMetrics(font);
+            int edge = TerminalScreenPainter.contentInset(preferences);
+            graphics.setColor(preferences.theme().background());
+            graphics.fillRect(0, 0, 1, 1);
+            graphics.setColor(preferences.theme().cursor());
+            graphics.fillRect(0, 0, 1, 1);
+            int cursorOnBackground = image.getRGB(0, 0);
+            assertThat(image.getRGB(edge, edge)).isEqualTo(cursorOnBackground);
+            assertThat(image.getRGB(edge + metrics.charWidth('W') / 2, edge + metrics.getHeight() / 2))
+                    .isEqualTo(focused ? cursorOnBackground : preferences.theme().background().getRGB());
+        } finally {
+            graphics.dispose();
+        }
+    }
     @ParameterizedTest
     @CsvSource({"true,true,false", "false,true,true", "false,false,false"})
     void usesTheFallbackOnlyWhenItCoversAMissingCell(boolean primaryCovers, boolean fallbackCovers, boolean useFallback) {

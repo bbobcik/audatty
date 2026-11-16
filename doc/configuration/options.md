@@ -873,6 +873,7 @@ servers.
 - Appears in: Application, Group, Saved server.
 - Code fields:
     - Application: `TerminalPreferences.fontRenderingMode`.
+- The block cursor fills its cell when the terminal has focus and outlines the cell when focus moves elsewhere.
     - Group: `InheritableTerminalPreferences.fontRenderingMode`.
     - Saved server: `SavedServerProfile.terminalPreferences.fontRenderingMode`.
 - Inherited: Yes for group and saved-server values.
