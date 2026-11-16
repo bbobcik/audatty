@@ -1,12 +1,26 @@
 allprojects {
     group = 'cz.auderis.audatty'
-    version = '0.1.0-SNAPSHOT'
+    version = '0.5.0'
 }
 
 def rootLibs = libs
 
 configure(subprojects.findAll { it.buildFile.exists() }) {
     apply plugin: 'java-library'
+    def buildVersion = version.toString()
+    def versionResourcePath = "cz/auderis/audatty/buildinfo/${path.substring(1).replace(':', '/')}"
+    def writeBuildVersion = tasks.register('writeBuildVersion', WriteProperties) {
+        destinationFile.set(layout.buildDirectory.file('generated/build-version/version.properties'))
+        property 'version', buildVersion
+    }
+    tasks.named('processResources') {
+        from(writeBuildVersion) {
+            into versionResourcePath
+        }
+    }
+    tasks.named('jar', Jar) {
+        manifest.attributes('Implementation-Version': buildVersion)
+    }
 
     java {
         toolchain {
@@ -23,6 +37,7 @@ configure(subprojects.findAll { it.buildFile.exists() }) {
     tasks.withType(Test).configureEach {
         useJUnitPlatform()
         systemProperty 'java.awt.headless', 'true'
+        systemProperty 'audatty.expectedVersion', buildVersion
         testLogging {
             events 'failed'
             exceptionFormat = 'full'

@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
 @Command(
         name = "audatty",
         mixinStandardHelpOptions = true,
-        version = "Audatty 0.1.0-SNAPSHOT",
+        versionProvider = AudattyVersion.class,
         description = "Launches the Audatty desktop SSH terminal client."
 )
 final class AudattyCommand implements Callable<Integer> {

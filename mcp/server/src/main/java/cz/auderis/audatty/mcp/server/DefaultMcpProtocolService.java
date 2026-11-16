@@ -12,7 +12,10 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.MissingResourceException;
+import java.util.ResourceBundle;
 import java.util.Set;
 
 /**
@@ -40,7 +43,7 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
     private static final Map<String, Object> SERVER_INFO = orderedMap(
             "name", "Audatty",
             "title", "Audatty - advanced SSH client",
-            "version", "0.1.0-SNAPSHOT",
+            "version", loadBuildVersion(),
             "description", SERVER_DESCRIPTION
     );
 
@@ -54,6 +57,16 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
     public DefaultMcpProtocolService(McpMethodRegistry registry, ObjectMapper objectMapper) {
         this.registry = registry;
         this.objectMapper = objectMapper;
+    }
+
+    private static String loadBuildVersion() {
+        try {
+            return ResourceBundle.getBundle("cz.auderis.audatty.buildinfo.mcp.server.version", Locale.ROOT)
+                                 .getString("version");
+        } catch (MissingResourceException exception) {
+            log.warn("MCP server build version is unavailable (BUILD_VERSION_MISSING). Rebuild Audatty with the Gradle wrapper.");
+            return "unknown";
+        }
     }
 
     /**

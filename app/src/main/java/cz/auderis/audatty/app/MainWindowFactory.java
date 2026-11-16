@@ -708,7 +708,8 @@ public final class MainWindowFactory {
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI access", () -> resetMcpAccess(frame));
-        final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(frame, "Audatty", "About", JOptionPane.INFORMATION_MESSAGE));
+        final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(
+                frame, AudattyVersion.displayName(), "About", JOptionPane.INFORMATION_MESSAGE));
         final Action exitAction = action("Exit", this::requestExit);
         MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);

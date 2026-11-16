@@ -89,6 +89,12 @@ class DefaultMcpProtocolServiceTest {
                 .extractingByKey("result")
                 .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
                 .satisfies(result -> {
+                    String expectedVersion = System.getProperty("audatty.expectedVersion");
+                    assertThat(expectedVersion).isNotBlank();
+                    assertThat(result.get("serverInfo"))
+                            .asInstanceOf(org.assertj.core.api.InstanceOfAssertFactories.MAP)
+                            .extractingByKey("version")
+                            .isEqualTo(expectedVersion);
                     assertThat(result.get("instructions"))
                             .asString()
                             .contains("control grant")

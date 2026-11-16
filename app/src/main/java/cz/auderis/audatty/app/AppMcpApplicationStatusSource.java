@@ -26,15 +26,9 @@ final class AppMcpApplicationStatusSource implements McpApplicationStatusSource 
     public McpApplicationStatus applicationStatus() {
         return new McpApplicationStatus(
                 "Audatty",
-                appVersion(),
+                AudattyVersion.value(),
                 mcpRuntimeProvider.get()
                                   .status()
                                   .state());
-    }
-
-    private String appVersion() {
-        String implementationVersion = AppMcpApplicationStatusSource.class.getPackage()
-                                                                          .getImplementationVersion();
-        return implementationVersion == null ? "0.1.0-SNAPSHOT" : implementationVersion;
     }
 }
