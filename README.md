@@ -1,5 +1,7 @@
 # Audatty
 
+## System Overview
+
 Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.
 It contains a custom terminal model/parser/renderer, Apache MINA SSHD shell-session wiring, Audatty-managed host-key
 storage, and a left-docked tree connection manager for saved servers and active sessions.
@@ -173,18 +175,37 @@ The final review shows the entire route in connection order before opening the s
 The route is approved for one connection attempt.
 A new attempt requires another review.
 
-## Project Layout
+## Subdirectories & System Boundaries
 
-- `app` - Swing entry point, main window bootstrap, Guice assembly, menus/actions, preferences UI, connect UI, and
-  session orchestration.
-- `terminal:core` - protocol-independent terminal model, parser, screen state, and scrollback.
-- `terminal:swing` - Swing terminal component and input mapping.
-- `terminal:sim` - developer-only terminal simulation and capture application; not part of Audatty runtime packaging.
-- `ssh` - Apache MINA SSHD integration, shell lifecycle, authentication model, and host-key policy.
-- `settings` - JSON settings model, mapper, and local settings store.
-- `mcp:api` - MCP annotations, DTOs, runtime contracts, and generated-contribution contracts.
-- `mcp:processor` - compile-time annotation processor that generates MCP endpoint contributions.
-- `mcp:server` - local MCP HTTP endpoint, authorization checks, protocol handling, and endpoint registry.
-- `support:test-utils` - shared deterministic test helpers.
+- [`app`](./app/README.md) provides the Swing entry point, main window bootstrap, Guice assembly, menus and actions, preferences UI, connect UI, and session orchestration.
+- [`terminal`](./terminal/README.md) groups the terminal model, Swing component, and developer simulator.
+  - [`terminal:core`](./terminal/core/README.md) implements the protocol-independent terminal model, parser, screen state, and scrollback.
+  - [`terminal:swing`](./terminal/swing/README.md) supplies the Swing terminal component and input mapping.
+  - [`terminal:sim`](./terminal/sim/README.md) provides developer-only terminal simulation and capture as a standalone application.
+- [`ssh`](./ssh/README.md) owns Apache MINA SSHD integration, shell lifecycle, authentication, and host-key policy.
+- [`settings`](./settings/README.md) owns the JSON settings model, mapper, and local settings store.
+- [`mcp`](./mcp/README.md) groups the MCP interfaces, code generation, and local server.
+  - [`mcp:api`](./mcp/api/README.md) defines annotations, DTOs, runtime contracts, and generated-contribution contracts.
+  - [`mcp:processor`](./mcp/processor/README.md) generates MCP endpoint contributions at compile time.
+  - [`mcp:server`](./mcp/server/README.md) provides the local MCP HTTP endpoint, authorization checks, protocol handling, and endpoint registry.
+- `support:test-utils` supplies shared deterministic test helpers.
 
 Architectural decisions are recorded under `doc/adr/`.
+Package interfaces and invariants are indexed under [Component Contracts](./doc/components/README.md).
+
+## Global Invariants
+
+- `terminal:core` owns parser and screen state independently of Swing and SSH transport. [Module build](./terminal/core/build.gradle)
+- The SSH transport constructs a connection binding only for an accepted host key. [`SshConnectionBinding`](./ssh/src/main/java/cz/auderis/audatty/ssh/SshConnectionBinding.java)
+- MCP operations reach the desktop through application-owned sources and contributions, with control grants checked by the session registry. [Application package contract](./doc/components/app/README.md)
+
+## Global Side Effects
+
+- The desktop locks the profile while running and the settings store and host-key store persist local profile data. [Application module](./app/README.md) [Settings module](./settings/README.md) [SSH module](./ssh/README.md)
+- The SSH module opens authenticated connections for shell, forwarding, SFTP, and probe operations. [SSH module](./ssh/README.md)
+- Desktop startup configures the application diagnostic sinks and can start the local MCP HTTP endpoint when it is enabled. [Application module](./app/README.md) [MCP server](./mcp/server/README.md)
+
+## System Verification
+
+From the repository root, run `bash ./gradlew test` on Linux or `./gradlew.bat test` on Windows.
+See [Build And Run](#build-and-run) for AudEnv and the separate desktop and SSH acceptance targets.

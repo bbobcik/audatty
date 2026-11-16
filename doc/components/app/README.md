@@ -1,0 +1,56 @@
+# Audatty desktop application package
+
+## Overview
+
+This package assembles the Swing desktop and coordinates application workflows across the settings store, SSH services, terminal panels, and MCP server.
+
+## Interface
+
+- [`AudattyApplication.main`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyApplication.java#L30) dispatches the desktop CLI through Picocli, and [`AudattyApplication.createInjector`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyApplication.java#L46) builds the Guice injector for the application profile.
+- [`AudattyModule.configure`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyModule.java#L50) installs settings, configuration tabs, MCP, SSH, and terminal Swing modules and selects the desktop implementations of host-key prompts, SSH, SFTP, probes, and terminal feature policy.
+- [`AudattyLauncher.launch`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyLauncher.java#L31) starts the desktop and returns a future tied to the window lifetime, while [`MainWindowFactory.create`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L278) wires the connection tree, workspace, actions, and shutdown into a Swing frame.
+- [`ConnectDialog.show`](../../../app/src/main/java/cz/auderis/audatty/app/ConnectDialog.java#L44) returns connection parameters for an accepted form, and [`PreferencesDialog.show`](../../../app/src/main/java/cz/auderis/audatty/app/PreferencesDialog.java#L114) returns the accepted application settings candidate.
+- [`InputSequenceCatalogEditor.canLeave`](../../../app/src/main/java/cz/auderis/audatty/app/InputSequenceCatalogEditor.java#L207) gates navigation on an explicit save or discard when an input-sequence draft has changes.
+- [`TerminalSessionCoordinator.connect`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L675), [`reconnect`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L746), and [`close`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L1065) manage the connection behind a terminal panel.
+- [`MultiSessionCoordinator.createSession`](../../../app/src/main/java/cz/auderis/audatty/app/MultiSessionCoordinator.java#L31) assigns a runtime ID and starts an injected coordinator for the supplied panel, and [`closeSession`](../../../app/src/main/java/cz/auderis/audatty/app/MultiSessionCoordinator.java#L95) removes that managed session by ID.
+- [`AppMcpModule.configure`](../../../app/src/main/java/cz/auderis/audatty/app/AppMcpModule.java#L23) binds application status, capability coverage, saved-profile, and active-session sources and registers generated endpoint contributions.
+- [`TerminalControlMcpOperations.openSession`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalControlMcpOperations.java#L50) delegates desktop session lifecycle requests to the app service, and [`sendTerminalText`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalControlMcpOperations.java#L160) delegates terminal input to the session registry.
+- [`DiagnosticsMcpOperations.readConnectionDiagnostics`](../../../app/src/main/java/cz/auderis/audatty/app/DiagnosticsMcpOperations.java#L73) exposes passive connection diagnostics, and [`ProbeMcpOperations.runProbe`](../../../app/src/main/java/cz/auderis/audatty/app/ProbeMcpOperations.java#L113) executes configured probes for authorized profiles and returns structured results.
+
+- [Configuration tab assembly](./config.md) defines configuration scopes and builds tabbed editors.
+- [Live communication capture](./diagnostics.md) provides the bounded capture and formatting model.
+- [Swing presentation](./gui/README.md) groups the workspace, tree, dialog, and settings components.
+- [Application logging](./logging.md) configures local diagnostics and redaction.
+- [Terminal feature policy](./policy.md) evaluates paste, clipboard, and hyperlink events.
+- [Session semantics](./semantic.md) tracks advisory terminal and connection observations.
+
+## Invariants
+
+- [`AudattyCommand.call`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyCommand.java#L44) accepts at most one launch operation and holds the exclusive profile lock through the selected operation.
+- [`AudattyLauncher.launch`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyLauncher.java#L35) requires the Swing event dispatch thread, and [`SessionWorkspace.commitSession`](../../../app/src/main/java/cz/auderis/audatty/app/SessionWorkspace.java#L39) stores deliberate session selection independently of the mounted main-window view.
+- [`MainWindowFactory.activateSession`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L1251) guards dirty editors, and [`SwingSessionLifecycleDelegate.run`](../../../app/src/main/java/cz/auderis/audatty/app/SwingSessionLifecycleDelegate.java#L17) selects a terminal with keyboard activation disabled.
+- [`MainWindowFactory.reviewConnection`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L4023) requires a unique source-qualified target and rechecks the reviewed destination and inventory admission after confirmation.
+- [`MainWindowFactory.reviewSavedWorkspace`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L4297) sends each saved connection through the same individual review workflow.
+- [`FileInventorySources.admits`](../../../app/src/main/java/cz/auderis/audatty/app/FileInventorySources.java#L106) requires the current, fresh generation for the declared source and path, and [`ConnectionGroupChange.preview`](../../../app/src/main/java/cz/auderis/audatty/app/ConnectionGroupChange.java#L56) rejects missing or ambiguous affected profile identities.
+- [`MainWindowFactory.savePreferences`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L2676) rejects a stale settings baseline and publishes the candidate after the store accepts it.
+- [`TerminalSessionCoordinator.installHandle`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L714) publishes only the current attempt, and [`SessionInputWriter.write`](../../../app/src/main/java/cz/auderis/audatty/app/SessionInputWriter.java#L70) rechecks connection state and permission before sending queued bytes.
+- [`AppMcpSessionRegistry.requestControl`](../../../app/src/main/java/cz/auderis/audatty/app/AppMcpSessionRegistry.java#L170) admits one active client and session grant at a time, and [`controlGuard`](../../../app/src/main/java/cz/auderis/audatty/app/AppMcpSessionRegistry.java#L319) ties queued input to that same unexpired grant and current profile authority.
+- [`AppMcpSessionLifecycleService.submit`](../../../app/src/main/java/cz/auderis/audatty/app/AppMcpSessionLifecycleService.java#L76) serializes work through a bounded Swing queue and rechecks authorization before dispatch.
+- [`TerminalSessionCoordinator.sendMcpPaste`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L1350) uses terminal paste inspection, and [`sendSensitiveTextOnEdt`](../../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L1237) clears encoded secret bytes and ends active raw capture on accepted sensitive input.
+- [`SwingHostKeyPrompt.decide`](../../../app/src/main/java/cz/auderis/audatty/app/SwingHostKeyPrompt.java#L27) defaults first-use trust to cancellation, and [`reviewChange`](../../../app/src/main/java/cz/auderis/audatty/app/SwingHostKeyPrompt.java#L42) displays a blocked key change without replacing the saved key.
+
+## Side Effects
+
+- [`ProfileLock.acquire`](../../../app/src/main/java/cz/auderis/audatty/app/ProfileLock.java#L21) creates and exclusively locks the profile lock file, and [`AudattyModule.applicationSettingsStore`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyModule.java#L76) and [`knownHostsStore`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyModule.java#L83) bind the profile's settings and host-key files.
+- [`WorkspaceBookmarks.save`](../../../app/src/main/java/cz/auderis/audatty/app/WorkspaceBookmarks.java#L50) and [`WorkspaceLayouts.save`](../../../app/src/main/java/cz/auderis/audatty/app/WorkspaceLayouts.java#L48) compare the current entry with the reviewed value under a file lock and publish the replacement atomically through [`ReviewedWorkspaceFile.replace`](../../../app/src/main/java/cz/auderis/audatty/app/ReviewedWorkspaceFile.java#L32).
+- [`MainWindowFactory.detachSession`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L1312) moves the existing session view to a separate window and pauses viewport resizing during the move.
+- [`SessionConnectionAttempt.start`](../../../app/src/main/java/cz/auderis/audatty/app/SessionConnectionAttempt.java#L75) connects on a virtual thread, and [`SessionOutputQueue`](../../../app/src/main/java/cz/auderis/audatty/app/SessionOutputQueue.java#L12) bounds the pending output it drains on the Swing event dispatch thread.
+- [`MainWindowFactory.retireSession`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L2576) removes the session from MCP and closes its coordinator and detached window, then removes the tree row after cleanup succeeds.
+- [`MainWindowFactory.beginShutdown`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L349) locks the vault and coordinates settings, session, SFTP, forwarding, and MCP cleanup.
+- [`SystemSleepCoordinator.suspend`](../../../app/src/main/java/cz/auderis/audatty/app/SystemSleepCoordinator.java#L94) locks the vault and suspends shell sessions, and [`finishWake`](../../../app/src/main/java/cz/auderis/audatty/app/SystemSleepCoordinator.java#L112) applies the configured reconnect policy.
+- [`SftpTransferDialog.show`](../../../app/src/main/java/cz/auderis/audatty/app/SftpTransferDialog.java#L76) browses local and remote files and submits user-selected upload and download requests through the SFTP service.
+- [`OperationDiagnostics.report`](../../../app/src/main/java/cz/auderis/audatty/app/OperationDiagnostics.java#L20) writes the operation, reason, and guidance to the application log and returns that guidance for display.
+
+## Verification
+
+- Run `bash ./gradlew :app:test` on Linux or macOS, or use `./gradlew.bat :app:test` on Windows, from the repository root.

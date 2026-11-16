@@ -1,0 +1,26 @@
+# SSH Probes
+
+## Overview
+
+This package executes bounded diagnostic commands over separate SSH exec channels without opening a terminal session.
+
+## Interface
+
+- [`SshProbeDefinition`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/SshProbeDefinition.java) describes the command, timeout, risk classification, and parser identifier.
+- [`SshProbeExecutor`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/SshProbeExecutor.java) defines probe execution, with [`ApacheMinaSshProbeExecutor`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/ApacheMinaSshProbeExecutor.java) providing the MINA implementation.
+- [`StandardProbeCatalog.definitions`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/StandardProbeCatalog.java) lists the fixed probes, and [`StandardProbeCatalog.hasPositiveEvidence`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/StandardProbeCatalog.java) evaluates the fields returned for catalog probes.
+- [`SshProbeResult`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/SshProbeResult.java) carries status, elapsed time, any exit code, output byte counts, and parsed fields.
+
+## Invariants
+
+- [`SshProbeDefinition`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/SshProbeDefinition.java) requires a positive timeout and a nonempty command.
+- [`ApacheMinaSshProbeExecutor.executePinned`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/ApacheMinaSshProbeExecutor.java) limits pinned execution to catalog probes and delegates fingerprint verification to [`ApacheMinaSshConnectionSetup.openPinnedProbe`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/ApacheMinaSshConnectionSetup.java).
+- [`ApacheMinaSshProbeExecutor.executeCommand`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/ApacheMinaSshProbeExecutor.java) counts stdout and stderr, parses bounded stdout for known probes, and clears the temporary output buffer.
+
+## Side Effects
+
+- [`ApacheMinaSshProbeExecutor.execute`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/ApacheMinaSshProbeExecutor.java) contacts the configured SSH endpoint, runs the remote command, logs execution metadata, and closes the connection lease.
+
+## Verification
+
+From the repository root, run `bash ./gradlew :ssh:test` on Linux or macOS, or `./gradlew.bat :ssh:test` on Windows.
