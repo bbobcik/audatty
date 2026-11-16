@@ -550,8 +550,10 @@ Private key paths and startup command contents are hidden in the explanation.
 - **Warn before expiry** defaults to 120 seconds.
 - The alarm and countdown appear in the session title and Connections row and refresh in five-second steps.
 - The optional sound plays when a warning first appears in a background session.
-- Place a Java Sound-compatible `timeout-warning.wav` in the local Audatty profile directory to use a custom sound.
-- Audatty uses the desktop beep when the file is absent or cannot be played.
+- Audatty plays the bundled warning sound by default.
+- Place a Java Sound-compatible `timeout-warning.wav` in the local Audatty profile directory to override it.
+- If the custom file cannot be played, Audatty logs the failure and tries the bundled sound.
+- If the bundled sound cannot be played, Audatty logs the failure and uses the system beep.
 - **Automatic hold** defaults to **Off**.
 - **On Display Sleep** requests a hold when the desktop reports the display is off and the shell has a known deadline.
 - **When Unattended** requests a hold in the final five seconds before expiry, unless the foreground terminal has accepted keyboard input since the warning began.

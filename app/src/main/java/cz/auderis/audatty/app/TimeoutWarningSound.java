@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import org.slf4j.LoggerFactory;
+import org.slf4j.Logger;
 
 import javax.sound.sampled.AudioSystem;
 import javax.sound.sampled.LineEvent;
@@ -8,6 +9,7 @@ import javax.sound.sampled.LineUnavailableException;
 import javax.sound.sampled.UnsupportedAudioFileException;
 import java.awt.Toolkit;
 import java.io.IOException;
+import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.CountDownLatch;
@@ -15,9 +17,10 @@ import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-/** Plays a local profile cue without blocking timeout processing on the Swing event thread. */
+/** Plays the timeout warning cue without blocking the Swing event thread. */
 final class TimeoutWarningSound {
     private static final String FILE_NAME = "timeout-warning.wav";
+    private static final Logger LOG = LoggerFactory.getLogger(TimeoutWarningSound.class);
     private final Path file;
     private final Executor worker;
     private final Playback playback;
@@ -42,28 +45,41 @@ final class TimeoutWarningSound {
 
     private void playOrBeep() {
         try {
-            if (Files.notExists(file)) {
-                fallback.run();
-                return;
-            }
-            try {
-                playback.play(file);
-            } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException failure) {
-                OperationDiagnostics.report(LoggerFactory.getLogger(TimeoutWarningSound.class),
-                        "Play timeout warning sound", "TIMEOUT_SOUND_UNAVAILABLE",
-                        "The desktop beep was used. Check the WAV format and playback device.");
-                fallback.run();
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
+            if (!playProfileSound()) playBundledSoundOrBeep();
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
         } finally {
             playing.set(false);
         }
     }
 
-    private static void playWave(Path file)
+    private boolean playProfileSound() throws InterruptedException {
+        if (Files.notExists(file)) return false;
+        try {
+            playback.play(file.toUri().toURL());
+            return true;
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException failure) {
+            OperationDiagnostics.report(LOG, "Play custom timeout warning sound", "TIMEOUT_CUSTOM_SOUND_UNAVAILABLE",
+                    "Replace or remove timeout-warning.wav in your Audatty profile. Audatty will try the bundled sound.");
+            return false;
+        }
+    }
+
+    private void playBundledSoundOrBeep() throws InterruptedException {
+        try {
+            URL bundled = TimeoutWarningSound.class.getResource("media/" + FILE_NAME);
+            if (bundled == null) throw new IOException("Bundled timeout warning sound is missing.");
+            playback.play(bundled);
+        } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException failure) {
+            OperationDiagnostics.report(LOG, "Play bundled timeout warning sound", "TIMEOUT_SOUND_UNAVAILABLE",
+                    "Audatty used the system beep. Check your playback device and reinstall Audatty if the problem persists.");
+            fallback.run();
+        }
+    }
+
+    private static void playWave(URL source)
             throws IOException, UnsupportedAudioFileException, LineUnavailableException, InterruptedException {
-        try (var samples = AudioSystem.getAudioInputStream(file.toFile()); var clip = AudioSystem.getClip()) {
+        try (var samples = AudioSystem.getAudioInputStream(source); var clip = AudioSystem.getClip()) {
             clip.open(samples);
             var finished = new CountDownLatch(1);
             clip.addLineListener(event -> {
@@ -77,6 +93,6 @@ final class TimeoutWarningSound {
 
     @FunctionalInterface
     interface Playback {
-        void play(Path file) throws IOException, UnsupportedAudioFileException, LineUnavailableException, InterruptedException;
+        void play(URL source) throws IOException, UnsupportedAudioFileException, LineUnavailableException, InterruptedException;
     }
 }
