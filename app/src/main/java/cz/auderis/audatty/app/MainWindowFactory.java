@@ -116,6 +116,7 @@ import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JMenuBar;
+import javax.swing.JMenu;
 import javax.swing.MenuSelectionManager;
 import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
@@ -160,6 +161,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 
 /**
  * Provides main window factory behavior for desktop application code.
@@ -257,7 +259,7 @@ public final class MainWindowFactory {
     private ConnectionManagerModel connectionManagerModel;
     private DefaultMutableTreeNode rootTreeNode;
     private DefaultMutableTreeNode internalRootTreeNode;
-    private ApplicationSettings settings;
+    private volatile ApplicationSettings settings;
     private SensitiveTextVault sensitiveTextVault;
     private CompletableFuture<Void> connectionSettingsWrite;
     private boolean connectionSettingsRecoveryFailed;
@@ -447,6 +449,7 @@ public final class MainWindowFactory {
         });
         ConnectionTreeActions.install(connectionTree, path -> activateTreeRow(frame, path), path -> treeRowMenu(frame, path));
         observeInputFocus(frame);
+        installWindowGestures(frame, () -> selectedSession().orElse(null));
 
         presentationKeystrokeControls = new PresentationKeystrokeControls(presentationModeActions);
         var managerPanel = new ConnectionManagerPanel(connectionTree);
@@ -587,6 +590,86 @@ public final class MainWindowFactory {
         for (var session : sessions) {
             if (session.view().isShowing()) updateKeyboardCue(session);
         }
+    }
+
+    private void installWindowGestures(JFrame owner, Supplier<ActiveSessionNode> target) {
+        WindowKeyGestures.install(owner, () -> {
+            var session = target.get();
+            return terminalVisibleIn(owner, session) ? session.terminalPanel : null;
+        }, () -> showOmniCommand(owner, target.get()), () -> settings.systemPreferences().gestureIntervalMillis());
+    }
+
+    private boolean terminalVisibleIn(JFrame owner, ActiveSessionNode session) {
+        return session != null && sessions.contains(session) && !session.isRetiring()
+                && session.terminalPanel.isShowing() && SwingUtilities.getWindowAncestor(session.terminalPanel) == owner;
+    }
+
+    private void showOmniCommand(JFrame owner, ActiveSessionNode target) {
+        if (!shutdown.acceptsSessions()) return;
+        BooleanSupplier attempt = terminalVisibleIn(owner, target) ? target.coordinator.captureInputTarget() : () -> false;
+        boolean bound = attempt.getAsBoolean();
+        BooleanSupplier current = () -> bound && sessions.contains(target) && !target.isRetiring() && attempt.getAsBoolean();
+        String destination = bound ? target.targetLabel() : "";
+        var handlers = Map.<Character, Supplier<List<OmniCommandDialog.Item>>>of(
+                '.', this::omniSessions, '+', () -> omniSnippets(owner, target, current));
+        var dialog = new OmniCommandDialog(owner, handlers,
+                () -> bound ? Optional.of(destination) : Optional.empty());
+        dialog.setVisible(true);
+    }
+
+    private List<OmniCommandDialog.Item> omniSessions() {
+        return sessions.stream().filter(session -> !session.isRetiring())
+                .sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
+                .map(session -> {
+                    String destination = session.destinationLabel();
+                    String title = session.remoteTitle;
+                    String detail = "#" + session.ordinal() + " · " + session.stateLabel()
+                            + (destination.isBlank() ? "" : " · " + destination)
+                            + (title.isBlank() ? "" : " · " + title);
+                    return new OmniCommandDialog.Item(session.title, title + " " + destination, detail, (dialog, _) -> {
+                        if (!sessions.contains(session) || session.isRetiring()) {
+                            dialog.guidance(OperationDiagnostics.report(log, "Switch session", "SESSION_UNAVAILABLE",
+                                    "This session is no longer available. Search again to choose an open session."));
+                            return;
+                        }
+                        dialog.dispose();
+                        SwingUtilities.invokeLater(() -> {
+                            if (session.isRetiring() || !activateSession(session, true)) dialog.restoreFocus();
+                        });
+                    });
+                }).toList();
+    }
+
+    private List<OmniCommandDialog.Item> omniSnippets(JFrame owner, ActiveSessionNode target, BooleanSupplier current) {
+        if (!current.getAsBoolean()) return List.of();
+        return effectiveSequences(target).stream().filter(choice -> choice.entry().sensitive())
+                .map(choice -> new OmniCommandDialog.Item(choice.entry().name(), choice.origin(), choice.origin(),
+                        (dialog, enter) -> sendOmniSnippet(owner, dialog, target, choice, current, enter))).toList();
+    }
+
+    private void sendOmniSnippet(JFrame owner, OmniCommandDialog dialog, ActiveSessionNode target,
+                                 InputSequenceDialog.Choice choice, BooleanSupplier current, boolean enter) {
+        BooleanSupplier valid = () -> current.getAsBoolean() && choice.remainsIn(effectiveSequences(target));
+        var failure = SavedSensitiveSequenceSend.send(dialog, sensitiveTextVault, choice, valid, value -> {
+            // The worker reads only the immutable catalog snapshot and the dialog's cancellation flag.
+            var catalog = settings.configurationTree();
+            var pending = dialog.beginSend();
+            return target.coordinator.sendSensitiveText(value, enter, valid,
+                    () -> pending.getAsBoolean() && catalog == settings.configurationTree(),
+                    written -> SwingUtilities.invokeLater(() -> {
+                        if (!written) {
+                            var problem = SavedSensitiveSequenceSend.Failure.WRITE_NOT_COMPLETED.report();
+                            if (dialog.isShowing()) dialog.sendFailed(problem.guidance());
+                            return;
+                        }
+                        if (target.liveCommunicationDialog != null) target.liveCommunicationDialog.dispose();
+                        if (!dialog.isShowing()) return;
+                        dialog.dispose();
+                        if (terminalVisibleIn(owner, target)) focusTerminal(owner, target);
+                        else dialog.restoreFocus();
+                    }));
+        });
+        if (failure != null) dialog.sendFailed(failure.guidance());
     }
 
     private void updateKeyboardCue(ActiveSessionNode session) {
@@ -742,11 +825,13 @@ public final class MainWindowFactory {
                 fileInventoryAction,
                 findAction,
                 captureAction,
+                terminalSelectionMenu(frame),
                 commandHistoryAction,
                 environmentAction,
                 probesAction,
                 canaryProbesAction,
                 tunnelAction,
+                workspaceAction("Omni-command…", () -> showOmniCommand(frame, selectedSession().orElse(null))),
                 searchSessionsAction,
                 saveWorkspaceAction,
                 restoreWorkspaceAction,
@@ -765,7 +850,8 @@ public final class MainWindowFactory {
                         "Ctrl+Shift+L   Focus the connection tree\nCtrl+Shift+P   Find saved connections\n"
                                 + "Ctrl+Shift+O   Session overview\nCtrl+Shift+M   Compact mode\n"
                                 + "Ctrl+Shift+F   Find in terminal\nEnter   Open the focused tree row\n"
-                                + "Shift+F10   Show actions for the focused row",
+                                + "Shift+F10   Show actions for the focused row\n"
+                                + "Esc, Esc   Focus the visible terminal\nShift, Shift   Omni-command",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
                 prepareSudoAskpassAction,
@@ -800,8 +886,7 @@ public final class MainWindowFactory {
         reconnectAction = action("Reconnect Selected Session", this::reconnectSelectedSession);
         closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
         copyAction = action("Copy", () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
-        captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(session ->
-                TerminalCaptureDialog.show(frame, session.terminalPanel, session.title, fixedWidthFont())));
+        captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(this::showTerminalCapture));
         commandHistoryAction = action("Command History…", () -> selectedSession().ifPresent(session ->
                 CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory(),
                         fixedWidthFont(), mcpSessionRegistry)));
@@ -1428,6 +1513,8 @@ public final class MainWindowFactory {
     }
 
     private void addDetachedSessionActions(DetachedSessionWindow window, ActiveSessionNode session) {
+        installWindowGestures(window, () -> session);
+        window.addSessionAction(workspaceAction("Omni-command…", () -> showOmniCommand(window, session)));
         addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
                 workspaceAction("Disconnect Session", session.coordinator::disconnect));
         addDetachedShortcut(window, "session.reconnect", KeyEvent.VK_R,
@@ -2195,6 +2282,7 @@ public final class MainWindowFactory {
         coordinator.setShellTimeoutSettings(effective.terminalPreferences().shellTimeout());
         terminalPanel.setEditablePasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(windowFor(sessionNode), sessionNode, activation));
+        terminalPanel.setCaptureRequestHandler(() -> showTerminalCapture(sessionNode));
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(windowFor(sessionNode), sessionNode, request, isCurrent));
         terminalPanel.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent event) {
@@ -5034,6 +5122,33 @@ public final class MainWindowFactory {
     /**
      * Converts the current state into the to terminal panel preferences representation.
      */
+    private JMenu terminalSelectionMenu(JFrame owner) {
+        var selection = new JMenu("Selection");
+        var clear = selection.add(workspaceAction("Clear", () -> selectedSession().ifPresent(session -> session.terminalPanel.clearSelection())));
+        var previous = selection.add(workspaceAction("Select previous", () -> selectedSession().ifPresent(session -> {
+            if (!session.terminalPanel.restorePreviousSelection()) {
+                configurationProblem(owner, "Select previous", "PREVIOUS_SELECTION_UNAVAILABLE",
+                        "The previous selection is no longer available. Select a new range in the terminal.");
+            }
+        })));
+        selection.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override public void menuSelected(javax.swing.event.MenuEvent event) {
+                var terminal = selectedSession().map(session -> session.terminalPanel).orElse(null);
+                clear.setEnabled(terminal != null && terminal.hasSelection());
+                previous.setEnabled(terminal != null && terminal.hasPreviousSelection());
+            }
+
+            @Override public void menuDeselected(javax.swing.event.MenuEvent event) {}
+            @Override public void menuCanceled(javax.swing.event.MenuEvent event) {}
+        });
+        return selection;
+    }
+
+    private void showTerminalCapture(ActiveSessionNode session) {
+        if (!sessions.contains(session) || session.isRetiring()) return;
+        TerminalCaptureDialog.show(windowFor(session), session.terminalPanel, session.title, fixedWidthFont());
+    }
+
     private Font fixedWidthFont() {
         return FixedWidthFonts.resolve(FontChoice.terminal(settings.terminalPreferences())).font();
     }

@@ -1,25 +1,34 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshShellSession;
 
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
+import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JMenuItem;
 import javax.swing.JTextArea;
+import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Font;
 import java.awt.Window;
+import java.awt.event.InputEvent;
+import java.awt.event.MouseEvent;
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -31,8 +40,90 @@ import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 
 class TerminalCaptureAcceptanceTest {
+    @TempDir Path home;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    @Timeout(20)
+    void carriesThePaneSelectionIntoCaptureAndSwitchesModes(boolean detached) throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) {}
+            @Override public void resize(TerminalSize size) {}
+            @Override public void close() {}
+        })) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            var session = edt(() -> app.sessions().findFirst().orElseThrow());
+            if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
+            var owner = edt(() -> app.factory.windowFor(session));
+            var terminal = session.terminalPanel;
+            edt(() -> {
+                terminal.acceptOutput("abcdef\r\n123456".getBytes(StandardCharsets.UTF_8));
+                mouse(terminal, MouseEvent.MOUSE_PRESSED, 2, 0, MouseEvent.BUTTON1);
+                mouse(terminal, MouseEvent.MOUSE_RELEASED, 4, 1, MouseEvent.BUTTON1);
+                assertThat(terminal.selectedText()).isEqualTo("cde" + System.lineSeparator() + "345");
+                if (!detached) {
+                    menuItem(app.frame, "Clear").doClick(0);
+                    assertThat(terminal.hasSelection()).isFalse();
+                    menuItem(app.frame, "Select previous").doClick(0);
+                    assertThat(terminal.hasSelection()).isTrue();
+                }
+                mouse(terminal, MouseEvent.MOUSE_RELEASED, 3, 0, MouseEvent.BUTTON3);
+            });
+            await(() -> contextCapture() != null);
+            SwingUtilities.invokeLater(() -> {
+                var item = contextCapture();
+                MenuSelectionManager.defaultManager().clearSelectedPath();
+                item.doClick(0);
+            });
+            await(() -> showingCapture(owner) != null);
+            var dialog = edt(() -> showingCapture(owner));
+            try {
+                edt(() -> {
+                    var combos = components(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast).toList();
+                    var preview = components(dialog).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                            .findFirst().orElseThrow();
+                    assertThat(combos.getFirst().getSelectedItem()).isEqualTo(TerminalPanel.CaptureArea.SELECTION);
+                    var mode = combos.get(1);
+                    assertThat(mode.getSelectedItem()).isEqualTo(TerminalPanel.SelectionMode.BLOCK);
+                    assertThat(preview.getText()).isEqualTo("cde" + System.lineSeparator() + "345");
+                    terminal.acceptOutput("\u001b[1;3HX".getBytes(StandardCharsets.UTF_8));
+                    mode.setSelectedItem(TerminalPanel.SelectionMode.LINE);
+                    assertThat(preview.getText()).isEqualTo("cdef" + System.lineSeparator() + "12345");
+                    combos.getFirst().setSelectedItem(TerminalPanel.CaptureArea.VIEWPORT);
+                    assertThat(mode.isEnabled()).isFalse();
+                });
+            } finally {
+                app.answer(dialog, "Cancel");
+                await(() -> !dialog.isShowing());
+            }
+        }
+    }
+
+    private static JDialog showingCapture(Window owner) {
+        return Arrays.stream(owner.getOwnedWindows()).filter(JDialog.class::isInstance).map(JDialog.class::cast)
+                .filter(dialog -> dialog.isShowing() && dialog.getTitle().equals("Capture Terminal")).findFirst().orElse(null);
+    }
+
+    private static JMenuItem contextCapture() {
+        return Arrays.stream(MenuSelectionManager.defaultManager().getSelectedPath())
+                .flatMap(element -> components(element.getComponent())).filter(JMenuItem.class::isInstance)
+                .map(JMenuItem.class::cast).filter(item -> "Use capture".equals(item.getText())).findFirst().orElse(null);
+    }
+
+    private static void mouse(TerminalPanel terminal, int event, int column, int row, int button) {
+        var metrics = terminal.getFontMetrics(terminal.getFont());
+        int inset = terminal.preferences().padding();
+        boolean context = button == MouseEvent.BUTTON3;
+        terminal.dispatchEvent(new MouseEvent(terminal, event, System.currentTimeMillis(), context ? 0 : InputEvent.ALT_DOWN_MASK,
+                inset + column * metrics.charWidth('W') + 1, inset + row * metrics.getHeight() + 1,
+                1, context, button));
+    }
+
     @ParameterizedTest
     @ValueSource(ints = { 440, 850 })
     void previewsStableSelectedContentAndCancels(int width) throws Exception {

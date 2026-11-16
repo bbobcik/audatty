@@ -61,6 +61,15 @@ work.
   Editor sends skip paste review because you submit the text explicitly from the editor.
   `Send + Enter` sends Enter after the text and any bracketed-paste closing marker.
 - `Terminal > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
+- In the main workspace or a detached session window, tap **Esc** twice to focus the visible terminal, or tap **Shift** twice to open **Omni-command**.
+- With the terminal focused, tap **Esc** twice to clear its selection.
+- Use **Terminal → Selection → Clear** or **Select previous** to clear or restore the last selection in that terminal.
+- Right-click the terminal and choose **Use capture** to open Capture Terminal at the current selection.
+- Choose **Line** or **Block** in the capture dialog to sample the same endpoints in either mode.
+- Both gestures use **Settings → System → Double-tap interval (ms)**, which defaults to 250 ms.
+- Type `.` to switch to an open session or `+` to find a saved sensitive snippet for the connected session shown in the palette.
+- Use the arrow keys to choose a result.
+- For a snippet, **Enter** sends the stored text and **Shift+Enter** also sends a terminal Enter.
   In either dialog, choose `Use Selected Session` after switching sessions or reconnecting to change the target.
 - Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
 - `Terminal > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.

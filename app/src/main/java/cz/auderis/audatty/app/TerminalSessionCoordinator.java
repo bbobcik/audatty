@@ -1328,16 +1328,25 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent) {
-        return withCurrentAttempt(() -> isCurrent.getAsBoolean() && sendSensitiveTextOnEdt(text, enter));
+        return sendSensitiveText(text, enter, isCurrent, () -> true, ignored -> {});
     }
 
-    private boolean sendSensitiveTextOnEdt(char[] text, boolean enter) {
+    boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent,
+                              BooleanSupplier permittedOnWriter, Consumer<Boolean> completed) {
+        return withCurrentAttempt(() -> isCurrent.getAsBoolean()
+                && sendSensitiveTextOnEdt(text, enter, permittedOnWriter, completed));
+    }
+
+    private boolean sendSensitiveTextOnEdt(char[] text, boolean enter, BooleanSupplier permittedOnWriter,
+                                           Consumer<Boolean> completed) {
         if (text == null || text.length == 0) {
             return false;
         }
         byte[] bytes = encodeSensitiveText(text, enter);
+        var attempt = captureInputTarget();
         try {
-            boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_SENSITIVE);
+            boolean emitted = writeInput(bytes, false, RawCommunicationPacketKind.OUTGOING_SENSITIVE,
+                    () -> attempt.getAsBoolean() && permittedOnWriter.getAsBoolean(), completed);
             if (emitted) {
                 sensitiveAttempt = currentAttempt;
                 evidenceTerminalSensitive = true;

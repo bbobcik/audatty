@@ -40,11 +40,13 @@ public final class MainMenuFactory {
             Action fileInventoryAction,
             Action findAction,
             Action captureAction,
+            JMenu terminalSelectionMenu,
             Action commandHistoryAction,
             Action environmentAction,
             Action probesAction,
             Action canaryProbesAction,
             Action tunnelAction,
+            Action omniCommandAction,
             Action searchSessionsAction,
             Action saveWorkspaceAction,
             Action restoreWorkspaceAction,
@@ -85,6 +87,7 @@ public final class MainMenuFactory {
 
         var terminal = menu("Terminal", actions.copy(), actions.paste(), findAction, searchSessionsAction);
         terminal.setMnemonic(KeyEvent.VK_T);
+        terminal.add(terminalSelectionMenu);
         terminal.addSeparator();
         addItems(terminal, commandHistoryAction, captureAction);
         terminal.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
@@ -121,6 +124,7 @@ public final class MainMenuFactory {
         tools.add(menu("AI Access", mcpStatusAction, resetMcpAccessAction));
         var help = menu("Help", shortcutHelpAction, aboutAction);
         help.setMnemonic(KeyEvent.VK_H);
+        tools.add(omniCommandAction);
         for (JMenu group : new JMenu[]{audatty, connections, session, terminal, view, tools, help}) menuBar.add(group);
         return menuBar;
     }

@@ -190,6 +190,13 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
     - Remembered expansion and selection use stable connection node keys rather than Swing row numbers.
     - Runtime active-session keys are not restored as durable selected nodes.
 
+### Double-tap Interval
+
+- UI section: Settings / System / Double-tap interval (ms).
+- Default: 250 ms.
+- Valid range: 1 to 5,000 ms.
+- Applies to Esc and Shift gestures in the main workspace and detached session windows.
+
 ### System Sleep
 
 - JSON path: `systemPreferences.wakePolicy`
@@ -335,6 +342,8 @@ Excess connections can be rejected by the HTTP executor; clients must use bounde
 `TOKEN` authenticates one shared principal for this listener run; holders of the same configured credential are the same principal.
 Use approval mode when clients require independent identities.
 `APPROVAL_DIALOG` prompts only for an `initialize` request with an ID and no existing `Mcp-Session-Id` header.
+The prompt blocks Audatty's other windows while it waits for an answer.
+When Audatty is in the background, the app requests a desktop notification and taskbar attention where supported.
 Select **Allow all local MCP clients for this run** and click **Allow** to approve future local client connections automatically.
 This choice lasts until the MCP listener stops or you choose **Help > Reset AI access**.
 After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
@@ -342,8 +351,6 @@ The continuation credential stays in volatile memory, expires after fifteen minu
 An invalid, expired, or revoked continuation returns HTTP 403 without opening another dialog; discard it and initialize again for fresh approval.
 There can be at most sixty-four approved clients and one approval dialog in progress.
 The legacy tool `clientId` argument remains accepted for compatibility but does not confer authority or choose the authenticated identity.
-The prompt blocks Audatty's other windows while it waits for an answer.
-When Audatty is in the background, the app requests a desktop notification and taskbar attention where supported.
 Control grants additionally expire after five minutes and bind to the authenticated principal, session, profile destination, and current preset.
 Preset changes, profile replacement, session removal, grant release, expiry, and access resets invalidate the corresponding queued permits before execution.
 
@@ -866,6 +873,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Values: `BLOCK`, `UNDERLINE`, `BAR`.
 - Current application default: `BLOCK`.
+- The block cursor fills its cell when the terminal has focus and outlines the cell when focus moves elsewhere.
 - UI sections: Settings / Appearance, Group / Appearance, Saved server / Appearance.
 
 ### Font Rendering Mode
@@ -873,7 +881,6 @@ servers.
 - Appears in: Application, Group, Saved server.
 - Code fields:
     - Application: `TerminalPreferences.fontRenderingMode`.
-- The block cursor fills its cell when the terminal has focus and outlines the cell when focus moves elsewhere.
     - Group: `InheritableTerminalPreferences.fontRenderingMode`.
     - Saved server: `SavedServerProfile.terminalPreferences.fontRenderingMode`.
 - Inherited: Yes for group and saved-server values.

@@ -89,6 +89,7 @@ public final class PreferencesDialog {
             resource(ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, "Scrollback lines"),
             resource(ApplicationShellPreferencesEditResources.PASTE_POLICY_LABEL, "Paste policy"),
             resource(ApplicationSystemPreferencesEditResources.WAKE_POLICY_LABEL, "After system sleep"),
+            resource(ApplicationSystemPreferencesEditResources.GESTURE_INTERVAL_MILLIS_LABEL, "Double-tap interval (ms)"),
             resource(ApplicationSystemPreferencesEditResources.FIRST_CODES_LABEL, "Category 1"),
             resource(ApplicationSystemPreferencesEditResources.SECOND_CODES_LABEL, "Category 2"),
             resource(ApplicationPresentationPreferencesEditResources.TITLE_FONT_FAMILY_LABEL, "Title font"),
@@ -429,6 +430,7 @@ public final class PreferencesDialog {
         private final JCheckBox rememberTreeExpansion = new JCheckBox("Remember expanded branches");
         private final JCheckBox firstOpenSshAliasOnly = new JCheckBox("Show one alias per OpenSSH host");
         private final JComponent wakePolicy = radioPanel(ApplicationSystemPreferencesEditOptions.WAKE_POLICY_DESCRIPTORS);
+        private final JTextField gestureIntervalMillis = new JTextField(6);
         private final JTextField firstCodes = new JTextField(18);
         private final JTextField firstColor = new JTextField(8);
         private final JTextField secondCodes = new JTextField(18);
@@ -508,6 +510,7 @@ public final class PreferencesDialog {
             targets.put(ApplicationVisualPreferencesEditFields.TERMINAL_PADDING.asFieldKey(), terminalPadding);
             targets.put(ApplicationShellPreferencesEditFields.PASTE_POLICY, pastePolicy);
             targets.put(ApplicationSystemPreferencesEditFields.FIRST_CODES.asFieldKey(), firstCodes);
+            targets.put(ApplicationSystemPreferencesEditFields.GESTURE_INTERVAL_MILLIS.asFieldKey(), gestureIntervalMillis);
             targets.put(ApplicationSystemPreferencesEditFields.FIRST_COLOR.asFieldKey(), firstColor);
             targets.put(ApplicationSystemPreferencesEditFields.SECOND_CODES.asFieldKey(), secondCodes);
             targets.put(ApplicationSystemPreferencesEditFields.SECOND_COLOR.asFieldKey(), secondColor);
@@ -549,6 +552,7 @@ public final class PreferencesDialog {
         @Override public JCheckBox rememberTreeExpansionBox() { return rememberTreeExpansion; }
         @Override public JCheckBox firstOpenSshAliasOnlyBox() { return firstOpenSshAliasOnly; }
         @Override public JComponent wakePolicyGroup() { return wakePolicy; }
+        @Override public JTextField gestureIntervalMillisField() { return gestureIntervalMillis; }
         @Override public JTextField firstCodesField() { return firstCodes; }
         @Override public JTextField firstColorField() { return firstColor; }
         @Override public JTextField secondCodesField() { return secondCodes; }
@@ -680,6 +684,7 @@ public final class PreferencesDialog {
             var panel = sectionPanel();
             wakePolicy.setLayout(new MigLayout("insets 0, wrap 1", "", "[]0[]0[]"));
             addRow(panel, ApplicationSystemPreferencesEditResources.WAKE_POLICY_LABEL, wakePolicy);
+            addRow(panel, ApplicationSystemPreferencesEditResources.GESTURE_INTERVAL_MILLIS_LABEL, gestureIntervalMillis);
             if (!SystemSleepCoordinator.isSupported()) {
                 panel.add(new JLabel(SystemSleepCoordinator.UNAVAILABLE), "skip 1, wmin 0, wrap");
             }

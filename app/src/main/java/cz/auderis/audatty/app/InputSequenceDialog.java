@@ -24,6 +24,9 @@ final class InputSequenceDialog extends JDialog {
 
     record Choice(ScopedInputSequences.Effective effective, String origin) {
         ScopedInputSequences.Entry entry() { return effective.entry(); }
+        boolean remainsIn(List<Choice> current) {
+            return current.stream().anyMatch(choice -> effective.equals(choice.effective()));
+        }
         @Override public String toString() {
             return entry().name() + " · " + origin + (entry().sensitive() ? " · Sensitive" : "");
         }
@@ -168,7 +171,7 @@ final class InputSequenceDialog extends JDialog {
     }
 
     private boolean contains(ActiveSessionNode session, Choice choice) {
-        return resolve.apply(session).stream().anyMatch(current -> current.effective().equals(choice.effective()));
+        return choice.remainsIn(resolve.apply(session));
     }
 
     private void review(boolean singleUse, boolean enter) {
@@ -188,9 +191,12 @@ final class InputSequenceDialog extends JDialog {
                             destination, "Sensitive text");
                     typed.ifPresent(value -> sendSensitive(session, value, false, current));
                 } else if (selected.entry().sensitive()) {
-                    if (VaultAccessDialog.unlock(this, vault) && current.getAsBoolean()) {
-                        vault.recall(selected.entry().vaultId()).ifPresentOrElse(value -> sendSensitive(session, value, enter, current),
-                                () -> VaultAccessDialog.showProblem(this, "Send Input Sequence", "This sequence has no saved value. Use Set Value and try again."));
+                    var failure = SavedSensitiveSequenceSend.send(this, vault, selected, current,
+                            value -> session.coordinator.sendSensitiveText(value, enter, current));
+                    if (failure == null && session.liveCommunicationDialog != null) {
+                        session.liveCommunicationDialog.dispose();
+                    } else if (failure != null && failure != SavedSensitiveSequenceSend.Failure.VAULT_NOT_UNLOCKED) {
+                        ResizableOptionPane.showMessageDialog(this, failure.guidance(), "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                     }
                 } else {
                     reviewNormal(coordinator, destination, template, enter, current);

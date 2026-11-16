@@ -29,6 +29,9 @@ class SystemPreferencesAcceptanceTest {
                 var tabs = children(dialog).filter(JTabbedPane.class::isInstance).map(JTabbedPane.class::cast)
                         .findFirst().orElseThrow();
                 tabs.setSelectedIndex(tabs.indexOfTab("System"));
+                var gestureInterval = field(dialog, "Double-tap interval (ms)");
+                assertThat(gestureInterval.getText()).isEqualTo("250");
+                gestureInterval.setText("425");
                 var radio = buttons(dialog).filter(button -> button instanceof JRadioButton
                                 && "Reconnect if local IP addresses are unchanged".equals(button.getText()))
                         .findFirst().orElseThrow();
@@ -43,6 +46,7 @@ class SystemPreferencesAcceptanceTest {
             await(() -> !dialog.isShowing());
             var settings = new ApplicationSettingsStore(app.settingsFile, new SettingsJsonMapper()).load().systemPreferences();
             assertThat(settings.wakePolicy()).isEqualTo(WakePolicy.IF_IP_UNCHANGED);
+            assertThat(settings.gestureIntervalMillis()).isEqualTo(425);
             assertThat(settings.commandHistory().colorFor(5)).isEqualTo("#446688");
             assertThat(settings.commandHistory().colorFor(134)).isEqualTo("#B91C1C");
         }

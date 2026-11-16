@@ -27,6 +27,31 @@ import static org.assertj.core.api.Assertions.assertThat;
  * selection paths of {@link TerminalPanel}.
  */
 class TerminalPanelScrollbackTest {
+    @ParameterizedTest
+    @CsvSource({"0, LINE", "512, BLOCK"})
+    void remembersTheSelectionAndCapturesBothModes(int modifiers, TerminalPanel.SelectionMode mode) {
+        var fixture = new Fixture();
+        fixture.output("abcdef\r\n123456");
+        fixture.mouse(MouseEvent.MOUSE_PRESSED, 2, 0, modifiers);
+        fixture.mouse(MouseEvent.MOUSE_RELEASED, 4, 1, modifiers);
+
+        var capture = fixture.panel.captureSelectionModes();
+        assertThat(capture.mode()).isEqualTo(mode);
+        String newline = System.lineSeparator();
+        assertThat(capture.captures().get(TerminalPanel.SelectionMode.LINE).plainText(false, false))
+                .isEqualTo("cdef" + newline + "12345");
+        assertThat(capture.captures().get(TerminalPanel.SelectionMode.BLOCK).plainText(false, false))
+                .isEqualTo("cde" + newline + "345");
+
+        fixture.panel.clearSelection();
+        assertThat(fixture.panel.hasSelection()).isFalse();
+        assertThat(fixture.panel.restorePreviousSelection()).isTrue();
+        assertThat(fixture.panel.captureSelectionModes()).isEqualTo(capture);
+        fixture.panel.clearSelection();
+        fixture.output("\u001b[1;3HX");
+        assertThat(fixture.panel.restorePreviousSelection()).isFalse();
+        assertThat(fixture.panel.hasSelection()).isFalse();
+    }
 
     private static final int ROWS = 3;
     private static final int SCROLLBACK_LIMIT = 50;
@@ -263,9 +288,13 @@ class TerminalPanelScrollbackTest {
         }
 
         void mouse(int id, int column, int row) {
+            mouse(id, column, row, 0);
+        }
+
+        void mouse(int id, int column, int row, int modifiers) {
             int x = column * cellWidth() + 1;
             int y = row * cellHeight() + 1;
-            MouseEvent event = new MouseEvent(panel, id, 0L, 0, x, y, 1, false, MouseEvent.BUTTON1);
+            MouseEvent event = new MouseEvent(panel, id, 0L, modifiers, x, y, 1, false, MouseEvent.BUTTON1);
             for (java.awt.event.MouseListener listener : panel.getMouseListeners()) {
                 if (id == MouseEvent.MOUSE_PRESSED) {
                     listener.mousePressed(event);

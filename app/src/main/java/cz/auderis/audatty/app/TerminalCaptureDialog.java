@@ -39,15 +39,40 @@ final class TerminalCaptureDialog {
 
     static void show(Component owner, TerminalPanel terminal, String title, Font font) {
         var captured = new EnumMap<TerminalPanel.CaptureArea, TerminalCapture>(TerminalPanel.CaptureArea.class);
+        var selection = terminal.captureSelectionModes();
         for (var area : TerminalPanel.CaptureArea.values()) {
+            if (area == TerminalPanel.CaptureArea.SELECTION) continue;
             terminal.capture(area).ifPresent(value -> captured.put(area, value));
         }
-        show(owner, title, captured, !captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK), font);
+        selection.primary().ifPresent(value -> captured.put(TerminalPanel.CaptureArea.SELECTION, value));
+        String selectionProblem = terminal.hasSelection() && selection.primary().isEmpty()
+                ? OperationDiagnostics.report(log, "Capture terminal selection", "SELECTION_UNAVAILABLE",
+                        "The terminal selection is unavailable. Select a smaller or retained range in the terminal and reopen Capture Terminal.")
+                : null;
+        show(owner, title, captured, !captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK), font,
+                TerminalPanel.CaptureArea.SELECTION, selection, selectionProblem);
     }
 
     static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured, boolean scrollbackUnavailable,
                          Font font) {
+        show(owner, title, captured, scrollbackUnavailable, font, null, null, null);
+    }
+
+    private static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured,
+                                 boolean scrollbackUnavailable, Font font, T selectionSource,
+                                 TerminalPanel.SelectionCaptures selection, String selectionProblem) {
         var source = new JComboBox<>(new java.util.Vector<>(captured.keySet()));
+        var availableModes = selection == null || !captured.containsKey(selectionSource) ? new TerminalPanel.SelectionMode[0]
+                : java.util.Arrays.stream(TerminalPanel.SelectionMode.values())
+                        .filter(selection.captures()::containsKey).toArray(TerminalPanel.SelectionMode[]::new);
+        var mode = new JComboBox<>(availableModes);
+        if (selection != null && selection.captures().containsKey(selection.mode())) mode.setSelectedItem(selection.mode());
+        var modeLabel = new JLabel("Selection mode");
+        modeLabel.setLabelFor(mode);
+        java.util.function.BooleanSupplier usingSelection = () -> selectionSource != null
+                && selectionSource.equals(source.getSelectedItem());
+        java.util.function.Supplier<TerminalCapture> currentCapture = () -> usingSelection.getAsBoolean()
+                ? selection.captures().get(mode.getSelectedItem()) : captured.get(source.getSelectedItem());
         var join = new JCheckBox("Join soft wraps", true);
         var spaces = new JCheckBox("Keep trailing spaces");
         var rich = new JCheckBox("Rich text (HTML)");
@@ -55,34 +80,46 @@ final class TerminalCaptureDialog {
         Font sized = font.deriveFont(preview.getFont().getSize2D());
         preview.setEditable(false);
         Runnable update = () -> {
-            var value = captured.get(source.getSelectedItem());
+            boolean selected = usingSelection.getAsBoolean();
+            mode.setEnabled(selected && availableModes.length > 1);
+            join.setEnabled(!selected || mode.getSelectedItem() != TerminalPanel.SelectionMode.BLOCK);
+            var value = currentCapture.get();
             String text = value == null ? "" : value.plainText(join.isSelected(), spaces.isSelected());
             preview.setFont(FixedWidthFonts.forText(sized, text));
             preview.setText(text);
             preview.setCaretPosition(0);
         };
         source.addActionListener(event -> update.run());
+        mode.addActionListener(event -> update.run());
         join.addActionListener(event -> update.run());
         spaces.addActionListener(event -> update.run());
         update.run();
 
-        var panel = new JPanel(new MigLayout("fill, insets 0", "[][grow]", "[][][][grow]"));
+        var panel = new JPanel(new MigLayout("fill, insets 0", "[][grow]",
+                availableModes.length == 0 ? "[][][][grow]" : "[][][][][grow]"));
         var target = new JLabel(title);
         target.putClientProperty("html.disable", true);
         panel.add(target, "span 2, wrap");
-        panel.add(new JLabel("Capture"));
+        var captureLabel = new JLabel("Capture");
+        captureLabel.setLabelFor(source);
+        panel.add(captureLabel);
         panel.add(source, "wrap");
+        if (availableModes.length > 0) {
+            panel.add(modeLabel);
+            panel.add(mode, "wrap");
+        }
         panel.add(join, "span 2, split 3");
         panel.add(spaces);
         panel.add(rich, "wrap");
         panel.add(new JScrollPane(preview), "span 2, grow, wrap");
+        if (selectionProblem != null) panel.add(new JLabel(selectionProblem), "span 2, wrap");
         if (scrollbackUnavailable) {
             panel.add(new JLabel("Scrollback exceeds the capture limit. Select a smaller range."), "span 2");
         }
         Object[] choices = { "Copy", "Export…", "Cancel" };
         int action = ResizableOptionPane.showOptionDialog(owner, panel, "Capture Terminal", JOptionPane.DEFAULT_OPTION,
                 JOptionPane.PLAIN_MESSAGE, null, choices, choices[2]);
-        var value = captured.get(source.getSelectedItem());
+        var value = currentCapture.get();
         if (value == null || action < 0 || action == 2) {
             return;
         }
