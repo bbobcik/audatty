@@ -18,9 +18,8 @@ final class SftpInitialDirectory {
         if (snapshot.connectionState().filter("CONNECTED"::equals).isEmpty()) {
             return Optional.empty();
         }
-        return snapshot.currentDirectory().filter(directory -> !directory.hostMismatch() && !directory.host().isBlank()
-                && directory.host().equalsIgnoreCase(directory.expectedHost())
-                && directory.path().startsWith("/") && directory.path().codePoints().noneMatch(Character::isISOControl)
+        return snapshot.currentDirectory().filter(directory -> directory.path().startsWith("/")
+                && directory.path().codePoints().noneMatch(Character::isISOControl)
                 && !directory.observedAt().isAfter(now)
                 && Duration.between(directory.observedAt(), now).compareTo(MAX_DIRECTORY_AGE) < 0);
     }
@@ -31,6 +30,6 @@ final class SftpInitialDirectory {
                 && identity.remotePort() == target.port() && identity.username().equals(target.username())).isEmpty()) {
             return Optional.empty();
         }
-        return suggested(snapshot, now).filter(directory -> directory.host().equalsIgnoreCase(target.host()));
+        return suggested(snapshot, now);
     }
 }

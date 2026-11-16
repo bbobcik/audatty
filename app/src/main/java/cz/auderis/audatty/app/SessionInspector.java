@@ -52,7 +52,7 @@ final class SessionInspector {
             String state = snapshot.connectionState().orElse("UNKNOWN");
             boolean connected = "CONNECTED".equals(state);
             String cwd = snapshot.currentDirectory().map(value -> safe(value.path()) + " (" + value.provenance().source()
-                    + ", observed " + value.observedAt() + (value.hostMismatch() ? ", host mismatch" : "")
+                    + ", observed " + value.observedAt()
                     + (SftpInitialDirectory.suggested(snapshot, Clock.systemUTC().instant()).isEmpty() ? ", unavailable for SFTP" : "") + ")")
                     .orElse("Unknown");
             String outcome = snapshot.lastExitStatus().map(Object::toString).orElse("Unknown");

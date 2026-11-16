@@ -1,8 +1,12 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
+import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
+import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -10,13 +14,44 @@ import javax.swing.JTextArea;
 import java.awt.KeyboardFocusManager;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionDiagnosticsAcceptanceTest {
     @TempDir Path home;
+
+    @Test
+    void offersTheShellDirectoryWhenTheOscHostNameDiffersFromTheSshDestination() {
+        edt(() -> {
+            var source = new DefaultSessionSemanticModel();
+            source.recordIdentity(new SessionIdentity("session", "profile", "Gateway", "192.0.2.1", 22, "operator"));
+            source.setRemoteHost("192.0.2.1");
+            source.recordConnectionState("CONNECTED");
+            source.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(43,
+                    "file://server.internal/home/operator", "server.internal", "/home/operator"));
+            var chosen = new AtomicReference<SessionCurrentDirectory>();
+            var inspector = SessionInspector.create(null, "Gateway", source, Optional::empty, () -> {}, chosen::set);
+            try {
+                var text = children(inspector).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                        .map(JTextArea::getText).toList();
+                assertThat(text).anySatisfy(summary -> assertThat(summary).contains("Shell observations", "/home/operator")
+                        .doesNotContain("host mismatch", "unavailable for SFTP"));
+                assertThat(text).anySatisfy(diagnostic -> assertThat(diagnostic).contains("Announced host: server.internal",
+                        "SSH destination: 192.0.2.1", "Announced host differs from SSH destination: true"));
+                var review = buttons(inspector).filter(button -> "Review SFTP Directory".equals(button.getText()))
+                        .findFirst().orElseThrow();
+                assertThat(review.isEnabled()).isTrue();
+                review.doClick(0);
+                assertThat(chosen.get().path()).isEqualTo("/home/operator");
+            } finally {
+                inspector.dispose();
+            }
+        });
+    }
 
     @Test
     void shouldAttributeBackgroundFailureWithoutMovingKeyboardFocus() throws Exception {

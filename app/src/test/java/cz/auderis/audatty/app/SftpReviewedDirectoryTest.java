@@ -19,19 +19,20 @@ class SftpReviewedDirectoryTest {
 
     @ParameterizedTest
     @CsvSource(textBlock = """
-            remote.test, /srv/app, 22, user, 0, true, true
-            REMOTE.test, /srv/app, 22, user, 899, true, true
-            other.test, /srv/app, 22, user, 0, true, false
-            '', /srv/app, 22, user, 0, true, false
-            remote.test, srv/app, 22, user, 0, true, false
-            remote.test, '/srv/app ', 22, user, 0, true, true
-            remote.test, /srv/app, 222, user, 0, true, false
-            remote.test, /srv/app, 22, other, 0, true, false
-            remote.test, /srv/app, 22, user, 900, true, false
-            remote.test, /srv/app, 22, user, -1, true, false
-            remote.test, /srv/app, 22, user, 0, false, false
+            remote.test, /srv/app, remote.test, 22, user, 0, true, true
+            REMOTE.test, /srv/app, remote.test, 22, user, 899, true, true
+            other.test, /srv/app, remote.test, 22, user, 0, true, true
+            '', /srv/app, remote.test, 22, user, 0, true, true
+            other.test, /srv/app, other.test, 22, user, 0, true, false
+            remote.test, srv/app, remote.test, 22, user, 0, true, false
+            remote.test, '/srv/app ', remote.test, 22, user, 0, true, true
+            other.test, /srv/app, remote.test, 222, user, 0, true, false
+            other.test, /srv/app, remote.test, 22, other, 0, true, false
+            other.test, /srv/app, remote.test, 22, user, 900, true, false
+            remote.test, /srv/app, remote.test, 22, user, -1, true, false
+            remote.test, /srv/app, remote.test, 22, user, 0, false, false
             """)
-    void suggestsOnlyARecentDirectoryForTheCapturedTarget(String announcedHost, String path, int port,
+    void suggestsOnlyARecentDirectoryForTheCapturedTarget(String announcedHost, String path, String targetHost, int port,
                                                             String account, long age, boolean live, boolean eligible) {
         var source = new DefaultSessionSemanticModel(Clock.fixed(OBSERVED_AT, ZoneOffset.UTC), 10);
         source.recordIdentity(new SessionIdentity("session", "profile", "label", "remote.test", 22, "user"));
@@ -39,7 +40,7 @@ class SftpReviewedDirectoryTest {
         source.setRemoteHost("remote.test");
         source.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(12, "file://" + announcedHost + path,
                 announcedHost, path));
-        var parameters = new SshConnectionParameters("remote.test", port, account, new SshAuthentication.Password(new char[0]));
+        var parameters = new SshConnectionParameters(targetHost, port, account, new SshAuthentication.Password(new char[0]));
 
         var result = SftpInitialDirectory.reviewable(source.snapshot(), parameters, OBSERVED_AT.plusSeconds(age), live);
         if (eligible) {

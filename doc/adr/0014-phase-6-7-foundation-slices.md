@@ -163,9 +163,8 @@ flag, and provenance.
 They intentionally do not store raw command text or terminal output in this slice.
 
 The SSH target host comes from the active connection parameters.
-An OSC 7 host mismatch is advisory, not a hard error.
-It is recorded so later UI, SFTP follow-current-directory, policy, and MCP snapshot work can decide how to present or
-trust it.
+The host comparison is retained as advisory diagnostic metadata.
+SFTP directory review uses the fresh path from the same verified direct SSH session regardless of the OSC 7 hostname.
 
 ### Phase 7.5: Semantic Snapshot Diagnostics
 

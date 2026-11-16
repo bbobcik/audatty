@@ -197,10 +197,10 @@ final class SessionSemanticDiagnosticsFormatter {
         text.append("  Announced host: ")
             .append(blankToUnknown(directory.host()))
             .append(System.lineSeparator());
-        text.append("  Expected host: ")
+        text.append("  SSH destination: ")
             .append(blankToUnknown(directory.expectedHost()))
             .append(System.lineSeparator());
-        text.append("  Host mismatch: ")
+        text.append("  Announced host differs from SSH destination: ")
             .append(directory.hostMismatch())
             .append(System.lineSeparator());
         text.append("  Source: ")
