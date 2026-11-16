@@ -788,7 +788,7 @@ public final class MainWindowFactory {
         captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(session ->
                 TerminalCaptureDialog.show(frame, session.terminalPanel, session.title)));
         commandHistoryAction = action("Command History…", () -> selectedSession().ifPresent(session ->
-                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory())));
+                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory(), mcpSessionRegistry)));
         pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
@@ -1425,7 +1425,7 @@ public final class MainWindowFactory {
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
                 workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
         window.addSessionAction(workspaceAction("Command History…",
-                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory())));
+                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory(), mcpSessionRegistry)));
         var overview = workspaceAction("Session Overview…", () -> showSessionOverview(mainFrame));
         var focusTree = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(mainFrame));
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);

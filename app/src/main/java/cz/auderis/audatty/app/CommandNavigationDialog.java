@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.terminal.core.TerminalCapture;
@@ -12,6 +13,7 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.JTextArea;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
@@ -40,7 +42,8 @@ final class CommandNavigationDialog {
 
     private CommandNavigationDialog() {}
 
-    static void show(Component owner, ActiveSessionNode session, CommandHistorySettings settings) {
+    static void show(Component owner, ActiveSessionNode session, CommandHistorySettings settings,
+                     AppMcpSessionRegistry registry) {
         var blocks = session.coordinator.commandRanges();
         var currentAttempt = session.coordinator.captureEvidenceTarget();
         var table = new CommandHistoryTable(blocks, session.terminalPanel.screen(), currentAttempt, settings,
@@ -51,6 +54,8 @@ final class CommandNavigationDialog {
         var reveal = new JButton("Show in Terminal");
         var preview = new JButton("Preview Capture");
         var failures = new JButton("Next Failure");
+        var share = new JButton("Share with Agent…");
+        share.setEnabled(false);
         reveal.setEnabled(false);
         preview.setEnabled(false);
         failures.setEnabled(blocks.stream().anyMatch(CommandNavigationDialog::failed));
@@ -58,6 +63,7 @@ final class CommandNavigationDialog {
             boolean hasSelection = table.getSelectedRow() >= 0;
             reveal.setEnabled(hasSelection);
             preview.setEnabled(hasSelection);
+            share.setEnabled(table.getSelectedRowCount() == 1 && registry.evidenceRecipient(session.id) != null);
         });
         reveal.addActionListener(event -> revealCommand(session, currentAttempt, table, reveal, message));
         failures.addActionListener(event -> selectNextFailure(table));
@@ -68,10 +74,13 @@ final class CommandNavigationDialog {
                 report(message, Failure.SESSION_CHANGED);
             }
         });
+        share.addActionListener(event -> shareOutput(owner, session, table.blockAt(table.getSelectedRow()),
+                currentAttempt, registry, message));
         var panel = new JPanel(new MigLayout("insets 8, fill", "[grow]", "[][grow][]"));
         panel.add(message, "wrap");
         panel.add(new JScrollPane(table), "grow, wrap");
-        panel.add(reveal, "split 3");
+        panel.add(reveal, "split 4");
+        panel.add(share);
         panel.add(failures);
         panel.add(preview, "wrap");
         var refresh = new Timer(1_000, event -> table.repaint());
@@ -166,6 +175,51 @@ final class CommandNavigationDialog {
             return;
         }
         TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false);
+    }
+
+    private static void shareOutput(Component owner, ActiveSessionNode session, CommandRanges.Block block,
+                                    BooleanSupplier currentAttempt, AppMcpSessionRegistry registry, JLabel message) {
+        if (!currentAttempt.getAsBoolean() || !session.coordinator.terminalEvidenceAvailable()) {
+            report(message, Failure.BLOCK_UNAVAILABLE);
+            return;
+        }
+        var recipient = registry.evidenceRecipient(session.id);
+        if (recipient == null) {
+            message.setText(OperationDiagnostics.report(LOG, "Share command output", "CONTROL_GRANT_REQUIRED",
+                    "Give the agent control of this session before sharing command output."));
+            return;
+        }
+        var capture = CommandRanges.sample(session.terminalPanel.screen(), block.output(), block.end());
+        if (block.hasOutput() && capture.isEmpty()) {
+            report(message, Failure.BLOCK_UNAVAILABLE);
+            return;
+        }
+        String full = capture.map(value -> value.plainText(true, true)).orElse("");
+        String excerpt = McpCommandEvidenceService.bound(full);
+        var text = new JTextArea(excerpt, 12, 70);
+        text.setEditable(false);
+        int decision = JOptionPane.showConfirmDialog(owner,
+                new Object[] {"Share this excerpt with " + recipient.id() + "?", new JScrollPane(text)},
+                "Share Command Output", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+        if (decision != JOptionPane.OK_OPTION) {
+            return;
+        }
+        if (!currentAttempt.getAsBoolean() || registry.evidenceRecipient(session.id) != recipient) {
+            report(message, Failure.SESSION_CHANGED);
+            return;
+        }
+        String operation = session.coordinator.evidenceOperationId(block)
+                .orElseGet(() -> java.util.UUID.randomUUID().toString());
+        registry.registerEvidence(session.id, operation, recipient, session.coordinator);
+        var ref = new McpCommandEvidence.Ref(session.id, operation, "");
+        boolean shared = registry.evidence().approve(ref, excerpt, recipient, block.exitCode(),
+                excerpt.length() < full.length()).isPresent();
+        if (shared) {
+            message.setText("Command output shared.");
+        } else {
+            message.setText(OperationDiagnostics.report(LOG, "Share command output", "EVIDENCE_UNAVAILABLE",
+                    "This excerpt could not be shared. Select a current command and try again."));
+        }
     }
 
     private static void report(JLabel message, Failure failure) {

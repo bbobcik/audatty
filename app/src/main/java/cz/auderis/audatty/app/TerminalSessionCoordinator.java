@@ -73,6 +73,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final CommandRanges commandRanges = new CommandRanges();
+    private final java.util.LinkedHashMap<String, CommandRanges.Block> mcpEvidenceAnchors = new java.util.LinkedHashMap<>();
     private final ShellTimeout shellTimeout = new ShellTimeout();
     private final TmuxTimeoutControl tmuxTimeout = new TmuxTimeoutControl();
     private final Map<SessionConnectionAttempt, List<Runnable>> cancellingTmuxAttempts = new LinkedHashMap<>();
@@ -106,8 +107,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final CompletableFuture<Void> disposal = new CompletableFuture<>();
     private final Set<String> failedForwardingRules = new HashSet<>();
     private Exception cleanupFailure;
-    private long connectionAttemptsStarted;
-    private boolean evidenceTerminalSensitive;
+    private volatile long connectionAttemptsStarted;
+    private volatile boolean evidenceTerminalSensitive;
     private volatile boolean closed;
     private volatile ExecutionContext.Environment environment = ExecutionContext.Environment.UNSPECIFIED;
     private volatile SessionConnectionAttempt currentAttempt;
@@ -217,8 +218,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
-            commandRanges.observe(event, java.time.Instant.now());
-            observeMcpCommand(event);
+            observeMcpCommand(event, commandRanges.observe(event, java.time.Instant.now()));
         }
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
@@ -529,7 +529,24 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return () -> !closed && expected == connectionAttemptsStarted;
     }
 
-    private void observeMcpCommand(TerminalSemanticEvent event) {
+    java.util.Optional<CommandRanges.Block> commandOutputAnchor(String operationId) {
+        return java.util.Optional.ofNullable(mcpEvidenceAnchors.get(operationId));
+    }
+
+    boolean commandOutputRangeUnavailable(String operationId) {
+        return withCurrentAttempt(() -> {
+            var block = mcpEvidenceAnchors.get(operationId);
+            return block == null ? mcpCompletions.containsKey(operationId)
+                    : !CommandRanges.available(terminalPanel.screen(), block);
+        });
+    }
+
+    java.util.Optional<String> evidenceOperationId(CommandRanges.Block block) {
+        return mcpEvidenceAnchors.entrySet().stream().filter(entry -> entry.getValue() == block)
+                .map(Map.Entry::getKey).findFirst();
+    }
+
+    private void observeMcpCommand(TerminalSemanticEvent event, java.util.Optional<CommandRanges.Block> anchor) {
         String marker = event.attributes().get("marker");
         if ("C".equals(marker)) {
             runningMcpCommand = pendingMcpCommand != null && pendingMcpCommand.sent().get()
@@ -538,6 +555,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         } else if ("D".equals(marker) && runningMcpCommand != null) {
             String completed = runningMcpCommand;
             runningMcpCommand = null;
+            anchor.ifPresent(block -> {
+                mcpEvidenceAnchors.put(completed, block);
+                if (mcpEvidenceAnchors.size() > 32) {
+                    mcpEvidenceAnchors.pollFirstEntry();
+                }
+            });
             String rawStatus = event.attributes().getOrDefault("parameters", "").split(";", 2)[0];
             try {
                 int status = Integer.parseInt(rawStatus);
@@ -687,6 +710,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             pendingMcpCommand = null;
             runningMcpCommand = null;
             mcpCompletions.clear();
+            mcpEvidenceAnchors.clear();
         }
         endRawCapture();
         sensitiveAttempt = null;

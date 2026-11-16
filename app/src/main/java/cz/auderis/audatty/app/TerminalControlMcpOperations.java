@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import com.google.inject.Inject;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
@@ -37,6 +38,21 @@ final class TerminalControlMcpOperations implements McpOperations {
     TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry, AppMcpSessionLifecycleService lifecycleService) {
         this.sessionRegistry = sessionRegistry;
         this.lifecycleService = lifecycleService;
+    }
+
+    @McpTool(name = "terminal.command.output.read", description = "Read a command excerpt shared by the operator.",
+            title = "Read command excerpt", readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false)
+    McpCommandEvidence.Result readCommandOutput(
+            McpCommandEvidence.Ref request) {
+        return sessionRegistry.readEvidence(request, McpRequestContext.identity());
+    }
+
+    @McpTool(name = "terminal.command.output.list", description = "List command excerpts shared with this client.",
+            title = "List shared command excerpts", readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false)
+    java.util.List<McpCommandEvidence.Ref> listCommandOutput(McpSessionIdRequest request) {
+        return sessionRegistry.evidence().list(request.sessionId(), McpRequestContext.identity());
     }
 
     @McpTool(

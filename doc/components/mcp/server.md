@@ -27,3 +27,12 @@ This package wires local HTTP intake, request authorization, protocol dispatch, 
 ## Verification
 
 From the repository root, run `bash ./gradlew :mcp:server:test` or `./gradlew.bat :mcp:server:test` in PowerShell.
+
+## Reviewed command output
+
+`terminal.command.output.list` returns the excerpts shared with the authenticated agent for a session.
+`terminal.command.output.read` accepts one shared reference or the agent's own command operation ID.
+In Command History, select a single command and use **Share with Agent…** to review the exact text and recipient.
+The service retains up to 32 entries for 10 minutes with up to 8 KiB of UTF-8 text per entry.
+Pending and unavailable results contain no command output.
+Rendered ranges depend on OSC 133, the current connection attempt, and retained screen content.

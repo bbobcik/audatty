@@ -1272,6 +1272,12 @@ class TerminalSessionCoordinatorTest {
             awaitCondition(() -> coordinator.commandCompletion("operation-1").isPresent());
             assertThat(coordinator.commandCompletion("operation-1").orElseThrow().exitStatus()).isEqualTo(7);
             assertThat(coordinator.commandCompletion("operation-2")).isEmpty();
+            connector.listener.onEvent(SshShellSessionEvent.output(
+                    "\u001B]133;B\u0007human\r\n\u001B]133;C\u0007different\r\n\u001B]133;D;9\u0007"
+                            .getBytes(StandardCharsets.UTF_8)));
+            awaitCondition(() -> coordinator.commandRanges().size() == 2);
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.commandOutputAnchor("operation-1"))
+                    .containsSame(coordinator.commandRanges().getFirst()));
         }
     }
 

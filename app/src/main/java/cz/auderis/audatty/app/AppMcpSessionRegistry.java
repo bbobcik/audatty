@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import com.google.inject.Singleton;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
@@ -39,6 +40,49 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
     private final Object controlLock = new Object();
+    private final McpCommandEvidenceService evidence = new McpCommandEvidenceService(java.time.Clock.systemUTC());
+
+    McpCommandEvidenceService evidence() {
+        return evidence;
+    }
+
+    McpCommandEvidence.Result readEvidence(
+            McpCommandEvidence.Ref ref, McpClientIdentity client) {
+        var result = evidence.read(ref, client);
+        if (result.status() != McpCommandEvidence.Status.PENDING_REVIEW) {
+            return result;
+        }
+        var state = visibleSession(ref.sessionId());
+        if (state != null && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator
+                && coordinator.commandOutputRangeUnavailable(ref.operationId())) {
+            result = evidence.read(ref, client);
+            if (result.status() == McpCommandEvidence.Status.PENDING_REVIEW) {
+                return new McpCommandEvidence.Result(
+                        McpCommandEvidence.Status.RANGE_UNAVAILABLE,
+                        ref, "", null, "", "", false);
+            }
+        }
+        return result;
+    }
+
+    McpClientIdentity evidenceRecipient(String sessionId) {
+        synchronized (controlLock) {
+            expireControl();
+            return controllingSessionId.equals(sessionId) ? controllingClient : null;
+        }
+    }
+
+    void registerEvidence(String sessionId, String operationId, McpClientIdentity recipient,
+                          TerminalSessionCoordinator coordinator) {
+        var permit = permitSession(sessionId, recipient);
+        if (permit != null) {
+            var attempt = coordinator.captureEvidenceTarget();
+            evidence.register(new McpCommandEvidence.Ref(sessionId, operationId, ""),
+                    recipient, () -> permit.isCurrent() && sessions.containsKey(sessionId) && attempt.getAsBoolean()
+                            && coordinator.terminalEvidenceAvailable());
+        }
+    }
+
     private final AppMcpProfileAuthority authority = new AppMcpProfileAuthority();
     private final ArrayDeque<SessionDiagnostic> diagnosticEvents = new ArrayDeque<>();
     private final Clock clock;
@@ -280,6 +324,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 : safeCommand + "\r";
         String operationId = java.util.UUID.randomUUID().toString();
         boolean submitted = state.terminalInputTarget().submitMcpCommand(submittedCommand, operationId, permitted);
+        if (submitted && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator) {
+            registerEvidence(safeSessionId, operationId, client, coordinator);
+        }
         return new McpTerminalInputResult(
                 submitted,
                 submitted ? "SUBMITTED" : "COMMAND_NOT_SUBMITTED",
