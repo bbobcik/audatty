@@ -23,6 +23,9 @@ import java.time.Instant;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 
+import static cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision.ALLOW_FOR_LISTENER_RUN;
+import static cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision.ALLOW_ONCE;
+import static cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -40,7 +43,7 @@ class DefaultMcpHttpAuthorizationServiceTest {
         AtomicInteger approvalCount = new AtomicInteger();
         DefaultMcpHttpAuthorizationService service = new DefaultMcpHttpAuthorizationService(remoteAddress -> {
             approvalCount.incrementAndGet();
-            return true;
+            return ALLOW_ONCE;
         });
         McpSettings settings = new McpSettings(
                 true,
@@ -76,7 +79,7 @@ class DefaultMcpHttpAuthorizationServiceTest {
     @Test
     void distinctClientsAtTheSameAddressRequireIndependentApprovalAndContinuation() {
         var approvals = new AtomicInteger();
-        var service = new DefaultMcpHttpAuthorizationService(_ -> { approvals.incrementAndGet(); return true; });
+        var service = new DefaultMcpHttpAuthorizationService(_ -> { approvals.incrementAndGet(); return ALLOW_ONCE; });
         var first = new FakeHttpExchange("127.0.0.1");
         var second = new FakeHttpExchange("127.0.0.1");
         var identityA = service.authorize(first, approvalSettings(), null, true);
@@ -97,7 +100,7 @@ class DefaultMcpHttpAuthorizationServiceTest {
     @ValueSource(strings = {"", "fixture-unknown", "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})
     void invalidContinuationNeverStartsAnotherApproval(String credential) {
         var approvals = new AtomicInteger();
-        var service = new DefaultMcpHttpAuthorizationService(_ -> { approvals.incrementAndGet(); return true; });
+        var service = new DefaultMcpHttpAuthorizationService(_ -> { approvals.incrementAndGet(); return ALLOW_ONCE; });
         var exchange = new FakeHttpExchange("127.0.0.1");
         exchange.getRequestHeaders().set(DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential);
         assertThat(service.authorize(exchange, approvalSettings(), null, true)).isNull();
@@ -108,10 +111,12 @@ class DefaultMcpHttpAuthorizationServiceTest {
     void resetWhileApprovalIsPendingCannotAuthorizeQueuedWork() throws Exception {
         var entered = new CountDownLatch(1);
         var release = new CountDownLatch(1);
+        var prompts = new AtomicInteger();
         var service = new DefaultMcpHttpAuthorizationService(_ -> {
+            if (prompts.incrementAndGet() > 1) return DENY;
             entered.countDown();
-            try { return release.await(5, TimeUnit.SECONDS); }
-            catch (InterruptedException exception) { Thread.currentThread().interrupt(); return false; }
+            try { return release.await(5, TimeUnit.SECONDS) ? ALLOW_FOR_LISTENER_RUN : DENY; }
+            catch (InterruptedException exception) { Thread.currentThread().interrupt(); return DENY; }
         });
         try (var executor = Executors.newSingleThreadExecutor()) {
             var pending = executor.submit(() -> service.authorize(new FakeHttpExchange("127.0.0.1"), approvalSettings(), null, true));
@@ -123,13 +128,20 @@ class DefaultMcpHttpAuthorizationServiceTest {
                 release.countDown();
             }
             assertThat(pending.get(5, TimeUnit.SECONDS)).isNull();
+            assertThat(service.authorize(new FakeHttpExchange("127.0.0.1"), approvalSettings(), null, true)).isNull();
+            assertThat(prompts).hasValue(2);
         }
     }
 
-    @Test
-    void expiresContinuationsAndBoundsRetainedApprovals() {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void expiresContinuationsAndBoundsRetainedApprovals(boolean allowForRun) {
         var clock = new MutableClock();
-        var service = new DefaultMcpHttpAuthorizationService(_ -> true, clock);
+        var prompts = new AtomicInteger();
+        var service = new DefaultMcpHttpAuthorizationService(_ -> {
+            prompts.incrementAndGet();
+            return allowForRun ? ALLOW_FOR_LISTENER_RUN : ALLOW_ONCE;
+        }, clock);
         var first = new FakeHttpExchange("127.0.0.1");
         var identity = service.authorize(first, approvalSettings(), null, true);
         first.getRequestHeaders().set(DefaultMcpHttpAuthorizationService.SESSION_HEADER,
@@ -141,12 +153,14 @@ class DefaultMcpHttpAuthorizationServiceTest {
         clock.now = clock.now.plus(DefaultMcpHttpAuthorizationService.APPROVAL_LIFETIME);
         assertThat(identity.isCurrent()).isFalse();
         assertThat(service.authorize(first, approvalSettings(), null, false)).isNull();
+        assertThat(service.authorize(new FakeHttpExchange("192.0.2.1"), approvalSettings(), null, true)).isNull();
         assertThat(service.authorize(new FakeHttpExchange("127.0.0.1"), approvalSettings(), null, true)).isNotNull();
+        assertThat(prompts).hasValue(allowForRun ? 1 : DefaultMcpHttpAuthorizationService.MAX_APPROVED_CLIENTS + 1);
     }
 
     @Test
     void unauthenticatedModeNeverSuppliesControlAuthority() {
-        var service = new DefaultMcpHttpAuthorizationService(_ -> true);
+        var service = new DefaultMcpHttpAuthorizationService(_ -> ALLOW_ONCE);
         var identity = service.authorize(new FakeHttpExchange("127.0.0.1"),
                 new McpSettings(true, "127.0.0.1", 37701, McpAuthorizationMode.NONE, "X-Fixture"), null, false);
         assertThat(identity.isCurrent()).isTrue();

@@ -6,5 +6,7 @@ package cz.auderis.audatty.mcp.api;
 
 public interface McpApprovalHandler {
 
-    boolean approve(String remoteAddress);
+    enum Decision { DENY, ALLOW_ONCE, ALLOW_FOR_LISTENER_RUN }
+
+    Decision approve(String clientDescription);
 }

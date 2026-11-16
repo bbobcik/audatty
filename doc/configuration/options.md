@@ -335,14 +335,15 @@ Excess connections can be rejected by the HTTP executor; clients must use bounde
 `TOKEN` authenticates one shared principal for this listener run; holders of the same configured credential are the same principal.
 Use approval mode when clients require independent identities.
 `APPROVAL_DIALOG` prompts only for an `initialize` request with an ID and no existing `Mcp-Session-Id` header.
+Select **Allow all local MCP clients for this run** and click **Allow** to approve future local client connections automatically.
+This choice lasts until the MCP listener stops or you choose **Help > Reset AI access**.
 After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
-The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by Reset Access Approvals or listener shutdown.
+The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by **Help > Reset AI access** or listener shutdown.
 An invalid, expired, or revoked continuation returns HTTP 403 without opening another dialog; discard it and initialize again for fresh approval.
 There can be at most sixty-four approved clients and one approval dialog in progress.
 The legacy tool `clientId` argument remains accepted for compatibility but does not confer authority or choose the authenticated identity.
 Control grants additionally expire after five minutes and bind to the authenticated principal, session, profile destination, and current preset.
 Preset changes, profile replacement, session removal, grant release, expiry, and access resets invalidate the corresponding queued permits before execution.
-- Notes: Approval-dialog mode is defined but the first endpoint slice denies requests until UI approval is implemented.
 
 ### Token for This Run
 

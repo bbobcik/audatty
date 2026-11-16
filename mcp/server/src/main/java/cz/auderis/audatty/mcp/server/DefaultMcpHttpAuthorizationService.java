@@ -22,7 +22,7 @@ import java.util.Map;
 import java.util.concurrent.Semaphore;
 import java.util.concurrent.atomic.AtomicLong;
 
-/** Listener-scoped principals. Peer addresses describe a prompt but never confer authority. */
+/** Listener-scoped principals and local client admission. */
 @Slf4j
 @Singleton
 final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationService, McpAccessControl {
@@ -37,6 +37,7 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
     private final AtomicLong principalIds = new AtomicLong();
     private final SecureRandom random = new SecureRandom();
     private McpClientIdentity tokenPrincipal;
+    private boolean autoApproveLocalClients;
 
     @Inject
     DefaultMcpHttpAuthorizationService(McpApprovalHandler approvalHandler) {
@@ -53,6 +54,7 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
         generation.incrementAndGet();
         approvals.clear();
         tokenPrincipal = null;
+        autoApproveLocalClients = false;
         log.info("MCP request authority reset");
     }
 
@@ -89,39 +91,58 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
                 return approval != null && approval.identity().isCurrent() ? approval.identity() : null;
             }
         }
-        if (!initialize || !approvalSlot.tryAcquire()) {
+        if (!initialize || !exchange.getRemoteAddress().getAddress().isLoopbackAddress()) {
             return null;
         }
-        try {
-            synchronized (this) {
-                approvals.values().removeIf(approval -> !clock.instant().isBefore(approval.expiresAt()));
-                if (generation.get() != epoch || approvals.size() >= MAX_APPROVED_CLIENTS) {
-                    return null;
-                }
+        synchronized (this) {
+            approvals.values().removeIf(approval -> !clock.instant().isBefore(approval.expiresAt()));
+            if (generation.get() != epoch || approvals.size() >= MAX_APPROVED_CLIENTS) {
+                return null;
             }
-            String clientId = "approved-" + principalIds.incrementAndGet();
+            if (autoApproveLocalClients) {
+                return issueApproval(exchange, epoch, nextClientId(), true);
+            }
+            if (!approvalSlot.tryAcquire()) {
+                return null;
+            }
+        }
+        try {
+            String clientId = nextClientId();
             String description = clientId + " at " + exchange.getRemoteAddress().getAddress().getHostAddress();
-            if (!approvalHandler.approve(description)) {
+            var decision = approvalHandler.approve(description);
+            if (decision == null || decision == McpApprovalHandler.Decision.DENY) {
                 return null;
             }
             synchronized (this) {
                 if (generation.get() != epoch) {
                     return null;
                 }
-                byte[] bytes = new byte[32];
-                random.nextBytes(bytes);
-                String credential = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
-                Instant expires = clock.instant().plus(APPROVAL_LIFETIME);
-                McpClientIdentity identity = new McpClientIdentity(clientId, true,
-                        () -> generation.get() == epoch && clock.instant().isBefore(expires));
-                approvals.put(digest(credential), new Approval(identity, expires));
-                exchange.getResponseHeaders().set(SESSION_HEADER, credential);
-                log.info("MCP client approved clientId={}", clientId);
-                return identity;
+                if (decision == McpApprovalHandler.Decision.ALLOW_FOR_LISTENER_RUN) {
+                    autoApproveLocalClients = true;
+                    log.info("MCP automatic local approval enabled for this listener run clientId={}", clientId);
+                }
+                return issueApproval(exchange, epoch, clientId, false);
             }
         } finally {
             approvalSlot.release();
         }
+    }
+
+    private String nextClientId() {
+        return "approved-" + principalIds.incrementAndGet();
+    }
+
+    private McpClientIdentity issueApproval(HttpExchange exchange, long epoch, String clientId, boolean automatic) {
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String credential = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        Instant expires = clock.instant().plus(APPROVAL_LIFETIME);
+        var identity = new McpClientIdentity(clientId, true,
+                () -> generation.get() == epoch && clock.instant().isBefore(expires));
+        approvals.put(digest(credential), new Approval(identity, expires));
+        exchange.getResponseHeaders().set(SESSION_HEADER, credential);
+        log.info("MCP client approved clientId={} automatic={}", clientId, automatic);
+        return identity;
     }
 
     private static String digest(String credential) {

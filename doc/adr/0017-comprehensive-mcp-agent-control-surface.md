@@ -577,7 +577,9 @@ All current review questions have been answered.
 Saved profiles should expose simple MCP presets rather than a detailed matrix in the first user-facing implementation.
 The implementation may still back those presets with an internal capability matrix.
 
-MCP client consent lasts no longer than one listener run and expires after fifteen minutes in approval mode.
+In approval mode, each client continuation expires after fifteen minutes.
+The approval dialog offers an unchecked option to automatically approve new local client initializations for the current listener run.
+Every admitted client still receives its own continuation and remains subject to profile permissions and terminal-control grants.
 The Help menu should include a `Reset AI access` action that revokes current MCP approval state and requires clients to
 request access again.
 

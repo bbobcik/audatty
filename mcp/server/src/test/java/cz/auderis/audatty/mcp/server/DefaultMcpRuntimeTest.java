@@ -6,6 +6,8 @@ import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.settings.McpSettings;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Path;
@@ -24,6 +26,9 @@ import java.util.concurrent.atomic.AtomicInteger;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
 
+import static cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision.ALLOW_FOR_LISTENER_RUN;
+import static cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision.ALLOW_ONCE;
+import static cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision.DENY;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -70,7 +75,7 @@ class DefaultMcpRuntimeTest {
         var runtime = new DefaultMcpRuntime(
                 new ApplicationSettingsStore(file, new SettingsJsonMapper()),
                 _ -> Map.of("status", "accepted"),
-                new DefaultMcpHttpAuthorizationService(_ -> false),
+                new DefaultMcpHttpAuthorizationService(_ -> DENY),
                 new ObjectMapper());
         String first = "synthetic-ephemeral-token-one";
         String second = "synthetic-ephemeral-token-two";
@@ -105,8 +110,9 @@ class DefaultMcpRuntimeTest {
         assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.RUNNING);
     }
 
-    @Test
-    void approvalContinuationSupportsInitializationNotificationsAndRevocation() throws Exception {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void approvalContinuationSupportsInitializationNotificationsAndRevocation(boolean allowForRun) throws Exception {
         int port;
         try (var reserved = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
             port = reserved.getLocalPort();
@@ -117,7 +123,10 @@ class DefaultMcpRuntimeTest {
                  "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"APPROVAL_DIALOG"}}
                 """.formatted(port));
         var approvals = new AtomicInteger();
-        var authority = new DefaultMcpHttpAuthorizationService(_ -> { approvals.incrementAndGet(); return true; });
+        var authority = new DefaultMcpHttpAuthorizationService(_ -> {
+            approvals.incrementAndGet();
+            return allowForRun ? ALLOW_FOR_LISTENER_RUN : ALLOW_ONCE;
+        });
         var identities = new CopyOnWriteArrayList<McpClientIdentity>();
         var runtime = new DefaultMcpRuntime(new ApplicationSettingsStore(file, new SettingsJsonMapper()), request -> {
             identities.add(McpRequestContext.identity());
@@ -136,19 +145,28 @@ class DefaultMcpRuntimeTest {
             assertThat(post(client, uri, notification, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(202);
             assertThat(identities).hasSize(2);
             assertThat(identities.getFirst()).isSameAs(identities.getLast());
+            var second = post(client, uri, initialize);
+            assertThat(second.statusCode()).isEqualTo(200);
+            assertThat(second.headers().firstValue(DefaultMcpHttpAuthorizationService.SESSION_HEADER))
+                    .hasValueSatisfying(value -> assertThat(value).isNotEqualTo(credential));
+            assertThat(identities.getLast().id()).isNotEqualTo(identities.getFirst().id());
             assertThat(post(client, uri, initialize, "Origin", "http://localhost:" + port).statusCode()).isEqualTo(403);
             assertThat(post(client, URI.create(uri + "/extra"), initialize).statusCode()).isEqualTo(403);
             assertThat(post(client, uri, " ".repeat(McpHttpRequestPolicy.MAX_BODY_BYTES + 1)).statusCode()).isEqualTo(413);
             assertThat(post(client, uri, "not-json").statusCode()).isEqualTo(400);
-            assertThat(approvals).hasValue(1);
+            int initialPromptCount = allowForRun ? 1 : 2;
+            assertThat(approvals).hasValue(initialPromptCount);
             authority.resetApprovals();
             assertThat(identities.getFirst().isCurrent()).isFalse();
             assertThat(post(client, uri, initialize, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(403);
             assertThat(post(client, uri, initialize).statusCode()).isEqualTo(200);
-            assertThat(approvals).hasValue(2);
+            assertThat(approvals).hasValue(initialPromptCount + 1);
             assertThat(Files.readString(file)).doesNotContain(credential);
             runtime.stop();
             assertThat(identities.getLast().isCurrent()).isFalse();
+            runtime.start();
+            assertThat(post(client, uri, initialize).statusCode()).isEqualTo(200);
+            assertThat(approvals).hasValue(initialPromptCount + 2);
         } finally {
             runtime.stop();
         }

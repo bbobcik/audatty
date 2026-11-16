@@ -145,10 +145,10 @@ Internal domain objects must not be serialized directly.
 ## Authorization
 
 `APPROVAL_DIALOG` is the default authorization mode.
-In this mode, an incoming MCP client request causes Audatty to ask the user to approve access.
-Approval lasts until application restart.
-Approved clients are not listed in the UI.
-Approval cannot be revoked without restarting Audatty.
+In this mode, a new local MCP client must initialize to obtain a short-lived continuation.
+The approval dialog asks the user to allow the request and offers optional automatic approval for the current listener run.
+**Help > Reset AI access** revokes active approvals and restores prompting.
+See [ADR 0017](0017-comprehensive-mcp-agent-control-surface.md) for the current authority model.
 
 `TOKEN` mode authorizes requests that present the configured token in the configured HTTP header.
 The token must be redacted everywhere except deliberate UI copy or regeneration actions.

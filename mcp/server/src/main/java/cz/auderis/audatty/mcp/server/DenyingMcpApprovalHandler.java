@@ -14,8 +14,8 @@ public final class DenyingMcpApprovalHandler implements McpApprovalHandler {
      * {@inheritDoc}
      */
     @Override
-    public boolean approve(String remoteAddress) {
-        log.warn("MCP approval denied by default handler remoteAddress={}", remoteAddress);
-        return false;
+    public Decision approve(String clientDescription) {
+        log.warn("MCP approval denied by default handler client={}", clientDescription);
+        return Decision.DENY;
     }
 }
