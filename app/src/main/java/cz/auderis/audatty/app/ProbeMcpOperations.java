@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpProbeComparison;
+import java.util.Objects;
 import com.google.inject.Inject;
 import cz.auderis.audatty.mcp.api.McpOperations;
 import cz.auderis.audatty.mcp.api.McpProbeDefinitionSummary;
@@ -49,7 +51,10 @@ final class ProbeMcpOperations implements McpOperations {
     private static final long MAX_RETAINED_BYTES = 256 * 1024L;
     private static final Duration RETENTION = Duration.ofMinutes(15);
 
-    private record RetainedProbe(McpProbeRunResult result, Instant expiresAt, long bytes, McpClientIdentity client) {}
+    private record RetainedProbe(McpProbeRunResult result, Instant observedAt, Instant expiresAt, long bytes,
+                                 McpClientIdentity client, AppMcpProfileAuthority.Permit permit) {}
+
+    record ProbeEvidence(McpProbeComparison.Observation observation, Map<String, String> fields) {}
 
     private final LinkedHashMap<String, RetainedProbe> results = new LinkedHashMap<>();
     private final Clock clock;
@@ -113,61 +118,89 @@ final class ProbeMcpOperations implements McpOperations {
     McpProbeRunResult runProbe(McpProbeRunRequest request) {
         String operationId = UUID.randomUUID().toString();
         if (!McpRequestContext.permitsControl()) {
-            return new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, "", "",
-                    "NOT_RUN", null, null, 0, 0, Map.of());
+            return rejected(operationId, "", "", "CAPABILITY_DENIED");
         }
-        McpClientIdentity client = McpRequestContext.identity();
-        log.info("MCP probe run tool invoked operationId={} profileId={} probeId={} clientId={}",
-                operationId,
-                request.profileId(),
-                request.probeId(),
-                client.id());
-        Optional<SshProbeDefinition> definition = probe(request.probeId());
-        if (definition.isEmpty()) {
-            return new McpProbeRunResult(false, "PROBE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of());
+        var client = McpRequestContext.identity();
+        var plan = prepare(request, client, operationId);
+        return plan.rejected() == null ? runPrepared(plan, client) : plan.rejected();
+    }
+
+    @McpTool(name = "probes.compare", description = "Compare one named probe on two explicitly selected profiles.",
+            title = "Compare probe results", readOnlyHint = false, destructiveHint = false,
+            idempotentHint = false, openWorldHint = true)
+    McpProbeComparison.Result compare(McpProbeComparison.Request request) {
+        if (!McpRequestContext.permitsControl() || Objects.equals(request.leftProfileId(), request.rightProfileId())) {
+            return unavailableComparison();
         }
-        Optional<SavedServerProfile> profile = profile(request.profileId());
-        if (profile.isEmpty()) {
-            return new McpProbeRunResult(false, "PROFILE_NOT_FOUND", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of());
+        var client = McpRequestContext.identity();
+        var left = prepare(new McpProbeRunRequest(request.leftProfileId(), request.probeId(), ""), client, UUID.randomUUID().toString());
+        var right = prepare(new McpProbeRunRequest(request.rightProfileId(), request.probeId(), ""), client, UUID.randomUUID().toString());
+        if (left.rejected() != null || right.rejected() != null || !left.permit().isCurrent() || !right.permit().isCurrent()) {
+            return unavailableComparison();
         }
-        if (!profile.get()
-                    .mcpAccessPreset()
-                    .allowsProbes()) {
-            return new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of());
+        var first = runPrepared(left, client);
+        Instant firstAt = clock.instant();
+        var second = runPrepared(right, client);
+        Instant secondAt = clock.instant();
+        if (!left.permit().isCurrent() || !right.permit().isCurrent()) return unavailableComparison();
+        return McpProbeCompareService.compare(first, firstAt, second, secondAt);
+    }
+
+    private static McpProbeComparison.Result unavailableComparison() {
+        return new McpProbeComparison.Result("UNAVAILABLE", null, null, List.of());
+    }
+
+    private ProbePlan prepare(McpProbeRunRequest request, McpClientIdentity client, String operationId) {
+        var definition = probe(request.probeId());
+        var profile = profile(request.profileId());
+        String rejection = definition.isEmpty() ? "PROBE_NOT_FOUND" : profile.isEmpty() ? "PROFILE_NOT_FOUND"
+                : !profile.orElseThrow().mcpAccessPreset().allowsProbes() ? "CAPABILITY_DENIED" : "";
+        if (!rejection.isEmpty()) {
+            return ProbePlan.reject(rejected(operationId, request.profileId(), request.probeId(), rejection));
         }
-        Optional<SshConnectionParameters> parameters = connectionParameters(profile.get());
+        var target = profile.orElseThrow();
+        var parameters = connectionParameters(target);
         if (parameters.isEmpty()) {
-            return new McpProbeRunResult(false, "AUTHENTICATION_UNAVAILABLE", operationId, request.profileId(), request.probeId(),
-                    "NOT_RUN", null, null, 0, 0, Map.of());
+            return ProbePlan.reject(rejected(operationId, request.profileId(), request.probeId(), "AUTHENTICATION_UNAVAILABLE"));
         }
-        var permit = registry.permitProfile(profile.get().id(), client);
+        var permit = registry.permitProfile(target.id(), client);
         if (permit == null || !permit.isCurrent()
-                || !permit.profile().target().matches(profile.get().host(), profile.get().port(), profile.get().username())
+                || !permit.profile().target().matches(target.host(), target.port(), target.username())
                 || !permit.profile().target().preset().allowsProbes()) {
-            return new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, "", "",
-                    "NOT_RUN", null, null, 0, 0, Map.of());
+            return ProbePlan.reject(rejected(operationId, "", "", "CAPABILITY_DENIED"));
         }
+        return new ProbePlan(operationId, target.id(), definition.orElseThrow(), parameters.orElseThrow(), permit, null);
+    }
+
+    private McpProbeRunResult runPrepared(ProbePlan plan, McpClientIdentity client) {
+        if (!plan.permit().isCurrent()) return rejected(plan.id(), "", "", "CAPABILITY_DENIED");
+        log.info("MCP probe run tool invoked operationId={} profileId={} probeId={} clientId={}",
+                plan.id(), plan.profileId(), plan.definition().id(), client.id());
         try {
-            SshProbeResult result = probeExecutor.execute(parameters.get(), definition.get(), permit::isCurrent);
-            if (!permit.isCurrent()) {
-                return new McpProbeRunResult(false, "CAPABILITY_DENIED", operationId, "", "",
-                        "NOT_RUN", null, null, 0, 0, Map.of());
-            }
-            return remember(toMcpResult(operationId, profile.get().id(), result), client);
-        } catch (IOException exception) {
-            log.warn("MCP probe failed operationId={} profileId={} probeId={}", operationId, request.profileId(), request.probeId(), exception);
-            return remember(new McpProbeRunResult(false, "PROBE_FAILED", operationId, request.profileId(), request.probeId(),
-                    "FAILED", null, null, 0, 0, Map.of("error", exception.getClass()
-                                                                         .getSimpleName())), client);
+            SshProbeResult result = probeExecutor.execute(plan.parameters(), plan.definition(), plan.permit()::isCurrent);
+            if (!plan.permit().isCurrent()) return rejected(plan.id(), "", "", "CAPABILITY_DENIED");
+            return remember(toMcpResult(plan.id(), plan.profileId(), result), client, plan.permit());
+        } catch (IOException failure) {
+            log.warn("MCP probe failed operationId={} profileId={} probeId={} reason={}",
+                    plan.id(), plan.profileId(), plan.definition().id(), failure.getClass().getSimpleName());
+            if (!plan.permit().isCurrent()) return rejected(plan.id(), "", "", "CAPABILITY_DENIED");
+            return remember(new McpProbeRunResult(false, "PROBE_FAILED", plan.id(), plan.profileId(), plan.definition().id(),
+                    "FAILED", null, null, 0, 0, Map.of("error", failure.getClass().getSimpleName())), client, plan.permit());
         }
     }
 
-    /**
-     * Converts the current state into the to summary representation.
-     */
+    private static McpProbeRunResult rejected(String id, String profile, String probe, String reason) {
+        return new McpProbeRunResult(false, reason, id, profile, probe, "NOT_RUN", null, null, 0, 0, Map.of());
+    }
+
+    private record ProbePlan(String id, String profileId, SshProbeDefinition definition,
+                             SshConnectionParameters parameters, AppMcpProfileAuthority.Permit permit,
+                             McpProbeRunResult rejected) {
+        static ProbePlan reject(McpProbeRunResult rejection) {
+            return new ProbePlan("", "", null, null, null, rejection);
+        }
+    }
+
     @McpTool(
             name = "probes.result.read",
             description = "Read a previously returned probe result by operation ID.",
@@ -268,7 +301,8 @@ final class ProbeMcpOperations implements McpOperations {
                 result.parsedFields());
     }
 
-    private synchronized McpProbeRunResult remember(McpProbeRunResult result, McpClientIdentity client) {
+    private synchronized McpProbeRunResult remember(McpProbeRunResult result, McpClientIdentity client,
+                                                    AppMcpProfileAuthority.Permit permit) {
         Instant now = clock.instant();
         expire(now);
         long bytes = retainedBytes(result);
@@ -278,7 +312,7 @@ final class ProbeMcpOperations implements McpOperations {
         while (results.size() >= MAX_RETAINED_RESULTS || retainedBytes + bytes > MAX_RETAINED_BYTES) {
             retainedBytes -= results.pollFirstEntry().getValue().bytes();
         }
-        results.put(result.operationId(), new RetainedProbe(result, now.plus(RETENTION), bytes, client));
+        results.put(result.operationId(), new RetainedProbe(result, now, now.plus(RETENTION), bytes, client, permit));
         retainedBytes += bytes;
         return result;
     }
@@ -286,7 +320,15 @@ final class ProbeMcpOperations implements McpOperations {
     private synchronized McpProbeRunResult retained(String operationId, McpClientIdentity client) {
         expire(clock.instant());
         RetainedProbe probe = results.get(operationId);
-        return probe == null || probe.client() != client ? null : probe.result();
+        return probe == null || probe.client() != client || !probe.permit().isCurrent() ? null : probe.result();
+    }
+
+    synchronized Optional<ProbeEvidence> readRetainedObservation(String operationId, McpClientIdentity client) {
+        expire(clock.instant());
+        var probe = results.get(operationId);
+        if (probe == null || probe.client() != client || !probe.permit().isCurrent()) return Optional.empty();
+        return Optional.of(new ProbeEvidence(McpProbeCompareService.observation(probe.result(), probe.observedAt()),
+                probe.result().accepted() ? probe.result().parsedFields() : Map.of()));
     }
 
     private void expire(Instant now) {

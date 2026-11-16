@@ -39,6 +39,23 @@ class ProbeMcpOperationsTest {
     @TempDir
     Path tempDir;
 
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "server-1, server-1, whoami",
+            "server-1, hidden, whoami",
+            "server-1, hidden, unavailable-probe"
+    })
+    void rejectsInvalidPairsBeforeOpeningEitherTarget(String left, String right, String probe) throws Exception {
+        var store = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);
+        var executor = new RecordingProbeExecutor();
+        var operations = new ProbeMcpOperations(store, executor, authority(McpAccessPreset.CONTROL_AND_PROBES));
+        var agent = new cz.auderis.audatty.mcp.api.McpClientIdentity("fixture", true, () -> true);
+        var result = McpRequestContext.call(agent, () -> operations.compare(
+                new cz.auderis.audatty.mcp.api.McpProbeComparison.Request(left, right, probe)));
+        assertThat(result.status()).isEqualTo("UNAVAILABLE");
+        assertThat(executor.lastParameters).isNull();
+    }
+
     @Test
     void shouldEvictOldAndExpiredResults() throws Exception {
         ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);

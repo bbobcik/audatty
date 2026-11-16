@@ -32,3 +32,10 @@ The disposable fixture installs `/opt/audatty-dev/runner.py` and exposes only th
 A dedicated workspace and environment carry across recipe calls, with a private agent history location for the instance.
 The development job dialog shows status and allows local stop or review of a bounded result.
 If the transport ends before an exit record, the job reports an unknown outcome and preserves its operation ID.
+
+### Paired probe comparison
+
+`probes.compare` accepts two distinct, explicitly selected saved profile IDs and one fixed catalog probe ID.
+It prepares both targets before opening either connection and rechecks each target before its probe runs.
+The comparison returns changed typed fields, source, and observation timestamps.
+Missing, timed-out, or non-comparable observations contain no field diff.
