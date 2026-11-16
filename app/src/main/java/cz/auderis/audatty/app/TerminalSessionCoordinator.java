@@ -180,18 +180,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         });
         terminalPanel.addSemanticEventListener(this::handleTerminalSemanticEvent);
         terminalPanel.addFocusStateListener(semanticModel::recordTerminalFocus);
-        terminalPanel.addKeyListener(new java.awt.event.KeyAdapter() {
-            @Override public void keyPressed(java.awt.event.KeyEvent event) { acknowledgeShellTimeout(); }
-        });
-        var mouse = new java.awt.event.MouseAdapter() {
-            @Override public void mousePressed(java.awt.event.MouseEvent event) { acknowledgeShellTimeout(); }
-            @Override public void mouseMoved(java.awt.event.MouseEvent event) { acknowledgeShellTimeout(); }
-            @Override public void mouseDragged(java.awt.event.MouseEvent event) { acknowledgeShellTimeout(); }
-            @Override public void mouseWheelMoved(java.awt.event.MouseWheelEvent event) { acknowledgeShellTimeout(); }
-        };
-        terminalPanel.addMouseListener(mouse);
-        terminalPanel.addMouseMotionListener(mouse);
-        terminalPanel.addMouseWheelListener(mouse);
         terminalPanel.addPasteActivityListener(activity -> semanticModel.recordLocalActivity(
                 SessionLocalActivityType.PASTE,
                 "terminal-panel",
@@ -269,11 +257,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return currentState == SshConnectionState.CONNECTED && shellTimeout.held(timeoutNow());
     }
 
-    void acknowledgeShellTimeout() {
-        var owner = SwingUtilities.getWindowAncestor(terminalPanel);
-        if (owner == null || !owner.isFocused() || !terminalPanel.isFocusOwner()) return;
-        if (!lastAlternateScreen) shellTimeout.acknowledgeDirect(timeoutNow(), timeoutSettings);
-        else {
+    private void acknowledgeShellTimeout() {
+        if (!lastAlternateScreen) {
+            if (shellTimeout.acknowledgeDirect(timeoutNow(), timeoutSettings)) {
+                log.info("Shell timeout warning acknowledged sessionId={} source=terminal-keyboard", timeoutSessionId());
+            }
+        } else {
             shellTimeout.recordTmuxActivity();
             acknowledgeTmuxPane();
         }
@@ -318,7 +307,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (candidate == null || attempt == null || attempt.handle == null || attempt.terminalSignalled()) return;
         shellTimeout.markAttempted(candidate);
         var request = beginHold(candidate);
-        if (!writeHoldKey(attempt, request, HOLD_PROBE)) endHold("The session could not queue a hold. Try again at the next Bash prompt.");
+        if (writeHoldKey(attempt, request, HOLD_PROBE)) {
+            log.info("Shell timeout hold probe queued sessionId={} prompt={}", timeoutSessionId(), candidate.prompt());
+        } else {
+            endHold("The session could not queue a hold. Try again at the next Bash prompt.");
+        }
     }
 
     private HoldRequest beginHold(ShellTimeoutSignal candidate) {
@@ -360,7 +353,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 if (holdDispatched) {
                     shellTimeout.markHeld(signal, timeoutNow());
                     endHold("");
-                    log.info("Shell timeout hold started");
+                    log.info("Shell timeout hold started sessionId={}", timeoutSessionId());
                 }
             }
             case LEAVE -> {
@@ -375,7 +368,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         holdWatchdog.stop();
         terminalPanel.setLocalInputBlocked(false);
         shellTimeoutDiagnostic = message;
-        if (!message.isEmpty()) log.info("Shell timeout hold: {}", message);
+        if (!message.isEmpty()) log.info("Shell timeout hold sessionId={}: {}", timeoutSessionId(), message);
     }
 
     long armedTmuxPanes() {
@@ -416,7 +409,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 SshTmuxTimeout.acknowledge(timeoutSettings.warningSeconds(), fixedTimeoutSeconds()),
                 () -> attempt == currentAttempt, reply -> {
                     tmuxAcknowledgementPending = false;
-                    if (reply.status() == SshTmuxTimeout.Status.ACKNOWLEDGED) shellTimeout.markAcknowledged(reply.prompt());
+                    if (reply.status() == SshTmuxTimeout.Status.ACKNOWLEDGED) {
+                        shellTimeout.markAcknowledged(reply.prompt());
+                        log.info("Tmux timeout warning acknowledged sessionId={} source=terminal-keyboard", timeoutSessionId());
+                    }
                 });
     }
 
@@ -455,7 +451,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                             timeoutSettings.holdSeconds(), timeoutNow());
                 }
                 endHold("");
-                log.info("Tmux shell timeout hold started");
+                log.info("Tmux shell timeout hold started sessionId={}", timeoutSessionId());
             }
             case REJECTED -> endHold("Bash declined the tmux hold. Finish or clear the draft before trying again.");
             case CLIENT_PRESENT -> endHold("Another tmux client can access the pane. Close the other client before requesting a hold.");
@@ -513,6 +509,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     private long timeoutNow() {
         return TimeUnit.NANOSECONDS.toSeconds(monotonicNanos.getAsLong() - timeoutClockOrigin);
+    }
+
+    private String timeoutSessionId() {
+        return semanticModel.snapshot().identity().map(SessionIdentity::sessionId).orElse("");
     }
 
     List<CommandRanges.Block> commandRanges() {
@@ -1515,7 +1515,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             if (source != TerminalInputSource.TERMINAL_REPLY) {
                 invalidateMcpCommand();
             }
-            return writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
+            boolean accepted = writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
+            if (accepted && source == TerminalInputSource.KEYBOARD) acknowledgeShellTimeout();
+            return accepted;
         });
     }
 

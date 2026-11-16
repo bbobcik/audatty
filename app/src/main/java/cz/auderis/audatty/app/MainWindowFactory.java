@@ -4806,14 +4806,9 @@ public final class MainWindowFactory {
         for (var session : sessions) {
             var warning = session.isRetiring() ? null : session.coordinator.shellTimeoutWarning();
             boolean foreground = session.terminalPanel.isShowing() && session.terminalPanel.isFocusOwner();
-            if (warning == null) {
-                session.timeoutWarningInBackground = false;
-            } else if (session.timeoutWarning == null && !foreground) {
-                session.timeoutWarningInBackground = true;
-                if (!displayAsleep && session.coordinator.shellTimeoutSettings().backgroundSound()) sound.play();
-            } else if (session.timeoutWarningInBackground && foreground) {
-                session.timeoutWarningInBackground = false;
-                session.coordinator.acknowledgeShellTimeout();
+            if (warning != null && session.timeoutWarning == null && !foreground && !displayAsleep
+                    && session.coordinator.shellTimeoutSettings().backgroundSound()) {
+                sound.play();
             }
             boolean alarmWasShown = warning != null && session.timeoutWarning != null;
             if (!session.isRetiring() && (alarmWasShown
@@ -4838,7 +4833,8 @@ public final class MainWindowFactory {
                 session.armedTmuxPanes = armed;
                 session.view().setShellTimeout(warning == null ? null : warning.text(),
                         warning == null ? null : ShellTimeout.describe(warning)
-                                + (armed > 0 ? " · " + ShellTimeout.describeArmed(armed) : ""));
+                                + (armed > 0 ? " · " + ShellTimeout.describeArmed(armed) : ""),
+                        warning == null ? null : ShellTimeoutIndicator.icon(warning));
             }
             if (changed || holdChanged || !message.equals(session.shellTimeoutDiagnostic)) {
                 boolean diagnosticChanged = !message.equals(session.shellTimeoutDiagnostic);

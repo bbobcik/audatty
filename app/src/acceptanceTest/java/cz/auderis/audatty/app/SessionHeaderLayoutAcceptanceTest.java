@@ -34,7 +34,7 @@ class SessionHeaderLayoutAcceptanceTest {
                     null, 14, null, null, null, null, java.awt.Color.ORANGE, 7, null, 0, 2));
             var view = new SessionTerminalView("db", terminal);
             view.setAppearance(new SessionAppearance("PROD", true));
-            view.setShellTimeout("02:00", "Shell timeout in 02:00");
+            view.setShellTimeout("02:00", "Shell timeout in 02:00", WorkspaceIcon.ALARM);
             view.setTools(List.of(new SessionTerminalView.Tool("Reconnect", "", WorkspaceIcon.RECONNECT, () -> true, () -> {})));
             if (presenting) {
                 var actions = new EnumMap<PresentationKeystrokeMode, Action>(PresentationKeystrokeMode.class);

@@ -49,12 +49,18 @@ final class ShellTimeout {
         }
     }
 
-    record Countdown(String pane, String text) {
+    enum Protection { NONE, ARMED, ACKNOWLEDGED }
+
+    record Countdown(String pane, String text, Protection protection) {
     }
 
     record Warning(List<Countdown> panes) {
         String text() {
             return panes.getFirst().text();
+        }
+
+        Protection protection() {
+            return panes.getFirst().protection();
         }
     }
 
@@ -113,25 +119,45 @@ final class ShellTimeout {
                 .filter(prompt -> includeDirect || !prompt.signal.direct())
                 .filter(prompt -> isWarning(prompt, now, policy))
                 .sorted(Comparator.comparingLong(prompt -> prompt.remaining(now, policy)))
-                .map(prompt -> new Countdown(prompt.signal.pane(), format(prompt.remaining(now, policy))))
+                .map(prompt -> new Countdown(prompt.signal.pane(), format(prompt.remaining(now, policy)), protection(prompt, policy)))
                 .toList();
         return panes.isEmpty() ? null : new Warning(panes);
     }
 
     static String describe(Warning warning) {
         return warning.panes().stream()
-                .map(pane -> ("-".equals(pane.pane()) ? "Shell timeout" : "Pane " + pane.pane()) + " in " + pane.text())
+                .map(pane -> ("-".equals(pane.pane()) ? "Shell timeout" : "Pane " + pane.pane()) + " in " + pane.text()
+                        + switch (pane.protection()) {
+                            case ARMED -> " · Automatic hold armed";
+                            case ACKNOWLEDGED -> " · Warning acknowledged by keyboard input";
+                            case NONE -> "";
+                        })
                 .collect(java.util.stream.Collectors.joining(" · "));
+    }
+
+    private Protection protection(Prompt prompt, ShellTimeoutSettings policy) {
+        if (!matchesAction(prompt.signal, policy)) return Protection.NONE;
+        boolean automatic = policy.hold() != ShellTimeoutSettings.Hold.OFF;
+        if (prompt.signal.direct()) {
+            if (!automatic) return Protection.NONE;
+            if (prompt.acknowledged) return Protection.ACKNOWLEDGED;
+            return prompt.attempted || automaticConsumed ? Protection.NONE : Protection.ARMED;
+        }
+        if (!policy.protectDetachedTmux()) return Protection.NONE;
+        if (prompt.acknowledged) return Protection.ACKNOWLEDGED;
+        return prompt.armed || automatic && !prompt.attempted && mayArm(prompt.signal) ? Protection.ARMED : Protection.NONE;
     }
 
     static String describeArmed(long panes) {
         return "Detached hold armed for " + panes + (panes == 1 ? " tmux pane" : " tmux panes");
     }
 
-    void acknowledgeDirect(long now, ShellTimeoutSettings policy) {
+    boolean acknowledgeDirect(long now, ShellTimeoutSettings policy) {
         automaticConsumed = false;
         var prompt = directPrompt();
-        if (prompt != null && isWarning(prompt, now, policy)) prompt.acknowledged = true;
+        if (prompt == null || prompt.acknowledged || !isWarning(prompt, now, policy)) return false;
+        prompt.acknowledged = true;
+        return true;
     }
 
     void recordTmuxActivity() {

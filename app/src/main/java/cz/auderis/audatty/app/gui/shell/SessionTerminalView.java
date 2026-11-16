@@ -251,9 +251,10 @@ public final class SessionTerminalView extends JPanel {
         };
     }
 
-    public void setShellTimeout(String countdown, String description) {
+    public void setShellTimeout(String countdown, String description, WorkspaceIcon icon) {
         boolean visible = countdown != null;
         timeout.setText(countdown);
+        timeout.setIcon(icon);
         timeout.setToolTipText(description);
         timeout.getAccessibleContext().setAccessibleName(description);
         timeout.setVisible(visible);

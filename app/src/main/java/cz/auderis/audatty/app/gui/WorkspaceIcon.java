@@ -15,7 +15,7 @@ public enum WorkspaceIcon implements Icon {
     ADD_SERVER(0x218051), ADD_GROUP(0x927020), DUPLICATE(0x3469A5), UP(0x555F6F), DOWN(0x555F6F), REMOVE(0xB3342C),
     RECONNECT(0x218051), DISCONNECT(0xB3342C), EDIT(0x3469A5), KEY(0x927020), INSPECT(0x3469A5), CLOSE(0xB3342C),
     MOVE_WINDOW(0x3469A5),
-    ALARM(0x927020),
+    ALARM(0x927020), ALARM_ARMED(0x218051), ALARM_ACKNOWLEDGED(0xB3342C),
     KEYBOARD_ACTIVE(0x218051), KEYBOARD_IDLE(0x687789), KEYBOARD_OFF(0x687789),
     INPUT_KEYBOARD_DISABLED(0xAD6817), INPUT_MOUSE_DISABLED(0xAD6817), INPUT_ALL_DISABLED(0xB3342C),
     READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
@@ -37,13 +37,15 @@ public enum WorkspaceIcon implements Icon {
             g.setColor(component == null || component.isEnabled() ? color : new Color(0x9AA2AC));
             g.setStroke(new BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             switch (this) {
-                case ALARM -> {
+                case ALARM, ALARM_ARMED, ALARM_ACKNOWLEDGED -> {
                     g.drawOval(3, 3, 10, 10);
                     g.drawPolyline(new int[]{8, 8, 10}, new int[]{5, 8, 9}, 3);
                     g.drawLine(2, 4, 5, 1);
                     g.drawLine(11, 1, 14, 4);
                     g.drawLine(5, 12, 3, 15);
                     g.drawLine(11, 12, 13, 15);
+                    if (this == ALARM_ARMED) g.fillOval(10, 10, 5, 5);
+                    if (this == ALARM_ACKNOWLEDGED) g.drawLine(3, 13, 13, 3);
                 }
                 case KEYBOARD_ACTIVE, KEYBOARD_IDLE, KEYBOARD_OFF, INPUT_KEYBOARD_DISABLED -> {
                     g.drawRoundRect(1, 4, 14, 8, 2, 2);

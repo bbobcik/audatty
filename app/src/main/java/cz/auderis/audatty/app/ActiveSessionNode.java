@@ -36,7 +36,6 @@ final class ActiveSessionNode {
     CommandEditorDialog commandEditor;
     volatile String remoteTitle = "";
     ShellTimeout.Warning timeoutWarning;
-    boolean timeoutWarningInBackground;
     boolean shellHoldAvailable;
     boolean shellHeld;
     long armedTmuxPanes;

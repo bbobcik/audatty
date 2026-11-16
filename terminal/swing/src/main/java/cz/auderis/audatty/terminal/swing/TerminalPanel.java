@@ -674,7 +674,7 @@ public final class TerminalPanel extends JComponent {
             Object value = clipboard().getData(DataFlavor.stringFlavor);
             if (value instanceof String text) {
                 emitPasteText(text, () -> inputMode.allowsPaste(source),
-                        bytes -> emitInput(TerminalInputSource.OTHER, bytes));
+                        bytes -> emitInput(source, bytes));
             }
         } catch (UnsupportedFlavorException | IOException | IllegalStateException exception) {
             log.warn("Terminal paste failed", exception);

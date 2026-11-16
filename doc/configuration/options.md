@@ -553,8 +553,11 @@ Private key paths and startup command contents are hidden in the explanation.
 - Audatty uses the desktop beep when the file is absent or cannot be played.
 - **Automatic hold** defaults to **Off**.
 - **On Display Sleep** requests a hold when the desktop reports the display is off and the shell has a known deadline.
-- **When Unattended** requests a hold in the final five seconds after the alarm appears, unless the operator acknowledged the warning by returning to the session or using the foreground terminal.
-- AudaTTY makes one automatic attempt until the operator returns.
+- **When Unattended** requests a hold in the final five seconds before expiry, unless the foreground terminal has accepted keyboard input since the warning began.
+- Changing focus or using the mouse leaves automatic protection armed.
+- The countdown alarm is green while an automatic hold is armed, red after keyboard acknowledgement, and amber when neither state applies.
+- In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
+- AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
 - **Session > Hold Shell** explicitly requests a hold at an empty Bash prompt.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.

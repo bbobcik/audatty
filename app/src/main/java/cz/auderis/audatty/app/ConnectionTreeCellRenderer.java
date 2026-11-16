@@ -1,7 +1,6 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.TagDefinition;
-import cz.auderis.audatty.app.gui.WorkspaceIcon;
 
 import javax.swing.Icon;
 import javax.swing.JTree;
@@ -70,7 +69,7 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
                     details.isEmpty() ? "Tags: " : " · Tags: ", ""));
         }
         if (userObject instanceof ActiveSessionNode session && session.timeoutWarning != null) {
-            setIcon(beside(getIcon(), WorkspaceIcon.ALARM));
+            setIcon(beside(getIcon(), ShellTimeoutIndicator.icon(session.timeoutWarning)));
         }
         setToolTipText(details.isEmpty() ? null : details);
         return component;

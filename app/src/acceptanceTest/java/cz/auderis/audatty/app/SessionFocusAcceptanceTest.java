@@ -1,11 +1,13 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JLabel;
@@ -29,6 +31,57 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionFocusAcceptanceTest {
     @TempDir Path home;
+
+    private enum ReturnToTerminal { FOCUS_RESTORED, EXPLICIT_ACTIVATION, MOUSE_ACTIVITY, KEYBOARD_ACTIVITY }
+
+    @ParameterizedTest
+    @EnumSource(ReturnToTerminal.class)
+    void onlyTerminalKeyboardInputAcknowledgesTheTimeoutWarning(ReturnToTerminal returned) throws Exception {
+        var writes = new ConcurrentLinkedQueue<String>();
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> session(1, writes))) {
+            app.open("gateway");
+            await(() -> ready(app).size() == 1);
+            var session = edt(() -> ready(app).getFirst());
+            edt(() -> {
+                app.frame.toFront();
+                app.factory.connectionTree.requestFocusInWindow();
+                session.coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(
+                        ShellTimeoutSettings.Source.FROM_SHELL, 0, 9,
+                        ShellTimeoutSettings.Hold.WHEN_UNATTENDED, 900, "default", false, false));
+            });
+            await(() -> focusOwner() == app.factory.connectionTree);
+            edt(() -> reportShellTimeout(session, "prompt;-;-;bash;1;10;900;default"));
+            await(() -> session.timeoutWarning != null);
+            edt(() -> assertTimeoutIndicator(app, session, cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ARMED,
+                    "Automatic hold armed"));
+            if (returned == ReturnToTerminal.EXPLICIT_ACTIVATION) {
+                edt(() -> app.factory.activateSession(session, true));
+            } else {
+                edt(() -> { session.terminalPanel.requestFocusInWindow(); });
+            }
+            await(() -> focusOwner() == session.terminalPanel);
+            if (returned == ReturnToTerminal.MOUSE_ACTIVITY) {
+                edt(() -> {
+                    var terminal = session.terminalPanel;
+                    terminal.dispatchEvent(new MouseEvent(terminal, MouseEvent.MOUSE_MOVED,
+                            System.currentTimeMillis(), 0, 15, 15, 0, false));
+                    clickWithMouse(terminal);
+                });
+            }
+            if (returned == ReturnToTerminal.KEYBOARD_ACTIVITY) {
+                edt(() -> sendKey(KeyEvent.KEY_TYPED, KeyEvent.VK_UNDEFINED, 0, 'x'));
+                await(() -> writes.contains("1:x"));
+                await(() -> timeoutLabel(session).getIcon() == cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ACKNOWLEDGED);
+                edt(() -> assertTimeoutIndicator(app, session, cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ACKNOWLEDGED,
+                        "Warning acknowledged by keyboard input"));
+                await(() -> session.timeoutWarning != null && "00:05".equals(session.timeoutWarning.text()));
+                assertThat(edt(session.coordinator::canHoldShell)).isTrue();
+                assertThat(writes).doesNotContain("1:\u001b[983~");
+            } else {
+                await(() -> writes.contains("1:\u001b[983~"));
+            }
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -184,6 +237,40 @@ class SessionFocusAcceptanceTest {
         var tree = app.factory.connectionTree;
         TreeCellRenderer renderer = tree.getCellRenderer();
         return (JLabel) renderer.getTreeCellRendererComponent(tree, app.factory.findNode(session), false, false, true, 0, false);
+    }
+
+    private static JLabel timeoutLabel(ActiveSessionNode session) {
+        return children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                .filter(label -> label.getText() != null && label.getText().matches("[0-9]{2,}:[0-9]{2}"))
+                .findFirst().orElseThrow();
+    }
+
+    private static void assertTimeoutIndicator(GuiWorkspaceFixture app, ActiveSessionNode session,
+                                               cz.auderis.audatty.app.gui.WorkspaceIcon icon, String description) {
+        assertThat(timeoutLabel(session).getIcon()).isSameAs(icon);
+        assertThat(timeoutLabel(session).getToolTipText()).contains(description);
+        var row = sessionRow(app, session);
+        assertThat(row.getAccessibleContext().getAccessibleName()).contains(description);
+        var rowIcon = row.getIcon();
+        int offset = rowIcon.getIconWidth() - icon.getIconWidth();
+        int top = (rowIcon.getIconHeight() - icon.getIconHeight()) / 2;
+        var full = new java.awt.image.BufferedImage(rowIcon.getIconWidth(), rowIcon.getIconHeight(),
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var swatch = new java.awt.image.BufferedImage(icon.getIconWidth(), icon.getIconHeight(),
+                java.awt.image.BufferedImage.TYPE_INT_ARGB);
+        var fullGraphics = full.createGraphics();
+        var swatchGraphics = swatch.createGraphics();
+        try {
+            rowIcon.paintIcon(row, fullGraphics, 0, 0);
+            icon.paintIcon(row, swatchGraphics, 0, 0);
+        } finally {
+            fullGraphics.dispose();
+            swatchGraphics.dispose();
+        }
+        int width = icon.getIconWidth();
+        int height = icon.getIconHeight();
+        assertThat(full.getRGB(offset, top, width, height, null, 0, width))
+                .containsExactly(swatch.getRGB(0, 0, width, height, null, 0, width));
     }
 
     private static List<ActiveSessionNode> ready(GuiWorkspaceFixture app) {
