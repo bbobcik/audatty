@@ -34,10 +34,17 @@ class McpStagedCommandAcceptanceTest {
     @Test
     void stagesLocallyAndSendsTheReviewedCommandToTheOriginalTab() throws Exception {
         var sent = new CopyOnWriteArrayList<String>();
+        var releaseWrite = new java.util.concurrent.CountDownLatch(1);
         var keyPair = KeyPairGenerator.getInstance("Ed25519").generateKeyPair();
         try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
             @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
-            @Override public void write(byte[] bytes) {
+            @Override public void write(byte[] bytes) throws java.io.IOException {
+                try {
+                    if (!releaseWrite.await(3, java.util.concurrent.TimeUnit.SECONDS)) throw new java.io.IOException("Test writer blocked");
+                } catch (InterruptedException failure) {
+                    Thread.currentThread().interrupt();
+                    throw new java.io.IOException(failure);
+                }
                 sent.add(parameters.host() + ":" + new String(bytes, StandardCharsets.UTF_8));
             }
             @Override public void resize(TerminalSize size) {}
@@ -73,9 +80,17 @@ class McpStagedCommandAcceptanceTest {
             edt(() -> children(editor).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
                     .findFirst().orElseThrow().setText("printf reviewed"));
             app.answer(editor, "Run Reviewed Command");
+            try {
+                await(() -> registry.stagedCommands().read(result.proposalId(), agent).status()
+                        == McpStagedCommand.Status.QUEUED);
+            } finally {
+                releaseWrite.countDown();
+            }
             await(() -> registry.stagedCommands().read(result.proposalId(), agent).status()
                     == McpStagedCommand.Status.SUBMITTED);
             assertThat(sent).containsExactly("gateway.example.test:printf reviewed\r");
+            await(() -> children(editor).filter(javax.swing.JLabel.class::isInstance).map(javax.swing.JLabel.class::cast)
+                    .anyMatch(label -> "Command sent.".equals(label.getText())));
         }
     }
 }

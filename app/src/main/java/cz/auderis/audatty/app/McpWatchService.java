@@ -56,7 +56,7 @@ final class McpWatchService {
                 event.source(), event.confidence(), event.evidence());
         journal.events.addLast(item);
         if (journal.events.size() > 64) journal.events.removeFirst();
-        if (item.kind() == Kind.COMPLETED || item.kind() == Kind.DISCONNECTED) journal.terminal = item;
+        if (item.kind() != Kind.OPERATOR_ATTENTION) journal.terminal = item;
         notifyAll();
     }
 
@@ -94,14 +94,27 @@ final class McpWatchService {
     private Journal journal(Key key) {
         expire();
         var journal = journals.computeIfAbsent(key, ignored -> new Journal(clock.instant().plus(TTL)));
-        if (journals.size() > 64) journals.pollFirstEntry();
+        if (journals.size() > 64) {
+            var candidates = journals.values().iterator();
+            while (candidates.hasNext()) {
+                var candidate = candidates.next();
+                if (!inUse(candidate)) {
+                    candidates.remove();
+                    break;
+                }
+            }
+        }
         return journal;
     }
 
     private void expire() {
         var now = clock.instant();
         watches.values().removeIf(watch -> !now.isBefore(watch.expiresAt()));
-        journals.values().removeIf(journal -> !now.isBefore(journal.expiresAt));
+        journals.values().removeIf(journal -> !now.isBefore(journal.expiresAt) && !inUse(journal));
+    }
+
+    private boolean inUse(Journal journal) {
+        return watches.values().stream().anyMatch(watch -> watch.journal() == journal);
     }
 
     private record Key(String sessionId, String operationId) {}

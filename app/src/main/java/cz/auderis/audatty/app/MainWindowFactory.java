@@ -4450,7 +4450,8 @@ public final class MainWindowFactory {
             return;
         }
         var review = new CommandEditorDialog(windowFor(session.get()), new InputTargetControl(() -> session, false),
-                text -> mcpSessionRegistry.stagedCommands().submit(proposal.proposalId(), text));
+                text -> mcpSessionRegistry.stagedCommands().submit(proposal.proposalId(), text),
+                () -> mcpSessionRegistry.stagedCommands().delivered(proposal.proposalId()));
         review.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
         review.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosed(java.awt.event.WindowEvent event) {

@@ -203,6 +203,7 @@ final class DevJobService {
             case CANCELLED -> {
                 if (!instance.stopping) throw new IOException("Unexpected cancellation");
                 instance.record(State.STOPPED, "STOPPED");
+                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.CANCELLED, false);
                 instance.closed = true;
                 return false;
             }
@@ -232,7 +233,6 @@ final class DevJobService {
                 }
             }
             watchdog(instance);
-        javax.swing.SwingUtilities.invokeLater(() -> operatorOpened.accept(instance.id));
         });
     }
 

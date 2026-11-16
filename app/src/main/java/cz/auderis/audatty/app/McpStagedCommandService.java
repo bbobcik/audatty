@@ -93,6 +93,11 @@ final class McpStagedCommandService {
         }
     }
 
+    synchronized CompletionStage<Result> delivered(String id) {
+        var proposal = proposals.get(id);
+        return proposal == null ? java.util.concurrent.CompletableFuture.completedFuture(unavailable()) : proposal.delivered;
+    }
+
     synchronized void decline(String id) {
         expire();
         var proposal = proposals.get(id);
@@ -106,6 +111,7 @@ final class McpStagedCommandService {
                 : proposal.current.getAsBoolean()
                 ? failure(id, Status.DECLINED, "NOT_WRITTEN", "Check the paste review and terminal status before staging again.")
                 : stale(id);
+        proposal.delivered.complete(proposal.result);
         if (written) {
             log.info("MCP staged command dispatched proposalId={} operationId={}", id, operationId);
         }
@@ -140,6 +146,7 @@ final class McpStagedCommandService {
         final BooleanSupplier current;
         final BiFunction<String, String, CompletionStage<Boolean>> dispatch;
         final Instant expires;
+        final java.util.concurrent.CompletableFuture<Result> delivered = new java.util.concurrent.CompletableFuture<>();
         Result result;
 
         Proposal(String session, McpClientIdentity client, BooleanSupplier current,
