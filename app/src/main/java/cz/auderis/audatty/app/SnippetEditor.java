@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import org.slf4j.LoggerFactory;
@@ -57,6 +58,7 @@ final class SnippetEditor extends JPanel {
 
     private final SnippetDocument document = new SnippetDocument(this::changed);
     private final JTextArea area;
+    private Font fixedWidthFont;
     private final LineNumbers lineNumbers;
     private final JPanel controls = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 3));
     private final JButton tools = new JButton("Tools ▾");
@@ -67,7 +69,8 @@ final class SnippetEditor extends JPanel {
     SnippetEditor(String name, int rows, int columns, boolean files) {
         super(new BorderLayout());
         area = new JTextArea(document, "", rows, columns);
-        area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, area.getFont().getSize()).deriveFont(area.getFont().getSize2D()));
+        fixedWidthFont = FixedWidthFonts.defaultFont(area.getFont().getSize2D());
+        area.setFont(fixedWidthFont);
         area.setTabSize(4);
         area.getAccessibleContext().setAccessibleName(name);
         area.setTransferHandler(new SnippetTransfer());
@@ -94,6 +97,11 @@ final class SnippetEditor extends JPanel {
         return area;
     }
 
+    void setFixedWidthFont(Font font) {
+        fixedWidthFont = font;
+        refreshDisplayFont();
+    }
+
     String text() {
         return document.exactText(0, document.getLength());
     }
@@ -116,8 +124,14 @@ final class SnippetEditor extends JPanel {
 
     private void changed() {
         revision++;
+        refreshDisplayFont();
         if (lineNumbers != null) updateLineNumbers();
         changeListener.run();
+    }
+
+    private void refreshDisplayFont() {
+        var sized = fixedWidthFont.deriveFont(area.getFont().getSize2D());
+        area.setFont(FixedWidthFonts.forText(sized, area.getText()));
     }
 
     private void updateLineNumbers() {

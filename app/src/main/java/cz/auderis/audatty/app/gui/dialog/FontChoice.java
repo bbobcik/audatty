@@ -25,6 +25,10 @@ public record FontChoice(String family, String face, int size) {
     }
 
     public Font font(int defaultStyle) {
+        if (FixedWidthFonts.isBundledFamily(family)) {
+            Font bundled = FixedWidthFonts.bundledFace(face, defaultStyle, size);
+            return bundled == null ? FixedWidthFonts.defaultFont(size) : bundled;
+        }
         Font exact = exactFace(face, size);
         return exact == null ? new Font(family, defaultStyle, size) : exact;
     }

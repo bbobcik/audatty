@@ -20,6 +20,8 @@ public record TerminalPreferences(
         String fontFace,
         ShellTimeoutSettings shellTimeout
 ) {
+    public static final String DEFAULT_FONT_FAMILY = "DejaVu Sans Mono";
+
     public TerminalPreferences(String fontFamily, int fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
                                FontRenderingMode fontRenderingMode, int scrollbackSize, PastePolicy pastePolicy,
                                String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
@@ -65,7 +67,7 @@ public record TerminalPreferences(
         if (padding == null) padding = 4;
         if (padding < 0 || padding > 32) throw new IllegalArgumentException("Terminal padding must be between 0 and 32 pixels.");
         if (fontFamily == null || fontFamily.isBlank()) {
-            fontFamily = "Monospaced";
+            fontFamily = DEFAULT_FONT_FAMILY;
         }
         if (fontSize <= 0) {
             fontSize = 14;
@@ -142,7 +144,7 @@ public record TerminalPreferences(
      */
     public static TerminalPreferences defaults() {
         return new TerminalPreferences(
-                "Monospaced",
+                DEFAULT_FONT_FAMILY,
                 14,
                 TerminalThemeName.DARK,
                 CursorStyle.BLOCK,

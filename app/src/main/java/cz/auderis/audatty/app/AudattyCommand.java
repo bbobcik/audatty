@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import lombok.extern.slf4j.Slf4j;
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Option;
@@ -84,6 +86,8 @@ final class AudattyCommand implements Callable<Integer> {
         log.info("Audatty launch smoke test started");
         try {
             SwingUtilities.invokeAndWait(() -> {
+                FixedWidthFonts.verifyBundle();
+                log.info("Audatty launch smoke test loaded bundled DejaVu Sans Mono faces");
                 var injector = AudattyApplication.createInjector(profile);
                 log.info("Audatty smoke-test injector created");
                 AudattyLauncher launcher = injector.getInstance(AudattyLauncher.class);

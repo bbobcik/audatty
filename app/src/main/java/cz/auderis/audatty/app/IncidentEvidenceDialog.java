@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -43,7 +45,7 @@ final class IncidentEvidenceDialog {
     private IncidentEvidenceDialog() {}
 
     static void show(Component owner, ActiveSessionNode session, String profileKey,
-                     List<IncidentEvidence.ProbeSummary> probes) {
+                     List<IncidentEvidence.ProbeSummary> probes, Font font) {
         var coordinator = session.coordinator;
         var snapshot = coordinator.semanticStateSource().snapshot();
         var identity = snapshot.identity().filter(value -> value.sessionId().equals(session.id)).orElse(null);
@@ -79,11 +81,11 @@ final class IncidentEvidenceDialog {
                     probe.result().status(), probe.observedAt()), () -> Optional.of(probe.item())));
         }
         show(owner, identity.username() + "@" + identity.remoteHost() + ":" + identity.remotePort(),
-                choices, allowTerminal, coordinator.captureEvidenceTarget(), Clock.systemUTC());
+                choices, allowTerminal, coordinator.captureEvidenceTarget(), Clock.systemUTC(), font);
     }
 
     static void show(Component owner, String destination, List<Choice> choices, boolean allowTerminal,
-                     BooleanSupplier targetCurrent, Clock clock) {
+                     BooleanSupplier targetCurrent, Clock clock, Font font) {
         var list = new JList<>(choices.toArray(Choice[]::new));
         list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         list.setVisibleRowCount(6);
@@ -111,7 +113,7 @@ final class IncidentEvidenceDialog {
             try {
                 var selected = sample(list.getSelectedValuesList());
                 String preview = IncidentEvidence.preview(selected, notes.getText(), clock.instant());
-                if (!review(owner, preview, targetCurrent)) {
+                if (!review(owner, preview, targetCurrent, font)) {
                     return;
                 }
             } catch (IllegalArgumentException exception) {
@@ -130,10 +132,10 @@ final class IncidentEvidenceDialog {
     }
 
     /** Returns true when the operator chooses to go back to the evidence selection. */
-    private static boolean review(Component owner, String preview, BooleanSupplier targetCurrent) {
+    private static boolean review(Component owner, String preview, BooleanSupplier targetCurrent, Font font) {
         var text = textArea(17);
         text.setEditable(false);
-        text.setFont(new Font(Font.MONOSPACED, Font.PLAIN, text.getFont().getSize()));
+        text.setFont(FixedWidthFonts.forText(font.deriveFont(text.getFont().getSize2D()), preview));
         text.setText(preview);
         text.setCaretPosition(0);
         var redact = new JButton("Redact Selection");

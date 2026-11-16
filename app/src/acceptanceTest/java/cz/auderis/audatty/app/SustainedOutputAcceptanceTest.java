@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
@@ -75,7 +77,8 @@ class SustainedOutputAcceptanceTest {
             frame.setSize(800, 480);
             frame.setVisible(true);
             if (viewerOpen) {
-                var viewer = new LiveCommunicationDialog(frame, "synthetic", coordinator.rawCommunicationCapture());
+                var viewer = new LiveCommunicationDialog(frame, "synthetic", coordinator.rawCommunicationCapture(),
+                        FixedWidthFonts.defaultFont(14));
                 JTextPane pane = findPane(viewer);
                 pane.getDocument().addDocumentListener(new DocumentListener() {
                     public void insertUpdate(DocumentEvent event) { renderedHigh.accumulateAndGet(event.getDocument().getLength(), Math::max); }

@@ -17,9 +17,12 @@ import javax.swing.JTextPane;
 import javax.swing.SwingUtilities;
 import javax.swing.WindowConstants;
 import javax.swing.text.BadLocationException;
+import javax.swing.text.AttributeSet;
 import javax.swing.text.DefaultCaret;
+import javax.swing.text.DefaultStyledDocument;
 import javax.swing.text.Style;
 import javax.swing.text.StyleConstants;
+import javax.swing.text.StyleContext;
 import javax.swing.text.StyledDocument;
 import java.awt.Color;
 import java.awt.Dimension;
@@ -65,12 +68,19 @@ public final class LiveCommunicationDialog extends JDialog {
     /**
      * Creates a live communication diagnostics window for one session.
      */
-    public LiveCommunicationDialog(JFrame owner, String sessionTitle, RawCommunicationCaptureBuffer captureBuffer) {
+    public LiveCommunicationDialog(JFrame owner, String sessionTitle, RawCommunicationCaptureBuffer captureBuffer, Font font) {
         super(owner, "Live Communication - " + sessionTitle, false);
         this.captureBuffer = captureBuffer;
         this.formatter = new RawCommunicationDumpFormatter();
         this.captureListener = this::appendPacketLater;
         this.outputPane = new JTextPane();
+        // Styled text usually resolves a font by name. Keep the actual bundled Font object.
+        outputPane.setStyledDocument(new DefaultStyledDocument() {
+            @Override public Font getFont(AttributeSet attributes) {
+                return outputPane.getFont();
+            }
+        });
+        setFixedWidthFont(font);
         this.scrollPane = new JScrollPane(outputPane);
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPanel());
@@ -83,7 +93,6 @@ public final class LiveCommunicationDialog extends JDialog {
     private JPanel contentPanel() {
         final JPanel panel = new JPanel(new MigLayout("insets 8, fill", "[grow,fill]", "[grow,fill][]"));
         outputPane.setEditable(false);
-        outputPane.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
         registerStyles(outputPane.getStyledDocument());
         ((DefaultCaret) outputPane.getCaret()).setUpdatePolicy(DefaultCaret.NEVER_UPDATE);
         final Font outputFont = outputPane.getFont();
@@ -155,6 +164,12 @@ public final class LiveCommunicationDialog extends JDialog {
         if (!following) return;
         following = false;
         updateReadingStatus();
+    }
+
+    public void setFixedWidthFont(Font font) {
+        Font sized = font.deriveFont(12f);
+        outputPane.setFont(sized);
+        outputPane.getStyle(StyleContext.DEFAULT_STYLE).addAttribute(Font.class, sized);
     }
 
     public void resumeLive() {

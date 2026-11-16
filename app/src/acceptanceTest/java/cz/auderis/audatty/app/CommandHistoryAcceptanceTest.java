@@ -83,8 +83,11 @@ class CommandHistoryAcceptanceTest {
                         .findFirst().orElseThrow();
                 assertThat(sources.getItemCount()).isEqualTo(1);
                 assertThat(sources.getSelectedItem()).isEqualTo("Command");
-                assertThat(children(capture).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
-                        .map(JTextArea::getText).toList()).containsExactly("cd /tmp");
+                var previews = children(capture).filter(JTextArea.class::isInstance).map(JTextArea.class::cast).toList();
+                assertThat(previews).singleElement().satisfies(preview -> {
+                    assertThat(preview.getText()).isEqualTo("cd /tmp");
+                    assertThat(preview.getFont().getFamily(Locale.ROOT)).isEqualTo("DejaVu Sans Mono");
+                });
             });
             app.answer(capture, "Cancel");
             await(() -> !capture.isShowing());

@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.SettingsLabels;
@@ -65,6 +66,8 @@ import javax.swing.JRadioButton;
 import javax.swing.JRootPane;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
+import javax.swing.JTextArea;
+import javax.swing.UIManager;
 import javax.swing.KeyStroke;
 import javax.swing.SwingUtilities;
 
@@ -161,6 +164,7 @@ public final class PreferencesDialog {
             FormDialogValidationBinding validation = lifecycle.addBinding(
                     FormDialogValidationBinding.install(controller, view.validationSummary(), view.problemFocusResolver()));
             view.installDialogBindings(shell, controller, validation, lifecycle, catalog);
+            view.updateFontGuidance();
             accepted = shell.showModal().acceptedValue();
         } finally {
             if (catalog != null) catalog.discardDraft();
@@ -413,6 +417,7 @@ public final class PreferencesDialog {
         private final JTextField terminalFontFamily = new JTextField(18);
         private final JTextField terminalFontSize = new JTextField(6);
         private final JTextField terminalFontFace = new JTextField(18);
+        private final JTextArea terminalFontGuidance = new JTextArea();
         private final JComponent theme = radioPanel(ApplicationVisualPreferencesEditOptions.THEME_DESCRIPTORS);
         private final JComponent cursorStyle = radioPanel(ApplicationVisualPreferencesEditOptions.CURSOR_STYLE_DESCRIPTORS);
         private final JComponent fontRenderingMode = radioPanel(ApplicationVisualPreferencesEditOptions.FONT_RENDERING_MODE_DESCRIPTORS);
@@ -632,6 +637,13 @@ public final class PreferencesDialog {
                     fontFieldPanel(terminalFontFamily, ApplicationPreferencesActionsActions.chooseTerminalFontCommand(actions())));
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_SIZE_LABEL, terminalFontSize);
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_FONT_FACE_LABEL, terminalFontFace);
+            terminalFontGuidance.setEditable(false);
+            terminalFontGuidance.setOpaque(false);
+            terminalFontGuidance.setLineWrap(true);
+            terminalFontGuidance.setWrapStyleWord(true);
+            terminalFontGuidance.setFont(UIManager.getFont("Label.font"));
+            terminalFontGuidance.setVisible(false);
+            panel.add(terminalFontGuidance, "span 2, growx, wmin 0, hidemode 3, wrap");
             addRow(panel, ApplicationVisualPreferencesEditResources.TERMINAL_PADDING_LABEL, terminalPadding);
             addRow(panel, ApplicationVisualPreferencesEditResources.THEME_LABEL, theme);
             addRow(panel, ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, cursorStyle);
@@ -765,8 +777,11 @@ public final class PreferencesDialog {
 
         private ApplicationPreferencesActions actions() {
             return new ApplicationPreferencesActions(
-                    () -> chooseFont(terminalFontFamily, terminalFontFace, terminalFontSize, Font.PLAIN, 14, 72),
-                    () -> chooseFont(titleFontFamily, titleFontFace, titleFontSize, Font.BOLD, 28, 96),
+                    () -> {
+                        chooseFont(terminalFontFamily, terminalFontFace, terminalFontSize, Font.PLAIN, 14, 72, true);
+                        updateFontGuidance();
+                    },
+                    () -> chooseFont(titleFontFamily, titleFontFace, titleFontSize, Font.BOLD, 28, 96, false),
                     () -> chooseColor(titleForegroundColor),
                     () -> chooseColor(titleBackgroundColor));
         }
@@ -786,7 +801,7 @@ public final class PreferencesDialog {
         }
 
         private static void chooseFont(JTextField family, JTextField face, JTextField size,
-                                       int defaultStyle, int defaultSize, int maximum) {
+                                       int defaultStyle, int defaultSize, int maximum, boolean fixedWidth) {
             int pointSize;
             try {
                 pointSize = Integer.parseInt(size.getText().strip());
@@ -794,12 +809,20 @@ public final class PreferencesDialog {
                 pointSize = defaultSize;
             }
             var initial = new FontChoice(family.getText(), blankToNull(face.getText()), pointSize);
-            FontChoice chosen = FontChooserDialog.choose(family, initial, defaultStyle, 6, maximum);
+            FontChoice chosen = fixedWidth ? FontChooserDialog.chooseFixedWidth(family, initial, 6, maximum)
+                    : FontChooserDialog.choose(family, initial, defaultStyle, 6, maximum);
             if (chosen != null) {
                 family.setText(chosen.family());
                 face.setText(nullToEmpty(chosen.face()));
                 size.setText(Integer.toString(chosen.size()));
             }
+        }
+
+        private void updateFontGuidance() {
+            var choice = new FontChoice(terminalFontFamily.getText(), blankToNull(terminalFontFace.getText()), 14);
+            String guidance = FixedWidthFonts.resolve(choice).guidance();
+            terminalFontGuidance.setText(guidance);
+            terminalFontGuidance.setVisible(guidance != null);
         }
 
         private static void chooseColor(JTextField target) {

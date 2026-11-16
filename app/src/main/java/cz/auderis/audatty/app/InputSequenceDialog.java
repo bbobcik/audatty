@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import java.awt.Font;
+
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ScopedInputSequences;
 import net.miginfocom.swing.MigLayout;
@@ -231,6 +233,7 @@ final class InputSequenceDialog extends JDialog {
             var expanded = ProcedureParameters.expand(template, values);
             if (expanded.isEmpty()) throw new IllegalArgumentException("A value did not match its parameter type.");
             var preview = new SnippetEditor("Reviewed sequence", 10, 58, false);
+            preview.setFixedWidthFont(text.textArea().getFont());
             preview.load(destination + "\n\n" + expanded.get());
             preview.setEditable(false);
             Object[] choices = {enter ? sendAndEnter.getText() : send.getText(), "Cancel"};
@@ -249,6 +252,10 @@ final class InputSequenceDialog extends JDialog {
         target.refresh();
         setVisible(true);
         toFront();
+    }
+
+    void setFixedWidthFont(Font font) {
+        text.setFixedWidthFont(font);
     }
 
     void refreshTarget() {

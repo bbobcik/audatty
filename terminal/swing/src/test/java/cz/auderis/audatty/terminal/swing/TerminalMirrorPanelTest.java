@@ -17,6 +17,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalMirrorPanelTest {
+    @ParameterizedTest
+    @CsvSource({"true,true,false", "false,true,true", "false,false,false"})
+    void usesTheFallbackOnlyWhenItCoversAMissingCell(boolean primaryCovers, boolean fallbackCovers, boolean useFallback) {
+        Font primary = fontWithCoverage(primaryCovers);
+        Font fallback = fontWithCoverage(fallbackCovers);
+        assertThat(TerminalScreenPainter.fontForText(primary, fallback, TerminalTextStyle.defaults(), "漢"))
+                .isSameAs(useFallback ? fallback : primary);
+    }
+
+    private static Font fontWithCoverage(boolean covers) {
+        return new Font(Font.MONOSPACED, Font.PLAIN, 14) {
+            @Override public int canDisplayUpTo(String text) { return covers ? -1 : 0; }
+        };
+    }
+
 
     @ParameterizedTest
     @CsvSource(textBlock = """

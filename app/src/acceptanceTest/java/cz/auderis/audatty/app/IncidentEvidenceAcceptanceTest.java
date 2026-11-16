@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -104,7 +106,7 @@ class IncidentEvidenceAcceptanceTest {
                                         "Ready\npassword=plain-fixture-secret\ninternal identifier"))),
                         new IncidentEvidenceDialog.Choice("Other item", () -> Optional.of(
                                 new IncidentEvidence.Item("Other item", observed, "unselected fixture")))),
-                        true, () -> true, Clock.fixed(observed, ZoneOffset.UTC));
+                        true, () -> true, Clock.fixed(observed, ZoneOffset.UTC), FixedWidthFonts.defaultFont(14));
                 assertThat(phase[0]).isEqualTo(save ? 3 : 2);
             } catch (Throwable error) {
                 failure.compareAndSet(null, error);

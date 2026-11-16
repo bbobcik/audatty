@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,14 @@ class LiveCommunicationReadingAcceptanceTest {
         try (var fixture = new Fixture()) {
             fixture.appendSmallPackets();
             await(() -> fixture.pane.getText().contains("TAIL"));
+            edt(() -> {
+                var document = fixture.pane.getStyledDocument();
+                var font = document.getFont(document.getCharacterElement(0).getAttributes());
+                assertThat(font.getFamily(java.util.Locale.ROOT)).isEqualTo("DejaVu Sans Mono");
+                assertThat(font.getSize()).isEqualTo(12);
+                assertThat(fixture.pane.getFontMetrics(font).charWidth('i'))
+                        .isEqualTo(fixture.pane.getFontMetrics(font).charWidth('W'));
+            });
             int selectionY = edt(() -> {
                 var document = fixture.pane.getDocument();
                 int start = document.getText(0, document.getLength()).indexOf("N010");
@@ -76,7 +86,7 @@ class LiveCommunicationReadingAcceptanceTest {
         final LiveCommunicationDialog dialog = edt(() -> {
             owner.setSize(600, 400);
             owner.setVisible(true);
-            var dialog = new LiveCommunicationDialog(owner, "fixture", capture);
+            var dialog = new LiveCommunicationDialog(owner, "fixture", capture, FixedWidthFonts.defaultFont(14));
             dialog.setSize(680, 350);
             dialog.setVisible(true);
             return dialog;

@@ -18,7 +18,7 @@ class TerminalPreferencesTest {
 
     private static Stream<Arguments> defaultingCases() {
         TerminalPreferences expected = new TerminalPreferences(
-                "Monospaced",
+                TerminalPreferences.DEFAULT_FONT_FAMILY,
                 14,
                 TerminalThemeName.DARK,
                 CursorStyle.BLOCK,
@@ -27,10 +27,10 @@ class TerminalPreferencesTest {
         return Stream.of(
                 Arguments.of(null, 14, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
                 Arguments.of(" ", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 0, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 14, null, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 14, TerminalThemeName.DARK, null, PastePolicy.CONFIRM_MULTILINE, expected),
-                Arguments.of("Monospaced", 14, TerminalThemeName.DARK, CursorStyle.BLOCK, null, expected));
+                Arguments.of(expected.fontFamily(), 0, TerminalThemeName.DARK, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of(expected.fontFamily(), 14, null, CursorStyle.BLOCK, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of(expected.fontFamily(), 14, TerminalThemeName.DARK, null, PastePolicy.CONFIRM_MULTILINE, expected),
+                Arguments.of(expected.fontFamily(), 14, TerminalThemeName.DARK, CursorStyle.BLOCK, null, expected));
     }
 
     private static Stream<Arguments> invalidScrollbackSizes() {

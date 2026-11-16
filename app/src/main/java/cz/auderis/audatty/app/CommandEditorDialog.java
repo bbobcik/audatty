@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import java.awt.Font;
+
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
@@ -85,6 +87,10 @@ final class CommandEditorDialog extends JDialog {
         target.refresh();
         setVisible(true);
         editor.textArea().requestFocusInWindow();
+    }
+
+    void setFixedWidthFont(Font font) {
+        editor.setFixedWidthFont(font);
     }
 
     void refreshTarget() {

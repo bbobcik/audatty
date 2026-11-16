@@ -15,6 +15,7 @@ import javax.swing.JScrollPane;
 import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
+import java.awt.Font;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -40,7 +41,7 @@ final class CommandNavigationDialog {
 
     private CommandNavigationDialog() {}
 
-    static void show(Component owner, ActiveSessionNode session, CommandHistorySettings settings) {
+    static void show(Component owner, ActiveSessionNode session, CommandHistorySettings settings, Font font) {
         var blocks = session.coordinator.commandRanges();
         var currentAttempt = session.coordinator.captureEvidenceTarget();
         var table = new CommandHistoryTable(blocks, session.terminalPanel.screen(), currentAttempt, settings,
@@ -63,7 +64,7 @@ final class CommandNavigationDialog {
         failures.addActionListener(event -> selectNextFailure(table));
         preview.addActionListener(event -> {
             if (currentAttempt.getAsBoolean()) {
-                previewCapture(owner, session, table, message);
+                previewCapture(owner, session, table, message, font);
             } else {
                 report(message, Failure.SESSION_CHANGED);
             }
@@ -117,7 +118,8 @@ final class CommandNavigationDialog {
         }
     }
 
-    private static void previewCapture(Component owner, ActiveSessionNode session, CommandHistoryTable table, JLabel message) {
+    private static void previewCapture(Component owner, ActiveSessionNode session, CommandHistoryTable table, JLabel message,
+                                       Font font) {
         var screen = session.terminalPanel.screen();
         int[] indices = table.getSelectedRows();
         var choices = new LinkedHashMap<String, TerminalCapture>();
@@ -165,7 +167,7 @@ final class CommandNavigationDialog {
             report(message, Failure.BLOCK_UNAVAILABLE);
             return;
         }
-        TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false);
+        TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false, font);
     }
 
     private static void report(JLabel message, Failure failure) {

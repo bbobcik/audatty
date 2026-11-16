@@ -26,6 +26,7 @@ import java.util.Locale;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** Chooses a font family, face and size in one dialog. */
 @Slf4j
@@ -52,16 +53,30 @@ public final class FontChooserDialog {
         return chooseSwing(owner, initial, defaultStyle, minimum, maximum, null);
     }
 
+    public static FontChoice chooseFixedWidth(Component owner, FontChoice initial, int minimum, int maximum) {
+        return chooseSwing(owner, initial, Font.PLAIN, minimum, maximum, null, true);
+    }
+
     static FontChoice chooseSwing(Component owner, FontChoice initial, int defaultStyle,
                                   int minimum, int maximum, String guidance) {
-        var families = Arrays.stream(GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts())
+        return chooseSwing(owner, initial, defaultStyle, minimum, maximum, guidance, false);
+    }
+
+    private static FontChoice chooseSwing(Component owner, FontChoice initial, int defaultStyle,
+                                          int minimum, int maximum, String guidance, boolean fixedWidthOnly) {
+        var bundle = FixedWidthFonts.bundledFaces();
+        var installed = Arrays.stream(GraphicsEnvironment.getLocalGraphicsEnvironment().getAllFonts())
+                .filter(font -> !FixedWidthFonts.isBundledFamily(font.getFamily(Locale.ROOT)));
+        var families = Stream.concat(bundle.stream(), installed)
+                .filter(font -> !fixedWidthOnly || FixedWidthFonts.isFixedWidth(font))
                 .collect(Collectors.groupingBy(font -> font.getFamily(Locale.ROOT),
                         () -> new TreeMap<>(String.CASE_INSENSITIVE_ORDER),
                         Collectors.mapping(font -> font.getFontName(Locale.ROOT), Collectors.toList())));
         var family = new JComboBox<>(families.keySet().toArray(String[]::new));
         boolean familyInstalled = families.containsKey(initial.family());
-        String initialFamily = familyInstalled ? families.ceilingKey(initial.family()) : initial.family();
-        if (!familyInstalled) family.addItem(initialFamily);
+        String initialFamily = familyInstalled ? families.ceilingKey(initial.family())
+                : fixedWidthOnly ? FixedWidthFonts.defaultFont(12).getFamily(Locale.ROOT) : initial.family();
+        if (!familyInstalled && !fixedWidthOnly) family.addItem(initialFamily);
         family.setSelectedItem(initialFamily);
         var face = new JComboBox<String>();
         face.setRenderer(new DefaultListCellRenderer() {
@@ -79,15 +94,19 @@ public final class FontChooserDialog {
         var sample = new JLabel("Aa Bb 0123456789  { }  $ _");
         Runnable update = () -> sample.setFont(new FontChoice((String) family.getSelectedItem(),
                 (String) face.getSelectedItem(), (int) size.getValue()).font(defaultStyle));
-        String initialFace = initial.face() == null && familyInstalled
+        String initialFace = familyInstalled && initial.face() == null
                 ? initial.font(defaultStyle).getFontName(Locale.ROOT) : initial.face();
+        String preferredFace = fixedWidthOnly && initialFace != null
+                ? families.getOrDefault(initialFamily, List.of()).stream().filter(initialFace::equalsIgnoreCase)
+                        .findFirst().orElse(null)
+                : initialFace;
         family.addActionListener(event -> {
             String selectedFamily = (String) family.getSelectedItem();
-            String preferred = selectedFamily.equals(initialFamily) ? initialFace : null;
+            String preferred = selectedFamily.equals(initialFamily) ? preferredFace : null;
             selectFaces(face, selectedFamily, families.get(selectedFamily), preferred);
             update.run();
         });
-        selectFaces(face, initialFamily, families.get(initialFamily), initialFace);
+        selectFaces(face, initialFamily, families.get(initialFamily), preferredFace);
         face.addActionListener(event -> update.run());
         size.addChangeListener(event -> update.run());
         update.run();
@@ -113,7 +132,7 @@ public final class FontChooserDialog {
             faces.setModel(new DefaultComboBoxModel<>(new String[]{Objects.requireNonNullElse(preferred, family)}));
             return;
         }
-        String regular = new Font(family, Font.PLAIN, 12).getFontName(Locale.ROOT);
+        String regular = new FontChoice(family, null, 12).font().getFontName(Locale.ROOT);
         if (preferred != null && !available.contains(preferred)) {
             available = new ArrayList<>(available);
             available.add(preferred);

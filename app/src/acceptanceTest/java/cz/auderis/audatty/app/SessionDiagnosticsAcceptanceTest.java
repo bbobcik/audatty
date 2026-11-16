@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
@@ -34,7 +36,8 @@ class SessionDiagnosticsAcceptanceTest {
             source.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(43,
                     "file://server.internal/home/operator", "server.internal", "/home/operator"));
             var chosen = new AtomicReference<SessionCurrentDirectory>();
-            var inspector = SessionInspector.create(null, "Gateway", source, Optional::empty, () -> {}, chosen::set);
+            var inspector = SessionInspector.create(null, "Gateway", source, Optional::empty, () -> {}, chosen::set,
+                    FixedWidthFonts.defaultFont(14));
             try {
                 var text = children(inspector).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
                         .map(JTextArea::getText).toList();

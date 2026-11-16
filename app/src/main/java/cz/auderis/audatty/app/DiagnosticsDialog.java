@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.logging.InternalLogBuffer;
 import cz.auderis.audatty.app.logging.InternalLogBufferSnapshot;
@@ -69,10 +71,12 @@ final class DiagnosticsDialog extends JDialog {
     private final JTable table;
     private final JComboBox<InternalLogLevel> thresholdSelector;
     private final JLabel summaryLabel;
+    private final Font fixedWidthFont;
 
-    DiagnosticsDialog(JFrame owner, InternalLogBuffer buffer) {
+    DiagnosticsDialog(JFrame owner, InternalLogBuffer buffer, Font fixedWidthFont) {
         super(owner, "Diagnostics", true);
         this.buffer = buffer;
+        this.fixedWidthFont = fixedWidthFont;
         this.bindings = new BindingScope();
         this.table = new JTable();
         this.tableModel = new DiagnosticsLogTableModel(table, bindings);
@@ -93,8 +97,8 @@ final class DiagnosticsDialog extends JDialog {
         super.dispose();
     }
 
-    static void showDialog(JFrame owner, InternalLogBuffer buffer) {
-        DiagnosticsDialog dialog = new DiagnosticsDialog(owner, buffer);
+    static void showDialog(JFrame owner, InternalLogBuffer buffer, Font fixedWidthFont) {
+        DiagnosticsDialog dialog = new DiagnosticsDialog(owner, buffer, fixedWidthFont);
         log.info("Diagnostics log viewer opened");
         dialog.setVisible(true);
     }
@@ -229,7 +233,7 @@ final class DiagnosticsDialog extends JDialog {
         log.debug("Diagnostics log record detail opened level={} logger={} hasStackTrace={}",
                 record.level(), record.loggerName(), !record.throwableText()
                                                             .isBlank());
-        LogRecordDetailDialog.showDialog(this, record);
+        new LogRecordDetailDialog(this, record, fixedWidthFont).setVisible(true);
     }
 
     /**
@@ -333,10 +337,10 @@ final class DiagnosticsDialog extends JDialog {
         /**
          * Coordinates the log record detail dialog helper behavior for the surrounding workflow.
          */
-        private LogRecordDetailDialog(Window owner, InternalLogRecord record) {
+        private LogRecordDetailDialog(Window owner, InternalLogRecord record, Font fixedWidthFont) {
             super(owner, "Log Record Detail", ModalityType.APPLICATION_MODAL);
             setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
-            setContentPane(contentPane(record));
+            setContentPane(contentPane(record, fixedWidthFont));
             getContentPane().setPreferredSize(new Dimension(900, 600));
             pack();
             setLocationRelativeTo(owner);
@@ -345,7 +349,7 @@ final class DiagnosticsDialog extends JDialog {
         /**
          * Coordinates the content pane helper behavior for the surrounding workflow.
          */
-        private JPanel contentPane(InternalLogRecord record) {
+        private JPanel contentPane(InternalLogRecord record, Font fixedWidthFont) {
             JPanel metadata = new JPanel(new GridLayout(0, 2, 8, 4));
             metadata.add(new JLabel("Time"));
             metadata.add(new JLabel(record.timestamp()
@@ -365,7 +369,7 @@ final class DiagnosticsDialog extends JDialog {
 
             JTextArea throwableArea = new JTextArea(record.throwableText());
             throwableArea.setEditable(false);
-            throwableArea.setFont(Font.decode(Font.MONOSPACED));
+            throwableArea.setFont(FixedWidthFonts.forText(fixedWidthFont.deriveFont(12f), record.throwableText()));
 
             JPanel textPanel = new JPanel(new MigLayout("fill, insets 0", "[grow]", "[][100!][][grow]"));
             textPanel.add(new JLabel("Message"), "wrap");
@@ -388,11 +392,6 @@ final class DiagnosticsDialog extends JDialog {
             panel.add(buttons, BorderLayout.SOUTH);
             return panel;
         }
-
-        static void showDialog(Window owner, InternalLogRecord record) {
-            new LogRecordDetailDialog(owner, record).setVisible(true);
-        }
-
     }
 
 }

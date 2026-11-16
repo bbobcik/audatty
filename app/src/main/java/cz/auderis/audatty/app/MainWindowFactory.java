@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.TerminalFindDialog;
 
 import com.google.inject.Inject;
@@ -130,6 +131,7 @@ import java.awt.Color;
 import java.awt.Desktop;
 import java.awt.Component;
 import java.awt.Dimension;
+import java.awt.Font;
 import java.awt.KeyboardFocusManager;
 import java.awt.Toolkit;
 import java.awt.Window;
@@ -786,9 +788,9 @@ public final class MainWindowFactory {
         closeSessionAction = action("Close Selected Session", () -> closeSelectedSession(frame));
         copyAction = action("Copy", () -> selectedSession().ifPresent(session -> session.terminalPanel.copyVisibleTextToClipboard()));
         captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(session ->
-                TerminalCaptureDialog.show(frame, session.terminalPanel, session.title)));
+                TerminalCaptureDialog.show(frame, session.terminalPanel, session.title, fixedWidthFont())));
         commandHistoryAction = action("Command History…", () -> selectedSession().ifPresent(session ->
-                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory())));
+                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory(), fixedWidthFont())));
         pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
@@ -913,12 +915,14 @@ public final class MainWindowFactory {
         log.info("Command editor requested");
         var sessionEditor = selectedSession().map(session -> session.commandEditor);
         if (sessionEditor.isPresent()) {
+            sessionEditor.get().setFixedWidthFont(fixedWidthFont());
             sessionEditor.get().showDialog();
             return;
         }
         if (commandEditorDialog == null) {
             commandEditorDialog = new CommandEditorDialog(frame, new InputTargetControl(this::selectedSession));
         }
+        commandEditorDialog.setFixedWidthFont(fixedWidthFont());
         commandEditorDialog.showDialog();
     }
 
@@ -929,6 +933,7 @@ public final class MainWindowFactory {
             session.commandEditor = new CommandEditorDialog(mainFrame, target);
             trackSessionDialog(session, session.commandEditor);
         }
+        session.commandEditor.setFixedWidthFont(fixedWidthFont());
         session.commandEditor.showDialog();
     }
 
@@ -945,6 +950,7 @@ public final class MainWindowFactory {
         CommandEditorDialog editor = new CommandEditorDialog(frame, target);
         trackSessionDialog(session, editor);
         editor.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        editor.setFixedWidthFont(fixedWidthFont());
         editor.replaceTextAndShow(text);
     }
 
@@ -962,7 +968,7 @@ public final class MainWindowFactory {
                                                                                                .size(), request.text()
                                                                                                                .length());
         var dialog = new PasteReviewDialog(frame, session.targetLabel(), session.coordinator.executionContext().statusText(),
-                request, isCurrent);
+                request, isCurrent, fixedWidthFont());
         showSessionPrompt(session, dialog);
         if (!isCurrent.getAsBoolean()) {
             return Optional.empty();
@@ -991,6 +997,7 @@ public final class MainWindowFactory {
         }
         inputSequenceDialog.selectFrom(detachedTarget == null ? this::selectedSession
                 : () -> sessions.contains(detachedTarget) ? Optional.of(detachedTarget) : Optional.empty(), detachedTarget != null);
+        inputSequenceDialog.setFixedWidthFont(fixedWidthFont());
         inputSequenceDialog.showDialog();
     }
 
@@ -1085,7 +1092,9 @@ public final class MainWindowFactory {
     }
 
     private InputSequenceCatalogEditor createSequenceEditor(JFrame frame, SequenceLocation location) {
-        return new InputSequenceCatalogEditor(location.label(), sequenceAccess(frame, location, () -> true), sensitiveTextVault);
+        var catalog = new InputSequenceCatalogEditor(location.label(), sequenceAccess(frame, location, () -> true), sensitiveTextVault);
+        catalog.setFixedWidthFont(fixedWidthFont());
+        return catalog;
     }
 
     private InputSequenceCatalogEditor.Access sequenceAccess(JFrame frame, SequenceLocation location, BooleanSupplier reviewed) {
@@ -1425,7 +1434,7 @@ public final class MainWindowFactory {
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
                 workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
         window.addSessionAction(workspaceAction("Command History…",
-                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory())));
+                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory(), fixedWidthFont())));
         var overview = workspaceAction("Session Overview…", () -> showSessionOverview(mainFrame));
         var focusTree = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(mainFrame));
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);
@@ -2666,6 +2675,7 @@ public final class MainWindowFactory {
             var catalog = new InputSequenceCatalogEditor(location.label(),
                     sequenceAccess(frame, location, () -> settings == baseline.get(), () -> baseline.set(settings)),
                     sensitiveTextVault);
+            catalog.setFixedWidthFont(FixedWidthFonts.resolve(FontChoice.terminal(current.terminalPreferences())).font());
             new PreferencesDialog().show(frame, current, catalog)
                     .ifPresent(updated -> savePreferences(frame, baseline.get(), updated));
         } catch (IOException failure) {
@@ -2764,7 +2774,7 @@ public final class MainWindowFactory {
 
     private void showDiagnostics(JFrame frame) {
         log.info("Diagnostics requested");
-        DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer());
+        DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer(), fixedWidthFont());
     }
 
     private void showIncidentEvidence(JFrame frame) {
@@ -2778,7 +2788,7 @@ public final class MainWindowFactory {
                         profileKey, target.remoteHost(), target.remotePort(), target.username())).stream()
                         .map(value -> new IncidentEvidence.ProbeSummary(profileKey, target.remoteHost(), target.remotePort(),
                                 target.username(), value.observedAt(), value.result())).toList()).orElseGet(List::of);
-                IncidentEvidenceDialog.show(frame, session, profileKey, summaries);
+                IncidentEvidenceDialog.show(frame, session, profileKey, summaries, fixedWidthFont());
             }
         });
     }
@@ -2786,9 +2796,10 @@ public final class MainWindowFactory {
     private void showLiveCommunication(JFrame frame) {
         log.info("Live communication diagnostics requested");
         selectedSession().ifPresent(session -> {
-            JDialog existingDialog = session.liveCommunicationDialog;
+            LiveCommunicationDialog existingDialog = session.liveCommunicationDialog;
             if (existingDialog != null && existingDialog.isDisplayable()) {
                 if (session.coordinator.isRawCaptureActive()) {
+                    existingDialog.setFixedWidthFont(fixedWidthFont());
                     existingDialog.toFront();
                     existingDialog.requestFocus();
                     return;
@@ -2805,7 +2816,7 @@ public final class MainWindowFactory {
             LiveCommunicationDialog dialog = new LiveCommunicationDialog(
                     frame,
                     session.title,
-                    captureBuffer);
+                    captureBuffer, fixedWidthFont());
             session.liveCommunicationDialog = dialog;
             dialog.addWindowListener(new WindowAdapter() {
 
@@ -2847,7 +2858,7 @@ public final class MainWindowFactory {
                 SessionInspector.create(frame, session.targetLabel(), session.coordinator.semanticStateSource(),
                         () -> sessionSftpBlocker(session),
                         () -> openInspectorSftp(frame, session, null),
-                        directory -> openInspectorSftp(frame, session, directory)));
+                        directory -> openInspectorSftp(frame, session, directory), fixedWidthFont()));
     }
 
     private Optional<ServerNode> serverFor(Object target) {
@@ -4985,6 +4996,10 @@ public final class MainWindowFactory {
     /**
      * Converts the current state into the to terminal panel preferences representation.
      */
+    private Font fixedWidthFont() {
+        return FixedWidthFonts.resolve(FontChoice.terminal(settings.terminalPreferences())).font();
+    }
+
     private TerminalPanelPreferences toTerminalPanelPreferences(TerminalPreferences preferences) {
         TerminalTheme theme = preferences.theme() == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
         return new TerminalPanelPreferences(preferences.fontFamily(), preferences.fontSize(), theme,
@@ -4992,7 +5007,7 @@ public final class MainWindowFactory {
                 toTerminalPastePolicy(preferences.pastePolicy()), parseColor(preferences.borderColor()).orElse(null),
                 preferences.borderSize() == null ? 0 : preferences.borderSize(), parseColor(preferences.tintColor()).orElse(null),
                 preferences.tintStrength() == null ? 0 : preferences.tintStrength(), preferences.padding(),
-                FontChoice.terminal(preferences).font());
+                FixedWidthFonts.resolve(FontChoice.terminal(preferences)).font());
     }
 
     /**

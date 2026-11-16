@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +20,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingWorker;
 import java.awt.Component;
+import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
@@ -35,24 +37,28 @@ import java.util.Map;
 final class TerminalCaptureDialog {
     private TerminalCaptureDialog() {}
 
-    static void show(Component owner, TerminalPanel terminal, String title) {
+    static void show(Component owner, TerminalPanel terminal, String title, Font font) {
         var captured = new EnumMap<TerminalPanel.CaptureArea, TerminalCapture>(TerminalPanel.CaptureArea.class);
         for (var area : TerminalPanel.CaptureArea.values()) {
             terminal.capture(area).ifPresent(value -> captured.put(area, value));
         }
-        show(owner, title, captured, !captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK));
+        show(owner, title, captured, !captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK), font);
     }
 
-    static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured, boolean scrollbackUnavailable) {
+    static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured, boolean scrollbackUnavailable,
+                         Font font) {
         var source = new JComboBox<>(new java.util.Vector<>(captured.keySet()));
         var join = new JCheckBox("Join soft wraps", true);
         var spaces = new JCheckBox("Keep trailing spaces");
         var rich = new JCheckBox("Rich text (HTML)");
         var preview = new JTextArea(18, 56);
+        Font sized = font.deriveFont(preview.getFont().getSize2D());
         preview.setEditable(false);
         Runnable update = () -> {
             var value = captured.get(source.getSelectedItem());
-            preview.setText(value == null ? "" : value.plainText(join.isSelected(), spaces.isSelected()));
+            String text = value == null ? "" : value.plainText(join.isSelected(), spaces.isSelected());
+            preview.setFont(FixedWidthFonts.forText(sized, text));
+            preview.setText(text);
             preview.setCaretPosition(0);
         };
         source.addActionListener(event -> update.run());

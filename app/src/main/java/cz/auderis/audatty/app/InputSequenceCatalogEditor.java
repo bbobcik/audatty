@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import java.awt.Font;
+
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ScopedInputSequences;
 import cz.auderis.audatty.settings.ScopedInputSequences.Entry;
@@ -37,6 +39,10 @@ public final class InputSequenceCatalogEditor extends JPanel {
     private final JTextField name = new JTextField(20);
     private final JComboBox<String> kind = new JComboBox<>(new String[]{"Normal", "Sensitive"});
     private final SnippetEditor body = new SnippetEditor("Sequence text", 6, 24, true);
+
+    void setFixedWidthFont(Font font) {
+        body.setFixedWidthFont(font);
+    }
     private final JPasswordField value = new JPasswordField(20);
     private final JLabel bodyLabel = new JLabel("Text");
     private final JLabel valueLabel = new JLabel("Sensitive text");

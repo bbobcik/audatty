@@ -6,6 +6,8 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 import com.fasterxml.jackson.databind.module.SimpleModule;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -23,6 +25,37 @@ class ApplicationSettingsStoreTest {
 
     @TempDir
     Path tempDir;
+
+    @ParameterizedTest
+    @CsvSource({"Monospaced,,DejaVu Sans Mono", "Monospaced,Monospaced.bold,Monospaced",
+            "JetBrains Mono,,JetBrains Mono", ",,DejaVu Sans Mono"})
+    void migratesOnlyTheOldApplicationDefault(String family, String face, String expected) throws Exception {
+        var file = tempDir.resolve("settings.json");
+        var mapper = new SettingsJsonMapper();
+        var root = mapper.objectMapper().createObjectNode().put("applicationName", "Audatty").put("lastPort", 22);
+        root.putObject("terminalPreferences").put("fontFamily", family).put("fontFace", face).put("fontSize", 18);
+        Files.writeString(file, root.toString());
+        var store = new ApplicationSettingsStore(file, mapper);
+
+        var loaded = store.load();
+        assertThat(loaded.terminalPreferences().fontFamily()).isEqualTo(expected);
+        assertThat(loaded.terminalPreferences().fontFace()).isEqualTo(face);
+        assertThat(loaded.terminalPreferences().fontSize()).isEqualTo(18);
+        assertThat(Files.readString(file)).isEqualTo(root.toString());
+        store.save(loaded);
+        assertThat(store.load()).isEqualTo(loaded);
+    }
+
+    @Test
+    void keepsMonospacedWhenExplicitlySavedByThisVersion() throws Exception {
+        var store = new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper());
+        var preferences = new TerminalPreferences("Monospaced", 14, null, null, 1000, null);
+        var settings = new ApplicationSettings("Audatty", "", 22, "", "", 1000, preferences);
+
+        store.save(settings);
+
+        assertThat(store.load().terminalPreferences()).isEqualTo(preferences);
+    }
 
     @Test
     void shouldReturnDefaultsWhenSettingsFileDoesNotExist() throws Exception {

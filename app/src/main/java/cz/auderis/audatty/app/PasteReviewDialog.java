@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import java.awt.Font;
+
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicyOutcome;
@@ -46,7 +48,8 @@ final class PasteReviewDialog extends JDialog {
     private transient TerminalPasteReviewRequest.Candidate presented;
     private transient TerminalPasteReviewRequest.Draft result;
 
-    PasteReviewDialog(JFrame owner, String target, String context, TerminalPasteReviewRequest request, BooleanSupplier current) {
+    PasteReviewDialog(JFrame owner, String target, String context, TerminalPasteReviewRequest request, BooleanSupplier current,
+                      Font font) {
         super(owner, "Review Paste", true);
         this.request = request;
         this.current = current;
@@ -83,6 +86,7 @@ final class PasteReviewDialog extends JDialog {
         menu.add(openEditor);
         options.setComponentPopupMenu(menu);
         options.addActionListener(event -> menu.show(options, 0, options.getHeight()));
+        editor.setFixedWidthFont(font);
 
         var cancel = new JButton("Cancel");
         cancel.addActionListener(event -> dispose());

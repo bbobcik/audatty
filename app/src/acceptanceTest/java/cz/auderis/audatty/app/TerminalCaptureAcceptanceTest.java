@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -16,6 +18,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.Timer;
 import java.awt.Component;
 import java.awt.Container;
+import java.awt.Font;
 import java.awt.Window;
 import java.awt.image.BufferedImage;
 import java.nio.charset.StandardCharsets;
@@ -40,6 +43,7 @@ class TerminalCaptureAcceptanceTest {
             owner.setSize(width, 380);
             owner.setVisible(true);
             var terminal = new TerminalPanel(new TerminalScreen(new TerminalSize(8, 3), 10));
+            var font = width == 440 ? FixedWidthFonts.defaultFont(18) : new Font(Font.DIALOG_INPUT, Font.BOLD, 18);
             terminal.acceptOutput("abcdefghij\r\nnext".getBytes(StandardCharsets.UTF_8));
             Timer inspect = new Timer(30, null);
             int[] checks = { 0 };
@@ -56,6 +60,8 @@ class TerminalCaptureAcceptanceTest {
                     terminal.acceptOutput("\r\nnew output".getBytes(StandardCharsets.UTF_8));
                     var preview = components(dialog).filter(JTextArea.class::isInstance)
                             .map(JTextArea.class::cast).findFirst().orElseThrow();
+                    assertThat(preview.getFont().getFontName()).isEqualTo(font.getFontName());
+                    assertThat(preview.getFont().getSize2D()).isEqualTo(new JTextArea().getFont().getSize2D());
                     assertThat(preview.getText()).contains("abcdefghij", "next").doesNotContain("new output");
                     var join = components(dialog).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
                             .filter(value -> value.getText().equals("Join soft wraps")).findFirst().orElseThrow();
@@ -82,7 +88,7 @@ class TerminalCaptureAcceptanceTest {
             });
             try {
                 inspect.start();
-                TerminalCaptureDialog.show(owner, terminal, "fixture — ops@example.test");
+                TerminalCaptureDialog.show(owner, terminal, "fixture — ops@example.test", font);
             } catch (Throwable error) {
                 failure.set(error);
             } finally {

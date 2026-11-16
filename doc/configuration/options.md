@@ -806,12 +806,18 @@ servers.
     - Group: `InheritableTerminalPreferences.fontFamily`.
     - Saved server: `SavedServerProfile.terminalPreferences.fontFamily`.
 - Inherited: Yes for group and saved-server values.
-- Validation: Blank inherited value means inherit; blank application value
-  becomes `Monospaced`.
-- Current application default: `Monospaced`.
+- A blank inherited value inherits the ancestor font.
+- A blank application value uses the bundled `DejaVu Sans Mono`.
+- The application family and style also apply to snippet editors, capture previews and fixed-width diagnostics at each view's own size.
+- Older settings that saved application-wide `Monospaced` without a face load as `DejaVu Sans Mono` and record the migration on the next save.
 - UI sections: Application / Appearance, Group / Appearance, Saved server / Appearance.
-- **Choose Font…** selects the family, style, and point size together in the Windows font dialog or the Swing font dialog on other platforms.
-- A saved font remains selected when it is unavailable on this machine.
+- **Choose Font…** in application Settings lists the bundled and installed fixed-width families, styles and terminal sizes.
+- An unavailable or proportional saved font stays in settings and fixed-width views use the bundled default until an available fixed-width family is chosen.
+- An unavailable face uses the family's regular face.
+- If the selected font lacks a glyph, the terminal uses Java `Monospaced` for that cell when it has the glyph.
+- Plain-text views switch to Java `Monospaced` when it covers text the selected face cannot display.
+- If the bundled font cannot load, Audatty uses Java `Monospaced` and reports recovery guidance in Appearance and the application log.
+- Capture previews use the application font, while rich HTML reads with the recipient's monospace font and plain text carries only the captured text.
 - Use the **Use inherited** button to remove a group or profile font override.
 
 ### Font Style

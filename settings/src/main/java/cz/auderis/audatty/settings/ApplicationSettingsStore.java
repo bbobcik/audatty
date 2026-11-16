@@ -23,6 +23,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
 @Slf4j
 public final class ApplicationSettingsStore {
+    private static final String TERMINAL_FONT_MIGRATED = "terminalFontDefaultMigrated";
     private static final Object WRITES = new Object();
     private static final int MAX_SETTINGS_BYTES = 16 * 1024 * 1024;
 
@@ -52,6 +53,7 @@ public final class ApplicationSettingsStore {
                 && (!SettingsFileAccess.privateToCurrentUser(path.getParent()) || !SettingsFileAccess.privateToCurrentUser(path))) {
             throw new IOException("Legacy settings need private access. Review Credential Migration.");
         }
+        migrateTerminalFontDefault(document.settings());
         ApplicationSettings settings = toSettings(document.settings());
         log.debug("Application settings loaded path={}", path);
         return settings;
@@ -76,6 +78,7 @@ public final class ApplicationSettingsStore {
             } catch (RuntimeException failure) {
                 throw new IOException("Cannot prepare settings for writing.");
             }
+            data.put(TERMINAL_FONT_MIGRATED, true);
             write(data, document != null && document.migrated());
         }
         log.info("Application settings saved path={}", path);
@@ -146,6 +149,15 @@ public final class ApplicationSettingsStore {
             return objectMapper.treeToValue(data, ApplicationSettings.class);
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Cannot load settings. Check the settings values locally.");
+        }
+    }
+
+    private static void migrateTerminalFontDefault(ObjectNode data) {
+        if (!data.path(TERMINAL_FONT_MIGRATED).asBoolean(false)
+                && data.get("terminalPreferences") instanceof ObjectNode terminal
+                && "Monospaced".equalsIgnoreCase(terminal.path("fontFamily").asText())
+                && terminal.path("fontFace").asText("").isBlank()) {
+            terminal.put("fontFamily", TerminalPreferences.DEFAULT_FONT_FAMILY);
         }
     }
 

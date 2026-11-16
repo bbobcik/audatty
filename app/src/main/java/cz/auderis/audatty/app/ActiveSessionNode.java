@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
+
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
@@ -40,7 +42,7 @@ final class ActiveSessionNode {
     boolean shellHeld;
     long armedTmuxPanes;
     String shellTimeoutDiagnostic = "";
-    JDialog liveCommunicationDialog;
+    LiveCommunicationDialog liveCommunicationDialog;
 
     ActiveSessionNode(String id, long ordinal, String title, String presentationTitle,
                       TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {

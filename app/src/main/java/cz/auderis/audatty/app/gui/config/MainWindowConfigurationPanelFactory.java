@@ -2,6 +2,7 @@ package cz.auderis.audatty.app.gui.config;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import com.google.inject.Inject;
@@ -50,6 +51,7 @@ import javax.swing.JSpinner;
 import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
+import javax.swing.SwingUtilities;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import java.awt.Color;
@@ -61,6 +63,7 @@ import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -714,7 +717,7 @@ public final class MainWindowConfigurationPanelFactory {
         tintStrengthSlider.setMajorTickSpacing(50);
         tintStrengthSlider.setPaintTicks(true);
         tintStrengthSlider.setPaintLabels(true);
-        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, currentFont, themeBox, fontRenderingBox,
+        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, themeBox, fontRenderingBox,
                 borderColorField, borderSizeField, tintColorField, tintStrengthField);
         tintStrengthSlider.addChangeListener(event -> {
             int value = tintStrengthSlider.getValue();
@@ -741,16 +744,31 @@ public final class MainWindowConfigurationPanelFactory {
         JLabel status = new JLabel(owner);
         panel.add(status, "span, wrap");
         JLabel effectiveFont = new JLabel();
+        var fontGuidance = new JTextArea();
+        fontGuidance.setEditable(false);
+        fontGuidance.setOpaque(false);
+        fontGuidance.setLineWrap(true);
+        fontGuidance.setWrapStyleWord(true);
+        fontGuidance.setFont(effectiveFont.getFont());
         Runnable updateEffectiveFont = () -> {
-            FontChoice font = currentFont.get();
-            effectiveFont.setText(font.family() + " · " + font.variantLabel() + " · " + font.size() + " pt");
+            FontChoice choice = currentFont.get();
+            var resolved = FixedWidthFonts.resolve(choice);
+            Font font = resolved.font();
+            FontChoice displayed = resolved.guidance() == null ? choice
+                    : new FontChoice(font.getFamily(Locale.ROOT), font.getFontName(Locale.ROOT), choice.size());
+            effectiveFont.setText(displayed.family() + " · " + displayed.variantLabel() + " · " + displayed.size() + " pt");
+            fontGuidance.setText(resolved.guidance());
+            fontGuidance.setVisible(resolved.guidance() != null);
+            visualPreview.setFont(font);
             visualPreview.repaint();
         };
-        fontField.getDocument().addDocumentListener((SimpleDocumentListener) updateEffectiveFont::run);
-        fontFaceField.getDocument().addDocumentListener((SimpleDocumentListener) updateEffectiveFont::run);
-        fontSizeField.getDocument().addDocumentListener((SimpleDocumentListener) updateEffectiveFont::run);
+        SimpleDocumentListener fontChanged = () -> SwingUtilities.invokeLater(updateEffectiveFont);
+        fontField.getDocument().addDocumentListener(fontChanged);
+        fontFaceField.getDocument().addDocumentListener(fontChanged);
+        fontSizeField.getDocument().addDocumentListener(fontChanged);
         panel.add(new JLabel("Effective font"), "");
         panel.add(effectiveFont, "growx, wmin 0, wrap 2");
+        panel.add(fontGuidance, "span, growx, wmin 0, hidemode 3, wrap");
         addInheritedRow(panel, "Font family", fontRow, fontField, "Inherited value: " + ancestor.fontFamily(), () -> {
             fontField.setText("");
             fontFaceField.setText("");
@@ -1049,7 +1067,6 @@ public final class MainWindowConfigurationPanelFactory {
     private final class TerminalVisualPreview extends JComponent {
         private static final long serialVersionUID = 1L;
         private final transient TerminalPreferences ancestor;
-        private final transient Supplier<FontChoice> currentFont;
         private final transient JComboBox<TerminalThemeName> themeBox;
         private final transient JComboBox<FontRenderingMode> fontRenderingBox;
         private final transient JTextField borderColorField;
@@ -1060,7 +1077,6 @@ public final class MainWindowConfigurationPanelFactory {
 
         private TerminalVisualPreview(
                 TerminalPreferences ancestor,
-                Supplier<FontChoice> currentFont,
                 JComboBox<TerminalThemeName> themeBox,
                 JComboBox<FontRenderingMode> fontRenderingBox,
                 JTextField borderColorField,
@@ -1069,7 +1085,6 @@ public final class MainWindowConfigurationPanelFactory {
                 JTextField tintStrengthField
         ) {
             this.ancestor = ancestor;
-            this.currentFont = currentFont;
             this.themeBox = themeBox;
             this.fontRenderingBox = fontRenderingBox;
             this.borderColorField = borderColorField;
@@ -1092,7 +1107,7 @@ public final class MainWindowConfigurationPanelFactory {
                 if (fontRenderingMode == null) {
                     fontRenderingMode = ancestor.fontRenderingMode();
                 }
-                FontChoice font = currentFont.get();
+                Font font = getFont();
                 Color borderColor = parseColor(borderColorField.getText()).or(() -> parseColor(ancestor.borderColor()))
                                                                           .orElse(null);
                 int borderSize = Optional.ofNullable(optionalIntegerOrNull(borderSizeField.getText()))
@@ -1153,8 +1168,8 @@ public final class MainWindowConfigurationPanelFactory {
                 }
 
                 int textX = innerX + gridWidth + 12;
-                final int previewFontSize = Math.clamp(font.size(), 9, 22);
-                graphics2d.setFont(new FontChoice(font.family(), font.face(), previewFontSize).font());
+                final int previewFontSize = Math.clamp(font.getSize(), 9, 22);
+                graphics2d.setFont(font.deriveFont((float) previewFontSize));
                 applyFontRendering(graphics2d, fontRenderingMode);
                 graphics2d.setColor(theme.foreground());
                 graphics2d.drawString("user@prod:~$ tail -f app.log", textX, innerY + 22);

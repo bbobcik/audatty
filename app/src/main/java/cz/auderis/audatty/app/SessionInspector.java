@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
@@ -31,13 +33,14 @@ final class SessionInspector {
 
     static JDialog create(JFrame owner, String target, SessionSemanticStateSource source,
                           Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
-                          Consumer<SessionCurrentDirectory> openSuggested) {
+                          Consumer<SessionCurrentDirectory> openSuggested, Font font) {
         var dialog = new JDialog(owner, "Session Inspector", false);
         var summary = new JTextArea(8, 60);
         var diagnostics = new JTextArea(12, 60);
+        Font sized = font.deriveFont(12f);
         for (var area : new JTextArea[] { summary, diagnostics }) {
             area.setEditable(false);
-            area.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 12));
+            area.setFont(sized);
         }
         var actions = new SessionInspectorActions(openManual,
                 () -> SftpInitialDirectory.suggested(source.snapshot(), Clock.systemUTC().instant()).ifPresent(openSuggested));
@@ -61,8 +64,8 @@ final class SessionInspector {
             String text = safe(target) + "\nConnection\n  " + safe(identity) + "  " + state
                     + (connected ? "" : "  (last target)") + "\n\nShell observations\n  Working directory  "
                     + cwd + "\n  Last exit status   " + outcome + outcomeSource;
-            replaceIfChanged(summary, text);
-            replaceIfChanged(diagnostics, new SessionSemanticDiagnosticsFormatter().format(snapshot));
+            replaceIfChanged(summary, text, sized);
+            replaceIfChanged(diagnostics, new SessionSemanticDiagnosticsFormatter().format(snapshot), sized);
             var blocker = sftpBlocker.get();
             manualCommand.setEnabled(blocker.isEmpty());
             reviewCommand.setEnabled(blocker.isEmpty() && SftpInitialDirectory.suggested(snapshot, Clock.systemUTC().instant()).isPresent());
@@ -98,8 +101,9 @@ final class SessionInspector {
         return text.replace("\r", "\\r").replace("\n", "\\n");
     }
 
-    private static void replaceIfChanged(JTextArea area, String text) {
+    private static void replaceIfChanged(JTextArea area, String text, Font font) {
         if (!text.equals(area.getText())) {
+            area.setFont(FixedWidthFonts.forText(font, text));
             area.setText(text);
             area.setCaretPosition(0);
         }

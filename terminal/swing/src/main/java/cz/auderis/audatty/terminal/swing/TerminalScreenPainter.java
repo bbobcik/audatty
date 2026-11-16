@@ -65,6 +65,7 @@ final class TerminalScreenPainter {
         graphics.fillRect(0, 0, width, height);
         applyFontRendering(graphics, preferences.fontRendering());
         graphics.setFont(font);
+        var fallbackFont = new Font(Font.MONOSPACED, font.getStyle(), 1).deriveFont(font.getSize2D());
         FontMetrics metrics = graphics.getFontMetrics(font);
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
@@ -82,7 +83,7 @@ final class TerminalScreenPainter {
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()
                                                 .columns(); column++) {
-                paintCellForeground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, font, metrics, cellWidth, cellHeight, baselineOffset, inset, column, row, selection);
+                paintCellForeground(graphics, screen.viewCellAt(column, row, scrollOffset), preferences, font, fallbackFont, metrics, cellWidth, cellHeight, baselineOffset, inset, column, row, selection);
             }
         }
         paintTint(graphics, preferences, border, width, height);
@@ -159,6 +160,7 @@ final class TerminalScreenPainter {
             TerminalCell cell,
             TerminalPanelPreferences preferences,
             Font baseFont,
+            Font fallbackFont,
             FontMetrics metrics,
             int cellWidth,
             int cellHeight,
@@ -194,7 +196,7 @@ final class TerminalScreenPainter {
         if (!style.invisible() && !cell.text()
                                        .isBlank()) {
             Font previousFont = graphics.getFont();
-            Font cellFont = fontFor(baseFont, style);
+            Font cellFont = fontForText(baseFont, fallbackFont, style, cell.text());
             graphics.setFont(cellFont);
             graphics.drawString(cell.text(), x, y + baselineOffset);
             graphics.setFont(previousFont);
@@ -333,6 +335,13 @@ final class TerminalScreenPainter {
             fontStyle |= Font.ITALIC;
         }
         return fontStyle == baseFont.getStyle() ? baseFont : baseFont.deriveFont(fontStyle);
+    }
+
+    static Font fontForText(Font baseFont, Font fallbackFont, TerminalTextStyle style, String text) {
+        var primary = fontFor(baseFont, style);
+        if (primary.canDisplayUpTo(text) < 0) return primary;
+        var fallback = fontFor(fallbackFont, style);
+        return fallback.canDisplayUpTo(text) < 0 ? fallback : primary;
     }
 
     /**
