@@ -242,6 +242,8 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - **Session > Input Sequences** shows each winning entry and its origin for the bound session.
 - Choose **Send** to insert a saved sequence or **Send + Enter** to insert it and submit it to the shell.
 - Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
+- Normal sequence bodies and Command Editor use the same monospace editor with line numbers and undo.
+- The editor's **Tools** menu offers line ending conversion, whitespace cleanup, Base64, character encodings, and local text file open and save.
 - Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
 - Enter parameter values at replay and review the expanded text and target before sending.
 - Declare stored credentials or other secret values as **Sensitive** when creating the entry.

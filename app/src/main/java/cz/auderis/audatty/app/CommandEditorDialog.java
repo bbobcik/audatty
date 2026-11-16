@@ -6,10 +6,6 @@ import javax.swing.JButton;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 
 /**
@@ -21,14 +17,14 @@ final class CommandEditorDialog extends JDialog {
     private static final long serialVersionUID = 1L;
 
     private final InputTargetControl target;
-    private final JTextArea editor;
+    private final SnippetEditor editor;
     private final JButton sendButton;
     private final JButton sendEnterButton;
 
     CommandEditorDialog(JFrame owner, InputTargetControl target) {
         super(owner, "Command Editor", false);
         this.target = target;
-        this.editor = new JTextArea(12, 72);
+        this.editor = new SnippetEditor("Command text", 12, 72, true);
         this.sendButton = new JButton("Send");
         this.sendEnterButton = new JButton("Send + Enter");
 
@@ -43,14 +39,12 @@ final class CommandEditorDialog extends JDialog {
      * Coordinates the content pane helper behavior for the surrounding workflow.
      */
     private JPanel contentPane() {
-        editor.setLineWrap(false);
-        editor.getDocument()
-              .addDocumentListener((SimpleDocumentListener) event -> updateButtons());
+        editor.onChange(this::updateButtons);
 
         sendButton.addActionListener(event -> send(false));
         sendEnterButton.addActionListener(event -> send(true));
         JButton clearButton = new JButton("Clear");
-        clearButton.addActionListener(event -> editor.setText(""));
+        clearButton.addActionListener(event -> editor.textArea().setText(""));
 
         JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[grow][][][]", ""));
         buttons.add(clearButton, "skip, right");
@@ -59,13 +53,13 @@ final class CommandEditorDialog extends JDialog {
 
         JPanel panel = new JPanel(new BorderLayout());
         panel.add(target, BorderLayout.NORTH);
-        panel.add(new JScrollPane(editor), BorderLayout.CENTER);
+        panel.add(editor, BorderLayout.CENTER);
         panel.add(buttons, BorderLayout.SOUTH);
         return panel;
     }
 
     private void updateButtons() {
-        final String editorText = editor.getText();
+        final String editorText = editor.text();
         boolean canSend = target.isCurrent() && CommandEditorModel.canSend(editorText);
         sendButton.setEnabled(canSend);
         sendEnterButton.setEnabled(canSend);
@@ -75,7 +69,7 @@ final class CommandEditorDialog extends JDialog {
      * Coordinates the send helper behavior for the surrounding workflow.
      */
     private void send(boolean enter) {
-        String text = editor.getText();
+        String text = editor.text();
         if (!CommandEditorModel.canSend(text)) {
             return;
         }
@@ -83,42 +77,18 @@ final class CommandEditorDialog extends JDialog {
     }
 
     void replaceTextAndShow(String text) {
-        editor.setText(text == null ? "" : text);
+        editor.load(text);
         showDialog();
     }
 
     void showDialog() {
         target.refresh();
         setVisible(true);
-        editor.requestFocusInWindow();
+        editor.textArea().requestFocusInWindow();
     }
 
     void refreshTarget() {
         if (isShowing()) target.refresh();
-    }
-
-    /**
-     * Defines the contract for simple document listener integrations in desktop application code.
-     */
-    private interface SimpleDocumentListener extends DocumentListener {
-
-        @Override
-        default void insertUpdate(DocumentEvent event) {
-            update(event);
-        }
-
-        void update(DocumentEvent event);
-
-        @Override
-        default void removeUpdate(DocumentEvent event) {
-            update(event);
-        }
-
-        @Override
-        default void changedUpdate(DocumentEvent event) {
-            update(event);
-        }
-
     }
 
 }

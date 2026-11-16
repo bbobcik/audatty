@@ -36,8 +36,7 @@ public final class InputSequenceCatalogEditor extends JPanel {
     private final JList<Entry> list = new JList<>(entries);
     private final JTextField name = new JTextField(20);
     private final JComboBox<String> kind = new JComboBox<>(new String[]{"Normal", "Sensitive"});
-    private final JTextArea body = new JTextArea(6, 24);
-    private final JScrollPane text = new JScrollPane(body);
+    private final SnippetEditor body = new SnippetEditor("Sequence text", 6, 24, true);
     private final JPasswordField value = new JPasswordField(20);
     private final JLabel bodyLabel = new JLabel("Text");
     private final JLabel valueLabel = new JLabel("Sensitive text");
@@ -80,8 +79,8 @@ public final class InputSequenceCatalogEditor extends JPanel {
         add(form, "grow, wrap");
         addField(form, new JLabel("Name"), name, "growx, wrap");
         addField(form, new JLabel("Type"), kind, "growx, wrap");
-        bodyLabel.setLabelFor(body);
-        addField(form, bodyLabel, text, "grow, wrap");
+        bodyLabel.setLabelFor(body.textArea());
+        addField(form, bodyLabel, body, "grow, wrap");
         addField(form, valueLabel, value, "growx, top, wrap");
         form.add(valueStatus, "skip, top, wrap");
         var actions = new JPanel(new MigLayout("insets 0, fillx, hidemode 3, wrap 3", "[][][grow, left]"));
@@ -133,8 +132,7 @@ public final class InputSequenceCatalogEditor extends JPanel {
 
     private void fillFields(Entry entry) {
         name.setText(entry == null ? "" : entry.name());
-        body.setText(entry == null ? "" : entry.text());
-        body.setCaretPosition(0);
+        body.load(entry == null ? "" : entry.text());
         value.setText("");
         kind.setSelectedIndex(entry != null && entry.sensitive() ? 1 : 0);
         refreshForm();
@@ -161,7 +159,7 @@ public final class InputSequenceCatalogEditor extends JPanel {
         name.setEditable(editable && mode != Mode.VALUE);
         kind.setEnabled(editable && mode == Mode.NEW);
         body.setEditable(editable && normal);
-        text.setVisible(normal);
+        body.setVisible(normal);
         bodyLabel.setVisible(normal);
         value.setVisible(!normal && (mode == Mode.NEW || mode == Mode.VALUE));
         valueLabel.setVisible(value.isVisible());
@@ -191,9 +189,9 @@ public final class InputSequenceCatalogEditor extends JPanel {
     public boolean hasDraft() {
         return switch (mode) {
             case VIEW -> false;
-            case NEW -> !name.getText().isBlank() || !body.getText().isEmpty() || value.getDocument().getLength() > 0;
+            case NEW -> !name.getText().isBlank() || !body.text().isEmpty() || value.getDocument().getLength() > 0;
             case EDIT -> !name.getText().strip().equals(previous.name())
-                    || !previous.sensitive() && !body.getText().equals(previous.text());
+                    || !previous.sensitive() && !body.text().equals(previous.text());
             case VALUE -> value.getDocument().getLength() > 0;
         };
     }
@@ -236,7 +234,7 @@ public final class InputSequenceCatalogEditor extends JPanel {
         refreshForm();
         try {
             boolean saved = switch (kind.getSelectedIndex()) {
-                case 0 -> access.save(this, baseline, replace(baseline, previous, Entry.normal(id, label, body.getText())));
+                case 0 -> access.save(this, baseline, replace(baseline, previous, Entry.normal(id, label, body.text())));
                 default -> mode == Mode.EDIT
                         ? access.save(this, baseline, replace(baseline, previous, Entry.sensitive(id, label, previous.vaultId())))
                         : saveSensitiveValue(id, label);

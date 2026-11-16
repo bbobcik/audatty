@@ -38,6 +38,7 @@ class InputSequenceDraftAcceptanceTest {
             await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
             var originalSettings = Files.readAllBytes(app.settingsFile);
             var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
+            assertThat(edt(() -> children(dialog).anyMatch(SnippetEditor.class::isInstance))).isTrue();
             boolean enter = decision.equals("Send + Enter");
             edt(() -> {
                 text(dialog).setText("draft fixture");

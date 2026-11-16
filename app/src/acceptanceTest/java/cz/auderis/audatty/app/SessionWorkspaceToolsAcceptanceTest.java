@@ -191,6 +191,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             });
             app.select(server);
             var editor = sequenceTab(app.frame);
+            assertThat(edt(() -> field(editor, SnippetEditor.class).isShowing())).isTrue();
             click(editor, "New");
             edt(() -> {
                 field(editor, JTextField.class).setText("check");
@@ -227,6 +228,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
             click(dialog("Target Server Snippets"), "Review Snippet");
             var editor = dialog("Command Editor");
+            assertThat(edt(() -> field(editor, SnippetEditor.class).isShowing())).isTrue();
             assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("133;C", "133;D;", "7;file://");
             assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .anyMatch(label -> ("Target: " + session.targetLabel()).equals(label.getText())))).isTrue();

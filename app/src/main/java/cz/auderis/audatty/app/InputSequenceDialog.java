@@ -5,8 +5,6 @@ import cz.auderis.audatty.settings.ScopedInputSequences;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.util.Arrays;
@@ -39,7 +37,7 @@ final class InputSequenceDialog extends JDialog {
     private final transient SensitiveTextVault vault;
     private final transient ReplaceValue setValue;
     private final JList<Choice> rows = new JList<>(new DefaultListModel<>());
-    private final JTextArea text = new JTextArea(12, 48);
+    private final SnippetEditor text = new SnippetEditor("Sequence text", 12, 48, true);
     private final JCheckBox sensitiveOnly = new JCheckBox("Sensitive only");
     private final JButton send = new JButton("Send");
     private final JButton sendAndEnter = new JButton("Send + Enter");
@@ -68,12 +66,7 @@ final class InputSequenceDialog extends JDialog {
         rows.addListSelectionListener(event -> {
             if (!event.getValueIsAdjusting() && !loading) showSelection();
         });
-        text.getAccessibleContext().setAccessibleName("Sequence text");
-        text.getDocument().addDocumentListener(new DocumentListener() {
-            @Override public void insertUpdate(DocumentEvent event) { edited(); }
-            @Override public void removeUpdate(DocumentEvent event) { edited(); }
-            @Override public void changedUpdate(DocumentEvent event) { edited(); }
-        });
+        text.onChange(this::edited);
         sensitiveOnly.addActionListener(event -> refreshRows());
         send.addActionListener(event -> review(false, false));
         sendAndEnter.addActionListener(event -> review(false, true));
@@ -96,7 +89,7 @@ final class InputSequenceDialog extends JDialog {
         controls.add(notice, "growx");
         controls.add(send);
         controls.add(sendAndEnter);
-        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(rows), new JScrollPane(text));
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(rows), text);
         split.setResizeWeight(0.36);
         split.setDividerLocation(245);
         add(target, BorderLayout.NORTH);
@@ -144,7 +137,7 @@ final class InputSequenceDialog extends JDialog {
         loading = true;
         try {
             text.setEditable(normal);
-            text.setText(normal ? drafts.getOrDefault(selected.effective(), selected.entry().text()) : "");
+            text.load(normal ? drafts.getOrDefault(selected.effective(), selected.entry().text()) : "");
         } finally {
             loading = false;
         }
@@ -154,7 +147,7 @@ final class InputSequenceDialog extends JDialog {
     private void edited() {
         var selected = rows.getSelectedValue();
         if (!loading && selected != null && !selected.entry().sensitive()) {
-            drafts.put(selected.effective(), text.getText());
+            drafts.put(selected.effective(), text.text());
         }
         refreshActions();
     }
@@ -164,7 +157,7 @@ final class InputSequenceDialog extends JDialog {
         boolean secret = selected != null && selected.entry().sensitive();
         boolean missing = secret && (!vault.exists() || vault.isUnlocked() && !vault.contains(selected.entry().vaultId()));
         boolean enabled = target.isCurrent() && !reviewing;
-        boolean canSend = enabled && selected != null && (secret ? !missing : !text.getText().isEmpty());
+        boolean canSend = enabled && selected != null && (secret ? !missing : !text.text().isEmpty());
         send.setEnabled(canSend);
         sendAndEnter.setEnabled(canSend);
         oneOff.setEnabled(enabled);
@@ -180,7 +173,7 @@ final class InputSequenceDialog extends JDialog {
         var selected = rows.getSelectedValue();
         var session = target.boundSession().orElse(null);
         if (reviewing || session == null || !singleUse && selected == null) return;
-        String template = text.getText();
+        String template = text.text();
         reviewing = true;
         refreshActions();
         try {
@@ -237,10 +230,11 @@ final class InputSequenceDialog extends JDialog {
             }
             var expanded = ProcedureParameters.expand(template, values);
             if (expanded.isEmpty()) throw new IllegalArgumentException("A value did not match its parameter type.");
-            var preview = new JTextArea(destination + "\n\n" + expanded.get(), 10, 58);
+            var preview = new SnippetEditor("Reviewed sequence", 10, 58, false);
+            preview.load(destination + "\n\n" + expanded.get());
             preview.setEditable(false);
             Object[] choices = {enter ? sendAndEnter.getText() : send.getText(), "Cancel"};
-            if (ResizableOptionPane.showOptionDialog(this, new JScrollPane(preview), "Review Procedure",
+            if (ResizableOptionPane.showOptionDialog(this, preview, "Review Procedure",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
                 coordinator.replayInputSequence(expanded.get(), enter, current);
             }
