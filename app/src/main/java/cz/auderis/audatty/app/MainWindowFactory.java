@@ -299,7 +299,8 @@ public final class MainWindowFactory {
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
         applyChrome(frame, settings.uiLayoutSettings().chromeVisibility());
-        var shellTimeoutTimer = new Timer(250, event -> refreshShellTimeouts());
+        var timeoutWarningSound = new TimeoutWarningSound(ApplicationPaths.audattyHome());
+        var shellTimeoutTimer = new Timer(250, event -> refreshShellTimeouts(timeoutWarningSound));
         shellTimeoutTimer.start();
         frame.addWindowListener(new WindowAdapter() {
             @Override
@@ -4800,7 +4801,7 @@ public final class MainWindowFactory {
         return tree.withVirtualServerOverlays(overlays);
     }
 
-    private void refreshShellTimeouts() {
+    private void refreshShellTimeouts(TimeoutWarningSound sound) {
         if (!shutdown.acceptsSessions()) return;
         for (var session : sessions) {
             var warning = session.isRetiring() ? null : session.coordinator.shellTimeoutWarning();
@@ -4809,7 +4810,7 @@ public final class MainWindowFactory {
                 session.timeoutWarningInBackground = false;
             } else if (session.timeoutWarning == null && !foreground) {
                 session.timeoutWarningInBackground = true;
-                if (!displayAsleep && session.coordinator.shellTimeoutSettings().backgroundSound()) Toolkit.getDefaultToolkit().beep();
+                if (!displayAsleep && session.coordinator.shellTimeoutSettings().backgroundSound()) sound.play();
             } else if (session.timeoutWarningInBackground && foreground) {
                 session.timeoutWarningInBackground = false;
                 session.coordinator.acknowledgeShellTimeout();
