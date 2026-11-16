@@ -140,7 +140,7 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalPanelPreferences preferences;
     private transient TerminalPasteConfirmation pasteConfirmation;
     private transient TerminalPasteInspector pasteInspector;
-    private transient TerminalPasteReviewer pasteReviewer;
+    private transient TerminalPasteReviewRequest.Reviewer pasteReviewer;
     private transient Supplier<BooleanSupplier> pasteTargetGuard = () -> () -> true;
     private transient TerminalPastePolicyEvaluator pastePolicyEvaluator;
     private transient TerminalHyperlinkActivationHandler hyperlinkActivationHandler;
@@ -205,7 +205,7 @@ public final class TerminalPanel extends JComponent {
         this.preferences = TerminalPanelPreferences.defaults();
         this.pasteConfirmation = ignored -> true;
         this.pasteInspector = new GenericTerminalPasteInspector();
-        this.pasteReviewer = request -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
+        this.pasteReviewer = TerminalPanel::pasteAsIs;
         this.pastePolicyEvaluator = TerminalPanel::defaultPastePolicyDecision;
         this.hyperlinkActivationHandler = TerminalHyperlinkActivationHandler.IGNORE;
         this.specialKeysSentToServer = true;
@@ -519,14 +519,14 @@ public final class TerminalPanel extends JComponent {
      */
     public void setPasteConfirmation(TerminalPasteConfirmation pasteConfirmation) {
         this.pasteConfirmation = pasteConfirmation == null ? ignored -> true : pasteConfirmation;
-        this.pasteReviewer = request -> {
+        setPasteReviewer(request -> {
             if (!containsFinding(request.inspectionResult(), "paste.multiline")) {
                 return Optional.of(PasteInspectionAction.PASTE_AS_IS);
             }
             return this.pasteConfirmation.confirmMultilinePaste(request.text())
                     ? Optional.of(PasteInspectionAction.PASTE_AS_IS)
                     : Optional.of(PasteInspectionAction.CANCEL);
-        };
+        });
         log.debug("Terminal paste confirmation configured");
     }
 
@@ -548,11 +548,17 @@ public final class TerminalPanel extends JComponent {
      * Updates the set paste reviewer value.
      */
     public void setPasteReviewer(TerminalPasteReviewer pasteReviewer) {
-        this.pasteReviewer = pasteReviewer == null
-                ? request -> Optional.of(PasteInspectionAction.PASTE_AS_IS)
-                : pasteReviewer;
-        log.debug("Terminal paste reviewer configured reviewer={}", this.pasteReviewer.getClass()
-                                                                                      .getName());
+        setEditablePasteReviewer(pasteReviewer == null ? null : request -> pasteReviewer.reviewPaste(request)
+                .map(action -> new TerminalPasteReviewRequest.Draft(action, request.text())));
+    }
+
+    /** Installs a reviewer that can return edited text as part of its decision. */
+    public void setEditablePasteReviewer(TerminalPasteReviewRequest.Reviewer reviewer) {
+        pasteReviewer = reviewer == null ? TerminalPanel::pasteAsIs : reviewer;
+    }
+
+    private static Optional<TerminalPasteReviewRequest.Draft> pasteAsIs(TerminalPasteReviewRequest request) {
+        return Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, request.text()));
     }
 
     /**
@@ -755,74 +761,54 @@ public final class TerminalPanel extends JComponent {
 
     /** Sends Enter after the reviewed paste, outside the closing bracketed-paste marker. */
     public boolean emitPasteText(String text, boolean enter, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
-        if (localInputBlocked) return false;
-        if (text == null || text.isEmpty()) {
-            return false;
-        }
+        if (localInputBlocked || text == null || text.isEmpty()) return false;
         BooleanSupplier currentTarget = pasteTargetGuard.get();
         BooleanSupplier isCurrent = () -> !localInputBlocked && currentTarget.getAsBoolean() && permitted.getAsBoolean();
-        if (!isCurrent.getAsBoolean()) {
+        if (!isCurrent.getAsBoolean()) return false;
+        var original = assessPaste(text);
+        if (!original.canSend()) {
+            emitPasteActivity(original.decision(), Optional.empty(), text, "", original.decision().findingCodes());
             return false;
         }
-        PasteInspectionResult inspectionResult = pasteInspector.inspect(text);
-        TerminalPastePolicyContext policyContext = new TerminalPastePolicyContext(
-                preferences.pastePolicy(),
-                inspectionResult,
-                text.length(),
-                lineCount(text),
-                screen.bracketedPaste());
-        TerminalPastePolicyDecision policyDecision = Optional.ofNullable(pastePolicyEvaluator.decidePaste(policyContext))
-                                                             .orElseGet(() -> defaultPastePolicyDecision(policyContext));
-        if (policyDecision.outcome() == TerminalPastePolicyOutcome.DENY) {
-            emitPasteActivity(policyDecision, Optional.empty(), text, "", inspectionResult.findings()
-                                                                                          .stream()
-                                                                                          .map(finding -> finding.code())
-                                                                                          .distinct()
-                                                                                          .toList());
-            log.info(
-                    "Terminal paste denied by policy reason={} characters={} lines={}",
-                    policyDecision.reason(),
-                    text.length(),
-                    lineCount(text));
-            return false;
-        }
+        var candidate = original;
         String textToPaste = text;
-        Optional<PasteInspectionAction> selectedPasteAction = Optional.of(PasteInspectionAction.PASTE_AS_IS);
-        if (policyDecision.outcome() == TerminalPastePolicyOutcome.REVIEW) {
-            Optional<PasteInspectionAction> action = pasteReviewer.reviewPaste(new TerminalPasteReviewRequest(text, inspectionResult));
-            if (!isCurrent.getAsBoolean()) {
+        PasteInspectionAction action = PasteInspectionAction.PASTE_AS_IS;
+        if (original.decision().outcome() == TerminalPastePolicyOutcome.REVIEW) {
+            var draft = pasteReviewer.review(new TerminalPasteReviewRequest(text, original.inspection(), enter,
+                    edited -> assessPaste(applyPasteAction(edited.text(), edited.action()))));
+            if (!isCurrent.getAsBoolean()) return false;
+            action = draft.map(TerminalPasteReviewRequest.Draft::action).orElse(PasteInspectionAction.CANCEL);
+            textToPaste = draft.map(edited -> applyPasteAction(edited.text(), edited.action())).orElse("");
+            if (textToPaste.isEmpty()) {
+                emitPasteActivity(original.decision(), Optional.of(action), text, "", original.decision().findingCodes());
                 return false;
             }
-            if (action.isEmpty() || action.get() == PasteInspectionAction.CANCEL) {
-                emitPasteActivity(policyDecision, Optional.of(PasteInspectionAction.CANCEL), text, "", policyDecision.findingCodes());
-                log.info(
-                        "Terminal paste cancelled characters={} lines={} findings={}",
-                        text.length(),
-                        lineCount(text),
-                        inspectionResult.findings()
-                                        .size());
-                return false;
-            }
-            selectedPasteAction = action;
-            textToPaste = applyPasteAction(text, action.get());
-            if (textToPaste == null || textToPaste.isEmpty()) {
-                emitPasteActivity(policyDecision, action, text, "", policyDecision.findingCodes());
-                log.info("Terminal paste cancelled because selected action produced empty text action={}", action.orElse(null));
+            candidate = assessPaste(textToPaste);
+            if (!candidate.canSend()) {
+                emitPasteActivity(candidate.decision(), Optional.of(action), text, "", candidate.decision().findingCodes());
                 return false;
             }
         }
-        if (!isCurrent.getAsBoolean()) {
-            return false;
-        }
-        emitPasteActivity(policyDecision, selectedPasteAction, text, textToPaste, policyDecision.findingCodes());
+        if (!isCurrent.getAsBoolean()) return false;
+        var codes = java.util.stream.Stream.concat(original.decision().findingCodes().stream(),
+                candidate.decision().findingCodes().stream()).distinct().toList();
+        emitPasteActivity(original.decision(), Optional.of(action), text, textToPaste, codes);
         log.info(
                 "Terminal paste requested characters={} lines={} bracketed={} findings={}",
                 textToPaste.length(),
                 lineCount(textToPaste),
                 screen.bracketedPaste(),
-                inspectionResult.findings()
-                                .size());
-        return sendComposedText(textToPaste, enter, writer);
+                candidate.inspection().findings().size());
+        return sendComposedText(textToPaste, enter, bytes -> isCurrent.getAsBoolean() && writer.test(bytes));
+    }
+
+    private TerminalPasteReviewRequest.Candidate assessPaste(String text) {
+        var inspection = pasteInspector.inspect(text);
+        boolean bracketed = screen.bracketedPaste();
+        var context = new TerminalPastePolicyContext(preferences.pastePolicy(), inspection, text.length(), lineCount(text), bracketed);
+        var decision = Optional.ofNullable(pastePolicyEvaluator.decidePaste(context))
+                .orElseGet(() -> defaultPastePolicyDecision(context));
+        return new TerminalPasteReviewRequest.Candidate(inspection, decision, bracketed, !text.isEmpty());
     }
 
     /** Sends text explicitly submitted from the local Command Editor. */
@@ -1905,12 +1891,12 @@ public final class TerminalPanel extends JComponent {
     /**
      * Applies the action selected by paste policy or user review.
      *
-     * @return transformed text to emit, or {@code null} when the action cancels
+     * @return transformed text to emit, or an empty string when the action cancels
      * or diverts the paste
      */
     private String applyPasteAction(String text, PasteInspectionAction action) {
         return switch (action) {
-            case CANCEL, OPEN_IN_COMMAND_EDITOR -> null;
+            case CANCEL, OPEN_IN_COMMAND_EDITOR -> "";
             case PASTE_AS_IS -> text;
             case PASTE_LINE_BY_LINE -> pasteLineByLine(text);
             case STRIP_FINAL_NEWLINE -> stripFinalLineBreak(text);

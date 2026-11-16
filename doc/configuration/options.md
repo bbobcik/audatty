@@ -244,6 +244,10 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
 - Normal sequence bodies and Command Editor use the same monospace editor with line numbers and undo.
 - The editor's **Tools** menu offers line ending conversion, whitespace cleanup, Base64, character encodings, and local text file open and save.
+- **Review Paste** shows the text and current warnings before sending a paste that requires confirmation.
+- You can edit the draft there or use **Paste Options** to trim its final line break, paste line by line, or open it in Command Editor.
+- Edits made during paste review do not change your clipboard or a saved sequence.
+- Editor character encodings apply to Base64 and local files, while terminal text is always sent as UTF-8.
 - Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
 - Enter parameter values at replay and review the expanded text and target before sending.
 - Declare stored credentials or other secret values as **Sensitive** when creating the entry.

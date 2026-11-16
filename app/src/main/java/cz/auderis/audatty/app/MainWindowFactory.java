@@ -97,7 +97,6 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalParserPlugin;
 import cz.auderis.audatty.terminal.core.TerminalParserPluginRegistry;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
-import cz.auderis.audatty.terminal.core.paste.PasteInspectionFinding;
 import cz.auderis.audatty.terminal.swing.TerminalCursorStyle;
 import cz.auderis.audatty.terminal.swing.TerminalFontRendering;
 import cz.auderis.audatty.terminal.swing.TerminalHyperlinkActivation;
@@ -950,43 +949,28 @@ public final class MainWindowFactory {
     /**
      * Coordinates the review paste helper behavior for the surrounding workflow.
      */
-    private Optional<PasteInspectionAction> reviewPaste(JFrame frame, ActiveSessionNode session, TerminalPasteReviewRequest request) {
+    private Optional<TerminalPasteReviewRequest.Draft> reviewPaste(JFrame frame, ActiveSessionNode session,
+                                                                  TerminalPasteReviewRequest request) {
         BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
         if (!isCurrent.getAsBoolean()) {
-            return Optional.of(PasteInspectionAction.CANCEL);
+            return Optional.empty();
         }
         log.info("Paste inspection review requested findingCount={} characterCount={}", request.inspectionResult()
                                                                                                .findings()
                                                                                                .size(), request.text()
                                                                                                                .length());
-        List<String> findingLines = request.inspectionResult()
-                                           .findings()
-                                           .stream()
-                                           .map(PasteInspectionFinding::explanation)
-                                           .distinct()
-                                           .toList();
-        String message = "Review paste before sending it to " + session.targetLabel() + "\n"
-                + session.coordinator.executionContext().statusText()
-                + System.lineSeparator() + System.lineSeparator() + String.join(System.lineSeparator(), findingLines);
-        Object[] options = { "Cancel", "Paste", "Strip final newline", "Paste line by line", "Open in editor" };
-        JOptionPane pane = new JOptionPane(message, JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[0]);
-        showSessionPrompt(session, ResizableOptionPane.createDialog(pane, frame, "Review Paste"));
+        var dialog = new PasteReviewDialog(frame, session.targetLabel(), session.coordinator.executionContext().statusText(),
+                request, isCurrent);
+        showSessionPrompt(session, dialog);
         if (!isCurrent.getAsBoolean()) {
-            return Optional.of(PasteInspectionAction.CANCEL);
+            return Optional.empty();
         }
-        int choice = Arrays.asList(options).indexOf(pane.getValue());
-        Optional<PasteInspectionAction> action = switch (choice) {
-            case 1 -> Optional.of(PasteInspectionAction.PASTE_AS_IS);
-            case 2 -> Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE);
-            case 3 -> Optional.of(PasteInspectionAction.PASTE_LINE_BY_LINE);
-            case 4 -> {
-                showCommandEditor(frame, session, isCurrent, request.text());
-                yield Optional.of(PasteInspectionAction.OPEN_IN_COMMAND_EDITOR);
-            }
-            default -> Optional.of(PasteInspectionAction.CANCEL);
-        };
-        log.info("Paste inspection review completed action={}", action.orElse(PasteInspectionAction.CANCEL));
-        return action;
+        var draft = dialog.result();
+        draft.filter(edited -> edited.action() == PasteInspectionAction.OPEN_IN_COMMAND_EDITOR)
+                .ifPresent(edited -> showCommandEditor(frame, session, isCurrent, edited.text()));
+        log.info("Paste inspection review completed action={}",
+                draft.map(TerminalPasteReviewRequest.Draft::action).orElse(PasteInspectionAction.CANCEL));
+        return draft;
     }
 
     /**
@@ -2183,7 +2167,7 @@ public final class MainWindowFactory {
                 serverNode.profile.presentationTitle(), terminalPanel, coordinator);
         if (!serverNode.isTemporary()) sessionNode.sequenceProfile = connectionNodeKey(serverNode);
         coordinator.setShellTimeoutSettings(effective.terminalPreferences().shellTimeout());
-        terminalPanel.setPasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
+        terminalPanel.setEditablePasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(windowFor(sessionNode), sessionNode, activation));
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(windowFor(sessionNode), sessionNode, request, isCurrent));
         terminalPanel.addMouseListener(new java.awt.event.MouseAdapter() {
