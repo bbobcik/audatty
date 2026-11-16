@@ -964,7 +964,8 @@ servers.
 ## Active Session Runtime State
 
 Set a saved profile's local environment from `Connections > Set Profile Environment`.
-The profile's icon in Connections reflects its environment with red for production, amber for test, teal for development, and slate for an unspecified environment.
+Profile icons in Connections are red for production, amber for test, and teal for development.
+Group icons and profiles with no assigned environment are neutral gray.
 Classified sessions show an environment badge in the terminal header, and production sessions also have a red perimeter.
 The perimeter reserves the same space in every environment, including in Presentation Mode.
 The Visual tab's border and tint apply inside the perimeter, and the tint composites over terminal content.

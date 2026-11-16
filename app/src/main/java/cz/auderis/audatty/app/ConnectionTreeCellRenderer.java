@@ -18,6 +18,7 @@ import java.util.function.Function;
  */
 final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     private static final long serialVersionUID = 1L;
+    private static final Color NEUTRAL_ICON = new Color(112, 112, 112);
     private final transient Function<DefaultMutableTreeNode, List<TagDefinition>> tags;
     private final transient Function<ServerNode, ExecutionContext.Environment> environment;
 
@@ -37,7 +38,7 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         if (userObject instanceof ApplicationNode) {
             setIcon(new NodeIcon(new Color(89, 101, 120), NodeIconKind.APPLICATION));
         } else if (userObject instanceof GroupNode) {
-            setIcon(new NodeIcon(new Color(212, 154, 42), NodeIconKind.GROUP));
+            setIcon(new NodeIcon(NEUTRAL_ICON, NodeIconKind.GROUP));
         } else if (userObject instanceof ServerNode server) {
             var classification = environment.apply(server);
             setIcon(profileIcon(classification));
@@ -80,7 +81,7 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
             case PRODUCTION -> new Color(200, 66, 57);
             case TEST -> new Color(180, 122, 31);
             case DEVELOPMENT -> new Color(32, 132, 130);
-            case UNSPECIFIED -> new Color(102, 119, 141);
+            case UNSPECIFIED -> NEUTRAL_ICON;
         };
         return new NodeIcon(color, NodeIconKind.SERVER);
     }

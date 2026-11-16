@@ -6,6 +6,7 @@ import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -25,6 +26,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionAppearanceAcceptanceTest {
     @TempDir Path home;
+
+    @Test
+    void foldersAndUnclassifiedProfilesHaveNeutralIconsWithDistinctShapes() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
+            throw new AssertionError("Rendering a saved profile must not connect");
+        })) {
+            edt(() -> {
+                var tree = app.factory.connectionTree;
+                var row = app.factory.findNode(app.profile("gateway"));
+                var renderer = tree.getCellRenderer();
+                var folder = (NodeIcon) ((JLabel) renderer.getTreeCellRendererComponent(tree, row.getParent(),
+                        false, false, false, 0, false)).getIcon();
+                var profile = (NodeIcon) ((JLabel) renderer.getTreeCellRendererComponent(tree, row,
+                        false, false, true, 1, false)).getIcon();
+                assertThat(folder.kind()).isEqualTo(NodeIconKind.GROUP);
+                assertThat(profile.kind()).isEqualTo(NodeIconKind.SERVER);
+                assertThat(folder.color()).isEqualTo(profile.color());
+                assertThat(profile.color().getRed()).isEqualTo(profile.color().getGreen())
+                        .isEqualTo(profile.color().getBlue());
+            });
+        }
+    }
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
