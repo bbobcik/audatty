@@ -27,3 +27,34 @@ This package wires local HTTP intake, request authorization, protocol dispatch, 
 ## Verification
 
 From the repository root, run `bash ./gradlew :mcp:server:test` or `./gradlew.bat :mcp:server:test` in PowerShell.
+
+## Reviewed command output
+
+`terminal.command.output.list` returns the excerpts shared with the authenticated agent for a session.
+`terminal.command.output.read` accepts one shared reference or the agent's own command operation ID.
+In Command History, select a single command and use **Share with Agent…** to review the exact text and recipient.
+The service retains up to 32 entries for 10 minutes with up to 8 KiB of UTF-8 text per entry.
+Pending and unavailable results contain no command output.
+Rendered ranges depend on OSC 133, the current connection attempt, and retained screen content.
+
+## Staging a follow-up
+
+`terminal.command.stage` opens a local editor bound to the verified session and its observed idle prompt.
+The engineer may edit the proposal and choose **Run Reviewed Command**.
+`terminal.command.stage.status` reports when an accepted proposal is queued, sent, declined, or stale.
+The operation ID becomes available after the SSH writer confirms the send.
+
+## Watching an operation
+
+Use **Share Running Command Watch…** in Command History to make the current operation visible to the agent.
+The agent can list shared operation IDs, start a watch, and retrieve events after a cursor.
+A cursor gap includes the terminal event when available.
+An alternate-screen transition is a low-confidence reason for operator attention.
+Output travels only through the reviewed evidence tools.
+
+## Reviewed incident handoff
+
+`operator.handoff.draft` proposes a note and references to shared command output and retained typed probes.
+AudaTTY resolves those references again for the local review and before the operator-selected export is written.
+The review can omit entries and redact text before saving a new file.
+Repeated identical adjacent lines include an occurrence count.

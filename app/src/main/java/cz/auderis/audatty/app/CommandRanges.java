@@ -36,7 +36,7 @@ final class CommandRanges {
     private Position command;
     private Position output;
 
-    void observe(TerminalSemanticEvent event, Instant observedAt) {
+    Optional<Block> observe(TerminalSemanticEvent event, Instant observedAt) {
         Map<String, String> values = event.attributes();
         Position position = parsePosition(values);
         switch (values.getOrDefault("marker", "")) {
@@ -51,22 +51,26 @@ final class CommandRanges {
                 }
                 output = position;
             }
-            case "D" -> complete(position, exitCode(values.get("parameters")), observedAt);
+            case "D" -> { return complete(position, exitCode(values.get("parameters")), observedAt); }
             default -> abandon();
         }
+        return Optional.empty();
     }
 
-    private void complete(Position end, Integer exitCode, Instant observedAt) {
+    private Optional<Block> complete(Position end, Integer exitCode, Instant observedAt) {
+        Block completedBlock = null;
         if (output != null && end != null) {
             Position start = command != null && command.precedes(output) ? command : null;
             if (output.precedes(end) || (output.equals(end) && start != null)) {
-                completed.addLast(new Block(start, output, end, exitCode, observedAt));
+                completedBlock = new Block(start, output, end, exitCode, observedAt);
+                completed.addLast(completedBlock);
                 if (completed.size() > LIMIT) {
                     completed.removeFirst();
                 }
             }
         }
         abandon();
+        return Optional.ofNullable(completedBlock);
     }
 
     private void abandon() {
@@ -81,6 +85,14 @@ final class CommandRanges {
 
     List<Block> snapshot() {
         return List.copyOf(completed);
+    }
+
+    static boolean available(TerminalScreen screen, Block block) {
+        if (block.hasOutput()) {
+            return bounds(screen, block.output(), block.end()).isPresent();
+        }
+        return !screen.alternateScreen() && block.end().epoch() == screen.captureEpoch()
+                && screen.capturableLineColumns(block.end().line()) > 0;
     }
 
     static Optional<TerminalCapture> sample(TerminalScreen screen, Position from, Position until) {

@@ -73,6 +73,24 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final UserDiagnosticMapper diagnosticMapper;
     private final DefaultSessionSemanticModel semanticModel;
     private final CommandRanges commandRanges = new CommandRanges();
+    private Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> watchEvents = ignored -> {};
+    private String watchedCommandId;
+
+    void setWatchEvents(Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> listener) {
+        watchEvents = listener;
+    }
+
+    String watchedCommandId() { return watchedCommandId; }
+
+    private void publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind kind, String source, String confidence,
+                              boolean attachEvidence) {
+        if (watchedCommandId == null) return;
+        var ref = attachEvidence
+                ? new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(timeoutSessionId(), watchedCommandId, "") : null;
+        watchEvents.accept(new cz.auderis.audatty.mcp.api.McpWatch.Event(0, watchedCommandId, kind,
+                java.time.Instant.now(), source, confidence, ref));
+    }
+    private final java.util.LinkedHashMap<String, CommandRanges.Block> mcpEvidenceAnchors = new java.util.LinkedHashMap<>();
     private final ShellTimeout shellTimeout = new ShellTimeout();
     private final TmuxTimeoutControl tmuxTimeout = new TmuxTimeoutControl();
     private final Map<SessionConnectionAttempt, List<Runnable>> cancellingTmuxAttempts = new LinkedHashMap<>();
@@ -106,8 +124,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final CompletableFuture<Void> disposal = new CompletableFuture<>();
     private final Set<String> failedForwardingRules = new HashSet<>();
     private Exception cleanupFailure;
-    private long connectionAttemptsStarted;
-    private boolean evidenceTerminalSensitive;
+    private volatile long connectionAttemptsStarted;
+    private volatile long stagedPromptRevision;
+    private volatile boolean evidenceTerminalSensitive;
     private volatile boolean closed;
     private volatile ExecutionContext.Environment environment = ExecutionContext.Environment.UNSPECIFIED;
     private volatile SessionConnectionAttempt currentAttempt;
@@ -216,9 +235,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             }
             return;
         }
+        if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER
+                || event.type() == TerminalSemanticEventType.CURRENT_DIRECTORY) {
+            stagedPromptRevision++;
+        }
         if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
-            commandRanges.observe(event, java.time.Instant.now());
-            observeMcpCommand(event);
+            observeMcpCommand(event, commandRanges.observe(event, java.time.Instant.now()));
         }
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
@@ -529,13 +551,42 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return () -> !closed && expected == connectionAttemptsStarted;
     }
 
-    private void observeMcpCommand(TerminalSemanticEvent event) {
+    java.util.Optional<CommandRanges.Block> commandOutputAnchor(String operationId) {
+        return java.util.Optional.ofNullable(mcpEvidenceAnchors.get(operationId));
+    }
+
+    boolean commandOutputRangeUnavailable(String operationId) {
+        return withCurrentAttempt(() -> {
+            var block = mcpEvidenceAnchors.get(operationId);
+            return block == null ? mcpCompletions.containsKey(operationId)
+                    : !CommandRanges.available(terminalPanel.screen(), block);
+        });
+    }
+
+    java.util.Optional<String> evidenceOperationId(CommandRanges.Block block) {
+        return mcpEvidenceAnchors.entrySet().stream().filter(entry -> entry.getValue() == block)
+                .map(Map.Entry::getKey).findFirst();
+    }
+
+    private void observeMcpCommand(TerminalSemanticEvent event, java.util.Optional<CommandRanges.Block> anchor) {
         String marker = event.attributes().get("marker");
         if ("C".equals(marker)) {
             runningMcpCommand = pendingMcpCommand != null && pendingMcpCommand.sent().get()
                     && monotonicNanos.getAsLong() < pendingMcpCommand.expiresAt() ? pendingMcpCommand.id() : null;
             pendingMcpCommand = null;
-        } else if ("D".equals(marker) && runningMcpCommand != null) {
+            watchedCommandId = runningMcpCommand == null ? java.util.UUID.randomUUID().toString() : runningMcpCommand;
+        } else if ("D".equals(marker)) {
+            if (watchedCommandId != null) {
+                var watchId = watchedCommandId;
+                anchor.ifPresent(block -> {
+                    mcpEvidenceAnchors.put(watchId, block);
+                    if (mcpEvidenceAnchors.size() > 32) mcpEvidenceAnchors.pollFirstEntry();
+                });
+                publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED,
+                        "OSC133", anchor.isPresent() ? "MEDIUM" : "LOW", anchor.isPresent());
+                watchedCommandId = null;
+            }
+            if (runningMcpCommand == null) return;
             String completed = runningMcpCommand;
             runningMcpCommand = null;
             String rawStatus = event.attributes().getOrDefault("parameters", "").split(";", 2)[0];
@@ -549,6 +600,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 // Missing or malformed status has no correlated completion.
             }
         } else if ("A".equals(marker)) {
+            watchedCommandId = null;
             pendingMcpCommand = null;
             runningMcpCommand = null;
         }
@@ -687,6 +739,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             pendingMcpCommand = null;
             runningMcpCommand = null;
             mcpCompletions.clear();
+            mcpEvidenceAnchors.clear();
         }
         endRawCapture();
         sensitiveAttempt = null;
@@ -1209,8 +1262,52 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 && acceptedEnvironment == environment;
     }
 
+    BooleanSupplier captureStagedCommandGuard() {
+        var result = new java.util.concurrent.atomic.AtomicReference<BooleanSupplier>(() -> false);
+        withCurrentAttempt(() -> {
+            if (currentState != SshConnectionState.CONNECTED || terminalPanel.alternateScreen()
+                    || executionContext().binding().isEmpty()
+                    || semanticModel.snapshot().shellState() != cz.auderis.audatty.app.semantic.SessionShellState.PROMPT_IDLE) {
+                return false;
+            }
+            long revision = stagedPromptRevision;
+            var attempt = captureInputTarget();
+            result.set(() -> attempt.getAsBoolean() && revision == stagedPromptRevision);
+            return true;
+        });
+        return result.get();
+    }
+
+    CompletableFuture<Boolean> submitStagedCommand(String text, String operationId, BooleanSupplier permitted) {
+        var written = new CompletableFuture<Boolean>();
+        boolean queued = withCurrentAttempt(() -> terminalPanel.emitPasteText(text, true, permitted, bytes -> {
+            if (pendingMcpCommand != null && monotonicNanos.getAsLong() >= pendingMcpCommand.expiresAt()) {
+                pendingMcpCommand = null;
+            }
+            var sent = new java.util.concurrent.atomic.AtomicBoolean();
+            if (!permitted.getAsBoolean() || pendingMcpCommand != null || runningMcpCommand != null) {
+                return false;
+            }
+            pendingMcpCommand = new PendingMcpCommand(operationId, monotonicNanos.getAsLong()
+                    + TimeUnit.SECONDS.toNanos(10), sent);
+            boolean accepted = writeInput(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER, () -> {
+                boolean current = permitted.getAsBoolean();
+                sent.set(current);
+                return current;
+            }, written::complete);
+            if (!accepted) pendingMcpCommand = null;
+            return accepted;
+        }));
+        if (!queued) written.complete(false);
+        return written;
+    }
+
     void setEnvironment(ExecutionContext.Environment environment) {
         this.environment = environment;
+    }
+
+    SshConnectionParameters developmentJobParameters() {
+        return reconnectParameters;
     }
 
     ExecutionContext executionContext() {
@@ -1284,11 +1381,16 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind,
                                BooleanSupplier permitted) {
+        return writeInput(bytes, commandEditingCandidate, packetKind, permitted, ignored -> {});
+    }
+
+    private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind,
+                               BooleanSupplier permitted, Consumer<Boolean> completed) {
         SessionConnectionAttempt attempt = currentAttempt;
         if (attempt == null || attempt.handle == null || attempt.terminalSignalled() || holdRequest != null) {
             return false;
         }
-        if (!attempt.input.write(attempt.handle, bytes, permitted)) {
+        if (!attempt.input.write(attempt.handle, bytes, permitted, completed)) {
             long now = monotonicNanos.getAsLong();
             if (!attempt.inputRejectionReported || now - attempt.inputRejectionReportedAt >= TimeUnit.SECONDS.toNanos(5)) {
                 attempt.inputRejectionReported = true;
@@ -1522,6 +1624,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private void invalidateMcpCommand() {
+        stagedPromptRevision++;
         pendingMcpCommand = null;
         runningMcpCommand = null;
     }
@@ -1551,6 +1654,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt != currentAttempt) {
             return;
         }
+        publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, "SSH_CHANNEL", "HIGH", false);
+        watchedCommandId = null;
         currentAttempt = null;
         tmuxControlUsed = false;
         endRawCapture();
@@ -1595,6 +1700,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             if (alternateScreen && holdRequest != null) {
                 endHold("The terminal entered an alternate screen during the shell hold. Return to Bash and try again.");
             }
+            stagedPromptRevision++;
+            if (alternateScreen) publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.OPERATOR_ATTENTION,
+                    "ALTERNATE_SCREEN", "LOW", false);
             semanticModel.recordAlternateScreen(alternateScreen);
             statusConsumer.accept(new TerminalSessionStatus(currentState, currentState.name(), alternateScreen));
         }

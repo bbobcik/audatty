@@ -41,6 +41,9 @@ public final class AppMcpModule extends AbstractModule {
                      .to(DiagnosticsMcpOperations_McpContribution.class);
         contributions.addBinding()
                      .to(ProbeMcpOperations_McpContribution.class);
-        log.info("Application MCP Guice bindings configured contributionCount=7");
+        contributions.addBinding().to(DevJobMcpOperations_McpContribution.class);
+        contributions.addBinding().to(WatchMcpOperations_McpContribution.class);
+        contributions.addBinding().to(IncidentHandoffMcpOperations_McpContribution.class);
+        log.info("Application MCP Guice bindings configured contributionCount=10");
     }
 }

@@ -1,7 +1,6 @@
 package cz.auderis.audatty.app;
 
-import java.awt.Font;
-
+import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
@@ -9,6 +8,10 @@ import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
+import java.awt.Font;
+import java.util.concurrent.CompletionStage;
+import java.util.function.Function;
+import java.util.function.Supplier;
 
 /**
  * Provides command editor dialog behavior for desktop application code.
@@ -23,12 +26,25 @@ final class CommandEditorDialog extends JDialog {
     private final JButton sendButton;
     private final JButton sendEnterButton;
 
+    private final transient Function<String, McpStagedCommand.Result> submitProposal;
+    private final transient Supplier<CompletionStage<McpStagedCommand.Result>> delivery;
+    private boolean proposalConsumed;
+    private final javax.swing.JLabel feedback = new javax.swing.JLabel();
+
     CommandEditorDialog(JFrame owner, InputTargetControl target) {
-        super(owner, "Command Editor", false);
+        this(owner, target, null, null);
+    }
+
+    CommandEditorDialog(JFrame owner, InputTargetControl target,
+                        Function<String, McpStagedCommand.Result> submitProposal,
+                        Supplier<CompletionStage<McpStagedCommand.Result>> delivery) {
+        super(owner, submitProposal == null ? "Command Editor" : "Review Agent Command", false);
+        this.submitProposal = submitProposal;
+        this.delivery = delivery;
         this.target = target;
         this.editor = new SnippetEditor("Command text", 12, 72, true);
         this.sendButton = new JButton("Send");
-        this.sendEnterButton = new JButton("Send + Enter");
+        this.sendEnterButton = new JButton(submitProposal == null ? "Send + Enter" : "Run Reviewed Command");
 
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setContentPane(contentPane());
@@ -50,7 +66,8 @@ final class CommandEditorDialog extends JDialog {
 
         JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[grow][][][]", ""));
         buttons.add(clearButton, "skip, right");
-        buttons.add(sendButton);
+        if (submitProposal == null) buttons.add(sendButton);
+        if (submitProposal != null) buttons.add(feedback);
         buttons.add(sendEnterButton);
 
         JPanel panel = new JPanel(new BorderLayout());
@@ -62,7 +79,7 @@ final class CommandEditorDialog extends JDialog {
 
     private void updateButtons() {
         final String editorText = editor.text();
-        boolean canSend = target.isCurrent() && CommandEditorModel.canSend(editorText);
+        boolean canSend = !proposalConsumed && target.isCurrent() && CommandEditorModel.canSend(editorText);
         sendButton.setEnabled(canSend);
         sendEnterButton.setEnabled(canSend);
     }
@@ -75,7 +92,28 @@ final class CommandEditorDialog extends JDialog {
         if (!CommandEditorModel.canSend(text)) {
             return;
         }
-        target.submit(coordinator -> coordinator.submitEditorText(text, enter));
+        if (submitProposal == null) {
+            target.submit(coordinator -> coordinator.submitEditorText(text, enter));
+        } else {
+            var result = submitProposal.apply(text);
+            proposalConsumed = result.status() != McpStagedCommand.Status.UNAVAILABLE;
+            updateButtons();
+            displayDisposition(result);
+            if (result.status() == McpStagedCommand.Status.QUEUED) {
+                delivery.get().thenAccept(finalResult -> javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (isDisplayable()) displayDisposition(finalResult);
+                }));
+            }
+        }
+    }
+
+    private void displayDisposition(McpStagedCommand.Result result) {
+        feedback.setText(switch (result.status()) {
+            case SUBMITTED -> "Command sent.";
+            case QUEUED -> "Queued for SSH delivery…";
+            default -> result.guidance();
+        });
+        feedback.setToolTipText(feedback.getText());
     }
 
     void replaceTextAndShow(String text) {

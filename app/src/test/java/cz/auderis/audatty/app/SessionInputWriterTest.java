@@ -15,6 +15,37 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionInputWriterTest {
+    @Test
+    void reportsRevokedQueuedWriteWithoutSendingIt() throws Exception {
+        var entered = new CountDownLatch(1);
+        var releaseFirst = new CountDownLatch(1);
+        var current = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var result = new java.util.concurrent.CompletableFuture<Boolean>();
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        SshShellSession session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) throws IOException {
+                writes.incrementAndGet();
+                entered.countDown();
+                try { releaseFirst.await(); } catch (InterruptedException e) { throw new IOException(e); }
+            }
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        try (var writer = new SessionInputWriter(4, (handle, failure) -> {})) {
+            try {
+                assertThat(writer.write(session, new byte[] {1})).isTrue();
+                assertThat(entered.await(2, TimeUnit.SECONDS)).isTrue();
+                assertThat(writer.write(session, new byte[] {2}, current::get, result::complete)).isTrue();
+                current.set(false);
+            } finally {
+                releaseFirst.countDown();
+            }
+            assertThat(result.get(2, TimeUnit.SECONDS)).isFalse();
+            assertThat(writes.get()).isEqualTo(1);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void transportFailureDiscardsSuffixAndDrainsInbound(boolean resizeFirst) throws Exception {

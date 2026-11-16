@@ -177,6 +177,8 @@ public final class MainWindowFactory {
     private final cz.auderis.audatty.ssh.probe.SshProbeExecutor probeExecutor;
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
+    final DevJobService devJobs;
+    final IncidentHandoffService handoffs;
     private final SshClientFactory keyEnrollmentClientFactory;
     private final HostKeyPolicy keyEnrollmentHostKeyPolicy;
     private final cz.auderis.audatty.ssh.hostkey.KnownHostsStore knownHosts;
@@ -281,6 +283,17 @@ public final class MainWindowFactory {
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
         mainFrame = frame;
+        mcpSessionRegistry.setStagePresenter(this::reviewAgentCommand);
+        devJobs.setOperatorOpened(id -> DevJobDialog.show(frame, devJobs, id));
+        handoffs.setPresenter((sessionId, id) -> {
+            try {
+                findSessionById(sessionId).ifPresent(session -> handoffs.review(id).ifPresent(review ->
+                        IncidentEvidenceDialog.show(windowFor(session), session.targetLabel(), review.choices(),
+                                true, review.current(), java.time.Clock.systemUTC(), fixedWidthFont(), review.note(), true)));
+            } finally {
+                handoffs.dismiss(id);
+            }
+        });
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         sensitiveTextVault = new SensitiveTextVault(ApplicationPaths.audattyHome().resolve("sensitive-text.vault"));
         settings = loadSettings(frame);
@@ -790,7 +803,8 @@ public final class MainWindowFactory {
         captureAction = action("Capture Terminal…", () -> selectedSession().ifPresent(session ->
                 TerminalCaptureDialog.show(frame, session.terminalPanel, session.title, fixedWidthFont())));
         commandHistoryAction = action("Command History…", () -> selectedSession().ifPresent(session ->
-                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory(), fixedWidthFont())));
+                CommandNavigationDialog.show(frame, session, settings.systemPreferences().commandHistory(),
+                        fixedWidthFont(), mcpSessionRegistry)));
         pasteAction = action("Paste", () -> selectedSession().ifPresent(session -> session.terminalPanel.pasteClipboardText()));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
@@ -1434,7 +1448,8 @@ public final class MainWindowFactory {
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
                 workspaceAction("Open SFTP…", () -> openInspectorSftp(window, session, null)));
         window.addSessionAction(workspaceAction("Command History…",
-                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory(), fixedWidthFont())));
+                () -> CommandNavigationDialog.show(window, session, settings.systemPreferences().commandHistory(),
+                        fixedWidthFont(), mcpSessionRegistry)));
         var overview = workspaceAction("Session Overview…", () -> showSessionOverview(mainFrame));
         var focusTree = workspaceAction("Focus Connection Tree", () -> focusConnectionTree(mainFrame));
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);
@@ -2216,6 +2231,7 @@ public final class MainWindowFactory {
         }
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
+        coordinator.setWatchEvents(event -> mcpSessionRegistry.watches().publish(sessionNode.id, event));
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
             refreshInputWindows(sessionNode);
@@ -4437,6 +4453,28 @@ public final class MainWindowFactory {
             }
         }
         return Optional.empty();
+    }
+
+    private void reviewAgentCommand(cz.auderis.audatty.mcp.api.McpStagedCommand.Request request,
+                                    cz.auderis.audatty.mcp.api.McpStagedCommand.Result proposal) {
+        var session = findSessionById(request.sessionId());
+        if (session.isEmpty()) {
+            mcpSessionRegistry.stagedCommands().decline(proposal.proposalId());
+            return;
+        }
+        var review = new CommandEditorDialog(windowFor(session.get()), new InputTargetControl(() -> session, false),
+                text -> mcpSessionRegistry.stagedCommands().submit(proposal.proposalId(), text),
+                () -> mcpSessionRegistry.stagedCommands().delivered(proposal.proposalId()));
+        review.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        review.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                mcpSessionRegistry.stagedCommands().decline(proposal.proposalId());
+                session.get().dialogs.remove(review);
+            }
+        });
+        session.get().dialogs.add(review);
+        review.setFixedWidthFont(fixedWidthFont());
+        review.replaceTextAndShow(request.command());
     }
 
     Optional<ActiveSessionNode> findSessionById(String sessionId) {

@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpArgument;
+import cz.auderis.audatty.mcp.api.McpCommandEvidence;
+import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import com.google.inject.Inject;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
@@ -37,6 +40,43 @@ final class TerminalControlMcpOperations implements McpOperations {
     TerminalControlMcpOperations(AppMcpSessionRegistry sessionRegistry, AppMcpSessionLifecycleService lifecycleService) {
         this.sessionRegistry = sessionRegistry;
         this.lifecycleService = lifecycleService;
+    }
+
+    record StageRequest(
+            @McpArgument(description = "The target session ID.", required = true) String sessionId,
+            @McpArgument(description = "The single-line proposal.", required = true) String command) {}
+
+    record StageStatusRequest(
+            @McpArgument(description = "The staged proposal ID.", required = true) String proposalId) {}
+
+    @McpTool(name = "terminal.command.stage", description = "Stage a command for local review.",
+            title = "Stage command", readOnlyHint = false, destructiveHint = false,
+            idempotentHint = false, openWorldHint = false)
+    McpStagedCommand.Result stageCommand(StageRequest request) {
+        return sessionRegistry.stageCommand(new McpStagedCommand.Request(request.sessionId(), request.command(), null),
+                McpRequestContext.identity());
+    }
+
+    @McpTool(name = "terminal.command.stage.status", description = "Read the disposition of a staged command.",
+            title = "Read staged command status", readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false)
+    McpStagedCommand.Result stageStatus(StageStatusRequest request) {
+        return sessionRegistry.stagedCommands().read(request.proposalId(), McpRequestContext.identity());
+    }
+
+    @McpTool(name = "terminal.command.output.read", description = "Read a command excerpt shared by the operator.",
+            title = "Read command excerpt", readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false)
+    McpCommandEvidence.Result readCommandOutput(
+            McpCommandEvidence.Ref request) {
+        return sessionRegistry.readEvidence(request, McpRequestContext.identity());
+    }
+
+    @McpTool(name = "terminal.command.output.list", description = "List command excerpts shared with this client.",
+            title = "List shared command excerpts", readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false)
+    java.util.List<McpCommandEvidence.Ref> listCommandOutput(McpSessionIdRequest request) {
+        return sessionRegistry.evidence().list(request.sessionId(), McpRequestContext.identity());
     }
 
     @McpTool(

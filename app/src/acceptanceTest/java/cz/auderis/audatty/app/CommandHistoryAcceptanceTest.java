@@ -97,6 +97,62 @@ class CommandHistoryAcceptanceTest {
         }
     }
 
+    @Test
+    void sharesOnlyTheReviewedOutputWithTheCurrentController() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) { }
+            @Override public void resize(TerminalSize size) { }
+            @Override public void close() { }
+        })) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            var session = edt(() -> app.sessions().findFirst().orElseThrow());
+            var recipient = new cz.auderis.audatty.mcp.api.McpClientIdentity("test agent", true, () -> true);
+            var registry = app.factory.mcpSessionRegistry;
+            registry.replaceProfiles(java.util.Map.of("gateway",
+                    new AppMcpProfileAuthority.Target("gateway.example.test", 22, "operator",
+                            cz.auderis.audatty.settings.McpAccessPreset.CONTROL_AND_PROBES)));
+            registry.register(session.id, "gateway", session.title, "gateway.example.test", 22, "operator");
+            registry.updateTerminalInputTarget(session.id, session.coordinator);
+            assertThat(registry.requestControl(session.id, recipient).granted()).isTrue();
+
+            String stream = marker("B") + "build\r\n" + marker("C") + "selected output\r\n";
+            edt(() -> session.terminalPanel.acceptOutput(stream.getBytes(StandardCharsets.UTF_8)));
+            await(() -> session.coordinator.watchedCommandId() != null);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command History…").doClick(0));
+            var runningHistory = app.dialog("Command History");
+            app.answer(runningHistory, "Share Running Command Watch…");
+            await(() -> registry.watches().list(session.id, recipient).size() == 1);
+            String operation = registry.watches().list(session.id, recipient).getFirst();
+            String watch = registry.watches().start(session.id, operation, recipient);
+            edt(() -> runningHistory.dispose());
+            edt(() -> session.terminalPanel.acceptOutput(marker("D;7").getBytes(StandardCharsets.UTF_8)));
+            await(() -> session.coordinator.commandRanges().size() == 1);
+            var event = registry.watches().read(watch, 0, recipient).terminalEvent();
+            assertThat(event.kind()).isEqualTo(cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED);
+            assertThat(event.evidence().operationId()).isEqualTo(operation);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command History…").doClick(0));
+            var history = app.dialog("Command History");
+            edt(() -> children(history).filter(CommandHistoryTable.class::isInstance)
+                    .map(CommandHistoryTable.class::cast).findFirst().orElseThrow().setRowSelectionInterval(0, 0));
+            app.answer(history, "Share with Agent…");
+            var preview = app.dialog("Share Command Output");
+            String shown = edt(() -> children(preview).filter(JTextArea.class::isInstance)
+                    .map(JTextArea.class::cast).findFirst().orElseThrow().getText());
+            assertThat(shown.stripTrailing()).isEqualTo("selected output");
+            assertThat(registry.evidence().list(session.id, recipient)).isEmpty();
+            app.answer(preview, "OK");
+            await(() -> registry.evidence().list(session.id, recipient).size() == 1);
+            var reference = registry.evidence().list(session.id, recipient).getFirst();
+            assertThat(reference.operationId()).isEqualTo(operation);
+            assertThat(registry.evidence().read(reference, recipient).text()).isEqualTo(shown);
+            app.answer(history, "Show in Terminal");
+            await(() -> !history.isShowing());
+            assertThat(edt(session.terminalPanel::selectedText)).isEqualTo("build");
+        }
+    }
+
     private static String marker(String value) {
         return "\u001b]133;" + value + "\u0007";
     }

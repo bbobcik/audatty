@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.mcp.api.McpCommandEvidence;
+import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import com.google.inject.Singleton;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
@@ -39,6 +41,130 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
     private final Object controlLock = new Object();
+    private final McpWatchService watches = new McpWatchService(java.time.Clock.systemUTC());
+
+    McpWatchService watches() { return watches; }
+
+    BooleanSupplier incidentHandoffGuard(String sessionId, McpClientIdentity client) {
+        var state = visibleSession(sessionId);
+        var permit = permitSession(sessionId, client);
+        if (state == null || permit == null || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
+            return () -> false;
+        }
+        var attempt = coordinator.captureEvidenceTarget();
+        return () -> permit.isCurrent() && sessions.containsKey(sessionId) && attempt.getAsBoolean();
+    }
+
+    boolean shareWatch(String sessionId, String operationId, McpClientIdentity recipient,
+                       TerminalSessionCoordinator coordinator) {
+        var permit = permitSession(sessionId, recipient);
+        if (permit == null) return false;
+        var attempt = coordinator.captureEvidenceTarget();
+        watches.register(sessionId, operationId, client -> client == recipient && permit.isCurrent()
+                && sessions.containsKey(sessionId) && attempt.getAsBoolean());
+        return true;
+    }
+    private final McpStagedCommandService stagedCommands = new McpStagedCommandService(java.time.Clock.systemUTC());
+    private volatile java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> stagePresenter;
+
+    record DevJobTarget(String sessionId, cz.auderis.audatty.ssh.SshConnectionParameters parameters,
+                        String fingerprint, BooleanSupplier permitted) {}
+
+    DevJobTarget devJobTarget(String sessionId, McpClientIdentity client) {
+        var state = visibleSession(sessionId);
+        if (state == null || !state.savedServerId().equals(System.getProperty("audatty.devjob.fixtureProfileId"))
+                || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
+            return null;
+        }
+        var grant = controlGuard(sessionId, client);
+        if (!grant.getAsBoolean()) return null;
+        var execution = coordinator.executionContext();
+        var binding = execution.binding().orElse(null);
+        var parameters = coordinator.developmentJobParameters();
+        if (binding == null || parameters == null || parameters.reviewedRoute() != null
+                || !binding.host().equals(parameters.host()) || binding.port() != parameters.port()
+                || !binding.account().equals(parameters.username())
+                || execution.environment() != ExecutionContext.Environment.DEVELOPMENT) return null;
+        var current = coordinator.captureInputTarget();
+        return new DevJobTarget(sessionId, parameters, binding.hostKey().identity().keyDetails().fingerprint(),
+                () -> grant.getAsBoolean() && current.getAsBoolean());
+    }
+
+    McpStagedCommandService stagedCommands() {
+        return stagedCommands;
+    }
+
+    void setStagePresenter(java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> presenter) {
+        stagePresenter = presenter;
+    }
+
+    McpStagedCommand.Result stageCommand(McpStagedCommand.Request request, McpClientIdentity client) {
+        var state = visibleSession(request.sessionId());
+        var presenter = stagePresenter;
+        var granted = controlGuard(request.sessionId(), client);
+        if (presenter == null || state == null || !granted.getAsBoolean()
+                || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
+            return new McpStagedCommand.Result("", "", McpStagedCommand.Status.UNAVAILABLE, "CONTROL_GRANT_REQUIRED",
+                    OperationDiagnostics.report(log, "Stage command", "CONTROL_GRANT_REQUIRED",
+                            "Select an eligible connected session and request control."));
+        }
+        var prompt = coordinator.captureStagedCommandGuard();
+        BooleanSupplier current = () -> granted.getAsBoolean() && prompt.getAsBoolean();
+        var result = stagedCommands.stage(request, client, current,
+                (id, text) -> coordinator.submitStagedCommand(text, id, current).thenApply(written -> {
+                    if (written) registerEvidence(request.sessionId(), id, client, coordinator);
+                    return written;
+                }));
+        if (result.status() == McpStagedCommand.Status.STAGED) {
+            javax.swing.SwingUtilities.invokeLater(() -> presenter.accept(request, result));
+        }
+        return result;
+    }
+
+    private final McpCommandEvidenceService evidence = new McpCommandEvidenceService(java.time.Clock.systemUTC());
+
+    McpCommandEvidenceService evidence() {
+        return evidence;
+    }
+
+    McpCommandEvidence.Result readEvidence(
+            McpCommandEvidence.Ref ref, McpClientIdentity client) {
+        var result = evidence.read(ref, client);
+        if (result.status() != McpCommandEvidence.Status.PENDING_REVIEW) {
+            return result;
+        }
+        var state = visibleSession(ref.sessionId());
+        if (state != null && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator
+                && coordinator.commandOutputRangeUnavailable(ref.operationId())) {
+            result = evidence.read(ref, client);
+            if (result.status() == McpCommandEvidence.Status.PENDING_REVIEW) {
+                return new McpCommandEvidence.Result(
+                        McpCommandEvidence.Status.RANGE_UNAVAILABLE,
+                        ref, "", null, "", "", false);
+            }
+        }
+        return result;
+    }
+
+    McpClientIdentity evidenceRecipient(String sessionId) {
+        synchronized (controlLock) {
+            expireControl();
+            return controllingSessionId.equals(sessionId) ? controllingClient : null;
+        }
+    }
+
+    void registerEvidence(String sessionId, String operationId, McpClientIdentity recipient,
+                          TerminalSessionCoordinator coordinator) {
+        var permit = permitSession(sessionId, recipient);
+        if (permit != null) {
+            var attempt = coordinator.captureEvidenceTarget();
+            shareWatch(sessionId, operationId, recipient, coordinator);
+            evidence.register(new McpCommandEvidence.Ref(sessionId, operationId, ""),
+                    recipient, () -> permit.isCurrent() && sessions.containsKey(sessionId) && attempt.getAsBoolean()
+                            && coordinator.terminalEvidenceAvailable());
+        }
+    }
+
     private final AppMcpProfileAuthority authority = new AppMcpProfileAuthority();
     private final ArrayDeque<SessionDiagnostic> diagnosticEvents = new ArrayDeque<>();
     private final Clock clock;
@@ -280,6 +406,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 : safeCommand + "\r";
         String operationId = java.util.UUID.randomUUID().toString();
         boolean submitted = state.terminalInputTarget().submitMcpCommand(submittedCommand, operationId, permitted);
+        if (submitted && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator) {
+            registerEvidence(safeSessionId, operationId, client, coordinator);
+        }
         return new McpTerminalInputResult(
                 submitted,
                 submitted ? "SUBMITTED" : "COMMAND_NOT_SUBMITTED",
