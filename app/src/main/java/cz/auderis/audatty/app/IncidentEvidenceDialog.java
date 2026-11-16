@@ -84,10 +84,17 @@ final class IncidentEvidenceDialog {
 
     static void show(Component owner, String destination, List<Choice> choices, boolean allowTerminal,
                      BooleanSupplier targetCurrent, Clock clock) {
+        show(owner, destination, choices, allowTerminal, targetCurrent, clock, "", false);
+    }
+
+    static void show(Component owner, String destination, List<Choice> choices, boolean allowTerminal,
+                     BooleanSupplier targetCurrent, Clock clock, String initialNote, boolean selectAll) {
         var list = new JList<>(choices.toArray(Choice[]::new));
         list.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
         list.setVisibleRowCount(6);
         var notes = textArea(4);
+        notes.setText(initialNote);
+        if (selectAll && !choices.isEmpty()) list.setSelectionInterval(0, choices.size() - 1);
         var scope = new JLabel(destination);
         scope.putClientProperty("html.disable", true);
         var evidenceLabel = new JLabel("Evidence to include");
@@ -109,9 +116,13 @@ final class IncidentEvidenceDialog {
                 return;
             }
             try {
-                var selected = sample(list.getSelectedValuesList());
+                var selection = List.copyOf(list.getSelectedValuesList());
+                var selected = sample(selection);
                 String preview = IncidentEvidence.preview(selected, notes.getText(), clock.instant());
-                if (!review(owner, preview, targetCurrent)) {
+                BooleanSupplier exportCurrent = selectAll
+                        ? () -> targetCurrent.getAsBoolean() && selection.stream().allMatch(choice -> choice.sample().get().isPresent())
+                        : targetCurrent;
+                if (!review(owner, preview, exportCurrent)) {
                     return;
                 }
             } catch (IllegalArgumentException exception) {
@@ -169,15 +180,19 @@ final class IncidentEvidenceDialog {
                 return;
             }
             var path = chooser.getSelectedFile().toPath();
-            new SwingWorker<Void, Void>() {
-                @Override protected Void doInBackground() throws IOException {
+            new SwingWorker<Boolean, Void>() {
+                @Override protected Boolean doInBackground() throws IOException {
+                    if (!targetCurrent.getAsBoolean()) return false;
                     IncidentEvidence.write(path, reviewed);
-                    return null;
+                    return true;
                 }
 
                 @Override protected void done() {
                     try {
-                        get();
+                        if (!get()) {
+                            message(owner, OperationDiagnostics.report(log, "Save incident evidence", "EVIDENCE_SCOPE_CHANGED",
+                                    "Evidence access changed. Reopen the export and review the available items."));
+                        }
                     } catch (InterruptedException exception) {
                         Thread.currentThread().interrupt();
                     } catch (ExecutionException exception) {

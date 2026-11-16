@@ -51,3 +51,10 @@ The agent can list shared operation IDs, start a watch, and retrieve events afte
 A cursor gap includes the terminal event when available.
 An alternate-screen transition is a low-confidence reason for operator attention.
 Output travels only through the reviewed evidence tools.
+
+## Reviewed incident handoff
+
+`operator.handoff.draft` proposes a note and references to shared command output and retained typed probes.
+AudaTTY resolves those references again for the local review and before the operator-selected export is written.
+The review can omit entries and redact text before saving a new file.
+Repeated identical adjacent lines include an occurrence count.

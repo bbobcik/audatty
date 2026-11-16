@@ -45,6 +45,16 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     McpWatchService watches() { return watches; }
 
+    BooleanSupplier incidentHandoffGuard(String sessionId, McpClientIdentity client) {
+        var state = visibleSession(sessionId);
+        var permit = permitSession(sessionId, client);
+        if (state == null || permit == null || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
+            return () -> false;
+        }
+        var attempt = coordinator.captureEvidenceTarget();
+        return () -> permit.isCurrent() && sessions.containsKey(sessionId) && attempt.getAsBoolean();
+    }
+
     boolean shareWatch(String sessionId, String operationId, McpClientIdentity recipient,
                        TerminalSessionCoordinator coordinator) {
         var permit = permitSession(sessionId, recipient);

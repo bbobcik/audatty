@@ -40,6 +40,7 @@ import java.util.UUID;
  */
 
 @Slf4j
+@com.google.inject.Singleton
 final class ProbeMcpOperations implements McpOperations {
 
     private static final List<SshProbeDefinition> PROBES = StandardProbeCatalog.definitions();

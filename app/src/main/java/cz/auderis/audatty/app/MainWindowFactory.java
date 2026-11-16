@@ -176,6 +176,7 @@ public final class MainWindowFactory {
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
     final DevJobService devJobs;
+    final IncidentHandoffService handoffs;
     private final SshClientFactory keyEnrollmentClientFactory;
     private final HostKeyPolicy keyEnrollmentHostKeyPolicy;
     private final cz.auderis.audatty.ssh.hostkey.KnownHostsStore knownHosts;
@@ -282,6 +283,15 @@ public final class MainWindowFactory {
         mainFrame = frame;
         mcpSessionRegistry.setStagePresenter(this::reviewAgentCommand);
         devJobs.setOperatorOpened(id -> DevJobDialog.show(frame, devJobs, id));
+        handoffs.setPresenter((sessionId, id) -> {
+            try {
+                findSessionById(sessionId).ifPresent(session -> handoffs.review(id).ifPresent(review ->
+                        IncidentEvidenceDialog.show(windowFor(session), session.targetLabel(), review.choices(),
+                                true, review.current(), java.time.Clock.systemUTC(), review.note(), true)));
+            } finally {
+                handoffs.dismiss(id);
+            }
+        });
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         sensitiveTextVault = new SensitiveTextVault(ApplicationPaths.audattyHome().resolve("sensitive-text.vault"));
         settings = loadSettings(frame);
