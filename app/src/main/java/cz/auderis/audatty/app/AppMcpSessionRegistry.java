@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpCommandEvidence;
+import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import com.google.inject.Singleton;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
@@ -40,6 +41,40 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
     private final Object controlLock = new Object();
+    private final McpStagedCommandService stagedCommands = new McpStagedCommandService(java.time.Clock.systemUTC());
+    private volatile java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> stagePresenter;
+
+    McpStagedCommandService stagedCommands() {
+        return stagedCommands;
+    }
+
+    void setStagePresenter(java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> presenter) {
+        stagePresenter = presenter;
+    }
+
+    McpStagedCommand.Result stageCommand(McpStagedCommand.Request request, McpClientIdentity client) {
+        var state = visibleSession(request.sessionId());
+        var presenter = stagePresenter;
+        var granted = controlGuard(request.sessionId(), client);
+        if (presenter == null || state == null || !granted.getAsBoolean()
+                || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
+            return new McpStagedCommand.Result("", "", McpStagedCommand.Status.UNAVAILABLE, "CONTROL_GRANT_REQUIRED",
+                    OperationDiagnostics.report(log, "Stage command", "CONTROL_GRANT_REQUIRED",
+                            "Select an eligible connected session and request control."));
+        }
+        var prompt = coordinator.captureStagedCommandGuard();
+        BooleanSupplier current = () -> granted.getAsBoolean() && prompt.getAsBoolean();
+        var result = stagedCommands.stage(request, client, current,
+                (id, text) -> coordinator.submitStagedCommand(text, id, current).thenApply(written -> {
+                    if (written) registerEvidence(request.sessionId(), id, client, coordinator);
+                    return written;
+                }));
+        if (result.status() == McpStagedCommand.Status.STAGED) {
+            javax.swing.SwingUtilities.invokeLater(() -> presenter.accept(request, result));
+        }
+        return result;
+    }
+
     private final McpCommandEvidenceService evidence = new McpCommandEvidenceService(java.time.Clock.systemUTC());
 
     McpCommandEvidenceService evidence() {

@@ -68,6 +68,11 @@ final class SessionInputWriter implements AutoCloseable {
     }
 
     boolean write(SshShellSession session, byte[] bytes, BooleanSupplier permitted) {
+        return write(session, bytes, permitted, ignored -> {});
+    }
+
+    boolean write(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
+                  java.util.function.Consumer<Boolean> completed) {
         if (!reserve(bytes.length)) {
             return false;
         }
@@ -79,10 +84,12 @@ final class SessionInputWriter implements AutoCloseable {
             throw failure;
         }
         final boolean accepted = submit(() -> {
+            boolean written = false;
             try {
                 if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED
                         && permitted.getAsBoolean()) {
                     session.write(copy);
+                    written = true;
                 } else {
                     log.trace("Skipping queued SSH write because the writer, session, or authorization is no longer active");
                 }
@@ -91,6 +98,7 @@ final class SessionInputWriter implements AutoCloseable {
             } finally {
                 Arrays.fill(copy, (byte) 0);
                 release(copy.length);
+                completed.accept(written);
             }
         });
         if (!accepted) {

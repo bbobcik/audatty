@@ -279,6 +279,7 @@ public final class MainWindowFactory {
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
         mainFrame = frame;
+        mcpSessionRegistry.setStagePresenter(this::reviewAgentCommand);
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         sensitiveTextVault = new SensitiveTextVault(ApplicationPaths.audattyHome().resolve("sensitive-text.vault"));
         settings = loadSettings(frame);
@@ -4426,6 +4427,26 @@ public final class MainWindowFactory {
             }
         }
         return Optional.empty();
+    }
+
+    private void reviewAgentCommand(cz.auderis.audatty.mcp.api.McpStagedCommand.Request request,
+                                    cz.auderis.audatty.mcp.api.McpStagedCommand.Result proposal) {
+        var session = findSessionById(request.sessionId());
+        if (session.isEmpty()) {
+            mcpSessionRegistry.stagedCommands().decline(proposal.proposalId());
+            return;
+        }
+        var review = new CommandEditorDialog(windowFor(session.get()), new InputTargetControl(() -> session, false),
+                text -> mcpSessionRegistry.stagedCommands().submit(proposal.proposalId(), text));
+        review.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
+        review.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosed(java.awt.event.WindowEvent event) {
+                mcpSessionRegistry.stagedCommands().decline(proposal.proposalId());
+                session.get().dialogs.remove(review);
+            }
+        });
+        session.get().dialogs.add(review);
+        review.replaceTextAndShow(request.command());
     }
 
     Optional<ActiveSessionNode> findSessionById(String sessionId) {

@@ -21,12 +21,21 @@ final class CommandEditorDialog extends JDialog {
     private final JButton sendButton;
     private final JButton sendEnterButton;
 
+    private final transient java.util.function.Function<String, cz.auderis.audatty.mcp.api.McpStagedCommand.Result> submitProposal;
+    private final javax.swing.JLabel feedback = new javax.swing.JLabel();
+
     CommandEditorDialog(JFrame owner, InputTargetControl target) {
-        super(owner, "Command Editor", false);
+        this(owner, target, null);
+    }
+
+    CommandEditorDialog(JFrame owner, InputTargetControl target,
+                        java.util.function.Function<String, cz.auderis.audatty.mcp.api.McpStagedCommand.Result> submitProposal) {
+        super(owner, submitProposal == null ? "Command Editor" : "Review Agent Command", false);
+        this.submitProposal = submitProposal;
         this.target = target;
         this.editor = new SnippetEditor("Command text", 12, 72, true);
         this.sendButton = new JButton("Send");
-        this.sendEnterButton = new JButton("Send + Enter");
+        this.sendEnterButton = new JButton(submitProposal == null ? "Send + Enter" : "Run Reviewed Command");
 
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         setContentPane(contentPane());
@@ -48,7 +57,8 @@ final class CommandEditorDialog extends JDialog {
 
         JPanel buttons = new JPanel(new MigLayout("insets 8, fillx", "[grow][][][]", ""));
         buttons.add(clearButton, "skip, right");
-        buttons.add(sendButton);
+        if (submitProposal == null) buttons.add(sendButton);
+        if (submitProposal != null) buttons.add(feedback);
         buttons.add(sendEnterButton);
 
         JPanel panel = new JPanel(new BorderLayout());
@@ -73,7 +83,12 @@ final class CommandEditorDialog extends JDialog {
         if (!CommandEditorModel.canSend(text)) {
             return;
         }
-        target.submit(coordinator -> coordinator.submitEditorText(text, enter));
+        if (submitProposal == null) {
+            target.submit(coordinator -> coordinator.submitEditorText(text, enter));
+        } else {
+            var result = submitProposal.apply(text);
+            feedback.setText(result.guidance().isBlank() ? result.status().name() : result.guidance());
+        }
     }
 
     void replaceTextAndShow(String text) {
