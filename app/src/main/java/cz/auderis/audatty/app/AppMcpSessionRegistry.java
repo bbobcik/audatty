@@ -44,6 +44,29 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     private final McpStagedCommandService stagedCommands = new McpStagedCommandService(java.time.Clock.systemUTC());
     private volatile java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> stagePresenter;
 
+    record DevJobTarget(String sessionId, cz.auderis.audatty.ssh.SshConnectionParameters parameters,
+                        String fingerprint, BooleanSupplier permitted) {}
+
+    DevJobTarget devJobTarget(String sessionId, McpClientIdentity client) {
+        var state = visibleSession(sessionId);
+        if (state == null || !state.savedServerId().equals(System.getProperty("audatty.devjob.fixtureProfileId"))
+                || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
+            return null;
+        }
+        var grant = controlGuard(sessionId, client);
+        if (!grant.getAsBoolean()) return null;
+        var execution = coordinator.executionContext();
+        var binding = execution.binding().orElse(null);
+        var parameters = coordinator.developmentJobParameters();
+        if (binding == null || parameters == null || parameters.reviewedRoute() != null
+                || !binding.host().equals(parameters.host()) || binding.port() != parameters.port()
+                || !binding.account().equals(parameters.username())
+                || execution.environment() != ExecutionContext.Environment.DEVELOPMENT) return null;
+        var current = coordinator.captureInputTarget();
+        return new DevJobTarget(sessionId, parameters, binding.hostKey().identity().keyDetails().fingerprint(),
+                () -> grant.getAsBoolean() && current.getAsBoolean());
+    }
+
     McpStagedCommandService stagedCommands() {
         return stagedCommands;
     }

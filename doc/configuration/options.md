@@ -1048,3 +1048,9 @@ manager tree. They are not persisted.
 - Authentication inheritance currently covers method and private key file only.
 - Passwords and private-key passphrases remain intentionally unstored.
 - Active sessions are not restored after restart.
+
+### Experimental dedicated development session
+
+Set the JVM system property `audatty.devjob.fixtureProfileId` to the saved profile ID of the disposable SSH fixture.
+The profile requires a current control grant, an open verified direct connection, and the Development environment.
+Only one dedicated job session can run at a time.

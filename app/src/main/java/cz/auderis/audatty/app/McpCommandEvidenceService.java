@@ -44,6 +44,11 @@ final class McpCommandEvidenceService {
 
     synchronized Optional<Ref> approve(Ref operation, String reviewedExcerpt, McpClientIdentity recipient,
                                        Integer exitStatus, boolean truncated) {
+        return approve(operation, reviewedExcerpt, recipient, exitStatus, truncated, "OSC133_RENDERED_RANGE", "MEDIUM");
+    }
+
+    synchronized Optional<Ref> approve(Ref operation, String reviewedExcerpt, McpClientIdentity recipient,
+                                       Integer exitStatus, boolean truncated, String source, String confidence) {
         expire();
         var key = Key.of(operation);
         var entry = operations.get(key);
@@ -53,7 +58,7 @@ final class McpCommandEvidenceService {
         }
         var reference = new Ref(operation.sessionId(), operation.operationId(), UUID.randomUUID().toString());
         var result = new Result(Status.AVAILABLE, reference, reviewedExcerpt, exitStatus,
-                "OSC133_RENDERED_RANGE", "MEDIUM", truncated);
+                source, confidence, truncated);
         operations.put(key, new Entry(recipient, entry.permitted(), entry.expiresAt(), result));
         log.info("MCP command evidence approved sessionId={} operationId={} chars={}",
                 reference.sessionId(), reference.operationId(), reviewedExcerpt.length());

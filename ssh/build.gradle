@@ -29,6 +29,7 @@ dependencies {
     api libs.bundles.dependencyInjection
     implementation libs.bundles.loggingApi
     implementation libs.bundles.sshClient
+    implementation libs.bundles.jsonLibs
     runtimeOnly libs.bundles.sshCryptoProvider
 
     integrationTestImplementation libs.bundles.containerTesting
@@ -57,4 +58,15 @@ tasks.register('tuiAcceptanceTest', Test) {
     outputs.doNotCacheIf('Requires a live Docker environment') { true }
     filter { includeTestsMatching '*RealTuiAcceptanceIT' }
     addTestListener(new RequiredCases(4))
+}
+
+tasks.register('devJobIntegrationTest', Test) {
+    description = 'Runs the dedicated development job against a disposable SSH server.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires a live Docker environment') { true }
+    filter { includeTestsMatching '*SshDevJobIntegrationTest' }
+    addTestListener(new RequiredCases(1))
 }

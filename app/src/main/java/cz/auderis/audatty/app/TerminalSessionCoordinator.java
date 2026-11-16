@@ -1282,6 +1282,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         this.environment = environment;
     }
 
+    SshConnectionParameters developmentJobParameters() {
+        return reconnectParameters;
+    }
+
     ExecutionContext executionContext() {
         SessionConnectionAttempt attempt = currentAttempt;
         return new ExecutionContext(environment, attempt == null || attempt.terminalSignalled()

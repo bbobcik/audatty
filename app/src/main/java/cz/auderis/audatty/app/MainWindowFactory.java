@@ -175,6 +175,7 @@ public final class MainWindowFactory {
     private final cz.auderis.audatty.ssh.probe.SshProbeExecutor probeExecutor;
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
+    final DevJobService devJobs;
     private final SshClientFactory keyEnrollmentClientFactory;
     private final HostKeyPolicy keyEnrollmentHostKeyPolicy;
     private final cz.auderis.audatty.ssh.hostkey.KnownHostsStore knownHosts;
@@ -280,6 +281,7 @@ public final class MainWindowFactory {
         JFrame frame = new JFrame("Audatty");
         mainFrame = frame;
         mcpSessionRegistry.setStagePresenter(this::reviewAgentCommand);
+        devJobs.setOperatorOpened(id -> DevJobDialog.show(frame, devJobs, id));
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         sensitiveTextVault = new SensitiveTextVault(ApplicationPaths.audattyHome().resolve("sensitive-text.vault"));
         settings = loadSettings(frame);

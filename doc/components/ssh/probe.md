@@ -24,3 +24,11 @@ This package executes bounded diagnostic commands over separate SSH exec channel
 ## Verification
 
 From the repository root, run `bash ./gradlew :ssh:test` on Linux or macOS, or `./gradlew.bat :ssh:test` on Windows.
+
+### Dedicated development fixture
+
+The no-PTY development job uses a separate, freshly verified direct SSH channel pinned to the current session's known host key.
+The disposable fixture installs `/opt/audatty-dev/runner.py` and exposes only the two fixed fixture recipes.
+A dedicated workspace and environment carry across recipe calls, with a private agent history location for the instance.
+The development job dialog shows status and allows local stop or review of a bounded result.
+If the transport ends before an exit record, the job reports an unknown outcome and preserves its operation ID.
