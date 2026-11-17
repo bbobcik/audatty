@@ -60,7 +60,7 @@ public final class TerminalScreen {
     private boolean autoWrap;
     private boolean originMode;
     private boolean insertMode;
-    private boolean[] tabStops;
+    private final TerminalTabStops tabStops;
     private final TerminalCharset[] charsets = new TerminalCharset[4];
     private int glCharset;
     private int lastPrintedCodePoint = -1;
@@ -87,7 +87,7 @@ public final class TerminalScreen {
         this.mouseTrackingMode = TerminalMouseTrackingMode.NONE;
         this.alternateScrollMode = true;
         this.autoWrap = true;
-        this.tabStops = defaultTabStops(size.columns());
+        this.tabStops = new TerminalTabStops(size.columns());
         resetCharsets();
         this.cursorShape = TerminalCursorShape.DEFAULT;
         this.scrollbackLimit = scrollbackLimit;
@@ -602,18 +602,14 @@ public final class TerminalScreen {
      * Sets a tab stop at the cursor column (HTS, {@code ESC H}).
      */
     public void setTabStop() {
-        tabStops[cursor.column()] = true;
+        tabStops.set(cursor.column());
     }
 
     /**
      * Clears the tab stop at the cursor column (TBC 0) or all tab stops (TBC 3).
      */
     public void clearTabStops(int mode) {
-        if (mode == 0) {
-            tabStops[cursor.column()] = false;
-        } else if (mode == 3) {
-            java.util.Arrays.fill(tabStops, false);
-        }
+        tabStops.clear(cursor.column(), mode);
     }
 
     /**
@@ -629,22 +625,7 @@ public final class TerminalScreen {
      * Moves the cursor backward by {@code count} tab stops (CBT).
      */
     public void tabBackward(int count) {
-        int column = cursor.column();
-        for (int index = 0; index < Math.max(1, count) && column > 0; index++) {
-            column--;
-            while (column > 0 && !tabStops[column]) {
-                column--;
-            }
-        }
-        moveCursorTo(column, cursor.row());
-    }
-
-    private static boolean[] defaultTabStops(int columns) {
-        boolean[] stops = new boolean[columns];
-        for (int column = 8; column < columns; column += 8) {
-            stops[column] = true;
-        }
-        return stops;
+        moveCursorTo(tabStops.previous(cursor.column(), count), cursor.row());
     }
 
     /**
@@ -711,7 +692,7 @@ public final class TerminalScreen {
         synchronizedOutput = false;
         alternateScrollMode = true;
         cursorShape = TerminalCursorShape.DEFAULT;
-        tabStops = defaultTabStops(size.columns());
+        tabStops.reset(size.columns());
         lastPrintedCodePoint = -1;
     }
 
@@ -863,7 +844,7 @@ public final class TerminalScreen {
      * Handles the tab operation.
      */
     public void tab() {
-        final int nextTabColumn = nextTabStop(cursor.column());
+        final int nextTabColumn = tabStops.next(cursor.column());
         final int lastColumn = size.columns() - 1;
         final int targetColumn = Math.min(nextTabColumn, lastColumn);
         moveCursorTo(targetColumn, cursor.row());
@@ -877,15 +858,6 @@ public final class TerminalScreen {
         int clampedRow = Math.clamp(row, 0, size.rows() - 1);
         cursor = new TerminalCursor(clampedColumn, clampedRow, cursor.visible());
         pendingWrap = false;
-    }
-
-    private int nextTabStop(int column) {
-        for (int candidate = column + 1; candidate < size.columns(); candidate++) {
-            if (tabStops[candidate]) {
-                return candidate;
-            }
-        }
-        return size.columns() - 1;
     }
 
     /**
@@ -1335,9 +1307,7 @@ public final class TerminalScreen {
         }
         TerminalBuffer resized = resizeBuffer(buffer, size, newSize, currentStyle);
         if (newSize.columns() != size.columns()) {
-            boolean[] stops = defaultTabStops(newSize.columns());
-            System.arraycopy(tabStops, 0, stops, 0, Math.min(tabStops.length, stops.length));
-            tabStops = stops;
+            tabStops.resize(newSize.columns());
         }
         size = newSize;
         buffer = resized;

@@ -3,8 +3,6 @@ package cz.auderis.audatty.terminal.core;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.ByteArrayOutputStream;
-import java.net.URI;
-import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
@@ -58,13 +56,13 @@ public final class TerminalParser implements TerminalStreamParser {
 
     private static final int MAX_CSI_PARAMETER_CHARACTERS = 256;
     static final int MAX_INTERMEDIATE_CHARACTERS = 16;
-    private static final int MAX_TITLE_CHARACTERS = 512;
 
     private final TerminalScreen screen;
     private final TerminalParserOptions options;
     private final TerminalSemanticEventListener semanticEventListener;
     private final TerminalOperationListener operationListener;
     private final TerminalHostResponder hostResponder;
+    private final TerminalOscHandler oscHandler;
     private final StringBuilder parameters;
     private final StringBuilder intermediates;
     private final ByteArrayOutputStream printableBytes;
@@ -111,6 +109,8 @@ public final class TerminalParser implements TerminalStreamParser {
         this.semanticEventListener = semanticEventListener == null ? TerminalSemanticEventListener.IGNORE : semanticEventListener;
         this.operationListener = operationListener == null ? TerminalOperationListener.IGNORE : operationListener;
         this.hostResponder = hostResponder == null ? TerminalHostResponder.IGNORE : hostResponder;
+        this.oscHandler = new TerminalOscHandler(screen, this.semanticEventListener, this.hostResponder,
+                this::emitSemanticEvent, this::reply, () -> stringControlTerminator);
         this.state = State.GROUND;
         this.parameters = new StringBuilder();
         this.intermediates = new StringBuilder();
@@ -640,205 +640,10 @@ public final class TerminalParser implements TerminalStreamParser {
             return;
         }
         String payload = stringControlPayload.toString(StandardCharsets.UTF_8);
-        if (!dispatchOscPayload(payload)) {
+        if (!oscHandler.dispatch(payload, stringControlBytes)) {
             log.debug("Terminal parser ignored unsupported OSC payload command={} payloadBytes={}", oscCommand(payload), stringControlBytes);
             semanticEventListener.onTerminalSemanticEvent(
                     TerminalSemanticEvent.unsupportedStringControl(stringControlKind, stringControlBytes));
-        }
-    }
-
-    /**
-     * Returns whether dispatch osc payload is true for the current state.
-     */
-    private boolean dispatchOscPayload(String payload) {
-        int delimiter = payload.indexOf(';');
-        if (delimiter < 0) {
-            return false;
-        }
-        String command = payload.substring(0, delimiter);
-        String value = payload.substring(delimiter + 1);
-        return switch (command) {
-            case "0" -> dispatchTitle("both", value);
-            case "1" -> dispatchTitle("icon", value);
-            case "2" -> dispatchTitle("window", value);
-            case "7" -> dispatchOsc7(value);
-            case "8" -> {
-                dispatchOsc8(value);
-                yield true;
-            }
-            case "10", "11", "12" -> dispatchDynamicColor(Integer.parseInt(command), value);
-            case "52" -> {
-                dispatchOsc52(value);
-                yield true;
-            }
-            case "133" -> {
-                dispatchOsc133(value);
-                yield true;
-            }
-            case "99" -> {
-                dispatchNotification(value);
-                yield true;
-            }
-            case ShellTimeoutSignal.OSC -> {
-                var event = ShellTimeoutSignal.parse(value, stringControlBytes);
-                if (event != null) semanticEventListener.onTerminalSemanticEvent(event);
-                yield true;
-            }
-            default -> false;
-        };
-    }
-
-    private void dispatchNotification(String value) {
-        int separator = value.indexOf(';');
-        if (separator < 0 || separator == value.length() - 1 || stringControlBytes > 2304) return;
-        String metadata = value.substring(0, separator);
-        if (!metadata.isEmpty()) {
-            for (String field : metadata.split(":", -1)) {
-                if (field.length() < 3 || !Character.isLetter(field.charAt(0)) || field.charAt(1) != '=') return;
-                if (field.charAt(0) == 'p' && !field.equals("p=title")) return;
-                if (field.charAt(0) == 'd' && !field.equals("d=1")) return;
-                if (field.charAt(0) == 'e' && !field.equals("e=0")) return;
-            }
-        }
-        semanticEventListener.onTerminalSemanticEvent(new TerminalSemanticEvent(
-                TerminalSemanticEventType.NOTIFICATION_REQUEST, TerminalStringControlKind.OSC,
-                stringControlBytes, "Terminal notification requested"));
-    }
-
-    /** Surfaces a bounded OSC 0/1/2 title with control characters removed. */
-    private boolean dispatchTitle(String target, String value) {
-        StringBuilder title = new StringBuilder(Math.min(value.length(), MAX_TITLE_CHARACTERS));
-        value.codePoints()
-             .filter(codePoint -> !Character.isISOControl(codePoint))
-             .limit(MAX_TITLE_CHARACTERS)
-             .forEach(title::appendCodePoint);
-        emitSemanticEvent(TerminalSemanticEvent.titleChanged(stringControlBytes, target, title.toString()));
-        return true;
-    }
-
-    /**
-     * Answers OSC 10/11/12 color queries ({@code ?}); color assignments are
-     * accepted and ignored.
-     */
-    private boolean dispatchDynamicColor(int code, String value) {
-        if (!"?".equals(value)) {
-            return true;
-        }
-        Optional<TerminalColor.Rgb> color = hostResponder.dynamicColor(code);
-        color.ifPresent(rgb -> reply("\u001B]" + code + ";rgb:"
-                + hex16(rgb.red()) + '/' + hex16(rgb.green()) + '/' + hex16(rgb.blue())
-                + stringControlTerminator));
-        return true;
-    }
-
-    private static String hex16(int component) {
-        String hex = String.format("%02x", component & 0xFF);
-        return hex + hex;
-    }
-
-    /**
-     * Returns whether dispatch osc7 is true for the current state.
-     */
-    private boolean dispatchOsc7(String value) {
-        try {
-            URI uri = new URI(value);
-            if (!"file".equalsIgnoreCase(uri.getScheme())) {
-                return false;
-            }
-            semanticEventListener.onTerminalSemanticEvent(
-                    TerminalSemanticEvent.currentDirectory(
-                            stringControlBytes,
-                            value,
-                            uri.getHost(),
-                            uri.getPath()));
-            return true;
-        } catch (URISyntaxException exception) {
-            log.debug("Terminal parser rejected OSC 7 current-directory URI value={}", value, exception);
-            return false;
-        }
-    }
-
-    /**
-     * Coordinates the dispatch osc8 helper behavior for the surrounding workflow.
-     */
-    private void dispatchOsc8(String value) {
-        int delimiter = value.indexOf(';');
-        String parameters = delimiter < 0 ? value : value.substring(0, delimiter);
-        String uri = delimiter < 0 ? "" : value.substring(delimiter + 1);
-        String id = hyperlinkId(parameters);
-        screen.setActiveHyperlink(uri.isBlank() ? null : new TerminalCell.Hyperlink(uri, id));
-        semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.hyperlink(
-                        stringControlBytes,
-                        uri,
-                        id,
-                        !uri.isBlank(),
-                        screen.cursor()
-                              .column(),
-                        screen.cursor()
-                              .row()));
-    }
-
-    /**
-     * Coordinates the hyperlink id helper behavior for the surrounding workflow.
-     */
-    private String hyperlinkId(String parameters) {
-        for (String parameter : parameters.split(":")) {
-            int equals = parameter.indexOf('=');
-            if (equals > 0 && "id".equals(parameter.substring(0, equals))) {
-                return parameter.substring(equals + 1);
-            }
-        }
-        return "";
-    }
-
-    /**
-     * Coordinates the dispatch osc52 helper behavior for the surrounding workflow.
-     */
-    private void dispatchOsc52(String value) {
-        int delimiter = value.indexOf(';');
-        if (delimiter < 0) {
-            return;
-        }
-        StringBuilder selection = new StringBuilder();
-        for (int index = 0; index < delimiter; index++) {
-            char selector = value.charAt(index);
-            if ("cps01234567".indexOf(selector) < 0) {
-                return;
-            }
-            if (selection.indexOf(String.valueOf(selector)) < 0) {
-                selection.append(selector);
-            }
-        }
-        String encodedPayload = value.substring(delimiter + 1);
-        semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.clipboardRequest(stringControlBytes, selection.toString(), encodedPayload.length(), encodedPayload));
-    }
-
-    /**
-     * Coordinates the dispatch osc133 helper behavior for the surrounding workflow.
-     */
-    private void dispatchOsc133(String value) {
-        int delimiter = value.indexOf(';');
-        String marker = delimiter < 0 ? value : value.substring(0, delimiter);
-        String exitStatus = "D".equals(marker) && delimiter >= 0 ? osc133ExitStatus(value, delimiter + 1) : "";
-        semanticEventListener.onTerminalSemanticEvent(
-                TerminalSemanticEvent.shellIntegrationMarker(stringControlBytes, marker, exitStatus,
-                        screen.alternateScreen() ? Map.of() : Map.of(
-                                "screenEpoch", Long.toString(screen.captureEpoch()),
-                                "line", Long.toString(screen.scrolledLineCount() + screen.cursor().row()),
-                                "column", Integer.toString(screen.insertionColumn()))));
-    }
-
-    private String osc133ExitStatus(String value, int start) {
-        int delimiter = value.indexOf(';', start);
-        int end = delimiter < 0 ? value.length() : delimiter;
-        if (start == end) return "";
-        try {
-            return Integer.toString(Integer.parseInt(value, start, end, 10));
-        } catch (NumberFormatException exception) {
-            log.debug("Ignoring invalid OSC 133 command exit status");
-            return "";
         }
     }
 
@@ -1193,128 +998,10 @@ public final class TerminalParser implements TerminalStreamParser {
         change.run();
     }
 
-    /**
-     * Applies SGR parameters to the current text style.
-     * <p>
-     * The implementation supports reset, text attributes (bold, faint, italic,
-     * underline styles, blink, inverse, conceal, strikethrough, overline), ANSI
-     * and bright colors, and 256-color and 24-bit colors in both the
-     * semicolon form ({@code 38;2;r;g;b}) and the ITU T.416 colon form
-     * ({@code 38:2::r:g:b}).
-     * Unknown style codes are ignored so a later supported code in the same
-     * sequence can still take effect.
-     */
     private void applySgr(List<int[]> parsed) {
-        List<int[]> codes = parsed.isEmpty() ? List.<int[]>of(new int[] { 0 }) : parsed;
-        TerminalTextStyle style = screen.currentStyle();
-        for (int index = 0; index < codes.size(); index++) {
-            final int[] parameter = codes.get(index);
-            final int code = Math.max(0, parameter[0]);
-            switch (code) {
-                case 0 -> style = TerminalTextStyle.defaults();
-                case 1 -> style = style.withBold(true);
-                case 2 -> style = style.withFaint(true);
-                case 3 -> style = style.withItalic(true);
-                case 4 -> style = style.withUnderlineStyle(parameter.length > 1 ? underlineStyle(parameter[1]) : TerminalUnderlineStyle.SINGLE);
-                case 5, 6 -> style = style.withBlink(true);
-                case 7 -> style = style.withInverse(true);
-                case 8 -> style = style.withInvisible(true);
-                case 9 -> style = style.withStrikethrough(true);
-                case 21 -> style = style.withUnderlineStyle(TerminalUnderlineStyle.DOUBLE);
-                case 22 -> style = style.withBold(false)
-                                        .withFaint(false);
-                case 23 -> style = style.withItalic(false);
-                case 24 -> style = style.withUnderlineStyle(TerminalUnderlineStyle.NONE);
-                case 25 -> style = style.withBlink(false);
-                case 27 -> style = style.withInverse(false);
-                case 28 -> style = style.withInvisible(false);
-                case 29 -> style = style.withStrikethrough(false);
-                case 39 -> style = style.withForeground(TerminalColor.defaults());
-                case 49 -> style = style.withBackground(TerminalColor.defaults());
-                case 53 -> style = style.withOverline(true);
-                case 55 -> style = style.withOverline(false);
-                case 38, 48, 58 -> {
-                    ExtendedColor extended = extendedColor(codes, index);
-                    index = extended.lastIndex();
-                    if (extended.color() != null) {
-                        if (code == 38) {
-                            style = style.withForeground(extended.color());
-                        } else if (code == 48) {
-                            style = style.withBackground(extended.color());
-                        }
-                    }
-                }
-                default -> {
-                    if (code >= 30 && code <= 37) {
-                        style = style.withForeground(TerminalColor.indexed(code - 30));
-                    } else if (code >= 40 && code <= 47) {
-                        style = style.withBackground(TerminalColor.indexed(code - 40));
-                    } else if (code >= 90 && code <= 97) {
-                        style = style.withForeground(TerminalColor.indexed(code - 90 + 8));
-                    } else if (code >= 100 && code <= 107) {
-                        style = style.withBackground(TerminalColor.indexed(code - 100 + 8));
-                    }
-                }
-            }
-        }
+        TerminalTextStyle style = TerminalSgr.apply(parsed, screen.currentStyle());
         emitOperation(TerminalOperation.style(style));
         screen.setCurrentStyle(style);
-    }
-
-    private static TerminalUnderlineStyle underlineStyle(int value) {
-        return switch (value) {
-            case 0 -> TerminalUnderlineStyle.NONE;
-            case 2 -> TerminalUnderlineStyle.DOUBLE;
-            case 3 -> TerminalUnderlineStyle.CURLY;
-            case 4 -> TerminalUnderlineStyle.DOTTED;
-            case 5 -> TerminalUnderlineStyle.DASHED;
-            default -> TerminalUnderlineStyle.SINGLE;
-        };
-    }
-
-    /**
-     * Decodes an extended color starting at {@code index}.
-     * The colon form keeps all arguments inside one parameter; the semicolon
-     * form consumes the following parameters.
-     */
-    private static ExtendedColor extendedColor(List<int[]> codes, int index) {
-        final int[] parameter = codes.get(index);
-        if (parameter.length > 1) {
-            final int kind = parameter[1];
-            if (kind == 5 && parameter.length > 2) {
-                return new ExtendedColor(indexedColor(parameter[2]), index);
-            }
-            if (kind == 2) {
-                // 38:2:<colorspace>:r:g:b, tolerating the common 38:2:r:g:b variant.
-                final int offset = parameter.length >= 6 ? 3 : 2;
-                if (parameter.length >= offset + 3) {
-                    return new ExtendedColor(rgbColor(parameter[offset], parameter[offset + 1], parameter[offset + 2]), index);
-                }
-            }
-            return new ExtendedColor(null, index);
-        }
-        if (index + 1 >= codes.size()) {
-            return new ExtendedColor(null, index);
-        }
-        final int kind = codes.get(index + 1)[0];
-        if (kind == 5 && index + 2 < codes.size()) {
-            return new ExtendedColor(indexedColor(codes.get(index + 2)[0]), index + 2);
-        }
-        if (kind == 2 && index + 4 < codes.size()) {
-            return new ExtendedColor(rgbColor(codes.get(index + 2)[0], codes.get(index + 3)[0], codes.get(index + 4)[0]), index + 4);
-        }
-        return new ExtendedColor(null, codes.size() - 1);
-    }
-
-    private static TerminalColor indexedColor(int value) {
-        return value < 0 || value > 255 ? null : TerminalColor.indexed(value);
-    }
-
-    private static TerminalColor rgbColor(int red, int green, int blue) {
-        return TerminalColor.rgb(Math.clamp(red, 0, 255), Math.clamp(green, 0, 255), Math.clamp(blue, 0, 255));
-    }
-
-    private record ExtendedColor(TerminalColor color, int lastIndex) {
     }
 
     /**
