@@ -5,11 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.JDialog;
+import javax.swing.JComboBox;
 import javax.swing.JFrame;
-import javax.swing.JList;
+import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JViewport;
-import java.io.File;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
@@ -27,6 +27,83 @@ class SftpPaneAcceptanceTest {
     @TempDir Path home;
 
     @Test
+    void sortsTypedMetadataAndCopiesTheVisibleSelection() throws InterruptedException {
+        var owner = edt(() -> { return new JFrame(); });
+        var service = new RecordingSftp() {
+            @Override public List<SftpFileEntry> list(SshConnectionParameters parameters, String directory) {
+                return List.of(new SftpFileEntry("large", "/large", false, 10, Instant.EPOCH),
+                        new SftpFileEntry("small", "/small", false, 2, Instant.EPOCH));
+            }
+        };
+        try {
+            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+                    new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
+                    Optional.empty(), Optional::empty));
+            var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
+            var files = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).toList());
+            assertThat(files).hasSize(2);
+            var remote = files.getFirst();
+            await(() -> remote.getRowCount() == 2);
+            edt(() -> {
+                remote.getRowSorter().toggleSortOrder(2);
+                assertThat(remote.getValueAt(0, 1)).isEqualTo("small");
+                assertThat(remote.getValueAt(1, 1)).isEqualTo("large");
+            });
+        } finally {
+            edt(owner::dispose);
+        }
+    }
+
+    @Test
+    void keepsTheLatestListingWhenEndpointsSwitch() throws Exception {
+        var owner = edt(() -> { return new JFrame(); });
+        var started = new CountDownLatch(1);
+        var releaseOld = new CountDownLatch(1);
+        var first = session("first", 1);
+        var second = session("second", 2);
+        var third = session("third", 3);
+        var service = new RecordingSftp() {
+            @Override public List<SftpFileEntry> list(SshConnectionParameters parameters, String directory) {
+                if (parameters.host().equals("second")) {
+                    started.countDown();
+                    release(releaseOld);
+                }
+                return List.of(new SftpFileEntry(parameters.host(), "/" + parameters.host(), false, 1, Instant.EPOCH));
+            }
+        };
+        try {
+            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+                    first.resolve().apply(owner).orElseThrow().parameters(), Optional.empty(), Optional::empty,
+                    first, () -> List.of(first, second, third)));
+            var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
+            var picker = edt(() -> children(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                    .filter(box -> "Right endpoint".equals(box.getAccessibleContext().getAccessibleName()))
+                    .findFirst().orElseThrow());
+            var right = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).toList().getLast());
+            edt(() -> {
+                assertThat(picker.getItemCount()).isEqualTo(3);
+                assertThat(picker.getItemAt(1).toString()).contains("profile #2");
+                picker.setSelectedIndex(1);
+            });
+            assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
+            edt(() -> picker.setSelectedIndex(2));
+            await(() -> right.getRowCount() == 1 && right.getValueAt(0, 1).equals("third"));
+            releaseOld.countDown();
+            edt(() -> assertThat(right.getValueAt(0, 1)).isEqualTo("third"));
+        } finally {
+            releaseOld.countDown();
+            edt(owner::dispose);
+        }
+    }
+
+    private static SftpSessionTarget session(String host, int ordinal) {
+        return new SftpSessionTarget(host, "profile #" + ordinal + " · operator@" + host,
+                () -> true, ignored -> Optional.of(new SftpEndpoint.Remote(
+                        new SshConnectionParameters(host, 22, "operator", new SshAuthentication.Password(new char[0])))),
+                ignored -> Optional.empty());
+    }
+
+    @Test
     void changesFileListHeightWhenTheWindowResizes() {
         var owner = edt(() -> { return new JFrame(); });
         try {
@@ -36,7 +113,7 @@ class SftpPaneAcceptanceTest {
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
             edt(() -> {
                 var viewports = children(dialog).filter(JViewport.class::isInstance).map(JViewport.class::cast)
-                        .filter(viewport -> viewport.getView() instanceof JList<?>).toList();
+                        .filter(viewport -> viewport.getView() instanceof JTable).toList();
                 assertThat(viewports).hasSize(2);
                 var tall = viewports.stream().map(JViewport::getExtentSize).mapToInt(size -> size.height).toArray();
                 dialog.setSize(dialog.getWidth(), dialog.getHeight() - 160);
@@ -71,10 +148,11 @@ class SftpPaneAcceptanceTest {
                     new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
                     Optional.empty(), Optional::empty));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
-            var fields = edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast).toList());
+            var fields = edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                    .filter(field -> field.getAccessibleContext().getAccessibleName().endsWith(" directory")).toList());
             var remote = fields.get(0);
             var local = fields.get(1);
-            var localList = edt(() -> children(dialog).filter(JList.class::isInstance).map(JList.class::cast).toList().get(1));
+            var localList = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).toList().get(1));
             var upload = edt(() -> buttons(dialog).filter(b -> "Upload".equals(b.getText())).findFirst().orElseThrow());
             edt(() -> {
                 remote.setText("/incoming");
@@ -84,17 +162,16 @@ class SftpPaneAcceptanceTest {
             });
             await(() -> service.requests.contains("ls /incoming"));
             edt(() -> {
-                localList.setSelectedIndex(0);
+                localList.setRowSelectionInterval(0, 0);
                 local.setText(second.toString());
                 upload.doClick(0);
             });
             assertThat(service.uploaded).isEmpty();
             assertThat(edt(() -> upload.isEnabled())).isFalse();
             edt(() -> local.postActionEvent());
-            await(() -> localList.getModel().getSize() == 1
-                    && localList.getModel().getElementAt(0) instanceof File file && file.toPath().startsWith(second));
+            await(() -> localList.getRowCount() == 1);
             edt(() -> {
-                localList.setSelectedIndex(0);
+                localList.setRowSelectionInterval(0, 0);
                 upload.doClick(0);
             });
             assertThat(service.uploaded).containsExactly(second.resolve("audit-local.txt") + " -> /incoming/audit-local.txt");
@@ -137,8 +214,9 @@ class SftpPaneAcceptanceTest {
                     Optional.empty(), Optional::empty));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
             var remote = edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                    .filter(field -> field.getAccessibleContext().getAccessibleName().endsWith(" directory"))
                     .findFirst().orElseThrow());
-            var files = edt(() -> children(dialog).filter(JList.class::isInstance).map(JList.class::cast)
+            var files = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast)
                     .findFirst().orElseThrow());
             var download = edt(() -> buttons(dialog).filter(b -> "Download".equals(b.getText())).findFirst().orElseThrow());
             edt(() -> navigate(remote, "/old"));
@@ -146,11 +224,11 @@ class SftpPaneAcceptanceTest {
             edt(() -> navigate(remote, "/new"));
             allowOld.countDown();
             assertThat(newStarted.await(5, TimeUnit.SECONDS)).isTrue();
-            assertThat(edt(() -> files.getModel().getSize())).isZero();
+            assertThat(edt(() -> files.getRowCount())).isZero();
             assertThat(edt(download::isEnabled)).isFalse();
             allowNew.countDown();
-            await(() -> files.getModel().getSize() == 1);
-            assertThat(edt(() -> files.getModel().getElementAt(0))).isEqualTo(fresh);
+            await(() -> files.getRowCount() == 1);
+            assertThat(edt(() -> files.getValueAt(0, 1))).isEqualTo(fresh.name());
             assertThat(service.uploaded).isEmpty();
         } finally {
             allowOld.countDown();

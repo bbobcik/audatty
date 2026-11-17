@@ -1,28 +1,29 @@
 package cz.auderis.audatty.ssh;
 
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.Objects;
 
-/**
- * One remote SFTP directory entry.
- *
- * @param name         entry name as reported by the server
- * @param path         resolved remote path
- * @param directory    whether the entry is a directory
- * @param size         byte size for regular files
- * @param modifiedTime last modification time when reported by the server
- */
-public record SftpFileEntry(String name, String path, boolean directory, long size, Instant modifiedTime) {
+/** One directory entry from either filesystem. */
+public record SftpFileEntry(String name, String path, Kind kind, long size, Instant modifiedTime,
+                            Integer permissions) {
+    static final Comparator<SftpFileEntry> DIRECTORY_ORDER = Comparator.comparing(SftpFileEntry::directory)
+            .reversed().thenComparing(SftpFileEntry::name, String.CASE_INSENSITIVE_ORDER);
+
+    public enum Kind { REGULAR, DIRECTORY, SYMLINK, OTHER }
 
     public SftpFileEntry {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException("SFTP entry name must be specified");
+        if (name == null || name.isEmpty() || path == null || path.isEmpty()) {
+            throw new IllegalArgumentException("An SFTP entry needs a name and path");
         }
-        if (path == null || path.isBlank()) {
-            throw new IllegalArgumentException("SFTP entry path must be specified");
-        }
-        if (size < 0) {
-            size = 0;
-        }
+        Objects.requireNonNull(kind);
     }
 
+    public SftpFileEntry(String name, String path, boolean directory, long size, Instant modifiedTime) {
+        this(name, path, directory ? Kind.DIRECTORY : Kind.REGULAR, Math.max(0, size), modifiedTime, null);
+    }
+
+    public boolean directory() {
+        return kind == Kind.DIRECTORY;
+    }
 }

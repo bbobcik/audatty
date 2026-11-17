@@ -11,7 +11,6 @@ import java.io.OutputStream;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
@@ -49,6 +48,16 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     @Override
     public List<SftpFileEntry> list(SshConnectionParameters parameters, String remoteDirectory) throws IOException {
+        return listTracked(new SftpLocation(new SftpEndpoint.Remote(parameters), normalizeDirectory(remoteDirectory)), false)
+                .entries();
+    }
+
+    @Override
+    public DirectoryListing listDirectory(SftpLocation requested) throws IOException {
+        return listTracked(requested, true);
+    }
+
+    private DirectoryListing listTracked(SftpLocation requested, boolean canonicalize) throws IOException {
         var task = new SftpTransferTask();
         synchronized (this) {
             if (closing) {
@@ -57,41 +66,37 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             active.add(task);
         }
         try {
-            return task.interruptible(() -> listDirectory(parameters, remoteDirectory));
+            return task.interruptible(() -> requested.endpoint() instanceof SftpEndpoint.Remote remote
+                    ? listRemote(requested, remote.parameters(), canonicalize) : SftpLocalListing.read(requested));
         } finally {
             finished(task);
         }
     }
 
-    private List<SftpFileEntry> listDirectory(SshConnectionParameters parameters, String remoteDirectory) throws IOException {
-        String directory = normalizeDirectory(remoteDirectory);
-        log.info("SFTP list started host={} port={} username={} directory={}", parameters.host(), parameters.port(), parameters.username(), directory);
+    private DirectoryListing listRemote(SftpLocation requested, SshConnectionParameters parameters,
+                                        boolean canonicalize) throws IOException {
         try (var connected = connections.openSftp(parameters)) {
+            String directory = normalizeDirectory(requested.path());
+            if (canonicalize) directory = connected.channel().canonicalPath(directory);
             List<SftpFileEntry> entries = new ArrayList<>();
             for (SftpClient.DirEntry entry : connected.channel().readDir(directory)) {
                 String name = entry.getFilename();
-                if (".".equals(name) || "..".equals(name)) {
-                    continue;
-                }
-                SftpClient.Attributes attributes = entry.getAttributes();
-                entries.add(new SftpFileEntry(
-                        name,
-                        childPath(directory, name),
-                        attributes.isDirectory(),
-                        attributes.getSize(),
-                        modifiedTime(attributes)));
+                if (".".equals(name) || "..".equals(name)) continue;
+                entries.add(fileEntry(name, childPath(directory, name), entry.getAttributes()));
             }
-            entries.sort(Comparator.comparing(SftpFileEntry::directory)
-                                   .reversed()
-                                   .thenComparing(SftpFileEntry::name, String.CASE_INSENSITIVE_ORDER));
-            log.info("SFTP list completed host={} port={} username={} directory={} entries={}",
-                    parameters.host(),
-                    parameters.port(),
-                    parameters.username(),
-                    directory,
-                    entries.size());
-            return List.copyOf(entries);
+            entries.sort(SftpFileEntry.DIRECTORY_ORDER);
+            return new DirectoryListing(new SftpLocation(requested.endpoint(), directory), entries);
         }
+    }
+
+    static SftpFileEntry fileEntry(String name, String path, SftpClient.Attributes attrs) {
+        var kind = attrs.isDirectory() ? SftpFileEntry.Kind.DIRECTORY
+                : attrs.isSymbolicLink() ? SftpFileEntry.Kind.SYMLINK
+                : attrs.isRegularFile() ? SftpFileEntry.Kind.REGULAR : SftpFileEntry.Kind.OTHER;
+        return new SftpFileEntry(name, path, kind,
+                attrs.getFlags().contains(SftpClient.Attribute.Size) ? attrs.getSize() : -1,
+                modifiedTime(attrs),
+                attrs.getFlags().contains(SftpClient.Attribute.Perms) ? attrs.getPermissions() & 07777 : null);
     }
 
     /**
@@ -118,7 +123,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     }
 
     private static Instant modifiedTime(SftpClient.Attributes attributes) {
-        return attributes.getModifyTime() == null ? Instant.EPOCH : attributes.getModifyTime()
+        return attributes.getModifyTime() == null ? null : attributes.getModifyTime()
                                                                               .toInstant();
     }
 

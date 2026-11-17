@@ -1,303 +1,390 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
-import cz.auderis.audatty.ssh.SftpFileEntry;
-import cz.auderis.audatty.ssh.SftpTransferHandle;
-import cz.auderis.audatty.ssh.SftpTransferListener;
-import cz.auderis.audatty.ssh.SftpTransferProgress;
-import cz.auderis.audatty.ssh.SftpTransferService;
-import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.*;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
 
-import javax.swing.BorderFactory;
-import javax.swing.DefaultListCellRenderer;
-import javax.swing.JButton;
-import javax.swing.JCheckBox;
-import javax.swing.JDialog;
-import javax.swing.JFrame;
-import javax.swing.JLabel;
-import javax.swing.JList;
-import javax.swing.JPanel;
-import javax.swing.JProgressBar;
-import javax.swing.JSplitPane;
-import javax.swing.JTextField;
-import javax.swing.ListSelectionModel;
-import javax.swing.SwingUtilities;
+import javax.swing.*;
 import javax.swing.Timer;
-import java.awt.Component;
+import javax.swing.event.ListSelectionEvent;
 import java.awt.Dimension;
-import java.io.File;
+import java.awt.event.*;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
-import java.util.Arrays;
-import java.util.List;
-import java.util.Optional;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.RejectedExecutionException;
+import java.util.*;
+import java.util.concurrent.*;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Consumer;
-import java.util.function.Function;
-import java.util.function.Supplier;
-
-/**
- * Provides sftp transfer dialog behavior for desktop application code.
- */
+import java.util.function.*;
 
 @Slf4j
 final class SftpTransferDialog {
-
+    private static final String LOCAL = "Local";
     private final SftpTransferService transferService;
     private final Consumer<SftpTransferActivity> activityConsumer;
-    private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
-                                                                                   .name("audatty-sftp-ui-", 0)
-                                                                                   .factory());
+    private final ExecutorService worker = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
+            .name("audatty-sftp-ui-", 0).factory());
     private SftpTransferHandle activeTransfer;
     private Timer repaintProgress;
-    private Future<?> remoteLoad;
-    private final SftpFilePane<String, SftpFileEntry> remotePane = new SftpFilePane<>();
-    private final SftpFilePane<Path, File> localPane = new SftpFilePane<>();
-    private Runnable updateActions = () -> { };
+    private Runnable updateActions = () -> {};
     private boolean closed;
 
     SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activityConsumer) {
         this.transferService = transferService;
-        this.activityConsumer = activityConsumer == null ? ignored -> {
-        } : activityConsumer;
+        this.activityConsumer = activityConsumer == null ? ignored -> {} : activityConsumer;
     }
 
-    void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initialDirectory,
-              Supplier<Optional<SessionCurrentDirectory>> suggestedDirectory) {
-        log.info("Opening SFTP window host={} port={} username={}",
-                parameters.host(),
-                parameters.port(),
-                parameters.username());
-        JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
+    void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+              Supplier<Optional<SessionCurrentDirectory>> directory) {
+        show(owner, parameters, initial, directory, null, List::of);
+    }
+
+    void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+              Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
+              Supplier<List<SftpSessionTarget>> availableSessions) {
+        var dialog = new JDialog(owner, "SFTP Transfer", false);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
-        JTextField remoteDirectory = new JTextField(initialDirectory.map(SessionCurrentDirectory::path).orElse("."), 32);
-        JList<SftpFileEntry> entries = remotePane.files();
-        entries.setCellRenderer(new EntryRenderer());
-        entries.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
-        final String initialLocalDirectory = Path.of(".")
-                                                 .toAbsolutePath()
-                                                 .normalize()
-                                                 .toString();
-        JTextField localDirectory = new JTextField(initialLocalDirectory, 32);
-        JList<File> localEntries = localPane.files();
-        localEntries.setCellRenderer(new LocalEntryRenderer());
-        JLabel status = statusLabel();
-        JLabel remoteStatus = statusLabel();
-        JLabel localStatus = statusLabel();
-        JProgressBar progress = new JProgressBar(0, 100);
-        JButton followCurrentDirectory = new JButton("Review Terminal Directory");
-        followCurrentDirectory.setEnabled(suggestedDirectory.get().isPresent());
-        JCheckBox overwrite = new JCheckBox("Overwrite");
-        JButton refresh = new JButton("Refresh");
-        JButton refreshLocal = new JButton("Refresh");
-        JButton up = new JButton("Up");
-        JButton localUp = new JButton("Up");
-        JButton open = new JButton("Open");
-        JButton openLocal = new JButton("Open");
-        JButton download = new JButton("Download");
-        JButton upload = new JButton("Upload");
-        JButton cancel = new JButton("Cancel");
+
+        String identity = source == null ? parameters.username() + "@" + parameters.host() + ":" + parameters.port()
+                : source.label();
+        var left = new Browser(dialog, identity, new SftpEndpoint.Remote(parameters),
+                source == null ? () -> true : source.current(), directory, initial.map(SessionCurrentDirectory::path).orElse("."));
+        var right = new Browser(dialog, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, localStart());
+        var rightPicker = new JComboBox<RightChoice>();
+        rightPicker.setPrototypeDisplayValue(new RightChoice("sample", "Example profile #10 · user@host", null));
+        var drop = new JLabel("Drop here to download (no overwrite)", JLabel.CENTER);
+        drop.setBorder(BorderFactory.createEtchedBorder());
+        var download = new JButton("Download");
+        var upload = new JButton("Upload");
+        var overwrite = new JCheckBox("Overwrite");
+        var cancel = new JButton("Cancel");
+        var status = statusLabel();
+        var progress = new JProgressBar(0, 100);
+        var controls = new TransferControls(status, progress, cancel, download, upload);
         cancel.setEnabled(false);
-        TransferControls controls = new TransferControls(status, progress, cancel, download, upload);
 
-        var downloadDrop = new JLabel("Drop here to download (no overwrite)", JLabel.CENTER);
-        downloadDrop.setBorder(BorderFactory.createEtchedBorder());
-        downloadDrop.setMinimumSize(new Dimension(downloadDrop.getMinimumSize().width,
-                followCurrentDirectory.getPreferredSize().height));
-        var remotePanel = remotePane.panel("Remote directory", remoteDirectory, refresh, followCurrentDirectory,
-                remoteStatus, up, open, download);
-        var localPanel = localPane.panel("Local directory", localDirectory, refreshLocal, downloadDrop,
-                localStatus, localUp, openLocal, upload, overwrite);
+        var leftPanel = left.pane.panel(identityLabel(identity), "Left", left.path, left.refresh, left.up, left.open,
+                left.terminalDirectory, left.status, download);
+        var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL) : rightPicker, "Right",
+                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, overwrite, drop);
 
-        JSplitPane fileSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, remotePanel, localPanel);
-        fileSplit.setResizeWeight(0.5);
-
-        JPanel panel = new JPanel(new MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill][]"));
-        panel.add(new ConnectionInfoPanel(parameters), "growx, wrap");
-        panel.add(fileSplit, "wrap");
+        var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
+        split.setResizeWeight(0.5);
+        var content = new JPanel(new MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill][]"));
+        content.add(new ConnectionInfoPanel(parameters), "growx, wrap");
+        content.add(split, "wrap");
         var footer = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][][]", "[]"));
         footer.add(status, "wmin 0");
         footer.add(progress);
         footer.add(cancel);
-        panel.add(footer, "growx");
-        dialog.setContentPane(panel);
-        panel.setPreferredSize(new Dimension(980, 620));
+        content.add(footer, "growx");
+        dialog.setContentPane(content);
+        content.setPreferredSize(new Dimension(1050, 650));
         dialog.pack();
-        dialog.setMinimumSize(dialog.getMinimumSize());
         dialog.setLocationRelativeTo(owner);
 
-        Runnable load = () -> {
-            final String remoteDirectoryName = remoteDirectory.getText();
-            loadDirectory(parameters, remoteDirectoryName, remoteStatus);
-        };
-        Runnable loadLocal = () -> {
-            final String localDirectoryName = localDirectory.getText();
-            loadLocalDirectory(localDirectoryName, localStatus);
-        };
         updateActions = () -> {
-            var remote = entries.getSelectedValue();
-            var local = localEntries.getSelectedValue();
-            boolean remoteReady = remotePane.current().isPresent();
-            boolean localReady = localPane.current().isPresent();
+            left.updateActions();
+            right.updateActions();
             boolean idle = !closed && activeTransfer == null && !cancel.isEnabled();
-            open.setEnabled(idle && remoteReady && remote != null && remote.directory());
-            openLocal.setEnabled(idle && localReady && local != null && local.isDirectory());
-            download.setEnabled(idle && localReady && remoteReady && remote != null && !remote.directory());
-            upload.setEnabled(idle && localReady && remoteReady && local != null && local.isFile());
-            if (idle) {
-                String target = upload.isEnabled() ? local.getName() + " → " + remotePane.current().orElseThrow().path()
-                        : download.isEnabled() ? remote.name() + " → " + localPane.current().orElseThrow().path() : " ";
-                status.setText(target);
-            }
+            boolean ready = idle && left.current().isPresent() && right.current().isPresent()
+                    && right.endpoint instanceof SftpEndpoint.Local;
+            download.setEnabled(ready && singleRegular(left).isPresent());
+            upload.setEnabled(ready && singleRegular(right).isPresent());
+            overwrite.setEnabled(idle && right.endpoint instanceof SftpEndpoint.Local);
         };
-        invalidateOnEdit(remoteDirectory, () -> {
-            remotePane.invalidate();
-            remoteStatus.setText("Press Enter or Refresh to load this directory.");
+        Consumer<ListSelectionEvent> selectionChanged = ignored -> updateActions.run();
+        left.pane.files().getSelectionModel().addListSelectionListener(selectionChanged::accept);
+        right.pane.files().getSelectionModel().addListSelectionListener(selectionChanged::accept);
+        var picker = new SessionPicker(rightPicker, right, availableSessions, source);
+        var sessionTimer = new Timer(250, ignored -> {
+            left.refreshAvailability();
+            right.refreshAvailability();
+            picker.refresh();
             updateActions.run();
         });
-        invalidateOnEdit(localDirectory, () -> {
-            localPane.invalidate();
-            localStatus.setText("Press Enter or Refresh to load this directory.");
-            updateActions.run();
-        });
-        entries.addListSelectionListener(event -> updateActions.run());
-        localEntries.addListSelectionListener(event -> updateActions.run());
-        installOpenGesture(entries, open);
-        installOpenGesture(localEntries, openLocal);
-        dialog.getRootPane().registerKeyboardAction(event -> {
-            if (activeTransfer == null) dialog.dispose();
-        }, javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
-                javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
-        updateActions.run();
-        followCurrentDirectory.addActionListener(event -> {
-            var candidate = suggestedDirectory.get();
-            if (candidate.isEmpty()) {
-                remoteStatus.setText("No recent terminal directory for this connection");
-                return;
-            }
-            var directory = candidate.get();
-            if (SessionInspector.confirmDirectory(dialog, parameters.username() + "@" + parameters.host(), directory)) {
-                if (closed || suggestedDirectory.get().filter(directory::equals).isEmpty()) {
-                    remoteStatus.setText("Terminal directory changed or is no longer available");
-                    return;
-                }
-                remoteDirectory.setText(directory.path());
-                load.run();
-            }
-        });
-        refresh.addActionListener(event -> load.run());
-        refreshLocal.addActionListener(event -> loadLocal.run());
-        remoteDirectory.addActionListener(event -> load.run());
-        localDirectory.addActionListener(event -> loadLocal.run());
-        up.addActionListener(event -> {
-            final String remoteDirectoryName = remoteDirectory.getText();
-            final String parentDirectory = parent(remoteDirectoryName);
-            remoteDirectory.setText(parentDirectory);
-            load.run();
-        });
-        localUp.addActionListener(event -> {
-            final String localDirectoryName = localDirectory.getText();
-            final String parentDirectory = parentPath(localDirectoryName);
-            localDirectory.setText(parentDirectory);
-            loadLocal.run();
-        });
-        open.addActionListener(event -> {
-            SftpFileEntry selected = entries.getSelectedValue();
-            if (open.isEnabled() && selected != null && selected.directory()) {
-                remoteDirectory.setText(selected.path());
-                load.run();
-            }
-        });
-        openLocal.addActionListener(event -> {
-            File selected = localEntries.getSelectedValue();
-            if (openLocal.isEnabled() && selected != null && selected.isDirectory()) {
-                final String selectedDirectory = selected.toPath()
-                                                         .toAbsolutePath()
-                                                         .normalize()
-                                                         .toString();
-                localDirectory.setText(selectedDirectory);
-                loadLocal.run();
-            }
-        });
+        picker.refresh();
         Function<Boolean, Optional<TransferRequest>> downloadRequest = replace -> {
             if (!download.isEnabled()) return Optional.empty();
-            var row = entries.getSelectedValue();
-            return Optional.of(transferRequest(row.name(), ignored -> row.path(), replace));
+            return singleRegular(left).flatMap(file -> legacyRequest(left, right, file.name(), file.path(), replace));
         };
-        download.addActionListener(event -> downloadRequest.apply(overwrite.isSelected()).ifPresent(request -> {
+        Consumer<TransferRequest> downloadFile = request -> startTransfer(controls,
+                SftpTransferActivity.started("DOWNLOAD", request.overwrite()), "Downloading…", right::load,
+                listener -> transferService.download(parameters, request.remoteFile(), request.localDirectory(),
+                        request.fileName(), request.overwrite(), listener));
+        download.addActionListener(ignored -> downloadRequest.apply(overwrite.isSelected()).ifPresent(request -> {
             if (confirmOverwrite(dialog, request.overwrite(), request.remoteFile(), request.localFile().toString())
                     && downloadRequest.apply(request.overwrite()).filter(request::equals).isPresent()) {
-                download(parameters, controls, request, loadLocal);
+                downloadFile.accept(request);
             }
         }));
-        new SftpDownloadDrag<>(entries, downloadDrop, () -> downloadRequest.apply(false),
-                request -> download(parameters, controls, request, loadLocal));
-        entries.setDragEnabled(true);
-        upload.addActionListener(event -> {
+        new SftpDownloadDrag<>(left.pane.files(), drop, () -> downloadRequest.apply(false), downloadFile);
+        left.pane.files().setDragEnabled(true);
+        upload.addActionListener(ignored -> {
             if (!upload.isEnabled()) return;
-            File selected = localEntries.getSelectedValue();
-            if (selected != null && selected.isFile()) {
-                var request = transferRequest(selected.getName(), directory -> child(directory, selected.getName()),
-                        overwrite.isSelected());
-                if (!confirmOverwrite(dialog, request.overwrite(), request.localFile().toString(), request.remoteFile())
-                        || !upload.isEnabled() || selected != localEntries.getSelectedValue()
-                        || !localPane.isCurrent(request.localGeneration()) || !remotePane.isCurrent(request.remoteGeneration())) return;
-                startTransfer(controls, SftpTransferActivity.started("UPLOAD", request.overwrite()),
-                        "Uploading " + request.fileName() + "...", load,
-                        listener -> transferService.upload(parameters, request.localFile(), request.remoteFile(), request.overwrite(), listener));
-            }
+            var file = singleRegular(right).orElseThrow();
+            var remote = left.current().orElseThrow().path().path();
+            legacyRequest(left, right, file.name(), child(remote, file.name()), overwrite.isSelected()).ifPresent(request -> {
+                if (confirmOverwrite(dialog, request.overwrite(), request.localFile().toString(), request.remoteFile())
+                        && left.pane.isCurrent(request.remoteGeneration()) && right.pane.isCurrent(request.localGeneration())
+                        && left.isAvailable() && right.isAvailable()) {
+                    startTransfer(controls, SftpTransferActivity.started("UPLOAD", request.overwrite()), "Uploading…",
+                            left::load, listener -> transferService.upload(parameters, request.localFile(), request.remoteFile(),
+                                    request.overwrite(), listener));
+                }
+            });
         });
-        cancel.addActionListener(event -> {
+        cancel.addActionListener(ignored -> {
             if (activeTransfer != null) {
-                log.info("SFTP transfer cancellation requested");
                 activeTransfer.cancel();
                 cancel.setEnabled(false);
-                status.setText("Cancelling transfer...");
+                status.setText("Cancelling transfer…");
             }
         });
-        dialog.addWindowListener(new java.awt.event.WindowAdapter() {
-
-            /**
-             * {@inheritDoc}
-             */
-            @Override
-            public void windowOpened(java.awt.event.WindowEvent event) {
-                log.info("SFTP window opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
-                if (initialDirectory.isPresent() && suggestedDirectory.get().filter(initialDirectory.get()::equals).isEmpty()) {
-                    remoteDirectory.setText(".");
-                }
-                load.run();
-                loadLocal.run();
+        dialog.getRootPane().registerKeyboardAction(ignored -> {
+            if (activeTransfer == null) dialog.dispose();
+        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override public void windowOpened(WindowEvent event) {
+                if (initial.isPresent() && directory.get().filter(initial.get()::equals).isEmpty()) left.path.setText(".");
+                left.load();
+                right.load();
+                sessionTimer.start();
             }
 
-            /**
-             * {@inheritDoc}
-             */
-            @Override
-            public void windowClosing(java.awt.event.WindowEvent event) {
-                close();
-            }
+            @Override public void windowClosing(WindowEvent event) { close(); }
 
-            @Override
-            public void windowClosed(java.awt.event.WindowEvent event) {
-                log.info("SFTP window closed host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
+            @Override public void windowClosed(WindowEvent event) {
+                sessionTimer.stop();
                 close();
             }
         });
+        updateActions.run();
         dialog.setVisible(true);
     }
 
-    private TransferRequest transferRequest(String fileName, Function<String, String> resolveRemoteFile, boolean overwrite) {
-        var remote = remotePane.current().orElseThrow();
-        var local = localPane.current().orElseThrow();
-        return new TransferRequest(local.path(), fileName, resolveRemoteFile.apply(remote.path()), overwrite,
-                local.generation(), remote.generation());
+    private static String localStart() { return Path.of(".").toAbsolutePath().normalize().toString(); }
+
+    private static JLabel identityLabel(String value) {
+        var label = new JLabel(value);
+        label.putClientProperty("html.disable", true);
+        return label;
+    }
+
+    private static Optional<SftpFileEntry> singleRegular(Browser browser) {
+        var selection = browser.pane.selection();
+        return selection.size() == 1 && selection.getFirst().kind() == SftpFileEntry.Kind.REGULAR
+                ? Optional.of(selection.getFirst()) : Optional.empty();
+    }
+
+    private static Optional<TransferRequest> legacyRequest(Browser left, Browser right, String fileName,
+                                                          String remoteFile, boolean replace) {
+        return left.current().flatMap(remote -> right.current().map(local ->
+                new TransferRequest(Path.of(local.path().path()), fileName, remoteFile, replace,
+                        local.generation(), remote.generation())));
+    }
+
+    private final class Browser {
+        final SftpFilePane pane = new SftpFilePane();
+        final JTextField path = new JTextField(30);
+        final JLabel status = statusLabel();
+        final JButton refresh = new JButton("Refresh");
+        final JButton up = new JButton("Up");
+        final JButton open = new JButton("Open directory");
+        final JButton terminalDirectory = new JButton("Review Terminal Directory");
+        private final JDialog owner;
+        private String identity;
+        private SftpEndpoint endpoint;
+        private BooleanSupplier guard;
+        private Supplier<Optional<SessionCurrentDirectory>> directory;
+        private Future<?> loading;
+        private boolean wasAvailable = true;
+
+        Browser(JDialog owner, String identity, SftpEndpoint endpoint, BooleanSupplier guard,
+                Supplier<Optional<SessionCurrentDirectory>> directory, String path) {
+            this.owner = owner;
+            this.identity = identity;
+            this.endpoint = endpoint;
+            this.guard = guard;
+            this.directory = directory;
+            this.path.setText(path);
+            invalidateOnEdit(this.path, () -> {
+                pane.invalidate();
+                status.setText("Press Enter or Refresh to load this directory.");
+                updateActions.run();
+            });
+            this.path.addActionListener(ignored -> load());
+            refresh.addActionListener(ignored -> load());
+            up.addActionListener(ignored -> navigate(endpoint instanceof SftpEndpoint.Local
+                    ? parentPath(this.path.getText()) : parent(this.path.getText())));
+            open.addActionListener(ignored -> {
+                var selection = pane.selection();
+                if (current().isPresent() && selection.size() == 1 && selection.getFirst().directory()) {
+                    navigate(selection.getFirst().path());
+                }
+            });
+            var table = pane.files();
+            table.getInputMap().put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "open-directory");
+            table.getActionMap().put("open-directory", new AbstractAction() {
+                @Override public void actionPerformed(ActionEvent event) { open.doClick(0); }
+            });
+            table.addMouseListener(new MouseAdapter() {
+                @Override public void mouseClicked(MouseEvent event) {
+                    if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event)
+                            && table.rowAtPoint(event.getPoint()) >= 0) open.doClick(0);
+                }
+            });
+            terminalDirectory.addActionListener(ignored -> {
+                var observed = this.directory.get();
+                if (observed.isPresent() && SessionInspector.confirmDirectory(owner, this.identity, observed.get())
+                        && isAvailable() && this.directory.get().equals(observed)) navigate(observed.get().path());
+            });
+        }
+
+        void switchTo(String label, SftpEndpoint next, BooleanSupplier live,
+                      Supplier<Optional<SessionCurrentDirectory>> observed) {
+            identity = label;
+            endpoint = next;
+            guard = live;
+            directory = observed;
+            wasAvailable = true;
+            path.setText(next instanceof SftpEndpoint.Local ? localStart() : ".");
+            if (isAvailable()) load();
+            else refreshAvailability();
+        }
+
+        boolean isAvailable() { return !closed && endpoint != null && guard.getAsBoolean(); }
+
+        Optional<SftpPaneState.Listing<SftpLocation, SftpFileEntry>> current() {
+            return isAvailable() ? pane.current() : Optional.empty();
+        }
+
+        void refreshAvailability() {
+            if (wasAvailable && !isAvailable() && !closed) {
+                wasAvailable = false;
+                if (loading != null) loading.cancel(true);
+                pane.invalidate();
+                status.setText(OperationDiagnostics.report(log, "SFTP endpoint", "SFTP_TARGET_UNAVAILABLE",
+                        "The SFTP session is unavailable. Reopen this dialog or select a connected session."));
+            }
+        }
+
+        void updateActions() {
+            boolean available = isAvailable();
+            path.setEnabled(available);
+            refresh.setEnabled(available);
+            up.setEnabled(available);
+            var selection = pane.selection();
+            open.setEnabled(current().isPresent() && selection.size() == 1 && selection.getFirst().directory());
+            terminalDirectory.setVisible(endpoint instanceof SftpEndpoint.Remote);
+            terminalDirectory.setEnabled(available && directory.get().isPresent());
+        }
+
+        void navigate(String destination) {
+            path.setText(destination);
+            load();
+        }
+
+        void load() {
+            if (!isAvailable()) return;
+            long generation = pane.invalidate();
+            var requested = new SftpLocation(endpoint, path.getText());
+            status.setText("Loading directory…");
+            updateActions.run();
+            if (loading != null) loading.cancel(true);
+            loading = worker.submit(() -> {
+                try {
+                    var listing = transferService.listDirectory(requested);
+                    SwingUtilities.invokeLater(() -> {
+                        if (isAvailable() && pane.complete(generation, listing.directory(), listing.entries())) {
+                            status.setText("Loaded " + listing.entries().size() + " entries");
+                            updateActions.run();
+                        }
+                    });
+                } catch (Exception failure) {
+                    SwingUtilities.invokeLater(() -> {
+                        if (isAvailable() && pane.isCurrent(generation)) {
+                            status.setText(OperationDiagnostics.forFailure(log, "List SFTP directory", failure,
+                                    "The directory could not be listed. Check the path and permissions, then retry."));
+                        }
+                    });
+                }
+            });
+        }
+    }
+
+    private record RightChoice(String key, String label, SftpSessionTarget target) {
+        @Override public String toString() { return label; }
+    }
+
+    private static final class SessionPicker {
+        private final JComboBox<RightChoice> picker;
+        private final Browser browser;
+        private final Supplier<List<SftpSessionTarget>> available;
+        private final SftpSessionTarget opening;
+        private List<String> keys = List.of();
+        private RightChoice selected = new RightChoice("", LOCAL, null);
+        private boolean updating;
+
+        SessionPicker(JComboBox<RightChoice> picker, Browser browser, Supplier<List<SftpSessionTarget>> available,
+                      SftpSessionTarget opening) {
+            this.picker = picker;
+            this.browser = browser;
+            this.available = available;
+            this.opening = opening;
+            picker.addActionListener(ignored -> select());
+        }
+
+        void refresh() {
+            if (opening == null || picker.isPopupVisible()) return;
+            var choices = new ArrayList<RightChoice>();
+            choices.add(new RightChoice("", LOCAL, null));
+            for (var target : available.get()) {
+                if (!target.id().equals(opening.id()) && target.current().getAsBoolean()) {
+                    choices.add(new RightChoice(target.id(), target.label(), target));
+                }
+            }
+            var active = selected;
+            if (active.target() != null && !active.target().current().getAsBoolean()) {
+                active = new RightChoice(active.target().id() + "/unavailable",
+                        active.target().label() + " (unavailable)", active.target());
+                choices.add(active);
+            }
+            var next = choices.stream().map(choice -> choice.key() + " " + choice.label()).toList();
+            if (keys.equals(next)) return;
+            keys = next;
+            updating = true;
+            try {
+                picker.setModel(new DefaultComboBoxModel<>(choices.toArray(RightChoice[]::new)));
+                picker.setSelectedItem(active);
+            } finally {
+                updating = false;
+            }
+        }
+
+        private void select() {
+            if (updating || !(picker.getSelectedItem() instanceof RightChoice choice)) return;
+            var target = choice.target();
+            var previous = selected;
+            if (choice.key().equals(previous.key())
+                    && (previous.target() == null || previous.target().current().getAsBoolean())) return;
+            selected = choice;
+            if (target == null) {
+                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty);
+                return;
+            }
+            if (!target.current().getAsBoolean()) return;
+            // Invalidate the previous rows before the authentication prompt starts its event loop.
+            browser.switchTo(target.label(), null, () -> false, Optional::empty);
+            var endpoint = target.resolve().apply(browser.owner);
+            if (selected != choice || !target.current().getAsBoolean()) return;
+            var remote = endpoint.orElse(null);
+            if (remote == null) {
+                picker.setSelectedIndex(0);
+                return;
+            }
+            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote));
+        }
     }
 
     private static boolean confirmOverwrite(JDialog owner, boolean overwrite, String from, String to) {
@@ -326,122 +413,9 @@ final class SftpTransferDialog {
         });
     }
 
-    private static void installOpenGesture(JList<?> list, JButton open) {
-        list.getInputMap().put(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ENTER, 0), "open-directory");
-        list.getActionMap().put("open-directory", new javax.swing.AbstractAction() {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) { open.doClick(0); }
-        });
-        list.addMouseListener(new java.awt.event.MouseAdapter() {
-            @Override public void mousePressed(java.awt.event.MouseEvent event) { showPopup(event); }
-            @Override public void mouseReleased(java.awt.event.MouseEvent event) { showPopup(event); }
-
-            @Override public void mouseClicked(java.awt.event.MouseEvent event) {
-                int index = list.locationToIndex(event.getPoint());
-                if (event.getClickCount() == 2 && SwingUtilities.isLeftMouseButton(event)
-                        && index >= 0 && list.getCellBounds(index, index).contains(event.getPoint())) open.doClick(0);
-            }
-
-            private void showPopup(java.awt.event.MouseEvent event) {
-                int index = list.locationToIndex(event.getPoint());
-                if (!event.isPopupTrigger() || index < 0
-                        || !list.getCellBounds(index, index).contains(event.getPoint())) return;
-                list.setSelectedIndex(index);
-                if (!open.isEnabled()) return;
-                var menu = new javax.swing.JPopupMenu();
-                var item = new javax.swing.JMenuItem("Open directory");
-                item.addActionListener(action -> {
-                    if (index == list.getSelectedIndex()) open.doClick(0);
-                });
-                menu.add(item);
-                menu.show(list, event.getX(), event.getY());
-            }
-        });
-    }
-
-    private void download(SshConnectionParameters parameters, TransferControls controls, TransferRequest request, Runnable refresh) {
-        startTransfer(controls, SftpTransferActivity.started("DOWNLOAD", request.overwrite()),
-                "Downloading " + request.fileName() + "...", refresh,
-                listener -> transferService.download(parameters, request.remoteFile(), request.localDirectory(), request.fileName(),
-                        request.overwrite(), listener));
-    }
-
     record TransferRequest(Path localDirectory, String fileName, String remoteFile, boolean overwrite,
                            long localGeneration, long remoteGeneration) {
         Path localFile() { return localDirectory.resolve(fileName); }
-    }
-
-    private void loadDirectory(SshConnectionParameters parameters, String directory, JLabel status) {
-        log.info("SFTP remote directory load requested host={} port={} username={} directory={}",
-                parameters.host(),
-                parameters.port(),
-                parameters.username(),
-                directory);
-        status.setText("Loading " + directory + "...");
-        long loadVersion = remotePane.invalidate();
-        updateActions.run();
-        if (remoteLoad != null) {
-            remoteLoad.cancel(true);
-        }
-        remoteLoad = worker.submit(() -> {
-            try {
-                List<SftpFileEntry> entries = transferService.list(parameters, directory);
-                log.debug("SFTP remote directory loaded host={} port={} username={} directory={} entryCount={}",
-                        parameters.host(),
-                        parameters.port(),
-                        parameters.username(),
-                        directory,
-                        entries.size());
-                SwingUtilities.invokeLater(() -> {
-                    if (closed || !remotePane.complete(loadVersion, directory, entries)) {
-                        return;
-                    }
-                    status.setText("Loaded " + entries.size() + " entr" + (entries.size() == 1 ? "y" : "ies"));
-                    updateActions.run();
-                });
-            } catch (Exception exception) {
-                SwingUtilities.invokeLater(() -> {
-                    if (closed || !remotePane.isCurrent(loadVersion)) {
-                        return;
-                    }
-                    status.setText(OperationDiagnostics.forFailure(log, "List remote SFTP directory", exception,
-                            "The remote directory could not be listed. Check the path and account permissions, or browse from the home directory."));
-                });
-            }
-        });
-    }
-
-    private void loadLocalDirectory(String directory, JLabel status) {
-        long version = localPane.invalidate();
-        updateActions.run();
-        final String directoryName = directory == null || directory.isBlank() ? "." : directory;
-        File dir;
-        try {
-            dir = Path.of(directoryName).toFile();
-        } catch (InvalidPathException invalid) {
-            status.setText(OperationDiagnostics.report(log, "List local SFTP directory", "INVALID_PATH",
-                    "The local path is invalid. Browse to a valid directory and retry."));
-            return;
-        }
-        log.info("SFTP local directory load requested directory={}", dir);
-        status.setText("Loading local directory…");
-        worker.submit(() -> {
-            File[] files = dir.listFiles();
-            var entries = files == null ? null : Arrays.stream(files)
-                    .sorted(java.util.Comparator.comparing(File::isDirectory).reversed()
-                            .thenComparing(File::getName, String.CASE_INSENSITIVE_ORDER))
-                    .toList();
-            SwingUtilities.invokeLater(() -> {
-                if (closed || !localPane.isCurrent(version)) return;
-                if (entries == null) {
-                    status.setText(OperationDiagnostics.report(log, "List local SFTP directory", "UNREADABLE_DIRECTORY",
-                            "The local directory could not be read. Check directory permissions or choose another directory."));
-                    return;
-                }
-                localPane.complete(version, dir.toPath().toAbsolutePath().normalize(), entries);
-                status.setText("Loaded " + entries.size() + " entries");
-                updateActions.run();
-            });
-        });
     }
 
     static String parent(String path) {
@@ -585,41 +559,4 @@ final class SftpTransferDialog {
     /**
      * Provides entry renderer behavior for desktop application code.
      */
-    private static final class EntryRenderer extends DefaultListCellRenderer {
-
-        private static final long serialVersionUID = 1L;
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
-            if (value instanceof SftpFileEntry entry) {
-                label.setText((entry.directory() ? "[dir] " : "      ") + entry.name() + "  " + entry.size() + " bytes");
-            }
-            return label;
-        }
-    }
-
-    /**
-     * Provides local entry renderer behavior for the surrounding package.
-     */
-    private static final class LocalEntryRenderer extends DefaultListCellRenderer {
-
-        private static final long serialVersionUID = 1L;
-
-        /**
-         * {@inheritDoc}
-         */
-        @Override
-        public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean selected, boolean focused) {
-            JLabel label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
-            if (value instanceof File file) {
-                label.setText((file.isDirectory() ? "[dir] " : "      ") + file.getName());
-            }
-            return label;
-        }
-    }
-
 }

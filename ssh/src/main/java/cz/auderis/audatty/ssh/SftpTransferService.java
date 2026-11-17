@@ -15,6 +15,19 @@ public interface SftpTransferService {
 
     List<SftpFileEntry> list(SshConnectionParameters parameters, String remoteDirectory) throws IOException;
 
+    record DirectoryListing(SftpLocation directory, List<SftpFileEntry> entries) {
+        public DirectoryListing {
+            entries = List.copyOf(entries);
+        }
+    }
+
+    default DirectoryListing listDirectory(SftpLocation requested) throws IOException {
+        if (requested.endpoint() instanceof SftpEndpoint.Remote remote) {
+            return new DirectoryListing(requested, list(remote.parameters(), requested.path()));
+        }
+        return SftpLocalListing.read(requested);
+    }
+
     /** Stages bytes inside an existing directory and publishes them for a validated filename. */
     SftpTransferHandle download(
             SshConnectionParameters parameters,

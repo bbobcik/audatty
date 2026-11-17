@@ -93,6 +93,7 @@ import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshTerminalIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import cz.auderis.audatty.ssh.SftpTransferService;
+import cz.auderis.audatty.ssh.SftpEndpoint;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalParserPlugin;
@@ -3019,10 +3020,30 @@ public final class MainWindowFactory {
                                 && binding.account().equals(parameters.username())).isPresent())
                 .ifPresent(parameters -> {
                     var latest = reviewableSftpDirectory(session, parameters, permitted);
-                    new SftpTransferDialog(sftpTransferService, activity -> recordSftpTransferActivity(server, activity))
+                    var target = sftpTarget(frame, session).orElseThrow();
+                    new SftpTransferDialog(sftpTransferService, session.coordinator::recordSftpTransferActivity)
                             .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
-                                    () -> reviewableSftpDirectory(session, parameters, permitted));
+                                    () -> reviewableSftpDirectory(session, parameters, permitted), target,
+                                    () -> sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
+                                            .flatMap(candidate -> sftpTarget(frame, candidate).stream()).toList());
                 });
+    }
+
+    private Optional<SftpSessionTarget> sftpTarget(JFrame frame, ActiveSessionNode session) {
+        if (sessionSftpBlocker(session).isPresent()) return Optional.empty();
+        var server = serverFor(session).orElseThrow();
+        var profile = server.profile;
+        var attempt = session.coordinator.captureInputTarget();
+        BooleanSupplier current = () -> attempt.getAsBoolean() && shutdown.acceptsSessions() && server.profile == profile
+                && sessionSftpBlocker(session).isEmpty();
+        return Optional.of(new SftpSessionTarget(session.id, session.targetLabel(), current, owner ->
+                connectionParameters(frame, server, current)
+                        .filter(parameters -> current.getAsBoolean()
+                                && session.coordinator.executionContext().binding().filter(binding ->
+                                        binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
+                                                && binding.account().equals(parameters.username())).isPresent())
+                        .map(SftpEndpoint.Remote::new),
+                remote -> reviewableSftpDirectory(session, remote.parameters(), current)));
     }
 
     private void showConnectionProbes(JFrame frame) {
