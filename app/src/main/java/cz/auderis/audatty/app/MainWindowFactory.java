@@ -269,10 +269,10 @@ public final class MainWindowFactory {
         @Override public void recover(DetachedSessionWindow window) { WindowPlacementSupport.recover(window); }
         @Override public void restore(DetachedSessionWindow window, WindowPlacement placement) { window.restore(placement); }
         @Override public void detach(ActiveSessionNode session, WindowPlacement placement) { detachSession(session, placement, false); }
-        @Override public void park(ActiveSessionNode session, DetachedSessionWindow window) { parkDetachedSession(session, window); }
+        @Override public void park(ActiveSessionNode session, DetachedSessionWindow window) { sessionWorkspace.park(session, window); }
         @Override public boolean canShowMain() { return currentEditor() == null; }
         @Override public void showMain(ActiveSessionNode session, boolean select) {
-            if (select) activateSession(session, false); else showDockedSession(session, false);
+            if (select) activateSession(session, false); else sessionWorkspace.mount(session, false);
         }
         @Override public void refresh() { refreshActionState(); }
     });
@@ -320,7 +320,6 @@ public final class MainWindowFactory {
     private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
     private final Set<ServerNode> pendingProfileRemovals = new HashSet<>();
     private DefaultMutableTreeNode closingSessionGroup;
-    private Object workspaceOwner;
     private boolean checkingEditorNavigation;
     private ApplicationShutdown shutdown;
     private CompletableFuture<Void> tokenStart = CompletableFuture.completedFuture(null);
@@ -506,6 +505,29 @@ public final class MainWindowFactory {
             @Override public void retirementCompleted(ActiveSessionNode session, Throwable failure) {
                 sessionRetirementCompleted(session, failure);
             }
+        }, new SessionWorkspace.WindowEffects() {
+            @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
+            @Override public boolean canActivateDocked(boolean focus) {
+                var editor = currentEditor();
+                return editor == null || !editor.isDirty() || (focus && canLeaveEditor());
+            }
+            @Override public boolean canLeaveEditor() { return MainWindowFactory.this.canLeaveEditor(); }
+            @Override public boolean hasRow(ActiveSessionNode session) { return findNode(session) != null; }
+            @Override public void prepareMount(ActiveSessionNode session, boolean focus) { prepareDockedSession(session, focus); }
+            @Override public void mounted(ActiveSessionNode session) { updateStatus(session); }
+            @Override public void commit(ActiveSessionNode session) { commitSessionActivation(session); }
+            @Override public void focus(ActiveSessionNode session, Window owner) { focusTerminal(owner == null ? windowFor(session) : owner, session); }
+            @Override public void refresh() { refreshActionState(); }
+            @Override public void exitFullScreen(ActiveSessionNode session) { terminalFullScreen.exitFor(session.terminalPanel); }
+            @Override public DetachedSessionWindow createWindow(ActiveSessionNode session) { return createDetachedWindow(session); }
+            @Override public void showPlaceholder(ActiveSessionNode session) { showDetachedPlaceholder(session); }
+            @Override public void validateMain() { mainFrame.validate(); }
+            @Override public void moveFailed(ActiveSessionNode session, boolean returning) {
+                if (returning) configurationProblem(sessionWorkspace.detachedWindow(session).<Window>map(window -> window).orElse(mainFrame), "Return session", "SESSION_RETURN_FAILED",
+                        "The session is still in its own window. Try returning it again.");
+                else configurationProblem(mainFrame, "Move session", "SESSION_MOVE_FAILED",
+                        "The session is still in its previous location. Try moving it again.");
+            }
         });
         rootTreeNode = new DefaultMutableTreeNode(new ApplicationNode(settings.applicationName()));
         internalRootTreeNode = toTree(settings.rootGroup());
@@ -553,7 +575,7 @@ public final class MainWindowFactory {
         connectionManagerModel.restoreSelection(connectionTree, layoutSettings.selectedConnectionNodeKey());
         if (!(workspacePanel.getComponentCount() > 0 && workspacePanel.getComponent(0) instanceof ApplicationOverviewPanel)) {
             var application = (ApplicationNode) rootTreeNode.getUserObject();
-            workspaceOwner = application;
+            sessionWorkspace.owner(application);
             sessionWorkspace.showConfiguration(applicationPanel(frame, application));
         }
         fileSources = new FileInventorySources(ApplicationPaths.audattyHome().resolve("inventory-cache"));
@@ -636,15 +658,15 @@ public final class MainWindowFactory {
     private boolean showEditor(JFrame frame, DefaultMutableTreeNode row) {
         if (row.getRoot() != rootTreeNode) return false;
         var editor = currentEditor();
-        if (workspaceOwner == row.getUserObject() && editor != null) {
+        if (sessionWorkspace.owner() == row.getUserObject() && editor != null) {
             editor.focusCategory();
             return true;
         }
-        if (workspaceOwner != row.getUserObject() && !canLeaveEditor()) return false;
+        if (sessionWorkspace.owner() != row.getUserObject() && !canLeaveEditor()) return false;
         revealConnectionNode(row);
         showSelectedNode(frame);
         editor = currentEditor();
-        if (editor != null && workspaceOwner == row.getUserObject()) editor.focusCategory();
+        if (editor != null && sessionWorkspace.owner() == row.getUserObject()) editor.focusCategory();
         return true;
     }
 
@@ -1422,11 +1444,11 @@ public final class MainWindowFactory {
         Object selected = selectedUserObject().orElse(null);
         var editor = currentEditor();
         if (editor != null && editor.isDirty()) {
-            if (selected == workspaceOwner) return;
+            if (selected == sessionWorkspace.owner()) return;
             checkingEditorNavigation = true;
             try {
                 if (!editor.canLeave()) {
-                    var editorNode = findNode(workspaceOwner);
+                    var editorNode = findNode(sessionWorkspace.owner());
                     if (editorNode != null) connectionTree.setSelectionPath(new TreePath(editorNode.getPath()));
                     refreshActionState();
                     return;
@@ -1435,8 +1457,8 @@ public final class MainWindowFactory {
                 checkingEditorNavigation = false;
             }
         }
-        if (selected != workspaceOwner) terminalFullScreen.exitFrom(frame);
-        workspaceOwner = selected;
+        if (selected != sessionWorkspace.owner()) terminalFullScreen.exitFrom(frame);
+        sessionWorkspace.owner(selected);
         if (terminalFindDialog != null && selected != searchSession) closeFindDialog();
         if (!(selected instanceof ActiveSessionNode)) publishSessionSelection(null);
         if (selected instanceof GroupNode groupNode) {
@@ -1480,35 +1502,16 @@ public final class MainWindowFactory {
     }
 
     boolean activateSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
-        if (!shutdown.acceptsSessions() || !sessionWorkspace.contains(session)) return false;
-        var detached = sessionWorkspace.detachedWindow(session).orElse(null);
-        if (detached != null) {
-            commitSessionActivation(session);
-            if (requestKeyboardFocus) focusTerminal(windowFor(session), session);
-            refreshActionState();
-            return true;
-        }
-        var editor = currentEditor();
-        if (editor != null && editor.isDirty() && (!requestKeyboardFocus || !canLeaveEditor())) return false;
-        var node = findNode(session);
-        if (node == null || !sessionWorkspace.contains(session)) return false;
-        showDockedSession(session, requestKeyboardFocus);
-        commitSessionActivation(session);
-        if (requestKeyboardFocus) focusTerminal(windowFor(session), session);
-        refreshActionState();
-        return true;
+        return sessionWorkspace.activate(session, requestKeyboardFocus);
     }
 
-    private void showDockedSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
-        if (workspaceOwner != session) terminalFullScreen.exitFrom(mainFrame);
+    private void prepareDockedSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
+        if (sessionWorkspace.owner() != session) terminalFullScreen.exitFrom(mainFrame);
         if (!requestKeyboardFocus && selectedSession().filter(previous -> previous != session && previous.terminalPanel.isFocusOwner()).isPresent()) {
             Component localFocus = connectionTree.isShowing() ? connectionTree : workspacePanel;
             localFocus.requestFocusInWindow();
         }
         if (searchSession != session && searchSession != null && windowFor(searchSession) == mainFrame) closeFindDialog();
-        workspaceOwner = session;
-        sessionWorkspace.showSession(session);
-        updateStatus(session);
     }
 
     private void commitSessionActivation(ActiveSessionNode session) {
@@ -1551,9 +1554,14 @@ public final class MainWindowFactory {
     }
 
     boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean requestKeyboardFocus) {
-        if (!canMoveSession(session) || sessionWorkspace.detachedWindow(session).isPresent()) return false;
-        terminalFullScreen.exitFor(session.terminalPanel);
-        boolean displayed = selectedSession().orElse(null) == session;
+        return sessionWorkspace.detach(session, placement, requestKeyboardFocus);
+    }
+
+    boolean reattachSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
+        return sessionWorkspace.reattach(session, requestKeyboardFocus);
+    }
+
+    private DetachedSessionWindow createDetachedWindow(ActiveSessionNode session) {
         var returnToMain = workspaceAction("Return Session to Main Window", () -> reattachSession(session, true));
         var close = workspaceAction("Close Session…", () -> requestCloseSession(windowFor(session), session));
         var window = new DetachedSessionWindow(mainFrame, session.view(), returnToMain, close);
@@ -1561,82 +1569,15 @@ public final class MainWindowFactory {
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.close", KeyEvent.VK_W, close);
         window.setTitle(session.displayLabel());
         addDetachedSessionActions(window, session);
-        session.terminalPanel.setViewportResizeSuspended(true);
-        boolean moved = false;
-        try {
-            sessionWorkspace.registerDetached(session, window);
-            window.mount(session.view());
-            window.restore(placement);
-            window.setAutoRequestFocus(requestKeyboardFocus);
-            window.setVisible(true);
-            window.validate();
-            if (displayed) showDetachedPlaceholder(session);
-            moved = true;
-        } catch (RuntimeException failure) {
-            sessionWorkspace.removeDetached(session);
-            if (displayed) sessionWorkspace.showSession(session);
-            window.dispose();
-        } finally {
-            mainFrame.validate();
-            session.terminalPanel.setViewportResizeSuspended(false);
-        }
-        if (!moved) {
-            configurationProblem(mainFrame, "Move session", "SESSION_MOVE_FAILED",
-                    "The session is still in its previous location. Try moving it again.");
-            return false;
-        }
-        if (requestKeyboardFocus) {
-            commitSessionActivation(session);
-            focusTerminal(window, session);
-        }
-        refreshActionState();
-        return true;
-    }
-
-    boolean reattachSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
-        var window = sessionWorkspace.detachedWindow(session).orElse(null);
-        if (window == null || !canDockWorkspaceSession(session, window) || !canLeaveEditor() || !canDockWorkspaceSession(session, window)
-                || sessionWorkspace.detachedWindow(session).orElse(null) != window) return false;
-        terminalFullScreen.exitFor(session.terminalPanel);
-        var previousView = workspacePanel.getComponentCount() == 0 ? null : (JComponent) workspacePanel.getComponent(0);
-        var previousSession = selectedSession().orElse(null);
-        var previousOwner = workspaceOwner;
-        session.terminalPanel.setViewportResizeSuspended(true);
-        boolean moved = false;
-        try {
-            sessionWorkspace.removeDetached(session);
-            workspaceOwner = session;
-            sessionWorkspace.showSession(session);
-            mainFrame.validate();
-            window.dispose();
-            moved = true;
-        } catch (RuntimeException failure) {
-            workspaceOwner = previousOwner;
-            if (previousSession != null) sessionWorkspace.showSession(previousSession);
-            else if (previousView != null) sessionWorkspace.showConfiguration(previousView);
-            else sessionWorkspace.clear();
-            sessionWorkspace.registerDetached(session, window);
-            window.mount(session.view());
-            window.setVisible(true);
-            window.validate();
-        } finally {
-            session.terminalPanel.setViewportResizeSuspended(false);
-        }
-        if (!moved) {
-            configurationProblem(window, "Return session", "SESSION_RETURN_FAILED",
-                    "The session is still in its own window. Try returning it again.");
-            return false;
-        }
-        return activateSession(session, requestKeyboardFocus);
+        return window;
     }
 
     private boolean canMoveSession(ActiveSessionNode session) {
-        return shutdown.acceptsSessions() && sessionWorkspace.contains(session)
-                && session.dialogs.stream().noneMatch(dialog -> dialog.isShowing() && dialog.isModal());
+        return sessionWorkspace.canMove(session);
     }
 
     private boolean canDockWorkspaceSession(ActiveSessionNode session, Window detached) {
-        return canMoveSession(session) && java.util.Arrays.stream(detached.getOwnedWindows()).noneMatch(Window::isShowing);
+        return sessionWorkspace.canDock(session, detached);
     }
 
     private void showDetachedPlaceholder(ActiveSessionNode session) {
@@ -2146,7 +2087,7 @@ public final class MainWindowFactory {
         var affected = activeSessions(node);
         var names = affected.stream().map(ActiveSessionNode::toString).collect(java.util.stream.Collectors.joining("\n"));
         String detail = affected.isEmpty() ? "" : "\n\nSessions to close:\n" + names;
-        var editor = workspaceOwner == server ? currentEditor() : null;
+        var editor = sessionWorkspace.owner() == server ? currentEditor() : null;
         if (editor != null && editor.isDirty()) detail += "\n\nThis also discards unsaved profile changes.";
         Object[] options = { "Remove Profile", "Cancel" };
         if (ResizableOptionPane.showOptionDialog(frame, "Remove " + reviewed.name() + "?" + detail,
@@ -2849,9 +2790,9 @@ public final class MainWindowFactory {
         var detached = sessionWorkspace.removeDetached(session);
         if (detached != null) detached.dispose();
         if (session.commandEditor != null) session.commandEditor.dispose();
-        if (workspaceOwner == session) {
+        if (sessionWorkspace.owner() == session) {
             sessionWorkspace.clear();
-            workspaceOwner = null;
+            sessionWorkspace.owner(null);
             publishSessionSelection(null);
             if (shutdown.acceptsSessions()) {
                 var frame = (JFrame) SwingUtilities.getWindowAncestor(workspacePanel);
@@ -3586,7 +3527,7 @@ public final class MainWindowFactory {
                 PresentationWindow.updateSourceAppearance(session.terminalPanel, session.appearance());
                 var row = findNode(session);
                 if (row != null) treeModel.nodeChanged(row);
-                if (workspaceOwner == session) updateStatus(session);
+                if (sessionWorkspace.owner() == session) updateStatus(session);
             });
         }
     }
@@ -4805,17 +4746,6 @@ public final class MainWindowFactory {
         }
     }
 
-    private void parkDetachedSession(ActiveSessionNode session, JFrame detached) {
-        session.terminalPanel.setViewportResizeSuspended(true);
-        try {
-            sessionWorkspace.removeDetached(session);
-            detached.setContentPane(new javax.swing.JPanel());
-            detached.dispose();
-        } finally {
-            session.terminalPanel.setViewportResizeSuspended(false);
-        }
-    }
-
     private UiLayoutSettings uiLayoutSettingsForPersistence(JFrame frame) {
         var layout = currentUiLayoutSettings(frame);
         if (arrangements.profile() == null && displaySetupMonitor != null && displaySetupMonitor.settled()
@@ -5267,7 +5197,7 @@ public final class MainWindowFactory {
                         server.profile(next);
                         treeModel.nodeChanged(node);
                         refreshOpenTerminalVisuals();
-                        if (workspaceOwner == server) statusBarPanel.setStatusText("SERVER: " + next.name());
+                        if (sessionWorkspace.owner() == server) statusBarPanel.setStatusText("SERVER: " + next.name());
                     });
                 }
                 if (editorOwner instanceof GroupNode group && baseline instanceof ConfigurationDraft.Group previous
@@ -5282,7 +5212,7 @@ public final class MainWindowFactory {
                         group.terminalPreferences(next.terminal());
                         treeModel.nodeChanged(node);
                         refreshOpenTerminalVisuals();
-                        if (workspaceOwner == group) statusBarPanel.setStatusText("GROUP: " + next.name());
+                        if (sessionWorkspace.owner() == group) statusBarPanel.setStatusText("GROUP: " + next.name());
                     });
                 }
             } catch (IllegalArgumentException failure) {
@@ -5353,7 +5283,7 @@ public final class MainWindowFactory {
                 session.shellTimeoutDiagnostic = message;
                 var row = findNode(session);
                 if (row != null) treeModel.nodeChanged(row);
-                if ((diagnosticChanged || protectionChanged) && workspaceOwner == session) updateStatus(session);
+                if ((diagnosticChanged || protectionChanged) && sessionWorkspace.owner() == session) updateStatus(session);
             }
         }
         holdShellAction.setEnabled(selectedSession().map(session -> session.shellHoldAvailable).orElse(false));

@@ -11,10 +11,47 @@ import javax.swing.SwingUtilities;
 import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionWorkspaceTest {
+    @Test
+    void activationChecksLivenessAndEditorBeforeMountingWithoutFocus() throws Exception {
+        var allow = new AtomicBoolean(false);
+        var commits = new AtomicInteger();
+        var focuses = new AtomicInteger();
+        var effects = new SessionWorkspace.WindowEffects() {
+            @Override public boolean acceptsSessions() { return true; }
+            @Override public boolean canActivateDocked(boolean focus) { return allow.get(); }
+            @Override public boolean canLeaveEditor() { return true; }
+            @Override public boolean hasRow(ActiveSessionNode session) { return true; }
+            @Override public void prepareMount(ActiveSessionNode session, boolean focus) { }
+            @Override public void mounted(ActiveSessionNode session) { }
+            @Override public void commit(ActiveSessionNode session) { commits.incrementAndGet(); }
+            @Override public void focus(ActiveSessionNode session, java.awt.Window owner) { focuses.incrementAndGet(); }
+            @Override public void refresh() { }
+            @Override public void exitFullScreen(ActiveSessionNode session) { }
+            @Override public cz.auderis.audatty.app.gui.shell.DetachedSessionWindow createWindow(ActiveSessionNode session) { throw new AssertionError(); }
+            @Override public void showPlaceholder(ActiveSessionNode session) { }
+            @Override public void validateMain() { }
+            @Override public void moveFailed(ActiveSessionNode session, boolean returning) { }
+        };
+        SwingUtilities.invokeAndWait(() -> {
+            var workspace = new SessionWorkspace(new WorkspacePanel(), null, effects);
+            var target = session(1);
+            assertThat(workspace.activate(target, false)).isFalse();
+            workspace.register(target);
+            assertThat(workspace.activate(target, false)).isFalse();
+            assertThat(workspace.selectedSession()).isEmpty();
+            allow.set(true);
+            assertThat(workspace.activate(target, false)).isTrue();
+            assertThat(workspace.selectedSession()).containsSame(target);
+            assertThat(commits).hasValue(1);
+            assertThat(focuses).hasValue(0);
+        });
+    }
+
     @Test
     void failedRetirementKeepsOnlyTheFailedRowAndDoesNotReselectIt() throws Exception {
         var close = new CompletableFuture<Void>();
