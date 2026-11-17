@@ -9,11 +9,13 @@ This package models the connection manager tree and translates Swing selections 
 - [`ConnectionManagerModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/connection/ConnectionManagerModel.java) exposes the tree, selection, and expansion restoration.
 - [`ConnectionNodeKey`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/connection/ConnectionNodeKey.java) parses and serializes typed node identities.
 - [`ConnectionTreeActions.install`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/connection/ConnectionTreeActions.java) installs activation and context menu handlers.
+- [`SavedConnectionAdmission`](../../../../app/src/main/java/cz/auderis/audatty/app/SavedConnectionAdmission.java) resolves a source-qualified saved profile and retains its effective settings, environment, source generation, and live permission for revalidation.
 
 ## Invariants
 
 - `ConnectionManagerModel.expandedKeys` excludes runtime-only nodes when collecting persistable expansion keys.
 - `ConnectionNodeKey` rejects a missing ID for node kinds that require one.
+- Saved connection admission rejects missing or ambiguous rows, stale inventory generations, changed effective values, and revoked permission before dispatch.
 
 ## Side Effects
 

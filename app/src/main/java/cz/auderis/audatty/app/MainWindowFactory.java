@@ -486,8 +486,18 @@ public final class MainWindowFactory {
 
     SwingSessionLifecycleDelegate sessionLifecycleDelegate(JFrame frame) {
         return new SwingSessionLifecycleDelegate(sessionWorkspace, this::acceptsSessionRequests,
-                (profileId, permitted) -> findServerById(profileId)
-                        .ifPresent(server -> openSession(frame, server, permitted, false)),
+                (profileId, permitted) -> {
+                    var candidates = java.util.Collections.list(rootTreeNode.depthFirstEnumeration()).stream()
+                            .map(DefaultMutableTreeNode.class::cast)
+                            .map(DefaultMutableTreeNode::getUserObject)
+                            .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
+                            .filter(server -> isMcpProfile(server) && server.profile.id().equals(profileId))
+                            .limit(2).toList();
+                    if (candidates.size() == 1) {
+                        resolveSavedConnection(frame, new ConnectionOpenIntent(connectionNodeKey(candidates.getFirst())), false, permitted)
+                                .ifPresent(target -> openAdmittedSession(frame, target, false));
+                    }
+                },
                 this::reconnectSession, this::refreshActionState);
     }
 
@@ -2143,7 +2153,7 @@ public final class MainWindowFactory {
     }
 
     void openSession(JFrame frame, ServerNode serverNode) {
-        if (canLeaveEditor()) openSession(frame, serverNode, Optional.empty());
+        if (canLeaveEditor()) openSession(frame, serverNode, () -> true, true);
     }
 
     private GroupIdentity groupIdentity(GroupNode group) {
@@ -2317,7 +2327,9 @@ public final class MainWindowFactory {
     }
 
     void openSession(JFrame frame, ServerNode serverNode, BooleanSupplier permitted, boolean activate) {
-        openSession(frame, serverNode, Optional.empty(), permitted, activate);
+        if (serverNode.isTemporary()) openSession(frame, serverNode, Optional.empty(), permitted, activate);
+        else resolveSavedConnection(frame, new ConnectionOpenIntent(connectionNodeKey(serverNode)), false, permitted)
+                .ifPresent(target -> openAdmittedSession(frame, target, activate));
     }
 
     /**
@@ -2335,6 +2347,17 @@ public final class MainWindowFactory {
     private Optional<ActiveSessionNode> openSession(JFrame frame, ServerNode serverNode,
                                                    Optional<SshConnectionParameters> explicitParameters,
                                                    BooleanSupplier permitted, boolean activate) {
+        return openSession(frame, serverNode, explicitParameters, permitted, activate, null);
+    }
+
+    private Optional<ActiveSessionNode> openAdmittedSession(JFrame frame, SavedConnectionAdmission.Target target, boolean activate) {
+        return openSession(frame, target.server(), Optional.empty(),
+                () -> admission().revalidate(target) == SavedConnectionAdmission.Status.CURRENT, activate, target);
+    }
+
+    private Optional<ActiveSessionNode> openSession(JFrame frame, ServerNode serverNode,
+                                                   Optional<SshConnectionParameters> explicitParameters,
+                                                   BooleanSupplier permitted, boolean activate, SavedConnectionAdmission.Target target) {
         if (!shutdown.acceptsSessions() || pendingProfileRemovals.contains(serverNode) || !permitted.getAsBoolean()) {
             return Optional.empty();
         }
@@ -2346,12 +2369,12 @@ public final class MainWindowFactory {
                 && permitted.getAsBoolean()
                 && inventoryCurrent(serverNode);
         Optional<SshConnectionParameters> parameters = explicitParameters.isPresent()
-                ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted);
+                ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted, target);
         if (parameters.isEmpty() || !loginPermitted.getAsBoolean() || findNode(serverNode) == null) {
             log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
             return Optional.empty();
         }
-        EffectiveConnectionSettings effective = effectiveSettings(serverNode);
+        EffectiveConnectionSettings effective = target == null ? effectiveSettings(serverNode) : target.settings();
         final TerminalScreen terminalScreen = new TerminalScreen(DEFAULT_TERMINAL_SIZE, effective.terminalPreferences()
                                                                                                         .scrollbackSize());
         final String parserPluginId = effective.terminalPreferences()
@@ -2361,7 +2384,7 @@ public final class MainWindowFactory {
         TerminalPanel terminalPanel = new TerminalPanel(terminalScreen, parserPlugin);
         terminalPanel.applyPreferences(toTerminalPanelPreferences(effective.terminalPreferences()));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(terminalPanel, connector, terminalFeaturePolicyService);
-        coordinator.setEnvironment(localEnvironment(serverNode));
+        coordinator.setEnvironment(target == null ? localEnvironment(serverNode) : target.environment());
         final String sessionId = UUID.randomUUID()
                                      .toString();
         ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
@@ -2472,11 +2495,16 @@ public final class MainWindowFactory {
     }
 
     private Optional<SshConnectionParameters> connectionParameters(Window frame, ServerNode serverNode, BooleanSupplier loginPermitted) {
+        return connectionParameters(frame, serverNode, loginPermitted, null);
+    }
+
+    private Optional<SshConnectionParameters> connectionParameters(Window frame, ServerNode serverNode, BooleanSupplier loginPermitted,
+                                                                   SavedConnectionAdmission.Target target) {
         if (!inventoryAdmission(frame, serverNode)) {
             return Optional.empty();
         }
-        SavedServerProfile profile = serverNode.profile;
-        EffectiveConnectionSettings effective = effectiveSettings(serverNode);
+        SavedServerProfile profile = target == null ? serverNode.profile : target.profile();
+        EffectiveConnectionSettings effective = target == null ? effectiveSettings(serverNode) : target.settings();
         SshAuthentication authentication;
         if (effective.authentication() == SavedServerAuthentication.PUBLIC_KEY) {
             if (effective.privateKeyFile()
@@ -4301,59 +4329,58 @@ public final class MainWindowFactory {
     }
 
     private Optional<DefaultMutableTreeNode> uniqueProfileRow(ConnectionNodeKey key) {
-        var nodes = java.util.Collections.list(rootTreeNode.depthFirstEnumeration()).stream()
-                .filter(DefaultMutableTreeNode.class::isInstance).map(DefaultMutableTreeNode.class::cast)
-                .filter(node -> node.getUserObject() instanceof ServerNode server && !server.isTemporary()
-                        && connectionNodeKey(server).equals(key))
-                .limit(2)
-                .toList();
-        return nodes.size() == 1 ? Optional.of(nodes.getFirst()) : Optional.empty();
+        return admission().uniqueProfileRow(key);
     }
 
-    private record SavedConnection(ServerNode server, SavedServerProfile profile, ExecutionContext.Environment environment,
-                                   BooleanSupplier current) {}
+    private SavedConnectionAdmission admission() {
+        return new SavedConnectionAdmission(() -> rootTreeNode, fileSources::admits, this::effectiveSettings, this::localEnvironment);
+    }
 
-    private Optional<SavedConnection> resolveSavedConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate) {
-        if (!shutdown.acceptsSessions() || (activate && !canLeaveEditor())) return Optional.empty();
-        var node = uniqueProfileRow(intent.profile()).orElse(null);
-        if (node == null) {
+    private Optional<SavedConnectionAdmission.Target> resolveSavedConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate,
+                                                                              BooleanSupplier permitted) {
+        if (!shutdown.acceptsSessions() || !permitted.getAsBoolean() || (activate && !canLeaveEditor())) return Optional.empty();
+        var decision = admission().resolve(intent.profile(), () -> shutdown.acceptsSessions() && permitted.getAsBoolean());
+        if (decision.status() == SavedConnectionAdmission.Status.UNAVAILABLE) {
             configurationProblem(frame, "Open saved connection", "PROFILE_REFERENCE_UNAVAILABLE",
                     "The connection reference is unavailable or ambiguous. Open Find Saved Connections and select a current profile by source.");
-            return Optional.empty();
+        } else if (decision.status() == SavedConnectionAdmission.Status.STALE) {
+            configurationProblem(frame, "Open file inventory profile", "INVENTORY_NOT_CURRENT",
+                    "The file inventory profile is unavailable or stale. Refresh the source and select the profile again.");
         }
-        var server = (ServerNode) node.getUserObject();
-        if (!inventoryAdmission(frame, server)) return Optional.empty();
-        var profile = server.profile;
-        var effective = effectiveSettings(server);
-        var environment = localEnvironment(server);
-        BooleanSupplier current = () -> shutdown.acceptsSessions() && findNode(server) == node
-                && server.profile == profile && effectiveSettings(server).equals(effective)
-                && localEnvironment(server) == environment
-                && uniqueProfileRow(intent.profile()).filter(candidate -> candidate == node).isPresent();
-        return Optional.of(new SavedConnection(server, profile, environment, current));
+        return decision.target();
     }
 
     private Optional<ActiveSessionNode> openSavedConnection(JFrame frame, ConnectionOpenIntent intent) {
-        return resolveSavedConnection(frame, intent, true)
-                .flatMap(target -> openSession(frame, target.server(), Optional.empty(), target.current(), true));
+        return resolveSavedConnection(frame, intent, true, () -> true)
+                .flatMap(target -> openAdmittedSession(frame, target, true));
     }
 
     Optional<ActiveSessionNode> reviewConnection(JFrame frame, ConnectionOpenIntent intent, boolean activate) {
-        var target = resolveSavedConnection(frame, intent, activate).orElse(null);
+        var target = resolveSavedConnection(frame, intent, activate, () -> true).orElse(null);
         if (target == null) return Optional.empty();
+        return reviewConnection(frame, target, activate);
+    }
+
+    private Optional<ActiveSessionNode> reviewConnection(JFrame frame, SavedConnectionAdmission.Target target, boolean activate) {
         Object[] options = { "Connect", "Cancel" };
         var destination = new javax.swing.JTextField(endpoint(target.profile()));
         destination.setEditable(false);
         int response = ResizableOptionPane.showOptionDialog(frame,
                 new Object[]{"Connect to this saved profile?", destination, "Environment: " + target.environment()},
                 "Open Saved Connection", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[1]);
-        if (response != 0 || !shutdown.acceptsSessions() || !inventoryAdmission(frame, target.server())) return Optional.empty();
-        if (!target.current().getAsBoolean()) {
+        if (response != 0 || !shutdown.acceptsSessions()) return Optional.empty();
+        var status = admission().revalidate(target);
+        if (status == SavedConnectionAdmission.Status.STALE) {
+            configurationProblem(frame, "Open file inventory profile", "INVENTORY_NOT_CURRENT",
+                    "The file inventory profile is unavailable or stale. Refresh the source and select the profile again.");
+            return Optional.empty();
+        }
+        if (status != SavedConnectionAdmission.Status.CURRENT) {
             configurationProblem(frame, "Open saved connection", "PROFILE_CHANGED_DURING_REVIEW",
                     "The profile changed during review. Select the current profile and review its destination again.");
             return Optional.empty();
         }
-        return openSession(frame, target.server(), Optional.empty(), target.current(), activate);
+        return openAdmittedSession(frame, target, activate);
     }
 
     private static String endpoint(SavedServerProfile profile) {
@@ -4605,13 +4632,15 @@ public final class MainWindowFactory {
         for (var slot : profile.slots()) {
             if (!shutdown.acceptsSessions()) return;
             var intent = ConnectionOpenIntent.parse(slot.reference());
-            var before = uniqueProfileRow(intent.profile()).map(row -> (ServerNode) row.getUserObject()).orElse(null);
-            if (before == null || !inventoryCurrent(before)) {
+            var decision = admission().resolve(intent.profile(), shutdown::acceptsSessions);
+            if (decision.status() != SavedConnectionAdmission.Status.CURRENT) {
                 outcomes.add(slot.role() + " · profile unavailable. Refresh its source or use a current saved profile.");
                 continue;
             }
+            var target = decision.target().orElseThrow();
+            var before = target.server();
             var reviewedProfile = before.profile;
-            var admitted = reviewConnection(frame, intent, false);
+            var admitted = reviewConnection(frame, target, false);
             if (admitted.isEmpty()) {
                 boolean current = uniqueProfileRow(intent.profile()).map(row -> row.getUserObject() == before)
                         .orElse(false) && before.profile == reviewedProfile && inventoryCurrent(before);
