@@ -64,10 +64,11 @@ class SshTelemetrySinksTest {
     @ValueSource(booleans = {false, true})
     void dropsLibraryEventsBeforeFormattingAndKeepsSafeApplicationTelemetry(boolean keyboardInteractive) throws Exception {
         Path console = temp.resolve("console.log");
+        Path logs = temp.resolve("supplied-logs");
         Process child = new ProcessBuilder(
                 Path.of(System.getProperty("java.home"), "bin", "java").toString(),
                 "-Duser.home=" + temp, "-cp", System.getProperty("audatty.test.classpath"), Fixture.class.getName(),
-                Boolean.toString(keyboardInteractive))
+                Boolean.toString(keyboardInteractive), logs.toString())
                 .redirectErrorStream(true).redirectOutput(console.toFile()).start();
 
         try {
@@ -75,11 +76,13 @@ class SshTelemetrySinksTest {
             String output = Files.readString(console);
             assertThat(child.exitValue()).as("fixture output: %s", output).isZero();
             assertSafeTelemetry(output);
-            try (var files = Files.list(temp.resolve(".audatty").resolve("logs"))) {
-                var runFiles = files.toList();
+            try (var files = Files.newDirectoryStream(logs, "audatty-*.log")) {
+                var runFiles = new ArrayList<Path>();
+                files.forEach(runFiles::add);
                 assertThat(runFiles).hasSize(1);
                 assertSafeTelemetry(Files.readString(runFiles.getFirst()));
             }
+            assertThat(temp.resolve("ignored-logs")).doesNotExist();
         } finally {
             if (child.isAlive()) {
                 child.destroyForcibly();
@@ -102,7 +105,8 @@ class SshTelemetrySinksTest {
 
     static final class Fixture {
         public static void main(String[] arguments) throws Exception {
-            AudattyLogging.bootstrap();
+            AudattyLogging.bootstrap(Path.of(arguments[1]));
+            AudattyLogging.bootstrap(Path.of(System.getProperty("user.home"), "ignored-logs"));
             assertNoLibraryFormatting();
             rejectUnreviewedProxy();
             runConnections(Boolean.parseBoolean(arguments[0]));

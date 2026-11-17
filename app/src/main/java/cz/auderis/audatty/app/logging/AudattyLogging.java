@@ -6,7 +6,6 @@ import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.CoreConstants;
 import ch.qos.logback.core.FileAppender;
-import cz.auderis.audatty.app.ApplicationPaths;
 import org.slf4j.LoggerFactory;
 
 import java.nio.file.Files;
@@ -35,7 +34,7 @@ public final class AudattyLogging {
     /**
      * Handles the bootstrap operation.
      */
-    public static synchronized void bootstrap() {
+    public static synchronized void bootstrap(Path logDirectory) {
         if (bootstrapped) {
             return;
         }
@@ -52,7 +51,7 @@ public final class AudattyLogging {
         registerRedactionConverters(context);
 
         ConsoleAppender<ch.qos.logback.classic.spi.ILoggingEvent> consoleAppender = consoleAppender(context);
-        FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender = fileAppender(context);
+        FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender = fileAppender(context, logDirectory);
         InternalLogAppender internalLogAppender = internalLogAppender(context);
 
         ch.qos.logback.classic.Logger rootLogger = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
@@ -91,10 +90,8 @@ public final class AudattyLogging {
     /**
      * Coordinates the file appender helper behavior for the surrounding workflow.
      */
-    private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context) {
-        Path logPath = ApplicationPaths.audattyHome()
-                                       .resolve("logs")
-                                       .resolve("audatty-" + RUN_TIMESTAMP.format(LocalDateTime.now()) + ".log");
+    private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context, Path logDirectory) {
+        Path logPath = logDirectory.resolve("audatty-" + RUN_TIMESTAMP.format(LocalDateTime.now()) + ".log");
         try {
             Files.createDirectories(logPath.getParent());
         } catch (java.io.IOException exception) {

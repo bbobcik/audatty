@@ -18,7 +18,7 @@ import java.nio.file.Path;
 public final class AudattyApplication {
 
     static {
-        AudattyLogging.bootstrap();
+        AudattyLogging.bootstrap(ApplicationPaths.audattyHome().resolve("logs"));
     }
 
     private AudattyApplication() {
