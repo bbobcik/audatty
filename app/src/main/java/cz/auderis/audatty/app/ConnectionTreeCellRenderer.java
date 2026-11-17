@@ -4,12 +4,9 @@ import cz.auderis.audatty.app.gui.connection.ConnectionTagChips;
 import cz.auderis.audatty.app.gui.connection.NodeIcon;
 import cz.auderis.audatty.app.gui.connection.NodeIconKind;
 import cz.auderis.audatty.app.gui.connection.ConnectionProfileAppearance;
-import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
-import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
 
 import cz.auderis.audatty.app.session.ExecutionContext;
-import cz.auderis.audatty.app.session.ShellTimeout;
 import cz.auderis.audatty.settings.TagDefinition;
 
 import javax.swing.Icon;
@@ -30,11 +27,16 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     private static final Color NEUTRAL_ICON = new Color(112, 112, 112);
     private final transient Function<DefaultMutableTreeNode, List<TagDefinition>> tags;
     private final transient Function<ServerNode, ExecutionContext.Environment> environment;
+    private final transient Function<Object, SessionRow> sessions;
+
+    record SessionRow(String text, String accessibleName, String details, Icon icon, Icon warning) { }
 
     ConnectionTreeCellRenderer(Function<DefaultMutableTreeNode, List<TagDefinition>> tags,
-                               Function<ServerNode, ExecutionContext.Environment> environment) {
+                               Function<ServerNode, ExecutionContext.Environment> environment,
+                               Function<Object, SessionRow> sessions) {
         this.tags = tags;
         this.environment = environment;
+        this.sessions = sessions;
         putClientProperty("html.disable", true);
     }
 
@@ -42,6 +44,7 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded, boolean leaf, int row, boolean hasFocus) {
         Component component = super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
         Object userObject = ((DefaultMutableTreeNode) value).getUserObject();
+        SessionRow session = sessions.apply(userObject);
         String details = "";
         String accessibleName = getText();
         if (userObject instanceof ApplicationNode) {
@@ -58,17 +61,11 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
                 case UNSPECIFIED -> "";
             };
             if (!details.isEmpty()) accessibleName += " · " + details;
-        } else if (userObject instanceof ActiveSessionNode session) {
-            var warning = session.timeoutWarning();
-            setIcon(sessionIcon(session));
-            setText((warning == null ? "" : warning.text() + "  ") + session.displayLabel());
-            String state = session.stateLabel();
-            if (session.shellHeld()) state += " · Shell held";
-            if (warning != null) state += " · " + ShellTimeout.describe(warning);
-            if (!session.shellTimeoutDiagnostic().isBlank()) state += " · " + session.shellTimeoutDiagnostic();
-            if (session.armedTmuxPanes() > 0) state += " · " + ShellTimeout.describeArmed(session.armedTmuxPanes());
-            accessibleName = session.displayLabel() + " · " + state;
-            details = session.targetLabel() + " · " + state + (session.remoteTitle().isBlank() ? "" : " · " + session.remoteTitle());
+        } else if (session != null) {
+            setIcon(session.icon());
+            setText(session.text());
+            accessibleName = session.accessibleName();
+            details = session.details();
         }
         getAccessibleContext().setAccessibleName(accessibleName);
         var definitions = tags.apply((DefaultMutableTreeNode) value);
@@ -78,8 +75,8 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
             details += definitions.stream().map(TagDefinition::label).collect(java.util.stream.Collectors.joining(", ",
                     details.isEmpty() ? "Tags: " : " · Tags: ", ""));
         }
-        if (userObject instanceof ActiveSessionNode session && session.timeoutWarning() != null) {
-            setIcon(beside(getIcon(), ShellTimeoutIndicator.icon(session.timeoutWarning())));
+        if (session != null && session.warning() != null) {
+            setIcon(beside(getIcon(), session.warning()));
         }
         setToolTipText(details.isEmpty() ? null : details);
         return component;
@@ -96,20 +93,4 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         };
     }
 
-    private Icon sessionIcon(ActiveSessionNode session) {
-        if (session.isRetiring()) {
-            return session.retirementFailed()
-                    ? new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_CLOSE_FAILED)
-                    : new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTING);
-        }
-        return switch (session.status().connectionState()) {
-            case CONNECTED -> session.shellHeld()
-                    ? new NodeIcon(new Color(109, 82, 171), NodeIconKind.SESSION_HELD)
-                    : new NodeIcon(new Color(68, 157, 99), NodeIconKind.SESSION_ACTIVE);
-            case CONNECTING -> new NodeIcon(new Color(176, 126, 36), NodeIconKind.SESSION_CONNECTING);
-            case DISCONNECTING -> new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTING);
-            case DISCONNECTED -> new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
-            case FAILED -> new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_FAILED);
-        };
-    }
 }

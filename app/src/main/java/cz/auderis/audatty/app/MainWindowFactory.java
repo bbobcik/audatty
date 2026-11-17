@@ -611,7 +611,8 @@ public final class MainWindowFactory {
         connectionTree = new JTree(treeModel);
         connectionTree.setRootVisible(true);
         connectionTree.setShowsRootHandles(true);
-        connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode, this::displayedEnvironment));
+        connectionTree.setCellRenderer(new ConnectionTreeCellRenderer(this::tagsForTreeNode, this::displayedEnvironment,
+                SessionTreePresentation::row));
         javax.swing.ToolTipManager.sharedInstance().registerComponent(connectionTree);
         connectionTree.addTreeSelectionListener(event -> {
             if (checkingEditorNavigation) return;
