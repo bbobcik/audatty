@@ -64,8 +64,12 @@ class McpTriageProtocolAcceptanceTest {
             assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.RUNNING);
             assertThat(request(http, port, token, "initialize", Map.of("protocolVersion", "2025-11-25"))
                     .path("result").path("protocolVersion").asText()).isEqualTo("2025-11-25");
-            assertThat(request(http, port, token, "tools/list", Map.of()).toString()).contains("terminal.command.stage");
+            assertThat(request(http, port, token, "tools/list", Map.of()).toString()).contains("terminal.command.stage", "sftp.activity.list");
             assertThat(call(http, port, token, "sessions.control_grant.request", Map.of()).path("granted").asBoolean()).isTrue();
+            assertThat(call(http, port, token, "sftp.activity.list", Map.of()).path("status").asText())
+                    .isEqualTo("UNAVAILABLE");
+            assertThat(call(http, port, token, "terminal.command.cancel", Map.of()).path("reasonCode").asText())
+                    .isEqualTo("OPERATION_ID_REQUIRED");
             var inputs = Map.of(
                     "terminal.text.send", Map.<String, Object>of("text", "pwd"),
                     "terminal.keys.send", Map.<String, Object>of("keys", List.of("Enter")),

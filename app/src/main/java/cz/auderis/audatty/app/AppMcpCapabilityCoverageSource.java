@@ -23,7 +23,7 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
                 covered("SESSION-SEMANTICS", "Redacted session semantic counters", "session", "sessions.semantic.get"),
                 partial("CONNECTION-DIAGNOSTICS", "Connection step diagnostics", "diagnostics", "diagnostics.connection.read"),
                 partial("TERMINAL-HEALTH", "Terminal parser and render health", "diagnostics", "diagnostics.terminal_health.read"),
-                planned("SFTP-ACTIVITY", "SFTP transfer activity", "file-transfer", "read-only candidate"),
+                covered("SFTP-ACTIVITY", "SFTP transfer activity", "file-transfer", "sftp.activity.list"),
                 covered("PRESENTATION-STATUS", "Presentation status", "presentation", "audatty://presentation/status"),
                 covered("INTERNAL-LOGS", "Internal diagnostics log", "diagnostics", "audatty://logs/internal"),
                 covered("SESSION-LIFECYCLE", "Open, close, reconnect, select, and wait for sessions", "control", "sessions.open, sessions.close, sessions.reconnect, sessions.select, sessions.wait_for_state"),

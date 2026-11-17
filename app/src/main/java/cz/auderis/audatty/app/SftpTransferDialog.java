@@ -77,6 +77,7 @@ final class SftpTransferDialog {
         var upload = new JButton("← Copy");
         var status = statusLabel();
         left.activity = activityConsumer;
+        if (source != null) left.journal = source.journal();
         var queueViewRef = new AtomicReference<SftpQueueView>();
         queue = new SftpCopyQueue(transferService, worker, () -> {
             var view = queueViewRef.get();
@@ -203,7 +204,7 @@ final class SftpTransferDialog {
         return from.current().flatMap(source -> to.current().map(destination ->
                 new CopyRequest(from, to, source.path(), destination.path(), source.generation(),
                         destination.generation(), selection, from.identity, to.identity, from.guard, to.guard,
-                        from.activity, to.activity)));
+                        from.activity, to.activity, from.journal, to.journal)));
     }
 
     private void prepare(CopyRequest request, SftpCopyReview review, JLabel status) {
@@ -243,8 +244,10 @@ final class SftpTransferDialog {
     private SftpCopyQueue.Target queueTarget(CopyRequest request) {
         BooleanSupplier current = () -> onEdt(() -> !closed
                 && request.sourceAvailable.getAsBoolean() && request.destinationAvailable.getAsBoolean());
+        var sourceJournal = request.sourceJournal.get();
+        var destinationJournal = request.destinationJournal.get();
         return new SftpCopyQueue.Target(request.sourceName, request.destinationName, current,
-                entry -> recordActivity(entry, request, "STARTED"),
+                entry -> recordActivity(entry, request, "STARTED", sourceJournal, destinationJournal),
                 entry -> {
                     var result = entry.result;
                     var reasons = EnumSet.noneOf(SftpCopyPlan.Reason.class);
@@ -259,7 +262,7 @@ final class SftpTransferDialog {
                                 || item.status() == SftpCopyJob.Status.REVIEW_REQUIRED) ? "FAILED"
                                 : result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.CANCELLED)
                                         ? "CANCELLED" : "COMPLETED";
-                        recordActivity(entry, request, phase);
+                        recordActivity(entry, request, phase, sourceJournal, destinationJournal);
                     }
                     if (!closed && request.to.current().filter(view -> view.path().equals(entry.plan.destinationDirectory())).isPresent()
                             && result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.COPIED)) {
@@ -268,12 +271,18 @@ final class SftpTransferDialog {
                 });
     }
 
-    private static void recordActivity(SftpCopyQueue.Entry entry, CopyRequest request, String phase) {
+    private static void recordActivity(SftpCopyQueue.Entry entry, CopyRequest request, String phase,
+                                       Consumer<SftpTransferActivity> sourceJournal,
+                                       Consumer<SftpTransferActivity> destinationJournal) {
         var progress = entry.progress;
         long bytes = progress == null ? 0L : progress.transferredBytes();
         long total = progress == null ? -1L : progress.totalBytes();
-        request.sourceActivity.accept(new SftpTransferActivity("DOWNLOAD", phase, entry.replacing(), bytes, total));
-        request.destinationActivity.accept(new SftpTransferActivity("UPLOAD", phase, entry.replacing(), bytes, total));
+        var source = new SftpTransferActivity("DOWNLOAD", phase, entry.replacing(), bytes, total);
+        var destination = new SftpTransferActivity("UPLOAD", phase, entry.replacing(), bytes, total);
+        request.sourceActivity.accept(source);
+        request.destinationActivity.accept(destination);
+        if (request.sourceAvailable.getAsBoolean()) sourceJournal.accept(source);
+        if (request.destinationAvailable.getAsBoolean()) destinationJournal.accept(destination);
     }
 
     private static boolean onEdt(BooleanSupplier condition) {
@@ -294,7 +303,9 @@ final class SftpTransferDialog {
                                long sourceGeneration, long destinationGeneration, List<SftpFileEntry> items,
                                String sourceName, String destinationName, BooleanSupplier sourceAvailable,
                                BooleanSupplier destinationAvailable, Consumer<SftpTransferActivity> sourceActivity,
-                               Consumer<SftpTransferActivity> destinationActivity) {
+                               Consumer<SftpTransferActivity> destinationActivity,
+                               Supplier<Consumer<SftpTransferActivity>> sourceJournal,
+                               Supplier<Consumer<SftpTransferActivity>> destinationJournal) {
         boolean isVisible() {
             return from.current().filter(listing -> listing.generation() == sourceGeneration).isPresent()
                     && to.current().filter(listing -> listing.generation() == destinationGeneration).isPresent()
@@ -355,6 +366,7 @@ final class SftpTransferDialog {
         private Supplier<Optional<SessionCurrentDirectory>> directory;
         private Future<?> loading;
         private Consumer<SftpTransferActivity> activity = ignored -> {};
+        private Supplier<Consumer<SftpTransferActivity>> journal = () -> ignored -> {};
         private boolean wasAvailable = true;
 
         Browser(JDialog owner, String identity, SftpEndpoint endpoint, BooleanSupplier guard,
@@ -399,12 +411,14 @@ final class SftpTransferDialog {
         }
 
         void switchTo(String label, SftpEndpoint next, BooleanSupplier live,
-                      Supplier<Optional<SessionCurrentDirectory>> observed, Consumer<SftpTransferActivity> activity) {
+                      Supplier<Optional<SessionCurrentDirectory>> observed, Consumer<SftpTransferActivity> activity,
+                      Supplier<Consumer<SftpTransferActivity>> journal) {
             identity = label;
             endpoint = next;
             guard = live;
             directory = observed;
             this.activity = activity;
+            this.journal = journal;
             wasAvailable = true;
             path.setText(next instanceof SftpEndpoint.Local ? localStart() : ".");
             if (isAvailable()) load();
@@ -535,12 +549,12 @@ final class SftpTransferDialog {
             selected = choice;
             browser.pane.setAppearance(choice.appearance());
             if (target == null) {
-                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {});
+                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {}, () -> ignored -> {});
                 return;
             }
             if (!target.current().getAsBoolean()) return;
             // Invalidate the previous rows before the authentication prompt starts its event loop.
-            browser.switchTo(target.label(), null, () -> false, Optional::empty, ignored -> {});
+            browser.switchTo(target.label(), null, () -> false, Optional::empty, ignored -> {}, () -> ignored -> {});
             var endpoint = target.resolve().apply(browser.owner);
             if (selected != choice || !target.current().getAsBoolean()) return;
             var remote = endpoint.orElse(null);
@@ -548,7 +562,7 @@ final class SftpTransferDialog {
                 picker.setSelectedIndex(0);
                 return;
             }
-            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote), target.activity());
+            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote), target.activity(), target.journal());
         }
     }
 

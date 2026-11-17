@@ -178,6 +178,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     private final ArrayDeque<SessionDiagnostic> diagnosticEvents = new ArrayDeque<>();
     private final Clock clock;
     private final McpCommandReceiptStore commandReceipts;
+    private final SftpSessionActivityStore sftpActivity;
     private String controllingSessionId = "";
     private String controllingClientId = "";
     private McpClientIdentity controllingClient;
@@ -192,6 +193,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     AppMcpSessionRegistry(Clock clock) {
         this.clock = clock;
         this.commandReceipts = new McpCommandReceiptStore(clock);
+        this.sftpActivity = new SftpSessionActivityStore(clock);
     }
 
     void register(String sessionId, String savedServerId, String title, String remoteHost, int remotePort, String username) {
@@ -250,6 +252,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             boolean alternateScreen,
             boolean specialKeyMode
     ) {
+        if (connectionState != SshConnectionState.CONNECTED) sftpActivity.invalidate(sessionId);
         synchronized (controlLock) {
             sessions.computeIfPresent(sessionId, (ignored, state) -> {
                 if (!state.connectionState().equals(connectionState.name()) && visibleProfile(state) != null) {
@@ -290,6 +293,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      * Handles the remove operation.
      */
     public void remove(String sessionId) {
+        sftpActivity.invalidate(sessionId);
         synchronized (controlLock) {
             sessions.remove(sessionId);
             diagnosticEvents.removeIf(event -> event.sessionId().equals(sessionId));
@@ -500,6 +504,30 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     AppMcpProfileAuthority.Permit permitSession(String sessionId, McpClientIdentity client) {
         return authority.permit(visibleProfile(sessions.get(normalize(sessionId))), client);
+    }
+
+    java.util.function.Consumer<SftpTransferActivity> captureSftpActivity(String sessionId,
+                                                                         TerminalSessionCoordinator coordinator,
+                                                                         Object attempt) {
+        var state = visibleSession(sessionId);
+        var profile = visibleProfile(state);
+        if (profile == null || coordinator.verifiedSftpAttempt() != attempt) return ignored -> {};
+        return sftpActivity.capture(sessionId, attempt, () -> coordinator.verifiedSftpAttempt() == attempt
+                && authority.currentProfile(state.savedServerId()) == profile);
+    }
+
+    cz.auderis.audatty.mcp.api.McpSftpActivity.Result listSftpActivity(String sessionId, McpClientIdentity client) {
+        var unavailable = new cz.auderis.audatty.mcp.api.McpSftpActivity.Result("UNAVAILABLE", List.of());
+        var state = visibleSession(sessionId);
+        if (client == null || !client.allowsControl() || state == null
+                || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) return unavailable;
+        var attempt = coordinator.verifiedSftpAttempt();
+        if (attempt == null) return unavailable;
+        var profile = visibleProfile(state);
+        if (profile == null) return unavailable;
+        var events = sftpActivity.list(state.sessionId(), attempt);
+        return client.allowsControl() && visibleProfile(state) == profile && coordinator.verifiedSftpAttempt() == attempt
+                ? new cz.auderis.audatty.mcp.api.McpSftpActivity.Result("OK", events) : unavailable;
     }
 
     boolean canSeeSession(String sessionId) {

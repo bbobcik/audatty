@@ -554,6 +554,14 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 && (connectionAttemptsStarted == 1 || captureOpenedFor == connectionAttemptsStarted);
     }
 
+    Object verifiedSftpAttempt() {
+        SessionConnectionAttempt attempt = currentAttempt;
+        if (attempt == null || attempt.terminalSignalled() || currentState != SshConnectionState.CONNECTED) return null;
+        var binding = executionContext().binding().orElse(null);
+        return currentAttempt == attempt && binding != null && binding.routeName().isBlank()
+                && binding.verifiedPath().size() == 1 ? attempt : null;
+    }
+
     BooleanSupplier captureEvidenceTarget() {
         long expected = evidenceEpoch;
         return () -> !closed && expected == evidenceEpoch;

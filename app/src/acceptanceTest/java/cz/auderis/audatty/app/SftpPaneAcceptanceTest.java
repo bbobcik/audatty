@@ -132,7 +132,7 @@ class SftpPaneAcceptanceTest {
                 () -> true, ignored -> Optional.of(new SftpEndpoint.Remote(
                         new SshConnectionParameters(host, 22, "operator", new SshAuthentication.Password(new char[0])))),
                 ignored -> Optional.empty(), ignored -> {},
-                SftpPaneAppearance.profile(ordinal == 2 ? "#225588" : null, 5, ExecutionContext.Environment.TEST), null);
+                SftpPaneAppearance.profile(ordinal == 2 ? "#225588" : null, 5, ExecutionContext.Environment.TEST), null, () -> ignored -> {});
     }
 
     @Test
