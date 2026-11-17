@@ -40,7 +40,11 @@ class TerminalPanelKeyboardTest {
             "DISABLE_MOUSE,true,false", "DISABLE_ALL,false,false"
     })
     void appliesDeviceModeToDirectInputWhileDedicatedTextAndLocalCopyStillWork(
-            TerminalInputMode mode, boolean keyboard, boolean mouse) {
+            TerminalInputMode mode, boolean keyboard, boolean mouse) throws Exception {
+        javax.swing.SwingUtilities.invokeAndWait(() -> checkDeviceMode(mode, keyboard, mouse));
+    }
+
+    private static void checkDeviceMode(TerminalInputMode mode, boolean keyboard, boolean mouse) {
         var fixture = new Fixture();
         var panel = fixture.panel;
         panel.setSize(400, 120);
