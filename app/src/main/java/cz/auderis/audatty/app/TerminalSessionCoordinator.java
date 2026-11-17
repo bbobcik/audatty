@@ -957,7 +957,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             attempt.timeoutProtection.forgetTmux();
             stop.run();
         } else {
-            cancelTmuxProtection(attempt, stop);
+            long retiredGeneration = connectionAttemptsStarted;
+            cancelTmuxProtection(attempt, () -> {
+                if (currentAttempt == null && connectionAttemptsStarted == retiredGeneration) {
+                    retiredTimeoutDiagnostic = attempt.timeoutProtection.diagnostic();
+                }
+                stop.run();
+            });
         }
         return disconnected;
     }

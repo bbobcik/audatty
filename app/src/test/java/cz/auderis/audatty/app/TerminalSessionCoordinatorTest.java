@@ -83,6 +83,81 @@ class TerminalSessionCoordinatorTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"CANCELLED, none", "UNAVAILABLE, none", "REJECTED, none", "UNAVAILABLE, active", "UNAVAILABLE, retired"})
+    void disconnectedAttemptPublishesLateCancellationDiagnostic(String cancellationStatus, String replacement) throws Exception {
+        var callbacks = new LinkedBlockingQueue<Runnable>();
+        var listeners = new LinkedBlockingQueue<SshShellSessionListener>();
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ShellTimeoutProtection.class);
+        var captured = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        var key = cz.auderis.audatty.ssh.hostkey.HostKeyIdentity.fromPublicKey("host", 22,
+                java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic());
+        var binding = new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
+                cz.auderis.audatty.ssh.SshConnectionPurpose.SHELL, "host", 22, "user",
+                java.net.InetSocketAddress.createUnresolved("host", 22),
+                cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(key,
+                        cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH));
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            listeners.add(listener);
+            return new FakeSession() {
+                private int calls;
+                @Override public java.util.Optional<cz.auderis.audatty.ssh.SshConnectionBinding> connectionBinding() {
+                    return java.util.Optional.of(binding);
+                }
+                @Override public cz.auderis.audatty.ssh.SshTmuxTimeout.Response tmuxTimeout(
+                        cz.auderis.audatty.ssh.SshTmuxTimeout.Request request) {
+                    return new cz.auderis.audatty.ssh.SshTmuxTimeout.Response(++calls == 1
+                            ? cz.auderis.audatty.ssh.SshTmuxTimeout.Status.ARMED
+                            : cz.auderis.audatty.ssh.SshTmuxTimeout.Status.valueOf(cancellationStatus), null, null);
+                }
+            };
+        };
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        var control = new TmuxTimeoutControl(callbacks::add);
+        String recovery = "Cancellation of detached tmux protection was unconfirmed. Check the pane before its deadline.";
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector, null, System::nanoTime, control)) {
+            SwingUtilities.invokeAndWait(() -> coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(
+                    null, 0, 120, ShellTimeoutSettings.Hold.OFF, 900, "default", false, true)));
+            coordinator.connect(parameters());
+            assertThat(listeners.poll(5, TimeUnit.SECONDS)).isNotNull();
+            awaitCondition(coordinator::canDisconnect);
+            SwingUtilities.invokeAndWait(() -> timeoutReport(panel, "prompt;tmux-1;%1;bash;1;60;900;default"));
+            var armed = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(armed).isNotNull();
+            SwingUtilities.invokeAndWait(armed);
+            var attemptField = TerminalSessionCoordinator.class.getDeclaredField("currentAttempt");
+            attemptField.setAccessible(true);
+            var oldAttempt = (SessionConnectionAttempt) attemptField.get(coordinator);
+            coordinator.disconnect();
+            var cancellation = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(cancellation).isNotNull();
+            if (!replacement.equals("none")) {
+                oldAttempt.stop();
+                awaitCondition(coordinator::canConnect);
+                coordinator.connect(parameters());
+                var newListener = listeners.poll(5, TimeUnit.SECONDS);
+                assertThat(newListener).isNotNull();
+                awaitCondition(coordinator::canDisconnect);
+                if (replacement.equals("retired")) {
+                    newListener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
+                    awaitCondition(coordinator::canConnect);
+                }
+            }
+            SwingUtilities.invokeAndWait(cancellation);
+            if (replacement.equals("none")) awaitCondition(coordinator::canConnect);
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.shellTimeoutDiagnostic())
+                    .isEqualTo(!replacement.equals("none") || cancellationStatus.equals("CANCELLED") ? "" : recovery));
+            assertThat(captured.list.stream().anyMatch(event -> event.getFormattedMessage().contains(recovery)))
+                    .isEqualTo(!cancellationStatus.equals("CANCELLED"));
+            if (replacement.equals("none")) awaitCondition(() -> !coordinator.hasPendingCleanup());
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
     @Test
     void terminalSignalPreventsQueuedTmuxReadyFromDispatchingHold() throws Exception {
         var callbacks = new LinkedBlockingQueue<Runnable>();
