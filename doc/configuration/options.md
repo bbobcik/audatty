@@ -257,6 +257,17 @@ Check the displayed SSH account and endpoint, then enter a one-time password or 
 A request expires after 60 seconds and closes when its SSH connection ends.
 Use `command sudo` in Bash or Zsh for ordinary terminal sudo, or run `unalias sudo` to undo the activation.
 
+### Runtime tunnel management
+
+Open **Tools → Diagnostics → Tunnel Overview…** from any workspace.
+The table includes forwards owned by open terminal connections and independent Named Tunnels.
+The counts describe connected forwarding channels and payload transferred in each direction between the listening endpoint and destination.
+Disable asks before disconnecting active clients, then stops that single forward.
+Enable on the same row reuses the owning SSH transport and retains the directional totals.
+These controls belong to the live connection and settings still govern startup on the next connection.
+Choose **Go to session** to open the owning terminal.
+An independent named tunnel has its own connection.
+
 ### Session Input Mode
 
 - Open the input icon menu in the session title to enable all input or disable keyboard input, mouse input, or both.

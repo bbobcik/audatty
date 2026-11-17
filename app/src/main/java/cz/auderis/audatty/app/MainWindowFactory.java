@@ -250,6 +250,7 @@ public final class MainWindowFactory {
     private final SshShellSessionConnector connector;
     private final SftpTransferService sftpTransferService;
     private final NamedForwarding namedForwarding;
+    private final cz.auderis.audatty.ssh.SshForwardingRegistry forwardingRegistry;
     private final cz.auderis.audatty.ssh.probe.SshProbeExecutor probeExecutor;
     private final ApplicationSettingsStore settingsStore;
     final AppMcpSessionRegistry mcpSessionRegistry;
@@ -281,6 +282,7 @@ public final class MainWindowFactory {
     private Action sessionAttentionSettingsAction;
     private Action desktopSudoSetup;
     private Action desktopSudoReview;
+    private JDialog tunnelOverview;
     private final cz.auderis.audatty.app.gui.session.SessionAttentionSound sessionAttentionSound =
             new cz.auderis.audatty.app.gui.session.SessionAttentionSound();
     private Action copyAction;
@@ -1110,8 +1112,27 @@ public final class MainWindowFactory {
         desktopSudoSetup = action("Set Up Desktop Sudo…", () -> selectedSession().ifPresent(this::setUpDesktopSudo));
         desktopSudoReview = action("Review Sudo Request…", () -> selectedSession().ifPresent(this::reviewDesktopSudo));
         mainMenuFactory.installDesktopSudoActions(menuBar, desktopSudoSetup, desktopSudoReview);
+        mainMenuFactory.installTunnelOverview(menuBar, action("Tunnel Overview…", () -> showTunnelOverview(frame)));
         refreshAttentionActions();
         return menuBar;
+    }
+
+    private void showTunnelOverview(JFrame owner) {
+        if (tunnelOverview != null && tunnelOverview.isDisplayable()) {
+            tunnelOverview.toFront();
+            return;
+        }
+        tunnelOverview = cz.auderis.audatty.app.gui.diagnostics.TunnelOverviewDialog.show(owner, forwardingRegistry,
+                row -> tunnelSession(row).isPresent(), row -> {
+                    boolean live = forwardingRegistry.snapshot().stream().anyMatch(current -> current.id().equals(row.id()));
+                    return live && tunnelSession(row).filter(session -> activateSession(session, true)).isPresent();
+                });
+    }
+
+    private Optional<ActiveSessionNode> tunnelSession(cz.auderis.audatty.ssh.SshForwardingRegistry.Snapshot row) {
+        return sessionWorkspace.sessions().stream().filter(session -> !session.isRetiring())
+                .filter(session -> session.coordinator().executionContext().binding()
+                        .filter(binding -> binding.attemptId().equals(row.ownerAttempt())).isPresent()).findFirst();
     }
 
     /**

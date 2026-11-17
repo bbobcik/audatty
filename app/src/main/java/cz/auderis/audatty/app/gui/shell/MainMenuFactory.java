@@ -38,6 +38,17 @@ public final class MainMenuFactory {
         terminal.add(new JMenuItem(review));
     }
 
+    public void installTunnelOverview(JMenuBar menuBar, Action overview) {
+        JMenu tools = findMenu(menuBar, "Tools");
+        for (int index = 0; index < tools.getItemCount(); index++) {
+            if (tools.getItem(index) instanceof JMenu item && "Diagnostics".equals(item.getText())) {
+                item.add(new JMenuItem(overview));
+                return;
+            }
+        }
+        throw new IllegalStateException("Missing Diagnostics menu");
+    }
+
     private static JMenu findMenu(JMenuBar menuBar, String name) {
         for (int index = 0; index < menuBar.getMenuCount(); index++) {
             JMenu menu = menuBar.getMenu(index);

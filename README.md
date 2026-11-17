@@ -1,9 +1,5 @@
 # Audatty
 
-Use **Terminal → Notify me** or the session toolbar bell to request one background alert.
-The watch can respond to OSC 99 notifications or renewed output after a quiet interval.
-**Audatty → Notification Defaults…** sets application defaults, and **Terminal → Notification Settings…** changes them for the selected live session.
-
 ## System Overview
 
 Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.
@@ -17,6 +13,13 @@ work.
 
 ## Current Behavior
 
+- **Terminal → Notify me** and the session toolbar bell request one background alert.
+  The watch can respond to OSC 99 notifications or renewed output after a quiet interval.
+  **Audatty → Notification Defaults…** sets application defaults, and **Terminal → Notification Settings…** changes them for the selected live session.
+- **Tools → Diagnostics → Tunnel Overview…** lists live SSH forwards with connected clients and directional payload totals.
+  Use the overview to enable or disable a forward or go to its owning session.
+- On a verified connection, **Terminal → Set Up Desktop Sudo…** stages the optional sudo companion for review.
+  **Review Sudo Request…** approves one request for that connection.
 - The left-docked connection manager contains groups, saved servers, and active sessions.
 - Use `Connections > Find Saved Connections` or `Ctrl+Shift+P` to search profile names, accounts, hosts, groups, and source labels.
   Use Up or Down to choose a result and Enter to open it.

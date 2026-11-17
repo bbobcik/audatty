@@ -43,7 +43,7 @@ class PresentationControlsAcceptanceTest {
                             && "Session toolbar".equals(c.getAccessibleContext().getAccessibleName()))
                     .findFirst().orElseThrow());
             edt(() -> {
-                var choices = buttons(toolbar).filter(JToggleButton.class::isInstance).toList();
+                var choices = keystrokeButtons(toolbar).toList();
                 assertThat(choices).hasSize(3).allMatch(button -> button.isShowing() && button.isFocusable());
                 var presentation = presentationWindow();
                 assertThat(buttons(presentation).filter(JToggleButton.class::isInstance)).isEmpty();
@@ -71,11 +71,11 @@ class PresentationControlsAcceptanceTest {
             await(() -> app.sessions().anyMatch(other -> other != session && other.view().isShowing()));
             edt(() -> {
                 var other = app.sessions().filter(candidate -> candidate != session).findFirst().orElseThrow();
-                assertThat(buttons(other.view()).filter(JToggleButton.class::isInstance)).isEmpty();
-                assertThat(buttons(toolbar).filter(JToggleButton.class::isInstance)).hasSize(3);
+                assertThat(keystrokeButtons(other.view())).isEmpty();
+                assertThat(keystrokeButtons(toolbar)).hasSize(3);
                 presentationWindow().dispose();
             });
-            await(() -> buttons(toolbar).noneMatch(JToggleButton.class::isInstance));
+            await(() -> keystrokeButtons(toolbar).findAny().isEmpty());
             edt(() -> {
                 assertThat(session.terminalPanel().presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.NONE);
                 var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
@@ -86,6 +86,11 @@ class PresentationControlsAcceptanceTest {
 
     private static String name(Component component) {
         return component.getAccessibleContext().getAccessibleName();
+    }
+
+    private static java.util.stream.Stream<javax.swing.AbstractButton> keystrokeButtons(Component root) {
+        return buttons(root).filter(JToggleButton.class::isInstance).filter(button ->
+                button.getParent() instanceof cz.auderis.audatty.app.gui.shell.PresentationKeystrokeControls);
     }
 
     private static Window presentationWindow() {

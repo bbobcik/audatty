@@ -17,6 +17,8 @@ It gives the application transport handles and events for its own session orches
 - [`SshPrivateKeyValidator`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SshPrivateKeyValidator.java) validates local key files, and [`SshKeyEnrollmentService`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SshKeyEnrollmentService.java) selects or creates keys and coordinates enrollment and verification.
 - [Host key verification](./hostkey.md) provides trust decisions and pin storage.
 - [SSH probes](./probe.md) provides no-PTY diagnostics.
+- [Forwarding registry](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SshForwardingRegistry.java) owns per-transport runtime toggles and publishes listener snapshots.
+- [Sudo companion](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SshSudoCompanion.java) creates a bounded no-PTY request channel on the verified shell transport.
 
 ## Invariants
 

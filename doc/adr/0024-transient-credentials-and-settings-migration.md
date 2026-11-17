@@ -62,8 +62,9 @@ Use `command sudo` for the shell's ordinary sudo behavior, or remove the wrapper
 
 Keep the companion optional and separate from the credential cache.
 `sudo -A` can invoke an unprivileged helper and read its response from a private pipe.
-The proposed companion would use a dedicated SSH session channel for one expiring request tied to the active AudaTTY attempt.
-The Swing prompt would use AudaTTY's verified destination and account and treat the helper's prompt text as advisory.
+The optional desktop companion uses a dedicated SSH session channel for one expiring request tied to the active Audatty attempt.
+The Swing prompt displays Audatty's verified destination and account.
+The operator opens it from the pending request on that session.
 Send the value only after the operator approves this request and clear pending state on cancel, timeout or disconnect.
 An authenticated host can still misuse a released credential, and a process running as the remote user may impersonate the helper.
 Keep the default terminal flow available when the helper is absent, SSH policy prevents a second session channel, or PAM requires a conversation beyond askpass.
@@ -71,6 +72,7 @@ A separate disposable Ubuntu 24.04 container verified the local sudo/PAM boundar
 With standard input closed and no TTY, the approved helper response succeeded, and the incorrect response, cancelled helper and absent helper all failed.
 The four cases ran without container networking and with sudo timestamp reuse disabled.
 This covers the helper's stdout contract with sudo and the fixture's PAM configuration.
-Qualify the dedicated SSH channel, Swing approval, concurrent request isolation and fallback against managed PAM policies in a separate prototype before distributing a companion.
+The disposable OpenSSH fixture verifies that two live sessions under the same SSH account resolve their own requests and that an SSH channel limit keeps the existing terminal available.
+Managed hosts may have different PAM policies or temporary directory execution restrictions.
 
 See the [`sudo.conf` manual](https://www.sudo.ws/docs/man/1.9.11/sudo.conf.man.pdf) for the helper interface and the [`sudoers` manual](https://www.sudo.ws/docs/man/1.9.14/sudoers.man.pdf) for `pam_askpass_service`.
