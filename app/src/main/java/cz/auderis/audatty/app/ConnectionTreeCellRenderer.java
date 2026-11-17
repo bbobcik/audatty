@@ -75,14 +75,17 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         return component;
     }
 
-    private static Icon profileIcon(ExecutionContext.Environment environment) {
-        Color color = switch (environment) {
+    static Icon profileIcon(ExecutionContext.Environment environment) {
+        return new NodeIcon(profileColor(environment), NodeIconKind.SERVER);
+    }
+
+    static Color profileColor(ExecutionContext.Environment environment) {
+        return switch (environment) {
             case PRODUCTION -> new Color(200, 66, 57);
             case TEST -> new Color(180, 122, 31);
             case DEVELOPMENT -> new Color(32, 132, 130);
             case UNSPECIFIED -> NEUTRAL_ICON;
         };
-        return new NodeIcon(color, NodeIconKind.SERVER);
     }
 
     private static Icon beside(Icon first, Icon second) {

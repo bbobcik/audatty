@@ -33,6 +33,7 @@ final class SftpFilePane {
     private final Rows model = new Rows();
     private final JTable files = new JTable(model);
     private final JTextField filter = new JTextField(12);
+    private JPanel panel;
 
     SftpFilePane() {
         var sorter = new TableRowSorter<>(model);
@@ -88,6 +89,8 @@ final class SftpFilePane {
     JPanel panel(JComponent identity, String side, JTextField path, JButton refresh, JButton up,
                  JButton open, JComponent shortcut, JLabel status, JComponent... actions) {
         var pane = new JPanel(new MigLayout("insets 8, fill", "[grow,fill][]", "[][][][grow,fill][][][]"));
+        panel = pane;
+        pane.getAccessibleContext().setAccessibleName(side + " SFTP pane");
         identity.getAccessibleContext().setAccessibleName(side + " endpoint");
         path.getAccessibleContext().setAccessibleName(side + " directory");
         filter.getAccessibleContext().setAccessibleName(side + " filename filter");
@@ -116,6 +119,10 @@ final class SftpFilePane {
         pane.add(shortcut, "span, wrap");
         pane.add(status, "span, wmin 0, wrap");
         return pane;
+    }
+
+    void setAppearance(SftpPaneAppearance appearance) {
+        panel.setBorder(appearance.border());
     }
 
     private static void iconButton(JButton button, WorkspaceIcon icon) {

@@ -9,6 +9,7 @@ import net.miginfocom.swing.MigLayout;
 import javax.swing.*;
 import javax.swing.Timer;
 import java.awt.Dimension;
+import java.awt.Component;
 import java.awt.event.*;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
@@ -42,15 +43,27 @@ final class SftpTransferDialog {
         show(owner, parameters, initial, directory, null, List::of);
     }
 
+    void showProfile(JFrame owner, SshConnectionParameters parameters, String profile, SftpPaneAppearance appearance) {
+        show(owner, parameters, Optional.empty(), Optional::empty, null, List::of,
+                profile + " · " + endpointLabel(parameters), appearance);
+    }
+
     void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
               Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
               Supplier<List<SftpSessionTarget>> availableSessions) {
+        String identity = source == null ? endpointLabel(parameters) : source.label();
+        var appearance = source == null ? SftpPaneAppearance.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)
+                : source.appearance();
+        show(owner, parameters, initial, directory, source, availableSessions, identity, appearance);
+    }
+
+    private void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+                      Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
+                      Supplier<List<SftpSessionTarget>> availableSessions, String identity, SftpPaneAppearance appearance) {
         var dialog = new JDialog(owner, "SFTP Transfer", false);
         window = dialog;
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
 
-        String identity = source == null ? parameters.username() + "@" + parameters.host() + ":" + parameters.port()
-                : source.label();
         var left = new Browser(dialog, identity, new SftpEndpoint.Remote(parameters),
                 source == null ? () -> true : source.current(), directory, initial.map(SessionCurrentDirectory::path).orElse("."));
         var right = new Browser(dialog, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, localStart());
@@ -83,11 +96,22 @@ final class SftpTransferDialog {
                 })));
         queueViewRef.set(queueView);
 
-        var leftPanel = left.pane.panel(identityLabel(identity), "Left", left.path, left.refresh, left.up, left.open,
+        var leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
                 left.terminalDirectory, left.status, download);
-        var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL) : rightPicker, "Right",
+        var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, SftpPaneAppearance.local()) : rightPicker, "Right",
                 right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop);
 
+        left.pane.setAppearance(appearance);
+        right.pane.setAppearance(SftpPaneAppearance.local());
+        rightPicker.setRenderer(new DefaultListCellRenderer() {
+            @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                                    boolean selected, boolean focused) {
+                var label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
+                label.putClientProperty("html.disable", true);
+                if (value instanceof RightChoice choice) label.setIcon(choice.appearance().icon());
+                return label;
+            }
+        });
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
         split.setResizeWeight(0.5);
         var content = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[grow,fill]", "[grow,fill][][]"));
@@ -299,8 +323,12 @@ final class SftpTransferDialog {
 
     private static String localStart() { return Path.of(".").toAbsolutePath().normalize().toString(); }
 
-    private static JLabel identityLabel(String value) {
-        var label = new JLabel(value);
+    private static String endpointLabel(SshConnectionParameters parameters) {
+        return parameters.username() + "@" + parameters.host() + ":" + parameters.port();
+    }
+
+    private static JLabel identityLabel(String value, SftpPaneAppearance appearance) {
+        var label = new JLabel(value, appearance.icon(), SwingConstants.LEADING);
         label.putClientProperty("html.disable", true);
         return label;
     }
@@ -438,6 +466,10 @@ final class SftpTransferDialog {
 
     private record RightChoice(String key, String label, SftpSessionTarget target) {
         @Override public String toString() { return label; }
+
+        SftpPaneAppearance appearance() {
+            return target == null ? SftpPaneAppearance.local() : target.appearance();
+        }
     }
 
     private static final class SessionPicker {
@@ -494,6 +526,7 @@ final class SftpTransferDialog {
             if (choice.key().equals(previous.key())
                     && (previous.target() == null || previous.target().current().getAsBoolean())) return;
             selected = choice;
+            browser.pane.setAppearance(choice.appearance());
             if (target == null) {
                 browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {});
                 return;

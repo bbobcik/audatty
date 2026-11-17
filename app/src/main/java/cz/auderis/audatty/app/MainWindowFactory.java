@@ -2438,7 +2438,7 @@ public final class MainWindowFactory {
         log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.host());
         connectionParameters(frame, serverNode).filter(_ -> shutdown.acceptsSessions())
                 .ifPresent(parameters -> sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity))
-                        .show(frame, parameters, Optional.empty(), Optional::empty));
+                        .showProfile(frame, parameters, serverNode.profile.name(), sftpAppearance(serverNode)));
     }
 
     private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
@@ -3056,7 +3056,12 @@ public final class MainWindowFactory {
                                                 && binding.account().equals(parameters.username())).isPresent())
                         .map(SftpEndpoint.Remote::new),
                 remote -> reviewableSftpDirectory(session, remote.parameters(), current),
-                session.coordinator::recordSftpTransferActivity));
+                session.coordinator::recordSftpTransferActivity, sftpAppearance(server)));
+    }
+
+    private SftpPaneAppearance sftpAppearance(ServerNode server) {
+        var own = server.profile.terminalPreferences();
+        return SftpPaneAppearance.profile(own.borderColor(), own.borderSize(), displayedEnvironment(server));
     }
 
     private void showConnectionProbes(JFrame frame) {

@@ -104,10 +104,17 @@ class SftpPaneAcceptanceTest {
                     .filter(box -> "Right endpoint".equals(box.getAccessibleContext().getAccessibleName()))
                     .findFirst().orElseThrow());
             var right = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).toList().getLast());
+            var rightPane = edt(() -> children(dialog).filter(javax.swing.JPanel.class::isInstance)
+                    .map(javax.swing.JPanel.class::cast).filter(panel -> "Right SFTP pane"
+                            .equals(panel.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
             edt(() -> {
                 assertThat(picker.getItemCount()).isEqualTo(3);
                 assertThat(picker.getItemAt(1).toString()).contains("profile #2");
                 picker.setSelectedIndex(1);
+                var border = (javax.swing.border.LineBorder) rightPane.getBorder();
+                assertThat(border.getLineColor()).isEqualTo(java.awt.Color.decode("#225588"));
+                assertThat(border.getThickness()).isEqualTo(2);
+                assertThat(second.appearance().icon()).isNotNull();
             });
             assertThat(started.await(5, TimeUnit.SECONDS)).isTrue();
             edt(() -> picker.setSelectedIndex(2));
@@ -124,7 +131,8 @@ class SftpPaneAcceptanceTest {
         return new SftpSessionTarget(host, "profile #" + ordinal + " · operator@" + host,
                 () -> true, ignored -> Optional.of(new SftpEndpoint.Remote(
                         new SshConnectionParameters(host, 22, "operator", new SshAuthentication.Password(new char[0])))),
-                ignored -> Optional.empty());
+                ignored -> Optional.empty(), ignored -> {},
+                SftpPaneAppearance.profile(ordinal == 2 ? "#225588" : null, 5, ExecutionContext.Environment.TEST));
     }
 
     @Test
