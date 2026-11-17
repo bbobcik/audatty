@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
@@ -26,7 +26,7 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
 /** Moves the editable terminal between its session view and an undecorated host on the EDT. */
-final class TerminalFullScreen {
+public final class TerminalFullScreen {
     private final KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
     // Focus can temporarily be null while AWT switches between two Audatty windows.
     private final Timer focusSettled = new Timer(120, event -> updateForeground());
@@ -38,28 +38,28 @@ final class TerminalFullScreen {
     private Request request;
     private JDialog host;
 
-    TerminalFullScreen(Consumer<JFrame> reportFailure) {
+    public TerminalFullScreen(Consumer<JFrame> reportFailure) {
         this.reportFailure = reportFailure;
         focusSettled.setRepeats(false);
     }
 
-    Window host(TerminalPanel terminal) {
+    public Window host(TerminalPanel terminal) {
         return request != null && request.terminal == terminal ? host : null;
     }
 
-    boolean isRequested(JFrame owner, TerminalPanel terminal) {
+    public boolean isRequested(JFrame owner, TerminalPanel terminal) {
         return request != null && request.origin == owner && request.terminal == terminal;
     }
 
-    void exitFrom(JFrame owner) {
+    public void exitFrom(JFrame owner) {
         if (request != null && request.origin == owner) exit(false);
     }
 
-    void exitFor(TerminalPanel terminal) {
+    public void exitFor(TerminalPanel terminal) {
         if (request != null && request.terminal == terminal) exit(false);
     }
 
-    void toggle(JFrame source, TerminalPanel terminal) {
+    public void toggle(JFrame source, TerminalPanel terminal) {
         if (isRequested(source, terminal)) {
             exit(true);
             return;
@@ -134,7 +134,7 @@ final class TerminalFullScreen {
         }
     }
 
-    void exit(boolean restoreFocus) {
+    public void exit(boolean restoreFocus) {
         var active = request;
         if (active == null) return;
         request = null;
@@ -166,7 +166,7 @@ final class TerminalFullScreen {
         }
     }
 
-    static void installShortcut(Window window, BooleanSupplier available, Runnable toggle) {
+    public static void installShortcut(Window window, BooleanSupplier available, Runnable toggle) {
         var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         var dispatcher = new KeyEventDispatcher() {
             private boolean enter;

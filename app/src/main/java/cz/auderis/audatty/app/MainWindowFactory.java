@@ -1,5 +1,10 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.SessionInspector;
+import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
+import cz.auderis.audatty.app.gui.session.TimeoutWarningSound;
+import cz.auderis.audatty.app.gui.session.TerminalFullScreen;
+
 import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.gui.editor.ServerSnippetDialog;
 

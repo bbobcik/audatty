@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -20,7 +20,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Plays the timeout warning cue without blocking the Swing event thread. */
-final class TimeoutWarningSound {
+public final class TimeoutWarningSound {
     private static final String FILE_NAME = "timeout-warning.wav";
     private static final Logger LOG = LoggerFactory.getLogger(TimeoutWarningSound.class);
     private final Path file;
@@ -29,7 +29,7 @@ final class TimeoutWarningSound {
     private final Runnable fallback;
     private final AtomicBoolean playing = new AtomicBoolean();
 
-    TimeoutWarningSound(Path profile) {
+    public TimeoutWarningSound(Path profile) {
         this(profile, Thread::startVirtualThread, TimeoutWarningSound::playWave,
                 () -> Toolkit.getDefaultToolkit().beep());
     }
@@ -41,7 +41,7 @@ final class TimeoutWarningSound {
         this.fallback = fallback;
     }
 
-    void play() {
+    public void play() {
         if (playing.compareAndSet(false, true)) worker.execute(this::playOrBeep);
     }
 
@@ -69,7 +69,7 @@ final class TimeoutWarningSound {
 
     private void playBundledSoundOrBeep() throws InterruptedException {
         try {
-            URL bundled = TimeoutWarningSound.class.getResource("media/" + FILE_NAME);
+            URL bundled = TimeoutWarningSound.class.getResource("/cz/auderis/audatty/app/media/" + FILE_NAME);
             if (bundled == null) throw new IOException("Bundled timeout warning sound is missing.");
             playback.play(bundled);
         } catch (IOException | UnsupportedAudioFileException | LineUnavailableException | IllegalArgumentException failure) {

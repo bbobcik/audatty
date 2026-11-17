@@ -1,6 +1,7 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
 
@@ -29,10 +30,10 @@ import java.util.function.Supplier;
 import java.util.Optional;
 
 /** Live view of a single session, with shell observations separate from its connection identity. */
-final class SessionInspector {
+public final class SessionInspector {
     private SessionInspector() {}
 
-    static JDialog create(Window owner, String target, SessionSemanticStateSource source,
+    public static JDialog create(Window owner, String target, SessionSemanticStateSource source,
                           Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
                           Consumer<SessionCurrentDirectory> openSuggested, Font font) {
         var dialog = new JDialog(owner, "Session Inspector");

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
+
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.session.ShellTimeout;
 import cz.auderis.audatty.settings.TagDefinition;

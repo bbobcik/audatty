@@ -1,13 +1,13 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.session.ShellTimeout;
 import cz.auderis.audatty.app.gui.WorkspaceIcon;
 
 /** Consistent warning icon for the terminal header and Connections tree. */
-final class ShellTimeoutIndicator {
+public final class ShellTimeoutIndicator {
     private ShellTimeoutIndicator() {}
 
-    static WorkspaceIcon icon(ShellTimeout.Warning warning) {
+    public static WorkspaceIcon icon(ShellTimeout.Warning warning) {
         return switch (warning.protection()) {
             case NONE -> WorkspaceIcon.ALARM;
             case ARMED -> WorkspaceIcon.ALARM_ARMED;
