@@ -43,11 +43,11 @@ class WorkspaceLayoutRestoreAcceptanceTest {
                     new WorkspaceLayout.Slot("control", "server:internal:gateway", null)),
                     "control", null, null, UiLayoutSettings.ChromeVisibility.defaults(), null, 280);
 
-            var store = new WorkspaceLayouts(app.settingsFile.getParent(), new cz.auderis.audatty.settings.SettingsJsonMapper());
-            store.save("Operations", layout, java.util.Optional.empty());
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Restore Workspace Layout…").doClick(0));
-            app.answer(app.dialog("Choose Workspace Layout"), "OK");
-            app.answer(app.dialog("Restore Workspace Layout"), "Review Connections");
+            var store = new WorkspaceProfiles(app.settingsFile.getParent(), new cz.auderis.audatty.settings.SettingsJsonMapper());
+            store.replace(null, WorkspaceProfileMigration.fromLayout("Operations", layout));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Open Workspace…").doClick(0));
+            app.answer(app.dialog("Open Workspace"), "Open");
+            app.answer(app.dialog("Restore Workspace Profile"), "Review Connections");
             respond(app, "Connect", previous);
             respond(app, "Cancel", previous);
             respond(app, "Connect", previous);
@@ -74,8 +74,9 @@ class WorkspaceLayoutRestoreAcceptanceTest {
         })) {
             var layout = new WorkspaceLayout(List.of(new WorkspaceLayout.Slot("control", "server:internal:gateway", null)),
                     "control", null, null, UiLayoutSettings.ChromeVisibility.defaults(), null, 280);
-            SwingUtilities.invokeLater(() -> app.factory.restoreWorkspaceLayout(app.frame, "Operations", layout));
-            app.answer(app.dialog("Restore Workspace Layout"), "Review Connections");
+            SwingUtilities.invokeLater(() -> app.factory.openWorkspace(app.frame,
+                    WorkspaceProfileMigration.fromLayout("Operations", layout), false));
+            app.answer(app.dialog("Restore Workspace Profile"), "Review Connections");
             var review = app.dialog("Open Saved Connection");
             app.replaceFixtureHost("gateway");
             app.answer(review, "Connect");

@@ -1,0 +1,67 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshShellSession;
+import cz.auderis.audatty.terminal.core.TerminalSize;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import javax.swing.SwingUtilities;
+import java.awt.Rectangle;
+import java.nio.file.Path;
+
+import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
+import static org.assertj.core.api.Assertions.assertThat;
+
+class WindowPositionRecoveryAcceptanceTest {
+    @TempDir Path home;
+
+    @Test
+    void viewCommandRecoversTheFrameAndAnOpenOverview() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("Window recovery must not open connections");
+        })) {
+            edt(() -> menuItem(app.frame, "Session Overview…").doClick(0));
+            var overview = app.dialog("Session Overview");
+            var offscreen = new Rectangle(25000, 25000, 700, 490);
+            edt(() -> {
+                app.frame.setBounds(25000, 25000, 1000, 680);
+                overview.setBounds(offscreen);
+                menuItem(app.frame, "Reset Window Positions").doClick(0);
+            });
+            await(() -> app.frame.getX() < 25000 && overview.getX() < 25000);
+            assertThat(edt(() -> { return overview.getSize(); })).isEqualTo(offscreen.getSize());
+            assertThat(edt(overview::isShowing)).isTrue();
+        }
+    }
+
+    @Test
+    void captureRemembersAdjustedBoundsAfterClosing() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) { }
+            @Override public void resize(TerminalSize size) { }
+            @Override public void close() { }
+        })) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Capture Terminal…").doClick(0));
+            var first = app.dialog("Capture Terminal");
+            var wanted = edt(() -> {
+                var screen = first.getGraphicsConfiguration().getBounds();
+                return new Rectangle(screen.x + 80, screen.y + 80, 810, 510);
+            });
+            edt(() -> first.setBounds(wanted));
+            app.answer(first, "Cancel");
+            await(() -> !first.isShowing());
+
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Capture Terminal…").doClick(0));
+            var restored = app.dialog("Capture Terminal");
+            try {
+                assertThat(edt(() -> { return restored.getBounds(); })).isEqualTo(wanted);
+            } finally {
+                app.answer(restored, "Cancel");
+            }
+        }
+    }
+}

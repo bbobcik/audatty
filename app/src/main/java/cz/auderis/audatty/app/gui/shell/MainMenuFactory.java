@@ -18,13 +18,8 @@ import java.awt.event.KeyEvent;
 public final class MainMenuFactory {
 
     public record WorkspaceActions(Action overview, Action connections, Action statusBar,
-                                   Action compact, Action saveLayout, Action restoreLayout, Action sessionToolbar,
-                                   Action terminalFullScreen) {
-        public WorkspaceActions(Action overview, Action connections, Action statusBar, Action compact,
-                                Action saveLayout, Action restoreLayout, Action sessionToolbar) {
-            this(overview, connections, statusBar, compact, saveLayout, restoreLayout, sessionToolbar, null);
-        }
-    }
+                                   Action compact, Action manageProfiles, Action saveAs, Action sessionToolbar,
+                                   Action terminalFullScreen, Action resetPositions) { }
 
     @Inject
     public MainMenuFactory() {
@@ -106,10 +101,8 @@ public final class MainMenuFactory {
             panels.add(new JCheckBoxMenuItem(action));
         }
         view.add(panels);
-        var layouts = menu("Workspaces", workspace.restoreLayout(), workspace.saveLayout());
-        layouts.addSeparator();
-        addItems(layouts, restoreWorkspaceAction, saveWorkspaceAction);
-        view.add(layouts);
+        view.add(menu("Workspaces", restoreWorkspaceAction, saveWorkspaceAction, workspace.saveAs(), workspace.manageProfiles()));
+        if (workspace.resetPositions() != null) view.add(new JMenuItem(workspace.resetPositions()));
         view.addSeparator();
 
         view.add(new JCheckBoxMenuItem(actions.presentationMode()));

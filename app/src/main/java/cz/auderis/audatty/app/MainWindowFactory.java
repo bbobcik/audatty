@@ -35,6 +35,8 @@ import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
+import cz.auderis.audatty.app.gui.shell.DisplaySetup;
+import cz.auderis.audatty.app.gui.shell.DisplaySetupMonitor;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
@@ -233,6 +235,20 @@ public final class MainWindowFactory {
     private SessionOverviewWindow sessionOverview;
     private JFrame mainFrame;
     private WindowPlacementSupport mainWindowPlacement;
+    private WorkspaceProfiles workspaceProfiles;
+    private WorkspaceProfiles.Document workspaceProfileDocument = new WorkspaceProfiles.Document(1, List.of(), List.of());
+    private AnonymousWorkspaceLayouts anonymousLayouts;
+    private DialogPlacementPreferences dialogPlacements;
+    private final Map<DisplaySetup, WorkspaceArrangement.Shell> anonymousShells = new HashMap<>();
+    private WorkspaceArrangement.Shell anonymousFallback;
+    private CompletableFuture<Void> anonymousLayoutWrites = CompletableFuture.completedFuture(null);
+    private final WorkspaceArrangementController arrangements = new WorkspaceArrangementController();
+    private Map<UUID, ActiveSessionNode> workspaceSlots = Map.of();
+    private final Map<ActiveSessionNode, Boolean> deferredWorkspaceDocks = new LinkedHashMap<>();
+    private DisplaySetupMonitor displaySetupMonitor;
+    private WorkspaceArrangement lastStableArrangement;
+    private WorkspaceArrangement pendingArrangement;
+    private Runnable saveAfterDisplayTransition;
     private WindowPlacement overviewPlacement;
     private Component focusBeforeOverview;
     private ActiveSessionNode sessionBeforeOverview;
@@ -302,6 +318,7 @@ public final class MainWindowFactory {
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         sensitiveTextVault = new SensitiveTextVault(ApplicationPaths.audattyHome().resolve("sensitive-text.vault"));
         settings = loadSettings(frame);
+        initializeWorkspaceStores(frame);
         shutdown = new ApplicationShutdown(
                 () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
                         || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone())
@@ -330,6 +347,7 @@ public final class MainWindowFactory {
             }
             @Override public void windowClosed(WindowEvent event) {
                 shellTimeoutTimer.stop();
+                if (displaySetupMonitor != null) displaySetupMonitor.stop();
                 sensitiveTextVault.lock();
             }
         });
@@ -344,6 +362,12 @@ public final class MainWindowFactory {
         mainWindowPlacement = new WindowPlacementSupport(frame);
         mainWindowPlacement.restore(layoutSettings.mainWindowPlacement(),
                 new Dimension(layoutSettings.mainWindowWidth(), layoutSettings.mainWindowHeight()));
+        var initialSetup = DisplaySetup.current().orElse(null);
+        var initialArrangement = anonymousShells.getOrDefault(initialSetup, anonymousFallback);
+        if (initialArrangement != null) applyWorkspaceShell(frame, initialArrangement);
+        displaySetupMonitor = new DisplaySetupMonitor(initialSetup, this::switchDisplaySetup, this::restoreStableDisplaySetup);
+        displaySetupMonitor.start(() -> captureStableWorkspace(false));
+        installWindowRecoveryShortcut(frame);
         log.info("Main application window created");
         return frame;
     }
@@ -374,12 +398,14 @@ public final class MainWindowFactory {
             return connectionSettingsWrite.thenComposeAsync(ignored -> beginShutdown(frame), SwingUtilities::invokeLater);
         }
         mcpSessionLifecycleService.install(null);
+        captureStableWorkspace(true);
+        displaySetupMonitor.stop();
         var dialogCleanup = CompletableFuture.allOf(List.copyOf(sftpDialogs).stream()
                 .map(SftpTransferDialog::closeAsync).map(CompletionStage::toCompletableFuture)
                 .toArray(CompletableFuture<?>[]::new));
         CompletionStage<Void> sftpClosed = sftpTransferService.closeAsync();
         ApplicationSettings finalSettings = connectionSettingsRecoveryFailed ? null
-                : settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
+                : settings.withUiLayoutSettings(uiLayoutSettingsForPersistence(frame));
         for (ActiveSessionNode session : List.copyOf(sessions)) {
             retireSession(session);
         }
@@ -400,7 +426,7 @@ public final class MainWindowFactory {
                 layoutSaved.completeExceptionally(failure);
             }
         });
-        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, dialogCleanup,
+        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, anonymousLayoutWrites, dialogPlacements.writes(), dialogCleanup,
                 sftpClosed.toCompletableFuture(), tokenStart,
                 namedForwarding.shutdown().toCompletableFuture()).whenComplete((_, failure) ->
                 Thread.ofVirtual().name("audatty-shutdown").start(() -> stopRuntime(failure, shutdownComplete)));
@@ -478,6 +504,11 @@ public final class MainWindowFactory {
             // Selection restore falls back to the application root for unknown keys.
         }
         connectionManagerModel.restoreSelection(connectionTree, layoutSettings.selectedConnectionNodeKey());
+        if (!(workspacePanel.getComponentCount() > 0 && workspacePanel.getComponent(0) instanceof ApplicationOverviewPanel)) {
+            var application = (ApplicationNode) rootTreeNode.getUserObject();
+            workspaceOwner = application;
+            sessionWorkspace.showConfiguration(applicationPanel(frame, application));
+        }
         fileSources = new FileInventorySources(ApplicationPaths.audattyHome().resolve("inventory-cache"));
         configuredFileInventory().ifPresent(source -> refreshFileInventory(frame, source));
         refreshActionState();
@@ -840,10 +871,13 @@ public final class MainWindowFactory {
         final Action tunnelAction = action("Named Tunnels…", () -> showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
                 frame, () -> Set.copyOf(sessions), session -> activateSession(session, true)));
-        final Action saveWorkspaceAction = action("Save Workspace Profiles…", () -> saveWorkspaceProfiles(frame));
-        final Action restoreWorkspaceAction = action("Restore Workspace Profiles…", () -> restoreWorkspaceProfiles(frame));
-        final Action saveLayoutAction = workspaceAction("Save Workspace Layout…", () -> saveWorkspaceLayout(frame));
-        final Action restoreLayoutAction = workspaceAction("Restore Workspace Layout…", () -> chooseWorkspaceLayout(frame));
+        final Action saveWorkspaceAction = action("Save Workspace…", () -> saveWorkspace(frame));
+        final Action restoreWorkspaceAction = action("Open Workspace…", () -> chooseWorkspace(frame, false));
+        final Action manageWorkspaceAction = action("Manage Workspace Profiles…", () -> chooseWorkspace(frame, true));
+        final Action saveWorkspaceAsAction = action("Save Workspace As…", () -> saveWorkspaceAs(frame));
+        final Action resetPositions = action("Reset Window Positions", this::resetWindowPositions);
+        resetPositions.putValue(Action.ACCELERATOR_KEY, javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F12,
+                InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         final Action diagnosticsAction = action("Application log", () -> showDiagnostics(frame));
         liveCommunicationAction = action("Live communication", () -> showLiveCommunication(frame));
         final Action mcpStatusAction = action("MCP Status", () -> showMcpStatus(frame));
@@ -899,8 +933,8 @@ public final class MainWindowFactory {
                 serverSnippetsAction,
                 holdShellAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
-                        detailedStatusVisibilityAction, compactModeAction, saveLayoutAction, restoreLayoutAction,
-                        sessionToolbarVisibilityAction, terminalFullScreenAction));
+                        detailedStatusVisibilityAction, compactModeAction, manageWorkspaceAction,
+                        saveWorkspaceAsAction, sessionToolbarVisibilityAction, terminalFullScreenAction, resetPositions));
     }
 
     /**
@@ -1411,6 +1445,14 @@ public final class MainWindowFactory {
         if (editor != null && editor.isDirty() && (!requestKeyboardFocus || !canLeaveEditor())) return false;
         var node = findNode(session);
         if (node == null || !sessions.contains(session)) return false;
+        showDockedSession(session, requestKeyboardFocus);
+        commitSessionActivation(session);
+        if (requestKeyboardFocus) focusTerminal(windowFor(session), session);
+        refreshActionState();
+        return true;
+    }
+
+    private void showDockedSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
         if (workspaceOwner != session) terminalFullScreen.exitFrom(mainFrame);
         if (!requestKeyboardFocus && selectedSession().filter(previous -> previous != session && previous.terminalPanel.isFocusOwner()).isPresent()) {
             Component localFocus = connectionTree.isShowing() ? connectionTree : workspacePanel;
@@ -1419,11 +1461,7 @@ public final class MainWindowFactory {
         if (searchSession != session && searchSession != null && windowFor(searchSession) == mainFrame) closeFindDialog();
         workspaceOwner = session;
         sessionWorkspace.showSession(session);
-        commitSessionActivation(session);
-        if (requestKeyboardFocus) focusTerminal(windowFor(session), session);
         updateStatus(session);
-        refreshActionState();
-        return true;
     }
 
     private void commitSessionActivation(ActiveSessionNode session) {
@@ -1510,7 +1548,7 @@ public final class MainWindowFactory {
 
     boolean reattachSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
         var window = sessionWorkspace.detachedWindow(session).orElse(null);
-        if (window == null || !canMoveSession(session) || !canLeaveEditor() || !canMoveSession(session)
+        if (window == null || !canDockWorkspaceSession(session, window) || !canLeaveEditor() || !canDockWorkspaceSession(session, window)
                 || sessionWorkspace.detachedWindow(session).orElse(null) != window) return false;
         terminalFullScreen.exitFor(session.terminalPanel);
         var previousView = workspacePanel.getComponentCount() == 0 ? null : (JComponent) workspacePanel.getComponent(0);
@@ -1548,6 +1586,10 @@ public final class MainWindowFactory {
     private boolean canMoveSession(ActiveSessionNode session) {
         return shutdown.acceptsSessions() && sessions.contains(session)
                 && session.dialogs.stream().noneMatch(dialog -> dialog.isShowing() && dialog.isModal());
+    }
+
+    private boolean canDockWorkspaceSession(ActiveSessionNode session, Window detached) {
+        return canMoveSession(session) && java.util.Arrays.stream(detached.getOwnedWindows()).noneMatch(Window::isShowing);
     }
 
     private void showDetachedPlaceholder(ActiveSessionNode session) {
@@ -1628,7 +1670,9 @@ public final class MainWindowFactory {
     }
 
     private JComponent applicationPanel(JFrame frame, ApplicationNode applicationNode) {
-        return new ApplicationOverviewPanel(connectAction, findProfilesAction, settingsAction);
+        var panel = new ApplicationOverviewPanel(connectAction, findProfilesAction, settingsAction);
+        updateRecentWorkspaces(frame, panel);
+        return panel;
     }
 
     private MainWindowConfigurationController configurationController(Object editorOwner) {
@@ -2485,6 +2529,7 @@ public final class MainWindowFactory {
 
     private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
         var dialog = new SftpTransferDialog(sftpTransferService, activities);
+        dialog.placeWith(window -> dialogPlacements.show(window, DialogPlacementPreferences.Type.SFTP));
         sftpDialogs.add(dialog);
         dialog.onClosed(() -> sftpDialogs.remove(dialog));
         return dialog;
@@ -2839,14 +2884,14 @@ public final class MainWindowFactory {
                     sensitiveTextVault);
             catalog.setFixedWidthFont(FixedWidthFonts.resolve(FontChoice.terminal(current.terminalPreferences())).font());
             new PreferencesDialog().show(frame, current, catalog)
-                    .ifPresent(updated -> savePreferences(frame, baseline.get(), updated));
+                    .ifPresent(updated -> savePreferences(frame, baseline.get(), current.uiLayoutSettings(), updated));
         } catch (IOException failure) {
             configurationProblem(frame, "Open settings", "SETTINGS_READ_FAILED",
                     "Application settings could not be read. Check the Audatty profile directory and try again.");
         }
     }
 
-    private void savePreferences(JFrame frame, ApplicationSettings baseline, ApplicationSettings updated) {
+    private void savePreferences(JFrame frame, ApplicationSettings baseline, UiLayoutSettings openedLayout, ApplicationSettings updated) {
         if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) return;
         if (settings != baseline) {
             configurationProblem(frame, "Save settings", "EDIT_STALE",
@@ -2854,8 +2899,21 @@ public final class MainWindowFactory {
             return;
         }
         var preferences = updated.uiLayoutSettings();
-        var layout = currentUiLayoutSettings(frame).withWorkspacePreferences(preferences.rememberConnectionTreeExpansion(),
-                preferences.showFirstOpenSshAliasOnly(), preferences.chromeVisibility(), preferences.chromeBeforeCompact());
+        var live = currentUiLayoutSettings(frame);
+        var opened = normalChrome(openedLayout);
+        var requested = normalChrome(preferences);
+        var current = normalChrome(live);
+        var normal = new UiLayoutSettings.ChromeVisibility(
+                requested.manager() == opened.manager() ? current.manager() : requested.manager(),
+                requested.detailedStatus() == opened.detailedStatus() ? current.detailedStatus() : requested.detailedStatus(),
+                current.sessionToolbar());
+        boolean compact = live.chromeBeforeCompact() != null;
+        var liveLayout = live.withWorkspacePreferences(preferences.rememberConnectionTreeExpansion(),
+                preferences.showFirstOpenSshAliasOnly(), compact ? live.chromeVisibility() : normal, compact ? normal : null);
+        var stored = uiLayoutSettingsForPersistence(frame);
+        var layout = arrangements.profile() == null ? liveLayout : stored.withWorkspacePreferences(
+                preferences.rememberConnectionTreeExpansion(), preferences.showFirstOpenSshAliasOnly(),
+                stored.chromeVisibility(), stored.chromeBeforeCompact());
         var tree = settings.configurationTree().withInternalRoot(
                 toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                 .withVirtualServerOverlays(virtualServerOverlays());
@@ -2869,12 +2927,16 @@ public final class MainWindowFactory {
         }
         boolean aliasesChanged = baseline.uiLayoutSettings().showFirstOpenSshAliasOnly() != layout.showFirstOpenSshAliasOnly();
         settings = candidate;
-        chromeBeforeCompact = layout.chromeBeforeCompact();
-        applyChrome(frame, layout.chromeVisibility());
+        chromeBeforeCompact = liveLayout.chromeBeforeCompact();
+        applyChrome(frame, liveLayout.chromeVisibility());
         if (aliasesChanged) applyOpenSshAliasDisplay(layout.showFirstOpenSshAliasOnly());
         refreshOpenTerminalVisuals();
         log.info("Application settings saved mcpEnabled={} showSpecialKeys={}", settings.mcpSettings().enabled(),
                 settings.presentationSettings().showSpecialKeys());
+    }
+
+    private static UiLayoutSettings.ChromeVisibility normalChrome(UiLayoutSettings layout) {
+        return layout.chromeBeforeCompact() == null ? layout.chromeVisibility() : layout.chromeBeforeCompact();
     }
 
     /**
@@ -3882,7 +3944,7 @@ public final class MainWindowFactory {
         var completion = new CompletableFuture<Void>();
         connectionSettingsWrite = completion;
         try {
-            var candidate = base.withConfigurationTree(tree).withUiLayoutSettings(currentUiLayoutSettings(frame));
+            var candidate = base.withConfigurationTree(tree).withUiLayoutSettings(uiLayoutSettingsForPersistence(frame));
             var localServers = localServerNodes();
             var edit = new ConfigurationEdit(base, candidate);
             if (!runWithProgress(owner, "Save Configuration", "Saving connection settings…",
@@ -4099,6 +4161,10 @@ public final class MainWindowFactory {
             });
             return;
         }
+        saveWorkspaceAs(frame);
+    }
+
+    private void saveWorkspaceAs(JFrame frame) {
         chooseFileInventory(frame);
     }
 
@@ -4305,128 +4371,226 @@ public final class MainWindowFactory {
         return (profile.username().isBlank() ? "" : profile.username() + "@") + host + ":" + profile.port();
     }
 
-    private void saveWorkspaceProfiles(JFrame frame) {
-        var included = new LinkedHashMap<ConnectionOpenIntent, String>();
-        var omitted = new ArrayList<String>();
-        var open = sessions.stream().sorted(java.util.Comparator.comparing((ActiveSessionNode session) -> session.title)
-                .thenComparing(session -> session.id)).toList();
-        for (var session : open) {
-            var node = findNode(session);
-            if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
-                    && parent.getUserObject() instanceof ServerNode server
-                    && (server.persisted() || !"internal".equals(server.sourceId())) && isUniqueProfile(server, configurationServers())) {
-                var intent = new ConnectionOpenIntent(connectionNodeKey(server));
-                included.putIfAbsent(intent, server.profile.name() + " · " + intent.profile().externalForm());
-            } else {
-                omitted.add(session.title + " · no unique saved profile");
-            }
+    private void initializeWorkspaceStores(JFrame frame) {
+        var directory = ApplicationPaths.audattyHome();
+        var mapper = new SettingsJsonMapper();
+        workspaceProfiles = new WorkspaceProfiles(directory, mapper);
+        anonymousLayouts = new AnonymousWorkspaceLayouts(directory, mapper);
+        dialogPlacements = new DialogPlacementPreferences(directory, mapper, guidance -> statusBarPanel.setStatusText(
+                OperationDiagnostics.report(log, "Remember dialog positions", "DIALOG_PLACEMENT_WRITE_FAILED", guidance)));
+        try {
+            workspaceProfileDocument = workspaceProfiles.read();
+        } catch (IOException ignored) {
+            SwingUtilities.invokeLater(() -> configurationProblem(frame, "Read workspace profiles", "WORKSPACE_READ_FAILED",
+                    "Check workspace-profiles-v1.json and the legacy workspace files in the Audatty directory."));
         }
-        if (included.isEmpty()) {
-            ResizableOptionPane.showMessageDialog(frame, "Open a saved connection to add it to the workspace.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
-            return;
+        anonymousFallback = WorkspaceArrangement.Shell.from(settings.uiLayoutSettings());
+        try {
+            var saved = anonymousLayouts.read();
+            for (var entry : saved.layouts()) anonymousShells.put(entry.setup(), entry.shell());
+            anonymousFallback = saved.forStartup(null).orElse(anonymousFallback);
+        } catch (IOException ignored) {
+            SwingUtilities.invokeLater(() -> configurationProblem(frame, "Restore window positions", "ANONYMOUS_LAYOUT_READ_FAILED",
+                    "Check anonymous-workspace-layouts-v1.json in the Audatty directory. Audatty opened with default positions."));
         }
-        var bookmarks = new WorkspaceBookmarks(ApplicationPaths.audattyHome());
-        while (shutdown.acceptsSessions()) {
-            String entered = ResizableOptionPane.showInputDialog(frame, "Name for this bookmark",
-                    "Workspace Bookmark Name", JOptionPane.PLAIN_MESSAGE);
-            if (entered == null) return;
-            String name = entered.strip();
-            if (!WorkspaceBookmarks.validName(name)) {
-                configurationProblem(frame, "Save workspace bookmark", "INVALID_BOOKMARK_NAME",
-                        "Enter a name from 1 to 64 characters without control characters.");
-                continue;
-            }
-            try {
-                var existing = Optional.ofNullable(bookmarks.read().get(name));
-                var summary = new StringBuilder(name).append("\n\nIncluded saved profiles:\n")
-                        .append(String.join("\n", included.values()));
-                if (!omitted.isEmpty()) summary.append("\n\nOmitted connections:\n").append(String.join("\n", omitted));
-                existing.ifPresent(old -> {
-                    summary.append("\n\nPreviously saved profiles:\n");
-                    old.forEach(intent -> summary.append(intent.profile().externalForm()).append('\n'));
-                });
-                var preview = new javax.swing.JTextArea(summary.toString(), 12, 52);
-                preview.setEditable(false);
-                preview.setCaretPosition(0);
-                Object[] choices = existing.isPresent()
-                        ? new Object[] {"Replace", "Save With New Name…", "Cancel"}
-                        : new Object[] {"Save Bookmark", "Cancel"};
-                int choice = ResizableOptionPane.showOptionDialog(frame, new javax.swing.JScrollPane(preview),
-                        "Review Workspace Bookmark", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
-                        null, choices, choices[choices.length - 1]);
-                if (existing.isPresent() && choice == 1) continue;
-                if (choice == 0 && shutdown.acceptsSessions()) bookmarks.save(name, List.copyOf(included.keySet()), existing);
-                return;
-            } catch (WorkspaceBookmarks.Conflict conflict) {
-                configurationProblem(frame, "Save workspace bookmark", "BOOKMARK_CHANGED",
-                        "The bookmark changed during review. Open the current bookmark and try again.");
-                return;
-            } catch (IOException failure) {
-                configurationProblem(frame, "Save workspace bookmark", "BOOKMARK_WRITE_FAILED",
-                        "Check the profile directory and workspace bookmark limits, then try again.");
-                return;
-            }
+        try {
+            dialogPlacements.load();
+        } catch (IOException ignored) {
+            SwingUtilities.invokeLater(() -> configurationProblem(frame, "Restore dialog positions", "DIALOG_PLACEMENT_READ_FAILED",
+                    "Check dialog-placement-v1.json in the Audatty directory. Dialogs will use their preferred size."));
         }
     }
 
-    private void saveWorkspaceLayout(JFrame frame) {
-        var candidates = new ArrayList<WorkspaceLayoutDialog.ProposedSlot>();
-        var omitted = new ArrayList<String>();
-        var ordered = sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal)).toList();
-        for (var session : ordered) {
-            var profile = profileFor(session);
-            if (profile.isEmpty()) {
-                omitted.add(session.displayLabel() + " · no unique current saved profile");
-                continue;
-            }
-            if (candidates.size() == WorkspaceLayout.MAX_SLOTS) {
-                omitted.add(session.displayLabel() + " · layout limit of 32 slots");
-                continue;
-            }
-            try {
-                String reference = ConnectionOpenIntent.parse(connectionNodeKey(profile.get()).externalForm()).profile().externalForm();
-                var detached = sessionWorkspace.detachedPlacement(session).orElse(null);
-                if (detached == null && sessionWorkspace.detachedWindow(session).isPresent()) {
-                    omitted.add(session.displayLabel() + " · window position unavailable");
-                    continue;
-                }
-                String role = session.roleLabel().isBlank() ? defaultWorkspaceRole(session) : session.roleLabel();
-                candidates.add(new WorkspaceLayoutDialog.ProposedSlot(session.id, session.displayLabel(), role, reference, detached));
-            } catch (IllegalArgumentException unavailable) {
-                omitted.add(session.displayLabel() + " · saved profile reference unavailable");
+    private <T> Optional<T> workspaceIo(JFrame frame, String operation, java.util.concurrent.Callable<T> work) {
+        try {
+            return Optional.of(runWithProgress(frame, operation, "Working with saved workspace profiles…", work));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (java.util.concurrent.ExecutionException failure) {
+            if (failure.getCause() instanceof WorkspaceProfiles.Conflict) {
+                configurationProblem(frame, operation, "WORKSPACE_CHANGED",
+                        "The workspace has changed or the name is already in use. Reopen Workspace Profiles and review the current entry.");
+                return Optional.empty();
             }
         }
-        if (candidates.isEmpty()) {
-            ResizableOptionPane.showMessageDialog(frame, "Open a session from a saved profile before saving a layout.",
-                    "Workspace Layout", JOptionPane.INFORMATION_MESSAGE);
+        configurationProblem(frame, operation, "WORKSPACE_STORAGE_FAILED",
+                "Check workspace-profiles-v1.json and the Audatty directory permissions, then retry.");
+        return Optional.empty();
+    }
+
+    private void loadWorkspaceList(JFrame frame, java.util.function.Consumer<WorkspaceProfiles.Document> use) {
+        workspaceIo(frame, "Read Workspace Profiles", workspaceProfiles::read).ifPresent(document -> {
+            acceptWorkspaceDocument(frame, document);
+            use.accept(document);
+        });
+    }
+
+    private void acceptWorkspaceDocument(JFrame frame, WorkspaceProfiles.Document document) {
+        workspaceProfileDocument = document;
+        if (workspacePanel.getComponentCount() > 0 && workspacePanel.getComponent(0) instanceof ApplicationOverviewPanel panel) {
+            updateRecentWorkspaces(frame, panel);
+        }
+    }
+
+    private void updateRecentWorkspaces(JFrame frame, ApplicationOverviewPanel panel) {
+        panel.setRecentWorkspaces(workspaceProfileDocument.startupProfiles().stream()
+                .map(profile -> action(profile.name(), () -> loadWorkspaceList(frame, document ->
+                        document.profiles().stream().filter(current -> current.id().equals(profile.id())).findFirst()
+                                .ifPresent(current -> openWorkspace(frame, current, true))))).toList());
+    }
+
+    private void chooseWorkspace(JFrame frame, boolean manage) {
+        loadWorkspaceList(frame, document -> {
+            if (document.profiles().isEmpty()) {
+                ResizableOptionPane.showMessageDialog(frame, "Save a workspace to make it available here.",
+                        "Workspace Profiles", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            var selection = WorkspaceProfileManagerDialog.show(frame, document.profiles(), manage);
+            if (selection == null) return;
+            var profile = selection.profile();
+            switch (selection.command()) {
+                case OPEN -> openWorkspace(frame, profile, true);
+                case RENAME -> {
+                    String name = ResizableOptionPane.showInputDialog(frame, "Workspace name", "Rename Workspace",
+                            JOptionPane.PLAIN_MESSAGE);
+                    if (name == null) return;
+                    if (!WorkspaceBookmarks.validName(name.strip())) {
+                        configurationProblem(frame, "Rename workspace", "INVALID_WORKSPACE_NAME",
+                                "Enter a name from 1 to 64 characters without control characters.");
+                        return;
+                    }
+                    var renamed = profile.renamed(name.strip());
+                    if (writeWorkspace(frame, profile, renamed)) arrangements.acknowledge(profile, renamed);
+                }
+                case DELETE -> {
+                    var name = new javax.swing.JTextField(profile.name());
+                    name.setEditable(false);
+                    Object[] options = {"Delete Workspace", "Cancel"};
+                    if (ResizableOptionPane.showOptionDialog(frame,
+                            new Object[]{name, "Delete this workspace profile and its saved arrangements?"},
+                            "Delete Workspace", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE,
+                            null, options, options[1]) == 0 && writeWorkspace(frame, profile, null)
+                            && arrangements.profile() != null && arrangements.profile().id().equals(profile.id())) {
+                        arrangements.activate(null);
+                        workspaceSlots = Map.of();
+                        deferredWorkspaceDocks.clear();
+                        lastStableArrangement = null;
+                        pendingArrangement = null;
+                    }
+                }
+            }
+        });
+    }
+
+    private boolean writeWorkspace(JFrame frame, WorkspaceProfile expected, WorkspaceProfile replacement) {
+        if (!shutdown.acceptsSessions()) return false;
+        return workspaceIo(frame, replacement == null ? "Delete Workspace" : "Save Workspace", () -> {
+            if (replacement == null) workspaceProfiles.delete(expected);
+            else workspaceProfiles.replace(expected, replacement);
+            return workspaceProfiles.read();
+        }).map(document -> {
+            acceptWorkspaceDocument(frame, document);
+            return true;
+        }).orElse(false);
+    }
+
+    private void saveWorkspace(JFrame frame) {
+        var active = arrangements.profile();
+        if (active != null) {
+            runWhenDisplaySettles(() -> {
+                if (arrangements.profile() != active) return;
+                var setup = displaySetupMonitor.stableSetup().orElseThrow();
+                var saved = arrangements.prepareSave(setup, captureWorkspaceArrangement());
+                if (!DisplaySetup.current().filter(setup::equals).isPresent()) {
+                    saveAfterDisplayTransition = () -> saveWorkspace(frame);
+                    return;
+                }
+                if (writeWorkspace(frame, active, saved)) arrangements.acknowledge(active, saved);
+            });
             return;
         }
-        var proposed = WorkspaceLayoutDialog.edit(frame, candidates, omitted,
-                selectedSession().map(session -> session.id).orElse(""), currentUiLayoutSettings(frame));
-        if (proposed.isEmpty()) return;
-        var store = workspaceLayoutStore();
-        var layouts = readWorkspaceLayouts(frame, store);
-        if (layouts.isEmpty()) return;
-        String name = proposed.get().name();
-        var layout = proposed.get().layout();
+        var candidates = new ArrayList<WorkspaceLayoutDialog.ProposedSlot>();
+        var omitted = new ArrayList<String>();
+        for (var session : sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal)).toList()) {
+            var profile = profileFor(session);
+            if (profile.isEmpty() || candidates.size() == WorkspaceLayout.MAX_SLOTS) {
+                omitted.add(session.displayLabel() + " · no unique saved connection or workspace slot limit reached");
+                continue;
+            }
+            var placement = sessionWorkspace.detachedPlacement(session);
+            if (placement.isEmpty() && sessionWorkspace.detachedWindow(session).isPresent()) {
+                omitted.add(session.displayLabel() + " · window placement is unavailable");
+                continue;
+            }
+            String label = session.roleLabel().isBlank() ? defaultWorkspaceRole(session) : session.roleLabel();
+            candidates.add(new WorkspaceLayoutDialog.ProposedSlot(session.id, session.displayLabel(), label,
+                    connectionNodeKey(profile.get()).externalForm(), placement.orElse(null)));
+        }
+        if (candidates.isEmpty()) {
+            ResizableOptionPane.showMessageDialog(frame, "Open a saved connection before saving a workspace.",
+                    "Save Workspace", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        String mainId = selectedSession().map(session -> session.id).orElse("");
         while (shutdown.acceptsSessions()) {
-            var reviewed = Optional.ofNullable(layouts.get().get(name));
-            switch (WorkspaceLayoutDialog.reviewSave(frame, new WorkspaceLayoutDialog.NamedLayout(name, layout), reviewed)) {
+            var proposal = WorkspaceLayoutDialog.editProfile(frame, candidates, omitted, mainId, currentUiLayoutSettings(frame));
+            if (proposal.isEmpty()) return;
+            var prepared = proposal.get();
+            var profile = WorkspaceProfileMigration.fromLayout(prepared.named().name(), prepared.named().layout());
+            var document = workspaceIo(frame, "Read Workspace Profiles", workspaceProfiles::read);
+            if (document.isEmpty()) return;
+            var replacement = document.get().profiles().stream().filter(prior -> prior.name().equals(profile.name())).findFirst();
+            if (arrangements.profile() != null && replacement.filter(prior -> prior.id().equals(arrangements.profile().id())).isPresent()) {
+                configurationProblem(frame, "Save workspace as", "WORKSPACE_NAME_IN_USE",
+                        "Use a different name, or choose Save Workspace to update the loaded layout.");
+                continue;
+            }
+            var geometry = prepared.includeLayout() ? profile.fallback() : null;
+            var save = new WorkspaceProfile(replacement.map(WorkspaceProfile::id).orElse(profile.id()), profile.name(), profile.slots(),
+                    List.of(), geometry);
+            switch (WorkspaceLayoutDialog.reviewProfile(frame, save, replacement)) {
                 case CANCEL -> { return; }
-                case NEW_NAME -> {
-                    String entered = ResizableOptionPane.showInputDialog(frame, "Name for this layout",
-                            "New Workspace Layout Name", JOptionPane.PLAIN_MESSAGE);
-                    if (entered == null) return;
-                    if (WorkspaceBookmarks.validName(entered.strip())) name = entered.strip();
-                    else configurationProblem(frame, "Save workspace layout", "INVALID_LAYOUT_NAME",
-                            "Enter a name from 1 to 64 characters without control characters.");
-                }
+                case NEW_NAME -> { }
                 case SAVE -> {
-                    writeWorkspaceLayout(frame, store, name, layout, reviewed);
+                    if (prepared.includeLayout()) {
+                        runWhenDisplaySettles(() -> saveNewArrangement(frame, replacement.orElse(null), save, candidates));
+                    } else {
+                        writeWorkspace(frame, replacement.orElse(null), save);
+                    }
                     return;
                 }
             }
         }
+    }
+
+    private void runWhenDisplaySettles(Runnable save) {
+        if (displaySetupMonitor.settled() && DisplaySetup.current().equals(displaySetupMonitor.stableSetup())) save.run();
+        else saveAfterDisplayTransition = save;
+    }
+
+    private void saveNewArrangement(JFrame frame, WorkspaceProfile expected, WorkspaceProfile profile,
+                                    List<WorkspaceLayoutDialog.ProposedSlot> candidates) {
+        var setup = displaySetupMonitor.stableSetup().orElseThrow();
+        var positions = new LinkedHashMap<UUID, WorkspaceArrangement.SlotPlacement>();
+        UUID main = null;
+        var selected = selectedSession().orElse(null);
+        for (int index = 0; index < candidates.size(); index++) {
+            var slot = profile.slots().get(index);
+            var live = findSessionById(candidates.get(index).id()).orElse(null);
+            if (live == null || live.isRetiring()) continue;
+            var placement = sessionWorkspace.detachedPlacement(live);
+            if (placement.isEmpty() && sessionWorkspace.detachedWindow(live).isPresent()) continue;
+            positions.put(slot.id(), new WorkspaceArrangement.SlotPlacement(placement.orElse(null)));
+            if (live == selected && placement.isEmpty()) main = slot.id();
+        }
+        var current = new WorkspaceArrangement(WorkspaceArrangement.Shell.from(currentUiLayoutSettings(frame)), main, positions);
+        if (!DisplaySetup.current().filter(setup::equals).isPresent()) {
+            saveAfterDisplayTransition = () -> saveNewArrangement(frame, expected, profile, candidates);
+            return;
+        }
+        writeWorkspace(frame, expected, new WorkspaceProfile(profile.id(), profile.name(), profile.slots(),
+                List.of(new WorkspaceProfile.Variant(setup, current)), current));
     }
 
     private static String defaultWorkspaceRole(ActiveSessionNode session) {
@@ -4435,70 +4599,23 @@ public final class MainWindowFactory {
         return (title.isBlank() ? "Session" : title) + " #" + session.ordinal;
     }
 
-    private void writeWorkspaceLayout(JFrame frame, WorkspaceLayouts store, String name, WorkspaceLayout layout,
-                                      Optional<WorkspaceLayout> reviewed) {
-        if (!shutdown.acceptsSessions()) return;
-        try {
-            runWithProgress(frame, "Save Workspace Layout", "Saving the reviewed layout…", () -> {
-                store.save(name, layout, reviewed);
-                return null;
-            });
-            log.info("Workspace layout saved slotCount={}", layout.slots().size());
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            configurationProblem(frame, "Save workspace layout", "WORKSPACE_LAYOUT_WRITE_INTERRUPTED",
-                    "Reopen the layout list to check which version was saved.");
-        } catch (java.util.concurrent.ExecutionException failure) {
-            if (failure.getCause() instanceof WorkspaceLayouts.Conflict) {
-                configurationProblem(frame, "Save workspace layout", "WORKSPACE_LAYOUT_CHANGED",
-                        "The layout changed during review. Review the current layout and try again.");
-            } else {
-                configurationProblem(frame, "Save workspace layout", "WORKSPACE_LAYOUT_WRITE_FAILED",
-                        "Check the profile directory and workspace layout limits, then try again.");
-            }
-        }
+    void reviewSavedWorkspace(JFrame frame, String name) {
+        loadWorkspaceList(frame, document -> {
+            var profile = document.profiles().stream().filter(candidate -> candidate.name().equals(name)).findFirst();
+            if (profile.isPresent()) openWorkspace(frame, profile.get(), true);
+            else configurationProblem(frame, "Open workspace", "WORKSPACE_UNAVAILABLE",
+                    "Open Workspace Profiles to select an existing workspace.");
+        });
     }
 
-    private WorkspaceLayouts workspaceLayoutStore() {
-        return new WorkspaceLayouts(ApplicationPaths.audattyHome(), new SettingsJsonMapper());
-    }
-
-    private Optional<Map<String, WorkspaceLayout>> readWorkspaceLayouts(JFrame frame, WorkspaceLayouts store) {
-        try {
-            return Optional.of(runWithProgress(frame, "Read Workspace Layouts", "Reading saved layouts…", store::read));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-        } catch (java.util.concurrent.ExecutionException ignored) {
-            // Report the same safe recovery for an unreadable or invalid local layout file.
-        }
-        configurationProblem(frame, "Read workspace layouts", "WORKSPACE_LAYOUT_READ_FAILED",
-                "Check workspace-layouts-v1.json in the Audatty profile directory, then reopen the layout list.");
-        return Optional.empty();
-    }
-
-    private void chooseWorkspaceLayout(JFrame frame) {
-        var saved = readWorkspaceLayouts(frame, workspaceLayoutStore());
-        if (saved.isEmpty()) return;
-        var layouts = saved.get();
-        if (layouts.isEmpty()) {
-            ResizableOptionPane.showMessageDialog(frame, "Save a workspace layout before restoring one.",
-                    "Workspace Layout", JOptionPane.INFORMATION_MESSAGE);
-            return;
-        }
-        Object selected = ResizableOptionPane.showInputDialog(frame, "Choose a saved layout",
-                "Choose Workspace Layout", JOptionPane.PLAIN_MESSAGE, null, layouts.keySet().toArray(), layouts.keySet().iterator().next());
-        if (selected instanceof String name) restoreWorkspaceLayout(frame, name, layouts.get(name));
-    }
-
-    void restoreWorkspaceLayout(JFrame frame, String name, WorkspaceLayout layout) {
-        if (!WorkspaceLayoutDialog.reviewRestore(frame, name, layout) || !shutdown.acceptsSessions()) return;
+    void openWorkspace(JFrame frame, WorkspaceProfile profile, boolean recordRecent) {
+        if (!WorkspaceLayoutDialog.reviewRestore(frame, profile) || !shutdown.acceptsSessions()) return;
         boolean hadLiveContext = sessionWorkspace.committedSession().isPresent() || selectedSession().isPresent();
-        applyWorkspaceLayout(frame, layout);
-        var opened = new LinkedHashMap<String, ActiveSessionNode>();
+        var opened = new LinkedHashMap<UUID, ActiveSessionNode>();
         var outcomes = new ArrayList<String>();
-        for (var slot : layout.slots()) {
+        for (var slot : profile.slots()) {
             if (!shutdown.acceptsSessions()) return;
-            var intent = ConnectionOpenIntent.parse(slot.profileReference());
+            var intent = ConnectionOpenIntent.parse(slot.reference());
             var before = uniqueProfileRow(intent.profile()).map(row -> (ServerNode) row.getUserObject()).orElse(null);
             if (before == null || !inventoryCurrent(before)) {
                 outcomes.add(slot.role() + " · profile unavailable. Refresh its source or use a current saved profile.");
@@ -4516,68 +4633,244 @@ public final class MainWindowFactory {
             session.setRoleLabel(slot.role());
             var row = findNode(session);
             if (row != null) treeModel.nodeChanged(row);
-            opened.put(slot.role(), session);
-            boolean placed = slot.detachedPlacement() == null || detachSession(session, slot.detachedPlacement(), false);
-            outcomes.add(slot.role() + (placed ? " · opened " + session.displayLabel() : " · opened. Use Session to move it into a separate window."));
+            opened.put(slot.id(), session);
+            outcomes.add(slot.role() + " · opened " + session.displayLabel());
         }
-        if (!hadLiveContext && sessionWorkspace.committedSession().isEmpty() && selectedSession().isEmpty()) {
-            var active = opened.get(layout.mainRole());
-            if (active != null) activateSession(active, false);
+        if (!opened.isEmpty()) {
+            captureStableWorkspace(true);
+            arrangements.activate(profile);
+            workspaceSlots = arrangements.profile() == null ? Map.of() : Map.copyOf(opened);
+            lastStableArrangement = null;
+            pendingArrangement = null;
+            saveAfterDisplayTransition = null;
+            var setup = displaySetupMonitor.stableSetup().orElse(null);
+            var destination = arrangements.destination(setup, null);
+            deferredWorkspaceDocks.clear();
+            if (destination != null) applyWorkspaceArrangement(destination, !hadLiveContext, !hadLiveContext);
+            if (!hadLiveContext && sessionWorkspace.committedSession().isEmpty() && selectedSession().isEmpty()) {
+                opened.values().stream().filter(session -> !session.isRetiring() && sessionWorkspace.detachedWindow(session).isEmpty())
+                        .findFirst().ifPresent(session -> activateSession(session, false));
+            }
+            if (recordRecent) workspaceIo(frame, "Record Workspace Use", () -> {
+                workspaceProfiles.markOpened(profile.id());
+                return workspaceProfiles.read();
+            }).ifPresent(document -> acceptWorkspaceDocument(frame, document));
         }
         WorkspaceLayoutDialog.showRestoreResult(frame, outcomes);
     }
 
-    private void applyWorkspaceLayout(JFrame frame, WorkspaceLayout layout) {
-        chromeBeforeCompact = layout.chromeBeforeCompact();
-        applyChrome(frame, layout.chromeVisibility());
-        shellPanel.setExpandedDividerLocation(layout.dividerLocation());
-        if (layout.mainPlacement() != null) mainWindowPlacement.restore(layout.mainPlacement(), frame.getSize());
-        if (layout.overviewPlacement() != null) {
-            overviewPlacement = layout.overviewPlacement();
+    private Map<UUID, ActiveSessionNode> liveWorkspaceSlots() {
+        if (arrangements.profile() != null) return workspaceSlots;
+        var live = new LinkedHashMap<UUID, ActiveSessionNode>();
+        for (var session : sessions) live.put(UUID.fromString(session.id), session);
+        return live;
+    }
+
+    private WorkspaceArrangement captureWorkspaceArrangement() {
+        var shell = WorkspaceArrangement.Shell.from(currentUiLayoutSettings(mainFrame));
+        var slots = new LinkedHashMap<UUID, WorkspaceArrangement.SlotPlacement>();
+        var profile = arrangements.profile();
+        var baseline = profile == null ? null : arrangements.captureBaseline(displaySetupMonitor.stableSetup().orElse(null));
+        if (baseline != null) slots.putAll(baseline.slots());
+        UUID main = null;
+        var active = selectedSession().orElse(null);
+        for (var entry : liveWorkspaceSlots().entrySet()) {
+            var session = entry.getValue();
+            if (!sessions.contains(session) || session.isRetiring()) continue;
+            var detached = sessionWorkspace.detachedPlacement(session);
+            if (detached.isEmpty() && sessionWorkspace.detachedWindow(session).isPresent()) continue;
+            slots.put(entry.getKey(), new WorkspaceArrangement.SlotPlacement(detached.orElse(null)));
+            if (session == active && detached.isEmpty()) main = entry.getKey();
+        }
+        if (main == null && baseline != null && baseline.mainSlot() != null && !workspaceSlots.containsKey(baseline.mainSlot())) {
+            main = baseline.mainSlot();
+        }
+        return new WorkspaceArrangement(shell, main, slots);
+    }
+
+    private void captureStableWorkspace(boolean immediate) {
+        if (!mainFrame.isShowing() || !displaySetupMonitor.settled()) return;
+        var current = displaySetupMonitor.stableSetup().orElseThrow();
+        if (!DisplaySetup.current().filter(current::equals).isPresent()) return;
+        dialogPlacements.captureStable(current, immediate);
+        if (!immediate) finishDeferredWorkspaceDocks();
+        var captured = captureWorkspaceArrangement();
+        if (!DisplaySetup.current().filter(current::equals).isPresent()) return;
+        if (immediate || captured.equals(pendingArrangement)) {
+            lastStableArrangement = captured;
+            if (arrangements.profile() == null) saveAnonymousLayout(current, captured.shell());
+            if (saveAfterDisplayTransition != null && !immediate && shutdown.acceptsSessions()) {
+                var queued = saveAfterDisplayTransition;
+                saveAfterDisplayTransition = null;
+                queued.run();
+            }
+        }
+        pendingArrangement = captured;
+    }
+
+    private void switchDisplaySetup(DisplaySetup previous, DisplaySetup current) {
+        var outgoing = lastStableArrangement;
+        if (previous != null && outgoing != null) {
+            arrangements.leave(previous, outgoing);
+            if (arrangements.profile() == null) saveAnonymousLayout(previous, outgoing.shell());
+        }
+        var fallback = outgoing;
+        if (arrangements.profile() == null) {
+            var saved = anonymousShells.getOrDefault(current, outgoing == null ? anonymousFallback : outgoing.shell());
+            fallback = new WorkspaceArrangement(saved, outgoing == null ? null : outgoing.mainSlot(),
+                    outgoing == null ? Map.of() : outgoing.slots());
+        }
+        var destination = arrangements.destination(current, fallback);
+        if (destination != null) applyWorkspaceArrangement(destination, true, false);
+        dialogPlacements.changeSetup(current);
+        lastStableArrangement = null;
+        pendingArrangement = null;
+    }
+
+    private void restoreStableDisplaySetup() {
+        if (lastStableArrangement != null) applyWorkspaceArrangement(lastStableArrangement, true, false);
+        dialogPlacements.recoverStableSetup();
+        pendingArrangement = null;
+    }
+
+    private void installWindowRecoveryShortcut(JFrame frame) {
+        var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+        java.awt.KeyEventDispatcher shortcut = event -> {
+            int modifiers = InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK;
+            if (event.getKeyCode() != KeyEvent.VK_F12 || event.getModifiersEx() != modifiers
+                    || !ownsWindow(focus.getFocusedWindow())) return false;
+            if (event.getID() == KeyEvent.KEY_PRESSED) resetWindowPositions();
+            return true;
+        };
+        focus.addKeyEventDispatcher(shortcut);
+        frame.addWindowListener(new WindowAdapter() {
+            @Override public void windowClosed(WindowEvent event) { focus.removeKeyEventDispatcher(shortcut); }
+        });
+    }
+
+    private boolean ownsWindow(Window window) {
+        for (var owner = window; owner != null; owner = owner.getOwner()) {
+            var candidate = owner;
+            if (candidate == mainFrame || sessions.stream().anyMatch(session ->
+                    sessionWorkspace.detachedWindow(session).orElse(null) == candidate)) return true;
+        }
+        return false;
+    }
+
+    private void resetWindowPositions() {
+        terminalFullScreen.exit(false);
+        if (DisplaySetup.current().isEmpty()) return;
+        for (var window : Window.getWindows()) {
+            if (window.isShowing() && ownsWindow(window) && (window instanceof JFrame || window instanceof javax.swing.JDialog)) {
+                WindowPlacementSupport.recover(window);
+            }
+        }
+        captureStableWorkspace(true);
+    }
+
+    private void saveAnonymousLayout(DisplaySetup setup, WorkspaceArrangement.Shell shell) {
+        if (shell.equals(anonymousShells.put(setup, shell))) return;
+        anonymousFallback = shell;
+        anonymousLayoutWrites = anonymousLayoutWrites.thenRunAsync(() -> {
+            try {
+                anonymousLayouts.save(setup, shell);
+            } catch (IOException ignored) {
+                String guidance = OperationDiagnostics.report(log, "Remember window positions", "ANONYMOUS_LAYOUT_WRITE_FAILED",
+                        "Window positions could not be saved. Check the Audatty directory permissions, then move a window to retry.");
+                SwingUtilities.invokeLater(() -> statusBarPanel.setStatusText(guidance));
+            }
+        });
+    }
+
+    private void applyWorkspaceShell(JFrame frame, WorkspaceArrangement.Shell shell) {
+        chromeBeforeCompact = shell.beforeCompact();
+        applyChrome(frame, shell.chrome());
+        shellPanel.setExpandedDividerLocation(shell.divider());
+        if (shell.main() != null) {
+            frame.setLocationByPlatform(false);
+            mainWindowPlacement.restore(shell.main(), frame.getSize());
+        }
+        if (shell.overview() != null) {
+            overviewPlacement = shell.overview();
             if (sessionOverview != null) sessionOverview.setPlacement(overviewPlacement);
         }
     }
 
-    private void restoreWorkspaceProfiles(JFrame frame) {
-        try {
-            var bookmarks = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read();
-            if (bookmarks.isEmpty()) {
-                ResizableOptionPane.showMessageDialog(frame, "Save a workspace before restoring profiles.", "Workspace", JOptionPane.INFORMATION_MESSAGE);
-                return;
+    private void applyWorkspaceArrangement(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
+        terminalFullScreen.exit(false);
+        applyWorkspaceShell(mainFrame, arrangement.shell());
+        arrangements.applied(arrangement);
+        deferredWorkspaceDocks.clear();
+        var live = liveWorkspaceSlots();
+        var main = arrangement.mainSlot() == null ? null : live.get(arrangement.mainSlot());
+        for (var entry : live.entrySet()) {
+            var session = entry.getValue();
+            if (!sessions.contains(session) || session.isRetiring()) continue;
+            var placement = arrangement.slots().get(entry.getKey());
+            var detached = sessionWorkspace.detachedWindow(session).orElse(null);
+            if (placement == null) {
+                if (detached != null) WindowPlacementSupport.recover(detached);
+                continue;
             }
-            Object choice = ResizableOptionPane.showInputDialog(frame, "Choose workspace profiles to review", "Workspace",
-                    JOptionPane.PLAIN_MESSAGE, null, bookmarks.keySet().toArray(), bookmarks.keySet().iterator().next());
-            if (choice instanceof String name) {
-                reviewSavedWorkspace(frame, name);
+            if (placement.detached() != null) {
+                if (detached != null) detached.restore(placement.detached());
+                else detachSession(session, placement.detached(), false);
+            } else if (detached != null) {
+                if (!canDockWorkspaceSession(session, detached)) {
+                    WindowPlacementSupport.recover(detached);
+                    deferredWorkspaceDocks.put(session, session == main && showMain);
+                } else {
+                    parkDetachedSession(session, detached);
+                }
             }
-        } catch (IOException failure) {
-            ResizableOptionPane.showMessageDialog(frame, failure.getMessage(), "Workspace", JOptionPane.WARNING_MESSAGE);
+        }
+        if (showMain && main != null && currentEditor() == null && sessionWorkspace.detachedWindow(main).isEmpty()) {
+            if (selectMain) activateSession(main, false);
+            else showDockedSession(main, false);
+        }
+        for (var session : sessions) {
+            if (!live.containsValue(session)) sessionWorkspace.detachedWindow(session).ifPresent(WindowPlacementSupport::recover);
+        }
+        refreshActionState();
+    }
+
+    private void finishDeferredWorkspaceDocks() {
+        var pending = deferredWorkspaceDocks.entrySet().iterator();
+        while (pending.hasNext()) {
+            var entry = pending.next();
+            var session = entry.getKey();
+            var detached = sessionWorkspace.detachedWindow(session).orElse(null);
+            if (detached == null || !sessions.contains(session) || session.isRetiring()) {
+                pending.remove();
+            } else if (canDockWorkspaceSession(session, detached)) {
+                parkDetachedSession(session, detached);
+                if (entry.getValue() && currentEditor() == null) showDockedSession(session, false);
+                pending.remove();
+                refreshActionState();
+            }
         }
     }
 
-    void reviewSavedWorkspace(JFrame frame, String name) {
+    private void parkDetachedSession(ActiveSessionNode session, JFrame detached) {
+        session.terminalPanel.setViewportResizeSuspended(true);
         try {
-            var profiles = new WorkspaceBookmarks(ApplicationPaths.audattyHome()).read().get(name);
-            if (profiles == null || !shutdown.acceptsSessions()) {
-                ResizableOptionPane.showMessageDialog(frame, "The saved workspace is unavailable.", "Workspace", JOptionPane.WARNING_MESSAGE);
-                return;
-            }
-            Object[] options = { "Review Connections", "Cancel" };
-            var workspaceName = new javax.swing.JTextField(name);
-            workspaceName.setEditable(false);
-            Object[] summary = { workspaceName, "Review each of the " + profiles.size() + " saved connections?" };
-            if (ResizableOptionPane.showOptionDialog(frame, summary, "Workspace", JOptionPane.DEFAULT_OPTION,
-                    JOptionPane.PLAIN_MESSAGE, null, options, options[1]) == 0) {
-                for (var profile : profiles) {
-                    if (!shutdown.acceptsSessions()) {
-                        return;
-                    }
-                    reviewExternalConnection(frame, profile);
-                }
-            }
-        } catch (IOException failure) {
-            ResizableOptionPane.showMessageDialog(frame, "The saved workspace could not be read.", "Workspace", JOptionPane.WARNING_MESSAGE);
+            sessionWorkspace.removeDetached(session);
+            detached.setContentPane(new javax.swing.JPanel());
+            detached.dispose();
+        } finally {
+            session.terminalPanel.setViewportResizeSuspended(false);
         }
+    }
+
+    private UiLayoutSettings uiLayoutSettingsForPersistence(JFrame frame) {
+        var layout = currentUiLayoutSettings(frame);
+        if (arrangements.profile() == null && displaySetupMonitor != null && displaySetupMonitor.settled()
+                && DisplaySetup.current().equals(displaySetupMonitor.stableSetup())) return layout;
+        var shell = anonymousFallback;
+        var stored = settings.uiLayoutSettings();
+        return new UiLayoutSettings(stored.mainWindowWidth(), stored.mainWindowHeight(), shell.divider(),
+                layout.rememberConnectionTreeExpansion(), layout.expandedConnectionNodeKeys(), layout.selectedConnectionNodeKey(),
+                layout.showFirstOpenSshAliasOnly(), shell.chrome(), shell.beforeCompact(), shell.main(), shell.overview());
     }
 
     private ConnectionNodeKey connectionNodeKey(Object userObject) {
@@ -4927,7 +5220,7 @@ public final class MainWindowFactory {
         if (!shutdown.acceptsSessions() || !connectionSettingsWritable(frame)) {
             return false;
         }
-        var candidate = settings.withUiLayoutSettings(currentUiLayoutSettings(frame).withShowFirstOpenSshAliasOnly(firstOnly));
+        var candidate = settings.withUiLayoutSettings(uiLayoutSettingsForPersistence(frame).withShowFirstOpenSshAliasOnly(firstOnly));
         try {
             settingsStore.save(candidate);
         } catch (IOException failure) {
@@ -5161,7 +5454,7 @@ public final class MainWindowFactory {
             settings = new ApplicationSettings(settings.applicationName(), settings.lastHost(), settings.lastPort(), settings.lastUsername(), settings.lastPrivateKeyFile(), settings.scrollbackSize(), settings.terminalPreferences(), settings.configurationTree()
                                                                                                                                                                                                                                                 .withInternalRoot(toConnectionGroup((GroupNode) internalRootTreeNode.getUserObject(), internalRootTreeNode))
                                                                                                                                                                                                                                                 .withVirtualServerOverlays(virtualServerOverlays()), settings.mcpSettings(), settings.inputSequences(), settings.presentationSettings(), settings.sensitiveTextEntries())
-                    .withUiLayoutSettings(currentUiLayoutSettings(frame))
+                    .withUiLayoutSettings(uiLayoutSettingsForPersistence(frame))
                     .withSystemPreferences(settings.systemPreferences());
             settingsStore.save(settings);
             log.info("Connection profile settings saved groupCount={} serverCount={}", settings.rootGroup()
@@ -5291,7 +5584,8 @@ public final class MainWindowFactory {
 
     private void showTerminalCapture(ActiveSessionNode session) {
         if (!sessions.contains(session) || session.isRetiring()) return;
-        TerminalCaptureDialog.show(windowFor(session), session.terminalPanel, session.title, fixedWidthFont());
+        TerminalCaptureDialog.show(windowFor(session), session.terminalPanel, session.title, fixedWidthFont(),
+                dialog -> dialogPlacements.show(dialog, DialogPlacementPreferences.Type.TERMINAL_CAPTURE));
     }
 
     private Font fixedWidthFont() {

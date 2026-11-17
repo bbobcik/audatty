@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.io.TempDir;
@@ -29,42 +30,49 @@ class WorkspaceBookmarkReviewAcceptanceTest {
             @Override public void resize(TerminalSize size) { }
             @Override public void close() { }
         })) {
-            var bookmarks = new WorkspaceBookmarks(app.settingsFile.getParent());
-            var original = List.of(ConnectionOpenIntent.parse("server:internal:staging"));
-            var reviewed = List.of(ConnectionOpenIntent.parse("server:internal:gateway"));
-            bookmarks.save("Operations", original);
-            var file = app.settingsFile.resolveSibling("workspace-bookmarks-v1.txt");
+            var store = new WorkspaceProfiles(app.settingsFile.getParent(), new SettingsJsonMapper());
+            var original = List.of("server:internal:staging");
+            var reviewed = List.of("server:internal:gateway");
+            var existing = new WorkspaceProfile(java.util.UUID.randomUUID(), "Operations", List.of(
+                    new WorkspaceProfile.Slot(java.util.UUID.randomUUID(), "Staging", original.getFirst())), List.of(), null);
+            store.replace(null, existing);
+            var file = app.settingsFile.resolveSibling("workspace-profiles-v1.json");
             byte[] before = Files.readAllBytes(file);
 
             app.open("gateway");
             await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Save Workspace Profiles…").doClick(0));
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Save Workspace…").doClick(0));
             enterName(app, "Operations");
 
-            var review = app.dialog("Review Workspace Bookmark");
+            var review = app.dialog("Review Workspace Profile");
             var preview = edt(() -> children(review).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
                     .findFirst().orElseThrow().getText());
-            assertThat(preview).contains("Included saved profiles:", "server:internal:gateway",
-                    "Previously saved profiles:", "server:internal:staging");
+            assertThat(preview).contains("Included sessions", "server:internal:gateway",
+                    "Previously saved sessions", "server:internal:staging");
             assertThat(edt(() -> review.getRootPane().getDefaultButton().getText())).isEqualTo("Cancel");
             app.answer(review, choice);
             if (choice.equals("Save With New Name…")) {
                 enterName(app, "Gateways");
-                app.answer(app.dialog("Review Workspace Bookmark"), "Save Bookmark");
+                app.answer(app.dialog("Review Workspace Profile"), "Save Workspace");
             }
             await(() -> app.frame.getOwnedWindows().length == 0 || java.util.Arrays.stream(app.frame.getOwnedWindows())
                     .noneMatch(java.awt.Window::isShowing));
 
-            assertThat(bookmarks.read().get("Operations")).isEqualTo(choice.equals("Replace") ? reviewed : original);
+            assertThat(references(store, "Operations")).isEqualTo(choice.equals("Replace") ? reviewed : original);
             if (choice.equals("Cancel")) assertThat(Files.readAllBytes(file)).isEqualTo(before);
-            if (choice.equals("Save With New Name…")) assertThat(bookmarks.read().get("Gateways")).isEqualTo(reviewed);
+            if (choice.equals("Save With New Name…")) assertThat(references(store, "Gateways")).isEqualTo(reviewed);
         }
     }
 
     private static void enterName(GuiWorkspaceFixture app, String name) throws Exception {
-        var dialog = app.dialog("Workspace Bookmark Name");
+        var dialog = app.dialog("Save Workspace");
         edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
                 .findFirst().orElseThrow().setText(name));
-        app.answer(dialog, "OK");
+        app.answer(dialog, "Review");
+    }
+
+    private static List<String> references(WorkspaceProfiles store, String name) throws Exception {
+        return store.read().profiles().stream().filter(profile -> profile.name().equals(name)).findFirst().orElseThrow()
+                .slots().stream().map(WorkspaceProfile.Slot::reference).toList();
     }
 }

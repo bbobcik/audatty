@@ -50,8 +50,8 @@ class MainMenuFactoryTest {
                 action("Named Tunnels"),
                 action("Omni-command"),
                 action("Find Across Sessions"),
-                action("Save Workspace Profiles"),
-                action("Restore Workspace Profiles"),
+                action("Save Workspace"),
+                action("Open Workspace"),
                 action("Application Preferences"),
                 action("Focus Connection Tree"),
                 action("Application log"),
@@ -69,7 +69,8 @@ class MainMenuFactoryTest {
                 action("Hold Shell"),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
                         action("Status bar"), action("Compact Mode"),
-                        action("Save Layout"), action("Restore Layout"), action("Session Toolbar")));
+                        action("Manage Workspace Profiles"), action("Save Workspace As"), action("Session Toolbar"), null,
+                        action("Reset Window Positions")));
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
