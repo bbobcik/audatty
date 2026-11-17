@@ -357,14 +357,11 @@ class TerminalSessionCoordinatorTest {
             var attemptField = TerminalSessionCoordinator.class.getDeclaredField("currentAttempt");
             attemptField.setAccessible(true);
             var oldAttempt = (SessionConnectionAttempt) attemptField.get(coordinator);
-            var cancel = TerminalSessionCoordinator.class.getDeclaredMethod("cancelTmuxProtection",
-                    SessionConnectionAttempt.class, Runnable.class);
-            cancel.setAccessible(true);
+            var timeoutField = TerminalSessionCoordinator.class.getDeclaredField("timeoutController");
+            timeoutField.setAccessible(true);
+            var timeoutController = (SessionTimeoutController) timeoutField.get(coordinator);
             var continuations = new AtomicInteger();
-            SwingUtilities.invokeAndWait(() -> {
-                try { cancel.invoke(coordinator, oldAttempt, (Runnable) continuations::incrementAndGet); }
-                catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
-            });
+            SwingUtilities.invokeAndWait(() -> timeoutController.cancelTmuxProtection(oldAttempt, continuations::incrementAndGet));
             Runnable oldCancellation = callbacks.poll(5, TimeUnit.SECONDS);
             assertThat(oldCancellation).isNotNull();
             oldListener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
@@ -376,17 +373,13 @@ class TerminalSessionCoordinatorTest {
             Runnable replacementArm = callbacks.poll(5, TimeUnit.SECONDS);
             assertThat(replacementArm).isNotNull();
             SwingUtilities.invokeAndWait(replacementArm);
-            var releaseInput = TerminalSessionCoordinator.class.getDeclaredMethod("setTimeoutInputBlocked",
-                    ShellTimeoutProtection.class, boolean.class);
-            releaseInput.setAccessible(true);
             SwingUtilities.invokeAndWait(() -> {
                 var warning = coordinator.shellTimeoutWarning();
                 var diagnostic = coordinator.shellTimeoutDiagnostic();
                 assertThat(coordinator.armedTmuxPanes()).isEqualTo(1);
                 timeoutReport(panel, "prompt;-;-;bash;1;60;900;default");
                 coordinator.holdShell();
-                try { releaseInput.invoke(coordinator, oldAttempt.timeoutProtection, false); }
-                catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                timeoutController.setTimeoutInputBlocked(oldAttempt.timeoutProtection, false);
                 assertThat(panel.emitPasteText("blocked paste")).isFalse();
                 assertThat(coordinator.replayInputSequence("blocked")).isFalse();
                 oldCancellation.run();
