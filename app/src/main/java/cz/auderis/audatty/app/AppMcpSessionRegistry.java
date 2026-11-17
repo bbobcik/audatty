@@ -68,7 +68,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     private volatile java.util.function.BiConsumer<McpStagedCommand.Request, McpStagedCommand.Result> stagePresenter;
 
     record DevJobTarget(String sessionId, cz.auderis.audatty.ssh.SshConnectionParameters parameters,
-                        String fingerprint, BooleanSupplier permitted) {}
+                        String fingerprint, BooleanSupplier permitted, BooleanSupplier receiptPermitted) {}
 
     DevJobTarget devJobTarget(String sessionId, McpClientIdentity client) {
         var state = visibleSession(sessionId);
@@ -88,8 +88,10 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 || !binding.account().equals(parameters.username())
                 || execution.environment() != ExecutionContext.Environment.DEVELOPMENT) return null;
         var current = coordinator.captureInputTarget();
+        var receiptPermit = permitSession(sessionId, client);
+        if (receiptPermit == null) return null;
         return new DevJobTarget(sessionId, parameters, binding.hostKey().identity().keyDetails().fingerprint(),
-                () -> grant.getAsBoolean() && current.getAsBoolean());
+                () -> grant.getAsBoolean() && current.getAsBoolean(), receiptPermit::isCurrent);
     }
 
     McpStagedCommandService stagedCommands() {

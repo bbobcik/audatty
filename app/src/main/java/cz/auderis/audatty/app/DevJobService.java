@@ -33,6 +33,10 @@ final class DevJobService {
         SshDevJobConnector.Channel open(cz.auderis.audatty.ssh.SshConnectionParameters parameters,
                                         String fingerprint, java.util.function.BooleanSupplier permitted) throws IOException;
     }
+    private static final long RETENTION_NANOS = TimeUnit.MINUTES.toNanos(10);
+    private final LinkedHashMap<String, Retained> receipts = new LinkedHashMap<>();
+    private record Retained(Result result, long issuedAt, McpClientIdentity client,
+                            AppMcpSessionRegistry.DevJobTarget target) {}
     private Instance active;
     private java.util.function.Consumer<String> operatorOpened = ignored -> {};
 
@@ -72,13 +76,21 @@ final class DevJobService {
         if (instance == null) return unavailable("CAPABILITY_DENIED");
         if (recipeId == null || !RECIPES.contains(recipeId)) return unavailable("RECIPE_UNAVAILABLE");
         State state = instance.latest().state();
-        if (instance.closed || instance.stopping || (state != State.READY && state != State.COMPLETED)) {
+        if (instance.closed || instance.stopping || (state != State.READY && state != State.COMPLETED && state != State.BLOCKED)) {
             return unavailable("JOB_SESSION_BUSY");
         }
         instance.operation = id();
+        instance.issuedAt = System.nanoTime();
         instance.stdout.setLength(0);
         instance.stderr.setLength(0);
         instance.exitStatus = null;
+        instance.stdoutBytes = 0;
+        instance.stderrBytes = 0;
+        instance.stdoutTruncated = false;
+        instance.stderrTruncated = false;
+        instance.countsFinal = false;
+        instance.runAdmitted = false;
+        instance.started = false;
         instance.record(State.RUNNING, "DISPATCHING");
         String sessionId = instance.target.sessionId();
         sessions.watches().register(sessionId, instance.operation,
@@ -89,9 +101,11 @@ final class DevJobService {
     }
 
     synchronized Result status(String operationId, McpClientIdentity client) {
-        if (active == null || active.client != client || !client.allowsControl()
-                || !active.target.permitted().getAsBoolean()) return unavailable("CAPABILITY_DENIED");
-        return active.results.getOrDefault(operationId, unavailable("OPERATION_UNAVAILABLE"));
+        expireReceipts();
+        var entry = receipts.get(operationId);
+        if (entry == null || entry.client() != client || !client.allowsControl()
+                || !entry.target().receiptPermitted().getAsBoolean()) return unavailable("OPERATION_UNAVAILABLE");
+        return entry.target().permitted().getAsBoolean() ? entry.result() : entry.result().withEvidence(null);
     }
 
     synchronized Result stop(String instanceId, McpClientIdentity client) {
@@ -119,12 +133,14 @@ final class DevJobService {
         var instance = active;
         var ref = new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(instance.target.sessionId(), instance.operation, "");
         evidence.register(ref, instance.client, instance.target.permitted());
-        var approved = evidence.approve(ref, preview.text(), instance.client, instance.exitStatus, false,
-                "SSH_DEV_JOB_PROTOCOL", "HIGH");
+        var approved = evidence.approve(ref, preview.text(), instance.client, instance.exitStatus,
+                instance.stdoutTruncated || instance.stderrTruncated || preview.text().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
+                < (instance.stdout + "\n[stderr]\n" + instance.stderr).getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
+                "SSH_DEV_JOB_PROTOCOL", "HIGH", instance.completedAt);
         approved.ifPresent(reference -> {
             var previous = instance.latest();
-            instance.results.put(instance.operation, new Result(instance.id, instance.operation,
-                    previous.state(), previous.reasonCode(), reference));
+            instance.latest = previous.withEvidence(reference);
+            retain(instance, instance.latest);
         });
         return approved.isPresent();
     }
@@ -141,9 +157,17 @@ final class DevJobService {
     }
 
     private void requestStop(Instance instance) {
+        requestStop(instance, "STOPPED");
+    }
+
+    private void requestStop(Instance instance, String reason) {
         if (instance.closed || instance.stopping) return;
         instance.stopping = true;
-        var request = instance.request("STOP", "", "");
+        instance.stopReason = reason;
+        boolean running = instance.latest().state() == State.RUNNING && instance.runAdmitted;
+        String stopId = running ? instance.operation : id();
+        instance.stopOperation = stopId;
+        var request = new SshDevJobProtocol.Request(SshDevJobProtocol.VERSION, instance.id, stopId, "STOP", "", "");
         if (instance.channel != null) Thread.startVirtualThread(() -> send(instance, request));
         CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() -> lost(instance));
     }
@@ -159,6 +183,13 @@ final class DevJobService {
             synchronized (this) {
                 if (instance.stopping || instance.closed) return;
                 instance.channel = channel;
+                CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS).execute(() -> {
+                    synchronized (this) {
+                        if (!instance.closed && instance.latest().state() == State.OPENING) {
+                            requestStop(instance, "RUNNER_READY_TIMEOUT");
+                        }
+                    }
+                });
             }
             channel.send(instance.request("HELLO", "", directory));
             while (accept(instance, channel.read())) {
@@ -172,51 +203,95 @@ final class DevJobService {
     }
 
     private synchronized boolean accept(Instance instance, SshDevJobProtocol.Event event) throws IOException {
-        if (instance.closed || !instance.target.permitted().getAsBoolean()) return false;
+        if (instance.closed) return false;
+        if (!instance.target.permitted().getAsBoolean() && !instance.stopping) requestStop(instance, "AUTHORITY_LOST");
         if (event.version() != SshDevJobProtocol.VERSION || !instance.id.equals(event.instanceId())
-                || !instance.operation.equals(event.operationId()) || event.sequence() != ++instance.sequence
-                || event.kind() == null) throw new IOException("Unexpected development job event");
+                || event.sequence() != ++instance.sequence || event.kind() == null) {
+            throw new IOException("Unexpected development job event");
+        }
+        if (event.kind() == SshDevJobProtocol.Kind.CANCELLED && instance.stopping
+                && event.operationId().equals(instance.stopOperation)
+                && !event.operationId().equals(instance.operation)) {
+            return false;
+        }
+        if (!instance.operation.equals(event.operationId())) throw new IOException("Unexpected development job operation");
         State previous = instance.latest().state();
         switch (event.kind()) {
             case READY -> {
-                if (previous != State.OPENING) throw new IOException("Unexpected READY event");
+                if (previous != State.OPENING || instance.stopping) throw new IOException("Unexpected READY event");
                 instance.record(State.READY, "READY");
             }
             case STARTED -> {
-                if (previous != State.RUNNING) throw new IOException("Unexpected STARTED event");
+                if (previous != State.RUNNING || !instance.runAdmitted || instance.started) throw new IOException("Unexpected STARTED event");
+                instance.started = true;
                 instance.record(State.RUNNING, "STARTED");
             }
             case STDOUT, STDERR -> {
-                if (previous != State.RUNNING || event.text() == null) throw new IOException("Unexpected output");
+                if (previous != State.RUNNING || !instance.started || event.text() == null) throw new IOException("Unexpected output");
                 instance.append(event.kind(), event.text());
             }
-            case COMPLETED -> {
-                if (previous != State.RUNNING || event.exitStatus() == null) throw new IOException("Unexpected completion");
-                instance.exitStatus = event.exitStatus();
-                instance.record(State.COMPLETED, event.exitStatus() == 0 ? "COMPLETED" : "COMMAND_FAILED");
-                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED, true);
-            }
-            case BLOCKED -> {
-                instance.record(State.BLOCKED, "OPERATOR_ATTENTION");
-                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.OPERATOR_ATTENTION, false);
-            }
-            case CANCELLED -> {
-                if (!instance.stopping) throw new IOException("Unexpected cancellation");
-                instance.record(State.STOPPED, "STOPPED");
-                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.CANCELLED, false);
-                instance.closed = true;
-                return false;
+            case COMPLETED, BLOCKED, CANCELLED -> {
+                if (previous != State.RUNNING || !instance.started || !event.hasFinalCounts()
+                        || (event.kind() == SshDevJobProtocol.Kind.COMPLETED) != (event.exitStatus() != null)) {
+                    throw new IOException("Invalid terminal development event");
+                }
+                if (event.kind() == SshDevJobProtocol.Kind.BLOCKED && !"UNSUPPORTED_INPUT".equals(event.cause())) {
+                    throw new IOException("Invalid development blocker");
+                }
+                if (event.kind() == SshDevJobProtocol.Kind.CANCELLED && !instance.stopping
+                        && !"DEADLINE_EXCEEDED".equals(event.cause())) throw new IOException("Unexpected cancellation");
+                instance.stdoutBytes = event.stdoutBytes();
+                instance.stderrBytes = event.stderrBytes();
+                instance.stdoutTruncated |= event.stdoutTruncated();
+                instance.stderrTruncated |= event.stderrTruncated();
+                instance.countsFinal = true;
+                instance.completedAt = java.time.Instant.now();
+                switch (event.kind()) {
+                    case COMPLETED -> {
+                        instance.exitStatus = event.exitStatus();
+                        instance.record(State.COMPLETED, event.exitStatus() == 0 ? "COMPLETED" : "COMMAND_FAILED");
+                        publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED, true);
+                    }
+                    case BLOCKED -> {
+                        instance.record(State.BLOCKED, "BLOCKED_UNSUPPORTED_INPUT");
+                        publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED, false);
+                    }
+                    case CANCELLED -> {
+                        instance.record(State.STOPPED, "DEADLINE_EXCEEDED".equals(event.cause())
+                                ? "DEADLINE_EXCEEDED" : instance.stopReason);
+                        publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.CANCELLED, false);
+                        instance.closed = true;
+                        return false;
+                    }
+                    default -> throw new IllegalStateException("Expected terminal frame");
+                }
             }
         }
         return true;
     }
 
     private void send(Instance instance, SshDevJobProtocol.Request request) {
+        var channel = instance.channel;
         try {
-            if ("STOP".equals(request.kind()) || instance.target.permitted().getAsBoolean()) {
-                instance.channel.send(request);
-            } else {
-                lost(instance);
+            synchronized (channel) {
+                if ("RUN".equals(request.kind())) {
+                    synchronized (this) {
+                        if (instance.closed || instance.stopping || !instance.target.permitted().getAsBoolean()) {
+                            if (!instance.closed && !instance.stopping) requestStop(instance, "AUTHORITY_LOST");
+                            return;
+                        }
+                        instance.runAdmitted = true;
+                        CompletableFuture.delayedExecutor(60, TimeUnit.SECONDS).execute(() -> {
+                            synchronized (this) {
+                                if (!instance.closed && instance.operation.equals(request.operationId())
+                                        && instance.latest().state() == State.RUNNING) {
+                                    requestStop(instance, "DEADLINE_EXCEEDED");
+                                }
+                            }
+                        });
+                    }
+                }
+                channel.send(request);
             }
         } catch (IOException | RuntimeException failure) {
             lost(instance);
@@ -242,10 +317,16 @@ final class DevJobService {
             if (instance.closed) return;
             instance.closed = true;
             State previous = instance.latest().state();
-            if (previous == State.RUNNING || previous == State.BLOCKED) {
-                instance.record(State.OUTCOME_UNKNOWN, "OUTCOME_UNKNOWN");
-                publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, false);
-            } else if (previous != State.COMPLETED) {
+            if (previous == State.RUNNING) {
+                if (instance.runAdmitted) {
+                    instance.record(State.OUTCOME_UNKNOWN, "OUTCOME_UNKNOWN");
+                    publishWatch(instance, cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, false);
+                } else {
+                    instance.record(State.UNAVAILABLE, "NOT_SENT");
+                }
+            } else if (previous == State.OPENING) {
+                instance.record(State.UNAVAILABLE, instance.stopping ? instance.stopReason : "RUNNER_UNAVAILABLE");
+            } else if (previous == State.READY) {
                 instance.record(State.STOPPED, "CHANNEL_CLOSED");
             }
             channel = instance.channel;
@@ -272,12 +353,37 @@ final class DevJobService {
         return new Result("", "", State.UNAVAILABLE, reason, null);
     }
 
-    private static final class Instance {
+    private void expireReceipts() {
+        long now = System.nanoTime();
+        receipts.values().removeIf(entry -> now - entry.issuedAt() >= RETENTION_NANOS);
+    }
+
+    private void retain(Instance instance, Result result) {
+        expireReceipts();
+        var previous = receipts.get(result.operationId());
+        long issuedAt = previous == null ? instance.issuedAt : previous.issuedAt();
+        if (System.nanoTime() - issuedAt >= RETENTION_NANOS) return;
+        receipts.put(result.operationId(), new Retained(result, issuedAt, instance.client, instance.target));
+        while (receipts.size() > 32) receipts.pollFirstEntry();
+    }
+
+    private final class Instance {
         final String id = id();
         final AppMcpSessionRegistry.DevJobTarget target;
         final McpClientIdentity client;
-        final LinkedHashMap<String, Result> results = new LinkedHashMap<>();
+        Result latest;
         String operation = id();
+        long issuedAt = System.nanoTime();
+        String stopOperation;
+        String stopReason;
+        boolean runAdmitted;
+        boolean started;
+        long stdoutBytes;
+        long stderrBytes;
+        boolean stdoutTruncated;
+        boolean stderrTruncated;
+        boolean countsFinal;
+        java.time.Instant completedAt;
         long sequence;
         boolean stopping;
         boolean closed;
@@ -291,21 +397,31 @@ final class DevJobService {
             this.client = client;
         }
 
-        Result latest() { return results.get(operation); }
+        Result latest() { return latest; }
 
         void record(State state, String reason) {
-            results.put(operation, new Result(id, operation, state, reason, null));
-            while (results.size() > 32) results.pollFirstEntry();
+            latest = new Result(id, operation, state, reason, null, exitStatus, stdoutBytes, stderrBytes,
+                    stdoutTruncated, stderrTruncated, countsFinal);
+            retain(this, latest);
             log.info("MCP development job instanceId={} operationId={} reason={}", id, operation, reason);
         }
 
         void append(SshDevJobProtocol.Kind kind, String text) {
             var output = kind == SshDevJobProtocol.Kind.STDOUT ? stdout : stderr;
-            if (output.length() < 8192) {
-                String bounded = McpCommandEvidenceService.bound(output + text);
-                output.setLength(0);
-                output.append(bounded);
+            String candidate = output + text;
+            String bounded = McpCommandEvidenceService.bound(candidate);
+            boolean truncated = bounded.length() != candidate.length();
+            long bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+            if (kind == SshDevJobProtocol.Kind.STDOUT) {
+                stdoutBytes += bytes;
+                stdoutTruncated |= truncated;
+            } else {
+                stderrBytes += bytes;
+                stderrTruncated |= truncated;
             }
+            output.setLength(0);
+            output.append(bounded);
+            record(State.RUNNING, "STARTED");
         }
 
         SshDevJobProtocol.Request request(String kind, String recipe, String directory) {

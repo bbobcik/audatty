@@ -41,7 +41,7 @@ class SshDevJobIntegrationTest {
                     .copy("prepare.sh", "/opt/audatty-dev/prepare.sh")
                     .copy("test.sh", "/opt/audatty-dev/test.sh")
                     .copy("authorized_keys", "/home/fixture/.ssh/authorized_keys")
-                    .run("chown -R fixture:fixture /home/fixture && chmod 700 /home/fixture/.ssh"
+                    .run("chown -R fixture:fixture /home/fixture /opt/audatty-dev/workspace/sub && chmod 700 /home/fixture/.ssh"
                             + " && chmod 600 /home/fixture/.ssh/authorized_keys")
                     .cmd("/usr/sbin/sshd", "-D", "-e", "-o", "PubkeyAcceptedAlgorithms=+ssh-rsa")
                     .build())).withExposedPorts(22).waitingFor(Wait.forListeningPort());
@@ -87,6 +87,22 @@ class SshDevJobIntegrationTest {
                     assertThat(event.kind()).isEqualTo(Kind.STDERR);
                     assertThat(event.text()).contains("fixture diagnostic");
                 });
+                assertThat(second.getLast().hasFinalCounts()).isTrue();
+                assertThat(second.getLast().stderrBytes()).isPositive();
+                job.send(request("repeat", "RUN", "fixture-test", ""));
+                var repeated = completion(job);
+                assertThat(repeated.getLast().exitStatus()).isZero();
+                assertThat(repeated.stream().filter(event -> event.kind() == Kind.STDOUT).map(Event::text))
+                        .anyMatch(text -> text.contains("/opt/audatty-dev/workspace/sub"));
+                assertThat(SERVER.execInContainer("cat", "/opt/audatty-dev/workspace/sub/.fixture-workspace-marker")
+                        .getStdout()).contains("fixture-workspace");
+                assertThat(SERVER.execInContainer("touch", "/opt/audatty-dev/workspace/sub/.fixture-input-unavailable")
+                        .getExitCode()).isZero();
+                job.send(request("blocked", "RUN", "fixture-test", ""));
+                var blocked = completion(job).getLast();
+                assertThat(blocked.kind()).isEqualTo(Kind.BLOCKED);
+                assertThat(blocked.exitStatus()).isNull();
+                assertThat(blocked.cause()).isEqualTo("UNSUPPORTED_INPUT");
                 human.write("history -s human-after; history -w\r".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 var saved = SERVER.execInContainer("sh", "-c",
                         "for step in 1 2 3 4 5; do grep -q '^human-after$' /home/fixture/.bash_history && exit 0; sleep 0.2; done; exit 1");
@@ -98,7 +114,7 @@ class SshDevJobIntegrationTest {
     }
 
     private static Request request(String id, String kind, String recipe, String directory) {
-        return new Request(1, "fixture", id, kind, recipe, directory);
+        return new Request(2, "fixture", id, kind, recipe, directory);
     }
 
     private static List<Event> completion(SshDevJobConnector.Channel job) throws Exception {
@@ -106,7 +122,7 @@ class SshDevJobIntegrationTest {
         while (events.size() < 40) {
             var event = job.read();
             events.add(event);
-            if (event.kind() == Kind.COMPLETED) return events;
+            if (event.kind() == Kind.COMPLETED || event.kind() == Kind.BLOCKED) return events;
         }
         throw new AssertionError("No final fixture frame arrived");
     }
