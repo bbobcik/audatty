@@ -11,8 +11,6 @@ import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import com.google.inject.Singleton;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
-import cz.auderis.audatty.app.semantic.SessionSemanticProvenance;
-import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSource;
 import cz.auderis.audatty.mcp.api.McpActiveSessionSummary;
@@ -26,7 +24,6 @@ import cz.auderis.audatty.mcp.api.McpTerminalHealth;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import lombok.extern.slf4j.Slf4j;
-
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -45,7 +42,7 @@ import java.util.function.BooleanSupplier;
 @Slf4j
 public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
-    private final Map<String, SessionState> sessions = new ConcurrentHashMap<>();
+    private final Map<String, RegisteredMcpSession> sessions = new ConcurrentHashMap<>();
     private final Object controlLock = new Object();
     private final McpWatchService watches = new McpWatchService(java.time.Clock.systemUTC());
 
@@ -236,7 +233,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     public void register(String sessionId, String savedServerId, String title, String remoteHost, int remotePort, String username) {
         remove(sessionId);
         var profile = authority.currentProfile(savedServerId);
-        sessions.put(sessionId, new SessionState(
+        sessions.put(sessionId, new RegisteredMcpSession(
                 sessionId,
                 savedServerId,
                 title,
@@ -268,7 +265,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return authority.permit(visibleProfile(profileId), client);
     }
 
-    private AppMcpProfileAuthority.Profile visibleProfile(SessionState state) {
+    private AppMcpProfileAuthority.Profile visibleProfile(RegisteredMcpSession state) {
         if (state == null) {
             return null;
         }
@@ -278,8 +275,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 ? profile : null;
     }
 
-    private SessionState visibleSession(String sessionId) {
-        SessionState state = sessions.get(normalize(sessionId));
+    private RegisteredMcpSession visibleSession(String sessionId) {
+        RegisteredMcpSession state = sessions.get(normalize(sessionId));
         return visibleProfile(state) == null ? null : state;
     }
 
@@ -446,7 +443,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     public McpTerminalInputResult runCommand(String sessionId, McpClientIdentity client, String command) {
         String safeCommand = command == null ? "" : command;
         String safeSessionId = normalize(sessionId);
-        SessionState state = visibleSession(safeSessionId);
+        RegisteredMcpSession state = visibleSession(safeSessionId);
         if (state == null) {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
@@ -489,7 +486,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     public McpTerminalInputResult sendText(String sessionId, McpClientIdentity client, String text) {
         String safeSessionId = normalize(sessionId);
         String safeClientId = client == null ? "" : client.id();
-        SessionState state = visibleSession(safeSessionId);
+        RegisteredMcpSession state = visibleSession(safeSessionId);
         if (state == null) {
             log.warn("MCP terminal text rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
@@ -508,12 +505,12 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return new McpTerminalInputResult(emitted, emitted ? "SENT" : "NOT_CONNECTED", safeSessionId, safeText.length(), byteCount);
     }
 
-    private String terminalDenial(SessionState state, boolean staged, BooleanSupplier grant) {
+    private String terminalDenial(RegisteredMcpSession state, boolean staged, BooleanSupplier grant) {
         var profile = visibleProfile(state);
         return profile == null ? "CONTROL_GRANT_REQUIRED" : McpTerminalInputPolicy.denial(profile.target().preset(), staged, grant);
     }
 
-    private McpTerminalInputResult directInputDenial(SessionState state, BooleanSupplier grant) {
+    private McpTerminalInputResult directInputDenial(RegisteredMcpSession state, BooleanSupplier grant) {
         String reason = terminalDenial(state, false, grant);
         if (reason.isEmpty()) return null;
         return inputDenial(state.sessionId(), reason, McpTerminalInputPolicy.REVIEW_REQUIRED.equals(reason)
@@ -578,7 +575,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      */
     public McpTerminalInputResult sendPaste(String sessionId, McpClientIdentity client, String text) {
         String safeSessionId = normalize(sessionId);
-        SessionState state = visibleSession(safeSessionId);
+        RegisteredMcpSession state = visibleSession(safeSessionId);
         if (state == null) {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
@@ -596,7 +593,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Waits for wait for command state and returns a bounded result.
      */
-    private McpCommandReceiptStore.Receipt issueCommandReceipt(SessionState state, String operationId,
+    private McpCommandReceiptStore.Receipt issueCommandReceipt(RegisteredMcpSession state, String operationId,
                                                               McpClientIdentity client) {
         var permit = permitSession(state.sessionId(), client);
         if (permit == null) return null;
@@ -624,16 +621,12 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      * Handles the semantic snapshot operation.
      */
     public McpSessionSemanticSnapshot semanticSnapshot(String sessionId) {
-        SessionState state = visibleSession(sessionId);
+        RegisteredMcpSession state = visibleSession(sessionId);
         if (state == null) {
             log.warn("MCP semantic snapshot requested for unknown sessionId={}", sessionId);
             return McpSessionSemanticSnapshot.unknown(Instant.now(clock));
         }
         return state.semanticSnapshot(Instant.now(clock));
-    }
-
-    private String confidence(String value) {
-        return value == null || value.isBlank() ? "LOW" : value;
     }
 
     /**
@@ -656,7 +649,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         String expected = normalize(desiredState).toUpperCase(java.util.Locale.ROOT);
         long deadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMillis));
         while (System.nanoTime() < deadlineNanos) {
-            SessionState state = visibleSession(safeSessionId);
+            RegisteredMcpSession state = visibleSession(safeSessionId);
             if (state == null) {
                 return new McpSessionOperationResult(false, "SESSION_NOT_FOUND", "", safeSessionId, "", "");
             }
@@ -666,7 +659,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             }
             sleepBriefly();
         }
-        SessionState state = visibleSession(safeSessionId);
+        RegisteredMcpSession state = visibleSession(safeSessionId);
         return new McpSessionOperationResult(
                 false,
                 state == null ? "SESSION_NOT_FOUND" : "TIMEOUT",
@@ -686,7 +679,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      */
     public McpSessionOperationResult selected(String sessionId) {
         String safeSessionId = normalize(sessionId);
-        SessionState state = visibleSession(safeSessionId);
+        RegisteredMcpSession state = visibleSession(safeSessionId);
         return new McpSessionOperationResult(
                 state != null,
                 state == null ? "SESSION_NOT_FOUND" : "SELECTED",
@@ -702,7 +695,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     public McpTerminalInputResult sendKeys(String sessionId, McpClientIdentity client, List<String> keyNames) {
         String safeSessionId = normalize(sessionId);
         String safeClientId = client == null ? "" : client.id();
-        SessionState state = visibleSession(safeSessionId);
+        RegisteredMcpSession state = visibleSession(safeSessionId);
         if (state == null) {
             log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=SESSION_NOT_FOUND", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
@@ -729,7 +722,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         return sessions.values()
                        .stream()
                        .filter(state -> visibleProfile(state) != null)
-                       .sorted(Comparator.comparing(SessionState::sessionStartTimestamp))
+                       .sorted(Comparator.comparing(RegisteredMcpSession::sessionStartTimestamp))
                        .map(state -> state.toSummary(now))
                        .toList();
     }
@@ -751,7 +744,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      */
     public McpSessionDiagnostics connectionDiagnostics(String sessionId) {
         McpSessionSemanticSnapshot snapshot = semanticSnapshot(sessionId);
-        SessionState state = visibleSession(snapshot.sessionId());
+        RegisteredMcpSession state = visibleSession(snapshot.sessionId());
         List<McpSessionDiagnostics.RouteStep> routeSteps = List.of();
         if (state != null && state.semanticStateSource() != null) {
             var appSnapshot = state.semanticStateSource().snapshot();
@@ -800,499 +793,5 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 snapshot.mouseMode(),
                 snapshot.parserPluginId(),
                 snapshot.recentTerminalEventTypes());
-    }
-
-    /**
-     * Carries session state data across desktop application boundaries.
-     */
-    private record SessionState(
-            String sessionId,
-            String savedServerId,
-            String title,
-            String remoteHost,
-            int remotePort,
-            String username,
-            Instant sessionStartTimestamp,
-            String connectionState,
-            Object profileIdentity,
-            boolean selected,
-            boolean alternateScreen,
-            boolean specialKeyMode,
-            SessionSemanticStateSource semanticStateSource,
-            McpTerminalInputTarget terminalInputTarget
-    ) {
-
-        /**
-         * Coordinates the with status helper behavior for the surrounding workflow.
-         */
-        SessionState withStatus(String state, boolean alternate, boolean specialKeys) {
-            return new SessionState(
-                    sessionId,
-                    savedServerId,
-                    title,
-                    remoteHost,
-                    remotePort,
-                    username,
-                    sessionStartTimestamp,
-                    state,
-                    profileIdentity,
-                    selected,
-                    alternate,
-                    specialKeys,
-                    semanticStateSource,
-                    terminalInputTarget);
-        }
-
-        /**
-         * Coordinates the with selected helper behavior for the surrounding workflow.
-         */
-        SessionState withSelected(boolean selected) {
-            return new SessionState(
-                    sessionId,
-                    savedServerId,
-                    title,
-                    remoteHost,
-                    remotePort,
-                    username,
-                    sessionStartTimestamp,
-                    connectionState,
-                    profileIdentity,
-                    selected,
-                    alternateScreen,
-                    specialKeyMode,
-                    semanticStateSource,
-                    terminalInputTarget);
-        }
-
-        /**
-         * Coordinates the with semantic state source helper behavior for the surrounding workflow.
-         */
-        SessionState withSemanticStateSource(SessionSemanticStateSource semanticStateSource) {
-            return new SessionState(
-                    sessionId,
-                    savedServerId,
-                    title,
-                    remoteHost,
-                    remotePort,
-                    username,
-                    sessionStartTimestamp,
-                    connectionState,
-                    profileIdentity,
-                    selected,
-                    alternateScreen,
-                    specialKeyMode,
-                    semanticStateSource,
-                    terminalInputTarget);
-        }
-
-        /**
-         * Coordinates the with terminal input target helper behavior for the surrounding workflow.
-         */
-        SessionState withTerminalInputTarget(McpTerminalInputTarget terminalInputTarget) {
-            return new SessionState(
-                    sessionId,
-                    savedServerId,
-                    title,
-                    remoteHost,
-                    remotePort,
-                    username,
-                    sessionStartTimestamp,
-                    connectionState,
-                    profileIdentity,
-                    selected,
-                    alternateScreen,
-                    specialKeyMode,
-                    semanticStateSource,
-                    terminalInputTarget);
-        }
-
-        /**
-         * Converts the current state into the to summary representation.
-         */
-        McpActiveSessionSummary toSummary(Instant now) {
-            return new McpActiveSessionSummary(
-                    sessionId,
-                    savedServerId,
-                    title,
-                    connectionState,
-                    Duration.between(sessionStartTimestamp, now)
-                            .toMillis(),
-                    sessionStartTimestamp,
-                    selected,
-                    alternateScreen,
-                    specialKeyMode,
-                    remoteHost,
-                    remotePort,
-                    username,
-                    semanticSnapshot(now));
-        }
-
-        /**
-         * Coordinates the semantic snapshot helper behavior for the surrounding workflow.
-         */
-        private McpSessionSemanticSnapshot semanticSnapshot(Instant now) {
-            if (semanticStateSource == null) {
-                return summarySemanticSnapshot(now);
-            }
-            SessionSemanticSnapshot snapshot = semanticStateSource.snapshot();
-            return new McpSessionSemanticSnapshot(
-                    snapshot.identity()
-                            .map(identity -> identity.sessionId())
-                            .orElse(""),
-                    snapshot.identity()
-                            .map(identity -> identity.savedServerId())
-                            .orElse(""),
-                    snapshot.identity()
-                            .map(identity -> identity.title())
-                            .orElse(""),
-                    snapshot.identity()
-                            .map(identity -> identity.remoteHost())
-                            .orElse(""),
-                    snapshot.identity()
-                            .map(identity -> identity.remotePort())
-                            .orElse(0),
-                    snapshot.identity()
-                            .map(identity -> identity.username())
-                            .orElse(""),
-                    snapshot.identityProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.identityProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.identityProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.sessionStartedAt()
-                            .orElse(null),
-                    snapshot.selected()
-                            .orElse(null),
-                    snapshot.lastActivityAt()
-                            .orElse(null),
-                    snapshot.runtimeProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.runtimeProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.runtimeProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.connectionState()
-                            .orElse(""),
-                    snapshot.connectionStateProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.connectionStateProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.connectionStateProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.shellState()
-                            .name(),
-                    snapshot.shellStateProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.shellStateProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.shellStateProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.lastExitStatus()
-                            .orElse(null),
-                    snapshot.lastExitStatusProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.lastExitStatusProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.lastExitStatusProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.path())
-                            .orElse(""),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.host())
-                            .orElse(""),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.expectedHost())
-                            .orElse(""),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.hostMismatch())
-                            .orElse(false),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.provenance()
-                                                                     .source())
-                            .orElse(""),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.provenance()
-                                                                     .confidence()
-                                                                     .name())
-                            .orElse(""),
-                    snapshot.currentDirectory()
-                            .map(currentDirectory -> currentDirectory.provenance()
-                                                                     .observedAt())
-                            .orElse(null),
-                    snapshot.terminalFeatures()
-                            .focusReporting(),
-                    snapshot.terminalFeatures()
-                            .cursorShape(),
-                    snapshot.terminalFeatures()
-                            .bracketedPaste(),
-                    snapshot.terminalFeatures()
-                            .synchronizedOutput(),
-                    snapshot.terminalFeatures()
-                            .mouseMode(),
-                    snapshot.terminalSize()
-                            .map(size -> size.columns())
-                            .orElse(null),
-                    snapshot.terminalSize()
-                            .map(size -> size.rows())
-                            .orElse(null),
-                    snapshot.terminalSizeProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.terminalSizeProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.terminalSizeProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.terminalFocused()
-                            .orElse(null),
-                    snapshot.terminalFocusProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.terminalFocusProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.terminalFocusProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.alternateScreen()
-                            .orElse(null),
-                    snapshot.alternateScreenProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.alternateScreenProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.alternateScreenProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.specialKeysSentToServer()
-                            .orElse(null),
-                    snapshot.specialKeyModeProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.specialKeyModeProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.specialKeyModeProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.parserPluginId()
-                            .orElse(""),
-                    snapshot.parserPluginProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.parserPluginProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.parserPluginProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.terminalIdentity()
-                            .map(identity -> identity.term())
-                            .orElse(""),
-                    snapshot.terminalIdentity()
-                            .map(identity -> identity.environmentVariableNames())
-                            .orElse(List.of()),
-                    snapshot.terminalIdentity()
-                            .map(identity -> identity.provenance()
-                                                     .source())
-                            .orElse(""),
-                    snapshot.terminalIdentity()
-                            .map(identity -> identity.provenance()
-                                                     .confidence()
-                                                     .name())
-                            .orElse(""),
-                    snapshot.terminalIdentity()
-                            .map(identity -> identity.provenance()
-                                                     .observedAt())
-                            .orElse(null),
-                    snapshot.featurePolicy()
-                            .map(policy -> policy.pastePolicy())
-                            .orElse(""),
-                    snapshot.featurePolicy()
-                            .map(policy -> policy.remoteClipboardPolicy())
-                            .orElse(""),
-                    snapshot.featurePolicy()
-                            .map(policy -> policy.hyperlinkPolicy())
-                            .orElse(""),
-                    snapshot.featurePolicy()
-                            .map(policy -> policy.inlineGraphicsPolicy())
-                            .orElse(""),
-                    snapshot.featurePolicyProvenance()
-                            .map(SessionSemanticProvenance::source)
-                            .orElse(""),
-                    snapshot.featurePolicyProvenance()
-                            .map(provenance -> provenance.confidence()
-                                                         .name())
-                            .orElse(""),
-                    snapshot.featurePolicyProvenance()
-                            .map(SessionSemanticProvenance::observedAt)
-                            .orElse(null),
-                    snapshot.updatedAt(),
-                    snapshot.discrepancies()
-                            .size(),
-                    snapshot.discrepancies()
-                            .stream()
-                            .map(discrepancy -> discrepancy.type())
-                            .distinct()
-                            .toList(),
-                    snapshot.recentTerminalEvents()
-                            .size(),
-                    snapshot.recentTerminalEvents()
-                            .stream()
-                            .map(event -> event.type()
-                                               .name())
-                            .distinct()
-                            .toList(),
-                    snapshot.recentHyperlinkRanges()
-                            .size(),
-                    snapshot.recentHyperlinkRanges()
-                            .stream()
-                            .map(range -> range.uriScheme())
-                            .filter(scheme -> !scheme.isBlank())
-                            .distinct()
-                            .toList(),
-                    snapshot.recentCommandTranscript()
-                            .size(),
-                    (int) snapshot.recentCommandTranscript()
-                                  .stream()
-                                  .filter(entry -> entry.failed())
-                                  .count(),
-                    snapshot.recentHeuristicObservations()
-                            .size(),
-                    snapshot.recentHeuristicObservations()
-                            .stream()
-                            .map(observation -> observation.kind())
-                            .distinct()
-                            .toList(),
-                    snapshot.recentLocalActivities()
-                            .size(),
-                    snapshot.recentLocalActivities()
-                            .stream()
-                            .map(activity -> activity.type()
-                                                     .name())
-                            .distinct()
-                            .toList());
-        }
-
-        /**
-         * Coordinates the summary semantic snapshot helper behavior for the surrounding workflow.
-         */
-        private McpSessionSemanticSnapshot summarySemanticSnapshot(Instant now) {
-            return new McpSessionSemanticSnapshot(
-                    sessionId,
-                    savedServerId,
-                    title,
-                    remoteHost,
-                    remotePort,
-                    username,
-                    "app-session",
-                    "HIGH",
-                    sessionStartTimestamp,
-                    sessionStartTimestamp,
-                    selected,
-                    sessionStartTimestamp,
-                    "app-session",
-                    "HIGH",
-                    now,
-                    connectionState,
-                    "app-session",
-                    "HIGH",
-                    now,
-                    "UNKNOWN",
-                    "",
-                    "",
-                    null,
-                    null,
-                    "",
-                    "",
-                    null,
-                    "",
-                    "",
-                    remoteHost,
-                    false,
-                    "",
-                    "",
-                    null,
-                    false,
-                    "DEFAULT",
-                    false,
-                    false,
-                    "NONE",
-                    null,
-                    null,
-                    "",
-                    "",
-                    null,
-                    null,
-                    "",
-                    "",
-                    null,
-                    alternateScreen,
-                    "app-session",
-                    "HIGH",
-                    now,
-                    specialKeyMode,
-                    "app-session",
-                    "HIGH",
-                    now,
-                    "",
-                    "",
-                    "",
-                    null,
-                    "",
-                    List.of(),
-                    "",
-                    "",
-                    null,
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    "",
-                    null,
-                    now,
-                    0,
-                    List.of(),
-                    0,
-                    List.of(),
-                    0,
-                    List.of(),
-                    0,
-                    0,
-                    0,
-                    List.of(),
-                    0,
-                    List.of());
-        }
     }
 }
