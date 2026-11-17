@@ -4,7 +4,6 @@ import com.google.inject.Inject;
 import com.google.inject.Singleton;
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.app.mcp.DevJobAccess;
-import cz.auderis.audatty.app.mcp.EvidenceText;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpDevJob.OpenRequest;
 import cz.auderis.audatty.mcp.api.McpDevJob.Result;
@@ -97,14 +96,8 @@ final class DevJobService implements DevJobAccess {
         }
         instance.operation = id();
         instance.issuedAt = System.nanoTime();
-        instance.stdout.setLength(0);
-        instance.stderr.setLength(0);
+        instance.output = new DevJobOutput();
         instance.exitStatus = null;
-        instance.stdoutBytes = 0;
-        instance.stderrBytes = 0;
-        instance.stdoutTruncated = false;
-        instance.stderrTruncated = false;
-        instance.countsFinal = false;
         instance.runAdmitted = false;
         instance.started = false;
         instance.record(State.RUNNING, "DISPATCHING");
@@ -138,8 +131,7 @@ final class DevJobService implements DevJobAccess {
     synchronized Preview operatorPreview(String instanceId) {
         if (active == null || !active.id.equals(instanceId) || active.latest().state() != State.COMPLETED
                 || !active.target.permitted().getAsBoolean()) return null;
-        var output = EvidenceText.bound(active.stdout + "\n[stderr]\n" + active.stderr);
-        return new Preview(active.id, active.operation, output);
+        return new Preview(active.id, active.operation, active.output.preview());
     }
 
     synchronized boolean approve(Preview preview) {
@@ -149,8 +141,7 @@ final class DevJobService implements DevJobAccess {
         var ref = new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(instance.target.sessionId(), instance.operation, "");
         sessions.registerOperationEvidence(ref, instance.client, instance.target.permitted());
         var approved = sessions.approveEvidence(ref, preview.text(), instance.client, instance.exitStatus,
-                instance.stdoutTruncated || instance.stderrTruncated || preview.text().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
-                < (instance.stdout + "\n[stderr]\n" + instance.stderr).getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
+                instance.output.truncated(preview.text()),
                 "SSH_DEV_JOB_PROTOCOL", "HIGH", instance.completedAt);
         approved.ifPresent(reference -> {
             var previous = instance.latest();
@@ -243,7 +234,8 @@ final class DevJobService implements DevJobAccess {
             }
             case STDOUT, STDERR -> {
                 if (previous != State.RUNNING || !instance.started || event.text() == null) throw new IOException("Unexpected output");
-                instance.append(event.kind(), event.text());
+                instance.output.append(event.kind(), event.text());
+                instance.record(State.RUNNING, "STARTED");
             }
             case COMPLETED, BLOCKED, CANCELLED -> {
                 if (previous != State.RUNNING || !instance.started || !event.hasFinalCounts()
@@ -255,11 +247,7 @@ final class DevJobService implements DevJobAccess {
                 }
                 if (event.kind() == SshDevJobProtocol.Kind.CANCELLED && !instance.stopping
                         && !"DEADLINE_EXCEEDED".equals(event.cause())) throw new IOException("Unexpected cancellation");
-                instance.stdoutBytes = event.stdoutBytes();
-                instance.stderrBytes = event.stderrBytes();
-                instance.stdoutTruncated |= event.stdoutTruncated();
-                instance.stderrTruncated |= event.stderrTruncated();
-                instance.countsFinal = true;
+                instance.output.finish(event);
                 instance.completedAt = java.time.Instant.now();
                 switch (event.kind()) {
                     case COMPLETED -> {
@@ -393,18 +381,12 @@ final class DevJobService implements DevJobAccess {
         String stopReason;
         boolean runAdmitted;
         boolean started;
-        long stdoutBytes;
-        long stderrBytes;
-        boolean stdoutTruncated;
-        boolean stderrTruncated;
-        boolean countsFinal;
         java.time.Instant completedAt;
         long sequence;
         boolean stopping;
         boolean closed;
         volatile SshDevJobConnector.Channel channel;
-        final StringBuilder stdout = new StringBuilder();
-        final StringBuilder stderr = new StringBuilder();
+        DevJobOutput output = new DevJobOutput();
         Integer exitStatus;
 
         Instance(AppMcpSessionRegistry.DevJobTarget target, McpClientIdentity client) {
@@ -415,28 +397,10 @@ final class DevJobService implements DevJobAccess {
         Result latest() { return latest; }
 
         void record(State state, String reason) {
-            latest = new Result(id, operation, state, reason, null, exitStatus, stdoutBytes, stderrBytes,
-                    stdoutTruncated, stderrTruncated, countsFinal);
+            latest = new Result(id, operation, state, reason, null, exitStatus, output.stdoutBytes(), output.stderrBytes(),
+                    output.stdoutTruncated(), output.stderrTruncated(), output.countsFinal());
             retain(this, latest);
             log.info("MCP development job instanceId={} operationId={} reason={}", id, operation, reason);
-        }
-
-        void append(SshDevJobProtocol.Kind kind, String text) {
-            var output = kind == SshDevJobProtocol.Kind.STDOUT ? stdout : stderr;
-            String candidate = output + text;
-            String bounded = EvidenceText.bound(candidate);
-            boolean truncated = bounded.length() != candidate.length();
-            long bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-            if (kind == SshDevJobProtocol.Kind.STDOUT) {
-                stdoutBytes += bytes;
-                stdoutTruncated |= truncated;
-            } else {
-                stderrBytes += bytes;
-                stderrTruncated |= truncated;
-            }
-            output.setLength(0);
-            output.append(bounded);
-            record(State.RUNNING, "STARTED");
         }
 
         SshDevJobProtocol.Request request(String kind, String recipe, String directory) {
