@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.sftp.SftpAppearances;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.gui.sftp.SftpSessionTarget;
 import cz.auderis.audatty.app.gui.sftp.SftpTransferDialog;

@@ -1,7 +1,9 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.connection.ConnectionTagChips;
-
+import cz.auderis.audatty.app.gui.connection.NodeIcon;
+import cz.auderis.audatty.app.gui.connection.NodeIconKind;
+import cz.auderis.audatty.app.gui.connection.ConnectionProfileAppearance;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
@@ -48,7 +50,7 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
             setIcon(new NodeIcon(NEUTRAL_ICON, NodeIconKind.GROUP));
         } else if (userObject instanceof ServerNode server) {
             var classification = environment.apply(server);
-            setIcon(profileIcon(classification));
+            setIcon(ConnectionProfileAppearance.icon(classification));
             details = switch (classification) {
                 case PRODUCTION -> "Production";
                 case TEST -> "Test";
@@ -81,19 +83,6 @@ final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         }
         setToolTipText(details.isEmpty() ? null : details);
         return component;
-    }
-
-    static Icon profileIcon(ExecutionContext.Environment environment) {
-        return new NodeIcon(profileColor(environment), NodeIconKind.SERVER);
-    }
-
-    static Color profileColor(ExecutionContext.Environment environment) {
-        return switch (environment) {
-            case PRODUCTION -> new Color(200, 66, 57);
-            case TEST -> new Color(180, 122, 31);
-            case DEVELOPMENT -> new Color(32, 132, 130);
-            case UNSPECIFIED -> NEUTRAL_ICON;
-        };
     }
 
     private static Icon beside(Icon first, Icon second) {

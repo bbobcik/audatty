@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import javax.swing.Icon;
 import java.awt.Color;
@@ -8,7 +8,7 @@ import java.awt.Graphics;
 /**
  * Provides node icon behavior for desktop application code.
  */
-record NodeIcon(Color color, NodeIconKind kind) implements Icon {
+public record NodeIcon(Color color, NodeIconKind kind) implements Icon {
 
     /**
      * {@inheritDoc}

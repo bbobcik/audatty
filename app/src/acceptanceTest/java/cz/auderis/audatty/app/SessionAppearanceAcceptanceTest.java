@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.NodeIcon;
+import cz.auderis.audatty.app.gui.connection.NodeIconKind;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.SavedServerProfile;

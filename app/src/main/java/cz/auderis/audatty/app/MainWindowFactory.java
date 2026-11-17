@@ -15,6 +15,7 @@ import cz.auderis.audatty.app.gui.session.InputTargetControl;
 import cz.auderis.audatty.app.gui.session.CommandEditorDialog;
 import cz.auderis.audatty.app.gui.session.SessionSearchDialog;
 import cz.auderis.audatty.app.gui.session.SwingSessionLifecycleDelegate;
+import cz.auderis.audatty.app.gui.sftp.SftpAppearances;
 import cz.auderis.audatty.app.gui.workspace.WorkspaceArrangementController;
 
 import cz.auderis.audatty.app.gui.session.SessionInspector;

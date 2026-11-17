@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.NodeIcon;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
