@@ -161,7 +161,7 @@ interface SftpFileSystem extends AutoCloseable {
                 String name = entry.getFilename();
                 if (name.equals(".") || name.equals("..")) continue;
                 String path = directory.endsWith("/") ? directory + name : directory + "/" + name;
-                entries.add(ApacheMinaSftpTransferService.fileEntry(name, path, entry.getAttributes()));
+                entries.add(MinaSftpFileEntry.from(name, path, entry.getAttributes(), null));
             }
             entries.sort(SftpFileEntry.DIRECTORY_ORDER);
             return entries;
@@ -170,7 +170,7 @@ interface SftpFileSystem extends AutoCloseable {
         @Override public Version stat(String path) throws IOException {
             try {
                 var attrs = client.lstat(path);
-                var entry = ApacheMinaSftpTransferService.fileEntry(name(path), path, attrs);
+                var entry = MinaSftpFileEntry.from(name(path), path, attrs, null);
                 var flags = attrs.getFlags();
                 boolean ids = flags.contains(SftpClient.Attribute.UidGid);
                 boolean names = flags.contains(SftpClient.Attribute.OwnerGroup);

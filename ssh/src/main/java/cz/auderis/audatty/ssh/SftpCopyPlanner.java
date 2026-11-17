@@ -4,21 +4,18 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
 import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
 import static cz.auderis.audatty.ssh.SftpCopyPlan.*;
 import static cz.auderis.audatty.ssh.SftpFileEntry.Kind;
+import static cz.auderis.audatty.ssh.SftpContentFingerprint.*;
 
 final class SftpCopyPlanner {
-    static final int MAX_COMPARE_BYTES = 256 * 1024;
     private final SftpFileSystem.Factory filesystems;
 
     SftpCopyPlanner(SftpFileSystem.Factory filesystems) {
@@ -157,12 +154,6 @@ final class SftpCopyPlanner {
         }
     }
 
-    static byte[] readLimited(SftpFileSystem fs, String path) throws IOException {
-        try (var input = fs.openRead(path)) {
-            return input.readNBytes(MAX_COMPARE_BYTES + 1);
-        }
-    }
-
     private static String text(byte[] bytes) throws CharacterCodingException {
         for (byte value : bytes) {
             if (value >= 0 && value < 32 && value != '\n' && value != '\r' && value != '\t') {
@@ -171,18 +162,6 @@ final class SftpCopyPlanner {
         }
         String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
         return text.startsWith("\uFEFF") ? text.substring(1) : text;
-    }
-
-    static String sha256(byte[] bytes) {
-        return HexFormat.of().formatHex(newDigest().digest(bytes));
-    }
-
-    static MessageDigest newDigest() {
-        try {
-            return MessageDigest.getInstance("SHA-256");
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException(impossible);
-        }
     }
 
     private static void checkInterrupted() throws IOException {

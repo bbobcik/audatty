@@ -9,7 +9,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.file.Path;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
@@ -136,27 +135,11 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             for (SftpClient.DirEntry entry : connected.channel().readDir(directory)) {
                 String name = entry.getFilename();
                 if (".".equals(name) || "..".equals(name)) continue;
-                entries.add(fileEntry(name, childPath(directory, name), entry.getAttributes(), connected.binding().account()));
+                entries.add(MinaSftpFileEntry.from(name, childPath(directory, name), entry.getAttributes(), connected.binding().account()));
             }
             entries.sort(SftpFileEntry.DIRECTORY_ORDER);
             return new DirectoryListing(new SftpLocation(requested.endpoint(), directory), entries);
         }
-    }
-
-    static SftpFileEntry fileEntry(String name, String path, SftpClient.Attributes attrs) {
-        return fileEntry(name, path, attrs, null);
-    }
-
-    private static SftpFileEntry fileEntry(String name, String path, SftpClient.Attributes attrs, String account) {
-        var kind = attrs.isDirectory() ? SftpFileEntry.Kind.DIRECTORY
-                : attrs.isSymbolicLink() ? SftpFileEntry.Kind.SYMLINK
-                : attrs.isRegularFile() ? SftpFileEntry.Kind.REGULAR : SftpFileEntry.Kind.OTHER;
-        Integer permissions = attrs.getFlags().contains(SftpClient.Attribute.Perms) ? attrs.getPermissions() & 07777 : null;
-        String owner = attrs.getFlags().contains(SftpClient.Attribute.OwnerGroup) ? attrs.getOwner() : null;
-        boolean hasAcl = attrs.getAcl() != null && !attrs.getAcl().isEmpty();
-        return new SftpFileEntry(name, path, kind,
-                attrs.getFlags().contains(SftpClient.Attribute.Size) ? attrs.getSize() : -1,
-                modifiedTime(attrs), permissions, !hasAcl && SftpFileEntry.modeDeniesReadForAccount(kind, permissions, owner, account));
     }
 
     /**
@@ -180,11 +163,6 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             return directory + name;
         }
         return directory + '/' + name;
-    }
-
-    private static Instant modifiedTime(SftpClient.Attributes attributes) {
-        return attributes.getModifyTime() == null ? null : attributes.getModifyTime()
-                                                                              .toInstant();
     }
 
     @Override

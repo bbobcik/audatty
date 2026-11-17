@@ -119,7 +119,7 @@ final class SftpCopyEngine {
 
         boolean published = false;
         try (var staged = to.stage(target, replace)) {
-            var digest = SftpCopyPlanner.newDigest();
+            var digest = SftpContentFingerprint.newDigest();
             long written;
             try (var input = new DigestInputStream(cancellation.interruptible(() -> from.openRead(item.source())), digest);
                  var output = cancellation.interruptible(staged::open)) {
@@ -135,8 +135,8 @@ final class SftpCopyEngine {
             checkDirectory(to, to.parent(target), directories.get(to.parent(target)));
             verifiedVersion(to, target, expected, Reason.DESTINATION_CHANGED);
             if (replace && proof != null) {
-                byte[] latest = SftpCopyPlanner.readLimited(to, target);
-                if (!SftpCopyPlanner.sha256(latest).equals(proof.destinationSha256())) {
+                byte[] latest = SftpContentFingerprint.readLimited(to, target);
+                if (!SftpContentFingerprint.sha256(latest).equals(proof.destinationSha256())) {
                     throw new SftpStagedFile.Failure(Reason.DESTINATION_CHANGED);
                 }
             }

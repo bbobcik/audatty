@@ -25,6 +25,7 @@ It gives the application transport handles and events for its own session orches
 - [`ApacheMinaSshConnectionSetup.authenticateRoute`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/ApacheMinaSshConnectionSetup.java) checks approval and the saved host fingerprint on each reviewed hop before authenticating it.
 - [`SftpTransferService`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SftpTransferService.java) keeps the transfer lifecycle separate from the interactive shell lifecycle.
 - [`SftpTransferEngine.download`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SftpTransferEngine.java) validates the local destination, stages data, and closes both streams and the remote connection before publishing the result.
+- [`MinaSftpFileEntry`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/MinaSftpFileEntry.java) converts remote metadata with the available account, and [`SftpContentFingerprint`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/SftpContentFingerprint.java) shares bounded comparison reads and digests between planning and execution.
 
 ## Side Effects
 

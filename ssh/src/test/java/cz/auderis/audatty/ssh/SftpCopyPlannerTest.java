@@ -7,6 +7,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.charset.StandardCharsets;
+import java.util.HexFormat;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -14,6 +16,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SftpCopyPlannerTest {
     @TempDir Path root;
+
+    @Test
+    void sharedFingerprintMatchesStreamedDigest() throws Exception {
+        byte[] bytes = "abc".getBytes(StandardCharsets.UTF_8);
+        String expected = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+        var digest = SftpContentFingerprint.newDigest();
+        digest.update(bytes);
+        assertThat(HexFormat.of().formatHex(digest.digest())).isEqualTo(expected);
+        assertThat(SftpContentFingerprint.sha256(bytes)).isEqualTo(expected);
+        Path large = Files.write(root.resolve("large"), new byte[262146]);
+        try (var filesystem = new SftpFileSystem.Local()) {
+            assertThat(SftpContentFingerprint.readLimited(filesystem, large.toString())).hasSize(262145);
+        }
+    }
 
     @Test
     void plansNestedAndEmptyDirectoriesAndPreservesDestinationOnlyEntries() throws Exception {
