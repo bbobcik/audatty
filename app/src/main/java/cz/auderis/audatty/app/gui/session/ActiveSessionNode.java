@@ -32,6 +32,8 @@ public final class ActiveSessionNode {
     private final TerminalPanel terminalPanel;
     private final TerminalSessionCoordinator coordinator;
     private final SessionTerminalView view;
+    @Setter(AccessLevel.PUBLIC)
+    private cz.auderis.audatty.settings.SessionAttentionSettings notificationOverride;
     private String roleLabel = "";
     private volatile TerminalSessionStatus status;
     private boolean pendingConnection;

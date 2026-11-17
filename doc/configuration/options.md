@@ -237,6 +237,16 @@ Use **View → Reset Window Positions** or Ctrl+Shift+F12 from a focused Audatty
 - UI section: Application preferences / AI integration.
 - Notes: Initial implementation exposes application status only.
 
+### Session notifications
+
+Use **Audatty → Notification Defaults…** to set the default trigger, activity policy, silence threshold, acknowledgement interval, and alert effects.
+The defaults are either trigger, changed terminal content, a 30-second quiet interval, and 15 seconds of foreground acknowledgement.
+Windows taskbar flash and the Connections icon are enabled initially, and the distinct bundled sound is selectable.
+The **Terminal → Notification Settings…** override belongs to the live session.
+**Notify me** arms a single alert without changing focus.
+The icon becomes subdued when the terminal comes to the foreground and clears on accepted keyboard input or after an uninterrupted acknowledgement interval.
+Leaving early resets that interval, and rearming clears the marker immediately.
+
 ### Session Input Mode
 
 - Open the input icon menu in the session title to enable all input or disable keyboard input, mouse input, or both.

@@ -23,6 +23,8 @@ public final class SessionAttentionWatch {
     private long lastLine;
     private long foregroundSince;
     private int acknowledgementSeconds;
+    private Runnable changed = () -> {};
+    private Alert latestAlert;
 
     SessionAttentionWatch(LongSupplier clock, Consumer<Alert> alerts) {
         this.clock = clock;
@@ -32,6 +34,11 @@ public final class SessionAttentionWatch {
 
     public boolean armed() { return armed; }
     public Marker marker() { return marker; }
+    public Alert latestAlert() { return latestAlert; }
+
+    public void onChanged(Runnable listener) {
+        changed = listener;
+    }
 
     public void settings(SessionAttentionSettings value) {
         settings = value;
@@ -40,12 +47,14 @@ public final class SessionAttentionWatch {
     public void arm(boolean enabled) {
         armed = enabled;
         if (enabled) marker = Marker.NONE;
+        changed.run();
     }
 
     public void reset() {
         armed = false;
         marker = Marker.NONE;
         lastOutput = lastContent = lastLine = clock.getAsLong();
+        changed.run();
     }
 
     public void foreground(boolean visible) {
@@ -54,17 +63,21 @@ public final class SessionAttentionWatch {
         if (visible && marker != Marker.NONE) {
             marker = Marker.ACKNOWLEDGED;
             foregroundSince = clock.getAsLong();
+            changed.run();
         }
     }
 
     public void keyboardInput() {
-        marker = Marker.NONE;
+        if (marker != Marker.NONE) {
+            marker = Marker.NONE;
+            changed.run();
+        }
     }
 
     public void tick() {
         if (foreground && marker == Marker.ACKNOWLEDGED
                 && clock.getAsLong() - foregroundSince >= TimeUnit.SECONDS.toNanos(acknowledgementSeconds)) {
-            marker = Marker.NONE;
+            keyboardInput();
         }
     }
 
@@ -93,6 +106,8 @@ public final class SessionAttentionWatch {
         armed = false;
         acknowledgementSeconds = settings.acknowledgementSeconds();
         marker = settings.icon() ? Marker.PROMINENT : Marker.NONE;
-        alerts.accept(new Alert(reason, quietSeconds, settings));
+        latestAlert = new Alert(reason, quietSeconds, settings);
+        changed.run();
+        alerts.accept(latestAlert);
     }
 }

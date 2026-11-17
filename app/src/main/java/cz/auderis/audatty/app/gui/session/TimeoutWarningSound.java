@@ -79,7 +79,7 @@ public final class TimeoutWarningSound {
         }
     }
 
-    private static void playWave(URL source)
+    static void playWave(URL source)
             throws IOException, UnsupportedAudioFileException, LineUnavailableException, InterruptedException {
         try (var samples = AudioSystem.getAudioInputStream(source); var clip = AudioSystem.getClip()) {
             clip.open(samples);

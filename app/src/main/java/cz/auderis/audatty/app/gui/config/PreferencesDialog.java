@@ -374,7 +374,8 @@ public final class PreferencesDialog {
                     presentationSettings,
                     original.sensitiveTextEntries())
                     .withUiLayoutSettings(workspaceLayout(original.uiLayoutSettings(), workspaceResult))
-                    .withSystemPreferences(system.toResult().toPreferences());
+                    .withSystemPreferences(system.toResult().toPreferences()
+                            .withSessionAttention(original.systemPreferences().sessionAttention()));
         }
 
         @Override

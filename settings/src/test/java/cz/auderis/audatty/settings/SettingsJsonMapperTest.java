@@ -17,6 +17,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SettingsJsonMapperTest {
     @Test
+    void persistsNotificationDefaultsWithoutDiscardingOtherSystemPreferences() throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+        var old = mapper.readValue("{\"gestureIntervalMillis\":350}", SystemPreferences.class);
+        assertThat(old.sessionAttention()).isEqualTo(SessionAttentionSettings.DEFAULTS);
+        var chosen = new SessionAttentionSettings(SessionAttentionSettings.Trigger.OSC,
+                SessionAttentionSettings.Activity.NEW_LINES, 60, 7, false, true, true);
+        var result = mapper.readValue(mapper.writeValueAsString(old.withSessionAttention(chosen)), SystemPreferences.class);
+        assertThat(result.sessionAttention()).isEqualTo(chosen);
+        assertThat(result.gestureIntervalMillis()).isEqualTo(350);
+    }
+
+    @Test
     void defaultsAndPreservesSystemPreferencesAcrossUnrelatedSettingsChanges() throws Exception {
         var mapper = new SettingsJsonMapper().objectMapper();
         var settings = mapper.readValue("""

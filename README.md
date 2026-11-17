@@ -1,5 +1,9 @@
 # Audatty
 
+Use **Terminal → Notify me** or the session toolbar bell to request one background alert.
+The watch can respond to OSC 99 notifications or renewed output after a quiet interval.
+**Audatty → Notification Defaults…** sets application defaults, and **Terminal → Notification Settings…** changes them for the selected live session.
+
 ## System Overview
 
 Audatty is a Java 25 desktop SSH terminal client with a Swing user interface.

@@ -3,7 +3,8 @@ package cz.auderis.audatty.settings;
 import java.util.Objects;
 
 /** Application preferences for desktop lifecycle and command-history presentation. */
-public record SystemPreferences(WakePolicy wakePolicy, CommandHistorySettings commandHistory, int gestureIntervalMillis) {
+public record SystemPreferences(WakePolicy wakePolicy, CommandHistorySettings commandHistory, int gestureIntervalMillis,
+                                SessionAttentionSettings sessionAttention) {
     public static final int DEFAULT_GESTURE_INTERVAL_MILLIS = 250;
     public static final int MAX_GESTURE_INTERVAL_MILLIS = 5_000;
 
@@ -11,12 +12,21 @@ public record SystemPreferences(WakePolicy wakePolicy, CommandHistorySettings co
         this(wakePolicy, commandHistory, DEFAULT_GESTURE_INTERVAL_MILLIS);
     }
 
+    public SystemPreferences(WakePolicy wakePolicy, CommandHistorySettings commandHistory, int gestureIntervalMillis) {
+        this(wakePolicy, commandHistory, gestureIntervalMillis, SessionAttentionSettings.DEFAULTS);
+    }
+
     public SystemPreferences {
+        sessionAttention = Objects.requireNonNullElse(sessionAttention, SessionAttentionSettings.DEFAULTS);
         wakePolicy = Objects.requireNonNullElse(wakePolicy, WakePolicy.REMAIN_DISCONNECTED);
         commandHistory = Objects.requireNonNullElseGet(commandHistory, CommandHistorySettings::defaults);
         if (gestureIntervalMillis < 1 || gestureIntervalMillis > MAX_GESTURE_INTERVAL_MILLIS) {
             gestureIntervalMillis = DEFAULT_GESTURE_INTERVAL_MILLIS;
         }
+    }
+
+    public SystemPreferences withSessionAttention(SessionAttentionSettings attention) {
+        return new SystemPreferences(wakePolicy, commandHistory, gestureIntervalMillis, attention);
     }
 
     public static SystemPreferences defaults() {

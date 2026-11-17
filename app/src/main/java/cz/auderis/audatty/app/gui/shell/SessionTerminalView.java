@@ -47,7 +47,12 @@ public final class SessionTerminalView extends JPanel {
     private PresentationKeystrokeControls presentationControls;
     private boolean showTools = true;
 
-    public record Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke) {}
+    public record Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke,
+                       BooleanSupplier selected) {
+        public Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke) {
+            this(name, shortcut, icon, enabled, invoke, null);
+        }
+    }
 
     public SessionTerminalView(String name, JComponent terminal) {
         super(new BorderLayout());
@@ -93,7 +98,8 @@ public final class SessionTerminalView extends JPanel {
         this.commands = List.copyOf(commands);
         tools.removeAll();
         for (var command : commands) {
-            var button = new JButton(command.icon());
+            AbstractButton button = command.selected() == null ? new JButton(command.icon())
+                    : new javax.swing.JToggleButton(command.icon());
             String hint = command.shortcut().isEmpty() ? command.name() : command.name() + " (" + command.shortcut() + ")";
             configureToolbarButton(button, command.name(), hint);
             button.addActionListener(event -> {
@@ -111,7 +117,10 @@ public final class SessionTerminalView extends JPanel {
 
     public void refreshTools() {
         for (int index = 0; index < commands.size(); index++) {
-            tools.getComponent(index).setEnabled(commands.get(index).enabled().getAsBoolean());
+            Tool command = commands.get(index);
+            AbstractButton button = (AbstractButton) tools.getComponent(index);
+            button.setEnabled(command.enabled().getAsBoolean());
+            if (command.selected() != null) button.setSelected(command.selected().getAsBoolean());
         }
     }
 

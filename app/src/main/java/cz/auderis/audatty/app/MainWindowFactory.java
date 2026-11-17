@@ -277,6 +277,10 @@ public final class MainWindowFactory {
     private Action disconnectAction;
     private Action reconnectAction;
     private Action closeSessionAction;
+    private Action sessionAttentionAction;
+    private Action sessionAttentionSettingsAction;
+    private final cz.auderis.audatty.app.gui.session.SessionAttentionSound sessionAttentionSound =
+            new cz.auderis.audatty.app.gui.session.SessionAttentionSound();
     private Action copyAction;
     private Action captureAction;
     private Action commandHistoryAction;
@@ -1049,7 +1053,7 @@ public final class MainWindowFactory {
         MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "workspace.compact", KeyEvent.VK_M, compactModeAction);
-        return mainMenuFactory.create(
+        var menuBar = mainMenuFactory.create(
                 actionSet,
                 findProfilesAction,
                 manageTagsAction,
@@ -1096,6 +1100,13 @@ public final class MainWindowFactory {
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
                         detailedStatusVisibilityAction, compactModeAction, manageWorkspaceAction,
                         saveWorkspaceAsAction, sessionToolbarVisibilityAction, terminalFullScreenAction, resetPositions));
+        sessionAttentionAction = action("Notify me", () -> selectedSession().ifPresent(this::toggleSessionAttention));
+        sessionAttentionSettingsAction = action("Notification Settings…",
+                () -> selectedSession().ifPresent(this::editSessionAttention));
+        mainMenuFactory.installNotificationActions(menuBar, sessionAttentionAction, sessionAttentionSettingsAction,
+                action("Notification Defaults…", () -> editAttentionDefaults(frame)));
+        refreshAttentionActions();
+        return menuBar;
     }
 
     /**
@@ -3456,6 +3467,7 @@ public final class MainWindowFactory {
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
     void refreshActionState() {
+        refreshAttentionActions();
         sessionWorkspace.sessions().stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
         if (terminalFullScreenAction != null) {
             terminalFullScreenAction.setEnabled(canToggleTerminalFullScreen(mainFrame, selectedSession().orElse(null)));
@@ -3648,6 +3660,15 @@ public final class MainWindowFactory {
 
     private void installSessionTools(ActiveSessionNode session) {
         var view = session.view();
+        var watch = session.coordinator().attentionWatch();
+        watch.onChanged(() -> {
+            var row = findNode(session);
+            if (row != null) treeModel.nodeChanged(row);
+            view.refreshTools();
+            refreshAttentionActions();
+        });
+        session.terminalPanel().addFocusStateListener(watch::foreground);
+        session.coordinator().onAttentionAlert(alert -> showSessionAttention(session, alert));
         BooleanSupplier available = () -> shutdown.acceptsSessions() && sessionWorkspace.contains(session) && !session.isRetiring();
         view.setTools(List.of(
                 new SessionTerminalView.Tool("Reconnect", "Ctrl+Shift+R", WorkspaceIcon.RECONNECT,
@@ -3666,6 +3687,8 @@ public final class MainWindowFactory {
                         () -> showSessionDiagnostics(windowFor(session), session)),
                 new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
                         () -> available.getAsBoolean() && session.coordinator().canHoldShell(), session.coordinator()::holdShell),
+                new SessionTerminalView.Tool("Notify me", "", WorkspaceIcon.ALARM,
+                        () -> available.getAsBoolean() && canArmAttention(session), () -> toggleSessionAttention(session), watch::armed),
                 new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
                         () -> available.getAsBoolean() && canMoveSession(session), () -> {
                             if (sessionWorkspace.detachedWindow(session).isPresent()) reattachSession(session, true);
@@ -3674,6 +3697,61 @@ public final class MainWindowFactory {
                 new SessionTerminalView.Tool("Close Session", "Ctrl+Shift+W", WorkspaceIcon.CLOSE, available,
                         () -> requestCloseSession(windowFor(session), session))));
         view.setToolsVisible(shellPanel.chromeVisibility().sessionToolbar());
+    }
+
+    private boolean canArmAttention(ActiveSessionNode session) {
+        return !session.isRetiring()
+                && session.status().connectionState() == cz.auderis.audatty.ssh.SshConnectionState.CONNECTED;
+    }
+
+    private void refreshAttentionActions() {
+        if (sessionAttentionAction == null) return;
+        var selected = selectedSession();
+        sessionAttentionAction.setEnabled(selected.filter(this::canArmAttention).isPresent());
+        sessionAttentionAction.putValue(Action.SELECTED_KEY,
+                selected.map(session -> session.coordinator().attentionWatch().armed()).orElse(false));
+        sessionAttentionSettingsAction.setEnabled(selected.isPresent());
+    }
+
+    private cz.auderis.audatty.settings.SessionAttentionSettings attentionSettings(ActiveSessionNode session) {
+        var override = session.notificationOverride();
+        return override == null ? settings.systemPreferences().sessionAttention() : override;
+    }
+
+    private void toggleSessionAttention(ActiveSessionNode session) {
+        if (!canArmAttention(session)) return;
+        var watch = session.coordinator().attentionWatch();
+        watch.settings(attentionSettings(session));
+        watch.foreground(session.terminalPanel().isFocusOwner());
+        watch.arm(!watch.armed());
+    }
+
+    private void editSessionAttention(ActiveSessionNode session) {
+        cz.auderis.audatty.app.gui.config.SessionAttentionSettingsDialog.show(windowFor(session), attentionSettings(session))
+                .ifPresent(value -> {
+                    session.notificationOverride(value);
+                    session.coordinator().attentionWatch().settings(value);
+                });
+    }
+
+    private void editAttentionDefaults(JFrame frame) {
+        cz.auderis.audatty.app.gui.config.SessionAttentionSettingsDialog.show(frame, settings.systemPreferences().sessionAttention())
+                .ifPresent(value -> savePreferences(frame, settings, currentUiLayoutSettings(frame),
+                        settings.withSystemPreferences(settings.systemPreferences().withSessionAttention(value))));
+    }
+
+    private void showSessionAttention(ActiveSessionNode session,
+                                      cz.auderis.audatty.app.session.SessionAttentionWatch.Alert alert) {
+        if (!sessionWorkspace.contains(session) || session.isRetiring()) return;
+        if (alert.settings().flash() && com.sun.jna.Platform.isWindows()) {
+            try {
+                cz.auderis.audatty.app.gui.mcp.WindowsTaskbarAttention.pulse(mainFrame);
+            } catch (RuntimeException | LinkageError failure) {
+                statusBarPanel.setStatusText(OperationDiagnostics.report(log, "Flash session notification",
+                        "SESSION_FLASH_UNAVAILABLE", "Windows taskbar flashing is unavailable. Look for the marked session in Connections."));
+            }
+        }
+        if (alert.settings().sound()) sessionAttentionSound.play(statusBarPanel::setStatusText);
     }
 
     private Optional<Object> selectedUserObject() {
@@ -5347,6 +5425,7 @@ public final class MainWindowFactory {
     private void refreshShellTimeouts(TimeoutWarningSound sound) {
         if (!shutdown.acceptsSessions()) return;
         for (var session : sessionWorkspace.sessions()) {
+            session.coordinator().attentionWatch().tick();
             var warning = session.isRetiring() ? null : session.coordinator().shellTimeoutWarning();
             boolean foreground = session.terminalPanel().isShowing() && session.terminalPanel().isFocusOwner();
             if (warning != null && session.timeoutWarning() == null && !foreground && !displayAsleep
@@ -5372,6 +5451,7 @@ public final class MainWindowFactory {
             }
         }
         holdShellAction.setEnabled(selectedSession().map(session -> session.shellHoldAvailable()).orElse(false));
+        refreshAttentionActions();
     }
 
     private void refreshOpenTerminalVisuals() {

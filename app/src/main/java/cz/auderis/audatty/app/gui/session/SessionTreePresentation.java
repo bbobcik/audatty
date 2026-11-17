@@ -20,11 +20,26 @@ public final class SessionTreePresentation {
         if (warning != null) state += " · " + ShellTimeout.describe(warning);
         if (!session.shellTimeoutDiagnostic().isBlank()) state += " · " + session.shellTimeoutDiagnostic();
         if (session.armedTmuxPanes() > 0) state += " · " + ShellTimeout.describeArmed(session.armedTmuxPanes());
+        var watch = session.coordinator().attentionWatch();
+        var marker = watch.marker();
+        Icon attention = switch (marker) {
+            case NONE -> null;
+            case PROMINENT -> new NodeIcon(new Color(219, 110, 27), NodeIconKind.SESSION_FAILED);
+            case ACKNOWLEDGED -> new NodeIcon(new Color(135, 132, 126), NodeIconKind.SESSION_FAILED);
+        };
+        if (attention != null) {
+            var alert = watch.latestAlert();
+            state += alert.reason() == cz.auderis.audatty.app.session.SessionAttentionWatch.Reason.OSC
+                    ? " · Terminal notification" : " · Output resumed after " + alert.quietSeconds() + " seconds";
+            if (marker == cz.auderis.audatty.app.session.SessionAttentionWatch.Marker.ACKNOWLEDGED) {
+                state += " · Acknowledged";
+            }
+        }
         return new ConnectionTreeCellRenderer.SessionRow(
                 (warning == null ? "" : warning.text() + "  ") + session.displayLabel(),
                 session.displayLabel() + " · " + state,
                 session.targetLabel() + " · " + state + (session.remoteTitle().isBlank() ? "" : " · " + session.remoteTitle()),
-                icon(session), warning == null ? null : ShellTimeoutIndicator.icon(warning));
+                icon(session), attention == null && warning != null ? ShellTimeoutIndicator.icon(warning) : attention);
     }
 
     private static Icon icon(ActiveSessionNode session) {

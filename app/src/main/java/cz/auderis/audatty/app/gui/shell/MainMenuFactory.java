@@ -25,6 +25,21 @@ public final class MainMenuFactory {
     public MainMenuFactory() {
     }
 
+    public void installNotificationActions(JMenuBar menuBar, Action watch, Action sessionSettings, Action defaults) {
+        JMenu terminal = findMenu(menuBar, "Terminal");
+        terminal.add(new JCheckBoxMenuItem(watch));
+        terminal.add(new JMenuItem(sessionSettings));
+        findMenu(menuBar, "Audatty").insert(new JMenuItem(defaults), 2);
+    }
+
+    private static JMenu findMenu(JMenuBar menuBar, String name) {
+        for (int index = 0; index < menuBar.getMenuCount(); index++) {
+            JMenu menu = menuBar.getMenu(index);
+            if (menu != null && menu.getText().equals(name)) return menu;
+        }
+        throw new IllegalStateException("Missing application menu " + name);
+    }
+
     /**
      * Creates the main menu bar.
      */
