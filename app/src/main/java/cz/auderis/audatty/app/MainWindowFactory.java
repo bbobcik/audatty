@@ -240,7 +240,6 @@ public final class MainWindowFactory {
     private Action managerVisibilityAction;
     private Action detailedStatusVisibilityAction;
     private Action sessionToolbarVisibilityAction;
-    private Action prepareSudoAskpassAction;
     private Action serverSnippetsAction;
     private Action holdShellAction;
     private boolean displayAsleep;
@@ -878,7 +877,6 @@ public final class MainWindowFactory {
                                 + "Esc, Esc   Focus the visible terminal\nShift, Shift   Omni-command",
                         "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
                 List.copyOf(presentationModeActions.values()),
-                prepareSudoAskpassAction,
                 serverSnippetsAction,
                 holdShellAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
@@ -926,8 +924,6 @@ public final class MainWindowFactory {
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         commandEditorAction = action("Command Editor", () -> showCommandEditor(frame));
         inputSequencesAction = action("Input Sequences", () -> showInputSequences(frame));
-        prepareSudoAskpassAction = action("Prepare Temporary Sudo Askpass…",
-                () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SUDO_ASKPASS)));
         serverSnippetsAction = action("Target Server Snippets…",
                 () -> selectedSession().ifPresent(session -> showServerSnippet(frame, session, ServerSnippets.Task.SHELL_INTEGRATION)));
         holdShellAction = action("Hold Shell", () -> selectedSession().ifPresent(session -> session.coordinator.holdShell()));
@@ -1560,8 +1556,6 @@ public final class MainWindowFactory {
                 workspaceAction("Input Sequences", () -> showInputSequences(mainFrame, session)));
         window.addSessionAction(workspaceAction("Target Server Snippets…",
                 () -> showServerSnippet(window, session, ServerSnippets.Task.SHELL_INTEGRATION)));
-        window.addSessionAction(workspaceAction("Prepare Temporary Sudo Askpass…",
-                () -> showServerSnippet(window, session, ServerSnippets.Task.SUDO_ASKPASS)));
         addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,
                 workspaceAction("Session Inspector", () -> showSessionDiagnostics(window, session)));
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
@@ -3299,7 +3293,7 @@ public final class MainWindowFactory {
                         sessionDiagnosticsAction, incidentEvidenceAction, specialKeyModeAction, presentationModeAction, addGroupAction,
                         addServerAction, duplicateNodeAction, moveUpAction, moveDownAction, deleteNodeAction,
                         liveCommunicationAction, openProfileAction, editProfileAction, sftpAction, removeProfileAction, detachSessionAction,
-                        prepareSudoAskpassAction, serverSnippetsAction, holdShellAction)) {
+                        serverSnippetsAction, holdShellAction)) {
                     action.setEnabled(false);
                 }
             }
@@ -3327,9 +3321,8 @@ public final class MainWindowFactory {
         findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
-        prepareSudoAskpassAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean())
+        serverSnippetsAction.setEnabled(selectedSession.map(session -> session.coordinator.captureInputTarget().getAsBoolean())
                 .orElse(false));
-        serverSnippetsAction.setEnabled(prepareSudoAskpassAction.isEnabled());
         holdShellAction.setEnabled(selectedSession.map(session -> session.coordinator.canHoldShell()).orElse(false));
         sessionDiagnosticsAction.setEnabled(hasSelectedSession);
         incidentEvidenceAction.setEnabled(hasSelectedSession);

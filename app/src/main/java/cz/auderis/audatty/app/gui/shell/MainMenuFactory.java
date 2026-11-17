@@ -69,13 +69,12 @@ public final class MainMenuFactory {
             Action exitAction,
             Action shortcutHelpAction,
             List<Action> presentationModes,
-            Action prepareSudoAskpass,
             Action serverSnippets,
             Action holdShell,
             WorkspaceActions workspace
     ) {
         var menuBar = new JMenuBar();
-        var audatty = menu("Audatty", preferencesAction, exitAction);
+        var audatty = menu("Audatty", omniCommandAction, preferencesAction, exitAction);
         audatty.setMnemonic(KeyEvent.VK_A);
         var connections = menu("Connections", actions.openProfile(), actions.connect(), findProfilesAction, actions.editProfile());
         connections.setMnemonic(KeyEvent.VK_C);
@@ -85,23 +84,22 @@ public final class MainMenuFactory {
         connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction));
         addItems(connections, environmentAction, fileInventoryAction);
 
-        var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.closeSession(), actions.sftp(), actions.detachSession());
-        session.setMnemonic(KeyEvent.VK_S);
-        session.addSeparator();
-        addItems(session, actions.commandEditor(), actions.inputSequences(),
-                holdShell, serverSnippets, prepareSudoAskpass, actions.sessionDiagnostics());
-
-        var terminal = menu("Terminal", actions.copy(), actions.paste(), findAction, searchSessionsAction);
+        var terminal = menu("Terminal", actions.reconnect(), actions.disconnect(), actions.closeSession(),
+                actions.sftp(), actions.detachSession());
         terminal.setMnemonic(KeyEvent.VK_T);
-        terminal.add(terminalSelectionMenu);
         terminal.addSeparator();
-        addItems(terminal, commandHistoryAction, captureAction);
+        addItems(terminal, actions.copy(), actions.paste());
+        terminal.add(terminalSelectionMenu);
+        addItems(terminal, findAction, searchSessionsAction, commandHistoryAction, captureAction);
+        terminal.addSeparator();
+        addItems(terminal, actions.commandEditor(), actions.inputSequences(),
+                holdShell, serverSnippets, actions.sessionDiagnostics());
         terminal.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
 
         var view = new JMenu("View");
-        if (workspace.terminalFullScreen() != null) view.add(new JMenuItem(workspace.terminalFullScreen()));
         view.setMnemonic(KeyEvent.VK_V);
         addItems(view, workspace.overview());
+        if (workspace.terminalFullScreen() != null) view.add(new JMenuItem(workspace.terminalFullScreen()));
         view.add(new JCheckBoxMenuItem(workspace.compact()));
         var panels = menu("Panels", focusConnectionTreeAction);
         for (Action action : List.of(workspace.connections(), workspace.statusBar(), workspace.sessionToolbar())) {
@@ -131,8 +129,7 @@ public final class MainMenuFactory {
         tools.add(menu("AI Access", mcpStatusAction, resetMcpAccessAction));
         var help = menu("Help", shortcutHelpAction, aboutAction);
         help.setMnemonic(KeyEvent.VK_H);
-        tools.add(omniCommandAction);
-        for (JMenu group : new JMenu[]{audatty, connections, session, terminal, view, tools, help}) menuBar.add(group);
+        for (JMenu group : new JMenu[]{audatty, connections, terminal, view, tools, help}) menuBar.add(group);
         return menuBar;
     }
 

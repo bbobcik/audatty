@@ -237,8 +237,10 @@ class SessionWorkspaceToolsAcceptanceTest {
         BlockingQueue<String> writes = new LinkedBlockingQueue<>();
         try (var app = fixture(writes)) {
             var session = connected(app);
-            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Prepare Temporary Sudo Askpass…").doClick(0));
-            click(dialog("Target Server Snippets"), "Review Snippet");
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
+            var snippets = dialog("Target Server Snippets");
+            edt(() -> field(snippets, javax.swing.JComboBox.class).setSelectedItem(ServerSnippets.Task.SUDO_ASKPASS));
+            click(snippets, "Review Snippet");
             var editor = dialog("Command Editor");
             assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("alias sudo=", "SUDO_ASKPASS");
             assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
