@@ -19,6 +19,48 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static cz.auderis.audatty.test.ArchitectureRules.*;
 
 class ArchitectureRulesTest {
+    static Stream<org.junit.jupiter.params.provider.Arguments> rejectsReintroducedInternalBackEdges() {
+        String app = "cz.auderis.audatty.app.";
+        String ssh = "cz.auderis.audatty.ssh.";
+        return Stream.of(
+            org.junit.jupiter.params.provider.Arguments.of(":app", app + "SwingSessionLifecycleDelegate$Inner", app + "MainWindowFactory$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":app", app + "config.Example$Inner", app + "gui.config.Example$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":app", app + "gui.config.Example$Inner", app + "InputSequenceCatalogEditor$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":app", app + "logging.Example$Inner", app + "ApplicationPaths$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":app", app + "semantic.Example$Inner", app + "policy.Example$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":ssh", ssh + "SshAuthPrompt$Inner", ssh + "SshSessionAuthentication$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":ssh", ssh + "SshSessionAuthentication$Inner", ssh + "ApacheMinaSshConnectionSetup$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":ssh", ssh + "SftpFileSystem$Inner", ssh + "ApacheMinaSftpTransferService$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":ssh", ssh + "SftpCopyEngine$Inner", ssh + "SftpCopyPlanner$Inner")
+        );
+    }
+
+    @ParameterizedTest
+    @MethodSource
+    void rejectsReintroducedInternalBackEdges(String project, String source, String target) throws Exception {
+        assertThat(new ArchitectureRules().check(Set.of(), Set.of(new ClassEdge(project, source, project, target))).toString())
+            .contains(source, target);
+    }
+
+    @ParameterizedTest
+    @MethodSource("rejectsReintroducedInternalBackEdges")
+    void acceptsReverseContractDependencies(String project, String source, String target) throws Exception {
+        assertThat(new ArchitectureRules().check(Set.of(), Set.of(new ClassEdge(project, target, project, source)))).isEmpty();
+    }
+
+    @Test
+    void matchesExactPackagesAndOuterClasses() throws Exception {
+        String app = "cz.auderis.audatty.app.";
+        Set<ClassEdge> nearby = Set.of(
+            new ClassEdge(":app", app + "config.extra.Example", ":app", app + "gui.config.Example"),
+            new ClassEdge(":app", app + "config.Example", ":app", app + "gui.config.extra.Example"),
+            new ClassEdge(":app", app + "gui.config.Example", ":app", app + "other.InputSequenceCatalogEditor"),
+            new ClassEdge(":app", app + "logging.Example", ":app", app + "other.ApplicationPaths"),
+            new ClassEdge(":app", app + "SwingSessionLifecycleDelegateExtra", ":app", app + "MainWindowFactory")
+        );
+        assertThat(new ArchitectureRules().check(Set.of(), nearby)).isEmpty();
+    }
+
     static Stream<org.junit.jupiter.params.provider.Arguments> rejectsForbiddenDependencies() {
         return Stream.of(
             org.junit.jupiter.params.provider.Arguments.of(Set.of(new GradleEdge(":terminal:core", "implementation", ":app")), Set.of(), ":terminal:core", ":app"),
@@ -42,7 +84,7 @@ class ArchitectureRulesTest {
             new GradleEdge(":app", "annotationProcessor", ":mcp:processor"),
             new GradleEdge(":app", "testImplementation", ":support:test-utils"),
             new GradleEdge(":ssh", "integrationTestImplementation", ":terminal:swing")
-        ), Set.of())).isEmpty();
+        ), Set.of(new ClassEdge(":mcp:server", "cz.auderis.audatty.mcp.server.Example", ":settings", "cz.auderis.audatty.settings.Example")))).isEmpty();
     }
 
     @Test

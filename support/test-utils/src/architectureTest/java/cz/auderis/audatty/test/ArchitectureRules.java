@@ -20,6 +20,7 @@ final class ArchitectureRules {
     private final Set<String> allow;
     private final Set<String> exceptions;
     private final Set<String> desktopRestricted;
+    private final Set<String> internalDeny;
 
     ArchitectureRules() throws IOException {
         Properties policy = new Properties();
@@ -30,6 +31,7 @@ final class ArchitectureRules {
         allow = values(policy, "allow");
         exceptions = values(policy, "exceptions");
         desktopRestricted = values(policy, "desktopRestricted");
+        internalDeny = values(policy, "internalDeny");
     }
 
     Set<String> projects() { return projects; }
@@ -52,8 +54,26 @@ final class ArchitectureRules {
                     && !allow.contains(edge.consumer() + "|" + edge.dependency())) {
                 violations.add(new Violation(edge.consumer() + "/" + edge.consumerClass(), edge.dependency() + "/" + name, "compiled main", "project allowlist"));
             }
+            if (edge.consumer().equals(edge.dependency())) {
+                for (String rule : internalDeny) {
+                    String[] direction = rule.split("\\|", -1);
+                    if (matches(direction[0], edge.consumerClass()) && matches(direction[1], name)) {
+                        violations.add(new Violation(edge.consumer() + "/" + edge.consumerClass(), edge.dependency() + "/" + name, "compiled main", "internal direction"));
+                    }
+                }
+            }
         }
         return violations;
+    }
+
+    private static boolean matches(String selector, String binaryName) {
+        String outer = binaryName.split("\\$", 2)[0];
+        if (selector.startsWith("class:")) return outer.equals(selector.substring(6));
+        if (selector.startsWith("package:")) {
+            int separator = outer.lastIndexOf('.');
+            return separator >= 0 && outer.substring(0, separator).equals(selector.substring(8));
+        }
+        throw new IllegalStateException("Unknown internal direction selector: " + selector);
     }
 
     private static Set<String> values(Properties policy, String key) {
