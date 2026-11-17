@@ -4638,12 +4638,9 @@ public final class MainWindowFactory {
                 continue;
             }
             var target = decision.target().orElseThrow();
-            var before = target.server();
-            var reviewedProfile = before.profile;
             var admitted = reviewConnection(frame, target, false);
             if (admitted.isEmpty()) {
-                boolean current = uniqueProfileRow(intent.profile()).map(row -> row.getUserObject() == before)
-                        .orElse(false) && before.profile == reviewedProfile && inventoryCurrent(before);
+                boolean current = admission().revalidate(target) == SavedConnectionAdmission.Status.CURRENT;
                 outcomes.add(slot.role() + (current ? " · connection skipped after review." : " · profile changed during review."));
                 continue;
             }

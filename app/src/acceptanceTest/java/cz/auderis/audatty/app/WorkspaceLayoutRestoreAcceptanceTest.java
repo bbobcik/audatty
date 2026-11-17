@@ -2,6 +2,11 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
+import cz.auderis.audatty.settings.InheritableTerminalPreferences;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.slf4j.LoggerFactory;
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
@@ -158,6 +163,49 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             assertThat(connectorCalls.get()).isZero();
             assertThat(edt(() -> app.sessions().count())).isZero();
             app.answer(result, "OK");
+        }
+    }
+
+    @Test
+    void rejectsChangedEffectiveSettingsBeforeConnectorDispatch() throws Exception {
+        var connectorCalls = new AtomicInteger();
+        var logger = (Logger) LoggerFactory.getLogger(MainWindowFactory.class);
+        var captured = new ListAppender<ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
+            connectorCalls.incrementAndGet();
+            throw new AssertionError("Changed inherited settings must not dispatch");
+        })) {
+            var layout = new WorkspaceLayout(List.of(new WorkspaceLayout.Slot("control", "server:internal:gateway", null)),
+                    "control", null, null, UiLayoutSettings.ChromeVisibility.defaults(), null, 280);
+            SwingUtilities.invokeLater(() -> app.factory.openWorkspace(app.frame,
+                    WorkspaceProfileMigration.fromLayout("Operations", layout), false));
+            app.answer(app.dialog("Restore Workspace Profile"), "Review Connections");
+            var review = app.dialog("Open Saved Connection");
+            edt(() -> {
+                var row = app.factory.findNode(app.profile("gateway"));
+                var group = (GroupNode) ((javax.swing.tree.DefaultMutableTreeNode) row.getParent()).getUserObject();
+                group.terminalPreferences(new InheritableTerminalPreferences(null, null, null, null, 1234, null, null, null, null, null));
+            });
+            app.answer(review, "Connect");
+            var warning = app.dialog("Open saved connection");
+            assertThat(edt(() -> children(warning).filter(javax.swing.JLabel.class::isInstance)
+                    .map(javax.swing.JLabel.class::cast).map(javax.swing.JLabel::getText)
+                    .filter(java.util.Objects::nonNull).collect(java.util.stream.Collectors.joining(" "))))
+                    .contains("The profile changed during review. Select the current profile and review its destination again.");
+            app.answer(warning, "OK");
+            var result = app.dialog("Workspace Restore Result");
+            assertThat(edt(() -> children(result).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                    .findFirst().orElseThrow().getText())).contains("control · profile changed during review");
+            assertThat(captured.list).anySatisfy(event -> assertThat(event.getFormattedMessage())
+                    .contains("PROFILE_CHANGED_DURING_REVIEW", "The profile changed during review. Select the current profile and review its destination again."));
+            assertThat(connectorCalls.get()).isZero();
+            assertThat(edt(() -> app.sessions().count())).isZero();
+            app.answer(result, "OK");
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
         }
     }
 
