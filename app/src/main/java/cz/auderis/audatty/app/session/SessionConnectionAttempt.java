@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectCleanupException;

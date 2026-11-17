@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 /**
  * Carries terminal clipboard request data across desktop application boundaries.
@@ -15,14 +15,14 @@ public record TerminalClipboardRequest(
         encodedBytes = Math.max(0, encodedBytes);
     }
 
-    int characterCount() {
+    public int characterCount() {
         return text.length();
     }
 
     /**
      * Coordinates the line count helper behavior for the surrounding workflow.
      */
-    int lineCount() {
+    public int lineCount() {
         if (text.isEmpty()) {
             return 0;
         }

@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.ssh.SshTmuxTimeout;
@@ -13,7 +13,7 @@ import java.util.Map;
 import java.util.Set;
 
 /** EDT-owned prompt state for one SSH connection attempt. */
-final class ShellTimeout {
+public final class ShellTimeout {
     private static final int MAX_PANES = 128;
     private static final int HOLD_LEAD_SECONDS = 5;
     private final Map<Pane, Prompt> prompts = new LinkedHashMap<>();
@@ -49,17 +49,17 @@ final class ShellTimeout {
         }
     }
 
-    enum Protection { NONE, ARMED, ACKNOWLEDGED }
+    public enum Protection { NONE, ARMED, ACKNOWLEDGED }
 
-    record Countdown(String pane, String text, Protection protection) {
+    public record Countdown(String pane, String text, Protection protection) {
     }
 
-    record Warning(List<Countdown> panes) {
-        String text() {
+    public record Warning(List<Countdown> panes) {
+        public String text() {
             return panes.getFirst().text();
         }
 
-        Protection protection() {
+        public Protection protection() {
             return panes.getFirst().protection();
         }
     }
@@ -124,7 +124,7 @@ final class ShellTimeout {
         return panes.isEmpty() ? null : new Warning(panes);
     }
 
-    static String describe(Warning warning) {
+    public static String describe(Warning warning) {
         return warning.panes().stream()
                 .map(pane -> ("-".equals(pane.pane()) ? "Shell timeout" : "Pane " + pane.pane()) + " in " + pane.text()
                         + switch (pane.protection()) {
@@ -148,7 +148,7 @@ final class ShellTimeout {
         return prompt.armed || automatic && !prompt.attempted && mayArm(prompt.signal) ? Protection.ARMED : Protection.NONE;
     }
 
-    static String describeArmed(long panes) {
+    public static String describeArmed(long panes) {
         return "Detached hold armed for " + panes + (panes == 1 ? " tmux pane" : " tmux panes");
     }
 

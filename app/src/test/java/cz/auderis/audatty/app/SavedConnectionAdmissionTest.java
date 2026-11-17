@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConnectionGroup;

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.CommandRangesFixture;
+import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.terminal.core.TerminalParser;
 import cz.auderis.audatty.terminal.core.TerminalParserOptions;
@@ -113,7 +115,7 @@ class CommandHistoryTableTest {
 
     private static final class HistoryFixture {
         private final TerminalScreen screen;
-        private final CommandRanges ranges = new CommandRanges();
+        private final CommandRangesFixture ranges = new CommandRangesFixture();
         private final TerminalParser parser;
 
         private HistoryFixture(int width) {

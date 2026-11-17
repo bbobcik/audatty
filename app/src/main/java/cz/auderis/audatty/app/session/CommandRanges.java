@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.terminal.core.TerminalCapture;
 import cz.auderis.audatty.terminal.core.TerminalScreen;
@@ -12,23 +12,23 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Bounded marker positions, scoped to the current connection attempt. */
-final class CommandRanges {
+public final class CommandRanges {
     private static final int LIMIT = 100;
     private static final int PREVIEW_CELLS = 256;
 
-    record Position(long epoch, long line, int column) {
+    public record Position(long epoch, long line, int column) {
         boolean precedes(Position other) {
             return epoch == other.epoch && (line < other.line || (line == other.line && column < other.column));
         }
     }
 
-    record Block(Position command, Position output, Position end, Integer exitCode, Instant completedAt) {
-        boolean hasOutput() {
+    public record Block(Position command, Position output, Position end, Integer exitCode, Instant completedAt) {
+        public boolean hasOutput() {
             return !output.equals(end);
         }
     }
 
-    record Preview(TerminalCapture capture, boolean truncated) {}
+    public record Preview(TerminalCapture capture, boolean truncated) {}
 
     private record Bounds(TerminalCapture.Point start, TerminalCapture.Point end) {}
 
@@ -87,7 +87,7 @@ final class CommandRanges {
         return List.copyOf(completed);
     }
 
-    static boolean available(TerminalScreen screen, Block block) {
+    public static boolean available(TerminalScreen screen, Block block) {
         if (block.hasOutput()) {
             return bounds(screen, block.output(), block.end()).isPresent();
         }
@@ -95,12 +95,12 @@ final class CommandRanges {
                 && screen.capturableLineColumns(block.end().line()) > 0;
     }
 
-    static Optional<TerminalCapture> sample(TerminalScreen screen, Position from, Position until) {
+    public static Optional<TerminalCapture> sample(TerminalScreen screen, Position from, Position until) {
         return bounds(screen, from, until)
                 .flatMap(range -> TerminalCapture.sample(screen, range.start(), range.end(), false));
     }
 
-    static Optional<TerminalTextMatch> revealMatch(TerminalScreen screen, Block block) {
+    public static Optional<TerminalTextMatch> revealMatch(TerminalScreen screen, Block block) {
         return bounds(screen, block.command(), block.output())
                 .or(() -> bounds(screen, block.output(), block.end()))
                 .map(range -> {
@@ -119,7 +119,7 @@ final class CommandRanges {
     }
 
     /** Reads the first logical line, up to a fixed number of cells, without retaining it with the markers. */
-    static Optional<Preview> commandPreview(TerminalScreen screen, Block block) {
+    public static Optional<Preview> commandPreview(TerminalScreen screen, Block block) {
         return bounds(screen, block.command(), block.output()).flatMap(range -> preview(screen, range));
     }
 

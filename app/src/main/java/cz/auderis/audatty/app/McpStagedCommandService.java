@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.PrintableCommand;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
-
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpStagedCommand.Request;
 import cz.auderis.audatty.mcp.api.McpStagedCommand.Result;
@@ -32,7 +32,7 @@ final class McpStagedCommandService {
     synchronized Result stage(Request request, McpClientIdentity client, BooleanSupplier current,
                               BiFunction<String, String, CompletionStage<Boolean>> dispatch) {
         expire();
-        if (!McpTerminalInputPolicy.printableCommand(request.command())) {
+        if (!PrintableCommand.isValid(request.command())) {
             return failure("", Status.UNAVAILABLE, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
         }
         if (!client.allowsControl() || !current.getAsBoolean()) {
@@ -81,7 +81,7 @@ final class McpStagedCommandService {
                 proposal.result = stale(id);
                 return proposal.result;
             }
-            if (!McpTerminalInputPolicy.printableCommand(reviewedCommand)) {
+            if (!PrintableCommand.isValid(reviewedCommand)) {
                 return failure(id, Status.UNAVAILABLE, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
             }
             operationId = UUID.randomUUID().toString();

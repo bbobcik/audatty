@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
+
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;

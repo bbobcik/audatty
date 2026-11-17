@@ -2,7 +2,6 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.McpAccessPreset;
 
-import java.nio.charset.StandardCharsets;
 import java.util.function.BooleanSupplier;
 
 final class McpTerminalInputPolicy {
@@ -21,11 +20,4 @@ final class McpTerminalInputPolicy {
         return "";
     }
 
-    static boolean printableCommand(String command) {
-        return command != null && !command.isBlank() && command.length() <= 4096
-                && StandardCharsets.UTF_8.newEncoder().canEncode(command)
-                && command.getBytes(StandardCharsets.UTF_8).length <= 4096
-                && command.codePoints().noneMatch(codePoint -> Character.isISOControl(codePoint)
-                        || codePoint == 0x2028 || codePoint == 0x2029);
-    }
 }

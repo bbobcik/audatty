@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
 import cz.auderis.audatty.terminal.swing.TerminalPastePolicy;

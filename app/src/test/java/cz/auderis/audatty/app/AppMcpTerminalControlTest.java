@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.McpTerminalInputTarget;
 import cz.auderis.audatty.mcp.api.McpControlGrantResult;
 import cz.auderis.audatty.mcp.api.McpSessionOperationResult;
 import cz.auderis.audatty.mcp.api.McpTerminalInputResult;

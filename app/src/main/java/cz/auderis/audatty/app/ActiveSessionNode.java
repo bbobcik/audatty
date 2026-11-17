@@ -1,7 +1,9 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.ShellTimeout;
+import cz.auderis.audatty.app.session.TerminalSessionStatus;
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
-
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;

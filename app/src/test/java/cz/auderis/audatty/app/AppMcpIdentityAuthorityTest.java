@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.McpTerminalInputTarget;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
 import cz.auderis.audatty.settings.McpAccessPreset;

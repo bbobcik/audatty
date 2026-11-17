@@ -1,16 +1,10 @@
-package cz.auderis.audatty.app;
-
-import cz.auderis.audatty.app.sftp.SftpTransferActivity;
-
-import cz.auderis.audatty.app.diagnostics.UserDiagnosticMapper;
-
-import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+package cz.auderis.audatty.app.session;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.app.session.CommandReceipt;
-import cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationPacketKind;
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+import cz.auderis.audatty.app.diagnostics.UserDiagnosticMapper;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
 import cz.auderis.audatty.app.policy.SessionPolicyContext;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyDecision;
@@ -22,6 +16,8 @@ import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.app.semantic.SessionLocalActivityType;
 import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
+import cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition;
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
 import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -83,11 +79,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> watchEvents = ignored -> {};
     private String watchedCommandId;
 
-    void setWatchEvents(Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> listener) {
+    public void setWatchEvents(Consumer<cz.auderis.audatty.mcp.api.McpWatch.Event> listener) {
         watchEvents = listener;
     }
 
-    String watchedCommandId() { return watchedCommandId; }
+    public String watchedCommandId() { return watchedCommandId; }
 
     private void publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind kind, String source, String confidence,
                               boolean attachEvidence) {
@@ -266,21 +262,21 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
     }
 
-    void setShellTimeoutSettings(ShellTimeoutSettings policy) {
+    public void setShellTimeoutSettings(ShellTimeoutSettings policy) {
         var protection = currentProtection();
         if (!timeoutSettings.equals(policy) && protection != null) protection.settingsChanged();
         timeoutSettings = policy;
     }
 
-    ShellTimeoutSettings shellTimeoutSettings() { return timeoutSettings; }
+    public ShellTimeoutSettings shellTimeoutSettings() { return timeoutSettings; }
 
-    ShellTimeout.Warning shellTimeoutWarning() {
+    public ShellTimeout.Warning shellTimeoutWarning() {
         var protection = currentProtection();
         return currentState == SshConnectionState.CONNECTED && protection != null
                 ? protection.warning().orElse(null) : null;
     }
 
-    boolean shellHeld() {
+    public boolean shellHeld() {
         var protection = currentProtection();
         return currentState == SshConnectionState.CONNECTED && protection != null && protection.held();
     }
@@ -290,19 +286,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (protection != null) protection.acknowledge();
     }
 
-    void runAutomaticShellHold(boolean displaySleep) {
+    public void runAutomaticShellHold(boolean displaySleep) {
         if (canRequestShellHold()) currentProtection().automaticHold(displaySleep);
     }
 
-    boolean canHoldShell() {
+    public boolean canHoldShell() {
         return canRequestShellHold() && currentProtection().canHold();
     }
 
-    void holdShell() {
+    public void holdShell() {
         if (canRequestShellHold()) currentProtection().hold();
     }
 
-    String shellTimeoutDiagnostic() {
+    public String shellTimeoutDiagnostic() {
         var protection = currentProtection();
         return protection == null ? retiredTimeoutDiagnostic : protection.diagnostic();
     }
@@ -313,7 +309,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 && !protection.holding() && !clipboardApprovalPending && pendingMcpCommand == null && runningMcpCommand == null;
     }
 
-    long armedTmuxPanes() {
+    public long armedTmuxPanes() {
         var protection = currentProtection();
         return protection == null ? 0 : protection.armedPanes();
     }
@@ -352,17 +348,17 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return semanticModel.snapshot().identity().map(SessionIdentity::sessionId).orElse("");
     }
 
-    List<CommandRanges.Block> commandRanges() {
+    public List<CommandRanges.Block> commandRanges() {
         return commandRanges.snapshot();
     }
 
     /** Screen rows and frozen selections can outlive the attempt that produced them. */
-    boolean terminalEvidenceAvailable() {
+    public boolean terminalEvidenceAvailable() {
         return connectionAttemptsStarted > 0 && !evidenceTerminalSensitive
                 && (connectionAttemptsStarted == 1 || captureOpenedFor == connectionAttemptsStarted);
     }
 
-    Object verifiedSftpAttempt() {
+    public Object verifiedSftpAttempt() {
         SessionConnectionAttempt attempt = currentAttempt;
         if (attempt == null || attempt.terminalSignalled() || currentState != SshConnectionState.CONNECTED) return null;
         var binding = executionContext().binding().orElse(null);
@@ -370,18 +366,18 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 && binding.verifiedPath().size() == 1 ? attempt : null;
     }
 
-    BooleanSupplier captureEvidenceTarget() {
+    public BooleanSupplier captureEvidenceTarget() {
         long expected = evidenceEpoch;
         return () -> !closed && expected == evidenceEpoch;
     }
 
-    boolean canStartFreshEvidenceCapture() {
+    public boolean canStartFreshEvidenceCapture() {
         return connectionAttemptsStarted > 1 && !terminalEvidenceAvailable() && !evidenceTerminalSensitive
                 && !terminalPanel.alternateScreen() && captureInputTarget().getAsBoolean()
                 && executionContext().binding().isPresent();
     }
 
-    boolean startFreshEvidenceCapture(BooleanSupplier originalAttempt) {
+    public boolean startFreshEvidenceCapture(BooleanSupplier originalAttempt) {
         return withCurrentAttempt(() -> {
             if (!originalAttempt.getAsBoolean() || !canStartFreshEvidenceCapture()) return false;
             currentAttempt.output.renderBeforeCaptureClear();
@@ -400,11 +396,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return java.util.Optional.ofNullable(mcpEvidenceAnchors.get(operationId));
     }
 
-    boolean hasEvidenceAnchor(String operationId) {
+    public boolean hasEvidenceAnchor(String operationId) {
         return withCurrentAttempt(() -> mcpEvidenceAnchors.containsKey(operationId));
     }
 
-    boolean commandOutputRangeUnavailable(String operationId) {
+    public boolean commandOutputRangeUnavailable(String operationId) {
         return withCurrentAttempt(() -> {
             var block = mcpEvidenceAnchors.get(operationId);
             return block == null ? completedCommand.test(operationId)
@@ -412,7 +408,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         });
     }
 
-    java.util.Optional<String> evidenceOperationId(CommandRanges.Block block) {
+    public java.util.Optional<String> evidenceOperationId(CommandRanges.Block block) {
         return mcpEvidenceAnchors.entrySet().stream().filter(entry -> entry.getValue() == block)
                 .map(Map.Entry::getKey).findFirst();
     }
@@ -470,7 +466,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         } : diagnosticConsumer;
     }
 
-    void setClipboardRequestHandler(TerminalClipboardRequestHandler clipboardRequestHandler) {
+    public void setClipboardRequestHandler(TerminalClipboardRequestHandler clipboardRequestHandler) {
         this.clipboardRequestHandler = clipboardRequestHandler == null
                 ? TerminalClipboardRequestHandler.DENY
                 : clipboardRequestHandler;
@@ -490,7 +486,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return rawCommunicationCapture;
     }
 
-    boolean beginRawCapture() {
+    public boolean beginRawCapture() {
         SessionConnectionAttempt attempt = currentAttempt;
         if (attempt == null || attempt == sensitiveAttempt || !captureInputTarget().getAsBoolean()) {
             return false;
@@ -500,12 +496,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return true;
     }
 
-    void endRawCapture() {
+    public void endRawCapture() {
         captureAttempt = null;
         rawCommunicationCapture.clear();
     }
 
-    boolean isRawCaptureActive() {
+    public boolean isRawCaptureActive() {
         return captureAttempt != null;
     }
 
@@ -659,7 +655,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         reconnect(() -> true);
     }
 
-    void reconnect(BooleanSupplier permitted) {
+    public void reconnect(BooleanSupplier permitted) {
         onEdt(() -> reconnectOnEdt(permitted));
     }
 
@@ -706,7 +702,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return !closed && currentState == SshConnectionState.CONNECTED;
     }
 
-    boolean hasPendingCleanup() {
+    public boolean hasPendingCleanup() {
         return !attempts.isEmpty();
     }
 
@@ -717,11 +713,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return replayInputSequence(text, false, () -> true);
     }
 
-    boolean replayInputSequence(String text, boolean enter, BooleanSupplier current) {
+    public boolean replayInputSequence(String text, boolean enter, BooleanSupplier current) {
         return withCurrentAttempt(() -> replayInputSequenceOnEdt(text, enter, current));
     }
 
-    boolean submitEditorText(String text, boolean enter) {
+    public boolean submitEditorText(String text, boolean enter) {
         BooleanSupplier current = captureInputTarget();
         return withCurrentAttempt(() -> current.getAsBoolean() && terminalPanel.sendEditorText(text, enter));
     }
@@ -985,7 +981,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         closeAsync();
     }
 
-    CompletionStage<Void> closeAsync() {
+    public CompletionStage<Void> closeAsync() {
         onEdt(() -> {
             if (closed) {
                 return;
@@ -1114,7 +1110,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     /** Captures the target before showing UI that may allow another connection to start. */
-    final BooleanSupplier captureInputTarget() {
+    public final BooleanSupplier captureInputTarget() {
         SessionConnectionAttempt attempt = currentAttempt;
         boolean installed = attempt != null && currentState == SshConnectionState.CONNECTED;
         ExecutionContext.Environment acceptedEnvironment = environment;
@@ -1139,11 +1135,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return result.get();
     }
 
-    void setCompletedCommandLookup(java.util.function.Predicate<String> lookup) {
+    public void setCompletedCommandLookup(java.util.function.Predicate<String> lookup) {
         completedCommand = lookup;
     }
 
-    CompletableFuture<Boolean> submitStagedCommand(String text, String operationId, BooleanSupplier permitted,
+    public CompletableFuture<Boolean> submitStagedCommand(String text, String operationId, BooleanSupplier permitted,
                                                    CommandReceipt receipt) {
         var written = new CompletableFuture<Boolean>();
         if (!queueMcpCommand(text, operationId, permitted, receipt, written::complete)) {
@@ -1156,7 +1152,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private boolean queueMcpCommand(String text, String operationId, BooleanSupplier permitted,
                                     CommandReceipt receipt, Consumer<Boolean> completed) {
         return withCurrentAttempt(() -> terminalPanel.emitPasteText(text, true, permitted,
-                McpTerminalInputPolicy::printableCommand, bytes -> {
+                PrintableCommand::isValid, bytes -> {
             if (pendingMcpCommand != null && pendingMcpCommand.expired(monotonicNanos.getAsLong())) {
                 pendingMcpCommand = null;
             }
@@ -1183,15 +1179,15 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }));
     }
 
-    void setEnvironment(ExecutionContext.Environment environment) {
+    public void setEnvironment(ExecutionContext.Environment environment) {
         this.environment = environment;
     }
 
-    SshConnectionParameters developmentJobParameters() {
+    public SshConnectionParameters developmentJobParameters() {
         return reconnectParameters;
     }
 
-    ExecutionContext executionContext() {
+    public ExecutionContext executionContext() {
         SessionConnectionAttempt attempt = currentAttempt;
         return new ExecutionContext(environment, attempt == null || attempt.terminalSignalled()
                 ? java.util.Optional.empty() : attempt.verifiedBinding);
@@ -1208,11 +1204,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return sendSensitiveText(text, false, isCurrent);
     }
 
-    boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent) {
+    public boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent) {
         return sendSensitiveText(text, enter, isCurrent, () -> true, ignored -> {});
     }
 
-    boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent,
+    public boolean sendSensitiveText(char[] text, boolean enter, BooleanSupplier isCurrent,
                               BooleanSupplier permittedOnWriter, Consumer<Boolean> completed) {
         return withCurrentAttempt(() -> isCurrent.getAsBoolean()
                 && sendSensitiveTextOnEdt(text, enter, permittedOnWriter, completed));

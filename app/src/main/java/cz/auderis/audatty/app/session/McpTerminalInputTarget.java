@@ -1,13 +1,12 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
-import cz.auderis.audatty.app.session.CommandReceipt;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
 /**
  * Session-local terminal input target used by MCP control tools.
  */
-interface McpTerminalInputTarget {
+public interface McpTerminalInputTarget {
 
     /**
      * Sends text through the normal terminal input path without exposing the text to logs.

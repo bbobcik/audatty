@@ -1,9 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
-
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
-
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;

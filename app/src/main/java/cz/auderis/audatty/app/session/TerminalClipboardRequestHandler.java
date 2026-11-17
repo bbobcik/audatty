@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import java.util.function.BooleanSupplier;
 
@@ -7,7 +7,7 @@ import java.util.function.BooleanSupplier;
  */
 
 @FunctionalInterface
-interface TerminalClipboardRequestHandler {
+public interface TerminalClipboardRequestHandler {
 
     TerminalClipboardRequestHandler DENY = (request, isCurrent) -> false;
 

@@ -1,11 +1,13 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.SystemSleepCoordinator;
+import cz.auderis.audatty.app.session.TerminalClipboardRequest;
+import cz.auderis.audatty.app.session.ExecutionContext;
+import cz.auderis.audatty.app.session.ShellTimeout;
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
-
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
-
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
-
 import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
@@ -17,7 +19,6 @@ import cz.auderis.audatty.app.workspace.DialogPlacementPreferences;
 import cz.auderis.audatty.app.gui.workspace.WorkspaceLayoutDialog;
 import cz.auderis.audatty.app.gui.workspace.WorkspaceProfileManagerDialog;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
-
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.sftp.SftpPaneAppearance;
 import cz.auderis.audatty.app.gui.sftp.SftpSessionTarget;

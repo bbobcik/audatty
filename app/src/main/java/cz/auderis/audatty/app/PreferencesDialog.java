@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.SystemSleepCoordinator;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;

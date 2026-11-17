@@ -1,9 +1,11 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
+import cz.auderis.audatty.app.AppMcpAuthorityFixture;
+import cz.auderis.audatty.app.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.SessionReceiptFixture;
+import cz.auderis.audatty.app.InputTargetFixture;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
-
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
-
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectCleanupException;
@@ -659,7 +661,7 @@ class TerminalSessionCoordinatorTest {
             var next = listeners.poll(5, TimeUnit.SECONDS);
             assertThat(next).isNotNull();
             awaitCondition(coordinator::canDisconnect);
-            var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
+            var receipts = new SessionReceiptFixture();
             var owner = AppMcpAuthorityFixture.client("agent-a");
             var receipt = receipts.issue("during-clear", "session", owner, () -> true, coordinator.captureInputTarget());
             coordinator.setCompletedCommandLookup(receipts::completed);
@@ -942,7 +944,7 @@ class TerminalSessionCoordinatorTest {
         };
         var registry = new AppMcpSessionRegistry();
         AppMcpAuthorityFixture.setPreset(registry, McpAccessPreset.CONTROL_AND_PROBES);
-        registry.register("session-1", "profile-1", "prod", "prod.example.test", 22, "ops");
+        AppMcpAuthorityFixture.register(registry);
         var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(45, 2), 10));
         try (var coordinator = new TerminalSessionCoordinator(panel, (parameters, size, listener) -> transport)) {
             try {
@@ -1674,7 +1676,7 @@ class TerminalSessionCoordinatorTest {
                     "\u001B]133;D;2\u0007\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(StandardCharsets.UTF_8)));
             awaitCondition(() -> coordinator.semanticStateSource().snapshot().shellState() == SessionShellState.PROMPT_IDLE);
 
-            var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
+            var receipts = new SessionReceiptFixture();
             var owner = AppMcpAuthorityFixture.client("agent-a");
             var receipt = receipts.issue("operation-1", "session-1", owner, () -> true, () -> true);
             coordinator.setCompletedCommandLookup(receipts::completed);
@@ -1713,7 +1715,7 @@ class TerminalSessionCoordinatorTest {
                     return java.util.Optional.of(new cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, edited));
                 });
             });
-            var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
+            var receipts = new SessionReceiptFixture();
             var receipt = receipts.issue("operation-1", "session-1", client("agent-a"), current::get, () -> true);
             coordinator.setCompletedCommandLookup(receipts::completed);
             assertThat(coordinator.submitMcpCommand("original", "operation-1", current::get, receipt))
@@ -1764,16 +1766,8 @@ class TerminalSessionCoordinatorTest {
             b.connect(parameters());
             awaitConnection(first, a);
             awaitConnection(second, b);
-            ActiveSessionNode alpha = new ActiveSessionNode("alpha", 1, "Alpha", "", firstPanel, a);
-            ActiveSessionNode beta = new ActiveSessionNode("beta", 2, "Beta", "", secondPanel, b);
-            var selected = new java.util.concurrent.atomic.AtomicReference<>(alpha);
-            SwingUtilities.invokeAndWait(() -> {
-                var target = new InputTargetControl(() -> java.util.Optional.of(selected.get()));
-                selected.set(beta);
-                target.submit(c -> submitDialogInput(c, editor, "before"));
-                ((javax.swing.JButton) target.getComponent(1)).doClick(0);
-                target.submit(c -> submitDialogInput(c, editor, "after"));
-            });
+            InputTargetFixture.submitAcrossRetarget(firstPanel, a, secondPanel, b,
+                    c -> submitDialogInput(c, editor, "before"), c -> submitDialogInput(c, editor, "after"));
 
             assertThat(a.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
             assertThat(b.awaitInputWritten(Duration.ofSeconds(2))).isTrue();

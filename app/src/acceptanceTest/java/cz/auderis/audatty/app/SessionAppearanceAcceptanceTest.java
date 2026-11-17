@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.ssh.SshConnectionState;

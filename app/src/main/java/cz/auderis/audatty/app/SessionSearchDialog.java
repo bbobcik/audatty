@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import net.miginfocom.swing.MigLayout;
 

@@ -1,7 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.SessionAcceptanceFixture;
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
-
 import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
@@ -155,7 +156,7 @@ class SustainedOutputAcceptanceTest {
                 assertThat(received[0]).isEqualTo(total);
                 assertThat(digest.digest()).isEqualTo(expected.digest());
             }
-            assertThat(coordinator.outputHighWaterBytes()).isLessThanOrEqualTo(1_048_576);
+            assertThat(SessionAcceptanceFixture.outputHighWaterBytes(coordinator)).isLessThanOrEqualTo(1_048_576);
             assertThat(coordinator.rawCommunicationCapture().highWaterBytes()).isLessThanOrEqualTo(1_048_576);
             List<Long> sorted = new ArrayList<>(delays);
             Collections.sort(sorted);
@@ -185,7 +186,7 @@ class SustainedOutputAcceptanceTest {
             }
             System.out.printf(Locale.ROOT, "sustained viewer=%s overview=%s durationMs=%.1f samples=%d p50Ms=%.2f p95Ms=%.2f inboundHigh=%d captureHigh=%d renderedHigh=%d catchupMs=%.1f%n",
                     viewerOpen, overviewOpen, duration / 1e6, sorted.size(), sorted.get(sorted.size() / 2) / 1e6,
-                    p95, coordinator.outputHighWaterBytes(), coordinator.rawCommunicationCapture().highWaterBytes(), renderedHigh.get(), catchupMs);
+                    p95, SessionAcceptanceFixture.outputHighWaterBytes(coordinator), coordinator.rawCommunicationCapture().highWaterBytes(), renderedHigh.get(), catchupMs);
         } finally {
             heartbeat.shutdownNow();
             SwingUtilities.invokeAndWait(() -> {

@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.gui.sftp.SftpPaneAppearance;
 import java.awt.Color;
 

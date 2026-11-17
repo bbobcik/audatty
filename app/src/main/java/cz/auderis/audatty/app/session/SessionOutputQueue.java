@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import javax.swing.SwingUtilities;
 import java.util.ArrayDeque;

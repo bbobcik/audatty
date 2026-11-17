@@ -1,7 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
-
 import cz.auderis.audatty.settings.SystemPreferences.WakePolicy;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;

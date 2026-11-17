@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.CommandRangesFixture;
+import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.ssh.SshConnectionBinding;
 import cz.auderis.audatty.ssh.SshConnectionPurpose;
@@ -106,7 +108,7 @@ class IncidentEvidenceTest {
     @ValueSource(booleans = {false, true})
     void commandExcerptsStopAtMarkersAndEvictedRangesAreUnavailable(boolean evicted) {
         var screen = new TerminalScreen(new TerminalSize(32, 4), 2);
-        var ranges = new CommandRanges();
+        var ranges = new CommandRangesFixture();
         var parser = new TerminalParser(screen, TerminalParserOptions.defaults(), event -> {
             if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
                 ranges.observe(event, OBSERVED);

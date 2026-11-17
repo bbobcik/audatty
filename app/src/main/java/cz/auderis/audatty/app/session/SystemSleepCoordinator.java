@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.settings.SystemPreferences.WakePolicy;
 import lombok.extern.slf4j.Slf4j;
@@ -24,8 +24,8 @@ import java.util.function.Supplier;
 
 /** Closes shell transports on suspend and applies the wake policy after the network has had time to settle. */
 @Slf4j
-final class SystemSleepCoordinator implements SystemSleepListener {
-    static final String UNAVAILABLE = "System sleep notifications are unavailable on this desktop.";
+public final class SystemSleepCoordinator implements SystemSleepListener {
+    public static final String UNAVAILABLE = "System sleep notifications are unavailable on this desktop.";
     private static final String IP_UNAVAILABLE =
             "Could not confirm the same local IP addresses after sleep. Reconnect manually.";
     private static final String IP_CHANGED =
@@ -54,7 +54,7 @@ final class SystemSleepCoordinator implements SystemSleepListener {
         settleTimer.setRepeats(false);
     }
 
-    static void install(Window owner, Supplier<WakePolicy> policy, Supplier<List<TerminalSessionCoordinator>> sessions,
+    public static void install(Window owner, Supplier<WakePolicy> policy, Supplier<List<TerminalSessionCoordinator>> sessions,
                         BooleanSupplier appOpen, Runnable lockVault) {
         if (!isSupported()) {
             log.info(UNAVAILABLE);
@@ -79,7 +79,7 @@ final class SystemSleepCoordinator implements SystemSleepListener {
         log.info("System sleep notifications registered");
     }
 
-    static boolean isSupported() {
+    public static boolean isSupported() {
         return Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.APP_EVENT_SYSTEM_SLEEP);
     }
 

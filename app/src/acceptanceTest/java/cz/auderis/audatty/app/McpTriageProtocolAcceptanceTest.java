@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.SessionAcceptanceFixture;
+import cz.auderis.audatty.app.session.McpTerminalInputTarget;
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
 
 import com.fasterxml.jackson.databind.JsonNode;
@@ -138,7 +141,7 @@ class McpTriageProtocolAcceptanceTest {
             assertThat(direct.path("accepted").asBoolean()).isTrue();
             String id = direct.path("operationId").asText();
             assertThat(id).isNotBlank();
-            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(3))).isTrue();
+            assertThat(SessionAcceptanceFixture.awaitInputWritten(coordinator, Duration.ofSeconds(3))).isTrue();
             assertThat(writes).containsExactly("echo fixture\r");
             var transfer = registry.captureSftpActivity("session-1", coordinator, coordinator.verifiedSftpAttempt());
             transfer.accept(SftpTransferActivity.started("DOWNLOAD", true).completed(9, 10));
@@ -205,7 +208,7 @@ class McpTriageProtocolAcceptanceTest {
             String fresh = call(http, port, ownerToken, "terminal.command.run", Map.of("command", "echo fresh"))
                     .path("operationId").asText();
             assertThat(fresh).isNotBlank();
-            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(3))).isTrue();
+            assertThat(SessionAcceptanceFixture.awaitInputWritten(coordinator, Duration.ofSeconds(3))).isTrue();
             emit(second, "\u001B]133;C\u0007FRESH_EVIDENCE\r\n\u001B]133;D;0\u0007");
             var completed = call(http, port, ownerToken, "terminal.command.wait",
                     Map.of("operationId", fresh, "timeoutMillis", 1000));

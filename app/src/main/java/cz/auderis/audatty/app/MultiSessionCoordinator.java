@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 

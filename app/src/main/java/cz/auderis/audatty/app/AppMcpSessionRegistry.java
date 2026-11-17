@@ -1,9 +1,11 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.McpTerminalInputTarget;
+import cz.auderis.audatty.app.session.PrintableCommand;
+import cz.auderis.audatty.app.session.ExecutionContext;
+import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
-
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
-
 import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import com.google.inject.Singleton;
@@ -429,7 +431,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         if (state.terminalInputTarget() == null) {
             return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
         }
-        if (!McpTerminalInputPolicy.printableCommand(safeCommand)) {
+        if (!PrintableCommand.isValid(safeCommand)) {
             return inputDenial(safeSessionId, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
         }
         var prompt = state.terminalInputTarget().captureStagedCommandGuard();

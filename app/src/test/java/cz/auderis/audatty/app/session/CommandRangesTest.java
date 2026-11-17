@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.session;
 
 import cz.auderis.audatty.terminal.core.TerminalParser;
 import cz.auderis.audatty.terminal.core.TerminalParserOptions;
