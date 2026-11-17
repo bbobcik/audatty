@@ -30,6 +30,14 @@ class SftpPaneAcceptanceTest {
     void sortsTypedMetadataAndCopiesTheVisibleSelection() throws InterruptedException {
         var owner = edt(() -> { return new JFrame(); });
         var service = new RecordingSftp() {
+            @Override public SftpCopyPlan prepareCopy(SftpLocation from, List<SftpFileEntry> selected, SftpLocation to) {
+                var file = selected.getFirst();
+                var item = new SftpCopyPlan.Item(1, file.name(), file.path(),
+                        Path.of(to.path()).resolve(file.name()).toString(), file.kind(), null, null,
+                        SftpCopyPlan.Disposition.CONFLICT, null);
+                return new SftpCopyPlan(from, to, List.of(item), SftpCopyPlan.AccessPolicy.ACL, null, null);
+            }
+
             @Override public List<SftpFileEntry> list(SshConnectionParameters parameters, String directory) {
                 return List.of(new SftpFileEntry("large", "/large", false, 10, Instant.EPOCH),
                         new SftpFileEntry("small", "/small", false, 2, Instant.EPOCH));
@@ -48,6 +56,22 @@ class SftpPaneAcceptanceTest {
                 remote.getRowSorter().toggleSortOrder(2);
                 assertThat(remote.getValueAt(0, 1)).isEqualTo("small");
                 assertThat(remote.getValueAt(1, 1)).isEqualTo("large");
+            });
+            var copy = edt(() -> buttons(dialog).filter(b -> "Copy →".equals(b.getText())).findFirst().orElseThrow());
+            edt(() -> remote.setRowSelectionInterval(0, 0));
+            await(copy::isEnabled);
+            edt(() -> copy.doClick(0));
+            await(() -> reviewOf(dialog).isPresent());
+            var review = edt(() -> reviewOf(dialog).orElseThrow());
+            edt(() -> {
+                assertThat(children(review).filter(javax.swing.JLabel.class::isInstance)
+                        .map(javax.swing.JLabel.class::cast).map(javax.swing.JLabel::getText).toList())
+                        .anyMatch(text -> text != null && text.contains("operator@files.example.test"))
+                        .anyMatch(text -> text != null && text.startsWith("To") && text.contains("Local"));
+                var filesToCopy = children(review).filter(JTable.class::isInstance).map(JTable.class::cast).findFirst().orElseThrow();
+                assertThat(filesToCopy.getValueAt(0, 0)).isEqualTo("small");
+                assertThat(filesToCopy.getValueAt(0, 1)).isEqualTo(SftpCopyJob.Decision.SKIP);
+                review.dispose();
             });
         } finally {
             edt(owner::dispose);
@@ -124,7 +148,7 @@ class SftpPaneAcceptanceTest {
                 dialog.setSize(dialog.getMinimumSize());
                 dialog.validate();
                 assertThat(viewports).allMatch(viewport -> viewport.getExtentSize().height > 0);
-                for (var button : buttons(dialog).filter(button -> button.getText() != null && !button.getText().isBlank()).toList()) {
+                for (var button : buttons(dialog).filter(button -> button.isShowing() && button.getText() != null && !button.getText().isBlank()).toList()) {
                     var bounds = javax.swing.SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), dialog.getRootPane());
                     assertThat(dialog.getRootPane().getVisibleRect().contains(bounds))
                             .as("%s at %s within %s", button.getText(), bounds, dialog.getRootPane().getVisibleRect()).isTrue();
@@ -153,7 +177,7 @@ class SftpPaneAcceptanceTest {
             var remote = fields.get(0);
             var local = fields.get(1);
             var localList = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).toList().get(1));
-            var upload = edt(() -> buttons(dialog).filter(b -> "Upload".equals(b.getText())).findFirst().orElseThrow());
+            var upload = edt(() -> buttons(dialog).filter(b -> "← Copy".equals(b.getText())).findFirst().orElseThrow());
             edt(() -> {
                 remote.setText("/incoming");
                 remote.postActionEvent();
@@ -174,6 +198,10 @@ class SftpPaneAcceptanceTest {
                 localList.setRowSelectionInterval(0, 0);
                 upload.doClick(0);
             });
+            await(() -> reviewOf(dialog).isPresent());
+            var review = edt(() -> reviewOf(dialog).orElseThrow());
+            edt(() -> buttons(review).filter(b -> "Queue Copy".equals(b.getText())).findFirst().orElseThrow().doClick(0));
+            await(() -> !service.uploaded.isEmpty());
             assertThat(service.uploaded).containsExactly(second.resolve("audit-local.txt") + " -> /incoming/audit-local.txt");
         } finally {
             edt(() -> {
@@ -218,7 +246,7 @@ class SftpPaneAcceptanceTest {
                     .findFirst().orElseThrow());
             var files = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast)
                     .findFirst().orElseThrow());
-            var download = edt(() -> buttons(dialog).filter(b -> "Download".equals(b.getText())).findFirst().orElseThrow());
+            var download = edt(() -> buttons(dialog).filter(b -> "Copy →".equals(b.getText())).findFirst().orElseThrow());
             edt(() -> navigate(remote, "/old"));
             assertThat(oldStarted.await(5, TimeUnit.SECONDS)).isTrue();
             edt(() -> navigate(remote, "/new"));
@@ -238,6 +266,12 @@ class SftpPaneAcceptanceTest {
                 owner.dispose();
             });
         }
+    }
+
+    private static Optional<JDialog> reviewOf(JDialog dialog) {
+        return java.util.Arrays.stream(dialog.getOwnedWindows()).filter(JDialog.class::isInstance)
+                .map(JDialog.class::cast).filter(window -> window.isVisible() && "Review SFTP Copy".equals(window.getTitle()))
+                .findFirst();
     }
 
     private static void navigate(JTextField field, String directory) {
@@ -276,6 +310,22 @@ class SftpPaneAcceptanceTest {
                 @Override public void cancel() { }
                 @Override public boolean cancelled() { return false; }
             };
+        }
+        @Override public SftpCopyPlan prepareCopy(SftpLocation from, List<SftpFileEntry> selected, SftpLocation to) {
+            var items = selected.stream().map(file -> new SftpCopyPlan.Item(1, file.name(), file.path(),
+                    SftpTransferDialog.child(to.path(), file.name()), file.kind(), null, null,
+                    SftpCopyPlan.Disposition.CREATE, null)).toList();
+            return new SftpCopyPlan(from, to, items, SftpCopyPlan.AccessPolicy.POSIX, null, null);
+        }
+        @Override public SftpCopyJob startCopy(SftpCopyPlan plan, java.util.Map<Integer, SftpCopyJob.Approval> approvals,
+                                               java.util.function.BooleanSupplier current,
+                                               java.util.function.Consumer<SftpCopyJob.Progress> progress) {
+            plan.items().forEach(item -> uploaded.add(item.source() + " -> " + item.destination()));
+            return new SftpCopyJob(new SftpTransferHandle() {
+                @Override public void cancel() {}
+                @Override public boolean cancelled() { return false; }
+            }, CompletableFuture.completedFuture(new SftpCopyJob.Result(plan.items().stream()
+                    .map(item -> new SftpCopyJob.ItemResult(item.id(), SftpCopyJob.Status.COPIED, null)).toList())));
         }
         @Override public boolean hasActiveOperations() { return false; }
         @Override public CompletableFuture<Void> closeAsync() { return CompletableFuture.completedFuture(null); }

@@ -270,6 +270,7 @@ public final class MainWindowFactory {
     private ActiveSessionNode searchSession;
     private ActiveSessionNode presentingSession;
     private final Set<ActiveSessionNode> sessions = new HashSet<>();
+    private final Set<SftpTransferDialog> sftpDialogs = new HashSet<>();
     private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
     private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
     private final Set<ServerNode> pendingProfileRemovals = new HashSet<>();
@@ -304,6 +305,7 @@ public final class MainWindowFactory {
                 () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
                         || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone())
                         || namedForwarding.hasActiveTunnels()
+                        || sftpDialogs.stream().anyMatch(SftpTransferDialog::hasPendingWork)
                         || sftpTransferService.hasActiveOperations(),
                 () -> confirmApplicationExit(frame),
                 () -> beginShutdown(frame),
@@ -370,6 +372,9 @@ public final class MainWindowFactory {
             return connectionSettingsWrite.thenComposeAsync(ignored -> beginShutdown(frame), SwingUtilities::invokeLater);
         }
         mcpSessionLifecycleService.install(null);
+        var dialogCleanup = CompletableFuture.allOf(List.copyOf(sftpDialogs).stream()
+                .map(SftpTransferDialog::closeAsync).map(CompletionStage::toCompletableFuture)
+                .toArray(CompletableFuture<?>[]::new));
         CompletionStage<Void> sftpClosed = sftpTransferService.closeAsync();
         ApplicationSettings finalSettings = connectionSettingsRecoveryFailed ? null
                 : settings.withUiLayoutSettings(currentUiLayoutSettings(frame));
@@ -393,7 +398,8 @@ public final class MainWindowFactory {
                 layoutSaved.completeExceptionally(failure);
             }
         });
-        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, sftpClosed.toCompletableFuture(), tokenStart,
+        CompletableFuture.allOf(CompletableFuture.allOf(cleanup), layoutSaved, dialogCleanup,
+                sftpClosed.toCompletableFuture(), tokenStart,
                 namedForwarding.shutdown().toCompletableFuture()).whenComplete((_, failure) ->
                 Thread.ofVirtual().name("audatty-shutdown").start(() -> stopRuntime(failure, shutdownComplete)));
         refreshActionState();
@@ -2431,9 +2437,15 @@ public final class MainWindowFactory {
         }
         log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.host());
         connectionParameters(frame, serverNode).filter(_ -> shutdown.acceptsSessions())
-                .ifPresent(parameters -> new SftpTransferDialog(sftpTransferService,
-                        activity -> recordSftpTransferActivity(serverNode, activity))
+                .ifPresent(parameters -> sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity))
                         .show(frame, parameters, Optional.empty(), Optional::empty));
+    }
+
+    private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
+        var dialog = new SftpTransferDialog(sftpTransferService, activities);
+        sftpDialogs.add(dialog);
+        dialog.onClosed(() -> sftpDialogs.remove(dialog));
+        return dialog;
     }
 
     /**
@@ -3021,7 +3033,7 @@ public final class MainWindowFactory {
                 .ifPresent(parameters -> {
                     var latest = reviewableSftpDirectory(session, parameters, permitted);
                     var target = sftpTarget(frame, session).orElseThrow();
-                    new SftpTransferDialog(sftpTransferService, session.coordinator::recordSftpTransferActivity)
+                    sftpDialog(session.coordinator::recordSftpTransferActivity)
                             .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
                                     () -> reviewableSftpDirectory(session, parameters, permitted), target,
                                     () -> sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
@@ -3043,7 +3055,8 @@ public final class MainWindowFactory {
                                         binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
                                                 && binding.account().equals(parameters.username())).isPresent())
                         .map(SftpEndpoint.Remote::new),
-                remote -> reviewableSftpDirectory(session, remote.parameters(), current)));
+                remote -> reviewableSftpDirectory(session, remote.parameters(), current),
+                session.coordinator::recordSftpTransferActivity));
     }
 
     private void showConnectionProbes(JFrame frame) {

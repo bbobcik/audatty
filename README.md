@@ -43,7 +43,12 @@ work.
 - `Tools > Named Tunnels` starts an enabled profile rule in its own SSH connection and shows when the tunnel is ready or stops.
 - Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.
 - `Tools > SSH Trust and Credentials > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
-- Saved servers can open an SFTP transfer dialog for remote browsing, upload, download, progress, cancellation, and explicit overwrite control.
+- Open SFTP from a connected session to browse its files on the left and either the local computer or another connected session on the right.
+  Each pane has a toolbar, a filename filter, and sortable file details.
+  Select files or directories and press F5 to review a copy to the other pane.
+  The review shows the source and destination and offers Skip, Replace, and Keep both for conflicts, plus a text comparison for small UTF-8 files.
+  The dialog queues copies and reports progress, cancellation, and retryable items.
+  SFTP opened from a saved profile uses the local computer on the right.
   Drag a single remote file row onto the local download drop zone to copy it to the listed local directory without overwriting an existing file.
   SFTP opened from the Session Inspector can review a recent directory from that live SSH session before navigating there.
   Downloads stage complete bytes inside the selected local directory and publish them under one platform-safe name.
@@ -55,7 +60,7 @@ work.
 - Exit and the window close button use the same confirmation when sessions are open or still closing, or when SFTP operations are active.
   Audatty cancels active SFTP transfers and waits for transfer cleanup and terminal sessions to finish closing.
   If it takes more than 15 seconds, Retry keeps waiting for the same cleanup.
-  Closing an SFTP dialog cancels its active transfer before an unpublished download can replace or create the destination.
+  Closing an SFTP dialog with pending jobs asks for confirmation and then cancels the remaining work and cleans up unfinished file stages.
 - Active session close asks for confirmation when the session can still disconnect.
 - `Terminal > Command Editor` opens a local modeless editor that shows its target session above the draft.
   Editor sends skip paste review because you submit the text explicitly from the editor.

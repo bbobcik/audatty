@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.ssh.*;
 import lombok.extern.slf4j.Slf4j;
@@ -7,14 +8,15 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
 import javax.swing.Timer;
-import javax.swing.event.ListSelectionEvent;
 import java.awt.Dimension;
 import java.awt.event.*;
+import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.util.concurrent.atomic.AtomicReference;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.util.*;
 import java.util.concurrent.*;
-import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.*;
 
 @Slf4j
@@ -24,8 +26,9 @@ final class SftpTransferDialog {
     private final Consumer<SftpTransferActivity> activityConsumer;
     private final ExecutorService worker = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
             .name("audatty-sftp-ui-", 0).factory());
-    private SftpTransferHandle activeTransfer;
-    private Timer repaintProgress;
+    private SftpCopyQueue queue;
+    private JDialog window;
+    private Runnable onClosed = () -> {};
     private Runnable updateActions = () -> {};
     private boolean closed;
 
@@ -43,7 +46,8 @@ final class SftpTransferDialog {
               Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
               Supplier<List<SftpSessionTarget>> availableSessions) {
         var dialog = new JDialog(owner, "SFTP Transfer", false);
-        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        window = dialog;
+        dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
 
         String identity = source == null ? parameters.username() + "@" + parameters.host() + ":" + parameters.port()
                 : source.label();
@@ -52,32 +56,44 @@ final class SftpTransferDialog {
         var right = new Browser(dialog, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, localStart());
         var rightPicker = new JComboBox<RightChoice>();
         rightPicker.setPrototypeDisplayValue(new RightChoice("sample", "Example profile #10 · user@host", null));
-        var drop = new JLabel("Drop here to download (no overwrite)", JLabel.CENTER);
+
+        var drop = new JLabel("Drop here to review a download", JLabel.CENTER);
         drop.setBorder(BorderFactory.createEtchedBorder());
-        var download = new JButton("Download");
-        var upload = new JButton("Upload");
-        var overwrite = new JCheckBox("Overwrite");
-        var cancel = new JButton("Cancel");
+        var download = new JButton("Copy →");
+        var upload = new JButton("← Copy");
         var status = statusLabel();
-        var progress = new JProgressBar(0, 100);
-        var controls = new TransferControls(status, progress, cancel, download, upload);
-        cancel.setEnabled(false);
+        left.activity = activityConsumer;
+        var queueViewRef = new AtomicReference<SftpQueueView>();
+        queue = new SftpCopyQueue(transferService, worker, () -> {
+            var view = queueViewRef.get();
+            if (!closed && view != null) view.refresh();
+        });
+        var review = new SftpCopyReview(transferService, worker);
+        var queueView = new SftpQueueView(dialog, queue, entry ->
+                queue.prepareRetry(entry.id).whenComplete((plan, failure) -> SwingUtilities.invokeLater(() -> {
+                    if (closed) return;
+                    if (failure != null) {
+                        status.setText(OperationDiagnostics.forFailure(log, "Prepare SFTP retry", failure,
+                                "The copy could not be prepared again. Check the endpoints and try a new copy."));
+                    } else {
+                        review.show(dialog, plan, entry.target.source(), entry.target.destination()).ifPresent(approval -> {
+                            if (!closed && entry.target.current().getAsBoolean()) queue.enqueue(plan, approval, entry.target);
+                        });
+                    }
+                })));
+        queueViewRef.set(queueView);
 
         var leftPanel = left.pane.panel(identityLabel(identity), "Left", left.path, left.refresh, left.up, left.open,
                 left.terminalDirectory, left.status, download);
         var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL) : rightPicker, "Right",
-                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, overwrite, drop);
+                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop);
 
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
         split.setResizeWeight(0.5);
-        var content = new JPanel(new MigLayout("insets 12, fill", "[grow,fill]", "[][grow,fill][]"));
-        content.add(new ConnectionInfoPanel(parameters), "growx, wrap");
+        var content = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[grow,fill]", "[grow,fill][][]"));
         content.add(split, "wrap");
-        var footer = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][][]", "[]"));
-        footer.add(status, "wmin 0");
-        footer.add(progress);
-        footer.add(cancel);
-        content.add(footer, "growx");
+        content.add(queueView.panel, "growx, wrap");
+        content.add(status, "growx, wmin 0");
         dialog.setContentPane(content);
         content.setPreferredSize(new Dimension(1050, 650));
         dialog.pack();
@@ -86,64 +102,32 @@ final class SftpTransferDialog {
         updateActions = () -> {
             left.updateActions();
             right.updateActions();
-            boolean idle = !closed && activeTransfer == null && !cancel.isEnabled();
-            boolean ready = idle && left.current().isPresent() && right.current().isPresent()
-                    && right.endpoint instanceof SftpEndpoint.Local;
-            download.setEnabled(ready && singleRegular(left).isPresent());
-            upload.setEnabled(ready && singleRegular(right).isPresent());
-            overwrite.setEnabled(idle && right.endpoint instanceof SftpEndpoint.Local);
+            download.setEnabled(copyRequest(left, right).isPresent());
+            upload.setEnabled(copyRequest(right, left).isPresent());
+            drop.setVisible(right.endpoint instanceof SftpEndpoint.Local);
         };
-        Consumer<ListSelectionEvent> selectionChanged = ignored -> updateActions.run();
-        left.pane.files().getSelectionModel().addListSelectionListener(selectionChanged::accept);
-        right.pane.files().getSelectionModel().addListSelectionListener(selectionChanged::accept);
+        left.pane.files().getSelectionModel().addListSelectionListener(ignored -> updateActions.run());
+        right.pane.files().getSelectionModel().addListSelectionListener(ignored -> updateActions.run());
         var picker = new SessionPicker(rightPicker, right, availableSessions, source);
-        var sessionTimer = new Timer(250, ignored -> {
+        var sessionTimer = new Timer(200, ignored -> {
             left.refreshAvailability();
             right.refreshAvailability();
             picker.refresh();
+            queue.cancelUnavailable();
+            queueView.refresh();
             updateActions.run();
         });
         picker.refresh();
-        Function<Boolean, Optional<TransferRequest>> downloadRequest = replace -> {
-            if (!download.isEnabled()) return Optional.empty();
-            return singleRegular(left).flatMap(file -> legacyRequest(left, right, file.name(), file.path(), replace));
-        };
-        Consumer<TransferRequest> downloadFile = request -> startTransfer(controls,
-                SftpTransferActivity.started("DOWNLOAD", request.overwrite()), "Downloading…", right::load,
-                listener -> transferService.download(parameters, request.remoteFile(), request.localDirectory(),
-                        request.fileName(), request.overwrite(), listener));
-        download.addActionListener(ignored -> downloadRequest.apply(overwrite.isSelected()).ifPresent(request -> {
-            if (confirmOverwrite(dialog, request.overwrite(), request.remoteFile(), request.localFile().toString())
-                    && downloadRequest.apply(request.overwrite()).filter(request::equals).isPresent()) {
-                downloadFile.accept(request);
-            }
-        }));
-        new SftpDownloadDrag<>(left.pane.files(), drop, () -> downloadRequest.apply(false), downloadFile);
+        Consumer<CopyRequest> begin = request -> prepare(request, review, status);
+        download.addActionListener(ignored -> copyRequest(left, right).ifPresent(begin));
+        upload.addActionListener(ignored -> copyRequest(right, left).ifPresent(begin));
+        new SftpDownloadDrag<>(left.pane.files(), drop, () -> right.endpoint instanceof SftpEndpoint.Local
+                ? copyRequest(left, right) : Optional.empty(), begin);
         left.pane.files().setDragEnabled(true);
-        upload.addActionListener(ignored -> {
-            if (!upload.isEnabled()) return;
-            var file = singleRegular(right).orElseThrow();
-            var remote = left.current().orElseThrow().path().path();
-            legacyRequest(left, right, file.name(), child(remote, file.name()), overwrite.isSelected()).ifPresent(request -> {
-                if (confirmOverwrite(dialog, request.overwrite(), request.localFile().toString(), request.remoteFile())
-                        && left.pane.isCurrent(request.remoteGeneration()) && right.pane.isCurrent(request.localGeneration())
-                        && left.isAvailable() && right.isAvailable()) {
-                    startTransfer(controls, SftpTransferActivity.started("UPLOAD", request.overwrite()), "Uploading…",
-                            left::load, listener -> transferService.upload(parameters, request.localFile(), request.remoteFile(),
-                                    request.overwrite(), listener));
-                }
-            });
-        });
-        cancel.addActionListener(ignored -> {
-            if (activeTransfer != null) {
-                activeTransfer.cancel();
-                cancel.setEnabled(false);
-                status.setText("Cancelling transfer…");
-            }
-        });
-        dialog.getRootPane().registerKeyboardAction(ignored -> {
-            if (activeTransfer == null) dialog.dispose();
-        }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW);
+        setPaneKeys(left, right, begin);
+        setPaneKeys(right, left, begin);
+        dialog.getRootPane().registerKeyboardAction(ignored -> requestClose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
+                JComponent.WHEN_IN_FOCUSED_WINDOW);
         dialog.addWindowListener(new WindowAdapter() {
             @Override public void windowOpened(WindowEvent event) {
                 if (initial.isPresent() && directory.get().filter(initial.get()::equals).isEmpty()) left.path.setText(".");
@@ -152,15 +136,165 @@ final class SftpTransferDialog {
                 sessionTimer.start();
             }
 
-            @Override public void windowClosing(WindowEvent event) { close(); }
+            @Override public void windowClosing(WindowEvent event) { requestClose(); }
 
             @Override public void windowClosed(WindowEvent event) {
                 sessionTimer.stop();
-                close();
+                closeAsync();
             }
         });
         updateActions.run();
         dialog.setVisible(true);
+    }
+
+    private static void setPaneKeys(Browser from, Browser to, Consumer<CopyRequest> begin) {
+        JTable table = from.pane.files();
+        table.setFocusTraversalKeysEnabled(false);
+        bind(table, KeyEvent.VK_TAB, 0, "other-pane", () -> to.pane.files().requestFocusInWindow());
+        bind(table, KeyEvent.VK_TAB, InputEvent.SHIFT_DOWN_MASK, "other-pane-reverse",
+                () -> to.pane.files().requestFocusInWindow());
+        bind(table, KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK, "next-control", table::transferFocus);
+        bind(table, KeyEvent.VK_TAB, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK, "previous-control",
+                table::transferFocusBackward);
+        bind(table, KeyEvent.VK_F5, 0, "copy-to-other-pane", () -> copyRequest(from, to).ifPresent(begin));
+    }
+
+    private static void bind(JTable table, int key, int modifiers, String id, Runnable run) {
+        table.getInputMap().put(KeyStroke.getKeyStroke(key, modifiers), id);
+        table.getActionMap().put(id, new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) { run.run(); }
+        });
+    }
+
+    private static Optional<CopyRequest> copyRequest(Browser from, Browser to) {
+        var selection = from.pane.selection();
+        if (selection.isEmpty()) return Optional.empty();
+        return from.current().flatMap(source -> to.current().map(destination ->
+                new CopyRequest(from, to, source.path(), destination.path(), source.generation(),
+                        destination.generation(), selection, from.identity, to.identity, from.guard, to.guard,
+                        from.activity, to.activity)));
+    }
+
+    private void prepare(CopyRequest request, SftpCopyReview review, JLabel status) {
+        status.setText("Preparing copy…");
+        worker.submit(() -> {
+            try {
+                var plan = transferService.prepareCopy(request.source, request.items, request.destination);
+                SwingUtilities.invokeLater(() -> {
+                    if (closed) return;
+                    if (!request.isVisible()) {
+                        status.setText(changedCopy());
+                        return;
+                    }
+                    status.setText(" ");
+                    review.show(window, plan, request.sourceName, request.destinationName).ifPresent(approval -> {
+                        if (!closed && request.isVisible()) {
+                            queue.enqueue(plan, approval, queueTarget(request));
+                        } else if (!closed) {
+                            status.setText(changedCopy());
+                        }
+                    });
+                });
+            } catch (IOException | RuntimeException failure) {
+                SwingUtilities.invokeLater(() -> {
+                    if (!closed) status.setText(OperationDiagnostics.forFailure(log, "Prepare SFTP copy", failure,
+                            "The copy could not be prepared. Check both directories, connections, and permissions."));
+                });
+            }
+        });
+    }
+
+    private static String changedCopy() {
+        return OperationDiagnostics.report(log, "Review SFTP copy", "SFTP_SELECTION_CHANGED",
+                "The source or destination selection changed. Select the files and review the copy again.");
+    }
+
+    private SftpCopyQueue.Target queueTarget(CopyRequest request) {
+        BooleanSupplier current = () -> onEdt(() -> !closed
+                && request.sourceAvailable.getAsBoolean() && request.destinationAvailable.getAsBoolean());
+        return new SftpCopyQueue.Target(request.sourceName, request.destinationName, current,
+                entry -> recordActivity(entry, request, "STARTED"),
+                entry -> {
+                    var result = entry.result;
+                    var reasons = EnumSet.noneOf(SftpCopyPlan.Reason.class);
+                    if (result.warning() != null) reasons.add(result.warning());
+                    result.items().forEach(item -> {
+                        if (item.reason() != null && item.reason() != SftpCopyPlan.Reason.USER_SKIP) reasons.add(item.reason());
+                    });
+                    reasons.forEach(reason -> OperationDiagnostics.report(log, "SFTP copy", reason.name(),
+                            SftpCopyMessages.advice(reason)));
+                    if (entry.job != null) {
+                        String phase = result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.FAILED
+                                || item.status() == SftpCopyJob.Status.REVIEW_REQUIRED) ? "FAILED"
+                                : result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.CANCELLED)
+                                        ? "CANCELLED" : "COMPLETED";
+                        recordActivity(entry, request, phase);
+                    }
+                    if (!closed && request.to.current().filter(view -> view.path().equals(entry.plan.destinationDirectory())).isPresent()
+                            && result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.COPIED)) {
+                        request.to.load();
+                    }
+                });
+    }
+
+    private static void recordActivity(SftpCopyQueue.Entry entry, CopyRequest request, String phase) {
+        var progress = entry.progress;
+        long bytes = progress == null ? 0L : progress.transferredBytes();
+        long total = progress == null ? -1L : progress.totalBytes();
+        request.sourceActivity.accept(new SftpTransferActivity("DOWNLOAD", phase, entry.replacing(), bytes, total));
+        request.destinationActivity.accept(new SftpTransferActivity("UPLOAD", phase, entry.replacing(), bytes, total));
+    }
+
+    private static boolean onEdt(BooleanSupplier condition) {
+        if (SwingUtilities.isEventDispatchThread()) return condition.getAsBoolean();
+        var allowed = new java.util.concurrent.atomic.AtomicBoolean();
+        try {
+            SwingUtilities.invokeAndWait(() -> allowed.set(condition.getAsBoolean()));
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (InvocationTargetException failure) {
+            return false;
+        }
+        return allowed.get();
+    }
+
+    private record CopyRequest(Browser from, Browser to, SftpLocation source, SftpLocation destination,
+                               long sourceGeneration, long destinationGeneration, List<SftpFileEntry> items,
+                               String sourceName, String destinationName, BooleanSupplier sourceAvailable,
+                               BooleanSupplier destinationAvailable, Consumer<SftpTransferActivity> sourceActivity,
+                               Consumer<SftpTransferActivity> destinationActivity) {
+        boolean isVisible() {
+            return from.current().filter(listing -> listing.generation() == sourceGeneration).isPresent()
+                    && to.current().filter(listing -> listing.generation() == destinationGeneration).isPresent()
+                    && from.pane.selection().equals(items);
+        }
+    }
+
+    void onClosed(Runnable action) { onClosed = action; }
+
+    boolean hasPendingWork() { return queue != null && queue.hasPendingWork(); }
+
+    CompletionStage<Void> closeAsync() {
+        if (!closed) {
+            closed = true;
+            worker.shutdownNow();
+            if (window != null) window.dispose();
+        }
+        var result = queue == null ? CompletableFuture.<Void>completedFuture(null) : queue.closeAsync();
+        result.thenRun(onClosed);
+        return result;
+    }
+
+    private void requestClose() {
+        if (hasPendingWork()) {
+            Object[] choices = {"Cancel jobs and close", "Keep open"};
+            if (ResizableOptionPane.showOptionDialog(window, "Cancel this dialog's pending transfers and close it?",
+                    "Close SFTP", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) != 0) {
+                return;
+            }
+        }
+        closeAsync();
     }
 
     private static String localStart() { return Path.of(".").toAbsolutePath().normalize().toString(); }
@@ -169,19 +303,6 @@ final class SftpTransferDialog {
         var label = new JLabel(value);
         label.putClientProperty("html.disable", true);
         return label;
-    }
-
-    private static Optional<SftpFileEntry> singleRegular(Browser browser) {
-        var selection = browser.pane.selection();
-        return selection.size() == 1 && selection.getFirst().kind() == SftpFileEntry.Kind.REGULAR
-                ? Optional.of(selection.getFirst()) : Optional.empty();
-    }
-
-    private static Optional<TransferRequest> legacyRequest(Browser left, Browser right, String fileName,
-                                                          String remoteFile, boolean replace) {
-        return left.current().flatMap(remote -> right.current().map(local ->
-                new TransferRequest(Path.of(local.path().path()), fileName, remoteFile, replace,
-                        local.generation(), remote.generation())));
     }
 
     private final class Browser {
@@ -198,6 +319,7 @@ final class SftpTransferDialog {
         private BooleanSupplier guard;
         private Supplier<Optional<SessionCurrentDirectory>> directory;
         private Future<?> loading;
+        private Consumer<SftpTransferActivity> activity = ignored -> {};
         private boolean wasAvailable = true;
 
         Browser(JDialog owner, String identity, SftpEndpoint endpoint, BooleanSupplier guard,
@@ -242,11 +364,12 @@ final class SftpTransferDialog {
         }
 
         void switchTo(String label, SftpEndpoint next, BooleanSupplier live,
-                      Supplier<Optional<SessionCurrentDirectory>> observed) {
+                      Supplier<Optional<SessionCurrentDirectory>> observed, Consumer<SftpTransferActivity> activity) {
             identity = label;
             endpoint = next;
             guard = live;
             directory = observed;
+            this.activity = activity;
             wasAvailable = true;
             path.setText(next instanceof SftpEndpoint.Local ? localStart() : ".");
             if (isAvailable()) load();
@@ -356,7 +479,9 @@ final class SftpTransferDialog {
             updating = true;
             try {
                 picker.setModel(new DefaultComboBoxModel<>(choices.toArray(RightChoice[]::new)));
-                picker.setSelectedItem(active);
+                String activeKey = active.key();
+                picker.setSelectedItem(choices.stream().filter(choice -> choice.key().equals(activeKey))
+                        .findFirst().orElse(choices.getFirst()));
             } finally {
                 updating = false;
             }
@@ -370,12 +495,12 @@ final class SftpTransferDialog {
                     && (previous.target() == null || previous.target().current().getAsBoolean())) return;
             selected = choice;
             if (target == null) {
-                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty);
+                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {});
                 return;
             }
             if (!target.current().getAsBoolean()) return;
             // Invalidate the previous rows before the authentication prompt starts its event loop.
-            browser.switchTo(target.label(), null, () -> false, Optional::empty);
+            browser.switchTo(target.label(), null, () -> false, Optional::empty, ignored -> {});
             var endpoint = target.resolve().apply(browser.owner);
             if (selected != choice || !target.current().getAsBoolean()) return;
             var remote = endpoint.orElse(null);
@@ -383,16 +508,8 @@ final class SftpTransferDialog {
                 picker.setSelectedIndex(0);
                 return;
             }
-            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote));
+            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote), target.activity());
         }
-    }
-
-    private static boolean confirmOverwrite(JDialog owner, boolean overwrite, String from, String to) {
-        if (!overwrite) return true;
-        Object[] choices = { "Overwrite", "Cancel" };
-        return cz.auderis.audatty.app.gui.dialog.ResizableOptionPane.showOptionDialog(owner,
-                "Copy " + from + "\nto " + to + " and replace an existing file?", "Review overwrite",
-                javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) == 0;
     }
 
     private static JLabel statusLabel() {
@@ -450,113 +567,4 @@ final class SftpTransferDialog {
         return value.endsWith("/") ? value + name : value + '/' + name;
     }
 
-    private void close() {
-        closed = true;
-        if (activeTransfer != null) {
-            activeTransfer.cancel();
-        }
-        if (repaintProgress != null) {
-            repaintProgress.stop();
-        }
-        worker.shutdownNow();
-    }
-
-    private void startTransfer(TransferControls controls, SftpTransferActivity activity, String message, Runnable refresh,
-                               Function<SftpTransferListener, SftpTransferHandle> submit) {
-        if (closed || activeTransfer != null) {
-            return;
-        }
-        controls.setBusy(true);
-        updateActions.run();
-        controls.status().setText(message);
-        controls.progress().setValue(0);
-        controls.progress().setIndeterminate(true);
-        activityConsumer.accept(activity);
-        var initialProgress = new SftpTransferProgress(0, -1, false);
-        var latestProgress = new AtomicReference<>(initialProgress);
-        repaintProgress = new Timer(100, _ -> {
-            var current = latestProgress.get();
-            if (!closed && controls.cancel().isEnabled() && current != initialProgress) {
-                controls.progress().setIndeterminate(current.totalBytes() < 0);
-                controls.progress().setValue(progressPercent(current));
-                controls.status().setText(current.totalBytes() < 0
-                        ? "Transferred " + current.transferredBytes() + " bytes"
-                        : "Transferred " + current.transferredBytes() + " of " + current.totalBytes() + " bytes");
-            }
-        });
-        repaintProgress.start();
-        SftpTransferListener listener = new SftpTransferListener() {
-            @Override
-            public void onProgress(SftpTransferProgress transferProgress) {
-                latestProgress.set(transferProgress);
-            }
-
-            @Override
-            public void onCompleted() {
-                var current = latestProgress.get();
-                finishTransfer(controls, activity.completed(current.transferredBytes(), current.totalBytes()),
-                        "Transfer completed (" + current.transferredBytes() + " bytes)", refresh);
-            }
-
-            @Override
-            public void onCancelled() {
-                var current = latestProgress.get();
-                finishTransfer(controls, activity.cancelled(current.transferredBytes(), current.totalBytes()),
-                        "Transfer cancelled", null);
-            }
-
-            @Override
-            public void onFailed(Exception exception) {
-                var current = latestProgress.get();
-                finishTransfer(controls, activity.failed(current.transferredBytes(), current.totalBytes()),
-                        OperationDiagnostics.forFailure(log, "Transfer SFTP file", exception,
-                                "The transfer failed. Check the connection and permissions, refresh the file lists, and verify the destination before retrying."), null);
-            }
-        };
-        try {
-            activeTransfer = submit.apply(listener);
-        } catch (RejectedExecutionException rejected) {
-            listener.onFailed(rejected);
-        }
-    }
-
-    private static int progressPercent(SftpTransferProgress progress) {
-        if (progress.totalBytes() <= 0) {
-            return 0;
-        }
-        // Completed byte counts still need to be successfully published.
-        return (int) Math.min(99, progress.transferredBytes() * 100.0 / progress.totalBytes());
-    }
-
-    private void finishTransfer(TransferControls controls, SftpTransferActivity activity, String message, Runnable refresh) {
-        SwingUtilities.invokeLater(() -> {
-            repaintProgress.stop();
-            repaintProgress = null;
-            activeTransfer = null;
-            activityConsumer.accept(activity);
-            if (!closed) {
-                controls.progress().setIndeterminate(false);
-                controls.setBusy(false);
-                updateActions.run();
-                controls.status().setText(message);
-                if (refresh != null) {
-                    controls.progress().setValue(100);
-                    refresh.run();
-                }
-            }
-        });
-    }
-
-    private record TransferControls(JLabel status, JProgressBar progress, JButton cancel, JButton download, JButton upload) {
-        void setBusy(boolean busy) {
-            cancel.setEnabled(busy);
-            download.setEnabled(!busy);
-            upload.setEnabled(!busy);
-        }
-    }
-
-
-    /**
-     * Provides entry renderer behavior for desktop application code.
-     */
 }
