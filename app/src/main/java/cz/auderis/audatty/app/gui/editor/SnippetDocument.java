@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.editor;
 
 import javax.swing.text.AttributeSet;
 import javax.swing.text.BadLocationException;

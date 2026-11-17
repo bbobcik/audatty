@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.editor.SnippetEditor;
+
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -49,7 +51,9 @@ class SnippetEditorLayoutAcceptanceTest {
 
     private static int baseline(SnippetEditor editor, int line) {
         try {
-            return editor.baselineForLine(line);
+            var area = editor.textArea();
+            return (int) Math.round(area.modelToView2D(area.getLineStartOffset(line)).getY())
+                    + area.getFontMetrics(area.getFont()).getAscent();
         } catch (javax.swing.text.BadLocationException failure) {
             throw new AssertionError(failure);
         }

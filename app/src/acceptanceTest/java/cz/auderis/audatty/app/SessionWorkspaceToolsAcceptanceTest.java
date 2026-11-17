@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.editor.SnippetEditor;
+import cz.auderis.audatty.app.gui.editor.ServerSnippets;
+
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
 import com.sun.jna.Platform;

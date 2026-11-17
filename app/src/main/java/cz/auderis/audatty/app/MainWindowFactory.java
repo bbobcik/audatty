@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.editor.ServerSnippets;
+import cz.auderis.audatty.app.gui.editor.ServerSnippetDialog;
+
 import cz.auderis.audatty.app.mcp.AppMcpProfileAuthority;
 import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;

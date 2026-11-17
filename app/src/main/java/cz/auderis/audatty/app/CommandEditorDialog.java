@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.editor.SnippetEditor;
+
 import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import net.miginfocom.swing.MigLayout;
 

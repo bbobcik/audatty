@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.editor;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -20,10 +20,10 @@ import java.nio.file.Path;
 import java.util.concurrent.atomic.AtomicReference;
 
 /** Selects a template and its shell before handing it to the session-bound command editor. */
-final class ServerSnippetDialog {
+public final class ServerSnippetDialog {
     private ServerSnippetDialog() {}
 
-    static String choose(Component owner, String target, ServerSnippets.Task initial, ShellTimeoutSettings timeout) throws IOException {
+    public static String choose(Component owner, String target, ServerSnippets.Task initial, ShellTimeoutSettings timeout) throws IOException {
         var task = new JComboBox<>(ServerSnippets.Task.values());
         task.setSelectedItem(initial);
         var shell = new JComboBox<>(ServerSnippets.Shell.values());

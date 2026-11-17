@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.editor;
 
 import java.io.IOException;
 import java.nio.ByteBuffer;

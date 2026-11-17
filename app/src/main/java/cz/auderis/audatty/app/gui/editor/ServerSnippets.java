@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.editor;
 
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 
@@ -8,15 +8,15 @@ import java.util.Locale;
 import java.util.Map;
 
 /** Bundled templates for an explicitly selected interactive server shell. */
-final class ServerSnippets {
-    enum Shell {
+public final class ServerSnippets {
+    public enum Shell {
         BASH("Bash"), ZSH("Zsh"), FISH("fish");
         private final String label;
         Shell(String label) { this.label = label; }
         @Override public String toString() { return label; }
     }
 
-    enum Task {
+    public enum Task {
         SHELL_INTEGRATION("Enable AudaTTY Shell Integration"),
         SHELL_TIMEOUT("Set Up Shell Timeout"),
         TMUX_TIMEOUT("Install tmux Timeout Companion"),

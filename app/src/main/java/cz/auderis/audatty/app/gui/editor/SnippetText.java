@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.editor;
 
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;

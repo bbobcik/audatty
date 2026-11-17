@@ -6,10 +6,10 @@ These resources form the interactive shell snippets rendered by `ServerSnippets.
 
 ## Interface
 
-- [Shell integration](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/integration.bash) and [directory reporting](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/integration-cwd.sh) supply shell observations to Audatty.
-- [Prompt preset](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/prompt.bash) and [shell timeout](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/timeout.bash) supply Bash customization.
-- [Public key snippet](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/public-key.sh) and [sudo wrapper](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/sudo.sh) provide reviewed SSH account setup and sudo askpass integration.
-- [tmux timeout installer](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/tmux-timeout.sh) carries the [per-account companion](../../../app/src/main/resources/cz/auderis/audatty/app/snippets/tmux-timeout.py).
+- [Shell integration](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/integration.bash) and [directory reporting](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/integration-cwd.sh) supply shell observations to Audatty.
+- [Prompt preset](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/prompt.bash) and [shell timeout](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/timeout.bash) supply Bash customization.
+- [Public key snippet](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/public-key.sh) and [sudo wrapper](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/sudo.sh) provide reviewed SSH account setup and sudo askpass integration.
+- [tmux timeout installer](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/tmux-timeout.sh) carries the [per-account companion](../../../app/src/main/resources/cz/auderis/audatty/app/gui/editor/snippets/tmux-timeout.py).
 
 ## Invariants
 

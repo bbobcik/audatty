@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.editor;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -49,10 +49,10 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
 import java.util.function.Consumer;
 
-import static cz.auderis.audatty.app.SnippetText.Transform.*;
+import static cz.auderis.audatty.app.gui.editor.SnippetText.Transform.*;
 
 /** Local plain-text editing shared by snippet workflows. */
-final class SnippetEditor extends JPanel {
+public final class SnippetEditor extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final List<Charset> CHARSETS = List.of(StandardCharsets.UTF_8, StandardCharsets.UTF_16LE,
             StandardCharsets.UTF_16BE, Charset.forName("windows-1250"), Charset.forName("windows-1252"),
@@ -68,7 +68,7 @@ final class SnippetEditor extends JPanel {
     private transient Runnable changeListener = () -> {};
     private long revision;
 
-    SnippetEditor(String name, int rows, int columns, boolean files) {
+    public SnippetEditor(String name, int rows, int columns, boolean files) {
         super(new BorderLayout());
         area = new JTextArea(document, "", rows, columns);
         fixedWidthFont = FixedWidthFonts.defaultFont(area.getFont().getSize2D());
@@ -95,32 +95,32 @@ final class SnippetEditor extends JPanel {
         bind(KeyEvent.VK_Z, shortcut | InputEvent.SHIFT_DOWN_MASK, "snippet.redo", document::redo);
     }
 
-    JTextArea textArea() {
+    public JTextArea textArea() {
         return area;
     }
 
-    void setFixedWidthFont(Font font) {
+    public void setFixedWidthFont(Font font) {
         fixedWidthFont = font;
         refreshDisplayFont();
     }
 
-    String text() {
+    public String text() {
         return document.exactText(0, document.getLength());
     }
 
-    void load(String text) {
+    public void load(String text) {
         revision++;
         document.load(text == null ? "" : text);
         area.setCaretPosition(0);
     }
 
-    void setEditable(boolean editable) {
+    public void setEditable(boolean editable) {
         if (area.isEditable() != editable) revision++;
         area.setEditable(editable);
         controls.setVisible(editable);
     }
 
-    void onChange(Runnable listener) {
+    public void onChange(Runnable listener) {
         changeListener = listener;
     }
 
