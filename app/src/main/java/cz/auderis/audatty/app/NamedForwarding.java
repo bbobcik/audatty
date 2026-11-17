@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshForwardingRegistry;

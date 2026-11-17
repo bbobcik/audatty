@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import com.sun.jna.Platform;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;

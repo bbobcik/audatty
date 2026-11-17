@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import com.google.inject.Singleton;

@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.sftp;
 
 import cz.auderis.audatty.ssh.SftpEndpoint;
 import cz.auderis.audatty.ssh.SftpFileEntry;
@@ -20,6 +20,11 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SftpFilePaneTest {
+    @org.junit.jupiter.api.Test
+    void appearanceUsesTwoPixelBorder() {
+        var appearance = new SftpPaneAppearance(java.awt.Color.GRAY, null);
+        assertThat(appearance.border().getThickness()).isEqualTo(2);
+    }
     private static final Instant NOW = Instant.parse("2026-11-17T12:00:00Z");
 
     @ParameterizedTest

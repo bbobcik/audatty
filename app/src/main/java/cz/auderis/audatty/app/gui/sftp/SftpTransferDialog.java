@@ -1,4 +1,7 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.sftp;
+
+import cz.auderis.audatty.app.SftpTransferActivity;
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
@@ -21,9 +24,23 @@ import java.util.concurrent.*;
 import java.util.function.*;
 
 @Slf4j
-final class SftpTransferDialog {
+public final class SftpTransferDialog {
+    public static boolean confirmDirectory(Component owner, String session, SessionCurrentDirectory directory) {
+        var description = new JTextArea("Open SFTP for " + safe(session) + " at the shell-reported directory\n"
+                + safe(directory.path()), 4, 52);
+        description.setEditable(false);
+        Object[] choices = { "Open SFTP", "Cancel" };
+        return ResizableOptionPane.showOptionDialog(owner, new JScrollPane(description), "Review SFTP Directory",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0;
+    }
+
+    private static String safe(String text) {
+        return text.replace("\r", "\\r").replace("\n", "\\n");
+    }
+
     private static final String LOCAL = "Local";
     private final SftpTransferService transferService;
+    private final SftpPaneAppearance defaultAppearance;
     private final Consumer<SftpTransferActivity> activityConsumer;
     private final ExecutorService worker = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
             .name("audatty-sftp-ui-", 0).factory());
@@ -34,30 +51,26 @@ final class SftpTransferDialog {
     private Consumer<JDialog> place = ignored -> {};
     private boolean closed;
 
-    SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activityConsumer) {
+    public SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activityConsumer, SftpPaneAppearance defaultAppearance) {
+        this.defaultAppearance = defaultAppearance;
         this.transferService = transferService;
         this.activityConsumer = activityConsumer == null ? ignored -> {} : activityConsumer;
     }
 
-    void placeWith(Consumer<JDialog> placement) {
+    public void placeWith(Consumer<JDialog> placement) {
         place = placement;
     }
 
-    void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
-              Supplier<Optional<SessionCurrentDirectory>> directory) {
-        show(owner, parameters, initial, directory, null, List::of);
-    }
-
-    void showProfile(JFrame owner, SshConnectionParameters parameters, String profile, SftpPaneAppearance appearance) {
+    public void showProfile(JFrame owner, SshConnectionParameters parameters, String profile, SftpPaneAppearance appearance) {
         show(owner, parameters, Optional.empty(), Optional::empty, null, List::of,
                 profile + " · " + endpointLabel(parameters), appearance);
     }
 
-    void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+    public void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
               Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
               Supplier<List<SftpSessionTarget>> availableSessions) {
         String identity = source == null ? endpointLabel(parameters) : source.label();
-        var appearance = source == null ? SftpPaneAppearance.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)
+        var appearance = source == null ? defaultAppearance
                 : source.appearance();
         show(owner, parameters, initial, directory, source, availableSessions, identity, appearance);
     }
@@ -104,17 +117,18 @@ final class SftpTransferDialog {
 
         var leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
                 left.terminalDirectory, left.status, download);
-        var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, SftpPaneAppearance.local()) : rightPicker, "Right",
+        var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
                 right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop);
 
         left.pane.setAppearance(appearance);
-        right.pane.setAppearance(SftpPaneAppearance.local());
+        right.pane.setAppearance(defaultAppearance.local());
         rightPicker.setRenderer(new DefaultListCellRenderer() {
             @Override public Component getListCellRendererComponent(JList<?> list, Object value, int index,
                                                                     boolean selected, boolean focused) {
                 var label = (JLabel) super.getListCellRendererComponent(list, value, index, selected, focused);
                 label.putClientProperty("html.disable", true);
-                if (value instanceof RightChoice choice) label.setIcon(choice.appearance().icon());
+                if (value instanceof RightChoice choice) label.setIcon((choice.target() == null
+                        ? defaultAppearance.local() : choice.target().appearance()).icon());
                 return label;
             }
         });
@@ -222,11 +236,11 @@ final class SftpTransferDialog {
                     });
         }));
     }
-    void onClosed(Runnable action) { onClosed = action; }
+    public void onClosed(Runnable action) { onClosed = action; }
 
-    boolean hasPendingWork() { return queue != null && queue.hasPendingWork(); }
+    public boolean hasPendingWork() { return queue != null && queue.hasPendingWork(); }
 
-    CompletionStage<Void> closeAsync() {
+    public CompletionStage<Void> closeAsync() {
         if (!closed) {
             closed = true;
             worker.shutdownNow();
@@ -314,7 +328,7 @@ final class SftpTransferDialog {
             });
             terminalDirectory.addActionListener(ignored -> {
                 var observed = this.directory.get();
-                if (observed.isPresent() && SessionInspector.confirmDirectory(owner, this.identity, observed.get())
+                if (observed.isPresent() && confirmDirectory(owner, this.identity, observed.get())
                         && isAvailable() && this.directory.get().equals(observed)) navigate(observed.get().path());
             });
         }
@@ -396,13 +410,9 @@ final class SftpTransferDialog {
 
     private record RightChoice(String key, String label, SftpSessionTarget target) {
         @Override public String toString() { return label; }
-
-        SftpPaneAppearance appearance() {
-            return target == null ? SftpPaneAppearance.local() : target.appearance();
-        }
     }
 
-    private static final class SessionPicker {
+    private final class SessionPicker {
         private final JComboBox<RightChoice> picker;
         private final Browser browser;
         private final Supplier<List<SftpSessionTarget>> available;
@@ -456,7 +466,7 @@ final class SftpTransferDialog {
             if (choice.key().equals(previous.key())
                     && (previous.target() == null || previous.target().current().getAsBoolean())) return;
             selected = choice;
-            browser.pane.setAppearance(choice.appearance());
+            browser.pane.setAppearance(choice.target() == null ? defaultAppearance.local() : choice.target().appearance());
             if (target == null) {
                 browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {}, () -> ignored -> {});
                 return;

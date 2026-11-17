@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.AbstractAction;

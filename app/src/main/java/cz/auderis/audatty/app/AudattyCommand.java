@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
 import lombok.extern.slf4j.Slf4j;

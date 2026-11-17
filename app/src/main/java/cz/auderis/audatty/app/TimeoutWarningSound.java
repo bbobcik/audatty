@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import org.slf4j.LoggerFactory;
 import org.slf4j.Logger;
 

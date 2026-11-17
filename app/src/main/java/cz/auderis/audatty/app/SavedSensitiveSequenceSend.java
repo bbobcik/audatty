@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import java.awt.Component;
 import java.util.Arrays;
 import java.util.Optional;

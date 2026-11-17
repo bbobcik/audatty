@@ -109,7 +109,7 @@ See the [Gradle project inventory](../../settings.gradle#L44), [app build](../..
   See [timeout and hold handling](../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L270) and [ADR 0027](0027-shell-timeout-prompt-protocol.md).
 - **SFTP dialog.** Deepen the request, revalidation, and enqueue flow shared by button, keyboard, and drag entry points while keeping the queue dialog-owned and retaining independent authenticated SFTP transports.
   Exercise endpoint loss during review and navigation after enqueue through the copy workflow.
-  See [copy request preparation](../../app/src/main/java/cz/auderis/audatty/app/SftpTransferDialog.java#L207) and the [two-pane SFTP design](../../docs/superpowers/specs/2026-11-17-sftp-dialog-design.md).
+  See [copy request preparation](../../app/src/main/java/cz/auderis/audatty/app/gui/sftp/SftpTransferDialog.java#L207) and the [two-pane SFTP design](../../docs/superpowers/specs/2026-11-17-sftp-dialog-design.md).
 - **Reviewed paste.** Localize inspection, editable review, reinspection, encoding, and sanitized activity in terminal Swing.
   Keep app authorization and final write validation and verify edited content, lost target authority, and bracketed paste through the real dispatch path.
   See [reviewed paste dispatch](../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalPanel.java#L823), [ADR 0008](0008-sensitive-password-entry.md), and [ADR 0010](0010-input-sequence-replay.md).

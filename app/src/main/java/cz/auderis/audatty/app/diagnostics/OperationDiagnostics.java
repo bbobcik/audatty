@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.diagnostics;
 
 import cz.auderis.audatty.ssh.SshConnectionConfigurationException;
 import org.slf4j.Logger;
@@ -14,15 +14,15 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.CompletionException;
 
 /** Publishes application-authored guidance without logging arbitrary exception messages. */
-final class OperationDiagnostics {
+public final class OperationDiagnostics {
     private OperationDiagnostics() {}
 
-    static String report(Logger logger, String operation, String reason, String guidance) {
+    public static String report(Logger logger, String operation, String reason, String guidance) {
         logger.warn("{} failed reason={}. {}", operation, reason, guidance);
         return guidance;
     }
 
-    static String forFailure(Logger logger, String operation, Throwable failure, String fallback) {
+    public static String forFailure(Logger logger, String operation, Throwable failure, String fallback) {
         Throwable cause = failure;
         while ((cause instanceof ExecutionException || cause instanceof CompletionException) && cause.getCause() != null) {
             cause = cause.getCause();

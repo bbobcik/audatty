@@ -1,4 +1,7 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.sftp;
+
+import cz.auderis.audatty.app.SftpTransferActivity;
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.ssh.*;
 import lombok.extern.slf4j.Slf4j;

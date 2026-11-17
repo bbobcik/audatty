@@ -1,5 +1,9 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+import cz.auderis.audatty.app.gui.sftp.SftpPaneAppearance;
+import cz.auderis.audatty.app.gui.sftp.SftpSessionTarget;
+import cz.auderis.audatty.app.gui.sftp.SftpTransferDialog;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
@@ -2552,7 +2556,7 @@ public final class MainWindowFactory {
     }
 
     private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
-        var dialog = new SftpTransferDialog(sftpTransferService, activities);
+        var dialog = new SftpTransferDialog(sftpTransferService, activities, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED));
         dialog.placeWith(window -> dialogPlacements.show(window, DialogPlacementPreferences.Type.SFTP));
         sftpDialogs.add(dialog);
         dialog.onClosed(() -> sftpDialogs.remove(dialog));
@@ -3203,7 +3207,7 @@ public final class MainWindowFactory {
         BooleanSupplier live = session.coordinator.captureInputTarget();
         BooleanSupplier permitted = () -> live.getAsBoolean() && shutdown.acceptsSessions() && server.profile == reviewed
                 && sessionSftpBlocker(session).isEmpty();
-        if (directory != null && !SessionInspector.confirmDirectory(frame, session.targetLabel(), directory)) {
+        if (directory != null && !SftpTransferDialog.confirmDirectory(frame, session.targetLabel(), directory)) {
             return;
         }
         connectionParameters(frame, server, permitted)
@@ -3246,7 +3250,7 @@ public final class MainWindowFactory {
 
     private SftpPaneAppearance sftpAppearance(ServerNode server) {
         var own = server.profile.terminalPreferences();
-        return SftpPaneAppearance.profile(own.borderColor(), own.borderSize(), displayedEnvironment(server));
+        return SftpAppearances.profile(own.borderColor(), own.borderSize(), displayedEnvironment(server));
     }
 
     private void showConnectionProbes(JFrame frame) {

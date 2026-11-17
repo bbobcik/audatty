@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.sftp;
 
 import cz.auderis.audatty.ssh.SftpFileEntry;
 

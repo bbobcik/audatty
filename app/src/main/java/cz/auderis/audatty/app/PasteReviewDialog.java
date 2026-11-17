@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import java.awt.Font;
 
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;

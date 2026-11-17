@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.sftp.SftpSessionTarget;
+import cz.auderis.audatty.app.gui.sftp.SftpTransferDialog;
 import cz.auderis.audatty.ssh.*;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -44,9 +46,9 @@ class SftpPaneAcceptanceTest {
             }
         };
         try {
-            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+            edt(() -> new SftpTransferDialog(service, ignored -> { }, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)).show(owner,
                     new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
-                    Optional.empty(), Optional::empty));
+                    Optional.empty(), Optional::empty, null, List::of));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
             var files = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).toList());
             assertThat(files).hasSize(2);
@@ -96,7 +98,7 @@ class SftpPaneAcceptanceTest {
             }
         };
         try {
-            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+            edt(() -> new SftpTransferDialog(service, ignored -> { }, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)).show(owner,
                     first.resolve().apply(owner).orElseThrow().parameters(), Optional.empty(), Optional::empty,
                     first, () -> List.of(first, second, third)));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
@@ -132,16 +134,16 @@ class SftpPaneAcceptanceTest {
                 () -> true, ignored -> Optional.of(new SftpEndpoint.Remote(
                         new SshConnectionParameters(host, 22, "operator", new SshAuthentication.Password(new char[0])))),
                 ignored -> Optional.empty(), ignored -> {},
-                SftpPaneAppearance.profile(ordinal == 2 ? "#225588" : null, 5, ExecutionContext.Environment.TEST), null, () -> ignored -> {});
+                SftpAppearances.profile(ordinal == 2 ? "#225588" : null, 5, ExecutionContext.Environment.TEST), null, () -> ignored -> {});
     }
 
     @Test
     void changesFileListHeightWhenTheWindowResizes() {
         var owner = edt(() -> { return new JFrame(); });
         try {
-            edt(() -> new SftpTransferDialog(new RecordingSftp(), ignored -> { }).show(owner,
+            edt(() -> new SftpTransferDialog(new RecordingSftp(), ignored -> { }, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)).show(owner,
                     new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
-                    Optional.empty(), Optional::empty));
+                    Optional.empty(), Optional::empty, null, List::of));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
             edt(() -> {
                 var viewports = children(dialog).filter(JViewport.class::isInstance).map(JViewport.class::cast)
@@ -176,9 +178,9 @@ class SftpPaneAcceptanceTest {
         var service = new RecordingSftp();
         var owner = edt(() -> new JFrame());
         try {
-            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+            edt(() -> new SftpTransferDialog(service, ignored -> { }, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)).show(owner,
                     new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
-                    Optional.empty(), Optional::empty));
+                    Optional.empty(), Optional::empty, null, List::of));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
             var fields = edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
                     .filter(field -> field.getAccessibleContext().getAccessibleName().endsWith(" directory")).toList());
@@ -245,9 +247,9 @@ class SftpPaneAcceptanceTest {
         };
         var owner = edt(() -> new JFrame());
         try {
-            edt(() -> new SftpTransferDialog(service, ignored -> { }).show(owner,
+            edt(() -> new SftpTransferDialog(service, ignored -> { }, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)).show(owner,
                     new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
-                    Optional.empty(), Optional::empty));
+                    Optional.empty(), Optional::empty, null, List::of));
             var dialog = edt(() -> (JDialog) owner.getOwnedWindows()[0]);
             var remote = edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)
                     .filter(field -> field.getAccessibleContext().getAccessibleName().endsWith(" directory"))
@@ -321,7 +323,7 @@ class SftpPaneAcceptanceTest {
         }
         @Override public SftpCopyPlan prepareCopy(SftpLocation from, List<SftpFileEntry> selected, SftpLocation to) {
             var items = selected.stream().map(file -> new SftpCopyPlan.Item(1, file.name(), file.path(),
-                    SftpTransferDialog.child(to.path(), file.name()), file.kind(), null, null,
+                    ".".equals(to.path()) ? file.name() : to.path() + (to.path().endsWith("/") ? "" : "/") + file.name(), file.kind(), null, null,
                     SftpCopyPlan.Disposition.CREATE, null)).toList();
             return new SftpCopyPlan(from, to, items, SftpCopyPlan.AccessPolicy.POSIX, null, null);
         }

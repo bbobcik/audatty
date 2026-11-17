@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+
 import cz.auderis.audatty.settings.inventory.FileInventoryException;
 import cz.auderis.audatty.settings.inventory.FileInventoryReader;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;

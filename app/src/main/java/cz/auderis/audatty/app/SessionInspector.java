@@ -2,7 +2,6 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
-import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
@@ -11,13 +10,11 @@ import net.miginfocom.swing.MigLayout;
 import cz.auderis.corusco.swing.command.SwingActionAdapter;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
-import java.awt.Component;
 import java.awt.Font;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
@@ -86,15 +83,6 @@ final class SessionInspector {
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         return dialog;
-    }
-
-    static boolean confirmDirectory(Component owner, String session, SessionCurrentDirectory directory) {
-        var description = new JTextArea("Open SFTP for " + safe(session) + " at the shell-reported directory\n"
-                + safe(directory.path()), 4, 52);
-        description.setEditable(false);
-        Object[] choices = { "Open SFTP", "Cancel" };
-        return ResizableOptionPane.showOptionDialog(owner, new JScrollPane(description), "Review SFTP Directory",
-                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0;
     }
 
     private static String safe(String text) {

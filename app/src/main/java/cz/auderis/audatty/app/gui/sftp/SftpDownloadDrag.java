@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.sftp;
 
 import javax.swing.JComponent;
 import javax.swing.TransferHandler;
