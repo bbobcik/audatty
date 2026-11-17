@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.probe;
 
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeResult;

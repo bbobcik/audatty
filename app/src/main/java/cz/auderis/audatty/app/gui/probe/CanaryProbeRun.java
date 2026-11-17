@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.probe;
 
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeResult;
@@ -12,13 +12,13 @@ import java.util.Locale;
 import java.util.Optional;
 
 /** EDT-owned approval and serial progress for one frozen selection. */
-final class CanaryProbeRun {
+public final class CanaryProbeRun {
     static final int MAX_TARGETS = 4;
 
     enum Phase { REVIEW_CANARY, CANARY, REVIEW_BATCH, BATCH, COMPLETE, STOPPED }
     enum State { VERIFIED, FAILED, UNKNOWN, NOT_RUN }
 
-    record Target(HumanProbeDialog.Target destination, String name, String fingerprint) {
+    public record Target(HumanProbeDialog.Target destination, String name, String fingerprint) {
         String label() {
             return (name + " · " + destination.caption() + " [" + destination.profileKey() + "]").replaceAll("\\p{Cntrl}", " ");
         }

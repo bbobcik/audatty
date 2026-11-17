@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.probe;
 
 import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -35,15 +35,15 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /** Explicit profile selection followed by separate canary and batch reviews. */
-final class CanaryProbeDialog {
+public final class CanaryProbeDialog {
     private static final String TITLE = "Canary Probes";
 
-    record Reviewed(CanaryProbeRun.Target target, BooleanSupplier current,
+    public record Reviewed(CanaryProbeRun.Target target, BooleanSupplier current,
                     Function<BooleanSupplier, Optional<SshConnectionParameters>> login) {}
 
     private CanaryProbeDialog() {}
 
-    static void show(JFrame owner, ConnectionInventory inventory, Function<ConnectionInventory.Result, Optional<Reviewed>> review,
+    public static void show(JFrame owner, ConnectionInventory inventory, Function<ConnectionInventory.Result, Optional<Reviewed>> review,
                      SshProbeExecutor executor) {
         var catalog = StandardProbeCatalog.definitions();
         var profiles = inventory.search("").stream().filter(result -> !result.ambiguous()).toList();

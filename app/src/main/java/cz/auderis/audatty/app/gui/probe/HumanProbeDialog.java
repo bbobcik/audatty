@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.probe;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -36,18 +36,18 @@ import java.util.function.Supplier;
 
 /** One reviewed target and fixed no-PTY probes, with in-memory previous observations. */
 @Slf4j
-final class HumanProbeDialog {
+public final class HumanProbeDialog {
     private HumanProbeDialog() {}
 
-    record Target(String profileKey, String host, int port, String account) {
+    public record Target(String profileKey, String host, int port, String account) {
         String caption() {
             return account + "@" + host + ":" + port;
         }
     }
 
-    record Observation(Target target, String probeId, Instant observedAt, SshProbeResult result) {}
+    public record Observation(Target target, String probeId, Instant observedAt, SshProbeResult result) {}
 
-    static final class History {
+    public static final class History {
         private static final int MAX_RESULTS = 64;
         private static final int MAX_CHARACTERS = 64 * 1024;
         private static final Duration RETENTION = Duration.ofMinutes(15);
@@ -55,7 +55,7 @@ final class HumanProbeDialog {
         private final LinkedHashMap<Key, Observation> observations = new LinkedHashMap<>();
         private final Clock clock;
 
-        History() {
+        public History() {
             this(Clock.systemUTC());
         }
 
@@ -82,7 +82,7 @@ final class HumanProbeDialog {
                     .mapToLong(field -> (long) field.getKey().length() + field.getValue().length()).sum()).sum();
         }
 
-        List<Observation> forTarget(Target target) {
+        public List<Observation> forTarget(Target target) {
             Instant now = clock.instant();
             return observations.values().stream().filter(value -> value.target().equals(target)
                     && now.isBefore(value.observedAt().plus(RETENTION))).toList();
@@ -100,7 +100,7 @@ final class HumanProbeDialog {
         }
     }
 
-    static void show(JFrame owner, Target target, SshProbeExecutor executor, History history,
+    public static void show(JFrame owner, Target target, SshProbeExecutor executor, History history,
                      Supplier<Optional<SshConnectionParameters>> parameters, BooleanSupplier current) {
         var dialog = new JDialog(owner, "Connection Probes", false);
         var catalog = StandardProbeCatalog.definitions();
