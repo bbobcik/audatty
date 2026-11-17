@@ -244,9 +244,9 @@ public final class MainWindowFactory {
     private Action serverSnippetsAction;
     private Action holdShellAction;
     private boolean displayAsleep;
+    private Action compactModeAction;
     private Action terminalFullScreenAction;
     private final TerminalFullScreen terminalFullScreen = new TerminalFullScreen();
-    private Action compactModeAction;
     private Action settingsAction;
     private Action overviewAction;
     private Action findProfilesAction;
@@ -368,8 +368,8 @@ public final class MainWindowFactory {
         return timer::stop;
     }
 
-        terminalFullScreen.exit(false);
     private CompletionStage<Void> beginShutdown(JFrame frame) {
+        terminalFullScreen.exit(false);
         sensitiveTextVault.lock();
         if (connectionSettingsWrite != null) {
             return connectionSettingsWrite.thenComposeAsync(ignored -> beginShutdown(frame), SwingUtilities::invokeLater);
@@ -602,14 +602,15 @@ public final class MainWindowFactory {
         }
     }
 
+    private void installWindowGestures(JFrame owner, Supplier<ActiveSessionNode> target) {
         TerminalFullScreen.installShortcut(owner, () -> terminalVisibleIn(owner, target.get()),
                 () -> toggleTerminalFullScreen(owner, target.get()));
-    private void installWindowGestures(JFrame owner, Supplier<ActiveSessionNode> target) {
         WindowKeyGestures.install(owner, () -> {
             var session = target.get();
             return terminalVisibleIn(owner, session) ? session.terminalPanel : null;
         }, () -> showOmniCommand(owner, target.get()), () -> settings.systemPreferences().gestureIntervalMillis());
     }
+
     private void toggleTerminalFullScreen(JFrame owner, ActiveSessionNode target) {
         if (!shutdown.acceptsSessions() || !terminalVisibleIn(owner, target)) return;
         try {
@@ -619,7 +620,6 @@ public final class MainWindowFactory {
                     "The monitor could not show this terminal full screen. Try again from the terminal window.");
         }
     }
-
 
     private boolean terminalVisibleIn(JFrame owner, ActiveSessionNode session) {
         return session != null && sessions.contains(session) && !session.isRetiring()
@@ -797,9 +797,9 @@ public final class MainWindowFactory {
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), !shellPanel.chromeVisibility().detailedStatus(), prior.sessionToolbar())));
         sessionToolbarVisibilityAction = workspaceToggle("Session Toolbar", () -> changeChrome(frame, prior ->
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.detailedStatus(), !shellPanel.chromeVisibility().sessionToolbar())));
+        compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
         terminalFullScreenAction = action("Terminal Full Screen",
                 () -> toggleTerminalFullScreen(frame, selectedSession().orElse(null)));
-        compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
         findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
         settingsAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.SETTINGS);
         overviewAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.OVERVIEW);
@@ -1335,11 +1335,11 @@ public final class MainWindowFactory {
                     refreshActionState();
                     return;
                 }
-        if (selected != workspaceOwner) terminalFullScreen.exitFrom(frame);
             } finally {
                 checkingEditorNavigation = false;
             }
         }
+        if (selected != workspaceOwner) terminalFullScreen.exitFrom(frame);
         workspaceOwner = selected;
         if (terminalFindDialog != null && selected != searchSession) closeFindDialog();
         if (!(selected instanceof ActiveSessionNode)) publishSessionSelection(null);
@@ -1392,11 +1392,11 @@ public final class MainWindowFactory {
             refreshActionState();
             return true;
         }
-        if (workspaceOwner != session) terminalFullScreen.exitFrom(mainFrame);
         var editor = currentEditor();
         if (editor != null && editor.isDirty() && (!requestKeyboardFocus || !canLeaveEditor())) return false;
         var node = findNode(session);
         if (node == null || !sessions.contains(session)) return false;
+        if (workspaceOwner != session) terminalFullScreen.exitFrom(mainFrame);
         if (!requestKeyboardFocus && selectedSession().filter(previous -> previous != session && previous.terminalPanel.isFocusOwner()).isPresent()) {
             Component localFocus = connectionTree.isShowing() ? connectionTree : workspacePanel;
             localFocus.requestFocusInWindow();
@@ -1438,18 +1438,18 @@ public final class MainWindowFactory {
         sessionWorkspace.commitSession(session);
         String sessionId = session == null ? "" : session.id;
         mcpSessionRegistry.select(sessionId);
-        var fullScreen = terminalFullScreen.host(session.terminalPanel);
-        if (fullScreen != null) return fullScreen;
         recordSelectedSession(sessionId);
     }
 
     JFrame windowFor(ActiveSessionNode session) {
+        var fullScreen = terminalFullScreen.host(session.terminalPanel);
+        if (fullScreen != null) return fullScreen;
         return sessionWorkspace.detachedWindow(session).map(JFrame.class::cast).orElse(mainFrame);
-        terminalFullScreen.exitFor(session.terminalPanel);
     }
 
     boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean requestKeyboardFocus) {
         if (!canMoveSession(session) || sessionWorkspace.detachedWindow(session).isPresent()) return false;
+        terminalFullScreen.exitFor(session.terminalPanel);
         boolean displayed = selectedSession().orElse(null) == session;
         var returnToMain = workspaceAction("Return Session to Main Window", () -> reattachSession(session, true));
         var close = workspaceAction("Close Session…", () -> requestCloseSession(windowFor(session), session));
@@ -1490,11 +1490,11 @@ public final class MainWindowFactory {
         return true;
     }
 
-        terminalFullScreen.exitFor(session.terminalPanel);
     boolean reattachSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
         var window = sessionWorkspace.detachedWindow(session).orElse(null);
         if (window == null || !canMoveSession(session) || !canLeaveEditor() || !canMoveSession(session)
                 || sessionWorkspace.detachedWindow(session).orElse(null) != window) return false;
+        terminalFullScreen.exitFor(session.terminalPanel);
         var previousView = workspacePanel.getComponentCount() == 0 ? null : (JComponent) workspacePanel.getComponent(0);
         var previousSession = selectedSession().orElse(null);
         var previousOwner = workspaceOwner;
@@ -1541,11 +1541,11 @@ public final class MainWindowFactory {
         panel.add(new javax.swing.JButton(workspaceAction("Return Session to Main Window", () -> reattachSession(session, true))), "left");
         sessionWorkspace.showConfiguration(panel);
         statusBarPanel.setStatusText(session.displayLabel() + " · Separate window");
-        window.addSessionAction(action("Terminal Full Screen", () -> toggleTerminalFullScreen(window, session)));
     }
 
     private void addDetachedSessionActions(DetachedSessionWindow window, ActiveSessionNode session) {
         installWindowGestures(window, () -> session);
+        window.addSessionAction(action("Terminal Full Screen", () -> toggleTerminalFullScreen(window, session)));
         window.addSessionAction(workspaceAction("Omni-command…", () -> showOmniCommand(window, session)));
         addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
                 workspaceAction("Disconnect Session", session.coordinator::disconnect));
@@ -2722,11 +2722,11 @@ public final class MainWindowFactory {
     CompletionStage<Void> closeSession(ActiveSessionNode session) {
         var cleanup = retireSession(session);
         refreshActionState();
-        terminalFullScreen.exitFor(session.terminalPanel);
         return cleanup;
     }
 
     private CompletionStage<Void> retireSession(ActiveSessionNode session) {
+        terminalFullScreen.exitFor(session.terminalPanel);
         if (!sessions.remove(session)) {
             return session.retirement == null ? CompletableFuture.completedFuture(null) : session.retirement;
         }
@@ -2869,6 +2869,7 @@ public final class MainWindowFactory {
         String details = /* language=text */ """
                         State: %s
                         Endpoint: %s%s""".formatted(status.state(), endpoint, status.message().isBlank() ? "" : "\nMessage: " + status.message());
+
         if (shutdown.acceptsSessions() && tokenStart.isDone() && settings.mcpSettings().enabled()
                 && settings.mcpSettings().authorizationMode() == cz.auderis.audatty.settings.McpAuthorizationMode.TOKEN) {
             var credential = mcpRuntime.permanentTokenState();
@@ -2889,6 +2890,9 @@ public final class MainWindowFactory {
                 SensitiveTextDialog.promptSensitiveText(frame, "Start Temporary MCP Token",
                         "Enter the token for this run. The client must use the same token.", "Token")
                         .ifPresent(token -> startMcpWithToken(frame, token));
+            } else if (choice == 1 && credential != McpRuntime.PermanentTokenState.ABSENT
+                    && confirmMcpTokenChange(frame, "Revoke Token", "Revoke the permanent token and disconnect existing AI clients?")) {
+                changePermanentMcpToken(frame, false);
             }
         } else {
             ResizableOptionPane.showMessageDialog(frame, details, "MCP Status", JOptionPane.INFORMATION_MESSAGE);
@@ -2942,7 +2946,6 @@ public final class MainWindowFactory {
         if (!shutdown.acceptsSessions()) {
             Arrays.fill(token, '\0');
             return;
-
         }
         CompletableFuture<Void> started = new CompletableFuture<>();
         tokenStart = started;
@@ -2952,9 +2955,6 @@ public final class MainWindowFactory {
                 started.complete(null);
             } catch (RuntimeException exception) {
                 started.completeExceptionally(exception);
-            } else if (choice == 1 && credential != McpRuntime.PermanentTokenState.ABSENT
-                    && confirmMcpTokenChange(frame, "Revoke Token", "Revoke the permanent token and disconnect existing AI clients?")) {
-                changePermanentMcpToken(frame, false);
             } finally {
                 Arrays.fill(token, '\0');
                 SwingUtilities.invokeLater(() -> {
@@ -3282,14 +3282,14 @@ public final class MainWindowFactory {
     }
 
     /**
-        if (terminalFullScreenAction != null) {
-            terminalFullScreenAction.setEnabled(shutdown.acceptsSessions()
-                    && terminalVisibleIn(mainFrame, selectedSession().orElse(null)));
-        }
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
     void refreshActionState() {
         sessions.stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
+        if (terminalFullScreenAction != null) {
+            terminalFullScreenAction.setEnabled(shutdown.acceptsSessions()
+                    && terminalVisibleIn(mainFrame, selectedSession().orElse(null)));
+        }
         if (connectAction == null || !shutdown.acceptsSessions()) {
             if (connectAction != null) {
                 for (Action action : List.of(connectAction, disconnectAction, reconnectAction, closeSessionAction,
