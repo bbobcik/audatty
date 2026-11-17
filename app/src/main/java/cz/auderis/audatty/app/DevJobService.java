@@ -2,6 +2,9 @@ package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.mcp.DevJobAccess;
+import cz.auderis.audatty.app.mcp.EvidenceText;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpDevJob.OpenRequest;
 import cz.auderis.audatty.mcp.api.McpDevJob.Result;
@@ -22,7 +25,7 @@ import java.util.concurrent.TimeUnit;
 
 @Singleton
 @Slf4j
-final class DevJobService {
+final class DevJobService implements DevJobAccess {
     private static final Set<String> RECIPES = Set.of("fixture-prepare", "fixture-test");
     private final AppMcpSessionRegistry sessions;
     private final java.util.function.BiFunction<String, McpClientIdentity, AppMcpSessionRegistry.DevJobTarget> targets;
@@ -66,7 +69,7 @@ final class DevJobService {
         schedule.accept(java.time.Duration.ofSeconds(seconds), task);
     }
 
-    synchronized Result open(OpenRequest request, McpClientIdentity client) {
+    public synchronized Result open(OpenRequest request, McpClientIdentity client) {
         var target = targets.apply(request.sessionId(), client);
         String directory = request.relativeDirectory() == null ? "." : request.relativeDirectory();
         if (target == null) return unavailable("CAPABILITY_DENIED");
@@ -84,7 +87,7 @@ final class DevJobService {
         return instance.latest();
     }
 
-    synchronized Result run(String instanceId, String recipeId, McpClientIdentity client) {
+    public synchronized Result run(String instanceId, String recipeId, McpClientIdentity client) {
         var instance = permitted(instanceId, client);
         if (instance == null) return unavailable("CAPABILITY_DENIED");
         if (recipeId == null || !RECIPES.contains(recipeId)) return unavailable("RECIPE_UNAVAILABLE");
@@ -106,14 +109,14 @@ final class DevJobService {
         instance.started = false;
         instance.record(State.RUNNING, "DISPATCHING");
         String sessionId = instance.target.sessionId();
-        sessions.watches().register(sessionId, instance.operation,
+        sessions.registerWatch(sessionId, instance.operation,
                 identity -> identity == instance.client && instance.target.permitted().getAsBoolean());
         var command = instance.request("RUN", recipeId, "");
         Thread.startVirtualThread(() -> send(instance, command));
         return instance.latest();
     }
 
-    synchronized Result status(String operationId, McpClientIdentity client) {
+    public synchronized Result status(String operationId, McpClientIdentity client) {
         expireReceipts();
         var entry = receipts.get(operationId);
         if (entry == null || entry.client() != client || !client.allowsControl()
@@ -121,7 +124,7 @@ final class DevJobService {
         return entry.target().permitted().getAsBoolean() ? entry.result() : entry.result().withEvidence(null);
     }
 
-    synchronized Result stop(String instanceId, McpClientIdentity client) {
+    public synchronized Result stop(String instanceId, McpClientIdentity client) {
         var instance = permitted(instanceId, client);
         if (instance == null) return unavailable("CAPABILITY_DENIED");
         requestStop(instance);
@@ -135,18 +138,17 @@ final class DevJobService {
     synchronized Preview operatorPreview(String instanceId) {
         if (active == null || !active.id.equals(instanceId) || active.latest().state() != State.COMPLETED
                 || !active.target.permitted().getAsBoolean()) return null;
-        var output = McpCommandEvidenceService.bound(active.stdout + "\n[stderr]\n" + active.stderr);
+        var output = EvidenceText.bound(active.stdout + "\n[stderr]\n" + active.stderr);
         return new Preview(active.id, active.operation, output);
     }
 
     synchronized boolean approve(Preview preview) {
         if (active == null || !active.id.equals(preview.instanceId()) || !active.operation.equals(preview.operationId())
                 || !active.target.permitted().getAsBoolean()) return false;
-        var evidence = sessions.evidence();
         var instance = active;
         var ref = new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(instance.target.sessionId(), instance.operation, "");
-        evidence.register(ref, instance.client, instance.target.permitted());
-        var approved = evidence.approve(ref, preview.text(), instance.client, instance.exitStatus,
+        sessions.registerOperationEvidence(ref, instance.client, instance.target.permitted());
+        var approved = sessions.approveEvidence(ref, preview.text(), instance.client, instance.exitStatus,
                 instance.stdoutTruncated || instance.stderrTruncated || preview.text().getBytes(java.nio.charset.StandardCharsets.UTF_8).length
                 < (instance.stdout + "\n[stderr]\n" + instance.stderr).getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
                 "SSH_DEV_JOB_PROTOCOL", "HIGH", instance.completedAt);
@@ -356,7 +358,7 @@ final class DevJobService {
     private void publishWatch(Instance instance, cz.auderis.audatty.mcp.api.McpWatch.Kind kind, boolean evidence) {
         String session = instance.target.sessionId();
         var ref = evidence ? new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref(session, instance.operation, "") : null;
-        sessions.watches().publish(session, new cz.auderis.audatty.mcp.api.McpWatch.Event(0, instance.operation, kind,
+        sessions.publishWatch(session, new cz.auderis.audatty.mcp.api.McpWatch.Event(0, instance.operation, kind,
                 java.time.Instant.now(), "SSH_DEV_JOB_PROTOCOL", "HIGH", ref));
     }
 
@@ -422,7 +424,7 @@ final class DevJobService {
         void append(SshDevJobProtocol.Kind kind, String text) {
             var output = kind == SshDevJobProtocol.Kind.STDOUT ? stdout : stderr;
             String candidate = output + text;
-            String bounded = McpCommandEvidenceService.bound(candidate);
+            String bounded = EvidenceText.bound(candidate);
             boolean truncated = bounded.length() != candidate.length();
             long bytes = text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
             if (kind == SshDevJobProtocol.Kind.STDOUT) {

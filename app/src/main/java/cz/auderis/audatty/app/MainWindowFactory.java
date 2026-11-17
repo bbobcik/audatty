@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpProfileAuthority;
+import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.app.session.SystemSleepCoordinator;
 import cz.auderis.audatty.app.session.TerminalClipboardRequest;
 import cz.auderis.audatty.app.session.ExecutionContext;
@@ -81,7 +84,6 @@ import cz.auderis.audatty.settings.InventoryFacet;
 import cz.auderis.audatty.settings.InventoryFacets;
 import cz.auderis.audatty.settings.ViewOrganization;
 import cz.auderis.audatty.settings.OrganizationSettings;
-import cz.auderis.audatty.settings.TagDefinition;
 import cz.auderis.audatty.settings.TagReference;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
@@ -359,7 +361,8 @@ public final class MainWindowFactory {
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
         mainFrame = frame;
-        mcpSessionRegistry.setStagePresenter(this::reviewAgentCommand);
+        mcpSessionRegistry.setStagePresenter((request, result) ->
+                SwingUtilities.invokeLater(() -> reviewAgentCommand(request, result)));
         devJobs.setOperatorOpened(id -> DevJobDialog.show(frame, devJobs, id));
         handoffs.setPresenter((sessionId, id) -> {
             try {
@@ -2454,7 +2457,7 @@ public final class MainWindowFactory {
         }
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id, coordinator.semanticStateSource());
         mcpSessionRegistry.updateTerminalInputTarget(sessionNode.id, coordinator);
-        coordinator.setWatchEvents(event -> mcpSessionRegistry.watches().publish(sessionNode.id, event));
+        coordinator.setWatchEvents(event -> mcpSessionRegistry.publishWatch(sessionNode.id, event));
         coordinator.setStatusConsumer(status -> {
             sessionNode.status = status;
             refreshInputWindows(sessionNode);
@@ -4926,16 +4929,16 @@ public final class MainWindowFactory {
                                     cz.auderis.audatty.mcp.api.McpStagedCommand.Result proposal) {
         var session = findSessionById(request.sessionId());
         if (session.isEmpty()) {
-            mcpSessionRegistry.stagedCommands().decline(proposal.proposalId());
+            mcpSessionRegistry.declineStagedCommand(proposal.proposalId());
             return;
         }
         var review = new CommandEditorDialog(windowFor(session.get()), new InputTargetControl(() -> session, false),
-                text -> mcpSessionRegistry.stagedCommands().submit(proposal.proposalId(), text),
-                () -> mcpSessionRegistry.stagedCommands().delivered(proposal.proposalId()));
+                text -> mcpSessionRegistry.submitStagedCommand(proposal.proposalId(), text),
+                () -> mcpSessionRegistry.stagedCommandDelivery(proposal.proposalId()));
         review.setDefaultCloseOperation(javax.swing.WindowConstants.DISPOSE_ON_CLOSE);
         review.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosed(java.awt.event.WindowEvent event) {
-                mcpSessionRegistry.stagedCommands().decline(proposal.proposalId());
+                mcpSessionRegistry.declineStagedCommand(proposal.proposalId());
                 session.get().dialogs.remove(review);
             }
         });

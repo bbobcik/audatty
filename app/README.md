@@ -18,7 +18,7 @@ The application module assembles the Swing desktop with local settings, SSH tran
 ## Invariants
 
 - [`AudattyCommand.call`](./src/main/java/cz/auderis/audatty/app/AudattyCommand.java#L44) holds the profile lock while the launched operation runs.
-- [`AppMcpModule.configure`](./src/main/java/cz/auderis/audatty/app/AppMcpModule.java#L23) binds application-owned MCP sources and contributions.
+- [`AppMcpModule.configure`](src/main/java/cz/auderis/audatty/app/mcp/AppMcpModule.java#L23) binds application-owned MCP sources and contributions.
 
 ## Side Effects
 

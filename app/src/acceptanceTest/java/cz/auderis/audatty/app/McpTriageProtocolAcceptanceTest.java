@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpAuthorityFixture;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.app.session.SessionAcceptanceFixture;
 import cz.auderis.audatty.app.session.McpTerminalInputTarget;
 import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
@@ -194,7 +196,7 @@ class McpTriageProtocolAcceptanceTest {
             GuiWorkspaceFixture.await(coordinator::canDisconnect);
             transfer.accept(SftpTransferActivity.started("DOWNLOAD", false).completed(20, 20));
             assertThat(call(http, port, ownerToken, "sftp.activity.list", Map.of()).path("events").isEmpty()).isTrue();
-            assertThat(registry.stagedCommands().submit(stale, "echo stale").status())
+            assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.staged(registry).submit(stale, "echo stale").status())
                     .isEqualTo(cz.auderis.audatty.mcp.api.McpStagedCommand.Status.STALE);
             assertThat(call(http, port, ownerToken, "terminal.command.wait", args).path("executionState").asText()).isEqualTo("COMPLETED");
             assertThat(call(http, port, ownerToken, "terminal.command.output.read", Map.of("operationId", id, "evidenceId", ""))
@@ -217,7 +219,7 @@ class McpTriageProtocolAcceptanceTest {
             assertThat(call(http, port, ownerToken, "terminal.command.output.read", refArgs).path("reasonCode").asText())
                     .isEqualTo("REVIEW_REQUIRED");
             var ref = new cz.auderis.audatty.mcp.api.McpCommandEvidence.Ref("session-1", fresh, "");
-            assertThat(registry.evidence().approve(ref, "FRESH_EVIDENCE", owner, 0, false,
+            assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).approve(ref, "FRESH_EVIDENCE", owner, 0, false,
                     "OSC133_RENDERED_RANGE", "MEDIUM", observedAt)).isPresent();
             var shared = call(http, port, ownerToken, "terminal.command.output.read", refArgs);
             assertThat(shared.path("text").asText()).isEqualTo("FRESH_EVIDENCE");

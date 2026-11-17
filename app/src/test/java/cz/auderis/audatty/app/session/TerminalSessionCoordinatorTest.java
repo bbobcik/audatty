@@ -1,8 +1,8 @@
 package cz.auderis.audatty.app.session;
 
-import cz.auderis.audatty.app.AppMcpAuthorityFixture;
-import cz.auderis.audatty.app.AppMcpSessionRegistry;
-import cz.auderis.audatty.app.SessionReceiptFixture;
+import cz.auderis.audatty.app.mcp.AppMcpAuthorityFixture;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.mcp.SessionReceiptFixture;
 import cz.auderis.audatty.app.InputTargetFixture;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
@@ -46,7 +46,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BooleanSupplier;
 
-import static cz.auderis.audatty.app.AppMcpAuthorityFixture.client;
+import static cz.auderis.audatty.app.mcp.AppMcpAuthorityFixture.client;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 

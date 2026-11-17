@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.LoggerContext;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.logging.InternalLogRecord;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.ssh.ApacheMinaSftpTransferService;
 import cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshAuthentication;
@@ -113,7 +114,7 @@ class SshTelemetrySinksTest {
             var records = AudattyLogging.internalLogBuffer().snapshot().chronologicalMessages();
             assertSafeTelemetry(String.join("\n", records.stream().map(InternalLogRecord::message).toList()));
             assertThat(records).allSatisfy(record -> assertThat(record.throwableText()).doesNotContain(MARKER, REJECTED_MARKER));
-            assertThat(new DiagnosticsMcpOperations(new AppMcpSessionRegistry()).readInternalLogs()).isEmpty();
+            assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.diagnostics(new AppMcpSessionRegistry())).isEmpty();
         }
 
         private static void rejectUnreviewedProxy() throws Exception {

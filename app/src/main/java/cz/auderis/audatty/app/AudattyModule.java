@@ -4,6 +4,12 @@ import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.multibindings.OptionalBinder;
 import cz.auderis.audatty.app.config.AppConfigurationTabModule;
+import cz.auderis.audatty.app.mcp.AppMcpModule;
+import cz.auderis.audatty.app.mcp.DevJobAccess;
+import cz.auderis.audatty.app.mcp.IncidentHandoffAccess;
+import cz.auderis.audatty.app.mcp.AppVersionSource;
+import cz.auderis.audatty.app.mcp.PresentationStatusSource;
+import cz.auderis.audatty.app.mcp.LifecycleQueue;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.mcp.api.McpApprovalHandler;
@@ -69,6 +75,11 @@ public final class AudattyModule extends AbstractModule {
         bind(SshProbeExecutor.class).to(ApacheMinaSshProbeExecutor.class);
         bind(SftpTransferService.class).to(ApacheMinaSftpTransferService.class);
         bind(TerminalFeaturePolicyService.class).to(DefaultTerminalFeaturePolicyService.class);
+        bind(DevJobAccess.class).to(DevJobService.class);
+        bind(IncidentHandoffAccess.class).to(IncidentHandoffService.class);
+        bind(AppVersionSource.class).toInstance(AudattyVersion::value);
+        bind(PresentationStatusSource.class).toInstance(PresentationWindow::isPresenting);
+        bind(LifecycleQueue.class).toInstance(javax.swing.SwingUtilities::invokeLater);
         log.info("Audatty Guice module configured");
     }
 

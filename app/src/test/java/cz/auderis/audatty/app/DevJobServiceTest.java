@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpDevJob;
 import cz.auderis.audatty.ssh.devjob.SshDevJobConnector.Channel;
@@ -61,12 +62,12 @@ class DevJobServiceTest {
         awaitState(service, open.operationId(), client, McpDevJob.State.READY);
         var run = service.run(open.instanceId(), "fixture-test", client);
         assertThat(started.await(2, TimeUnit.SECONDS)).isTrue();
-        String watch = registry.watches().start("fixture", run.operationId(), client);
+        String watch = cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).start("fixture", run.operationId(), client);
         if (stop) service.stop(open.instanceId(), client);
         else executionAllowed.set(false);
         var closed = awaitState(service, run.operationId(), client,
                 stop ? McpDevJob.State.STOPPED : McpDevJob.State.OUTCOME_UNKNOWN);
-        if (stop) assertThat(registry.watches().read(watch, 0, client).terminalEvent()).isNotNull();
+        if (stop) assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).read(watch, 0, client).terminalEvent()).isNotNull();
         assertThat(closed.operationId()).isEqualTo(run.operationId());
         assertThat(runs.get()).isEqualTo(1);
         if (stop) {

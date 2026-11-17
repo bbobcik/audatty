@@ -1,9 +1,14 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.mcp.IncidentHandoffAccess;
 
 import com.google.inject.Inject;
 import com.google.inject.Singleton;
+import cz.auderis.audatty.app.mcp.EvidenceText;
+import cz.auderis.audatty.app.mcp.McpEvidenceReducer;
+import cz.auderis.audatty.app.mcp.ProbeEvidenceSource;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import cz.auderis.audatty.mcp.api.McpIncidentHandoff.Receipt;
@@ -26,24 +31,24 @@ import java.util.function.Supplier;
 
 @Singleton
 @Slf4j
-final class IncidentHandoffService {
+final class IncidentHandoffService implements IncidentHandoffAccess {
     private static final Duration TTL = Duration.ofMinutes(10);
     private final Clock clock;
     private final BiFunction<McpCommandEvidence.Ref, McpClientIdentity, McpCommandEvidence.Result> command;
-    private final BiFunction<String, McpClientIdentity, Optional<ProbeMcpOperations.ProbeEvidence>> probe;
+    private final BiFunction<String, McpClientIdentity, Optional<ProbeEvidenceSource.ProbeEvidence>> probe;
     private final BiFunction<String, McpClientIdentity, BooleanSupplier> scope;
     private final LinkedHashMap<String, Draft> drafts = new LinkedHashMap<>();
     private volatile BiConsumer<String, String> present = (session, id) -> {};
 
     @Inject
-    IncidentHandoffService(AppMcpSessionRegistry sessions, ProbeMcpOperations probes) {
-        this(Clock.systemUTC(), sessions.evidence()::read, probes::readRetainedObservation,
+    IncidentHandoffService(AppMcpSessionRegistry sessions, ProbeEvidenceSource probes) {
+        this(Clock.systemUTC(), sessions::readApprovedEvidence, probes::readRetainedObservation,
                 sessions::incidentHandoffGuard);
     }
 
     IncidentHandoffService(Clock clock,
                            BiFunction<McpCommandEvidence.Ref, McpClientIdentity, McpCommandEvidence.Result> command,
-                           BiFunction<String, McpClientIdentity, Optional<ProbeMcpOperations.ProbeEvidence>> probe,
+                           BiFunction<String, McpClientIdentity, Optional<ProbeEvidenceSource.ProbeEvidence>> probe,
                            BiFunction<String, McpClientIdentity, BooleanSupplier> scope) {
         this.clock = clock;
         this.command = command;
@@ -53,7 +58,7 @@ final class IncidentHandoffService {
 
     void setPresenter(BiConsumer<String, String> presenter) { present = presenter; }
 
-    synchronized Receipt draft(Request request, McpClientIdentity client) {
+    public synchronized Receipt draft(Request request, McpClientIdentity client) {
         expire();
         var permitted = scope.apply(request.sessionId(), client);
         if (!permitted.getAsBoolean()) return refused("CAPABILITY_DENIED", "Choose a currently accessible session.");
@@ -87,7 +92,7 @@ final class IncidentHandoffService {
                         + " · Evidence " + result.ref().evidenceId() + "\n"
                         + (result.truncated() ? "Excerpt truncated\n" : "")
                         + McpEvidenceReducer.format(result.text());
-                return Optional.of(new IncidentEvidence.Item(result.source() + " · " + result.confidence(), result.observedAt() == null ? clock.instant() : result.observedAt(), McpCommandEvidenceService.bound(details)));
+                return Optional.of(new IncidentEvidence.Item(result.source() + " · " + result.confidence(), result.observedAt() == null ? clock.instant() : result.observedAt(), EvidenceText.bound(details)));
             };
             if (item.get().isPresent()) choices.add(new IncidentEvidenceDialog.Choice("Command " + ref.operationId(), item));
         }

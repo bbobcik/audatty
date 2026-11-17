@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.mcp.EvidenceText;
 import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.mcp.api.McpCommandEvidence;
@@ -227,7 +229,7 @@ final class CommandNavigationDialog {
             return;
         }
         String full = capture.map(value -> value.plainText(true, true)).orElse("");
-        String excerpt = McpCommandEvidenceService.bound(full);
+        String excerpt = EvidenceText.bound(full);
         var text = new JTextArea(excerpt, 12, 70);
         text.setFont(FixedWidthFonts.forText(font.deriveFont(text.getFont().getSize2D()), excerpt));
         text.setEditable(false);
@@ -245,7 +247,7 @@ final class CommandNavigationDialog {
                 .orElseGet(() -> java.util.UUID.randomUUID().toString());
         registry.registerEvidence(session.id, operation, recipient, session.coordinator);
         var ref = new McpCommandEvidence.Ref(session.id, operation, "");
-        boolean shared = registry.evidence().approve(ref, excerpt, recipient, block.exitCode(),
+        boolean shared = registry.approveEvidence(ref, excerpt, recipient, block.exitCode(),
                 excerpt.length() < full.length(), "OSC133_RENDERED_RANGE", "MEDIUM", block.completedAt()).isPresent();
         if (shared) {
             message.setText("Command output shared.");

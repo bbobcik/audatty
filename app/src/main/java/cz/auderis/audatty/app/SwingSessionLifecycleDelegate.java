@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import lombok.AccessLevel;
 import lombok.RequiredArgsConstructor;
 

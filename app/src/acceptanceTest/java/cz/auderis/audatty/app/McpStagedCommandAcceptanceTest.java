@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.AppMcpProfileAuthority;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpStagedCommand;
 import cz.auderis.audatty.settings.McpAccessPreset;
@@ -65,14 +66,14 @@ class McpStagedCommandAcceptanceTest {
             var agent = new McpClientIdentity("test agent", true, () -> true);
             var registry = app.factory.mcpSessionRegistry;
             registry.replaceProfiles(Map.of("gateway", new AppMcpProfileAuthority.Target(
-                    "gateway.example.test", 22, "operator", McpAccessPreset.CONTROL_AND_PROBES)));
+                    "internal", "gateway.example.test", 22, "operator", McpAccessPreset.CONTROL_AND_PROBES)));
             registry.register(session.id, "gateway", session.title, "gateway.example.test", 22, "operator");
             registry.updateTerminalInputTarget(session.id, session.coordinator);
             assertThat(registry.requestControl(session.id, agent).granted()).isTrue();
             edt(() -> session.terminalPanel.acceptOutput("\u001B]133;A\u0007$ \u001B]133;B\u0007"
                     .getBytes(StandardCharsets.UTF_8)));
 
-            var result = registry.stageCommand(new McpStagedCommand.Request(session.id, "printf planned", null), agent);
+            var result = cz.auderis.audatty.app.mcp.McpFixtureAccess.stage(registry, new McpStagedCommand.Request(session.id, "printf planned", null), agent);
             assertThat(result.status()).isEqualTo(McpStagedCommand.Status.STAGED);
             assertThat(sent).isEmpty();
             var editor = app.dialog("Review Agent Command");
@@ -81,12 +82,12 @@ class McpStagedCommandAcceptanceTest {
                     .findFirst().orElseThrow().setText("printf reviewed"));
             app.answer(editor, "Run Reviewed Command");
             try {
-                await(() -> registry.stagedCommands().read(result.proposalId(), agent).status()
+                await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.staged(registry).read(result.proposalId(), agent).status()
                         == McpStagedCommand.Status.QUEUED);
             } finally {
                 releaseWrite.countDown();
             }
-            await(() -> registry.stagedCommands().read(result.proposalId(), agent).status()
+            await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.staged(registry).read(result.proposalId(), agent).status()
                     == McpStagedCommand.Status.SUBMITTED);
             assertThat(sent).containsExactly("gateway.example.test:printf reviewed\r");
             await(() -> children(editor).filter(javax.swing.JLabel.class::isInstance).map(javax.swing.JLabel.class::cast)

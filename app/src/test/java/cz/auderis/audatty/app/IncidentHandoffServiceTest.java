@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.mcp.McpFixtureAccess;
+import cz.auderis.audatty.app.mcp.ProbeEvidenceSource;
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpCommandEvidence;
 import cz.auderis.audatty.mcp.api.McpIncidentHandoff;
@@ -20,7 +22,7 @@ class IncidentHandoffServiceTest {
     @Test
     void handoffKeepsTheEvidenceObservationTime() {
         var sourceTime = Instant.parse("2026-01-01T00:00:00Z");
-        var evidence = new McpCommandEvidenceService(Clock.fixed(sourceTime, ZoneOffset.UTC));
+        var evidence = McpFixtureAccess.evidence(Clock.fixed(sourceTime, ZoneOffset.UTC));
         var owner = new McpClientIdentity("fixture", true, () -> true);
         var ref = new McpCommandEvidence.Ref("session", "operation", "");
         evidence.register(ref, owner, () -> true);
@@ -36,14 +38,14 @@ class IncidentHandoffServiceTest {
     @Test
     void revokedCommandDisappearsAndTypedProbeRemainsAvailable() {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
-        var evidence = new McpCommandEvidenceService(clock);
+        var evidence = McpFixtureAccess.evidence(clock);
         var client = new McpClientIdentity("fixture", true, () -> true);
         var approved = new AtomicBoolean(true);
         var ref = new McpCommandEvidence.Ref("session", "command", "");
         evidence.register(ref, client, approved::get);
         evidence.approve(ref, "withheld command excerpt", client, 0, false).orElseThrow();
 
-        var probe = new ProbeMcpOperations.ProbeEvidence(new McpProbeComparison.Observation(
+        var probe = new ProbeEvidenceSource.ProbeEvidence(new McpProbeComparison.Observation(
                 "profile", "probe", Instant.EPOCH, "SSH_NO_PTY_PROBE", "SUCCEEDED", "COMPLETED"), Map.of("version", "6.6.1"));
         var service = new IncidentHandoffService(clock, evidence::read,
                 (operation, identity) -> operation.equals("probe") && identity == client ? Optional.of(probe) : Optional.empty(),

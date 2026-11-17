@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
-
+import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionIdentity;

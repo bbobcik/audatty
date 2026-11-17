@@ -25,7 +25,7 @@ This assessment uses a small sample of existing products.
 
 In the current checkout, MCP can submit a command and wait for best-effort completion, and the semantic model tracks output boundaries internally.
 The missing step is an authorized, bounded MCP read of those command results.
-[Command tools](../app/src/main/java/cz/auderis/audatty/app/TerminalControlMcpOperations.java) · [Semantic command record](../app/src/main/java/cz/auderis/audatty/app/semantic/SessionCommandTranscriptEntry.java)
+[Command tools](../app/src/main/java/cz/auderis/audatty/app/mcp/TerminalControlMcpOperations.java) · [Semantic command record](../app/src/main/java/cz/auderis/audatty/app/semantic/SessionCommandTranscriptEntry.java)
 
 ## One workflow across two kinds of session
 
