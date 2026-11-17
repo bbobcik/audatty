@@ -484,22 +484,35 @@ They should not hold transport-specific objects in MCP request handlers.
 
 ### Phase MCP-C1: Read Context Expansion
 
+**Semantic snapshot, connection and terminal diagnostics, internal log, and presentation state delivered.** `ActiveSessionMcpOperations` and `DiagnosticsMcpOperations` expose the delivered tools and resources.
+The broader saved-profile policy, SFTP activity, and forwarding summaries remain pending.
+
 Add semantic, diagnostics, terminal-health, internal-log, presentation-status, and saved-profile-policy resources.
 Add SFTP-activity and forwarding-summary resources.
 This phase is read-only and should remain low risk.
 
 ### Phase MCP-C2: Control Grants And Session Lifecycle
 
+**Lifecycle and grant enforcement delivered.** `AppMcpLifecycleAuthorityTest` and `AppMcpTerminalControlTest` cover the authorization path.
+The operator can reset access globally, while a per-session grant display and revocation control remain pending.
+
 Add capability permissions, the runtime control-grant model, audit records, and session lifecycle tools.
 This phase proves operator visibility, grant conflict handling, and lifecycle waiting before terminal input exists.
 
 ### Phase MCP-C3: Terminal Input And Command Workflow
+
+**Gated input, inspected paste, reviewed command staging, and bounded waiting delivered.** `AppMcpTerminalControlTest` and `McpStagedCommandAcceptanceTest` cover the delivered paths.
+Direct command submission uses the text input path.
+Heuristic completion and effective wait cancellation remain pending.
 
 Add key, text, paste, and command-run tools behind the control grant.
 Integrate paste inspection, bracketed paste, semantic local-action recording, and terminal-health updates.
 Integrate command waiting.
 
 ### Phase MCP-C4: Diagnostics And Probe Execution
+
+**Bounded diagnostics and structured probes delivered.** `ProbeMcpOperationsTest` covers the fixed no-PTY probe catalog and results.
+The full connection-stage projection and dedicated connection-probe operation remain pending.
 
 Add active connection diagnostics and structured probes.
 Use no-PTY exec by default.
@@ -525,15 +538,15 @@ Those phases must also prove redaction, audit, and operator UX.
 Automated validation should cover:
 
 - Capability permission checks for every MCP capability class.
-- Profile-level MCP exposure gates.
-- Control-grant request, expiry, conflict, release, and revocation behavior.
+- [x] Profile-level MCP exposure gates.
+- [x] Control-grant request, expiry, conflict, release, and revocation behavior.
 - Session lifecycle success, failure, timeout, and unauthorized cases.
-- Terminal input denial without a grant.
-- Terminal input through the normal application input path when a grant is present.
+- [x] Terminal input denial without a grant.
+- [x] Terminal input through the normal application input path when a grant is present.
 - Paste inspection applied to MCP paste and command input.
-- Bracketed-paste preservation for MCP-originated paste.
+- [x] Bracketed-paste preservation for MCP-originated paste.
 - Command waiting with OSC 133, heuristic prompt-idle fallback, timeout, and cancellation.
-- Redacted semantic DTO construction.
+- [x] Redacted semantic DTO construction.
 - Redacted diagnostics log resource responses.
 - Raw terminal observation bounds and permission checks if screen snapshots are implemented.
 - Sensitive-input request results that never return secret values.

@@ -116,13 +116,15 @@ reaches the renderer, session semantic model, or policy layer.
 Required near-term behavior:
 
 - Keep existing rendering behavior and tests green.
-- Define a terminal parser interface that hides parser implementation details from renderers and SSH transport.
+- [x] Define a terminal parser interface that hides parser implementation details from renderers and SSH transport.
 - Normalize parser output into a unified terminal operation and semantic event model.
+  **Operation and event emission completed.** The default parser still applies operations directly to the screen as well.
 - Keep renderer-facing state independent from terminal variant quirks.
 - Preserve deterministic parsing across arbitrary SSH read boundaries.
 - Add explicit parser states for OSC, DCS, APC, PM, CSI parameter, CSI intermediate, and ignore modes.
-- Enforce size limits for string controls before implementing feature-specific payload handling.
-- Safely discard unsupported or malformed string controls without rendering garbage.
+  **String-control states completed.** CSI uses one state with separate parameter and intermediate handling.
+- [x] Enforce size limits for string controls before implementing feature-specific payload handling.
+- [x] Safely discard unsupported or malformed string controls without rendering garbage.
 - Add debug-level diagnostics for unsupported sequences only after redaction and rate limiting are designed.
 
 Parser string-control limits should start as reasonably large constants.
@@ -153,6 +155,8 @@ policy.
 
 ### Terminal Semantic Event Model
 
+**Foundation completed.** `TerminalSemanticEvent` and `DefaultSessionSemanticModel` provide event delivery and bounded snapshots.
+
 Adopt the event foundation now, but not every event-consuming feature.
 The terminal core should expose structured events for terminal semantics while keeping Swing and SSH dependencies out of
 core logic.
@@ -169,6 +173,8 @@ The limit should be large enough for diagnostics and MCP snapshots, but intentio
 mechanism.
 
 ### TUI Compatibility Polish
+
+**Cursor shape, focus reporting, mouse updates, basic SGR attributes, and repaint batching delivered.** The synchronized-output fallback is an inactivity timer, so continuous synchronized output still lacks the fixed repaint deadline described below.
 
 Adopt selected pieces of `TERM-WL-007`, `TERM-WL-008`, `TERM-WL-010`, `TERM-WL-013`, and `TERM-WL-014` now where they
 improve common applications without major product policy.
@@ -265,24 +271,28 @@ The following future features should be designed against the semantic session mo
 scraping:
 
 - Safer paste: combine paste content, shell state, cwd, risk context, privilege state, and target environment.
-- SFTP follows cwd: use OSC 7 cwd with source/provenance and user policy.
-- Command transcript: use OSC 133, local input, cwd, exit status, and output ranges.
+- [x] SFTP follows cwd: use OSC 7 cwd with source/provenance and user policy.
+- [x] Command transcript: use OSC 133, local input, cwd, exit status, and output ranges.
 - Copy last command output: use command timeline anchors rather than selection heuristics.
-- Failed-command navigation: use command finish events and exit status.
+  **Range-based copying delivered through Command History.** The dedicated one-action command remains pending.
+- [x] Failed-command navigation: use command finish events and exit status.
 - Privilege awareness: combine prompt/shell markers, local command observations, optional probes, and profile risk
   metadata.
 - Blast-radius display: combine saved profile metadata, tags, inventory, incidents, and probe snapshots.
 - Structured remote probes: attach probe definitions, execution requests, results, duration, exit code, and freshness to
   the session timeline.
+  **Structured probes delivered.** The session timeline integration remains pending.
 - “What changed since last time?”: compare bounded semantic snapshots and probe results instead of raw terminal output.
+  **Typed probe comparison delivered.** Comparing historical semantic snapshots remains pending.
 - Tunnel manager: expose active forwarding state and risk metadata as session activity.
+  **Named Tunnels and session forwarding counts delivered.** Per-tunnel risk metadata is still open.
 - TMUX-aware features: map semantic state per pane/window when control-mode or terminal markers can provide a reliable
   pane identity.
-- MCP read-only context: expose redacted semantic snapshots for authorized profiles without exposing raw scrollback by
+- [x] MCP read-only context: expose redacted semantic snapshots for authorized profiles without exposing raw scrollback by
   default.
 - Future MCP control: require semantic state and policy checks before sending terminal input, replaying sequences, or
   running probes.
-- Incident handoff: export selected semantic timeline entries only after explicit user action and redaction policy.
+- [x] Incident handoff: export selected semantic timeline entries only after explicit user action and redaction policy.
 
 ### MCP Relationship
 
@@ -351,6 +361,8 @@ intent.
 
 ### Paste Inspection And Policy
 
+**Foundation completed.** `GenericTerminalPasteInspectorTest` covers normalized findings, and the desktop review uses them before sending.
+
 Adopt `TERM-WL-006` now beyond the already implemented bracketed paste wrapper.
 Audatty should inspect local paste content before sending it to a remote shell.
 The initial inspector should detect multi-line paste, trailing newline, control characters, and bidi controls.
@@ -372,6 +384,8 @@ Inspector implementations must return normalized findings with severity, explana
 safe user actions.
 
 ### Minimal Terminal Feature Policy
+
+**Foundation completed.** [ADR 0014](0014-phase-6-7-foundation-slices.md#subphase-plan) tracks the policy service and decision logging.
 
 Adopt a small version of `TERM-WL-016` now.
 The immediate goal is a shared policy surface for paste inspection and future OSC 52, OSC 8, inline graphics, and
@@ -427,6 +441,8 @@ The first transcript model stores command lifecycle metadata, cwd, host, exit st
 without raw command text or terminal output.
 
 ## Defer
+
+**Basic OSC 52 clipboard writes and OSC 8 hyperlinks delivered.** The policy service gates clipboard writes, and explicit hyperlink activation goes through URI validation and confirmation.
 
 Adopt basic OSC 52 clipboard writes behind the terminal feature policy and an explicit user approval UI.
 The parser may carry the encoded payload to the application event handler, but semantic snapshots, diagnostics, MCP
@@ -579,17 +595,17 @@ terminal input or raw terminal output.
 Automated validation should cover:
 
 - Fragmented CSI, OSC, DCS, APC, and PM sequences.
-- Payload limit enforcement for string controls.
-- Unknown sequence recovery without visible garbage.
-- Existing screen mutation behavior, including alternate screen, scroll regions, scrollback, and SGR attributes.
-- Paste inspection warnings and user-selected paste transformations.
+- [x] Payload limit enforcement for string controls.
+- [x] Unknown sequence recovery without visible garbage.
+- [x] Existing screen mutation behavior, including alternate screen, scroll regions, scrollback, and SGR attributes.
+- [x] Paste inspection warnings and user-selected paste transformations.
 - OSC 133 shell-state transitions with missing and out-of-order markers.
-- OSC 7 URI parsing and invalid payload handling.
+- [x] OSC 7 URI parsing and invalid payload handling.
 - Semantic session snapshot updates for connection state, cwd, shell state, paste events, policy decisions, and active
   forwarding state.
-- Redacted MCP DTO construction from semantic session snapshots.
-- Focus mode parsing and focus event emission only when requested.
-- Cursor-shape parsing and rendering state.
+- [x] Redacted MCP DTO construction from semantic session snapshots.
+- [x] Focus mode parsing and focus event emission only when requested.
+- [x] Cursor-shape parsing and rendering state.
 - Synchronized output timeout behavior.
 
 Manual validation should cover:

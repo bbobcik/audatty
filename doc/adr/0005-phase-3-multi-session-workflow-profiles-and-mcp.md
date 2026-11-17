@@ -167,14 +167,18 @@ commit, unless implementation reveals a clear reason to split it further.
 
 The proposed subphases are:
 
-1. Phase 3A: session abstraction and multi-session coordinator.
-2. Phase 3B: connection manager tree shell and selected-session actions.
-3. Phase 3C: group, saved-server, and inherited-configuration model.
-4. Phase 3D: non-modal group and saved-server management UI.
-5. Phase 3E: connection-manager-driven session launch and migration cleanup.
-6. Phase 3F: local MCP activation, trust model, and endpoint scaffold.
-7. Phase 3G: MCP status/profile metadata surface and documentation.
+1. [x] Phase 3A: session abstraction and multi-session coordinator.
+2. [x] Phase 3B: connection manager tree shell and selected-session actions.
+3. [x] Phase 3C: group, saved-server, and inherited-configuration model.
+4. [x] Phase 3D: non-modal group and saved-server management UI.
+5. [x] Phase 3E: connection-manager-driven session launch and migration cleanup.
+6. [x] Phase 3F: local MCP activation, trust model, and endpoint scaffold.
+7. [x] Phase 3G: MCP status/profile metadata surface and documentation.
 8. Phase 3H: end-to-end validation and final Phase 3 documentation cleanup.
+   **Documentation completed.** The complete manual multi-session checklist has no recorded result here.
+
+The checked items record implementation.
+`MultiSessionCoordinatorTest`, `ConnectionTreeActionAcceptanceTest`, `EffectiveConnectionSettingsTest`, and `AppMcpResourceProtocolTest` cover the corresponding workflows.
 
 ## Implementation Steps
 

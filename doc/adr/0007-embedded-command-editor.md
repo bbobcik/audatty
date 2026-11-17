@@ -62,11 +62,15 @@ deletion rules.
 
 ### Phase 4A: Local Editor UI
 
+**Completed.** The modeless editor and session action shipped in `068c3da`.
+
 Add the modeless editor, selected-session action, and documentation.
 Add focused tests for editor text preparation where practical.
 This phase should land as one commit.
 
 ### Phase 4B: Command Recall Design
+
+**Session command history implemented.** A separate ADR for persisted or reusable command recall remains pending.
 
 Prepare a later ADR for any persisted or reusable command recall.
 That ADR must define storage location, retention, deletion, redaction, and whether snippets are application-wide or

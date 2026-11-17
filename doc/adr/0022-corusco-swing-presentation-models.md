@@ -48,12 +48,15 @@ cross-field workflow logic remain ordinary Audatty Java code.
 
 The first migration candidates are:
 
-1. Diagnostics log tables and command/button bindings.
+1. [x] Diagnostics log tables and command/button bindings.
    This behavior is local, testable, and can replace hand-written `AbstractTableModel` column metadata and repeated
    button action wiring with Corusco table descriptors and commands.
+   The current log table uses generated column descriptors and typed commands, covered by `DiagnosticsLogTableModelTest`.
 2. Preferences and configuration forms.
    `PreferencesDialog` and configuration tabs contain duplicated field state, radio maps, validation loops, and
    save/revert plumbing that fit generated `@SwingForm` edit records, form models, and dialog bindings.
+   **Application preferences slice completed.** `PreferencesDialog` and the generated `Application*PreferencesEdit` bindings cover this slice.
+   Saved-profile and group editors still use their own draft models.
 3. SFTP and saved input-sequence workflows.
    These screens mix lists, commands, background work, transactional edits, and local validation, so they should follow
    after simpler Corusco patterns are established.

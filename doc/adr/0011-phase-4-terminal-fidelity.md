@@ -63,11 +63,15 @@ Shift-modified mouse gestures remain available for local selection.
 
 ### Phase 4A: Truecolor And SGR Mouse Reporting
 
+**Completed.** `TerminalParserTest` and `TerminalMouseEncoderTest` cover the delivered SGR behavior.
+
 Implement truecolor SGR parsing and SGR mouse reporting.
 Add tests and documentation.
 This subphase should land as one commit.
 
 ### Phase 4B: Captured Stream Regression Harness
+
+**Completed.** `CapturedTerminalStreamTest` replays terminal stream fixtures.
 
 Add a fixture format for captured terminal streams and expected screen snapshots.
 Use it for high-risk parser behavior such as alternate screen transitions and common TUI output.
@@ -76,6 +80,8 @@ The initial fixture format is Java test data rather than external files so expec
 the parser tests.
 
 ### Phase 4C: Keyboard Protocol Expansion
+
+**Baseline xterm expansion completed.** `TerminalInputEncoderTest` covers the implemented modifier and keypad sequences.
 
 Fill remaining xterm keyboard sequence gaps for modified function keys, keypad behavior, and related protocol
 expectations.
@@ -87,6 +93,8 @@ Alt-modified printable digits and letters are emitted as escape-prefixed printab
 such as tmux window selection.
 
 ### Phase 4D: Unicode Width And Rendering
+
+**Cell-width policy completed.** `TerminalUnicodeWidthTest` covers the implemented policy.
 
 Define and implement the Unicode cell-width policy for combining marks, wide characters, emoji, and ambiguous-width
 characters.

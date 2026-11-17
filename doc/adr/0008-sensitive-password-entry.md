@@ -58,11 +58,15 @@ The UI must not imply that JSON-backed entries are protected by an operating-sys
 
 ### Phase 5A: Transient Sensitive Entry
 
+**Completed.** Commit `e8dca91` added the reusable transient entry UI and authentication prompt integration.
+
 Implement the reusable dialog and route existing password authentication prompts through it.
 Keep all password values transient.
 This phase should land as one commit.
 
 ### Phase 5B: JSON-Backed Sensitive Entry List
+
+**Superseded.** [ADR 0024](0024-transient-credentials-and-settings-migration.md) replaces the plain JSON storage design with transient credentials and the protected sensitive-text vault.
 
 Add a small stored-entry list to the Send Sensitive Text dialog.
 The entries are persisted in Audatty settings JSON and are therefore convenient but not vault-protected.
@@ -70,11 +74,15 @@ Sending an entry uses the same redacted sensitive-input boundary as manually typ
 
 ### Phase 5C: Credential Storage Design
 
+**Storage policy completed.** [ADR 0024](0024-transient-credentials-and-settings-migration.md) defines credential migration and the protected sensitive-text vault.
+
 Prepare a later ADR before adding stored passwords.
 The ADR must define the credential-store backend, credential lookup key, UI save/delete controls, migration behavior,
 and failure behavior.
 
 ### Phase 5D: Sensitive Terminal Input Boundary
+
+**Completed.** [ADR 0015](0015-sensitive-input-health-and-probes.md#phase-101-sensitive-terminal-input-boundary) defines the boundary and records its implementation.
 
 Prepare a later ADR before adding special handling for sensitive text sent to an already connected terminal.
 That ADR must define how sensitive input is delimited so logs, captures, dumps, MCP output, and future automation traces

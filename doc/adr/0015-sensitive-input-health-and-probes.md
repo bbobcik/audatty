@@ -41,6 +41,8 @@ Each phase must leave the app usable, keep tests deterministic, and land as a fo
 
 ### Phase 10.1: Sensitive Terminal Input Boundary
 
+**Completed.** The dedicated sensitive-input path shipped in `d4b573d`.
+
 Phase 10.1 extends the existing sensitive text dialog beyond authentication prompts.
 It adds a terminal menu action for sending one sensitive text value to the selected session.
 The dialog allows the user to enter sensitive text and optionally reveal it in-place.
@@ -58,6 +60,8 @@ Before implementing recall or save controls, a separate credential-storage ADR m
 user consent model, deletion behavior, migration behavior, and failure behavior.
 
 ### Phase 10.2: Connection Step And Health Timeline
+
+**Completed.** The bounded connection timeline shipped in `020b841`.
 
 Phase 10.2 introduces a bounded connection-health model for each session.
 It records local connection steps such as request queued, TCP/SSH transport connected, authentication succeeded, port
@@ -83,6 +87,8 @@ output.
 
 ### Phase 10.4: Probe Definition And Result Model
 
+**Completed.** The typed probe catalog and result model shipped in `7a9d662`.
+
 Phase 10.4 introduces a probe definition model and result model.
 Probe definitions include ID, name, description, command, timeout, risk level, parser identifier, and required command
 names.
@@ -93,6 +99,8 @@ The first parser may be a raw-output summary parser.
 It should not expose full command output through diagnostics or MCP by default.
 
 ### Phase 10.5: No-PTY Probe Execution Seam
+
+**Completed.** The dedicated probe transport shipped in `d78560f`.
 
 Phase 10.5 adds an SSH no-PTY exec transport seam for probes.
 Probe execution must be explicit user or authorized tool intent.

@@ -51,7 +51,7 @@ Remote echo may appear on the interactive terminal, but no subsequent bytes from
 
 ## Sudo companion evaluation
 
-Session > Prepare Temporary Sudo Askpass selects a shell template from the target-server snippet library and opens it for review in the Command Editor.
+Choose **Enable sudo Askpass** in **Terminal > Target Server Snippets** to select a shell template and open it for review in the Command Editor.
 After sending the reviewed snippet to the connected interactive shell, use `sudo COMMAND`.
 The Bash and Zsh variants install a session-only alias, and fish uses a session-only function.
 The snippet leaves an existing sudo alias or function in place and preserves explicit sudo authentication flags.

@@ -396,14 +396,22 @@ Suggested commit-sized stages are:
    Add descriptor, value, layer, target, diagnostic, registry, and focused `:settings` tests.
 2. `ATY-23 Explain current effective settings`.
    Add adapters from existing settings records to layers and prove terminal/authentication explanation matches `EffectiveConnectionSettings`.
+   **Current-settings explanation completed.** `EffectiveConnectionExplainer` provides the read-only saved-profile view and has parity tests for the current resolver.
+   The proposed generalized layer adapters remain pending.
 3. `ATY-23 Register initial descriptors and docs`.
    Add the first descriptor registry entries and update `doc/configuration/options.md` for descriptor ids, scope, merge behavior, and redaction.
 4. `ATY-23 Add local view and transient tag state`.
    Add the versioned session-state model, local view definitions, transient tag persistence, and tests proving views do not alter effective configuration.
+   **Saved views completed.** `ViewOrganization` and `SavedInventoryView` persist personal filters in the configuration tree.
+   The separate session-state store for transient tags remains pending.
 5. `ATY-23 Add source cache contracts`.
    Add source cache policy enums, cached-source DTOs, offline browsing behavior, and tests for stale source health.
+   **File inventory cache completed.** `FileInventoryCache` and `FileInventorySources` support last-known-good snapshots, stale browsing, and refusal to open stale profiles.
+   The proposed generic cache contracts remain pending.
 6. `ATY-23 Add metadata and facet tags`.
    Add metadata descriptors, facet-tag parsing, cardinality validation, and view predicates over metadata.
+   **Inventory facets completed.** `InventoryFacet`, `InventoryFacets`, and `InventoryQuery` support typed inventory metadata and filter predicates.
+   General facet tags remain pending.
 7. `ATY-23 Add operational metadata policy`.
    Add maintenance-window, incident, change-freeze, freshness, stale-entry cleanup descriptors, and warning/blocking policy tests.
 

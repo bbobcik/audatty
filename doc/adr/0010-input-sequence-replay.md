@@ -58,10 +58,15 @@ Any future expect-like feature must define output matching, timeouts, cancellati
 
 ### Phase 7A: Manual Stored Sequence Replay
 
+**Completed.** The saved catalog and manual replay dialog are covered by `InputSequenceDraftAcceptanceTest`.
+
 Add persisted application-level input sequences and manual replay UI.
 This phase should land as one commit.
 
 ### Phase 7B: Scoped Sequence Libraries
+
+**Scoped replay completed.** `ScopedInputSequences` and the [configuration guide](../configuration/options.md#input-sequences) describe application, group, tag, and connection scopes.
+The proposed follow-up ADR remains pending.
 
 Consider group-scoped and saved-server-scoped sequences after the base UI proves useful.
 This needs a follow-up ADR because inherited command libraries can surprise users.

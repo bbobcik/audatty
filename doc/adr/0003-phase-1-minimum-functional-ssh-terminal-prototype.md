@@ -97,14 +97,16 @@ begin; earlier subphases should rely on deterministic unit tests and fakes.
 
 The proposed subphases are:
 
-1. Phase 1A: terminal core screen model.
-2. Phase 1B: terminal parser.
-3. Phase 1C: Swing terminal view and local input surface.
+1. [x] Phase 1A: terminal core screen model.
+2. [x] Phase 1B: terminal parser.
+3. [x] Phase 1C: Swing terminal view and local input surface.
 4. Phase 1D: Swing terminal simulation and capture tool.
-5. Phase 1E: SSH connection model and host-key policy.
-6. Phase 1F: SSH authentication and shell channel lifecycle.
-7. Phase 1G: application session orchestration and connect UI.
+   **Simulator and capture export completed.** The export includes inputs and visible screen text, while attributed cells, parser diagnostics, and scrollback remain outside the format.
+5. [x] Phase 1E: SSH connection model and host-key policy.
+6. [x] Phase 1F: SSH authentication and shell channel lifecycle.
+7. [x] Phase 1G: application session orchestration and connect UI.
 8. Phase 1H: end-to-end wiring, manual validation, and documentation cleanup.
+   **Wiring, automated build, and documentation completed.** The [validation notes](#validation-notes) track the manual SSH validation separately.
 
 ## Implementation Steps
 

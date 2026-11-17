@@ -57,10 +57,14 @@ shell.
 
 ### Phase 5A: Saved-Server Shell Anti-Idle
 
+**Completed.** The saved-server settings and scheduler shipped in `0e07f3a`.
+
 Add saved-server anti-idle settings and runtime scheduling.
 This subphase should land as one commit.
 
 ### Phase 5B: SSH Keepalive
+
+**Completed.** Independent SSH keepalive settings and heartbeat behavior shipped in `69481dc`.
 
 Add SSH-level keepalive options as a separate setting group.
 Keep them visually and semantically distinct from shell anti-idle.
@@ -68,6 +72,8 @@ The first Phase 5B slice uses Apache MINA SSHD session heartbeat with `IGNORE` r
 The keepalive setting is saved-server-only and disabled by default.
 
 ### Phase 5C: Port Forwarding
+
+**Saved rules and session startup completed.** The rule editor and automatic listener lifecycle are delivered, and Named Tunnels can start and stop supported rules independently.
 
 Add local, remote, and dynamic forwarding models and lifecycle UI.
 Forwarding state must be visible and easy to stop.
@@ -79,9 +85,14 @@ Fine-grained runtime start and stop controls remain a follow-up within Phase 5C.
 The implemented Phase 5C slice makes configured rules inspectable and removable in saved-server configuration,
 starts enabled rules automatically, skips disabled rules, logs lifecycle state, and stops all trackers when the owning
 shell session closes.
+Each rule selects how SSH session startup handles a forwarding listener failure.
+Reuse requires a live Audatty-owned listener with the same forwarding endpoints, authenticated account, and verified SSH path.
+The session or named tunnel that started the listener retains ownership of its lifetime.
 Per-rule runtime toggles during an already-open shell session remain a known enhancement outside this phase.
 
 ### Phase 5D: SFTP Transfer
+
+**Completed.** The basic transfer workflow is covered by `ApacheMinaSftpTransferServiceTest` and `SftpPaneAcceptanceTest`.
 
 Add SFTP browsing, upload, download, progress, cancellation, overwrite handling, and basic recovery.
 This subphase may require an additional dependency and should update `gradle/libs.versions.toml`.

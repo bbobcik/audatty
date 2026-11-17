@@ -171,7 +171,7 @@ Ctrl+Shift+L shows and focuses the connection tree.
 Audatty remembers the normal bounds of the main window and Session Overview in logical display coordinates.
 It restores the main window's maximized state and fits both windows to the usable display area.
 If a remembered display is unavailable, Audatty centers the window in the primary work area.
-Use Session > Move Session to Separate Window to place an existing terminal on another display.
+Use Terminal > Move Session to Separate Window to place an existing terminal on another display.
 Closing the separate window returns the live terminal to the main window.
 Use View > Workspaces > Save Workspace Layout to name session roles and record the windows, divider, and visible controls.
 Restoring a layout reviews each saved profile before connecting and reports missing or declined roles.
@@ -246,7 +246,7 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - An OpenSSH connection stores private entries in its Audatty overlay.
 - For a name shared by multiple scopes, the connection wins, then the closest group, the best matching tag, and the application.
 - Tags rank by direct membership, distance, and stable tag ID.
-- **Session > Input Sequences** shows each winning entry and its origin for the bound session.
+- **Terminal > Input Sequences** shows each winning entry and its origin for the bound session.
 - Choose **Send** to insert a saved sequence or **Send + Enter** to insert it and submit it to the shell.
 - Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
 - Normal sequence bodies and Command Editor use the same monospace editor with line numbers and undo.
@@ -284,7 +284,7 @@ Profile bookmarks are available through View > Workspaces and the `--workspace` 
 - Create a PIN of 2 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
 - Windows vault files are also protected for the Windows user account that created them.
 - **Lock Vault** locks on demand, and Audatty also locks when it detects a Windows workstation lock or exits.
-- Choose the entry in **Session > Input Sequences** and press **Send** to use the saved value.
+- Choose the entry in **Terminal > Input Sequences** and press **Send** to use the saved value.
 - Choose **Send One-Off Sensitive Text…** to send a value without saving it.
 - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
@@ -343,7 +343,8 @@ Excess connections can be rejected by the HTTP executor; clients must use bounde
 Use approval mode when clients require independent identities.
 `APPROVAL_DIALOG` prompts only for an `initialize` request with an ID and no existing `Mcp-Session-Id` header.
 The prompt blocks Audatty's other windows while it waits for an answer.
-When Audatty is in the background, the app requests a desktop notification and taskbar attention where supported.
+When Audatty is in the background, select **Review request** on the desktop alert to open the approval prompt.
+On Windows, Audatty also flashes its taskbar button while the request needs attention.
 Select **Allow all local MCP clients for this run** and click **Allow** to approve future local client connections automatically.
 This choice lasts until the MCP listener stops or you choose **Help > Reset AI access**.
 After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
@@ -579,10 +580,10 @@ Private key paths and startup command contents are hidden in the explanation.
 - The countdown alarm is green while an automatic hold is armed, red after keyboard acknowledgement, and amber when neither state applies.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
-- **Session > Hold Shell** explicitly requests a hold at the primary Bash prompt.
+- **Terminal > Hold Shell** explicitly requests a hold at the primary Bash prompt.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
-- Choose **Session > Target Server Snippets > Set Up Shell Timeout**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
+- Choose **Set Up Shell Timeout** in **Terminal > Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
 - The default hold waits for Enter for a maximum of 900 seconds.
 - In a direct Bash session, the built-in hold restores the draft and cursor when the hold ends.
@@ -606,7 +607,7 @@ Private key paths and startup command contents are hidden in the explanation.
 
 ### Target Server Snippets
 
-- Open **Session > Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
+- Open **Terminal > Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
 - **Install SSH Public Key** accepts an OpenSSH `.pub` file and adds the key to the connected account's `authorized_keys`.
 - **Set Up ANSI Prompt** sets a color prompt for the current shell.
 - **Enable sudo Askpass** sets up ordinary `sudo` invocations in the current interactive shell.
@@ -649,13 +650,13 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Null becomes empty list.
 - Current default: empty list.
-- UI section: Saved server / SSH / Forwarding rules.
+- UI section: Saved server / SSH / Port forwarding.
 - Notes:
     - Rules are persisted in Audatty settings JSON.
     - Choose **Add Rule…** or select a rule and choose **Edit Rule…** or **Remove Rule**.
     - Use **Save All** to save the profile or **Revert All** to discard pending changes.
     - Enabled rules start automatically when a session opens.
-    - Rules stop when the owning shell session closes.
+    - A listener stops when the session or named tunnel that opened it closes.
     - New rules start as enabled Local rules with listen address `127.0.0.1:8080` and destination `127.0.0.1:80`.
     - Dynamic SOCKS suggests listen port `1080` and hides the destination fields.
 
@@ -672,7 +673,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Boolean.
 - Current default: `true` for new rules.
-- UI section: Saved server / SSH / Forwarding rules.
+- UI section: Saved server / SSH / Port forwarding.
 
 ### Port Forwarding Rule Kind
 
@@ -680,7 +681,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.kind`.
 - Inherited: No.
 - Values: `LOCAL`, `REMOTE`, `DYNAMIC`.
-- UI section: Saved server / SSH / Forwarding rules.
+- UI section: Saved server / SSH / Port forwarding.
 
 ### Port Forwarding Rule Bind Host
 
@@ -688,7 +689,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.bindHost`.
 - Inherited: No.
 - Validation: Blank values become `127.0.0.1`.
-- UI section: Saved server / SSH / Forwarding rules, labeled **Listen host**.
+- UI section: Saved server / SSH / Port forwarding, labeled **Listen host**.
 - Notes: `127.0.0.1` requests loopback on the listening side.
   For Remote forwarding, the SSH server's policy controls how the listener is exposed.
 
@@ -698,7 +699,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.bindPort`.
 - Inherited: No.
 - Validation: Must be between 1 and 65535.
-- UI section: Saved server / SSH / Forwarding rules, labeled **Listen port**.
+- UI section: Saved server / SSH / Port forwarding, labeled **Listen port**.
 
 ### Port Forwarding Rule Target
 
@@ -706,7 +707,27 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code fields: `PortForwardingRule.targetHost`, `PortForwardingRule.targetPort`.
 - Inherited: No.
 - Validation: Required for `LOCAL` and `REMOTE`; ignored for `DYNAMIC`.
-- UI section: Saved server / SSH / Forwarding rules, labeled **Destination host** and **Destination port**.
+- UI section: Saved server / SSH / Port forwarding, labeled **Destination host** and **Destination port**.
+
+### Port Forwarding Rule Startup Failure Policy
+
+- Appears in: Saved server.
+- Code field: `PortForwardingRule.startupFailurePolicy`.
+- Inherited: No.
+- Current default: **Continue with warning**, including rules saved before this option was introduced.
+- UI section: Saved server / SSH / Port forwarding / Add or edit rule, labeled **If rule cannot start**.
+
+The policy applies when Audatty starts the forwarding listener as part of opening an SSH session.
+After the listener is running, the client using the tunnel receives errors for its own forwarded connections.
+
+| Policy | Result |
+| --- | --- |
+| Continue with warning | Opens the shell and shows a warning if the rule fails. |
+| Continue silently | Opens the shell and records the rule failure in the application log. |
+| Reuse existing tunnel | Uses a live Audatty-owned listener with matching endpoints and verified SSH path when available. If Audatty cannot start or find a match, it opens the shell and warns. |
+| Abort SSH connection | Closes any listeners already started for this attempt and ends the SSH connection before opening the shell. |
+
+Reused tunnels stay under the control of the session or named tunnel that opened them.
 
 ### Anti-Idle Enabled
 

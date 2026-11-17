@@ -101,39 +101,42 @@ Features currently out of scope for Phase 2:
 
 ## Implementation Steps
 
+**Implementation completed.** Commit `fc6a7d0` delivered the single-window client and focused tests.
+The complete manual SSH validation matrix in step 18 has no recorded result here.
+
 The proposed Phase 2 implementation sequence is:
 
 1. Audit the Phase 1 UI, settings model, terminal panel, input encoder, and SSH
    session coordinator to identify the smallest stable extension points.
-2. Extend the settings model for terminal preferences and paste policy while
+2. [x] Extend the settings model for terminal preferences and paste policy while
    preserving compatibility with existing Phase 1 settings files.
-3. Add terminal preference value objects for font, theme, cursor style,
+3. [x] Add terminal preference value objects for font, theme, cursor style,
    scrollback size, and paste behavior.
-4. Add tests for default settings, settings migration or fallback behavior, JSON
+4. [x] Add tests for default settings, settings migration or fallback behavior, JSON
    serialization, and validation rules.
-5. Introduce a menu/action layer for connect, disconnect, reconnect, copy,
+5. [x] Introduce a menu/action layer for connect, disconnect, reconnect, copy,
    paste, preferences, special-key mode, clear, and exit so menus and shortcuts
    share the same enabled-state logic.
-6. Add connection action-state tests using fake session coordinator
+6. [x] Add connection action-state tests using fake session coordinator
    collaborators.
-7. Improve the connect dialog validation and private-key error presentation
+7. [x] Improve the connect dialog validation and private-key error presentation
    without changing SSH transport boundaries.
-8. Implement reconnect using in-memory non-secret connection parameters from
+8. [x] Implement reconnect using in-memory non-secret connection parameters from
    the most recent successful connection and make reconnect unavailable until a
    suitable previous connection exists.
-9. Replace ad hoc status text with a structured status and diagnostics model
+9. [x] Replace ad hoc status text with a structured status and diagnostics model
    that maps internal failures to user-facing messages and exposes primary or
    alternate screen state plus special-key mode.
-10. Add tests for diagnostics mapping, connection-state transitions, and screen
+10. [x] Add tests for diagnostics mapping, connection-state transitions, and screen
     state reporting.
-11. Add the preferences dialog and runtime application of terminal preferences.
-12. Update the Swing terminal component to consume theme, font, cursor, and
+11. [x] Add the preferences dialog and runtime application of terminal preferences.
+12. [x] Update the Swing terminal component to consume theme, font, cursor, and
     scrollback preferences without taking a dependency on SSH.
-13. Implement multiline paste policy and bracketed paste mode tracking and
+13. [x] Implement multiline paste policy and bracketed paste mode tracking and
     wrapping.
-14. Improve selection, copy, paste, and clipboard failure handling in
+14. [x] Improve selection, copy, paste, and clipboard failure handling in
     `:terminal:swing`.
-15. Fill gaps in keyboard input mapping, especially function keys, modifiers,
+15. [x] Fill gaps in keyboard input mapping, especially function keys, modifiers,
     and application cursor mode.
 16. Extend the terminal simulator and capture format only where Phase 2
     scenarios need additional observability.
@@ -143,7 +146,7 @@ The proposed Phase 2 implementation sequence is:
     including reconnect, disconnect during connect, authentication failure,
     host-key failure, terminal preferences, copy, multiline paste, resize, and
     common full-screen applications.
-19. Update README and terminal documentation with Phase 2 usage notes,
+19. [x] Update README and terminal documentation with Phase 2 usage notes,
     shortcuts, settings, validation notes, and known limitations.
 
 ## Architectural Constraints

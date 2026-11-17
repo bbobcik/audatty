@@ -253,20 +253,22 @@ Later MCP tools can split semantic reads into a narrower permission if control-p
 
 Phase 6 should proceed as:
 
-1. Phase 6.1: parser plug-in seam, parser limits, and semantic-event carriers.
-2. Phase 6.2: OSC, DCS, APC, PM handling hardening and captured-stream fixtures.
-3. Phase 6.3: cursor shape, focus reporting, and missing SGR attributes.
+1. [x] Phase 6.1: parser plug-in seam, parser limits, and semantic-event carriers.
+2. [x] Phase 6.2: OSC, DCS, APC, PM handling hardening and captured-stream fixtures.
+3. [x] Phase 6.3: cursor shape, focus reporting, and missing SGR attributes.
 4. Phase 6.4: synchronized output repaint batching.
+   **Batching and idle timeout implemented.** The Swing timer restarts on incoming synchronized output.
 5. Phase 6.5: normalized terminal operation stream refactor if the earlier seams prove stable.
+   **Operation emission and replay completed.** The default parser still also applies screen mutations directly.
 
 Phase 7 should proceed as:
 
-1. Phase 7.1: paste inspector and semantic-heuristic plug-in foundations.
-2. Phase 7.2: paste-review UI backed by normalized paste findings.
-3. Phase 7.3: minimal terminal feature policy service and policy decision logging.
-4. Phase 7.4: OSC 7 and OSC 133 parsing consumers.
-5. Phase 7.5: bounded semantic session model snapshots and UI diagnostics panel.
-6. Phase 7.6: redacted MCP semantic snapshot DTOs.
+1. [x] Phase 7.1: paste inspector and semantic-heuristic plug-in foundations.
+2. [x] Phase 7.2: paste-review UI backed by normalized paste findings.
+3. [x] Phase 7.3: minimal terminal feature policy service and policy decision logging.
+4. [x] Phase 7.4: OSC 7 and OSC 133 parsing consumers.
+5. [x] Phase 7.5: bounded semantic session model snapshots and UI diagnostics panel.
+6. [x] Phase 7.6: redacted MCP semantic snapshot DTOs.
 
 ## Consequences
 

@@ -63,10 +63,14 @@ The main window's `View > Presentation Keystrokes` menu also works when the sess
 
 ### Phase 6A: Inert Text Mirror
 
+**Completed.** Commit `fa75154` added the separate presentation mirror.
+
 Add the menu action and separate inert text mirror window.
 This phase should land as one commit.
 
 ### Phase 6B: Styled Terminal Mirror
+
+**Completed.** `TerminalMirrorPanel` uses the shared terminal painter, with coverage in `TerminalMirrorPanelTest`.
 
 Extract or share terminal cell rendering so the presentation window can render colors, text styles, cursor state,
 borders, and tint.

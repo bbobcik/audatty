@@ -218,6 +218,8 @@ Phase 0 will use these naming conventions:
 
 ## Action Plan
 
+**Completed.** Commit `041682e` delivered the Gradle and Java foundation, initial modules, Swing bootstrap, dependency wiring, tests, and documentation.
+
 Phase 0 implementation should proceed in this order:
 
 1. Create or verify `.gitignore`, including `.machine_env/`.

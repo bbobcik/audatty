@@ -148,7 +148,8 @@ Internal domain objects must not be serialized directly.
 In this mode, a new local MCP client must initialize to obtain a short-lived continuation.
 The approval dialog asks the user to allow the request and offers optional automatic approval for the current listener run.
 The prompt is modal across Audatty's windows.
-When Audatty is in the background, it requests a desktop notification and taskbar attention where the platform supports them.
+When Audatty is in the background, a desktop alert stays visible until the approval dialog is activated or closed.
+On Windows, Audatty also flashes its taskbar button while it awaits attention.
 **Help > Reset AI access** revokes active approvals and restores prompting.
 See [ADR 0017](0017-comprehensive-mcp-agent-control-surface.md) for the current authority model.
 
@@ -511,37 +512,43 @@ It does not yet cover most user-visible application capabilities.
 
 Coverage candidates that are suitable for near-term read-only MCP exposure:
 
-- Session semantic snapshot detail.
+- [x] Session semantic snapshot detail.
   Expose structured current directory, shell state, terminal feature policy, hyperlink-policy state, clipboard-policy
   state, parser plugin, terminal size, and discrepancy summaries.
 - Connection diagnostics.
   Expose the connection-step model from `SSH-WL-020`, including DNS, TCP, SSH banner, key exchange, authentication,
   session allocation, PTY allocation, and shell readiness outcomes.
+  **Bounded connection diagnostics delivered.** The full per-stage projection remains pending.
 - Terminal health.
   Expose parser warning counters, terminal feature state, alternate-screen state, bracketed-paste state, and recent
   sanitized terminal-event types.
+  **Terminal state projection delivered.** The planned parser warning counters remain pending.
 - SFTP activity.
   Expose active SFTP transfers and recent transfer outcomes without file contents or private key paths.
 - Presentation status.
   Expose whether a session is presenting, the configured presentation title, and presentation-safe rendering flags.
+  **Presentation state delivered.** The MCP resource exposes whether a session is presenting.
 - Saved profile policy.
   Expose non-secret policy fields such as MCP access, paste policy, remote clipboard policy, hyperlink policy, parser
   plugin selection, and terminal identity settings.
-- Application capability registry.
+  **Profile access preset delivered.** The broader non-secret policy summary remains pending.
+- [x] Application capability registry.
   Expose a static list of implemented Audatty capabilities and their MCP coverage status so clients can adapt instead of
   probing undocumented behavior.
 
 Coverage candidates that require a separate control-plane approval before implementation:
 
-- Starting, stopping, reconnecting, or closing sessions.
-- Sending terminal input.
+- [x] Starting, stopping, reconnecting, or closing sessions.
+- [x] Sending terminal input.
 - Sending sensitive input or stored credentials.
 - Replaying input sequences.
 - Opening SFTP sessions or initiating transfers.
-- Running structured remote probes.
+- [x] Running structured remote probes.
 - Starting or stopping tunnels.
 - Reading raw terminal screen content, scrollback, or command output.
 - Mutating saved profiles or application settings.
+
+[ADR 0017](0017-comprehensive-mcp-agent-control-surface.md#implementation-roadmap) records the approval gates and delivered tool scope.
 
 The near-term read-only candidates should be implemented as dedicated DTOs derived from application services or the
 semantic session model.
@@ -553,14 +560,14 @@ it is accepted.
 
 Automated tests:
 
-- Settings defaults: MCP disabled by default.
-- Settings serialization and deserialization.
-- Profile-level MCP access default and serialization.
+- [x] Settings defaults: MCP disabled by default.
+- [x] Settings serialization and deserialization.
+- [x] Profile-level MCP access default and serialization.
 - Configuration validation for bind address, port, and auth mode.
 - Redaction tests for logs, diagnostics, DTOs, and token copy surfaces.
 - Server lifecycle tests for disabled, enabled, startup failure, shutdown, and restart-required states.
-- Authorization tests for missing, invalid, and valid credentials.
-- Approval-dialog authorization tests with deterministic test doubles.
+- [x] Authorization tests for missing, invalid, and valid credentials.
+- [x] Approval-dialog authorization tests with deterministic test doubles.
 - Annotation processor tests for generated resources, tools, and tool annotation metadata.
 - Annotation processor tests for MCP tool annotation defaults.
 - Registry tests for duplicate names and contradictory read-only and destructive metadata.
@@ -583,15 +590,16 @@ Manual validation:
 
 Suggested commit-sized subphases:
 
-1. Add MCP settings model, profile access flag, and configuration documentation.
-2. Add `:mcp:api` with annotations, generated-contribution contracts, descriptors, and registry interfaces.
-3. Add `:mcp:processor` with compile-time generation for MCP operation providers.
-4. Add `:mcp:server` lifecycle scaffold with disabled-by-default behavior.
+1. [x] Add MCP settings model, profile access flag, and configuration documentation.
+2. [x] Add `:mcp:api` with annotations, generated-contribution contracts, descriptors, and registry interfaces.
+3. [x] Add `:mcp:processor` with compile-time generation for MCP operation providers.
+4. [x] Add `:mcp:server` lifecycle scaffold with disabled-by-default behavior.
 5. Add application preferences UI and application status MCP info tab.
-6. Add authorization modes and access checks.
-7. Add redacted DTOs and service facades for application, profile, and session status.
-8. Add initial read-only MCP resources/tools for allowed profiles and sessions.
-9. Add README and user documentation.
+   **Delivered through MCP preferences and the standalone MCP Status dialog.**
+6. [x] Add authorization modes and access checks.
+7. [x] Add redacted DTOs and service facades for application, profile, and session status.
+8. [x] Add initial read-only MCP resources/tools for allowed profiles and sessions.
+9. [x] Add README and user documentation.
 10. Perform full validation and close the ADR review placeholders.
 
 ## Consequences

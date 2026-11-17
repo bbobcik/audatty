@@ -77,6 +77,8 @@ The planned phases are:
 
 ## Phase 0: Project Foundation
 
+**Completed.** [ADR 0002](0002-phase-0-project-foundation.md#action-plan) records the foundation work delivered in `041682e`.
+
 Purpose: establish the project skeleton and technical ground rules before feature work begins.
 
 Expected outcomes:
@@ -99,6 +101,8 @@ Exit criteria:
 - The project can accept phase 1 implementation work without reworking its structure.
 
 ## Phase 1: Minimum Functional SSH Terminal Prototype
+
+**Implementation completed.** [ADR 0003](0003-phase-1-minimum-functional-ssh-terminal-prototype.md#subphase-strategy) records the delivered slices and tracks manual validation separately.
 
 Purpose: prove the end-to-end SSH shell path and enough terminal emulation to use a normal remote shell.
 
@@ -147,6 +151,8 @@ Exit criteria:
 
 ## Phase 2: Usable Single-Window Client
 
+**Implementation completed.** The single-window implementation and its validation plan are tracked in [ADR 0004](0004-phase-2-usable-single-window-client.md#implementation-steps).
+
 Purpose: turn the prototype into a practical single-session application with better UX, errors, and maintainability.
 
 Scope:
@@ -171,19 +177,21 @@ Exit criteria:
 
 ## Phase 3: Multi-Session Workflow, Profiles, and MCP
 
+**Core workflow completed.** [ADR 0005](0005-phase-3-multi-session-workflow-profiles-and-mcp.md#implementation-steps) and [ADR 0026](0026-session-workspace-and-windowing.md) define the delivered connection-tree and session-window workflow.
+
 Purpose: support daily usage patterns with multiple connections and reusable connection settings.
 
 Scope:
 
-- Add tabbed sessions.
+- Add tabbed sessions. **Superseded by the connection tree, session overview, and separate windows.**
 - Add basic session profiles containing host, port, username, authentication preference, terminal settings, and optional
   startup command.
 - Add profile create, edit, duplicate, delete, and connect actions.
 - Persist profiles locally.
 - Add a connection manager view suitable for selecting and launching profiles.
-- Add per-tab connection state.
+- Add per-tab connection state. **Delivered as per-session state in the connection tree and terminal header.**
 - Add session close confirmation when a remote shell is active.
-- Add keyboard shortcuts for tab navigation and new connections.
+- Add keyboard shortcuts for tab navigation and new connections. **Delivered through session navigation and connection commands.**
 - Expose a simple MCP server using a streaming HTTP endpoint for agentic use.
 
 Design constraints:
@@ -201,6 +209,8 @@ Exit criteria:
 - MCP server behavior has a defined local activation and access model.
 
 ## Phase 4: Terminal Fidelity and Linux TTY Completeness
+
+**Core fidelity slices completed.** [ADR 0011](0011-phase-4-terminal-fidelity.md) and the [terminal capability guide](../tty/terminal-emulation.md) record the supported keyboard, mouse, color, and Unicode behavior and the remaining fidelity work.
 
 Purpose: make Audatty behave like a modern terminal emulator for common Linux CLI and TUI programs.
 
@@ -228,14 +238,17 @@ Purpose: add features expected from mature SSH clients beyond interactive shells
 
 Scope:
 
-- Local, remote, and dynamic port forwarding.
+- [x] Local, remote, and dynamic port forwarding.
 - Forwarding lifecycle UI: create, start, stop, inspect, and remove.
-- SFTP file browser or transfer panel.
-- Upload and download operations.
-- Transfer progress, cancellation, overwrite handling, and basic error recovery.
-- Anti-idle mechanism, configurable per profile.
-- Keepalive options distinct from anti-idle shell interaction.
-- Optional command or no-op sequence strategy for preventing shell `TMOUT`, with clear risks documented.
+  **Saved-rule editing and Named Tunnels completed.** Start and stop are available for supported rules in Named Tunnels.
+- [x] SFTP file browser or transfer panel.
+- [x] Upload and download operations.
+- [x] Transfer progress, cancellation, overwrite handling, and basic error recovery.
+- [x] Anti-idle mechanism, configurable per profile.
+- [x] Keepalive options distinct from anti-idle shell interaction.
+- [x] Optional command or no-op sequence strategy for preventing shell `TMOUT`, with clear risks documented.
+
+See [ADR 0012](0012-phase-5-network-power-features.md), the [configuration guide](../configuration/options.md), and [ADR 0027](0027-shell-timeout-prompt-protocol.md).
 
 Design constraints:
 
@@ -250,6 +263,8 @@ Exit criteria:
 - Anti-idle behavior is available but controlled.
 
 ## Phase 6: TMUX-Aware Features
+
+**Native integration remains deferred.** [ADR 0027](0027-shell-timeout-prompt-protocol.md) records the delivered timeout companion for intentionally attached tmux sessions.
 
 Purpose: explore and implement deeper integration for users who rely on TMUX, without compromising plain SSH terminal
 correctness.
@@ -280,17 +295,20 @@ Purpose: prepare Audatty for regular use outside the development environment.
 
 Scope:
 
-- Application packaging for target desktop platforms.
-- Treat Windows as the first-class packaging target.
-- Installer or portable distribution strategy.
-- Application icon and desktop integration.
-- Configuration migration strategy.
-- Crash reporting or diagnostic log export, if acceptable for the project.
-- Security review of credential handling, host-key handling, file permissions, logging, and update flow.
-- Performance profiling for large scrollback, fast output, and multiple sessions.
-- Accessibility review for keyboard navigation, contrast, and font scaling.
-- User documentation.
-- Release checklist.
+- [ ] Application packaging for target desktop platforms.
+- [x] Treat Windows as the first-class packaging target.
+- [x] Installer or portable distribution strategy.
+- [ ] Application icon and desktop integration.
+- [x] Configuration migration strategy.
+- [ ] Crash reporting or diagnostic log export, if acceptable for the project.
+- [ ] Security review of credential handling, host-key handling, file permissions, logging, and update flow.
+- [ ] Performance profiling for large scrollback, fast output, and multiple sessions.
+- [ ] Accessibility review for keyboard navigation, contrast, and font scaling.
+- [x] User documentation.
+- [ ] Release checklist.
+
+The [build guide](../../README.md) documents the portable Windows image and launcher smoke test.
+[ADR 0019](0019-modular-configuration-sources-and-tabs.md) and [ADR 0024](0024-transient-credentials-and-settings-migration.md) record configuration migrations.
 
 Exit criteria:
 
