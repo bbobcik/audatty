@@ -59,10 +59,7 @@ interface SftpFileSystem extends AutoCloseable {
     }
 
     static void checkLeaf(String name) throws IOException {
-        if (name.isEmpty() || name.equals(".") || name.equals("..") || name.indexOf('/') >= 0
-                || name.codePoints().anyMatch(Character::isISOControl)) {
-            throw new IOException("Unsafe destination name");
-        }
+        SftpDownloadDestination.validatePortableLeaf(name);
     }
 
     final class Local implements SftpFileSystem {
@@ -190,9 +187,7 @@ interface SftpFileSystem extends AutoCloseable {
 
         @Override public InputStream openRead(String path) throws IOException {
             checkDirectory(parent(path));
-            var before = stat(path);
-            if (before == null || before.kind() != SftpFileEntry.Kind.REGULAR) throw new IOException("Source changed");
-            return client.read(path);
+            return SftpReadHandle.open(client, path);
         }
 
         @Override public String child(String directory, String name) throws IOException {

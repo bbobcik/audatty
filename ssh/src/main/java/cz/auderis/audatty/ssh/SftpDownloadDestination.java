@@ -34,7 +34,7 @@ record SftpDownloadDestination(Path directory, Path target, boolean overwrite, O
         return destination;
     }
 
-    static Path safeLeaf(Path directory, String name) throws IOException {
+    static void validatePortableLeaf(String name) throws IOException {
         if (name == null || name.isBlank() || name.endsWith(".") || name.endsWith(" ")
                 || name.codePoints().anyMatch(c -> Character.isISOControl(c) || "<>:\"/\\|?*".indexOf(c) >= 0)) {
             throw new IOException("Download requires a single platform-safe filename");
@@ -44,6 +44,10 @@ record SftpDownloadDestination(Path directory, Path target, boolean overwrite, O
         if (WINDOWS_DEVICES.contains(stem) || WINDOWS_NUMBERED_DEVICE.matcher(stem).matches()) {
             throw new IOException("Download filename is reserved on Windows");
         }
+    }
+
+    static Path safeLeaf(Path directory, String name) throws IOException {
+        validatePortableLeaf(name);
         try {
             Path leaf = directory.getFileSystem().getPath(name);
             if (leaf.getRoot() == null && leaf.getNameCount() == 1 && leaf.toString().equals(name)) {

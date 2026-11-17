@@ -11,11 +11,11 @@ import java.util.function.Consumer;
 record SftpSessionTarget(String id, String label, BooleanSupplier current,
                          Function<java.awt.Window, Optional<SftpEndpoint.Remote>> resolve,
                          Function<SftpEndpoint.Remote, Optional<SessionCurrentDirectory>> directory,
-                         Consumer<SftpTransferActivity> activity, SftpPaneAppearance appearance) {
+                         Consumer<SftpTransferActivity> activity, SftpPaneAppearance appearance, String expectedFingerprint) {
     SftpSessionTarget(String id, String label, BooleanSupplier current,
                       Function<java.awt.Window, Optional<SftpEndpoint.Remote>> resolve,
                       Function<SftpEndpoint.Remote, Optional<SessionCurrentDirectory>> directory) {
         this(id, label, current, resolve, directory, ignored -> {},
-                SftpPaneAppearance.profile(null, null, ExecutionContext.Environment.UNSPECIFIED));
+                SftpPaneAppearance.profile(null, null, ExecutionContext.Environment.UNSPECIFIED), null);
     }
 }

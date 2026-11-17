@@ -42,6 +42,16 @@ class ApacheMinaSftpTransferServiceTest {
 
 
     @Test
+    void rejectsADifferentPeerBeforeSftpAuthentication() throws Exception {
+        try (var fixture = new Fixture()) {
+            var target = new SftpEndpoint.Remote(fixture.parameters, "SHA256:not-the-terminal-key");
+            assertThatThrownBy(() -> fixture.service.listDirectory(new SftpLocation(target, "/")))
+                    .isInstanceOf(IOException.class);
+            assertThat(fixture.authenticationAttempts).hasValue(0);
+        }
+    }
+
+    @Test
     void publishesWholeFilesInAllEndpointDirections() throws Exception {
         try (var alpha = new Fixture(); var beta = new Fixture(Files.createDirectory(tempDir.resolve("second")))) {
             var local = new SftpLocation(new SftpEndpoint.Local(), alpha.localDirectory.toRealPath().toString());
@@ -167,6 +177,8 @@ class ApacheMinaSftpTransferServiceTest {
         private final Path localDirectory;
         private final Path remoteDirectory;
         private final SshServer server = SshServer.setUpDefaultServer();
+        private final java.util.concurrent.atomic.AtomicInteger authenticationAttempts =
+                new java.util.concurrent.atomic.AtomicInteger();
         private final ApacheMinaSftpTransferService service;
         private final SshConnectionParameters parameters;
 
@@ -184,7 +196,10 @@ class ApacheMinaSftpTransferServiceTest {
             server.setHost(HOST);
             server.setPort(0);
             server.setKeyPairProvider(KeyPairProvider.wrap(key));
-            server.setPasswordAuthenticator((user, password, _) -> USER.equals(user) && PASSWORD.equals(password));
+            server.setPasswordAuthenticator((user, password, _) -> {
+                authenticationAttempts.incrementAndGet();
+                return USER.equals(user) && PASSWORD.equals(password);
+            });
             server.setFileSystemFactory(new VirtualFileSystemFactory(remoteDirectory));
             var subsystem = new SftpSubsystemFactory.Builder().build();
             if (!Files.getFileStore(remoteDirectory).supportsFileAttributeView("posix")) {

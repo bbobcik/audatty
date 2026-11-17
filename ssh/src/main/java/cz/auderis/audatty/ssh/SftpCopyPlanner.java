@@ -143,6 +143,10 @@ final class SftpCopyPlanner {
             if (source.length > MAX_COMPARE_BYTES || target.length > MAX_COMPARE_BYTES) {
                 return Comparison.unavailable(Reason.FILE_TOO_LARGE);
             }
+            if (!Objects.equals(item.sourceVersion(), from.stat(item.source()))
+                    || !Objects.equals(item.destinationVersion(), to.stat(item.destination()))) {
+                return Comparison.unavailable(Reason.DESTINATION_CHANGED);
+            }
             String a = text(source);
             String b = text(target);
             return new Comparison(a, b, new Proof(sha256(source), sha256(target)), null);

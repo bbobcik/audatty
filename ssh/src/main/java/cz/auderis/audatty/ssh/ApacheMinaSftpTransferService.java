@@ -66,7 +66,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     private DirectoryListing listTracked(SftpLocation requested, boolean canonicalize) throws IOException {
         return readTracked(() -> requested.endpoint() instanceof SftpEndpoint.Remote remote
-                ? listRemote(requested, remote.parameters(), canonicalize) : SftpLocalListing.read(requested));
+                ? listRemote(requested, remote, canonicalize) : SftpLocalListing.read(requested));
     }
 
     @Override
@@ -107,7 +107,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     private SftpFileSystem openCopyFiles(SftpEndpoint endpoint) throws IOException {
         if (endpoint instanceof SftpEndpoint.Remote remote) {
-            return new SftpFileSystem.Remote(connections.openSftp(remote.parameters()));
+            return new SftpFileSystem.Remote(connections.openSftp(remote));
         }
         return new SftpFileSystem.Local();
     }
@@ -127,9 +127,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         }
     }
 
-    private DirectoryListing listRemote(SftpLocation requested, SshConnectionParameters parameters,
+    private DirectoryListing listRemote(SftpLocation requested, SftpEndpoint.Remote remote,
                                         boolean canonicalize) throws IOException {
-        try (var connected = connections.openSftp(parameters)) {
+        try (var connected = connections.openSftp(remote)) {
             String directory = normalizeDirectory(requested.path());
             if (canonicalize) directory = connected.channel().canonicalPath(directory);
             List<SftpFileEntry> entries = new ArrayList<>();

@@ -62,6 +62,16 @@ public final class ApacheMinaSshConnectionSetup {
                 session -> SftpClientFactory.instance().createSftpClient(session));
     }
 
+    ChannelLease<SftpClient> openSftp(SftpEndpoint.Remote remote) throws IOException {
+        if (remote.expectedFingerprint() == null) return openSftp(remote.parameters());
+        if (remote.parameters().reviewedRoute() != null) {
+            throw new IllegalArgumentException("A session-bound SFTP endpoint requires a direct connection");
+        }
+        var transport = authenticate(remote.parameters(), SshSessionAuthentication.Purpose.SFTP, ShellConnectionEvents.NONE,
+                null, HostTrust.CONFIGURED, remote.expectedFingerprint(), UNCONDITIONAL, null, null);
+        return openChannel(transport, session -> SftpClientFactory.instance().createSftpClient(session));
+    }
+
     public ChannelLease<ChannelExec> openProbe(SshConnectionParameters parameters, String command) throws IOException {
         return openChannel(parameters, SshSessionAuthentication.Purpose.PROBE, session -> session.createExecChannel(command));
     }

@@ -10,6 +10,7 @@ import java.nio.file.Path;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SftpCopyPlannerTest {
     @TempDir Path root;
@@ -52,5 +53,11 @@ class SftpCopyPlannerTest {
 
     private static SftpLocation local(Path path) {
         return new SftpLocation(new SftpEndpoint.Local(), path.toString());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"..\\outside", "folder\\file", "file:stream"})
+    void rejectsRemoteLeavesThatCanResolveToAWindowsPathOrStream(String name) {
+        assertThatThrownBy(() -> SftpFileSystem.checkLeaf(name)).isInstanceOf(java.io.IOException.class);
     }
 }

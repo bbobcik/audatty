@@ -3046,6 +3046,8 @@ public final class MainWindowFactory {
         var server = serverFor(session).orElseThrow();
         var profile = server.profile;
         var attempt = session.coordinator.captureInputTarget();
+        var fingerprint = session.coordinator.executionContext().binding().orElseThrow()
+                .verifiedPath().getLast().hostKeyFingerprint();
         BooleanSupplier current = () -> attempt.getAsBoolean() && shutdown.acceptsSessions() && server.profile == profile
                 && sessionSftpBlocker(session).isEmpty();
         return Optional.of(new SftpSessionTarget(session.id, session.targetLabel(), current, owner ->
@@ -3054,9 +3056,9 @@ public final class MainWindowFactory {
                                 && session.coordinator.executionContext().binding().filter(binding ->
                                         binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
                                                 && binding.account().equals(parameters.username())).isPresent())
-                        .map(SftpEndpoint.Remote::new),
+                        .map(parameters -> new SftpEndpoint.Remote(parameters, fingerprint)),
                 remote -> reviewableSftpDirectory(session, remote.parameters(), current),
-                session.coordinator::recordSftpTransferActivity, sftpAppearance(server)));
+                session.coordinator::recordSftpTransferActivity, sftpAppearance(server), fingerprint));
     }
 
     private SftpPaneAppearance sftpAppearance(ServerNode server) {

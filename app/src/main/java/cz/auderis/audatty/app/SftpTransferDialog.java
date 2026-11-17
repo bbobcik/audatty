@@ -64,7 +64,7 @@ final class SftpTransferDialog {
         window = dialog;
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
 
-        var left = new Browser(dialog, identity, new SftpEndpoint.Remote(parameters),
+        var left = new Browser(dialog, identity, new SftpEndpoint.Remote(parameters, source == null ? null : source.expectedFingerprint()),
                 source == null ? () -> true : source.current(), directory, initial.map(SessionCurrentDirectory::path).orElse("."));
         var right = new Browser(dialog, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, localStart());
         var rightPicker = new JComboBox<RightChoice>();
