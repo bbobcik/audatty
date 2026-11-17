@@ -29,6 +29,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
 
     private final ApacheMinaSshConnectionSetup connections;
     private final SftpTransferEngine transferEngine;
+    private final SftpCopyPlanner copyPlanner;
     private final ExecutorService transferExecutor;
     private final Set<SftpTransferTask> active = new HashSet<>();
     private final CompletableFuture<Void> closed = new CompletableFuture<>();
@@ -41,6 +42,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     public ApacheMinaSftpTransferService(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
         this.connections = new ApacheMinaSshConnectionSetup(clientFactory, hostKeyPolicy);
         this.transferEngine = new SftpTransferEngine();
+        this.copyPlanner = new SftpCopyPlanner(this::openCopyFiles);
         this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
                                                                          .name("audatty-sftp-", 0)
                                                                          .factory());
@@ -58,6 +60,34 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     }
 
     private DirectoryListing listTracked(SftpLocation requested, boolean canonicalize) throws IOException {
+        return readTracked(() -> requested.endpoint() instanceof SftpEndpoint.Remote remote
+                ? listRemote(requested, remote.parameters(), canonicalize) : SftpLocalListing.read(requested));
+    }
+
+    @Override
+    public SftpCopyPlan prepareCopy(SftpLocation source, List<SftpFileEntry> selected, SftpLocation destination)
+            throws IOException {
+        return readTracked(() -> copyPlanner.prepareCopy(source, selected, destination));
+    }
+
+    @Override
+    public SftpCopyPlan.Comparison compareCopyItem(SftpCopyPlan plan, int itemId) throws IOException {
+        return readTracked(() -> copyPlanner.compareCopyItem(plan, itemId));
+    }
+
+    @Override
+    public SftpCopyPlan prepareRetry(SftpCopyPlan plan, Set<Integer> incompleteIds) throws IOException {
+        return readTracked(() -> copyPlanner.prepareRetry(plan, incompleteIds));
+    }
+
+    private SftpFileSystem openCopyFiles(SftpEndpoint endpoint) throws IOException {
+        if (endpoint instanceof SftpEndpoint.Remote remote) {
+            return new SftpFileSystem.Remote(connections.openSftp(remote.parameters()));
+        }
+        return new SftpFileSystem.Local();
+    }
+
+    private <T> T readTracked(SftpTransferTask.IoSupplier<T> read) throws IOException {
         var task = new SftpTransferTask();
         synchronized (this) {
             if (closing) {
@@ -66,8 +96,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             active.add(task);
         }
         try {
-            return task.interruptible(() -> requested.endpoint() instanceof SftpEndpoint.Remote remote
-                    ? listRemote(requested, remote.parameters(), canonicalize) : SftpLocalListing.read(requested));
+            return task.interruptible(read);
         } finally {
             finished(task);
         }

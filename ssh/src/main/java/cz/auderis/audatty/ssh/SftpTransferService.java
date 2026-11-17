@@ -3,6 +3,7 @@ package cz.auderis.audatty.ssh;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.CompletionStage;
 
 /**
@@ -26,6 +27,19 @@ public interface SftpTransferService {
             return new DirectoryListing(requested, list(remote.parameters(), requested.path()));
         }
         return SftpLocalListing.read(requested);
+    }
+
+    default SftpCopyPlan prepareCopy(SftpLocation source, List<SftpFileEntry> selected, SftpLocation destination)
+            throws IOException {
+        throw new IOException("Copy preparation is unavailable");
+    }
+
+    default SftpCopyPlan.Comparison compareCopyItem(SftpCopyPlan plan, int itemId) throws IOException {
+        throw new IOException("Copy comparison is unavailable");
+    }
+
+    default SftpCopyPlan prepareRetry(SftpCopyPlan plan, Set<Integer> incompleteIds) throws IOException {
+        throw new IOException("Copy retry is unavailable");
     }
 
     /** Stages bytes inside an existing directory and publishes them for a validated filename. */

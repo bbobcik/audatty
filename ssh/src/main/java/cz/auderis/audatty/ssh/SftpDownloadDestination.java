@@ -34,7 +34,7 @@ record SftpDownloadDestination(Path directory, Path target, boolean overwrite, O
         return destination;
     }
 
-    private static Path safeLeaf(Path directory, String name) throws IOException {
+    static Path safeLeaf(Path directory, String name) throws IOException {
         if (name == null || name.isBlank() || name.endsWith(".") || name.endsWith(" ")
                 || name.codePoints().anyMatch(c -> Character.isISOControl(c) || "<>:\"/\\|?*".indexOf(c) >= 0)) {
             throw new IOException("Download requires a single platform-safe filename");
