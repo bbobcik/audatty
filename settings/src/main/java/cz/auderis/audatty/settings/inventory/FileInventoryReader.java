@@ -25,7 +25,6 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 /** Parses one bounded, UTF-8 inventory document into an immutable snapshot. */
 public final class FileInventoryReader {
     static final int MAX_BYTES = 4 * 1024 * 1024;
-    static final int MAX_PROFILES = 10_000;
     static final int SCHEMA_VERSION = 1;
     static final ObjectMapper JSON = new SettingsJsonMapper().objectMapper();
 
@@ -98,7 +97,7 @@ public final class FileInventoryReader {
         if (!rows.isArray()) {
             throw new FileInventoryException(INVALID_SCHEMA);
         }
-        if (rows.size() > MAX_PROFILES) {
+        if (rows.size() > FileInventorySnapshot.MAX_PROFILES) {
             throw new FileInventoryException(TOO_MANY_ROWS);
         }
         var profiles = new ArrayList<FileInventoryProfile>(rows.size());

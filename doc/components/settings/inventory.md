@@ -13,6 +13,7 @@ This package reads file-backed SSH inventory profiles and maintains a cache for 
 ## Invariants
 
 - [`FileInventoryReader.read`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryReader.java) requires schema version 1, limits the source to 4 MiB and 10,000 profiles, and rejects unknown fields and duplicate profile IDs.
+- [`FileInventorySnapshot`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventorySnapshot.java) owns the shared 10,000-profile limit, which the reader checks before decoding rows.
 - [`FileInventoryReader.readMetadata`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryReader.java) marks invalid values for known facets separately from valid facet values.
 - [`FileInventoryCache.cacheKey`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryCache.java) binds each cache entry to its source ID and location.
 

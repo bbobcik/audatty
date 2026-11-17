@@ -11,6 +11,10 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
@@ -102,6 +106,24 @@ class FileInventoryTest {
     @Test
     void enforcesRowLimitBeforeVisitingIndividualRows() {
         assertFailure(document("null,".repeat(10_000) + "null"), FileInventoryException.Reason.TOO_MANY_ROWS, 0);
+    }
+
+    @Test
+    void enforcesTheSameInventoryLimitThroughSnapshotAndReader() throws IOException {
+        var profiles = IntStream.range(0, 10_001)
+                .mapToObj(i -> new FileInventoryProfile("id" + i, "Gateway", "example.test", 22, "", Map.of(), Set.of()))
+                .toList();
+        String rows = IntStream.range(0, 10_001)
+                .mapToObj(i -> "{\"id\":\"id" + i + "\",\"name\":\"Gateway\",\"host\":\"example.test\",\"port\":22}")
+                .collect(Collectors.joining(","));
+        String admittedRows = rows.substring(0, rows.lastIndexOf(",{"));
+
+        assertThat(new FileInventorySnapshot(LOAD_TIME, profiles.subList(0, 10_000)).profiles()).hasSize(10_000);
+        assertThat(read(document(admittedRows)).profiles()).hasSize(10_000);
+        assertThatExceptionOfType(IllegalArgumentException.class)
+                .isThrownBy(() -> new FileInventorySnapshot(LOAD_TIME, profiles));
+        assertThat(document(rows).getBytes(java.nio.charset.StandardCharsets.UTF_8)).hasSizeLessThan(4 * 1024 * 1024);
+        assertFailure(document(rows), FileInventoryException.Reason.TOO_MANY_ROWS, 0);
     }
 
     @Test
