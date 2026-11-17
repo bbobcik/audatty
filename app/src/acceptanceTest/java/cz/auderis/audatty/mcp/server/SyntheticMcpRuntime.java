@@ -13,7 +13,7 @@ public final class SyntheticMcpRuntime {
 
     public static McpRuntime withPrincipals(ApplicationSettingsStore settings, McpProtocolService protocol,
                                             Function<String, McpClientIdentity> principals) {
-        return new DefaultMcpRuntime(settings, protocol,
+        return new DefaultMcpRuntime(() -> settings.load().mcpSettings(), settings.mcpTokenVerifierStore(), protocol,
                 (exchange, config, verifier, initialize) ->
                         principals.apply(exchange.getRequestHeaders().getFirst(config.accessTokenHttpHeader())),
                 new ObjectMapper());

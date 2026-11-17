@@ -7,6 +7,7 @@ This package wires local HTTP intake, request authorization, protocol dispatch, 
 ## Interface
 
 - Install [`McpServerModule`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/McpServerModule.java#L20) to wire the runtime, protocol service, method registry, authorization, and approval handler through Guice.
+- Supply [`McpListenerSettingsSource`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/McpListenerSettingsSource.java) and the token verifier store from application composition.
 - Use [`DefaultMcpRuntime.startWithToken`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpRuntime.java#L70), [`DefaultMcpRuntime.stop`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpRuntime.java#L204), and [`DefaultMcpRuntime.status`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpRuntime.java#L236) to manage the settings-driven HTTP listener.
 - [`DefaultMcpProtocolService.handle`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpProtocolService.java#L63) dispatches initialization, ping, resource listing and reads, and tool listing and calls.
 - [`ContributionMcpMethodRegistry`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/ContributionMcpMethodRegistry.java#L31) indexes contributions by resource URI and tool name and dispatches to their owners.
@@ -20,7 +21,7 @@ This package wires local HTTP intake, request authorization, protocol dispatch, 
 
 ## Side Effects
 
-- [`DefaultMcpRuntime.startWithToken`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpRuntime.java#L70) reads application settings and may open the HTTP listener and start request executors.
+- [`DefaultMcpRuntime.startWithToken`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpRuntime.java#L70) loads listener settings and may open the HTTP listener and start request executors.
 - [`DefaultMcpRuntime.stop`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpRuntime.java#L204) revokes active request authority, closes the token verifier, and shuts down the listener and executors.
 - [`DefaultMcpHttpAuthorizationService.approvedIdentity`](../../../mcp/server/src/main/java/cz/auderis/audatty/mcp/server/DefaultMcpHttpAuthorizationService.java#L81) can ask for user approval during initialization and issue an expiring session credential.
 

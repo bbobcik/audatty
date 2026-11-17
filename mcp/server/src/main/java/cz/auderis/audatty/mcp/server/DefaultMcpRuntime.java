@@ -10,8 +10,6 @@ import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeState;
 import cz.auderis.audatty.mcp.api.McpRuntimeStatus;
 import cz.auderis.audatty.mcp.api.McpRequestContext;
-import cz.auderis.audatty.settings.ApplicationSettings;
-import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.McpSettings;
 import cz.auderis.audatty.settings.McpAuthorizationMode;
 import lombok.extern.slf4j.Slf4j;
@@ -38,7 +36,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
     private static final TypeReference<Map<String, Object>> REQUEST_TYPE = new TypeReference<>() {
     };
 
-    private final ApplicationSettingsStore settingsStore;
+    private final McpListenerSettingsSource settingsSource;
     private final McpProtocolService protocolService;
     private final McpHttpAuthorizationService authorizationService;
     private final ObjectMapper objectMapper;
@@ -52,13 +50,14 @@ public final class DefaultMcpRuntime implements McpRuntime {
 
     @Inject
     public DefaultMcpRuntime(
-            ApplicationSettingsStore settingsStore,
+            McpListenerSettingsSource settingsSource,
+            McpTokenVerifierStore permanentTokens,
             McpProtocolService protocolService,
             McpHttpAuthorizationService authorizationService,
             ObjectMapper objectMapper
     ) {
-        this.settingsStore = settingsStore;
-        this.permanentTokens = settingsStore.mcpTokenVerifierStore();
+        this.settingsSource = settingsSource;
+        this.permanentTokens = permanentTokens;
         this.protocolService = protocolService;
         this.authorizationService = authorizationService;
         this.objectMapper = objectMapper;
@@ -77,15 +76,14 @@ public final class DefaultMcpRuntime implements McpRuntime {
         if (server != null) {
             return;
         }
-        ApplicationSettings applicationSettings;
+        McpSettings mcpSettings;
         try {
-            applicationSettings = settingsStore.load();
+            mcpSettings = settingsSource.load();
         } catch (IOException exception) {
             status = new McpRuntimeStatus(McpRuntimeState.FAILED, "", 0, exception.getMessage());
             log.warn("MCP server startup failed because settings could not be loaded", exception);
             return;
         }
-        McpSettings mcpSettings = applicationSettings.mcpSettings();
         if (!mcpSettings.enabled()) {
             status = new McpRuntimeStatus(McpRuntimeState.DISABLED, mcpSettings.bindAddress(), mcpSettings.port(), "");
             log.info("MCP server disabled");
@@ -196,7 +194,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
     }
 
     private void requireTokenMode() throws IOException {
-        var settings = settingsStore.load().mcpSettings();
+        var settings = settingsSource.load();
         if (!settings.enabled() || settings.authorizationMode() != McpAuthorizationMode.TOKEN) {
             throw new IOException("Enable token authorization in Preferences before generating a permanent token.");
         }

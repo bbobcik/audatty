@@ -41,10 +41,48 @@ class DefaultMcpRuntimeTest {
     Path tempDir;
 
     @Test
+    void reloadsListenerSettingsAfterStopWithoutReloadingLiveRequests() throws Exception {
+        int port;
+        try (var reserved = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+            port = reserved.getLocalPort();
+        }
+        Path file = tempDir.resolve("reload-settings.json");
+        Files.writeString(file, """
+                {"applicationName":"Fixture","lastPort":22,
+                 "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"NONE"}}
+                """.formatted(port));
+        var store = new ApplicationSettingsStore(file, new SettingsJsonMapper());
+        var loads = new AtomicInteger();
+        McpListenerSettingsSource source = () -> {
+            loads.incrementAndGet();
+            return store.load().mcpSettings();
+        };
+        var runtime = new DefaultMcpRuntime(source, store.mcpTokenVerifierStore(),
+                _ -> Map.of("status", "accepted"), new DefaultMcpHttpAuthorizationService(_ -> DENY), new ObjectMapper());
+        try (var client = HttpClient.newHttpClient()) {
+            runtime.start();
+            assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.RUNNING);
+            assertThat(loads).hasValue(1);
+            assertThat(status(client, port)).isEqualTo(200);
+            assertThat(loads).hasValue(1);
+            runtime.stop();
+            Files.writeString(file, """
+                    {"applicationName":"Fixture","lastPort":22,
+                     "mcpSettings":{"enabled":false,"port":%d,"authorizationMode":"NONE"}}
+                    """.formatted(port));
+            runtime.start();
+            assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.DISABLED);
+            assertThat(loads).hasValue(2);
+        } finally {
+            runtime.stop();
+        }
+    }
+
+    @Test
     void shouldRemainDisabledWhenMcpSettingsAreDisabledByDefault() {
         // Given
-        DefaultMcpRuntime runtime = new DefaultMcpRuntime(
-                new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper()),
+        DefaultMcpRuntime runtime = runtime(
+                tempDir.resolve("settings.json"),
                 request -> null,
                 (exchange, settings, token, initialize) -> new cz.auderis.audatty.mcp.api.McpClientIdentity("fixture", true, () -> true),
                 new ObjectMapper());
@@ -72,8 +110,8 @@ class DefaultMcpRuntimeTest {
                 {"applicationName":"Fixture","lastPort":22,
                  "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"TOKEN"}}
                 """.formatted(port));
-        var runtime = new DefaultMcpRuntime(
-                new ApplicationSettingsStore(file, new SettingsJsonMapper()),
+        var runtime = runtime(
+                file,
                 _ -> Map.of("status", "accepted"),
                 new DefaultMcpHttpAuthorizationService(_ -> DENY),
                 new ObjectMapper());
@@ -140,8 +178,15 @@ class DefaultMcpRuntimeTest {
     }
 
     private static DefaultMcpRuntime tokenRuntime(Path file) {
-        return new DefaultMcpRuntime(new ApplicationSettingsStore(file, new SettingsJsonMapper()),
+        return runtime(file,
                 _ -> Map.of("status", "accepted"), new DefaultMcpHttpAuthorizationService(_ -> DENY), new ObjectMapper());
+    }
+
+    private static DefaultMcpRuntime runtime(Path file, cz.auderis.audatty.mcp.api.McpProtocolService protocol,
+                                             McpHttpAuthorizationService authorization, ObjectMapper mapper) {
+        var store = new ApplicationSettingsStore(file, new SettingsJsonMapper());
+        return new DefaultMcpRuntime(() -> store.load().mcpSettings(), store.mcpTokenVerifierStore(),
+                protocol, authorization, mapper);
     }
 
     private static void start(DefaultMcpRuntime runtime, String token) {
@@ -172,7 +217,7 @@ class DefaultMcpRuntimeTest {
             return allowForRun ? ALLOW_FOR_LISTENER_RUN : ALLOW_ONCE;
         });
         var identities = new CopyOnWriteArrayList<McpClientIdentity>();
-        var runtime = new DefaultMcpRuntime(new ApplicationSettingsStore(file, new SettingsJsonMapper()), request -> {
+        var runtime = runtime(file, request -> {
             identities.add(McpRequestContext.identity());
             return request.containsKey("id") ? Map.of("result", "fixture") : null;
         }, authority, new ObjectMapper());
