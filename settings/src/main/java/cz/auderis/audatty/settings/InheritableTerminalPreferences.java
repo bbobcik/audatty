@@ -1,5 +1,7 @@
 package cz.auderis.audatty.settings;
 
+import java.util.function.Consumer;
+
 /**
  * Carries inheritable terminal preferences data across persisted settings boundaries.
  */
@@ -115,22 +117,37 @@ public record InheritableTerminalPreferences(
      * Handles the apply to operation.
      */
     public TerminalPreferences applyTo(TerminalPreferences base) {
+        return applyTo(base, field -> { });
+    }
+
+    TerminalPreferences applyTo(TerminalPreferences base, Consumer<ConnectionSettingField> overridden) {
         TerminalPreferences fallback = base == null ? TerminalPreferences.defaults() : base;
         return new TerminalPreferences(
-                fontFamily == null ? fallback.fontFamily() : fontFamily,
-                fontSize == null ? fallback.fontSize() : fontSize,
-                theme == null ? fallback.theme() : theme,
-                cursorStyle == null ? fallback.cursorStyle() : cursorStyle,
-                fontRenderingMode == null ? fallback.fontRenderingMode() : fontRenderingMode,
-                scrollbackSize == null ? fallback.scrollbackSize() : scrollbackSize,
-                pastePolicy == null ? fallback.pastePolicy() : pastePolicy,
-                borderColor == null ? fallback.borderColor() : borderColor,
-                borderSize == null ? fallback.borderSize() : borderSize,
-                tintColor == null ? fallback.tintColor() : tintColor,
-                tintStrength == null ? fallback.tintStrength() : tintStrength,
-                parserPluginId == null ? fallback.parserPluginId() : parserPluginId, fallback.padding(),
-                resolveFontFace(fontFamily, fontFace, fallback.fontFace()),
-                shellTimeout == null ? fallback.shellTimeout() : shellTimeout);
+                select(fontFamily, fallback.fontFamily(), ConnectionSettingField.FONT, overridden),
+                select(fontSize, fallback.fontSize(), ConnectionSettingField.SIZE, overridden),
+                select(theme, fallback.theme(), ConnectionSettingField.THEME, overridden),
+                select(cursorStyle, fallback.cursorStyle(), ConnectionSettingField.CURSOR, overridden),
+                select(fontRenderingMode, fallback.fontRenderingMode(), ConnectionSettingField.FONT_RENDERING, overridden),
+                select(scrollbackSize, fallback.scrollbackSize(), ConnectionSettingField.SCROLLBACK, overridden),
+                select(pastePolicy, fallback.pastePolicy(), ConnectionSettingField.PASTE, overridden),
+                select(borderColor, fallback.borderColor(), ConnectionSettingField.BORDER_COLOR, overridden),
+                select(borderSize, fallback.borderSize(), ConnectionSettingField.BORDER_SIZE, overridden),
+                select(tintColor, fallback.tintColor(), ConnectionSettingField.TINT_COLOR, overridden),
+                select(tintStrength, fallback.tintStrength(), ConnectionSettingField.TINT_STRENGTH, overridden),
+                select(parserPluginId, fallback.parserPluginId(), ConnectionSettingField.PARSER, overridden), fallback.padding(),
+                selectFace(fallback.fontFace(), overridden),
+                select(shellTimeout, fallback.shellTimeout(), ConnectionSettingField.SHELL_TIMEOUT, overridden));
+    }
+
+    private static <T> T select(T value, T fallback, ConnectionSettingField field, Consumer<ConnectionSettingField> overridden) {
+        if (value == null) return fallback;
+        overridden.accept(field);
+        return value;
+    }
+
+    private String selectFace(String inheritedFace, Consumer<ConnectionSettingField> overridden) {
+        if (fontFamily != null || fontFace != null) overridden.accept(ConnectionSettingField.FACE);
+        return resolveFontFace(fontFamily, fontFace, inheritedFace);
     }
 
     public InheritableTerminalPreferences withShellTimeout(ShellTimeoutSettings policy) {

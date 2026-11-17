@@ -21,6 +21,26 @@ class EffectiveConnectionExplainerTest {
     @TempDir
     Path temp;
 
+    @Test
+    void keepsExplicitEqualValueAndFontResetOrigins() throws Exception {
+        var settings = new SettingsJsonMapper().objectMapper().readValue("""
+                {"applicationName":"Audatty","lastPort":22,"scrollbackSize":900,"rootGroup":{"id":"root","name":"Root",
+                  "terminalPreferences":{"fontFamily":"Monospaced","fontFace":"Bold","fontSize":16},
+                  "servers":[{"id":"server","name":"Server","host":"fixture.test","port":22,
+                    "username":"user","terminalPreferences":{"fontFamily":"Dialog","fontSize":16}}]}}
+                """, ApplicationSettings.class);
+        var ancestors = List.of(settings.rootGroup());
+        var profile = settings.rootGroup().servers().getFirst();
+        var effective = EffectiveConnectionSettings.resolve(settings, ancestors, profile);
+        var explanation = EffectiveConnectionExplainer.explain(settings, ancestors, profile,
+                "internal", null, false, List.of());
+        assertThat(EffectiveConnectionSettings.resolveAncestors(settings, ancestors).terminalPreferences().fontFace()).isEqualTo("Bold");
+        assertThat(effective.terminalPreferences().fontSize()).isEqualTo(16);
+        assertThat(entry(explanation, "terminal.font.size").origin().layer()).isEqualTo(Layer.PROFILE);
+        assertThat(entry(explanation, "terminal.font.face").origin().layer()).isEqualTo(Layer.PROFILE);
+        assertThat(entry(explanation, "terminal.font.face").value()).isEqualTo("Regular");
+    }
+
     @ParameterizedTest
     @CsvSource({
             "true, PROFILE, 18",

@@ -1,6 +1,8 @@
 package cz.auderis.audatty.settings;
 
 import java.util.List;
+import java.util.Map;
+import java.util.EnumMap;
 
 /**
  * Carries effective connection settings data across persisted settings boundaries.
@@ -17,37 +19,37 @@ public record EffectiveConnectionSettings(
             List<ConnectionGroup> ancestorGroups,
             SavedServerProfile savedServer
     ) {
-        return resolve(applicationSettings, ancestorGroups, savedServer, (group, terminal, authentication) -> { });
+        return resolution(applicationSettings, ancestorGroups, savedServer).effective();
     }
 
-    static EffectiveConnectionSettings resolve(ApplicationSettings applicationSettings, List<ConnectionGroup> ancestorGroups,
-                                               SavedServerProfile savedServer, InheritanceObserver observer) {
+    public static EffectiveConnectionSettings resolveAncestors(ApplicationSettings settings, List<ConnectionGroup> ancestors) {
+        return resolution(settings, ancestors, null).effective();
+    }
+
+    static Resolution resolution(ApplicationSettings applicationSettings, List<ConnectionGroup> ancestorGroups,
+                                 SavedServerProfile savedServer) {
         TerminalPreferences resolved = applicationSettings.terminalPreferences();
         InheritableAuthenticationSettings authenticationSettings = new InheritableAuthenticationSettings(
                 SavedServerAuthentication.PASSWORD,
                 "");
-        for (ConnectionGroup group : ancestorGroups) {
-            resolved = group.terminalPreferences()
-                            .applyTo(resolved);
-            authenticationSettings = group.authenticationSettings()
-                                          .applyTo(authenticationSettings);
-            observer.applied(group, group.terminalPreferences(), group.authenticationSettings());
+        var overrides = new EnumMap<ConnectionSettingField, Integer>(ConnectionSettingField.class);
+        for (int i = 0; i < ancestorGroups.size(); i++) {
+            var group = ancestorGroups.get(i);
+            int index = i;
+            resolved = group.terminalPreferences().applyTo(resolved, field -> overrides.put(field, index));
+            authenticationSettings = group.authenticationSettings().applyTo(authenticationSettings, field -> overrides.put(field, index));
         }
-        var serverAuthentication = new InheritableAuthenticationSettings(
-                savedServer.authentication(),
-                savedServer.privateKeyFile());
-        authenticationSettings = serverAuthentication.applyTo(authenticationSettings);
-        resolved = savedServer.terminalPreferences()
-                              .applyTo(resolved);
-        observer.applied(null, savedServer.terminalPreferences(), serverAuthentication);
-        return new EffectiveConnectionSettings(
+        if (savedServer != null) {
+            var serverAuthentication = new InheritableAuthenticationSettings(savedServer.authentication(), savedServer.privateKeyFile());
+            int index = ancestorGroups.size();
+            authenticationSettings = serverAuthentication.applyTo(authenticationSettings, field -> overrides.put(field, index));
+            resolved = savedServer.terminalPreferences().applyTo(resolved, field -> overrides.put(field, index));
+        }
+        return new Resolution(new EffectiveConnectionSettings(
                 resolved,
                 authenticationSettings.authentication(),
-                authenticationSettings.privateKeyFile());
+                authenticationSettings.privateKeyFile()), Map.copyOf(overrides));
     }
 
-    @FunctionalInterface
-    interface InheritanceObserver {
-        void applied(ConnectionGroup group, InheritableTerminalPreferences terminal, InheritableAuthenticationSettings authentication);
-    }
+    record Resolution(EffectiveConnectionSettings effective, Map<ConnectionSettingField, Integer> overrides) { }
 }

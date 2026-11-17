@@ -5042,9 +5042,7 @@ public final class MainWindowFactory {
      * Coordinates the ancestor effective settings helper behavior for the surrounding workflow.
      */
     private EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode serverNode) {
-        SavedServerProfile profile = serverNode.profile;
-        SavedServerProfile withoutLocalInheritedSettings = new SavedServerProfile(profile.id(), profile.name(), profile.host(), profile.port(), profile.username(), null, "", profile.startupCommand(), profile.presentationTitle(), InheritableTerminalPreferences.empty(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules());
-        return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), withoutLocalInheritedSettings);
+        return EffectiveConnectionSettings.resolveAncestors(settings, ancestorGroups(serverNode));
     }
 
     /**

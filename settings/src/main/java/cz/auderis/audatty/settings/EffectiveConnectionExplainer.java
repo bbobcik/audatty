@@ -10,7 +10,6 @@ import cz.auderis.audatty.settings.EffectiveConnectionExplanation.SourceState;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.UnsupportedDirective;
 
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Function;
@@ -34,32 +33,26 @@ public final class EffectiveConnectionExplainer {
         Origin overlay = new Origin(Layer.OVERLAY, "internal", profile.id(), "Audatty overlay", Ownership.AUDATTY);
         Origin profileSettings = imported == null ? local : hasLocalOverlay ? overlay : DEFAULT;
 
-        var terminalOrigins = new EnumMap<TerminalOption, Origin>(TerminalOption.class);
-        Origin[] authOrigins = {DEFAULT, DEFAULT};
-        var resolved = EffectiveConnectionSettings.resolve(settings, ancestors, profile, (group, terminal, auth) -> {
-            Origin origin = group == null ? profileSettings
-                    : new Origin(Layer.GROUP, sourceId, group.id(), group.name(), Ownership.AUDATTY);
-            for (TerminalOption option : TerminalOption.values()) {
-                if (option.override.apply(terminal) != null) {
-                    terminalOrigins.put(option, origin);
-                }
-            }
-            if (auth.authentication() != null) {
-                authOrigins[0] = imported != null && group == null
-                        ? importedOrigin(imported, "IdentityFile", external) : origin;
-            }
-            if (!auth.privateKeyFile().isBlank()) {
-                authOrigins[1] = imported != null && group == null ? external : origin;
-            }
-        });
+        var resolution = EffectiveConnectionSettings.resolution(settings, ancestors, profile);
+        var resolved = resolution.effective();
+        var authOrigin = origin(resolution, ConnectionSettingField.AUTHENTICATION, ancestors, sourceId, profileSettings, DEFAULT);
+        var keyOrigin = origin(resolution, ConnectionSettingField.PRIVATE_KEY_FILE, ancestors, sourceId, profileSettings, DEFAULT);
+        if (imported != null && resolution.overrides().get(ConnectionSettingField.AUTHENTICATION) != null
+                && resolution.overrides().get(ConnectionSettingField.AUTHENTICATION) == ancestors.size()) {
+            authOrigin = importedOrigin(imported, "IdentityFile", external);
+        }
+        if (imported != null && resolution.overrides().get(ConnectionSettingField.PRIVATE_KEY_FILE) != null
+                && resolution.overrides().get(ConnectionSettingField.PRIVATE_KEY_FILE) == ancestors.size()) {
+            keyOrigin = external;
+        }
 
         var entries = new ArrayList<Entry>();
         entries.add(entry("ssh.host", "Host", profile.host(), importedOrigin(imported, "HostName", external, local)));
         entries.add(entry("ssh.port", "Port", profile.port(), importedOrigin(imported, "Port", external, local)));
         entries.add(entry("ssh.username", "User", profile.username(), importedOrigin(imported, "User", external, local)));
-        entries.add(entry("ssh.auth.method", "Authentication", resolved.authentication(), authOrigins[0]));
+        entries.add(entry("ssh.auth.method", "Authentication", resolved.authentication(), authOrigin));
         entries.add(entry("ssh.auth.privateKeyFile", "Private key file",
-                resolved.privateKeyFile().isBlank() ? "Not configured" : "Configured path hidden", authOrigins[1]));
+                resolved.privateKeyFile().isBlank() ? "Not configured" : "Configured path hidden", keyOrigin));
         entries.add(entry("ssh.startupCommand", "Startup command",
                 profile.startupCommand().isBlank() ? "Not configured" : "Stored value, launch leaves it unused",
                 imported == null ? local : DEFAULT));
@@ -78,7 +71,7 @@ public final class EffectiveConnectionExplainer {
         }
         for (TerminalOption option : TerminalOption.values()) {
             entries.add(entry(option.id, option.label, option.value.apply(resolved.terminalPreferences()),
-                    terminalOrigins.getOrDefault(option, APPLICATION)));
+                    origin(resolution, ConnectionSettingField.valueOf(option.name()), ancestors, sourceId, profileSettings, APPLICATION)));
         }
 
         var unsupported = new ArrayList<UnsupportedDirective>(sourceDirectives);
@@ -104,6 +97,15 @@ public final class EffectiveConnectionExplainer {
         return new EffectiveConnectionExplanation(identity, profile.name(),
                 imported == null ? SourceState.LOCAL : SourceState.IMPORTED_SNAPSHOT,
                 entries, unsupported.stream().distinct().toList());
+    }
+
+    private static Origin origin(EffectiveConnectionSettings.Resolution resolution, ConnectionSettingField field,
+                                 List<ConnectionGroup> ancestors, String sourceId, Origin profile, Origin fallback) {
+        Integer index = resolution.overrides().get(field);
+        if (index == null) return fallback;
+        if (index == ancestors.size()) return profile;
+        var group = ancestors.get(index);
+        return new Origin(Layer.GROUP, sourceId, group.id(), group.name(), Ownership.AUDATTY);
     }
 
     private static boolean reviewedDirective(String name) {
@@ -170,33 +172,28 @@ public final class EffectiveConnectionExplainer {
     }
 
     private enum TerminalOption {
-        FONT("terminal.font.family", "Font family", TerminalPreferences::fontFamily, InheritableTerminalPreferences::fontFamily),
+        FONT("terminal.font.family", "Font family", TerminalPreferences::fontFamily),
         FACE("terminal.font.face", "Font style",
-                preferences -> preferences.fontFace() == null ? "Regular" : preferences.fontFace(),
-                preferences -> preferences.fontFace() != null ? preferences.fontFace() : preferences.fontFamily()),
-        SIZE("terminal.font.size", "Font size", TerminalPreferences::fontSize, InheritableTerminalPreferences::fontSize),
-        THEME("terminal.theme", "Theme", TerminalPreferences::theme, InheritableTerminalPreferences::theme),
-        CURSOR("terminal.cursor.style", "Cursor style", TerminalPreferences::cursorStyle, InheritableTerminalPreferences::cursorStyle),
-        FONT_RENDERING("terminal.font.rendering", "Font rendering", TerminalPreferences::fontRenderingMode, InheritableTerminalPreferences::fontRenderingMode),
-        SCROLLBACK("terminal.scrollback.size", "Scrollback lines", TerminalPreferences::scrollbackSize, InheritableTerminalPreferences::scrollbackSize),
-        PASTE("terminal.paste.policy", "Paste policy", TerminalPreferences::pastePolicy, InheritableTerminalPreferences::pastePolicy),
-        BORDER_COLOR("terminal.border.color", "Border color", TerminalPreferences::borderColor, InheritableTerminalPreferences::borderColor),
-        BORDER_SIZE("terminal.border.size", "Border size", TerminalPreferences::borderSize, InheritableTerminalPreferences::borderSize),
-        TINT_COLOR("terminal.tint.color", "Tint color", TerminalPreferences::tintColor, InheritableTerminalPreferences::tintColor),
-        TINT_STRENGTH("terminal.tint.strength", "Tint strength", TerminalPreferences::tintStrength, InheritableTerminalPreferences::tintStrength),
-        PARSER("terminal.parser.plugin", "Terminal parser", TerminalPreferences::parserPluginId, InheritableTerminalPreferences::parserPluginId);
+                preferences -> preferences.fontFace() == null ? "Regular" : preferences.fontFace()),
+        SIZE("terminal.font.size", "Font size", TerminalPreferences::fontSize),
+        THEME("terminal.theme", "Theme", TerminalPreferences::theme),
+        CURSOR("terminal.cursor.style", "Cursor style", TerminalPreferences::cursorStyle),
+        FONT_RENDERING("terminal.font.rendering", "Font rendering", TerminalPreferences::fontRenderingMode),
+        SCROLLBACK("terminal.scrollback.size", "Scrollback lines", TerminalPreferences::scrollbackSize),
+        PASTE("terminal.paste.policy", "Paste policy", TerminalPreferences::pastePolicy),
+        BORDER_COLOR("terminal.border.color", "Border color", TerminalPreferences::borderColor),
+        BORDER_SIZE("terminal.border.size", "Border size", TerminalPreferences::borderSize),
+        TINT_COLOR("terminal.tint.color", "Tint color", TerminalPreferences::tintColor),
+        TINT_STRENGTH("terminal.tint.strength", "Tint strength", TerminalPreferences::tintStrength),
+        PARSER("terminal.parser.plugin", "Terminal parser", TerminalPreferences::parserPluginId);
 
         private final String id;
         private final String label;
         private final Function<TerminalPreferences, Object> value;
-        private final Function<InheritableTerminalPreferences, Object> override;
-
-        TerminalOption(String id, String label, Function<TerminalPreferences, Object> value,
-                       Function<InheritableTerminalPreferences, Object> override) {
+        TerminalOption(String id, String label, Function<TerminalPreferences, Object> value) {
             this.id = id;
             this.label = label;
             this.value = value;
-            this.override = override;
         }
     }
 }
