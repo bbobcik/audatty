@@ -24,13 +24,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private final int recentEventLimit;
     private final List<TerminalSemanticEvent> recentTerminalEvents;
     private final List<SessionConnectionStep> recentConnectionSteps;
-    private final List<SessionHyperlinkRange> recentHyperlinkRanges;
-    private final List<SessionCommandTranscriptEntry> recentCommandTranscript;
+    private final SessionHyperlinkObservations hyperlinks;
+    private final ShellSemanticObservations shell;
     private final List<SemanticObservation> recentHeuristicObservations;
     private final List<SessionLocalActivity> recentLocalActivities;
-    private PendingHyperlink pendingHyperlink;
-    private PendingCommand pendingCommand;
-    private long commandSequence;
     private SessionIdentity identity;
     private SessionSemanticProvenance identityProvenance;
     private Instant sessionStartedAt;
@@ -45,10 +42,6 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
     private Instant lastSentAt;
     private int reconnectCount;
     private SessionCurrentDirectory currentDirectory;
-    private SessionShellState shellState;
-    private SessionSemanticProvenance shellStateProvenance;
-    private Integer lastExitStatus;
-    private SessionSemanticProvenance lastExitStatusProvenance;
     private SessionTerminalFeatures terminalFeatures;
     private TerminalSize terminalSize;
     private SessionSemanticProvenance terminalSizeProvenance;
@@ -81,11 +74,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
         this.recentEventLimit = recentEventLimit;
         this.recentTerminalEvents = new ArrayList<>();
         this.recentConnectionSteps = new ArrayList<>();
-        this.recentHyperlinkRanges = new ArrayList<>();
-        this.recentCommandTranscript = new ArrayList<>();
+        this.hyperlinks = new SessionHyperlinkObservations(recentEventLimit, log);
+        this.shell = new ShellSemanticObservations(recentEventLimit, log);
         this.recentHeuristicObservations = new ArrayList<>();
         this.recentLocalActivities = new ArrayList<>();
-        this.shellState = SessionShellState.UNKNOWN;
         this.terminalFeatures = SessionTerminalFeatures.defaults();
         this.remoteHost = "";
         this.updatedAt = this.clock.instant();
@@ -126,10 +118,10 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                         Optional.ofNullable(lastSentAt),
                         reconnectCount),
                 Optional.ofNullable(currentDirectory),
-                shellState,
-                Optional.ofNullable(shellStateProvenance),
-                Optional.ofNullable(lastExitStatus),
-                Optional.ofNullable(lastExitStatusProvenance),
+                shell.state(),
+                Optional.ofNullable(shell.stateProvenance()),
+                Optional.ofNullable(shell.lastExitStatus()),
+                Optional.ofNullable(shell.lastExitStatusProvenance()),
                 terminalFeatures,
                 Optional.ofNullable(terminalSize),
                 Optional.ofNullable(terminalSizeProvenance),
@@ -148,8 +140,8 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 discrepancies(),
                 recentConnectionSteps,
                 recentTerminalEvents,
-                recentHyperlinkRanges,
-                recentCommandTranscript,
+                hyperlinks.ranges(),
+                shell.transcript(),
                 recentHeuristicObservations,
                 recentLocalActivities);
     }
@@ -168,6 +160,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     currentDirectory.provenance()
                                     .observedAt()));
         }
+        var shellStateProvenance = shell.stateProvenance();
         if (shellStateProvenance != null && shellStateProvenance.confidence() == SemanticObservationConfidence.LOW) {
             discrepancies.add(new SessionSemanticDiscrepancy(
                     "LOW_CONFIDENCE_SHELL_STATE",
@@ -175,6 +168,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     shellStateProvenance.source(),
                     shellStateProvenance.observedAt()));
         }
+        var lastExitStatusProvenance = shell.lastExitStatusProvenance();
         if (lastExitStatusProvenance != null && lastExitStatusProvenance.confidence() == SemanticObservationConfidence.LOW) {
             discrepancies.add(new SessionSemanticDiscrepancy(
                     "LOW_CONFIDENCE_EXIT_STATUS",
@@ -293,17 +287,13 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
      * Records the record terminal input observation for diagnostics and semantic state.
      */
     public synchronized void recordTerminalInput(int byteCount) {
-        if (byteCount <= 0 || shellState != SessionShellState.PROMPT_IDLE) {
+        if (byteCount <= 0 || shell.state() != SessionShellState.PROMPT_IDLE) {
             return;
         }
         Instant now = clock.instant();
-        shellState = SessionShellState.COMMAND_EDITING;
-        shellStateProvenance = new SessionSemanticProvenance(
-                "terminal-input",
-                SemanticObservationConfidence.MEDIUM,
-                now);
+        shell.recordInput(now);
         touch(now);
-        log.debug("Session semantic shell state changed state={}", shellState);
+        log.debug("Session semantic shell state changed state={}", shell.state());
     }
 
     /**
@@ -483,7 +473,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     now,
                     new SessionSemanticProvenance("OSC7", SemanticObservationConfidence.MEDIUM, now));
         } else if (event.type() == TerminalSemanticEventType.SHELL_INTEGRATION_MARKER) {
-            applyShellMarker(event, now);
+            shell.observe(event, now, remoteHost, currentDirectory == null ? "" : currentDirectory.path(), bytesReceived);
         } else if (event.type() == TerminalSemanticEventType.TERMINAL_MODE_CHANGED) {
             terminalFeatures = terminalFeatures.withMode(
                     event.attributes()
@@ -494,7 +484,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
             terminalFeatures = terminalFeatures.withCursorShape(event.attributes()
                                                                      .getOrDefault("shape", "DEFAULT"));
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
-            applyHyperlink(event, now);
+            hyperlinks.observe(event, now);
         }
         touch(now);
     }
@@ -508,11 +498,7 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
 
     public synchronized void resetShellObservations() {
         currentDirectory = null;
-        pendingCommand = null;
-        shellState = SessionShellState.UNKNOWN;
-        shellStateProvenance = null;
-        lastExitStatus = null;
-        lastExitStatusProvenance = null;
+        shell.reset();
     }
 
     private boolean hostMismatch(String announcedHost, String expectedHost) {
@@ -520,245 +506,4 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                 && !expectedHost.isBlank()
                 && !announcedHost.equalsIgnoreCase(expectedHost);
     }
-
-    /**
-     * Applies the apply shell marker operation to the current state.
-     */
-    private void applyShellMarker(TerminalSemanticEvent event, Instant now) {
-        String marker = event.attributes()
-                             .getOrDefault("marker", "");
-        if ("A".equals(marker)) {
-            SemanticObservationConfidence confidence = promptStartConfidence();
-            shellState = SessionShellState.PROMPT_RENDERING;
-            shellStateProvenance = osc133Provenance(now, confidence);
-        } else if ("B".equals(marker)) {
-            SemanticObservationConfidence confidence = promptEndConfidence();
-            shellState = SessionShellState.PROMPT_IDLE;
-            shellStateProvenance = osc133Provenance(now, confidence);
-        } else if ("C".equals(marker)) {
-            SemanticObservationConfidence confidence = commandStartConfidence();
-            startCommand(now, confidence);
-            shellState = SessionShellState.COMMAND_RUNNING;
-            shellStateProvenance = osc133Provenance(now, confidence);
-            lastExitStatus = null;
-            lastExitStatusProvenance = null;
-        } else if ("D".equals(marker)) {
-            SemanticObservationConfidence confidence = commandFinishedConfidence();
-            Integer parsedExitStatus = parseExitStatus(event.attributes()
-                                                            .get("parameters"));
-            finishCommand(now, parsedExitStatus, confidence);
-            shellState = SessionShellState.COMMAND_FINISHED;
-            shellStateProvenance = osc133Provenance(now, confidence);
-            lastExitStatus = parsedExitStatus;
-            lastExitStatusProvenance = lastExitStatus == null ? null : osc133Provenance(now, confidence);
-        } else {
-            shellState = SessionShellState.UNKNOWN;
-            shellStateProvenance = osc133Provenance(now, SemanticObservationConfidence.LOW);
-            lastExitStatus = null;
-            lastExitStatusProvenance = null;
-        }
-    }
-
-    /**
-     * Applies the apply hyperlink operation to the current state.
-     */
-    private void applyHyperlink(TerminalSemanticEvent event, Instant now) {
-        boolean active = Boolean.parseBoolean(event.attributes()
-                                                   .getOrDefault("active", "false"));
-        if (active) {
-            pendingHyperlink = new PendingHyperlink(
-                    event.attributes()
-                         .getOrDefault("uri", ""),
-                    event.attributes()
-                         .getOrDefault("id", ""),
-                    parsePosition(event.attributes()
-                                       .get("column")),
-                    parsePosition(event.attributes()
-                                       .get("row")));
-            return;
-        }
-        if (pendingHyperlink == null) {
-            return;
-        }
-        SessionSemanticProvenance provenance = new SessionSemanticProvenance(
-                "OSC8",
-                SemanticObservationConfidence.MEDIUM,
-                now);
-        recentHyperlinkRanges.add(new SessionHyperlinkRange(
-                pendingHyperlink.uri(),
-                pendingHyperlink.id(),
-                pendingHyperlink.startColumn(),
-                pendingHyperlink.startRow(),
-                parsePosition(event.attributes()
-                                   .get("column")),
-                parsePosition(event.attributes()
-                                   .get("row")),
-                now,
-                provenance));
-        while (recentHyperlinkRanges.size() > recentEventLimit) {
-            recentHyperlinkRanges.removeFirst();
-        }
-        pendingHyperlink = null;
-    }
-
-    private SemanticObservationConfidence promptStartConfidence() {
-        return shellState == SessionShellState.COMMAND_RUNNING
-                ? SemanticObservationConfidence.LOW
-                : SemanticObservationConfidence.MEDIUM;
-    }
-
-    private SessionSemanticProvenance osc133Provenance(Instant now, SemanticObservationConfidence confidence) {
-        return new SessionSemanticProvenance("OSC133", confidence, now);
-    }
-
-    private SemanticObservationConfidence promptEndConfidence() {
-        return shellState == SessionShellState.PROMPT_RENDERING
-                ? SemanticObservationConfidence.MEDIUM
-                : SemanticObservationConfidence.LOW;
-    }
-
-    /**
-     * Coordinates the command start confidence helper behavior for the surrounding workflow.
-     */
-    private SemanticObservationConfidence commandStartConfidence() {
-        return shellState == SessionShellState.COMMAND_EDITING
-                || shellState == SessionShellState.PROMPT_IDLE
-                || shellState == SessionShellState.UNKNOWN
-                ? SemanticObservationConfidence.MEDIUM
-                : SemanticObservationConfidence.LOW;
-    }
-
-    /**
-     * Coordinates the start command helper behavior for the surrounding workflow.
-     */
-    private void startCommand(Instant now, SemanticObservationConfidence confidence) {
-        if (pendingCommand != null) {
-            addCommandTranscript(pendingCommand.toEntry(
-                    now,
-                    null,
-                    bytesReceived,
-                    false,
-                    osc133Provenance(now, SemanticObservationConfidence.LOW)));
-        }
-        pendingCommand = new PendingCommand(
-                ++commandSequence,
-                remoteHost,
-                currentDirectory == null ? "" : currentDirectory.path(),
-                now,
-                bytesReceived,
-                osc133Provenance(now, confidence));
-    }
-
-    private SemanticObservationConfidence commandFinishedConfidence() {
-        return shellState == SessionShellState.COMMAND_RUNNING
-                ? SemanticObservationConfidence.MEDIUM
-                : SemanticObservationConfidence.LOW;
-    }
-
-    /**
-     * Parses the parse exit status value from user or protocol input.
-     */
-    private Integer parseExitStatus(String parameters) {
-        if (parameters == null || parameters.isBlank()) {
-            return null;
-        }
-        String firstParameter = parameters.split(";", 2)[0];
-        try {
-            return Integer.parseInt(firstParameter);
-        } catch (NumberFormatException exception) {
-            log.debug("Ignoring invalid command exit status");
-            return null;
-        }
-    }
-
-    /**
-     * Coordinates the finish command helper behavior for the surrounding workflow.
-     */
-    private void finishCommand(Instant now, Integer exitStatus, SemanticObservationConfidence confidence) {
-        if (pendingCommand == null) {
-            addCommandTranscript(new SessionCommandTranscriptEntry(
-                    ++commandSequence,
-                    remoteHost,
-                    currentDirectory == null ? "" : currentDirectory.path(),
-                    now,
-                    now,
-                    exitStatus,
-                    bytesReceived,
-                    bytesReceived,
-                    false,
-                    osc133Provenance(now, SemanticObservationConfidence.LOW)));
-            return;
-        }
-        addCommandTranscript(pendingCommand.toEntry(
-                now,
-                exitStatus,
-                bytesReceived,
-                true,
-                osc133Provenance(now, confidence)));
-        pendingCommand = null;
-    }
-
-    /**
-     * Parses the parse position value from user or protocol input.
-     */
-    private int parsePosition(String value) {
-        if (value == null || value.isBlank()) {
-            return -1;
-        }
-        try {
-            return Integer.parseInt(value);
-        } catch (NumberFormatException exception) {
-            log.trace("Ignoring invalid semantic terminal position value={}", value, exception);
-            return -1;
-        }
-    }
-
-    /**
-     * Coordinates the add command transcript helper behavior for the surrounding workflow.
-     */
-    private void addCommandTranscript(SessionCommandTranscriptEntry entry) {
-        recentCommandTranscript.add(entry);
-        while (recentCommandTranscript.size() > recentEventLimit) {
-            recentCommandTranscript.removeFirst();
-        }
-    }
-
-    /**
-     * Carries pending hyperlink data across semantic session boundaries.
-     */
-    private record PendingHyperlink(String uri, String id, int startColumn, int startRow) {
-    }
-
-    /**
-     * Carries pending command data across semantic session boundaries.
-     */
-    private record PendingCommand(
-            long sequence,
-            String remoteHost,
-            String currentDirectory,
-            Instant startedAt,
-            long outputStartBytes,
-            SessionSemanticProvenance provenance) {
-
-        private SessionCommandTranscriptEntry toEntry(
-                Instant finishedAt,
-                Integer exitStatus,
-                long outputEndBytes,
-                boolean complete,
-                SessionSemanticProvenance finishProvenance
-        ) {
-            return new SessionCommandTranscriptEntry(
-                    sequence,
-                    remoteHost,
-                    currentDirectory,
-                    startedAt,
-                    finishedAt,
-                    exitStatus,
-                    outputStartBytes,
-                    outputEndBytes,
-                    complete,
-                    finishProvenance == null ? provenance : finishProvenance);
-        }
-    }
-
 }
