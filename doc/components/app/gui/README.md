@@ -14,6 +14,7 @@ This package groups shared visual defaults, labels, layouts, and the main Swing 
 - [Diagnostic views](./diagnostics.md) display live communication.
 - [Shared dialogs](./dialog.md) provide search, chooser, and option dialog behavior.
 - [Session overview](./presentation.md) presents session selection.
+- [`gui.mcp`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/mcp/package-info.java) presents MCP approval requests, desktop attention, and one-time token display.
 - [Main window shell](./shell.md) mounts the application workspace.
 
 ## Invariants

@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.mcp;
 
 import com.sun.jna.Native;
 import com.sun.jna.Pointer;

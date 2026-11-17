@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.mcp.SwingMcpApprovalHandler;
+import cz.auderis.audatty.app.gui.mcp.McpApprovalFixture;
+
 import cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -31,7 +34,7 @@ class McpApprovalDialogAcceptanceTest {
     @Timeout(15)
     void backgroundAlertIsVisibleAndOpensThePendingPrompt() throws Exception {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            await(() -> SwingMcpApprovalHandler.foregroundWindow() == null);
+            await(() -> McpApprovalFixture.foregroundWindow() == null);
             var result = executor.submit(() -> new SwingMcpApprovalHandler().approve("desktop fixture"));
             try {
                 await(() -> showingDialog() != null && alert() != null);
@@ -78,7 +81,7 @@ class McpApprovalDialogAcceptanceTest {
     })
     void approvesForTheRunOnlyWhenTheOperatorChecksTheBoxAndAllows(boolean check, String action, Decision expected) throws Exception {
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var result = executor.submit(() -> new SwingMcpApprovalHandler(_ -> () -> {}).approve("approved-1 at 127.0.0.1"));
+            var result = executor.submit(() -> McpApprovalFixture.handler(_ -> () -> {}).approve("approved-1 at 127.0.0.1"));
             try {
                 await(() -> showingDialog() != null);
                 edt(() -> {
@@ -110,7 +113,7 @@ class McpApprovalDialogAcceptanceTest {
     void ownsThePromptAndAlertsOnlyInTheBackground(boolean foreground) throws Exception {
         var notifications = new AtomicInteger();
         var cleanups = new AtomicInteger();
-        var handler = new SwingMcpApprovalHandler(_ -> {
+        var handler = McpApprovalFixture.handler(_ -> {
             notifications.incrementAndGet();
             return cleanups::incrementAndGet;
         });
@@ -126,7 +129,7 @@ class McpApprovalDialogAcceptanceTest {
         });
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             if (foreground) clickOnScreen(new Robot(), frame);
-            await(() -> SwingMcpApprovalHandler.foregroundWindow() == (foreground ? frame : null));
+            await(() -> McpApprovalFixture.foregroundWindow() == (foreground ? frame : null));
             var pending = executor.submit(() -> handler.approve("fixture"));
             try {
                 await(() -> showingDialog() != null);

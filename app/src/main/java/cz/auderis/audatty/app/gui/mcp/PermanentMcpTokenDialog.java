@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.mcp;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 
@@ -10,10 +10,10 @@ import java.awt.Component;
 import java.awt.Toolkit;
 import java.awt.datatransfer.StringSelection;
 
-final class PermanentMcpTokenDialog {
+public final class PermanentMcpTokenDialog {
     private PermanentMcpTokenDialog() {}
 
-    static void show(Component owner, char[] token, String header, String listenerStatus) {
+    public static void show(Component owner, char[] token, String header, String listenerStatus) {
         var value = new JPasswordField(48);
         value.setEchoChar((char) 0);
         value.setEditable(false);

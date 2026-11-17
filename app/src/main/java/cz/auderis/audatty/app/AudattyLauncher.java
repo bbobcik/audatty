@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.mcp.SwingMcpApprovalHandler;
+
 import cz.auderis.audatty.app.launch.LaunchIntent;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 

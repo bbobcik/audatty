@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.mcp;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 

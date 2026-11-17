@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.mcp;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -37,7 +37,7 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
         this.notifyBackground = notifyBackground;
     }
 
-    void setMainWindow(Window window) {
+    public void setMainWindow(Window window) {
         mainWindow = window;
     }
 
