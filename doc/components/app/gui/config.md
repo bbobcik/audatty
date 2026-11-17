@@ -7,6 +7,8 @@ This package adapts application, group, and profile configuration models to Swin
 ## Interface
 
 - [`MainWindowConfigurationPanelFactory`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/MainWindowConfigurationPanelFactory.java) builds group, server, and virtual-source panels.
+- The terminal appearance and shell-timeout tabs each own their fields and inherited-value bindings.
+- [`PreferencesDialog`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/PreferencesDialog.java) owns the modal lifecycle and binds the typed preferences view to the transactional settings draft.
 - [`GroupConfigurationModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/GroupConfigurationModel.java) and [`ServerConfigurationModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/ServerConfigurationModel.java) supply the values rendered by the factory.
 - [`SwitchingConfigurationTabModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/SwitchingConfigurationTabModel.java) dispatches tab factories and manages draft validation and save.
 - [`EffectiveSettingsPanel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/EffectiveSettingsPanel.java) displays effective values and their sources.

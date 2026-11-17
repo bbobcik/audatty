@@ -1,0 +1,437 @@
+package cz.auderis.audatty.app.gui.config;
+
+import cz.auderis.audatty.app.gui.dialog.FontChoice;
+import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.gui.GuiLayouts;
+import cz.auderis.audatty.app.gui.SettingsLabels;
+import cz.auderis.audatty.settings.CursorStyle;
+import cz.auderis.audatty.settings.FontRenderingMode;
+import cz.auderis.audatty.settings.InheritableTerminalPreferences;
+import cz.auderis.audatty.settings.TerminalPreferences;
+import cz.auderis.audatty.settings.TerminalThemeName;
+import cz.auderis.audatty.settings.TerminalVisualPreferences;
+import cz.auderis.audatty.terminal.swing.TerminalTheme;
+import lombok.extern.slf4j.Slf4j;
+import net.miginfocom.swing.MigLayout;
+import javax.swing.JButton;
+import javax.swing.JComboBox;
+import javax.swing.JComponent;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSlider;
+import javax.swing.JTextArea;
+import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
+import java.awt.Color;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.function.Supplier;
+
+import cz.auderis.audatty.app.gui.config.ConfigurationFormFields.SimpleDocumentListener;
+
+import static cz.auderis.audatty.app.gui.config.ConfigurationFormFields.addInheritedRow;
+import static cz.auderis.audatty.app.gui.config.ConfigurationFormFields.editorPanel;
+import static cz.auderis.audatty.app.gui.config.ConfigurationFormFields.inheritedCombo;
+import static cz.auderis.audatty.app.gui.config.ConfigurationFormFields.selectedNullable;
+import static cz.auderis.audatty.app.gui.config.ConfigurationFormFields.watchProblem;
+
+/** Owns the terminal appearance editor, its live preview, and its draft binding. */
+@Slf4j
+final class TerminalVisualConfigurationTab {
+    private TerminalVisualConfigurationTab() {
+    }
+
+    static void register(SwitchingConfigurationTabModel model, String tabId, boolean editable, String owner,
+                                        JFrame frame, Supplier<InheritableTerminalPreferences> current,
+                                        Supplier<TerminalPreferences> ancestor) {
+        if (!editable) {
+            model.registerReadOnlyTab(tabId, ignored -> {
+                JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
+                panel.add(new JLabel("Visual settings are unavailable because this target cannot be uniquely addressed."), "span");
+                return panel;
+            });
+            return;
+        }
+        model.registerTab(tabId, ignored -> terminalVisualPanel(frame, owner, current, ancestor.get(), model, tabId));
+    }
+
+    private static JPanel terminalVisualPanel(
+            JFrame frame,
+            String owner,
+            Supplier<InheritableTerminalPreferences> current,
+            TerminalPreferences ancestor,
+            SwitchingConfigurationTabModel model,
+            String tabId
+    ) {
+        InheritableTerminalPreferences preferences = current.get();
+        var fontField = new JTextField(18);
+        var fontFaceField = new JTextField();
+        fontField.setEditable(false);
+        fontField.putClientProperty("JTextField.placeholderText", "Inherited (" + ancestor.fontFamily() + ")");
+        JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize()
+                                                                                                   .toString(), 8);
+        Supplier<FontChoice> currentFont = () -> {
+            String family = blankToNull(fontField.getText());
+            String face = InheritableTerminalPreferences.resolveFontFace(
+                    family, blankToNull(fontFaceField.getText()), ancestor.fontFace());
+            Integer size = optionalIntegerOrNull(fontSizeField.getText());
+            return new FontChoice(Objects.requireNonNullElse(family, ancestor.fontFamily()), face,
+                    size != null && size > 0 ? size : ancestor.fontSize());
+        };
+        var fontRow = new JPanel(GuiLayouts.inlineField());
+        var chooseFont = new JButton("Choose Font…");
+        chooseFont.addActionListener(event -> {
+            FontChoice selected = FontChooserDialog.choose(chooseFont, currentFont.get(), Font.PLAIN, 1, 999);
+            if (selected != null) {
+                fontField.setText(selected.family());
+                fontFaceField.setText(nullToEmpty(selected.face()));
+                fontSizeField.setText(Integer.toString(selected.size()));
+            }
+        });
+        fontRow.add(fontField, "growx, wmin 0");
+        fontRow.add(chooseFont);
+        JComboBox<TerminalThemeName> themeBox = inheritedCombo(TerminalThemeName.values(), preferences.theme(), ancestor.theme());
+        JComboBox<CursorStyle> cursorBox = inheritedCombo(CursorStyle.values(), preferences.cursorStyle(), ancestor.cursorStyle());
+        JComboBox<FontRenderingMode> fontRenderingBox = inheritedCombo(
+                FontRenderingMode.values(), preferences.fontRenderingMode(), ancestor.fontRenderingMode());
+        JTextField scrollbackField = new JTextField(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize()
+                                                                                                           .toString(), 8);
+        JTextField borderColorField = new JTextField(nullToEmpty(preferences.borderColor()), 8);
+        JTextField borderSizeField = new JTextField(preferences.borderSize() == null ? "" : preferences.borderSize()
+                                                                                                       .toString(), 8);
+        JTextField tintColorField = new JTextField(nullToEmpty(preferences.tintColor()), 8);
+        JTextField tintStrengthField = new JTextField(preferences.tintStrength() == null ? "" : preferences.tintStrength()
+                                                                                                           .toString(), 8);
+        var fontSize = appearanceNumber(fontSizeField, 1, Integer.MAX_VALUE, "Font size must be a positive whole number.");
+        var scrollback = appearanceNumber(scrollbackField, 0, Integer.MAX_VALUE, "Scrollback must be zero or a positive whole number.");
+        var borderSize = appearanceNumber(borderSizeField, 0, Integer.MAX_VALUE, "Border size must be zero or a positive whole number.");
+        var tintStrength = appearanceNumber(tintStrengthField, 0, 100, "Tint strength must be a whole number from 0 to 100.");
+        JSlider tintStrengthSlider = new JSlider(0, 100, preferences.tintStrength() == null ? 0 : preferences.tintStrength());
+        tintStrengthSlider.setMajorTickSpacing(50);
+        tintStrengthSlider.setPaintTicks(true);
+        tintStrengthSlider.setPaintLabels(true);
+        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, themeBox, fontRenderingBox,
+                borderColorField, borderSizeField, tintColorField, tintStrengthField);
+        tintStrengthSlider.addChangeListener(event -> {
+            int value = tintStrengthSlider.getValue();
+            if (!Integer.valueOf(value).equals(optionalIntegerOrNull(tintStrengthField.getText()))) {
+                tintStrengthField.setText(Integer.toString(value));
+            }
+        });
+        List<JTextField> previewFields = List.of(borderColorField, borderSizeField, tintColorField, tintStrengthField);
+        previewFields.forEach(field -> field.getDocument()
+                                            .addDocumentListener((SimpleDocumentListener) visualPreview::repaint));
+        themeBox.addActionListener(event -> visualPreview.repaint());
+        cursorBox.addActionListener(event -> visualPreview.repaint());
+        fontRenderingBox.addActionListener(event -> visualPreview.repaint());
+        tintStrengthField.getDocument()
+                         .addDocumentListener((SimpleDocumentListener) () -> {
+                             Integer value = optionalIntegerOrNull(tintStrengthField.getText());
+                             if (value != null && value >= 0 && value <= 100 && tintStrengthSlider.getValue() != value) {
+                                 tintStrengthSlider.setValue(value);
+                             }
+                             visualPreview.repaint();
+                         });
+
+        JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
+        JLabel status = new JLabel(owner);
+        panel.add(status, "span, wrap");
+        JLabel effectiveFont = new JLabel();
+        var fontGuidance = new JTextArea();
+        fontGuidance.setEditable(false);
+        fontGuidance.setOpaque(false);
+        fontGuidance.setLineWrap(true);
+        fontGuidance.setWrapStyleWord(true);
+        fontGuidance.setFont(effectiveFont.getFont());
+        Runnable updateEffectiveFont = () -> {
+            FontChoice choice = currentFont.get();
+            var resolved = FixedWidthFonts.resolve(choice);
+            Font font = resolved.font();
+            FontChoice displayed = resolved.guidance() == null ? choice
+                    : new FontChoice(font.getFamily(Locale.ROOT), font.getFontName(Locale.ROOT), choice.size());
+            effectiveFont.setText(displayed.family() + " · " + displayed.variantLabel() + " · " + displayed.size() + " pt");
+            fontGuidance.setText(resolved.guidance());
+            fontGuidance.setVisible(resolved.guidance() != null);
+            visualPreview.setFont(font);
+            visualPreview.repaint();
+        };
+        SimpleDocumentListener fontChanged = () -> SwingUtilities.invokeLater(updateEffectiveFont);
+        fontField.getDocument().addDocumentListener(fontChanged);
+        fontFaceField.getDocument().addDocumentListener(fontChanged);
+        fontSizeField.getDocument().addDocumentListener(fontChanged);
+        panel.add(new JLabel("Effective font"), "");
+        panel.add(effectiveFont, "growx, wmin 0, wrap 2");
+        panel.add(fontGuidance, "span, growx, wmin 0, hidemode 3, wrap");
+        addInheritedRow(panel, "Font family", fontRow, fontField, "Inherited value: " + ancestor.fontFamily(), () -> {
+            fontField.setText("");
+            fontFaceField.setText("");
+        });
+        addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
+        addInheritedRow(panel, "Theme", themeBox, "Inherited value: " + SettingsLabels.choice(ancestor.theme()), () -> themeBox.setSelectedItem(null));
+        addInheritedRow(panel, "Cursor", cursorBox, "Inherited value: " + SettingsLabels.choice(ancestor.cursorStyle()), () -> cursorBox.setSelectedItem(null));
+        addInheritedRow(panel, "Font rendering", fontRenderingBox, "Inherited value: " + SettingsLabels.choice(ancestor.fontRenderingMode()), () -> fontRenderingBox.setSelectedItem(null));
+        addInheritedRow(panel, "Scrollback", scrollbackField, "Ancestor value: " + ancestor.scrollbackSize(), () -> scrollbackField.setText(""));
+        addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), borderColorField,
+                "Inherited value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
+        addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
+        addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), tintColorField,
+                "Inherited value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
+        addInheritedRow(panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), tintStrengthField,
+                "Inherited value: " + valueLabel(ancestor.tintStrength()), () -> {
+            tintStrengthSlider.setValue(0);
+            tintStrengthField.setText("");
+        });
+        panel.add(new JLabel("Preview"), "");
+        panel.add(visualPreview, "growx, h 96!, wrap 2");
+        Runnable reload = () -> {
+            InheritableTerminalPreferences saved = current.get();
+            fontField.setText(nullToEmpty(saved.fontFamily()));
+            fontFaceField.setText(nullToEmpty(saved.fontFace()));
+            fontSizeField.setText(Objects.toString(saved.fontSize(), ""));
+            themeBox.setSelectedItem(saved.theme());
+            cursorBox.setSelectedItem(saved.cursorStyle());
+            fontRenderingBox.setSelectedItem(saved.fontRenderingMode());
+            scrollbackField.setText(Objects.toString(saved.scrollbackSize(), ""));
+            borderColorField.setText(nullToEmpty(saved.borderColor()));
+            borderSizeField.setText(Objects.toString(saved.borderSize(), ""));
+            tintColorField.setText(nullToEmpty(saved.tintColor()));
+            tintStrengthSlider.setValue(saved.tintStrength() == null ? 0 : saved.tintStrength());
+            tintStrengthField.setText(Objects.toString(saved.tintStrength(), ""));
+            updateEffectiveFont.run();
+            status.setText(owner);
+        };
+        reload.run();
+        model.registerDraft(tabId, () -> {
+            var visual = new TerminalVisualPreferences(blankToNull(fontField.getText()), fontSize.get(),
+                    selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
+                    scrollback.get(), blankToNull(borderColorField.getText()), borderSize.get(),
+                    blankToNull(tintColorField.getText()), tintStrength.get(), blankToNull(fontFaceField.getText()));
+            return draft -> draft.editTerminal(visual::applyTo);
+        }, reload, fontField, fontFaceField, fontSizeField, themeBox, cursorBox, fontRenderingBox,
+                scrollbackField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
+        return panel;
+    }
+
+    private static JPanel colorFieldPanel(JFrame frame, JTextField field) {
+        JPanel panel = new JPanel(GuiLayouts.inlineField());
+        JButton chooseButton = new JButton("Choose");
+        chooseButton.addActionListener(event -> {
+            Color initial = parseColor(field.getText()).orElse(Color.BLACK);
+            Color selected = ResizableOptionPane.chooseColor(frame, "Terminal Color", initial);
+            if (selected != null) {
+                field.setText(toHex(selected));
+                log.debug("Color selected value={}", field.getText());
+            }
+        });
+        panel.add(field, "growx");
+        panel.add(chooseButton);
+        return panel;
+    }
+
+    private static JPanel tintStrengthPanel(JTextField field, JSlider slider) {
+        JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[][grow]", ""));
+        field.setColumns(4);
+        panel.add(field, "");
+        panel.add(slider, "growx");
+        return panel;
+    }
+
+    private static Integer optionalInteger(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.isEmpty() ? null : Integer.parseInt(value);
+    }
+
+    private static Supplier<Integer> appearanceNumber(JTextField field, int minimum, int maximum, String recovery) {
+        Supplier<Integer> parse = () -> {
+            if (field.getText().isBlank()) return null;
+            Integer number = optionalIntegerOrNull(field.getText());
+            if (number == null || number < minimum || number > maximum) {
+                throw new IllegalArgumentException(recovery);
+            }
+            return number;
+        };
+        watchProblem(field, parse);
+        return parse;
+    }
+
+    private static Integer optionalIntegerOrNull(String text) {
+        try {
+            return optionalInteger(text);
+        } catch (NumberFormatException exception) {
+            return null;
+        }
+    }
+
+    private static String blankToNull(String text) {
+        String value = text == null ? "" : text.trim();
+        return value.isEmpty() ? null : value;
+    }
+
+    private static String nullToEmpty(String text) {
+        return text == null ? "" : text;
+    }
+
+    private static Optional<Color> parseColor(String text) {
+        if (text == null || text.isBlank()) {
+            return Optional.empty();
+        }
+        return Optional.of(Color.decode(text));
+    }
+
+    private static String toHex(Color color) {
+        return String.format("#%02X%02X%02X", color.getRed(), color.getGreen(), color.getBlue());
+    }
+
+    private static String colorLabel(String color) {
+        return color == null ? "none" : color;
+    }
+
+    private static String valueLabel(Integer value) {
+        return value == null ? "none" : value.toString();
+    }
+
+    private static final class TerminalVisualPreview extends JComponent {
+        private static final long serialVersionUID = 1L;
+        private final transient TerminalPreferences ancestor;
+        private final transient JComboBox<TerminalThemeName> themeBox;
+        private final transient JComboBox<FontRenderingMode> fontRenderingBox;
+        private final transient JTextField borderColorField;
+        private final transient JTextField borderSizeField;
+        private final transient JTextField tintColorField;
+        private final transient JTextField tintStrengthField;
+        private final Color[] sampleColors = { Color.WHITE, Color.BLACK, new Color(25, 80, 180), new Color(180, 40, 40), new Color(40, 140, 80), new Color(230, 190, 50), new Color(130, 80, 170), new Color(50, 160, 170), new Color(130, 130, 130) };
+
+        private TerminalVisualPreview(
+                TerminalPreferences ancestor,
+                JComboBox<TerminalThemeName> themeBox,
+                JComboBox<FontRenderingMode> fontRenderingBox,
+                JTextField borderColorField,
+                JTextField borderSizeField,
+                JTextField tintColorField,
+                JTextField tintStrengthField
+        ) {
+            this.ancestor = ancestor;
+            this.themeBox = themeBox;
+            this.fontRenderingBox = fontRenderingBox;
+            this.borderColorField = borderColorField;
+            this.borderSizeField = borderSizeField;
+            this.tintColorField = tintColorField;
+            this.tintStrengthField = tintStrengthField;
+            setPreferredSize(new Dimension(240, 96));
+        }
+
+        @Override
+        protected void paintComponent(Graphics graphics) {
+            Graphics2D graphics2d = (Graphics2D) graphics.create();
+            try {
+                TerminalThemeName themeName = selectedNullable(themeBox);
+                if (themeName == null) {
+                    themeName = ancestor.theme();
+                }
+                TerminalTheme theme = themeName == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
+                FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
+                if (fontRenderingMode == null) {
+                    fontRenderingMode = ancestor.fontRenderingMode();
+                }
+                Font font = getFont();
+                Color borderColor = parseColor(borderColorField.getText()).or(() -> parseColor(ancestor.borderColor()))
+                                                                          .orElse(null);
+                int borderSize = Optional.ofNullable(optionalIntegerOrNull(borderSizeField.getText()))
+                                         .orElse(Optional.ofNullable(ancestor.borderSize())
+                                                         .orElse(0));
+                if (borderColor == null) {
+                    borderSize = 0;
+                }
+                Color tint = parseColor(tintColorField.getText()).or(() -> parseColor(ancestor.tintColor()))
+                                                                 .orElse(null);
+                int strength = Optional.ofNullable(optionalIntegerOrNull(tintStrengthField.getText()))
+                                       .orElse(Optional.ofNullable(ancestor.tintStrength())
+                                                       .orElse(0));
+                final int clampedStrength = Math.clamp(strength, 0, 100);
+                final long roundedAlpha = Math.round(90.0 * clampedStrength / 100.0);
+                int alpha = Math.clamp((int) roundedAlpha, 0, 90);
+
+                graphics2d.setColor(theme.background());
+                graphics2d.fillRect(0, 0, getWidth(), getHeight());
+                if (borderSize > 0) {
+                    graphics2d.setColor(borderColor);
+                    graphics2d.fillRect(0, 0, getWidth(), borderSize);
+                    final int bottomBorderY = Math.max(0, getHeight() - borderSize);
+                    graphics2d.fillRect(0, bottomBorderY, getWidth(), borderSize);
+                    graphics2d.fillRect(0, 0, borderSize, getHeight());
+                    final int rightBorderX = Math.max(0, getWidth() - borderSize);
+                    graphics2d.fillRect(rightBorderX, 0, borderSize, getHeight());
+                }
+
+                int innerX = borderSize + 6;
+                int innerY = borderSize + 6;
+                final int preferredInnerWidth = getWidth() - borderSize * 2 - 12;
+                int innerWidth = Math.max(1, preferredInnerWidth);
+                final int preferredInnerHeight = getHeight() - borderSize * 2 - 12;
+                int innerHeight = Math.max(1, preferredInnerHeight);
+                int gap = 3;
+                final int minimumGridWidth = Math.max(42, innerWidth / 3);
+                int gridWidth = Math.min(78, minimumGridWidth);
+                int cellWidth = Math.max(1, (gridWidth - gap * 4) / 3);
+                int cellHeight = Math.max(1, (innerHeight - gap * 4) / 3);
+                for (int index = 0; index < sampleColors.length; index++) {
+                    int column = index % 3;
+                    int row = index / 3;
+                    int x = innerX + gap + column * (cellWidth + gap);
+                    int y = innerY + gap + row * (cellHeight + gap);
+                    graphics2d.setColor(sampleColors[index]);
+                    graphics2d.fillRect(x, y, cellWidth, cellHeight);
+                    if (tint != null && alpha > 0) {
+                        final int tintRed = tint.getRed();
+                        final int tintGreen = tint.getGreen();
+                        final int tintBlue = tint.getBlue();
+                        final Color tintedCellColor = new Color(tintRed, tintGreen, tintBlue, alpha);
+                        graphics2d.setColor(tintedCellColor);
+                        graphics2d.fillRect(x, y, cellWidth, cellHeight);
+                    }
+                    graphics2d.setColor(new Color(80, 80, 80));
+                    graphics2d.drawRect(x, y, cellWidth, cellHeight);
+                }
+
+                int textX = innerX + gridWidth + 12;
+                final int previewFontSize = Math.clamp(font.getSize(), 9, 22);
+                graphics2d.setFont(font.deriveFont((float) previewFontSize));
+                applyFontRendering(graphics2d, fontRenderingMode);
+                graphics2d.setColor(theme.foreground());
+                graphics2d.drawString("user@prod:~$ tail -f app.log", textX, innerY + 22);
+                graphics2d.drawString("WARN deploy window active", textX, innerY + 44);
+                graphics2d.drawString("OK   service healthy", textX, innerY + 66);
+                if (tint != null && alpha > 0) {
+                    final int tintRed = tint.getRed();
+                    final int tintGreen = tint.getGreen();
+                    final int tintBlue = tint.getBlue();
+                    final Color overlayColor = new Color(tintRed, tintGreen, tintBlue, alpha);
+                    graphics2d.setColor(overlayColor);
+                    final int overlayWidth = Math.max(0, getWidth() - borderSize * 2);
+                    final int overlayHeight = Math.max(0, getHeight() - borderSize * 2);
+                    graphics2d.fillRect(borderSize, borderSize, overlayWidth, overlayHeight);
+                }
+            } finally {
+                graphics2d.dispose();
+            }
+        }
+
+        private void applyFontRendering(Graphics2D graphics, FontRenderingMode fontRenderingMode) {
+            switch (fontRenderingMode) {
+                case NORMAL -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_OFF);
+                case ANTIALIAS -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                case CLEAR_TYPE -> graphics.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_LCD_HRGB);
+            }
+        }
+    }
+}

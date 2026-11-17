@@ -136,7 +136,7 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
     private void watch(JComponent field) {
         switch (field) {
             case JTextComponent text -> text.getDocument().addDocumentListener(
-                    (MainWindowConfigurationPanelFactory.SimpleDocumentListener) this::changed);
+                    (ConfigurationFormFields.SimpleDocumentListener) this::changed);
             case JComboBox<?> box -> box.addItemListener(event -> changed());
             case AbstractButton button -> button.addItemListener(event -> changed());
             case ForwardingRulesEditor rules -> rules.addChangeListener(this::changed);
