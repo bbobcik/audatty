@@ -1,0 +1,52 @@
+package cz.auderis.audatty.app.gui.config;
+
+import net.miginfocom.swing.MigLayout;
+
+import javax.swing.JButton;
+import javax.swing.JCheckBox;
+import javax.swing.JLabel;
+import javax.swing.JPanel;
+import javax.swing.JSeparator;
+import javax.swing.JSpinner;
+import javax.swing.Scrollable;
+import java.awt.Dimension;
+import java.awt.Font;
+import java.awt.Rectangle;
+
+/** Keeps the SSH form fitted to the settings viewport while allowing vertical scrolling. */
+final class SshProfilePanel extends JPanel implements Scrollable {
+    SshProfilePanel(JCheckBox keepalive, JSpinner interval, ForwardingRulesEditor forwarding,
+                    JButton sftp, JButton route) {
+        super(new MigLayout("insets 10 18 16 18, fillx", "[0,grow,fill]"));
+        setOpaque(false);
+
+        heading("Keepalive", 0);
+        add(keepalive, "left, wrap");
+        var seconds = new JLabel("Interval (seconds)");
+        seconds.setLabelFor(interval);
+        add(seconds, "split 2, left, gapright 8");
+        add(interval, "left, width 84!, wrap");
+
+        heading("Port forwarding", 14);
+        add(forwarding, "growx, wrap");
+
+        heading("Connection tools", 14);
+        add(sftp, "split 2, left");
+        add(route, "left, wrap");
+    }
+
+    private void heading(String title, int gapAbove) {
+        var heading = new JLabel(title);
+        heading.setFont(heading.getFont().deriveFont(Font.BOLD));
+        add(heading, "split 2, left, gapright 8, gaptop " + gapAbove);
+        add(new JSeparator(), "growx, gaptop " + gapAbove + ", wrap 5");
+    }
+
+    @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+    @Override public boolean getScrollableTracksViewportWidth() { return true; }
+    @Override public boolean getScrollableTracksViewportHeight() { return false; }
+    @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 16; }
+    @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+        return Math.max(16, visible.height - 16);
+    }
+}

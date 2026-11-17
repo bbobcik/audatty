@@ -1718,8 +1718,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     /**
-     * Surfaces a port-forwarding rule that could not be started as a
-     * non-fatal diagnostic for that rule.
+     * Tracks a failed forwarding rule and shows a warning when its startup policy requests one.
      */
     private void recordForwardingFailure(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
         final Map<String, String> attributes = event.attributes();
@@ -1729,12 +1728,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         final String rule = attributes.getOrDefault("rule", "");
         failedForwardingRules.add(rule);
+        if ("false".equals(attributes.get("showWarning"))) return;
         SwingUtilities.invokeLater(() -> {
             if (attempt == currentAttempt) {
                 if (!attempt.automaticResume) {
                     reportDiagnostic(new UserDiagnostic(
                             "Port Forwarding Failure",
-                            "Forwarding rule '" + rule + "' could not be started: " + attributes.getOrDefault("detail", "")));
+                            "Forwarding rule '" + rule + "' could not start. " + attributes.getOrDefault("guidance", "")));
                 }
             }
         });

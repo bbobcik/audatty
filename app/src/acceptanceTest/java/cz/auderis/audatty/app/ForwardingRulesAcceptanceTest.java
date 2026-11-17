@@ -4,19 +4,23 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import cz.auderis.audatty.settings.PortForwardingKind;
+import cz.auderis.audatty.settings.PortForwardingRule.StartupFailurePolicy;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.AbstractButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JLabel;
+import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTabbedPane;
 import javax.swing.JTextField;
+import javax.swing.SwingUtilities;
 import java.awt.Component;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -26,6 +30,30 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ForwardingRulesAcceptanceTest {
     @TempDir Path home;
+
+    @ParameterizedTest
+    @ValueSource(ints = {820, 1100, 1500})
+    void shouldAlignSectionsAndFitTheForwardingTableToAvailableWidth(int width) throws Exception {
+        try (var app = openNetworkSettings()) {
+            edt(() -> {
+                app.frame.setSize(width, 680);
+                app.frame.validate();
+                var tablePane = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, ruleTable(app));
+                var pagePane = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, tablePane);
+                var page = pagePane.getViewport().getView();
+                assertThat(page.getWidth()).isEqualTo(pagePane.getViewport().getExtentSize().width);
+                assertThat(pagePane.getHorizontalScrollBar().isVisible()).isFalse();
+                var table = SwingUtilities.convertRectangle(tablePane.getParent(), tablePane.getBounds(), page);
+                assertThat(page.getWidth() - table.x - table.width).isBetween(12, 28);
+                var add = button(page, "Add Rule…");
+                var sftp = button(page, "Open SFTP…");
+                var keepalive = button(page, "Enable SSH keepalive");
+                assertThat(SwingUtilities.convertPoint(add.getParent(), add.getLocation(), page).x).isEqualTo(table.x);
+                assertThat(SwingUtilities.convertPoint(sftp.getParent(), sftp.getLocation(), page).x).isEqualTo(table.x);
+                assertThat(SwingUtilities.convertPoint(keepalive.getParent(), keepalive.getLocation(), page).x).isEqualTo(table.x);
+            });
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({"LOCAL, 8080, true", "REMOTE, 8080, true", "DYNAMIC, 1080, false"})
@@ -43,6 +71,10 @@ class ForwardingRulesAcceptanceTest {
                 var destination = field(dialog, "Destination host", JTextField.class);
                 assertThat(destination.isShowing()).isEqualTo(hasDestination);
                 if (hasDestination) assertThat(destination.getText()).isEqualTo("127.0.0.1");
+                var policy = field(dialog, "If rule cannot start", JComboBox.class);
+                assertThat(policy.getItemCount()).isEqualTo(4);
+                assertThat(policy.getSelectedItem()).isEqualTo(StartupFailurePolicy.CONTINUE_WITH_WARNING);
+                policy.setSelectedItem(StartupFailurePolicy.REUSE_EXISTING);
                 field(dialog, "Name", JTextField.class).setText("Rule with spaces");
             });
             app.answer(dialog, "Add Rule");
@@ -54,11 +86,12 @@ class ForwardingRulesAcceptanceTest {
                 assertThat(rule.kind()).isEqualTo(kind);
                 assertThat(rule.name()).isEqualTo("Rule with spaces");
                 assertThat(rule.enabled()).isTrue();
+                assertThat(rule.startupFailurePolicy()).isEqualTo(StartupFailurePolicy.REUSE_EXISTING);
                 assertThat(rule.bindPort()).isEqualTo(Integer.parseInt(listenPort));
                 assertThat(rule.targetHost()).isEqualTo(hasDestination ? "127.0.0.1" : "");
                 assertThat(rule.targetPort()).isEqualTo(hasDestination ? 80 : 0);
             });
-            assertThat(Files.readString(app.settingsFile)).contains(rules.getFirst().id());
+            assertThat(Files.readString(app.settingsFile)).contains(rules.getFirst().id(), "REUSE_EXISTING");
         }
     }
 

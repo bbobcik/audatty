@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshAuthenticationException;
 import cz.auderis.audatty.ssh.SshConnectionConfigurationException;
+import cz.auderis.audatty.ssh.SshForwardingStartupException;
 import cz.auderis.audatty.ssh.SshRouteException;
 
 import java.io.IOException;
@@ -39,6 +40,10 @@ public final class UserDiagnosticMapper {
         }
         if (root instanceof SshConnectionConfigurationException configuration) {
             return UserDiagnostic.safe("SSH Configuration", configuration.getMessage());
+        }
+        if (root instanceof SshForwardingStartupException forwarding) {
+            return new UserDiagnostic("Port Forwarding Failure", "Forwarding rule '" + forwarding.ruleName() + "'. "
+                    + forwarding.getMessage(), forwarding.getMessage());
         }
         String detail = root.getMessage() == null || root.getMessage()
                                                          .isBlank()

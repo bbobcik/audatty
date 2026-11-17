@@ -5,6 +5,7 @@ import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
 import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
+import cz.auderis.audatty.ssh.SshPortForwardingRule.StartupFailurePolicy;
 import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
 import cz.auderis.audatty.ssh.probe.SshProbeDefinition;
 import cz.auderis.audatty.ssh.probe.SshProbeStatus;
@@ -141,6 +142,86 @@ class SshPurposeConnectionTest {
                 assertThat(rebound.isBound()).isTrue();
             }
         }
+    }
+
+    @ParameterizedTest
+    @EnumSource(StartupFailurePolicy.class)
+    void forwardingStartupPolicyHandlesAnOccupiedPort(StartupFailurePolicy policy) throws Exception {
+        try (var fixture = new Fixture(); var occupied = listenOnLoopback(0); var first = listenOnLoopback(0)) {
+            int firstPort = first.getLocalPort();
+            first.close();
+            var connector = new ApacheMinaSshShellSessionConnector(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            var parameters = forwardingParameters(fixture, List.of(
+                    new SshPortForwardingRule("first", SshPortForwardingKind.DYNAMIC, true, HOST, firstPort, "", 0),
+                    new SshPortForwardingRule("occupied", SshPortForwardingKind.DYNAMIC, true,
+                            HOST, occupied.getLocalPort(), "", 0, policy)));
+            var events = new java.util.concurrent.CopyOnWriteArrayList<SshShellSessionEvent>();
+            var size = new TerminalSize(80, 24);
+            if (policy == StartupFailurePolicy.ABORT_CONNECTION) {
+                assertThatThrownBy(() -> connector.connect(parameters, size, events::add))
+                        .isInstanceOfSatisfying(SshForwardingStartupException.class, failure -> {
+                            assertThat(failure.ruleName()).isEqualTo("occupied");
+                            assertThat(failure.getMessage()).contains("SSH connection was aborted", "listen port");
+                        });
+                assertThat(events).noneMatch(event -> "SHELL_CHANNEL_OPENING".equals(event.message()));
+                assertThat(fixture.transportClosed.await(5, SECONDS)).isTrue();
+            } else {
+                try (var session = connector.connect(parameters, size, events::add)) {
+                    assertThat(session.state()).isEqualTo(SshConnectionState.CONNECTED);
+                    assertThat(events).filteredOn(event -> SshShellSessionEvent.PORT_FORWARDING_STEP.equals(event.message()))
+                            .singleElement().satisfies(event -> assertThat(event.attributes())
+                                    .containsEntry("status", "FAILED")
+                                    .containsEntry("detail", "LISTEN_ADDRESS_UNAVAILABLE")
+                                    .containsEntry("showWarning", Boolean.toString(policy != StartupFailurePolicy.CONTINUE_SILENTLY)));
+                    assertThatThrownBy(() -> listenOnLoopback(firstPort)).isInstanceOf(IOException.class);
+                }
+            }
+            try (var released = listenOnLoopback(firstPort)) {
+                assertThat(released.isBound()).isTrue();
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, true", "true, false", "false, true", "false, false"})
+    void forwardingReuseRequiresMatchingAudattyListener(boolean namedOwner, boolean matchingTarget) throws Exception {
+        try (var fixture = new Fixture(); var reserve = listenOnLoopback(0)) {
+            int port = reserve.getLocalPort();
+            reserve.close();
+            var registry = new SshForwardingRegistry();
+            var trust = new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE);
+            var setup = new ApacheMinaSshConnectionSetup(fixture.clients, trust);
+            var connector = new ApacheMinaSshShellSessionConnector(fixture.clients, trust, registry);
+            var original = new SshPortForwardingRule("original", SshPortForwardingKind.LOCAL, true, HOST, port, HOST, 80);
+            var requested = new SshPortForwardingRule("requested", original.kind(), true, HOST, port, HOST,
+                    matchingTarget ? 80 : 81, StartupFailurePolicy.REUSE_EXISTING);
+            var size = new TerminalSize(80, 24);
+            var events = new java.util.concurrent.CopyOnWriteArrayList<SshShellSessionEvent>();
+            try (AutoCloseable owner = namedOwner ? setup.openForwarding(fixture.parameters, original, registry)
+                    : connector.connect(forwardingParameters(fixture, List.of(original)), size, _ -> {})) {
+                try (var borrower = connector.connect(forwardingParameters(fixture, List.of(requested)), size, events::add)) {
+                    assertThat(borrower.state()).isEqualTo(SshConnectionState.CONNECTED);
+                    assertThat(events).filteredOn(event -> SshShellSessionEvent.PORT_FORWARDING_STEP.equals(event.message()))
+                            .singleElement().satisfies(event -> assertThat(event.attributes())
+                                    .containsEntry("status", matchingTarget ? "REUSED" : "FAILED"));
+                }
+                assertThatThrownBy(() -> listenOnLoopback(port)).isInstanceOf(IOException.class);
+            }
+            try (var released = listenOnLoopback(port)) {
+                assertThat(released.isBound()).isTrue();
+            }
+        }
+    }
+
+    private static ServerSocket listenOnLoopback(int port) throws IOException {
+        return new ServerSocket(port, 1, InetAddress.getByName(HOST));
+    }
+
+    private static SshConnectionParameters forwardingParameters(Fixture fixture, List<SshPortForwardingRule> rules) {
+        var login = fixture.parameters;
+        return new SshConnectionParameters(login.host(), login.port(), login.username(), login.authentication(),
+                login.antiIdlePolicy(), login.keepalivePolicy(), rules);
     }
 
     @ParameterizedTest

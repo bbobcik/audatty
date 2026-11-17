@@ -432,24 +432,16 @@ public final class MainWindowConfigurationPanelFactory {
     ) {
         SshKeepaliveSettings keepalive = server.profile()
                                                .keepaliveSettings();
-        JCheckBox keepaliveEnabledBox = new JCheckBox();
+        JCheckBox keepaliveEnabledBox = new JCheckBox("Enable SSH keepalive");
         keepaliveEnabledBox.setSelected(keepalive.enabled());
         JSpinner keepaliveIntervalSpinner = new JSpinner(new SpinnerNumberModel(keepalive.intervalSeconds(), 1, 86_400, 30));
         var forwardingRules = new ForwardingRulesEditor(server.profile().portForwardingRules());
 
-        JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
-        panel.add(new JLabel("SSH keepalive"), "");
-        panel.add(keepaliveEnabledBox, "growx, wrap");
-        panel.add(new JLabel("Keepalive interval seconds"), "");
-        panel.add(keepaliveIntervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Forwarding rules"), "span, gaptop 10, wrap");
-        panel.add(forwardingRules, "span, growx, wmin 0, wrap");
         var sftp = new JButton("Open SFTP…");
         sftp.addActionListener(event -> controller.openSftpTransfer(frame, server));
         var route = new JButton("Open via Route…");
         route.addActionListener(event -> controller.reviewSshRoute(frame, server));
-        panel.add(sftp, "skip, split 2, left, gaptop 10");
-        panel.add(route, "left, wrap");
+        var panel = new SshProfilePanel(keepaliveEnabledBox, keepaliveIntervalSpinner, forwardingRules, sftp, route);
         model.registerDraft(tabId, () -> {
             var keepaliveSettings = new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(),
                     spinnerValue(keepaliveIntervalSpinner, "Enter an SSH keepalive interval from 1 to 86400 seconds."));

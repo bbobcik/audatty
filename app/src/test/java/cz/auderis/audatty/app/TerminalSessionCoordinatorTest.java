@@ -1582,11 +1582,15 @@ class TerminalSessionCoordinatorTest {
         assertThat(coordinator.sendMcpText("x", () -> true)).isFalse();
     }
 
-    @Test
-    void shouldReportFailedForwardingRuleWithoutFailingConnection() throws InterruptedException {
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHonorForwardingWarningPreferenceWithoutFailingConnection(boolean showWarning) throws InterruptedException {
         // Given
         FakeConnector connector = new FakeConnector();
-        connector.failingForwardingRule = "broken";
+        var failure = SshShellSessionEvent.portForwardingFailed("broken", new java.net.BindException("in use"));
+        var failureAttributes = new java.util.HashMap<>(failure.attributes());
+        failureAttributes.put("showWarning", Boolean.toString(showWarning));
+        connector.forwardingFailure = new SshShellSessionEvent(failure.type(), failure.bytes(), failure.message(), failureAttributes);
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10));
         TerminalSessionCoordinator coordinator = new TerminalSessionCoordinator(panel, connector);
         List<UserDiagnostic> diagnostics = java.util.Collections.synchronizedList(new ArrayList<>());
@@ -1605,17 +1609,16 @@ class TerminalSessionCoordinatorTest {
         // When
         coordinator.connect(parameters);
         awaitConnection(connector, coordinator);
-        awaitCondition(() -> !diagnostics.isEmpty());
+        if (showWarning) awaitCondition(() -> !diagnostics.isEmpty());
 
         // Then
         assertThat(coordinator.canDisconnect()).isTrue();
-        assertThat(diagnostics).singleElement()
-                               .satisfies(diagnostic -> {
-                                   assertThat(diagnostic.title()).isEqualTo("Port Forwarding Failure");
-                                   assertThat(diagnostic.message()).contains("broken")
-                                                                   .contains("BindException")
-                                                                   .doesNotContain("target");
-                               });
+        assertThat(diagnostics).hasSize(showWarning ? 1 : 0);
+        if (showWarning) {
+            var diagnostic = diagnostics.getFirst();
+            assertThat(diagnostic.title()).isEqualTo("Port Forwarding Failure");
+            assertThat(diagnostic.message()).contains("broken", "listen port").doesNotContain("target", "in use");
+        }
         assertThat(coordinator.semanticStateSource()
                               .snapshot()
                               .recentLocalActivities())
@@ -1634,7 +1637,7 @@ class TerminalSessionCoordinatorTest {
         private FakeSession session;
         private TerminalSize initialSize;
         private SshShellSessionListener listener;
-        private String failingForwardingRule;
+        private SshShellSessionEvent forwardingFailure;
         private volatile int connectCount;
 
         @Override
@@ -1647,8 +1650,8 @@ class TerminalSessionCoordinatorTest {
             this.listener = listener;
             connectCount++;
             session = new FakeSession();
-            if (failingForwardingRule != null) {
-                listener.onEvent(SshShellSessionEvent.portForwardingFailed(failingForwardingRule, new java.net.BindException("in use")));
+            if (forwardingFailure != null) {
+                listener.onEvent(forwardingFailure);
             }
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
             connected.countDown();

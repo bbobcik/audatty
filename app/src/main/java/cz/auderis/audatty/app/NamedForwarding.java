@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.ApacheMinaSshConnectionSetup;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshForwardingRegistry;
 import cz.auderis.audatty.ssh.SshPortForwardingRule;
 import lombok.extern.slf4j.Slf4j;
 
@@ -28,11 +29,14 @@ final class NamedForwarding {
     private static final int MAX_TUNNELS = 24;
     private final LinkedHashMap<Key, Running> entries = new LinkedHashMap<>();
     private final ApacheMinaSshConnectionSetup ssh;
+    private final SshForwardingRegistry forwarding;
     private boolean closed;
 
     @com.google.inject.Inject
-    NamedForwarding(cz.auderis.audatty.ssh.SshClientFactory factory, cz.auderis.audatty.ssh.hostkey.HostKeyPolicy trust) {
+    NamedForwarding(cz.auderis.audatty.ssh.SshClientFactory factory, cz.auderis.audatty.ssh.hostkey.HostKeyPolicy trust,
+                    SshForwardingRegistry forwarding) {
         ssh = new ApacheMinaSshConnectionSetup(factory, trust);
+        this.forwarding = forwarding;
     }
 
     private static final class Running {
@@ -75,7 +79,7 @@ final class NamedForwarding {
     @SuppressWarnings("try")
     private void run(Key key, SshConnectionParameters parameters, Running task) {
         String reason = "";
-        try (var lease = ssh.openForwarding(parameters, key.rule())) {
+        try (var lease = ssh.openForwarding(parameters, key.rule(), forwarding)) {
             task.lease = lease;
             SwingUtilities.invokeLater(() -> {
                 if (entries.get(key) == task && task.state == State.STARTING) {

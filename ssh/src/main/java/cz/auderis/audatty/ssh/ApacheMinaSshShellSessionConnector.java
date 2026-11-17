@@ -7,14 +7,15 @@ import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
 import org.apache.sshd.common.session.SessionHeartbeatController;
-import org.apache.sshd.common.util.net.SshdSocketAddress;
 
 import com.google.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InterruptedIOException;
 import java.io.OutputStream;
+import java.net.SocketTimeoutException;
 import java.time.Duration;
 import java.util.List;
 import java.util.ArrayList;
@@ -35,11 +36,17 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     private static final Duration OPEN_TIMEOUT = Duration.ofSeconds(15);
 
     private final ApacheMinaSshConnectionSetup connections;
+    private final SshForwardingRegistry forwarding;
     private final SshTerminalIdentity terminalIdentity;
 
-    @Inject
     public ApacheMinaSshShellSessionConnector(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy) {
-        this(clientFactory::createClient, hostKeyPolicy, SshTerminalIdentity.conservativeDefault());
+        this(clientFactory, hostKeyPolicy, new SshForwardingRegistry());
+    }
+
+    @Inject
+    public ApacheMinaSshShellSessionConnector(SshClientFactory clientFactory, HostKeyPolicy hostKeyPolicy,
+                                              SshForwardingRegistry forwarding) {
+        this(clientFactory::createClient, hostKeyPolicy, SshTerminalIdentity.conservativeDefault(), forwarding);
     }
 
     ApacheMinaSshShellSessionConnector(
@@ -55,8 +62,14 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             HostKeyPolicy hostKeyPolicy,
             SshTerminalIdentity terminalIdentity
     ) {
+        this(clientFactory, hostKeyPolicy, terminalIdentity, new SshForwardingRegistry());
+    }
+
+    private ApacheMinaSshShellSessionConnector(Supplier<SshClient> clientFactory, HostKeyPolicy hostKeyPolicy,
+                                               SshTerminalIdentity terminalIdentity, SshForwardingRegistry forwarding) {
         this.connections = new ApacheMinaSshConnectionSetup(clientFactory, hostKeyPolicy);
         this.terminalIdentity = Objects.requireNonNullElseGet(terminalIdentity, SshTerminalIdentity::conservativeDefault);
+        this.forwarding = forwarding;
     }
 
     /**
@@ -119,7 +132,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 }
             });
             ClientSession session = transport.session();
-            startPortForwarding(session, parameters.portForwardingRules(), listener, forwardingTrackers);
+            startPortForwarding(transport, parameters.portForwardingRules(), listener, forwardingTrackers);
             ApacheMinaSshConnectionSetup.checkInterrupted();
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
@@ -186,49 +199,46 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         return resources.toArray(AutoCloseable[]::new);
     }
 
-    /**
-     * Starts enabled port-forwarding rules.
-     * A rule that cannot be started (for example because its bind port is in
-     * use) is reported through the listener and skipped; the shell connection
-     * continues with the remaining rules.
-     */
-    static List<AutoCloseable> startPortForwarding(
-            ClientSession session,
-            List<SshPortForwardingRule> rules,
-            SshShellSessionListener listener
-    ) {
-        List<AutoCloseable> trackers = new ArrayList<>();
-        startPortForwarding(session, rules, listener, trackers);
-        return List.copyOf(trackers);
+    private void startPortForwarding(ApacheMinaSshTransport transport, List<SshPortForwardingRule> rules,
+                                     SshShellSessionListener listener, List<AutoCloseable> trackers) throws IOException {
+        for (SshPortForwardingRule rule : rules) {
+            ApacheMinaSshConnectionSetup.checkInterrupted();
+            if (!rule.enabled() || reuseForwarding(transport, rule, listener)) continue;
+            try {
+                trackers.add(forwarding.start(transport, rule));
+            } catch (IOException | RuntimeException failure) {
+                if (failure instanceof InterruptedIOException interrupted && !(interrupted instanceof SocketTimeoutException)) {
+                    throw interrupted;
+                }
+                ApacheMinaSshConnectionSetup.checkInterrupted();
+                if (reuseForwarding(transport, rule, listener)) continue;
+                handleForwardingFailure(rule, failure, listener);
+            }
+        }
+        if (!trackers.isEmpty()) log.info("Started {} SSH port forwarding rule(s)", trackers.size());
     }
 
-    private static void startPortForwarding(ClientSession session, List<SshPortForwardingRule> rules,
-                                            SshShellSessionListener listener, List<AutoCloseable> trackers) {
-        if (rules == null || rules.isEmpty()) {
-            log.debug("No SSH port forwarding rules configured for session");
-            return;
+    private boolean reuseForwarding(ApacheMinaSshTransport transport, SshPortForwardingRule rule,
+                                    SshShellSessionListener listener) {
+        if (rule.startupFailurePolicy() != SshPortForwardingRule.StartupFailurePolicy.REUSE_EXISTING
+                || !forwarding.hasMatchingListener(transport.binding(), rule)) return false;
+        log.info("Reusing an active Audatty forwarding listener kind={}", rule.kind());
+        listener.onEvent(SshShellSessionEvent.connectionStep(SshShellSessionEvent.PORT_FORWARDING_STEP, "REUSED", ""));
+        return true;
+    }
+
+    private static void handleForwardingFailure(SshPortForwardingRule rule, Exception failure,
+                                                SshShellSessionListener listener) throws SshForwardingStartupException {
+        var reason = SshForwardingStartupException.Reason.from(failure);
+        var policy = rule.startupFailurePolicy();
+        if (policy == SshPortForwardingRule.StartupFailurePolicy.ABORT_CONNECTION) {
+            var aborted = new SshForwardingStartupException(rule.name(), reason);
+            log.warn("SSH port forwarding startup failed kind={} reason={}. {}", rule.kind(), reason, aborted.getMessage());
+            throw aborted;
         }
-        for (SshPortForwardingRule rule : rules) {
-            if (!rule.enabled()) {
-                log.debug("Skipping disabled SSH port forwarding rule name={} kind={}", rule.name(), rule.kind());
-                continue;
-            }
-            log.info(
-                    "Starting SSH port forwarding rule name={} kind={} bind={}:{} target={}:{}",
-                    rule.name(),
-                    rule.kind(),
-                    rule.bindHost(),
-                    rule.bindPort(),
-                    rule.targetHost(),
-                    rule.targetPort());
-            try {
-                trackers.add(startPortForwardingRule(session, rule));
-            } catch (IOException | RuntimeException exception) {
-                log.warn("SSH port forwarding rule could not be started name={} kind={}", rule.name(), rule.kind(), exception);
-                listener.onEvent(SshShellSessionEvent.portForwardingFailed(rule.name(), exception));
-            }
-        }
-        log.info("Started {} SSH port forwarding rule(s)", trackers.size());
+        log.warn("SSH port forwarding startup failed kind={} policy={} reason={}. {}", rule.kind(), policy, reason, reason.guidance());
+        listener.onEvent(SshShellSessionEvent.portForwardingFailed(rule.name(), reason,
+                policy != SshPortForwardingRule.StartupFailurePolicy.CONTINUE_SILENTLY));
     }
 
     /**
@@ -240,22 +250,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         pty.setPtyColumns(size.columns());
         pty.setPtyLines(size.rows());
         return pty;
-    }
-
-    /**
-     * Coordinates the start port forwarding rule helper behavior for the surrounding workflow.
-     */
-    static AutoCloseable startPortForwardingRule(ClientSession session, SshPortForwardingRule rule) throws IOException {
-        SshdSocketAddress bindAddress = new SshdSocketAddress(rule.bindHost(), rule.bindPort());
-        return switch (rule.kind()) {
-            case LOCAL -> session.createLocalPortForwardingTracker(
-                    bindAddress,
-                    new SshdSocketAddress(rule.targetHost(), rule.targetPort()));
-            case REMOTE -> session.createRemotePortForwardingTracker(
-                    bindAddress,
-                    new SshdSocketAddress(rule.targetHost(), rule.targetPort()));
-            case DYNAMIC -> session.createDynamicPortForwardingTracker(bindAddress);
-        };
     }
 
     /**

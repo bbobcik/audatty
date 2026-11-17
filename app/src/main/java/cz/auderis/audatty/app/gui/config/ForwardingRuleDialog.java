@@ -4,6 +4,7 @@ import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.PortForwardingKind;
 import cz.auderis.audatty.settings.PortForwardingRule;
+import cz.auderis.audatty.settings.PortForwardingRule.StartupFailurePolicy;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.DefaultListCellRenderer;
@@ -34,6 +35,7 @@ final class ForwardingRuleDialog {
     private final JTextField listenPort = new JTextField(8);
     private final JTextField destinationHost = new JTextField(24);
     private final JTextField destinationPort = new JTextField(8);
+    private final JComboBox<StartupFailurePolicy> failurePolicy = new JComboBox<>(StartupFailurePolicy.values());
     private final JTextArea help = new JTextArea(3, 42);
     private final JLabel feedback = new JLabel(" ");
     private final PortForwardingRule initial;
@@ -60,6 +62,21 @@ final class ForwardingRuleDialog {
         boolean hasDestination = initial != null && initial.kind() != PortForwardingKind.DYNAMIC;
         destinationHost.setText(hasDestination ? initial.targetHost() : LOOPBACK);
         destinationPort.setText(hasDestination ? Integer.toString(initial.targetPort()) : "80");
+        failurePolicy.setSelectedItem(initial == null ? StartupFailurePolicy.CONTINUE_WITH_WARNING : initial.startupFailurePolicy());
+        failurePolicy.setRenderer(new DefaultListCellRenderer() {
+            @Override
+            public Component getListCellRendererComponent(JList<?> list, Object value, int index,
+                                                          boolean selected, boolean focused) {
+                String label = switch ((StartupFailurePolicy) value) {
+                    case CONTINUE_WITH_WARNING -> "Continue with warning";
+                    case CONTINUE_SILENTLY -> "Continue silently";
+                    case REUSE_EXISTING -> "Reuse existing tunnel";
+                    case ABORT_CONNECTION -> "Abort SSH connection";
+                    case null -> "";
+                };
+                return super.getListCellRendererComponent(list, label, index, selected, focused);
+            }
+        });
 
         addField("Name", name);
         addField("Type", type);
@@ -68,6 +85,9 @@ final class ForwardingRuleDialog {
         addField("Listen port", listenPort);
         var hostLabel = addField("Destination host", destinationHost);
         var portLabel = addField("Destination port", destinationPort);
+        addField("If rule cannot start", failurePolicy);
+        updatePolicyHelp();
+        failurePolicy.addActionListener(event -> updatePolicyHelp());
         help.setEditable(false);
         help.setOpaque(false);
         help.setLineWrap(true);
@@ -145,7 +165,20 @@ final class ForwardingRuleDialog {
         return new PortForwardingRule(initial == null ? null : initial.id(), name.getText().strip(), kind,
                 enabled.isSelected(), listenHost.getText().strip(), readPort(listenPort, "listen"),
                 fixedDestination ? destinationHost.getText().strip() : "",
-                fixedDestination ? readPort(destinationPort, "destination") : 0);
+                fixedDestination ? readPort(destinationPort, "destination") : 0,
+                (StartupFailurePolicy) failurePolicy.getSelectedItem());
+    }
+
+    private void updatePolicyHelp() {
+        String description = switch ((StartupFailurePolicy) failurePolicy.getSelectedItem()) {
+            case CONTINUE_WITH_WARNING -> "Open the SSH session and show a warning about the rule.";
+            case CONTINUE_SILENTLY -> "Open the SSH session and record the failure in the application log.";
+            case REUSE_EXISTING -> "Use a matching tunnel already owned by Audatty. If startup fails and none matches, show a warning.";
+            case ABORT_CONNECTION -> "End the SSH connection if the forwarding listener cannot start.";
+            case null -> "";
+        };
+        failurePolicy.setToolTipText(description);
+        failurePolicy.getAccessibleContext().setAccessibleDescription(description);
     }
 
     private static int readPort(JTextField field, String label) {

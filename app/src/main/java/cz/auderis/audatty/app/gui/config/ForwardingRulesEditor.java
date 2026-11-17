@@ -10,6 +10,7 @@ import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.JTextArea;
 import javax.swing.ListSelectionModel;
+import javax.swing.UIManager;
 import javax.swing.table.AbstractTableModel;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.Dimension;
@@ -26,7 +27,8 @@ final class ForwardingRulesEditor extends JPanel {
         setOpaque(false);
         setRules(rules);
 
-        var help = new JTextArea("Enabled rules start with new SSH sessions and stop when those sessions close.", 2, 36);
+        var help = new JTextArea("Enabled rules start when you open an SSH session.", 2, 0);
+        help.setFont(UIManager.getFont("Label.font"));
         help.setEditable(false);
         help.setOpaque(false);
         help.setLineWrap(true);
@@ -39,9 +41,10 @@ final class ForwardingRulesEditor extends JPanel {
         table.setDefaultRenderer(String.class, textRenderer);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
-        table.setPreferredScrollableViewportSize(new Dimension(520, table.getRowHeight() * 4));
-        table.getColumnModel().getColumn(2).setPreferredWidth(55);
-        add(new JScrollPane(table), "wmin 0, wrap");
+        table.setPreferredScrollableViewportSize(new Dimension(0, table.getRowHeight() * 4));
+        table.getColumnModel().getColumn(2).setPreferredWidth(52);
+        var scroll = new JScrollPane(table);
+        add(scroll, "wmin 0, growx, wrap 7");
 
         var addRule = new JButton("Add Rule…");
         var editRule = new JButton("Edit Rule…");
@@ -91,7 +94,7 @@ final class ForwardingRulesEditor extends JPanel {
     }
 
     private static final class RulesModel extends AbstractTableModel {
-        private static final List<String> COLUMNS = List.of("Name", "Type", "Enabled", "Listen at", "Destination");
+        private static final List<String> COLUMNS = List.of("Name", "Type", "On", "Listen at", "Destination");
         private final List<PortForwardingRule> rules = new ArrayList<>();
 
         @Override public int getRowCount() { return rules.size(); }
@@ -108,7 +111,7 @@ final class ForwardingRulesEditor extends JPanel {
                 case 2 -> rule.enabled();
                 case 3 -> endpoint(rule.bindHost(), rule.bindPort());
                 case 4 -> rule.kind() == PortForwardingKind.DYNAMIC
-                        ? "Chosen by SOCKS client" : endpoint(rule.targetHost(), rule.targetPort());
+                        ? "SOCKS client" : endpoint(rule.targetHost(), rule.targetPort());
                 default -> throw new IndexOutOfBoundsException(column);
             };
         }

@@ -10,6 +10,7 @@ package cz.auderis.audatty.ssh;
  * @param bindPort   local or remote bind port
  * @param targetHost target host for local or remote forwarding
  * @param targetPort target port for local or remote forwarding
+ * @param startupFailurePolicy action if this rule cannot start with the SSH session
  */
 public record SshPortForwardingRule(
         String name,
@@ -18,10 +19,20 @@ public record SshPortForwardingRule(
         String bindHost,
         int bindPort,
         String targetHost,
-        int targetPort
+        int targetPort,
+        StartupFailurePolicy startupFailurePolicy
 ) {
+    public enum StartupFailurePolicy {
+        CONTINUE_WITH_WARNING, CONTINUE_SILENTLY, REUSE_EXISTING, ABORT_CONNECTION
+    }
+
+    public SshPortForwardingRule(String name, SshPortForwardingKind kind, boolean enabled,
+                                 String bindHost, int bindPort, String targetHost, int targetPort) {
+        this(name, kind, enabled, bindHost, bindPort, targetHost, targetPort, StartupFailurePolicy.CONTINUE_WITH_WARNING);
+    }
 
     public SshPortForwardingRule {
+        java.util.Objects.requireNonNull(startupFailurePolicy);
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException("Port forwarding rule name must be specified");
         }

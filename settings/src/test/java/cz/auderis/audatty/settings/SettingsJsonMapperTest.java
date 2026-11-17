@@ -97,7 +97,8 @@ class SettingsJsonMapperTest {
                         "127.0.0.1",
                         8080,
                         "target.example.test",
-                        80)));
+                        80,
+                        PortForwardingRule.StartupFailurePolicy.REUSE_EXISTING)));
         settings = new ApplicationSettings(
                 settings.applicationName(),
                 settings.lastHost(),
@@ -126,6 +127,15 @@ class SettingsJsonMapperTest {
 
         // Then
         assertThat(restored).isEqualTo(settings);
+    }
+
+    @Test
+    void shouldKeepWarningBehaviorForSavedRulesWithoutAStartupPolicy() throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+        var rule = mapper.readValue("""
+                {"id":"rule-1","name":"SOCKS","kind":"DYNAMIC","enabled":true,"bindHost":"127.0.0.1","bindPort":1080}
+                """, PortForwardingRule.class);
+        assertThat(rule.startupFailurePolicy()).isEqualTo(PortForwardingRule.StartupFailurePolicy.CONTINUE_WITH_WARNING);
     }
 
     /**

@@ -13,6 +13,7 @@ import java.util.UUID;
  * @param bindPort   local or remote bind port
  * @param targetHost target host for local or remote forwarding
  * @param targetPort target port for local or remote forwarding
+ * @param startupFailurePolicy action if forwarding cannot start with the SSH session
  */
 public record PortForwardingRule(
         String id,
@@ -22,10 +23,22 @@ public record PortForwardingRule(
         String bindHost,
         int bindPort,
         String targetHost,
-        int targetPort
+        int targetPort,
+        StartupFailurePolicy startupFailurePolicy
 ) {
+    public enum StartupFailurePolicy {
+        CONTINUE_WITH_WARNING, CONTINUE_SILENTLY, REUSE_EXISTING, ABORT_CONNECTION
+    }
+
+    public PortForwardingRule(String id, String name, PortForwardingKind kind, boolean enabled,
+                              String bindHost, int bindPort, String targetHost, int targetPort) {
+        this(id, name, kind, enabled, bindHost, bindPort, targetHost, targetPort, StartupFailurePolicy.CONTINUE_WITH_WARNING);
+    }
 
     public PortForwardingRule {
+        if (startupFailurePolicy == null) {
+            startupFailurePolicy = StartupFailurePolicy.CONTINUE_WITH_WARNING;
+        }
         if (id == null || id.isBlank()) {
             id = UUID.randomUUID()
                      .toString();

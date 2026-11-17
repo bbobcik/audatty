@@ -88,11 +88,16 @@ public final class ApacheMinaSshConnectionSetup {
     }
 
     public ChannelLease<AutoCloseable> openForwarding(SshConnectionParameters parameters, SshPortForwardingRule rule) throws IOException {
+        return openForwarding(parameters, rule, new SshForwardingRegistry());
+    }
+
+    public ChannelLease<AutoCloseable> openForwarding(SshConnectionParameters parameters, SshPortForwardingRule rule,
+                                                      SshForwardingRegistry forwarding) throws IOException {
         if (!rule.enabled() || !("127.0.0.1".equals(rule.bindHost()) || "::1".equals(rule.bindHost()))) {
             throw new IOException("Named forwarding requires an enabled, explicit loopback bind");
         }
-        return openChannel(parameters, SshSessionAuthentication.Purpose.FORWARDING,
-                session -> ApacheMinaSshShellSessionConnector.startPortForwardingRule(session, rule));
+        var transport = authenticate(parameters, SshSessionAuthentication.Purpose.FORWARDING, ShellConnectionEvents.NONE);
+        return openChannel(transport, _ -> forwarding.start(transport, rule));
     }
 
     /** Proves possession of the selected key using a fresh direct login with no session channel. */

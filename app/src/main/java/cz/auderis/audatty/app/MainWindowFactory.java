@@ -2662,7 +2662,9 @@ public final class MainWindowFactory {
             return List.of();
         }
         return rules.stream()
-                    .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), toSshPortForwardingKind(rule.kind()), rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort()))
+                    .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), toSshPortForwardingKind(rule.kind()),
+                            rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort(),
+                            cz.auderis.audatty.ssh.SshPortForwardingRule.StartupFailurePolicy.valueOf(rule.startupFailurePolicy().name())))
                     .toList();
     }
 
