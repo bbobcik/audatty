@@ -85,7 +85,7 @@ final class IncidentHandoffService {
                         + " · Evidence " + result.ref().evidenceId() + "\n"
                         + (result.truncated() ? "Excerpt truncated\n" : "")
                         + McpEvidenceReducer.format(result.text());
-                return Optional.of(new IncidentEvidence.Item(result.source() + " · " + result.confidence(), clock.instant(), McpCommandEvidenceService.bound(details)));
+                return Optional.of(new IncidentEvidence.Item(result.source() + " · " + result.confidence(), result.observedAt() == null ? clock.instant() : result.observedAt(), McpCommandEvidenceService.bound(details)));
             };
             if (item.get().isPresent()) choices.add(new IncidentEvidenceDialog.Choice("Command " + ref.operationId(), item));
         }

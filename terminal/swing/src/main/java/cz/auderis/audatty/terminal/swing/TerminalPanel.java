@@ -257,6 +257,13 @@ public final class TerminalPanel extends JComponent {
         repaintImmediately();
     }
 
+    public void clearCaptureContents() {
+        screen.clearCaptureContents();
+        clearSelection();
+        scrollToBottom();
+        repaintImmediately();
+    }
+
     private TerminalStreamParser newConnectionParser() {
         return parserPlugin.createParser(
                 screen,

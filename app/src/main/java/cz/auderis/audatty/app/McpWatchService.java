@@ -53,7 +53,7 @@ final class McpWatchService {
         var journal = journal(new Key(sessionId, event.operationId()));
         if (journal.terminal != null) return;
         var item = new Event(++journal.cursor, event.operationId(), event.kind(), event.observedAt(),
-                event.source(), event.confidence(), event.evidence());
+                event.source(), event.confidence(), event.evidence(), event.evidenceStatus());
         journal.events.addLast(item);
         if (journal.events.size() > 64) journal.events.removeFirst();
         if (item.kind() != Kind.OPERATOR_ATTENTION) journal.terminal = item;

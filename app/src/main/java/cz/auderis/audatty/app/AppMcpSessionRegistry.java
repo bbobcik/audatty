@@ -140,13 +140,14 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             return result;
         }
         var state = visibleSession(ref.sessionId());
-        if (state != null && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator
-                && coordinator.commandOutputRangeUnavailable(ref.operationId())) {
+        if (state != null && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator) {
+            String availability = coordinator.commandOutputRangeUnavailable(ref.operationId()) ? "RANGE_EVICTED"
+                    : coordinator.hasEvidenceAnchor(ref.operationId()) ? "REVIEW_REQUIRED"
+                    : commandReceipts.evidenceAvailability(ref.operationId());
             result = evidence.read(ref, client);
             if (result.status() == McpCommandEvidence.Status.PENDING_REVIEW) {
-                return new McpCommandEvidence.Result(
-                        McpCommandEvidence.Status.RANGE_UNAVAILABLE,
-                        ref, "", null, "", "", false);
+                var status = availability.equals("RANGE_EVICTED") ? McpCommandEvidence.Status.RANGE_UNAVAILABLE : result.status();
+                return new McpCommandEvidence.Result(status, ref, "", null, "", "", false, null, availability);
             }
         }
         return result;
@@ -166,8 +167,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             var attempt = coordinator.captureEvidenceTarget();
             shareWatch(sessionId, operationId, recipient, coordinator);
             evidence.register(new McpCommandEvidence.Ref(sessionId, operationId, ""),
-                    recipient, () -> permit.isCurrent() && sessions.containsKey(sessionId) && attempt.getAsBoolean()
-                            && coordinator.terminalEvidenceAvailable());
+                    recipient, () -> permit.isCurrent() && sessions.containsKey(sessionId),
+                    () -> attempt.getAsBoolean() && coordinator.terminalEvidenceAvailable());
         }
     }
 

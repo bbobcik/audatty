@@ -94,6 +94,22 @@ final class CommandNavigationDialog {
                             "Start a command in this session and give the agent control."));
         });
         panel.add(watch, "wrap");
+        if (session.coordinator.canStartFreshEvidenceCapture()) {
+            var fresh = new JButton("Start Fresh Evidence Capture…");
+            var originalAttempt = session.coordinator.captureInputTarget();
+            fresh.addActionListener(event -> {
+                int decision = JOptionPane.showConfirmDialog(owner,
+                        "Clear visible terminal content and scrollback for " + session.displayLabel() + "?",
+                        "Start Fresh Evidence Capture", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
+                if (decision == JOptionPane.OK_OPTION) {
+                    boolean opened = session.coordinator.startFreshEvidenceCapture(originalAttempt);
+                    message.setText(opened ? "Fresh capture is ready. Reopen Command History after the next command."
+                            : "The session changed. Check the current connection and try again.");
+                    fresh.setEnabled(!opened && session.coordinator.canStartFreshEvidenceCapture());
+                }
+            });
+            panel.add(fresh, "wrap");
+        }
         panel.add(failures);
         panel.add(preview, "wrap");
         var refresh = new Timer(1_000, event -> table.repaint());
@@ -228,7 +244,7 @@ final class CommandNavigationDialog {
         registry.registerEvidence(session.id, operation, recipient, session.coordinator);
         var ref = new McpCommandEvidence.Ref(session.id, operation, "");
         boolean shared = registry.evidence().approve(ref, excerpt, recipient, block.exitCode(),
-                excerpt.length() < full.length()).isPresent();
+                excerpt.length() < full.length(), "OSC133_RENDERED_RANGE", "MEDIUM", block.completedAt()).isPresent();
         if (shared) {
             message.setText("Command output shared.");
         } else {

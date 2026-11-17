@@ -42,6 +42,15 @@ final class McpCommandReceiptStore {
         return receipt != null && clock.instant().isBefore(receipt.expires) && receipt.state == State.COMPLETED;
     }
 
+    synchronized String evidenceAvailability(String id) {
+        var receipt = receipts.get(id);
+        if (receipt == null || !clock.instant().isBefore(receipt.expires)) return "UNAVAILABLE";
+        if (receipt.entered && !receipt.started && System.nanoTime() - receipt.admittedAt >= TimeUnit.SECONDS.toNanos(10)) {
+            return "MARKERS_MISSING";
+        }
+        return "PENDING";
+    }
+
     synchronized McpCommandWaitResult await(String session, String id, McpClientIdentity client, int timeoutMillis) {
         var receipt = authorized(session, id, client);
         if (receipt == null) return unavailable();
@@ -116,6 +125,8 @@ final class McpCommandReceiptStore {
         private final List<Waiter> waiters = new ArrayList<>();
         private State state = State.QUEUED;
         private boolean entered;
+        private boolean started;
+        private long admittedAt;
         private Integer exitStatus;
         private Instant completedAt;
 
@@ -131,7 +142,14 @@ final class McpCommandReceiptStore {
 
         void enteringWrite() {
             synchronized (McpCommandReceiptStore.this) {
+                admittedAt = System.nanoTime();
                 entered = true;
+            }
+        }
+
+        void started() {
+            synchronized (McpCommandReceiptStore.this) {
+                started = true;
             }
         }
 

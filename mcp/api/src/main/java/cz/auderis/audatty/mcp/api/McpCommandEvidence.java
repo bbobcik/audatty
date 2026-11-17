@@ -12,5 +12,11 @@ public final class McpCommandEvidence {
             @McpArgument(description = "Shared evidence identifier, when known.") String evidenceId) {}
 
     public record Result(Status status, Ref ref, String text, Integer exitStatus,
-                         String source, String confidence, boolean truncated) {}
+                         String source, String confidence, boolean truncated, java.time.Instant observedAt,
+                         String reasonCode) {
+        public Result(Status status, Ref ref, String text, Integer exitStatus,
+                      String source, String confidence, boolean truncated) {
+            this(status, ref, text, exitStatus, source, confidence, truncated, null, status.name());
+        }
+    }
 }

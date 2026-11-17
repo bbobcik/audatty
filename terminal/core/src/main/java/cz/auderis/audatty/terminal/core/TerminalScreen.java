@@ -1125,6 +1125,12 @@ public final class TerminalScreen {
     /**
      * Handles the erase display operation.
      */
+    public void clearCaptureContents() {
+        eraseDisplay(2);
+        clearScrollback();
+        lastPrintedCodePoint = -1;
+    }
+
     public void eraseDisplay(int mode) {
         captureEpoch++;
         switch (mode) {

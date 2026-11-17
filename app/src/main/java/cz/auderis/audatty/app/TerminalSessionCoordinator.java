@@ -132,6 +132,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private volatile long connectionAttemptsStarted;
     private volatile long stagedPromptRevision;
     private volatile boolean evidenceTerminalSensitive;
+    private volatile long evidenceEpoch;
+    private volatile long captureOpenedFor;
     private volatile boolean closed;
     private volatile ExecutionContext.Environment environment = ExecutionContext.Environment.UNSPECIFIED;
     private volatile SessionConnectionAttempt currentAttempt;
@@ -548,16 +550,44 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     /** Screen rows and frozen selections can outlive the attempt that produced them. */
     boolean terminalEvidenceAvailable() {
-        return connectionAttemptsStarted == 1 && !evidenceTerminalSensitive;
+        return connectionAttemptsStarted > 0 && !evidenceTerminalSensitive
+                && (connectionAttemptsStarted == 1 || captureOpenedFor == connectionAttemptsStarted);
     }
 
     BooleanSupplier captureEvidenceTarget() {
-        long expected = connectionAttemptsStarted;
-        return () -> !closed && expected == connectionAttemptsStarted;
+        long expected = evidenceEpoch;
+        return () -> !closed && expected == evidenceEpoch;
+    }
+
+    boolean canStartFreshEvidenceCapture() {
+        return connectionAttemptsStarted > 1 && !terminalEvidenceAvailable() && !evidenceTerminalSensitive
+                && !terminalPanel.alternateScreen() && captureInputTarget().getAsBoolean()
+                && executionContext().binding().isPresent();
+    }
+
+    boolean startFreshEvidenceCapture(BooleanSupplier originalAttempt) {
+        return withCurrentAttempt(() -> {
+            if (!originalAttempt.getAsBoolean() || !canStartFreshEvidenceCapture()) return false;
+            currentAttempt.output.renderBeforeCaptureClear();
+            if (!originalAttempt.getAsBoolean() || !canStartFreshEvidenceCapture()) return false;
+            terminalPanel.clearCaptureContents();
+            commandRanges.reset();
+            mcpEvidenceAnchors.clear();
+            pendingMcpCommand = null;
+            runningMcpCommand = null;
+            watchedCommandId = null;
+            evidenceEpoch++;
+            captureOpenedFor = connectionAttemptsStarted;
+            return true;
+        });
     }
 
     java.util.Optional<CommandRanges.Block> commandOutputAnchor(String operationId) {
         return java.util.Optional.ofNullable(mcpEvidenceAnchors.get(operationId));
+    }
+
+    boolean hasEvidenceAnchor(String operationId) {
+        return withCurrentAttempt(() -> mcpEvidenceAnchors.containsKey(operationId));
     }
 
     boolean commandOutputRangeUnavailable(String operationId) {
@@ -579,6 +609,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             runningMcpCommand = pendingMcpCommand != null && pendingMcpCommand.admittedAt().get() != Long.MIN_VALUE
                     && !pendingMcpCommand.expired(monotonicNanos.getAsLong()) ? pendingMcpCommand : null;
             pendingMcpCommand = null;
+            if (runningMcpCommand != null) runningMcpCommand.receipt().started();
             watchedCommandId = runningMcpCommand == null ? java.util.UUID.randomUUID().toString() : runningMcpCommand.id();
         } else if ("D".equals(marker)) {
             if (watchedCommandId != null) {
@@ -597,7 +628,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             String rawStatus = event.attributes().getOrDefault("parameters", "").split(";", 2)[0];
             try {
                 int status = Integer.parseInt(rawStatus);
-                completed.receipt().completed(status, java.time.Instant.now());
+                completed.receipt().completed(status, anchor.map(CommandRanges.Block::completedAt).orElseGet(java.time.Instant::now));
             } catch (NumberFormatException ignored) {
                 // Missing or malformed status has no correlated completion.
             }
@@ -744,6 +775,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         endRawCapture();
         sensitiveAttempt = null;
+        evidenceTerminalSensitive = false;
+        evidenceEpoch++;
         connectionAttemptsStarted++;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
                 this::applyOutput, this::publishOutputState, this::handleWriteFailure, automaticResume);

@@ -189,6 +189,24 @@ final class SessionOutputQueue implements AutoCloseable {
         }
     }
 
+    /** Renders exactly the chunks admitted before this cutover, on the EDT. */
+    void renderBeforeCaptureClear() {
+        if (!SwingUtilities.isEventDispatchThread()) throw new IllegalStateException("Capture clear requires the EDT");
+        Deque<byte[]> fence;
+        synchronized (this) {
+            fence = new ArrayDeque<>(pending);
+            pending.clear();
+        }
+        while (!fence.isEmpty()) {
+            byte[] bytes = fence.removeFirst();
+            try {
+                consume.accept(bytes);
+            } finally {
+                release(bytes.length);
+            }
+        }
+    }
+
     private synchronized byte[] nextChunk() {
         byte[] bytes = pending.pollFirst();
         notifyAll();

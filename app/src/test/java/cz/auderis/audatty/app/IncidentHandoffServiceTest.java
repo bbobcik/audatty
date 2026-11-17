@@ -18,6 +18,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class IncidentHandoffServiceTest {
     @Test
+    void handoffKeepsTheEvidenceObservationTime() {
+        var sourceTime = Instant.parse("2026-01-01T00:00:00Z");
+        var evidence = new McpCommandEvidenceService(Clock.fixed(sourceTime, ZoneOffset.UTC));
+        var owner = new McpClientIdentity("fixture", true, () -> true);
+        var ref = new McpCommandEvidence.Ref("session", "operation", "");
+        evidence.register(ref, owner, () -> true);
+        evidence.approve(ref, "approved", owner, 0, false).orElseThrow();
+        var reviewTime = Clock.fixed(sourceTime.plusSeconds(120), ZoneOffset.UTC);
+        var service = new IncidentHandoffService(reviewTime, evidence::read, (operation, client) -> Optional.empty(),
+                (session, client) -> () -> true);
+        var draft = service.draft(new McpIncidentHandoff.Request("session", List.of(ref), List.of(), ""), owner);
+        var item = service.review(draft.handoffId()).orElseThrow().choices().getFirst().sample().get().orElseThrow();
+        assertThat(item.observedAt()).isEqualTo(sourceTime);
+    }
+
+    @Test
     void revokedCommandDisappearsAndTypedProbeRemainsAvailable() {
         var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         var evidence = new McpCommandEvidenceService(clock);
