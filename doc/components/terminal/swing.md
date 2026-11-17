@@ -11,6 +11,7 @@ This package renders terminal state and converts Swing interaction into terminal
 - [`TerminalPastePolicyEvaluator`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalPastePolicyEvaluator.java#L8) and [`TerminalPasteReviewRequest`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalPasteReviewRequest.java#L14) carry paste decisions and review between the panel and its host.
 - [`TerminalMirrorPanel`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalMirrorPanel.java#L23) provides a display-only view of an existing screen, and [`TerminalPanelPreferences`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalPanelPreferences.java#L10) supplies its appearance settings.
 - [`TerminalSelection`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalSelection.java) owns gesture endpoints, current and previous captures, and selection hit testing.
+- [`TerminalKeyboardHandler`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalKeyboardHandler.java) and [`TerminalMouseHandler`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalMouseHandler.java) route Swing input, and [`TerminalViewport`](../../../terminal/swing/src/main/java/cz/auderis/audatty/terminal/swing/TerminalViewport.java) owns the scrollback viewport and scrollbar.
 
 ## Invariants
 

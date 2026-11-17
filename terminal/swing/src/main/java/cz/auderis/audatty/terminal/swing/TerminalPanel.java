@@ -24,10 +24,8 @@ import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.Action;
 import javax.swing.JComponent;
-import javax.swing.JScrollBar;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
-import java.awt.Cursor;
 import java.awt.Dimension;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
@@ -43,7 +41,6 @@ import java.awt.event.FocusAdapter;
 import java.awt.event.FocusEvent;
 import java.awt.event.KeyAdapter;
 import java.awt.event.KeyEvent;
-import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.MouseWheelEvent;
 import java.io.IOException;
@@ -75,63 +72,22 @@ public final class TerminalPanel extends JComponent {
     private static final long serialVersionUID = 1L;
     private static final int DEFAULT_COLUMNS = 80;
     private static final int DEFAULT_ROWS = 24;
-    private static final int PRESENTATION_KEYSTROKE_FOLLOWING_MILLIS = 900;
-    private static final int[] TERMINAL_SPECIAL_KEY_CODES = {
-            KeyEvent.VK_ENTER,
-            KeyEvent.VK_BACK_SPACE,
-            KeyEvent.VK_TAB,
-            KeyEvent.VK_ESCAPE,
-            KeyEvent.VK_DELETE,
-            KeyEvent.VK_UP,
-            KeyEvent.VK_DOWN,
-            KeyEvent.VK_RIGHT,
-            KeyEvent.VK_LEFT,
-            KeyEvent.VK_HOME,
-            KeyEvent.VK_END,
-            KeyEvent.VK_PAGE_UP,
-            KeyEvent.VK_PAGE_DOWN,
-            KeyEvent.VK_F1,
-            KeyEvent.VK_F2,
-            KeyEvent.VK_F3,
-            KeyEvent.VK_F4,
-            KeyEvent.VK_F5,
-            KeyEvent.VK_F6,
-            KeyEvent.VK_F7,
-            KeyEvent.VK_F8,
-            KeyEvent.VK_F9,
-            KeyEvent.VK_F10,
-            KeyEvent.VK_F11,
-            KeyEvent.VK_F12
-    };
-    private static final List<KeyStroke> COPY_KEY_STROKES = List.of(
-            KeyStroke.getKeyStroke(KeyEvent.VK_C, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK),
-            KeyStroke.getKeyStroke(KeyEvent.VK_INSERT, KeyEvent.CTRL_DOWN_MASK));
-    private static final List<KeyStroke> PASTE_KEY_STROKES = List.of(
-            KeyStroke.getKeyStroke(KeyEvent.VK_V, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK),
-            KeyStroke.getKeyStroke(KeyEvent.VK_INSERT, KeyEvent.SHIFT_DOWN_MASK));
-    private static final int SHORTCUT_MODIFIER_MASK = KeyEvent.CTRL_DOWN_MASK
-            | KeyEvent.SHIFT_DOWN_MASK
-            | KeyEvent.ALT_DOWN_MASK
-            | KeyEvent.META_DOWN_MASK
-            | KeyEvent.ALT_GRAPH_DOWN_MASK;
     private static final int DEFAULT_SCROLLBACK = 1_000;
-    private static final int WHEEL_SCROLL_LINES = 3;
     private static final int BELL_FLASH_MILLIS = 150;
     private static final int SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS = 2_000;
 
     private final transient TerminalInputEncoder inputEncoder;
+    private final transient TerminalKeyboardHandler keyboard;
+    private final transient TerminalMouseHandler mouse;
+    private final transient TerminalViewport viewport;
     private final transient List<TerminalInputListener> inputListeners;
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
-    private final transient List<Consumer<String>> specialKeyPresentationListeners;
     private final transient List<Consumer<Boolean>> focusStateListeners;
     private final transient TerminalParserPlugin parserPlugin;
     private transient TerminalStreamParser parser;
-    private final transient TerminalMouseEncoder mouseEncoder;
     private final transient TerminalScreen screen;
-    private final transient List<Consumer<Boolean>> specialKeyModeListeners;
-    private final transient Timer presentationFollowingTimer;
     private final transient Timer resizeNotificationTimer;
     private final transient Timer synchronizedOutputRepaintTimer;
     private final transient Timer bellFlashTimer;
@@ -139,26 +95,13 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalPanelPreferences preferences;
     private transient TerminalPasteInspector pasteInspector;
     private transient TerminalPasteReviewRequest.Reviewer pasteReviewer;
-    private transient Supplier<BooleanSupplier> pasteTargetGuard = () -> () -> true;
+    transient Supplier<BooleanSupplier> pasteTargetGuard = () -> () -> true;
     private transient TerminalPastePolicyEvaluator pastePolicyEvaluator;
-    private transient TerminalHyperlinkActivationHandler hyperlinkActivationHandler;
     private final transient TerminalSelection selection;
-    private transient Runnable captureRequestHandler;
-    private transient Supplier<Action> contextMenuAction;
-    private java.awt.Point pointerLocation;
-    private int pointerModifiers;
     private boolean viewportResizeSuspended;
     private boolean pendingViewportNotification;
-    private transient boolean specialKeysSentToServer;
-    private transient PresentationKeystrokeMode presentationKeystrokeMode;
-    private transient boolean presentationFollowingActive;
     private transient boolean acceptedOutputDisplayed;
-    private transient boolean suppressNextKeyTyped;
     private transient Clipboard clipboard;
-    private final JScrollBar scrollBar;
-    private transient int scrollOffset;
-    private transient long observedScrolledLines;
-    private transient boolean adjustingScrollBar;
     private final transient List<Consumer<String>> titleListeners;
     private final transient List<Runnable> bellListeners;
     private transient String title = "";
@@ -187,14 +130,14 @@ public final class TerminalPanel extends JComponent {
         this.selection = new TerminalSelection(screen);
         this.semanticEventListeners = new ArrayList<>();
         this.pasteActivityListeners = new ArrayList<>();
-        this.specialKeyPresentationListeners = new ArrayList<>();
         this.focusStateListeners = new ArrayList<>();
         this.parserPlugin = parserPlugin == null ? new DefaultTerminalParserPlugin() : parserPlugin;
         this.titleListeners = new ArrayList<>();
         this.bellListeners = new ArrayList<>();
         this.parser = newConnectionParser();
-        this.mouseEncoder = new TerminalMouseEncoder();
         this.inputEncoder = new TerminalInputEncoder();
+        this.mouse = new TerminalMouseHandler(this, screen, selection, inputEncoder);
+        this.keyboard = new TerminalKeyboardHandler(this, screen, selection, inputEncoder);
         this.inputListeners = new ArrayList<>();
         this.sizeListeners = new ArrayList<>();
         this.lastReportedSize = screen.size();
@@ -202,27 +145,13 @@ public final class TerminalPanel extends JComponent {
         this.pasteInspector = new GenericTerminalPasteInspector();
         this.pasteReviewer = TerminalPanel::pasteAsIs;
         this.pastePolicyEvaluator = ReviewedPaste::defaultPolicyDecision;
-        this.hyperlinkActivationHandler = TerminalHyperlinkActivationHandler.IGNORE;
-        this.specialKeysSentToServer = true;
-        this.specialKeyModeListeners = new ArrayList<>();
-        this.presentationKeystrokeMode = PresentationKeystrokeMode.NONE;
-        this.presentationFollowingTimer = new Timer(PRESENTATION_KEYSTROKE_FOLLOWING_MILLIS, event -> presentationFollowingActive = false);
-        this.presentationFollowingTimer.setRepeats(false);
         this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
         this.resizeNotificationTimer.setRepeats(false);
         this.synchronizedOutputRepaintTimer = new Timer(SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS, event -> repaintImmediately());
         this.synchronizedOutputRepaintTimer.setRepeats(false);
         this.bellFlashTimer = new Timer(BELL_FLASH_MILLIS, event -> repaintImmediately());
         this.bellFlashTimer.setRepeats(false);
-        this.scrollBar = new JScrollBar(JScrollBar.VERTICAL);
-        this.scrollBar.setFocusable(false);
-        this.scrollBar.addAdjustmentListener(event -> {
-            if (!adjustingScrollBar) {
-                setScrollOffset(screen.scrollbackSize() - event.getValue());
-            }
-        });
-        add(scrollBar);
-        this.observedScrolledLines = screen.scrolledLineCount();
+        this.viewport = new TerminalViewport(this, screen);
         setFocusable(true);
         setFocusTraversalKeysEnabled(false);
         setOpaque(true);
@@ -286,8 +215,8 @@ public final class TerminalPanel extends JComponent {
         acceptedOutputDisplayed = false;
         boolean wasSynchronized = screen.synchronizedOutput();
         parser.accept(bytes);
-        followOutputScroll();
-        if (pointerLocation != null && isLinkModifier(pointerModifiers)) refreshLinkCursor();
+        viewport.followOutputScroll();
+        mouse.refreshLinkCursorIfNeeded();
         if (screen.synchronizedOutput()) {
             synchronizedOutputRepaintTimer.restart();
         } else {
@@ -334,14 +263,7 @@ public final class TerminalPanel extends JComponent {
     /**
      * Updates the set hyperlink activation handler value.
      */
-    public void setHyperlinkActivationHandler(TerminalHyperlinkActivationHandler hyperlinkActivationHandler) {
-        this.hyperlinkActivationHandler = hyperlinkActivationHandler == null
-                ? TerminalHyperlinkActivationHandler.IGNORE
-                : hyperlinkActivationHandler;
-        log.debug("Terminal hyperlink activation handler configured handler={}",
-                this.hyperlinkActivationHandler.getClass()
-                                               .getName());
-    }
+    public void setHyperlinkActivationHandler(TerminalHyperlinkActivationHandler handler) { mouse.setHyperlinkActivationHandler(handler); }
 
     /**
      * Handles the add paste activity listener operation.
@@ -354,41 +276,10 @@ public final class TerminalPanel extends JComponent {
     /**
      * Handles the add special key presentation listener operation.
      */
-    public void addSpecialKeyPresentationListener(Consumer<String> listener) {
-        if (listener != null) {
-            specialKeyPresentationListeners.add(listener);
-        }
-    }
-
-    /**
-     * Handles the remove special key presentation listener operation.
-     */
-    public void removeSpecialKeyPresentationListener(Consumer<String> listener) {
-        specialKeyPresentationListeners.remove(listener);
-    }
-
-    /**
-     * Handles the presentation keystroke mode operation.
-     */
-    public PresentationKeystrokeMode presentationKeystrokeMode() {
-        return presentationKeystrokeMode;
-    }
-
-    /**
-     * Updates the set presentation keystroke mode value.
-     */
-    public void setPresentationKeystrokeMode(PresentationKeystrokeMode presentationKeystrokeMode) {
-        PresentationKeystrokeMode mode = presentationKeystrokeMode == null
-                ? PresentationKeystrokeMode.NONE
-                : presentationKeystrokeMode;
-        if (this.presentationKeystrokeMode == mode) {
-            return;
-        }
-        this.presentationKeystrokeMode = mode;
-        this.presentationFollowingActive = false;
-        this.presentationFollowingTimer.stop();
-        log.info("Terminal presentation keystroke mode changed mode={}", mode);
-    }
+    public void addSpecialKeyPresentationListener(Consumer<String> listener) { keyboard.addSpecialKeyPresentationListener(listener); }
+    public void removeSpecialKeyPresentationListener(Consumer<String> listener) { keyboard.removeSpecialKeyPresentationListener(listener); }
+    public PresentationKeystrokeMode presentationKeystrokeMode() { return keyboard.presentationKeystrokeMode(); }
+    public void setPresentationKeystrokeMode(PresentationKeystrokeMode mode) { keyboard.setPresentationKeystrokeMode(mode); }
 
     /**
      * Handles the add focus state listener operation.
@@ -415,7 +306,7 @@ public final class TerminalPanel extends JComponent {
             lastReportedSize = size;
             screen.resize(size);
             selection.invalidateEndpoints();
-            setScrollOffset(scrollOffset);
+            setScrollOffset(viewport.scrollOffset());
             log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
             resizeNotificationTimer.restart();
         }
@@ -488,15 +379,15 @@ public final class TerminalPanel extends JComponent {
     }
 
     public void setCaptureRequestHandler(Runnable handler) {
-        captureRequestHandler = handler;
+        mouse.setCaptureRequestHandler(handler);
     }
 
     /** Supplies the application's terminal action when the local popup opens. */
     public void setContextMenuAction(Supplier<Action> action) {
-        contextMenuAction = action;
+        mouse.setContextMenuAction(action);
     }
 
-    private int contentInset() {
+    int contentInset() {
         return TerminalScreenPainter.contentInset(preferences);
     }
 
@@ -580,28 +471,9 @@ public final class TerminalPanel extends JComponent {
     /**
      * Returns whether special keys sent to server is true for the current state.
      */
-    public boolean specialKeysSentToServer() {
-        return specialKeysSentToServer;
-    }
-
-    /**
-     * Updates the set special keys sent to server value.
-     */
-    public void setSpecialKeysSentToServer(boolean specialKeysSentToServer) {
-        if (this.specialKeysSentToServer == specialKeysSentToServer) {
-            return;
-        }
-        this.specialKeysSentToServer = specialKeysSentToServer;
-        log.info("Terminal special-key routing changed sentToServer={}", specialKeysSentToServer);
-        specialKeyModeListeners.forEach(listener -> listener.accept(specialKeysSentToServer));
-    }
-
-    /**
-     * Handles the add special key mode listener operation.
-     */
-    public void addSpecialKeyModeListener(Consumer<Boolean> listener) {
-        specialKeyModeListeners.add(listener);
-    }
+    public boolean specialKeysSentToServer() { return keyboard.specialKeysSentToServer(); }
+    public void setSpecialKeysSentToServer(boolean enabled) { keyboard.setSpecialKeysSentToServer(enabled); }
+    public void addSpecialKeyModeListener(Consumer<Boolean> listener) { keyboard.addSpecialKeyModeListener(listener); }
 
     /**
      * Handles the visible text operation.
@@ -658,7 +530,7 @@ public final class TerminalPanel extends JComponent {
         }
     }
 
-    private Clipboard clipboard() {
+    Clipboard clipboard() {
         return clipboard != null ? clipboard : Toolkit.getDefaultToolkit()
                                                       .getSystemClipboard();
     }
@@ -904,7 +776,7 @@ public final class TerminalPanel extends JComponent {
      * means the live screen is shown.
      */
     public int scrollOffset() {
-        return scrollOffset;
+        return viewport.scrollOffset();
     }
 
     /**
@@ -912,7 +784,7 @@ public final class TerminalPanel extends JComponent {
      * negative values scroll towards the live screen.
      */
     public void scrollViewBy(int lines) {
-        setScrollOffset(scrollOffset + lines);
+        setScrollOffset(viewport.scrollOffset() + lines);
     }
 
     /**
@@ -924,84 +796,20 @@ public final class TerminalPanel extends JComponent {
 
     /** Scrolls to and selects a retained main-screen match. */
     public boolean revealTextMatch(TerminalTextMatch match) {
-        long liveTop = screen.scrolledLineCount();
-        if (screen.alternateScreen()
-                || match.line() < liveTop - screen.scrollbackSize()
-                || match.line() >= liveTop + screen.size().rows()
-                || match.lastColumn() >= screen.size().columns()) {
-            return false;
-        }
-        setScrollOffset((int) Math.max(0, liveTop - match.line()));
-        selection.selectMatch(match);
-        repaint();
-        return true;
+        return viewport.revealTextMatch(match, selection);
     }
 
-    private void setScrollOffset(int offset) {
-        final int maximum = screen.alternateScreen() ? 0 : screen.scrollbackSize();
-        final int clamped = Math.clamp(offset, 0, maximum);
-        if (clamped != scrollOffset) {
-            scrollOffset = clamped;
-            log.trace("Terminal view scrolled offset={} scrollback={}", scrollOffset, screen.scrollbackSize());
-            repaint();
-        }
-        synchronizeScrollBar();
-    }
-
-    /**
-     * Keeps a scrolled-back view anchored on the same history lines while new
-     * output scrolls the screen; a view at the bottom keeps following output.
-     */
-    private void followOutputScroll() {
-        final long scrolledLines = screen.scrolledLineCount();
-        final long added = scrolledLines - observedScrolledLines;
-        observedScrolledLines = scrolledLines;
-        if (screen.alternateScreen()) {
-            scrollOffset = 0;
-        } else if (scrollOffset > 0 && added > 0) {
-            scrollOffset = (int) Math.min((long) scrollOffset + added, screen.scrollbackSize());
-        } else {
-            scrollOffset = Math.min(scrollOffset, screen.scrollbackSize());
-        }
-        synchronizeScrollBar();
-    }
-
-    private void synchronizeScrollBar() {
-        final int scrollback = screen.alternateScreen() ? 0 : screen.scrollbackSize();
-        final int rows = screen.size()
-                               .rows();
-        adjustingScrollBar = true;
-        try {
-            scrollBar.setValues(scrollback - scrollOffset, rows, 0, scrollback + rows);
-            scrollBar.setBlockIncrement(Math.max(1, rows - 1));
-            scrollBar.setUnitIncrement(1);
-        } finally {
-            adjustingScrollBar = false;
-        }
-    }
-
-    /**
-     * Returns the absolute line number shown in the top viewport row.
-     */
-    private long viewTopLine() {
-        return screen.scrolledLineCount() - scrollOffset;
-    }
-
-    private int scrollBarWidth() {
-        return scrollBar.getPreferredSize().width;
-    }
-
-    private int contentAreaWidth() {
-        return Math.max(0, getWidth() - scrollBarWidth());
-    }
+    void setScrollOffset(int offset) { viewport.setScrollOffset(offset); }
+    long viewTopLine() { return viewport.viewTopLine(); }
+    private int scrollBarWidth() { return viewport.scrollBarWidth(); }
+    int contentAreaWidth() { return viewport.contentAreaWidth(); }
 
     /**
      * {@inheritDoc}
      */
     @Override
     public void doLayout() {
-        final int width = scrollBarWidth();
-        scrollBar.setBounds(Math.max(0, getWidth() - width), 0, width, getHeight());
+        viewport.layout();
     }
 
     /**
@@ -1021,7 +829,7 @@ public final class TerminalPanel extends JComponent {
                     this::isSelected,
                     true,
                     isFocusOwner(),
-                    scrollOffset);
+                    viewport.scrollOffset());
             if (bellFlashActive()) {
                 final java.awt.Color foreground = preferences.theme()
                                                              .foreground();
@@ -1041,75 +849,11 @@ public final class TerminalPanel extends JComponent {
     }
 
     private void installInputHandling() {
-        addMouseListener(new MouseAdapter() {
-
-            /**
-             * {@inheritDoc}
-             */
-            @Override
-            public void mousePressed(MouseEvent event) {
-                if (javax.swing.SwingUtilities.isLeftMouseButton(event)) requestFocusInWindow();
-                if (emitMouseEvent(event)) return;
-                if (!javax.swing.SwingUtilities.isLeftMouseButton(event)) {
-                    showLocalPopup(event);
-                    return;
-                }
-                if (activateHyperlink(event)) return;
-                TerminalPoint point = terminalPoint(event);
-                selection.begin(point.column(), viewTopLine() + point.row(), event.isAltDown(), event.getClickCount());
-                repaint();
-            }
-
-            /**
-             * {@inheritDoc}
-             */
-            @Override
-            public void mouseReleased(MouseEvent event) {
-
-                /**
-                 * {@inheritDoc}
-                 */
-                if (emitMouseEvent(event)) return;
-                if (!javax.swing.SwingUtilities.isLeftMouseButton(event)) {
-                    showLocalPopup(event);
-                    return;
-                }
-                TerminalPoint point = terminalPoint(event);
-                if (!selection.finish(point.column(), viewTopLine() + point.row(), event.getClickCount())) return;
-                repaint();
-            }
-
-            @Override public void mouseExited(MouseEvent event) {
-                updateLinkCursor(null, 0);
-            }
-        });
-        addMouseMotionListener(new MouseAdapter() {
-            @Override
-            public void mouseDragged(MouseEvent event) {
-                if (emitMouseEvent(event)) return;
-                TerminalPoint point = terminalPoint(event);
-                if (!selection.drag(point.column(), viewTopLine() + point.row())) return;
-                repaint();
-            }
-
-            /**
-             * {@inheritDoc}
-             */
-            @Override
-            public void mouseMoved(MouseEvent event) {
-
-                /**
-                 * {@inheritDoc}
-                 */
-                emitMouseEvent(event);
-                updateLinkCursor(event.getPoint(), event.getModifiersEx());
-            }
-        });
-        addMouseWheelListener(this::handleMouseWheel);
+        mouse.install();
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent event) {
-                handleKeyTyped(event);
+                keyboard.handleKeyTyped(event);
             }
 
             /**
@@ -1117,116 +861,15 @@ public final class TerminalPanel extends JComponent {
              */
             @Override
             public void keyPressed(KeyEvent event) {
-                if (event.getKeyCode() == KeyEvent.VK_CONTROL) updateLinkCursor(pointerLocation, event.getModifiersEx());
-                handleKeyPressed(event);
+                if (event.getKeyCode() == KeyEvent.VK_CONTROL) mouse.updateLinkCursorForModifiers(event.getModifiersEx());
+                keyboard.handleKeyPressed(event);
             }
 
             @Override public void keyReleased(KeyEvent event) {
-                if (event.getKeyCode() == KeyEvent.VK_CONTROL) updateLinkCursor(pointerLocation, event.getModifiersEx());
+                if (event.getKeyCode() == KeyEvent.VK_CONTROL) mouse.updateLinkCursorForModifiers(event.getModifiersEx());
             }
         });
-        getActionMap().put("copy-visible", new javax.swing.AbstractAction() {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent event) {
-                copyVisibleTextToClipboard();
-            }
-        });
-        getActionMap().put("paste-clipboard", new javax.swing.AbstractAction() {
-            @Override
-            public void actionPerformed(java.awt.event.ActionEvent event) {
-                pasteClipboardText(TerminalInputSource.KEYBOARD);
-            }
-        });
-        for (KeyStroke keyStroke : COPY_KEY_STROKES) {
-            getInputMap(WHEN_FOCUSED).put(keyStroke, "copy-visible");
-        }
-        for (KeyStroke keyStroke : PASTE_KEY_STROKES) {
-            getInputMap(WHEN_FOCUSED).put(keyStroke, "paste-clipboard");
-        }
-        installTerminalSpecialKeyBindings();
-    }
-
-    /**
-     * Emits the emit mouse event event after applying bounds and policy rules.
-     */
-    private void installTerminalSpecialKeyBindings() {
-        int[] modifiers = {
-                0,
-                KeyEvent.SHIFT_DOWN_MASK,
-                KeyEvent.ALT_DOWN_MASK,
-                KeyEvent.CTRL_DOWN_MASK,
-                KeyEvent.SHIFT_DOWN_MASK | KeyEvent.ALT_DOWN_MASK,
-                KeyEvent.SHIFT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK,
-                KeyEvent.ALT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK,
-                KeyEvent.SHIFT_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.CTRL_DOWN_MASK
-        };
-        for (int keyCode : TERMINAL_SPECIAL_KEY_CODES) {
-            for (int modifier : modifiers) {
-                String actionName = "terminal-special-" + keyCode + '-' + modifier;
-                getInputMap(WHEN_FOCUSED).put(KeyStroke.getKeyStroke(keyCode, modifier), actionName);
-                getActionMap().put(actionName, new javax.swing.AbstractAction() {
-
-                    /**
-                     * {@inheritDoc}
-                     */
-                    @Override
-                    public void actionPerformed(java.awt.event.ActionEvent event) {
-                        handleTerminalSpecialKey(keyCode, modifier);
-                    }
-                });
-            }
-        }
-    }
-
-    /**
-     * Routes wheel input to mouse reporting, alternate scroll mode, or local
-     * scrollback viewing, in that order.
-     */
-    private void handleMouseWheel(MouseWheelEvent event) {
-        if (emitMouseEvent(event)) {
-            return;
-        }
-        final int rotation = event.getWheelRotation();
-        if (rotation == 0) {
-            return;
-        }
-        if (screen.alternateScreen()) {
-            if (inputMode.mouseAllowed() && screen.alternateScrollMode() && screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
-                final int keyCode = rotation < 0 ? KeyEvent.VK_UP : KeyEvent.VK_DOWN;
-                final int presses = Math.abs(rotation) * WHEEL_SCROLL_LINES;
-                inputEncoder.encodePressedKey(keyCode, 0, screen.applicationCursorKeys(), screen.applicationKeypad())
-                            .ifPresent(bytes -> {
-                                for (int press = 0; press < presses; press++) {
-                                    emitInput(TerminalInputSource.MOUSE, bytes);
-                                }
-                            });
-            }
-            return;
-        }
-        scrollViewBy(-rotation * WHEEL_SCROLL_LINES);
-    }
-
-    private boolean emitMouseEvent(MouseEvent event) {
-        if (!inputMode.mouseAllowed() || event.isShiftDown()) {
-            return false;
-        }
-        if (screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE) {
-            return false;
-        }
-        TerminalPoint point = terminalPoint(event);
-        Optional<byte[]> encoded = mouseEncoder.encode(event, point, screen.mouseTrackingMode(), screen.sgrMouseMode());
-        encoded.ifPresent(bytes -> {
-            log.trace(
-                    "Terminal mouse input emitted event={} column={} row={} mode={} sgr={} bytes={}",
-                    event.getID(),
-                    point.column(),
-                    point.row(),
-                    screen.mouseTrackingMode(),
-                    screen.sgrMouseMode(),
-                    bytes.length);
-            emitInput(TerminalInputSource.MOUSE, bytes);
-        });
-        return encoded.isPresent();
+        keyboard.installBindings();
     }
 
     /**
@@ -1308,138 +951,6 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Handles a key press that is not routed through the special-key bindings.
-     * <p>
-     * Handled presses are consumed so that window accelerators and menu
-     * mnemonics do not fire for keys the terminal already sent.
-     * The key-typed event that some platforms emit after a handled press (for
-     * example the letter after Alt+letter) is suppressed so the key is not sent
-     * twice.
-     */
-    private void handleKeyPressed(KeyEvent event) {
-        suppressNextKeyTyped = false;
-        if (handleCaptureSelectionKey(event)) {
-            event.consume();
-            return;
-        }
-        if (isTerminalSpecialKey(event.getKeyCode()) || isLocalShortcut(event)) {
-            return;
-        }
-        if (!specialKeysSentToServer && isTerminalControlKey(event)) {
-            return;
-        }
-        if (isApplicationShortcut(event)) {
-            return;
-        }
-        inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad())
-                    .ifPresent(bytes -> {
-                        emitKeyboardInput(event, bytes);
-                        event.consume();
-                        suppressNextKeyTyped = true;
-                    });
-    }
-
-    private boolean handleCaptureSelectionKey(KeyEvent event) {
-        int modifiers = event.getModifiersEx() & SHORTCUT_MODIFIER_MASK;
-        int selectionModifiers = KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK;
-        if (modifiers != selectionModifiers || specialKeysSentToServer) {
-            return false;
-        }
-        int horizontal = 0;
-        int vertical = 0;
-        switch (event.getKeyCode()) {
-            case KeyEvent.VK_LEFT -> horizontal = -1;
-            case KeyEvent.VK_RIGHT -> horizontal = 1;
-            case KeyEvent.VK_UP -> vertical = -1;
-            case KeyEvent.VK_DOWN -> vertical = 1;
-            default -> { return false; }
-        }
-        long row = selection.extend(horizontal, vertical);
-        long top = viewTopLine();
-        if (row < top) {
-            setScrollOffset((int) (screen.scrolledLineCount() - row));
-        } else if (row >= top + screen.size().rows()) {
-            setScrollOffset((int) (screen.scrolledLineCount() + screen.size().rows() - row - 1));
-        }
-        repaint();
-        return true;
-    }
-
-    /**
-     * Handles a key-typed event carrying printable text.
-     */
-    private void handleKeyTyped(KeyEvent event) {
-        if (suppressNextKeyTyped) {
-            suppressNextKeyTyped = false;
-            event.consume();
-            return;
-        }
-        inputEncoder.encode(event, screen.applicationCursorKeys(), screen.applicationKeypad())
-                    .ifPresent(bytes -> {
-                        emitKeyboardInput(event, bytes);
-                        event.consume();
-                    });
-    }
-
-    private void emitKeyboardInput(KeyEvent event, byte[] bytes) {
-        if (!inputMode.keyboardAllowed()) return;
-        scrollToBottom();
-        emitPresentationKeyLabel(event);
-        log.trace(
-                "Terminal keyboard input emitted kind={} keyCode={} modifiers={} bytes={}",
-                inputKind(event),
-                event.getKeyCode(),
-                event.getModifiersEx(),
-                bytes.length);
-        emitInput(TerminalInputSource.KEYBOARD, bytes);
-    }
-
-    /**
-     * Returns whether the key press is a terminal-local clipboard shortcut
-     * handled by the panel's focused key bindings.
-     */
-    private boolean isLocalShortcut(KeyEvent event) {
-        final KeyStroke keyStroke = KeyStroke.getKeyStroke(event.getKeyCode(), event.getModifiersEx() & SHORTCUT_MODIFIER_MASK);
-        return COPY_KEY_STROKES.contains(keyStroke) || PASTE_KEY_STROKES.contains(keyStroke);
-    }
-
-    /**
-     * Returns whether the key press is Ctrl+Shift+letter, which is reserved for
-     * application shortcuts instead of being sent as a control character.
-     */
-    private boolean isApplicationShortcut(KeyEvent event) {
-        final int modifiers = event.getModifiersEx() & SHORTCUT_MODIFIER_MASK;
-        final int keyCode = event.getKeyCode();
-        return modifiers == (KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK)
-                && keyCode >= KeyEvent.VK_A
-                && keyCode <= KeyEvent.VK_Z;
-    }
-
-    /**
-     * Emits the emit presentation key label event after applying bounds and policy rules.
-     */
-    private void emitPresentationKeyLabel(KeyEvent event) {
-        if (presentationKeystrokeMode == PresentationKeystrokeMode.NONE) {
-            return;
-        }
-        if (event.getID() == KeyEvent.KEY_PRESSED && isPresentationSpecialKey(event)) {
-            emitSpecialKeyPresentation(inputKind(event));
-            activatePresentationFollowing();
-            return;
-        }
-        if (presentationKeystrokeMode != PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING || !presentationFollowingActive) {
-            return;
-        }
-        if (event.getID() == KeyEvent.KEY_TYPED) {
-            String label = printablePresentationLabel(event.getKeyChar());
-            if (!label.isBlank()) {
-                emitSpecialKeyPresentation(label);
-                activatePresentationFollowing();
-            }
-        }
-    }
-
-    /**
      * {@inheritDoc}
      */
     @Override
@@ -1447,173 +958,26 @@ public final class TerminalPanel extends JComponent {
         if (pressed
                 && condition == WHEN_FOCUSED
                 && event.getID() == KeyEvent.KEY_PRESSED
-                && handleScrollbackKey(event)) {
+                && keyboard.handleScrollbackKey(event)) {
             return true;
         }
         if (pressed
                 && condition == WHEN_FOCUSED
                 && event.getID() == KeyEvent.KEY_PRESSED
-                && isTerminalSpecialKey(event.getKeyCode())) {
-            return handleTerminalSpecialKey(event.getKeyCode(), event.getModifiersEx());
+                && keyboard.isTerminalSpecialKey(event.getKeyCode())) {
+            return keyboard.handleTerminalSpecialKey(event.getKeyCode(), event.getModifiersEx());
         }
         return super.processKeyBinding(keyStroke, event, condition, pressed);
     }
 
-    /**
-     * Handles Shift+PageUp and Shift+PageDown as local scrollback paging on the
-     * main screen.
-     */
-    private boolean handleScrollbackKey(KeyEvent event) {
-        if ((event.getModifiersEx() & SHORTCUT_MODIFIER_MASK) != KeyEvent.SHIFT_DOWN_MASK || screen.alternateScreen()) {
-            return false;
-        }
-        final int page = Math.max(1, screen.size()
-                                           .rows() - 1);
-        return switch (event.getKeyCode()) {
-            case KeyEvent.VK_PAGE_UP -> {
-                scrollViewBy(page);
-                yield true;
-            }
-            case KeyEvent.VK_PAGE_DOWN -> {
-                scrollViewBy(-page);
-                yield true;
-            }
-            default -> false;
-        };
-    }
+    boolean handleTerminalSpecialKey(int keyCode, int modifiersEx) { return keyboard.handleTerminalSpecialKey(keyCode, modifiersEx); }
 
-    /**
-     * Returns whether is terminal special key is true for the current state.
-     */
-    private boolean isTerminalSpecialKey(int keyCode) {
-        for (int specialKeyCode : TERMINAL_SPECIAL_KEY_CODES) {
-            if (specialKeyCode == keyCode) {
-                return true;
-            }
-        }
-        return false;
-    }
-
-    boolean handleTerminalSpecialKey(int keyCode, int modifiersEx) {
-        if (!specialKeysSentToServer || !isTerminalSpecialKey(keyCode)) {
-            return false;
-        }
-        if (!inputMode.keyboardAllowed()) return true;
-        inputEncoder.encodePressedKey(keyCode, modifiersEx, screen.applicationCursorKeys(), screen.applicationKeypad())
-                    .ifPresent(bytes -> {
-                        scrollToBottom();
-                        if (presentationKeystrokeMode != PresentationKeystrokeMode.NONE) {
-                            emitSpecialKeyPresentation(inputKind(keyCode, modifiersEx));
-                            activatePresentationFollowing();
-                        }
-                        emitInput(TerminalInputSource.KEYBOARD, bytes);
-                    });
-        return true;
-    }
-
-    private void emitSpecialKeyPresentation(String label) {
-        specialKeyPresentationListeners.forEach(listener -> listener.accept(label));
-    }
-
-    /**
-     * Coordinates the input kind helper behavior for the surrounding workflow.
-     */
-    private String inputKind(int keyCode, int modifiersEx) {
-        String keyName = switch (keyCode) {
-            case KeyEvent.VK_ENTER -> "Enter";
-            case KeyEvent.VK_BACK_SPACE -> "Backspace";
-            case KeyEvent.VK_TAB -> "Tab";
-            case KeyEvent.VK_ESCAPE -> "Esc";
-            case KeyEvent.VK_DELETE -> "Delete";
-            case KeyEvent.VK_UP -> "↑";
-            case KeyEvent.VK_DOWN -> "↓";
-            case KeyEvent.VK_RIGHT -> "→";
-            case KeyEvent.VK_LEFT -> "←";
-            case KeyEvent.VK_HOME -> "Home";
-            case KeyEvent.VK_END -> "End";
-            case KeyEvent.VK_PAGE_UP -> "PgUp";
-            case KeyEvent.VK_PAGE_DOWN -> "PgDn";
-            default -> KeyEvent.getKeyText(keyCode);
-        };
-        String modifiers = modifierText(modifiersEx);
-        return modifiers.isEmpty() ? keyName : modifiers + keyName;
-    }
-
-    /**
-     * Coordinates the activate presentation following helper behavior for the surrounding workflow.
-     */
-    private void activatePresentationFollowing() {
-        if (presentationKeystrokeMode == PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING) {
-            presentationFollowingActive = true;
-            presentationFollowingTimer.restart();
-        }
-    }
-
-    private boolean emitInput(TerminalInputSource source, byte[] bytes) {
+    boolean emitInput(TerminalInputSource source, byte[] bytes) {
         boolean accepted = true;
         for (TerminalInputListener listener : inputListeners) {
             accepted &= listener.acceptInput(source, bytes);
         }
         return accepted;
-    }
-
-    /**
-     * Coordinates the modifier text helper behavior for the surrounding workflow.
-     */
-    private String modifierText(int modifiersEx) {
-        StringBuilder text = new StringBuilder();
-        if ((modifiersEx & KeyEvent.CTRL_DOWN_MASK) != 0) {
-            text.append("Ctrl+");
-        }
-        if ((modifiersEx & KeyEvent.ALT_DOWN_MASK) != 0) {
-            text.append("Alt+");
-        }
-        if ((modifiersEx & KeyEvent.SHIFT_DOWN_MASK) != 0) {
-            text.append("Shift+");
-        }
-        if ((modifiersEx & KeyEvent.META_DOWN_MASK) != 0) {
-            text.append("Meta+");
-        }
-        return text.toString();
-    }
-
-    private boolean isPresentationSpecialKey(KeyEvent event) {
-        return isTerminalControlKey(event) || isAltPrintableKey(event);
-    }
-
-    /**
-     * Returns whether is alt printable key is true for the current state.
-     */
-    private boolean isAltPrintableKey(KeyEvent event) {
-        if ((event.getModifiersEx() & KeyEvent.ALT_DOWN_MASK) == 0) {
-            return false;
-        }
-        if ((event.getModifiersEx() & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0) {
-            return false;
-        }
-        int keyCode = event.getKeyCode();
-        return (keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z)
-                || (keyCode >= KeyEvent.VK_0 && keyCode <= KeyEvent.VK_9);
-    }
-
-    /**
-     * Returns whether is terminal control key is true for the current state.
-     */
-    private boolean isTerminalControlKey(KeyEvent event) {
-        if ((event.getModifiersEx() & KeyEvent.CTRL_DOWN_MASK) == 0) {
-            return false;
-        }
-        if ((event.getModifiersEx() & (KeyEvent.ALT_DOWN_MASK | KeyEvent.META_DOWN_MASK)) != 0) {
-            return false;
-        }
-        int keyCode = event.getKeyCode();
-        return (keyCode >= KeyEvent.VK_A && keyCode <= KeyEvent.VK_Z)
-                || keyCode == KeyEvent.VK_OPEN_BRACKET
-                || keyCode == KeyEvent.VK_BACK_SLASH
-                || keyCode == KeyEvent.VK_CLOSE_BRACKET
-                || keyCode == KeyEvent.VK_6
-                || keyCode == KeyEvent.VK_MINUS
-                || keyCode == KeyEvent.VK_SPACE;
     }
 
     private void emitTerminalSemanticEvent(TerminalSemanticEvent event) {
@@ -1629,146 +993,6 @@ public final class TerminalPanel extends JComponent {
         semanticEventListeners.forEach(listener -> listener.onTerminalSemanticEvent(event));
     }
 
-    private boolean activateHyperlink(MouseEvent event) {
-        if (event.getButton() != MouseEvent.BUTTON1 || event.getClickCount() != 1
-                || !isLinkModifier(event.getModifiersEx())) return false;
-        return linkAt(event.getPoint()).filter(hyperlinkActivationHandler::activate).isPresent();
-    }
-
-    private void showLocalPopup(MouseEvent event) {
-        if (!event.isPopupTrigger()) return;
-        if (isShowing()) localPopupAt(event.getPoint()).show(this, event.getX(), event.getY());
-        event.consume();
-    }
-
-    javax.swing.JPopupMenu localPopupAt(java.awt.Point point) {
-        var menu = new javax.swing.JPopupMenu();
-        boolean hasSelection = selection.hasAny();
-        var copy = new javax.swing.JMenuItem(hasSelection ? "Copy Selection" : "Copy Visible Text");
-        copy.setEnabled(hasSelection ? !selectedText().isEmpty() : !visibleText().isBlank());
-        copy.addActionListener(action -> copyVisibleTextToClipboard());
-        menu.add(copy);
-        if (captureRequestHandler != null) {
-            var capture = new javax.swing.JMenuItem("Use capture");
-            capture.addActionListener(action -> captureRequestHandler.run());
-            menu.add(capture);
-        }
-        var paste = new javax.swing.JMenuItem("Paste");
-        boolean ready = pasteTargetGuard.get().getAsBoolean();
-        boolean deviceAvailable = inputMode.keyboardAllowed() || inputMode.mouseAllowed();
-        paste.setEnabled(ready && deviceAvailable && hasClipboardText());
-        if (!paste.isEnabled()) {
-            paste.setToolTipText(!ready ? "Open or reconnect the session to paste."
-                    : !deviceAvailable ? "Enable keyboard or mouse input using the session input menu."
-                    : "Copy text to the clipboard to paste it here.");
-        }
-        paste.addActionListener(action -> pasteClipboardText());
-        menu.add(paste);
-        linkAt(point).ifPresent(activation ->
-                menu.add(new javax.swing.JMenuItem("Open Link…")).addActionListener(action -> hyperlinkActivationHandler.activate(activation)));
-        if (contextMenuAction != null) {
-            menu.addSeparator();
-            menu.add(contextMenuAction.get());
-        }
-        return menu;
-    }
-
-    private boolean hasClipboardText() {
-        try {
-            return clipboard().isDataFlavorAvailable(DataFlavor.stringFlavor);
-        } catch (IllegalStateException | java.awt.HeadlessException unavailable) {
-            return false;
-        }
-    }
-
-    private void updateLinkCursor(java.awt.Point pointer, int modifiers) {
-        pointerLocation = pointer;
-        pointerModifiers = modifiers;
-        refreshLinkCursor();
-    }
-
-    private void refreshLinkCursor() {
-        boolean localMouse = screen.mouseTrackingMode() == TerminalMouseTrackingMode.NONE
-                || (pointerModifiers & KeyEvent.SHIFT_DOWN_MASK) != 0;
-        boolean link = localMouse && pointerLocation != null && isLinkModifier(pointerModifiers)
-                && linkAt(pointerLocation).isPresent();
-        int cursor = link ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR;
-        if (getCursor().getType() != cursor) setCursor(Cursor.getPredefinedCursor(cursor));
-    }
-
-    private static boolean isLinkModifier(int modifiers) {
-        return (modifiers & (KeyEvent.CTRL_DOWN_MASK | KeyEvent.ALT_DOWN_MASK | KeyEvent.ALT_GRAPH_DOWN_MASK | KeyEvent.META_DOWN_MASK))
-                == KeyEvent.CTRL_DOWN_MASK;
-    }
-
-    private Optional<TerminalHyperlinkActivation> linkAt(java.awt.Point position) {
-        var point = visibleCell(position);
-        if (point == null) return Optional.empty();
-        long top = viewTopLine();
-        long line = top + point.row();
-        var cell = screen.lineCellAt(point.column(), line);
-        var link = cell.hyperlink();
-        if (link == null) return Optional.empty();
-        long epoch = screen.captureEpoch();
-        return Optional.of(new TerminalHyperlinkActivation(link.uri(), link.id(), point.column(), point.row(),
-                () -> screen.captureEpoch() == epoch && viewTopLine() == top && point.equals(visibleCell(position))
-                        && screen.lineCellAt(point.column(), line) == cell));
-    }
-
-    private TerminalPoint visibleCell(java.awt.Point position) {
-        int border = contentInset();
-        var metrics = getFontMetrics(getFont());
-        int x = position.x - border;
-        int y = position.y - border;
-        if (x < 0 || y < 0 || position.x >= contentAreaWidth() - border || position.y >= getHeight() - border) return null;
-        int column = x / Math.max(1, metrics.charWidth('W'));
-        int row = y / Math.max(1, metrics.getHeight());
-        return column < screen.size().columns() && row < screen.size().rows() ? new TerminalPoint(column, row) : null;
-    }
-
-    /**
-     * Coordinates the input kind helper behavior for the surrounding workflow.
-     */
-    private String inputKind(KeyEvent event) {
-        if (event.getID() == KeyEvent.KEY_TYPED) {
-            return printablePresentationLabel(event.getKeyChar());
-        }
-        if (isTerminalControlKey(event)) {
-            return inputKind(event.getKeyCode(), event.getModifiersEx());
-        }
-        if (isAltPrintableKey(event)) {
-            return inputKind(event.getKeyCode(), event.getModifiersEx());
-        }
-        return inputKind(event.getKeyCode(), event.getModifiersEx());
-    }
-
-    /**
-     * Coordinates the printable presentation label helper behavior for the surrounding workflow.
-     */
-    private String printablePresentationLabel(char character) {
-        if (character == KeyEvent.CHAR_UNDEFINED || Character.isISOControl(character)) {
-            return "";
-        }
-        return Character.toString(character);
-    }
-
-    /**
-     * Coordinates the terminal point helper behavior for the surrounding workflow.
-     */
-    private TerminalPoint terminalPoint(MouseEvent event) {
-        FontMetrics metrics = getFontMetrics(getFont());
-        int cellWidth = Math.max(1, metrics.charWidth('W'));
-        int cellHeight = Math.max(1, metrics.getHeight());
-        int border = contentInset();
-        final int rawColumn = (event.getX() - border) / cellWidth;
-        final int maxColumn = screen.size()
-                                    .columns() - 1;
-        int column = Math.clamp(rawColumn, 0, maxColumn);
-        final int rawRow = (event.getY() - border) / cellHeight;
-        final int maxRow = screen.size()
-                                 .rows() - 1;
-        int row = Math.clamp(rawRow, 0, maxRow);
-        return new TerminalPoint(column, row);
-    }
+    javax.swing.JPopupMenu localPopupAt(java.awt.Point point) { return mouse.localPopupAt(point); }
 
 }
