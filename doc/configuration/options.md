@@ -173,10 +173,16 @@ It restores the main window's maximized state and fits both windows to the usabl
 If a remembered display is unavailable, Audatty centers the window in the primary work area.
 Use Terminal > Move Session to Separate Window to place an existing terminal on another display.
 Closing the separate window returns the live terminal to the main window.
-Use View > Workspaces > Save Workspace Layout to name session roles and record the windows, divider, and visible controls.
-Restoring a layout reviews each saved profile before connecting and reports missing or declined roles.
-The layout file contains local placement and profile references.
-Profile bookmarks are available through View > Workspaces and the `--workspace` launch option.
+Use **View → Workspaces → Save Workspace…** to name terminal roles and optionally save the windows, divider, and visible controls.
+Use **Manage Workspace Profiles…** to open, rename, or delete a workspace.
+Opening a workspace from the startup pane, Workspaces menu, or `--workspace` launch option reviews each connection and reports missing or declined roles.
+Startup restores the anonymous layout for the current monitor setup and opens zero SSH connections through that restore.
+Without a loaded named layout, Audatty remembers the current anonymous arrangement automatically.
+When a named layout is loaded, switching monitor setups keeps the previous arrangement in memory.
+Use **Save Workspace…** to commit the current and cached arrangements for that profile.
+Use **Save Workspace As…** to capture the current sessions in a different profile while a named layout is loaded.
+SFTP and Terminal Capture remember their window positions and sizes separately for each monitor setup.
+Use **View → Reset Window Positions** or Ctrl+Shift+F12 from a focused Audatty window to bring off-screen windows back into view.
 
 - Appears in: Application.
 - Code field: `ApplicationSettings.uiLayoutSettings`.

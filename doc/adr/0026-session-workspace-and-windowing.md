@@ -54,6 +54,25 @@ Hiding the editor or returning the terminal retains that draft, and the main win
 The overview and tree shortcuts work from either terminal window.
 The overview and MCP selection use the last deliberately activated live session across both types of window.
 
+## Workspace profiles and display changes
+
+A workspace profile contains ordered connection slots and may include arrangements for several monitor setups.
+A slot has its own identity so two live terminals from the same connection can have distinct roles.
+Explicit profile opens review each connection and apply a saved arrangement after at least one connection is admitted.
+The startup overview lists up to five workspace profiles by recent use.
+Startup restores the anonymous window arrangement and starts zero SSH connections through that restore.
+
+A monitor setup is identified by display positions, logical and physical dimensions, scaling, and the primary display.
+The application samples public AWT screen information and retains the latest stable arrangement before applying a change.
+A loaded named workspace restores the destination's in-memory arrangement first, then its saved arrangement, and otherwise adapts the outgoing arrangement to the new screens.
+These placements operate on live windows and leave their SSH transports connected.
+An explicit save writes the current and cached arrangements together.
+Without a loaded named layout, the application automatically saves anonymous shell geometry per setup.
+
+SFTP and Terminal Capture remember their bounds separately for each monitor setup.
+The View menu recovers inaccessible windows through **Reset Window Positions**.
+The same command is available with Ctrl+Shift+F12 while an Audatty window owns focus.
+
 ## Terminal Full Screen
 
 Alt+Enter moves the displayed terminal into an undecorated utility window owned by the source window.

@@ -145,7 +145,9 @@ Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher wi
 Add built-in media to `app/src/main/resources/cz/auderis/audatty/app/media/` so the application JAR carries it into both distributions.
 When starting Audatty, pass `--open server:SOURCE:PROFILE` or `--open audatty://connection/v1/server:SOURCE:PROFILE` to review a saved connection.
 Pass `--workspace "NAME"` to review the saved connections in a named workspace.
-Use `View > Save Workspace Profiles` to remember open saved profiles and `Restore Workspace Profiles` to review their connections individually.
+Use **View → Workspaces → Save Workspace…** to remember open saved connections and optionally include their window arrangement.
+Open a workspace from the startup pane or **View → Workspaces → Open Workspace…** to review its connections individually.
+Use **Manage Workspace Profiles…** in the same menu to rename or delete profiles.
 The build verifies dependency checksums in `gradle/verification-metadata.xml`; verify new checksums against the configured repository before committing a dependency update.
 To check a Corusco release candidate before publication, supply `-PcandidateCoruscoVersion=VERSION -PcandidateCoruscoRepository=URI` to `build :app:swingAcceptanceTest` on a test desktop.
 Record the candidate artifact checksums in the test checkout's verification metadata before running the consumer check.
