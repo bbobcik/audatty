@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.presentation.PresentationWindow;
+
 import com.google.inject.AbstractModule;
 import com.google.inject.Provides;
 import com.google.inject.multibindings.OptionalBinder;

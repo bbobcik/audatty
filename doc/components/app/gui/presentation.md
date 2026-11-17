@@ -7,6 +7,7 @@ This package presents a desktop overview of current sessions for selecting which
 ## Interface
 
 - [`SessionOverviewWindow`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/presentation/SessionOverviewWindow.java) takes a supplier of `Entry` values and an activation callback.
+- [`PresentationWindow`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/presentation/PresentationWindow.java) mirrors the active terminal with presentation appearance and input indicators.
 - `SessionOverviewWindow.setPlacement` and `placement` restore and capture the window placement.
 
 ## Invariants

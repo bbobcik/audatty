@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.presentation.PresentationWindow;
+
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;

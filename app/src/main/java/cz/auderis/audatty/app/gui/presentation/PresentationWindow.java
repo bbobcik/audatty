@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.presentation;
 
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 
@@ -39,7 +39,7 @@ import java.util.function.Consumer;
  */
 
 @Slf4j
-final class PresentationWindow extends JFrame {
+public final class PresentationWindow extends JFrame {
 
     private static final long serialVersionUID = 1L;
     private static final int REFRESH_MILLIS = 250;
@@ -150,7 +150,7 @@ final class PresentationWindow extends JFrame {
         source = null;
     }
 
-    static void present(
+    public static void present(
             String sessionTitle,
             String presentationTitle,
             PresentationSettings presentationSettings,
@@ -222,7 +222,7 @@ final class PresentationWindow extends JFrame {
         log.info("Presentation window visible sessionTitle={}", sessionTitle);
     }
 
-    static void updateSourceAppearance(TerminalPanel source, SessionAppearance appearance) {
+    public static void updateSourceAppearance(TerminalPanel source, SessionAppearance appearance) {
         if (sharedWindow != null && sharedWindow.source == source) sharedWindow.applyAppearance(appearance);
     }
 
@@ -270,14 +270,14 @@ final class PresentationWindow extends JFrame {
     /**
      * Coordinates the stop presenting helper behavior for the surrounding workflow.
      */
-    static void stopPresenting() {
+    public static void stopPresenting() {
         if (sharedWindow != null) {
             log.info("Presentation mode stop requested");
             sharedWindow.dispose();
         }
     }
 
-    static boolean isPresenting() {
+    public static boolean isPresenting() {
         return sharedWindow != null && sharedWindow.isDisplayable();
     }
 
