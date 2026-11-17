@@ -14,7 +14,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.Callable;
@@ -24,6 +23,16 @@ import java.util.concurrent.ExecutionException;
 final class ConnectionOrganizationDesktop {
     interface Access {
         ApplicationSettings settings();
+        Optional<DefaultMutableTreeNode> selected();
+        ConnectionNodeKey key(Object value);
+        boolean canLeaveEditor();
+        EffectiveConnectionSettings effectiveSettings(ServerNode server);
+        TerminalPreferences ancestorTerminalPreferences(GroupNode group);
+        boolean editable(ServerNode server);
+        DefaultMutableTreeNode findNode(Object owner);
+        void nodeChanged(DefaultMutableTreeNode node);
+        void refreshVisuals();
+        void showSelected(JFrame frame);
         DefaultMutableTreeNode root();
         List<ServerNode> servers();
         ConnectionNodeKey key(ServerNode server);
@@ -38,6 +47,8 @@ final class ConnectionOrganizationDesktop {
         ConnectionInventory readWithProgress(Component owner, Callable<ConnectionInventory> work) throws InterruptedException, ExecutionException;
     }
 
+    private OrganizationSettings indexedOrganization;
+    private OrganizationSettings.MembershipIndex tagMembership;
     private final Access access;
     private final Logger log;
 
@@ -255,4 +266,111 @@ final class ConnectionOrganizationDesktop {
         }
     }
 
+
+    List<cz.auderis.audatty.settings.TagDefinition> tagsForTreeNode(DefaultMutableTreeNode node) {
+        var organization = access.settings().configurationTree().organization();
+        if (organization.tags().isEmpty()) {
+            return List.of();
+        }
+        var userObject = node.getUserObject();
+        var key = access.key(userObject);
+        if (organization != indexedOrganization) {
+            tagMembership = organization.membershipIndex();
+            indexedOrganization = organization;
+        }
+        Set<String> ids;
+        if (userObject instanceof GroupNode) {
+            ids = tagMembership.groupTags(new GroupIdentity(key.sourceId(), key.nodeId()));
+        } else if (userObject instanceof ServerNode) {
+            ids = tagMembership.profileTags(new EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId()));
+        } else {
+            return List.of();
+        }
+        return organization.tags().stream().filter(tag -> ids.contains(tag.id())).toList();
+    }
+
+    void editSelectedConnectionTags(JFrame frame) {
+        var selected = access.selected().orElse(null);
+        if (selected != null && selected.getUserObject() instanceof GroupNode group) {
+            var key = access.key(group);
+            editConnectionTags(frame, frame, List.of(),
+                    Set.of(new GroupIdentity(key.sourceId(), key.nodeId())));
+            return;
+        }
+        if (selected != null && selected.getUserObject() instanceof ServerNode server) {
+            var key = access.key(server);
+            var profile = ConnectionInventory.capture(access.root()).search("").stream()
+                    .filter(result -> result.key().equals(key) && !result.ambiguous()).findFirst();
+            if (profile.isPresent()) {
+                editConnectionTags(frame, frame, List.of(profile.get()), Set.of());
+                return;
+            }
+        }
+        access.problem(frame, "Edit tags", "NO_SAVED_TARGET",
+                "Select a saved profile or group in the connection tree, then choose Edit Selected Tags.");
+    }
+
+    void copyTimeoutToTag(JFrame frame) {
+        if (!access.canLeaveEditor()) return;
+        var selected = access.selected().map(DefaultMutableTreeNode::getUserObject).orElse(null);
+        var source = switch (selected) {
+            case ServerNode server when !server.isTemporary() -> access.effectiveSettings(server).terminalPreferences().shellTimeout();
+            case GroupNode group -> group.terminalPreferences().applyTo(access.ancestorTerminalPreferences(group)).shellTimeout();
+            case null, default -> null;
+        };
+        if (source == null) {
+            access.problem(frame, "Copy shell timeout", "NO_TIMEOUT_SOURCE",
+                    "Select a saved profile or group to copy its effective Shell Timeout settings.");
+            return;
+        }
+        var base = access.settings();
+        var tags = base.configurationTree().organization().tags();
+        if (tags.isEmpty()) {
+            access.problem(frame, "Copy shell timeout", "NO_TAGS", "Create a tag and assign it to the destination profiles.");
+            return;
+        }
+        var choices = new javax.swing.JComboBox<>(tags.stream().map(cz.auderis.audatty.settings.TagDefinition::label).toArray(String[]::new));
+        Object[] select = {"Review Profiles", "Cancel"};
+        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{"Copy the selected profile or group’s Shell Timeout settings to profiles with this tag.", choices},
+                "Copy Shell Timeout", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, select, select[0]) != 0) return;
+        if (access.settings() != base) {
+            access.problem(frame, "Copy shell timeout", "EDIT_STALE", "The configuration changed. Review the current settings and try again.");
+            return;
+        }
+        var tag = tags.get(choices.getSelectedIndex());
+        var memberships = base.configurationTree().organization().membershipIndex();
+        var updated = new LinkedHashMap<ServerNode, SavedServerProfile>();
+        var tree = base.configurationTree();
+        for (var server : access.servers()) {
+            var key = access.key(server);
+            var identity = new EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId());
+            if (!memberships.profileTags(identity).contains(tag.id()) || !access.editable(server)) continue;
+            var previous = server.profile();
+            var replacement = previous.withTerminalPreferences(previous.terminalPreferences().withShellTimeout(source));
+            if (previous.equals(replacement)) continue;
+            tree = server.persisted() ? GroupEdits.replaceProfile(tree, identity, previous, replacement)
+                    : ConnectionTreeSnapshot.withImportedProfileOverlay(tree, server, replacement);
+            updated.put(server, replacement);
+        }
+        if (updated.isEmpty()) {
+            access.problem(frame, "Copy shell timeout", "NO_TIMEOUT_DESTINATIONS",
+                    "Choose a tag with editable profiles whose Shell Timeout settings need to change.");
+            return;
+        }
+        Object[] apply = {"Apply to " + updated.size() + (updated.size() == 1 ? " Profile" : " Profiles"), "Cancel"};
+        var names = new javax.swing.JList<>(updated.values().stream().map(SavedServerProfile::name).toArray(String[]::new));
+        names.setVisibleRowCount(Math.min(updated.size(), 8));
+        if (ResizableOptionPane.showOptionDialog(frame,
+                new Object[]{"Replace the Shell Timeout settings for these profiles?", new javax.swing.JScrollPane(names)},
+                "Review Shell Timeout Changes", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, apply, apply[1]) != 0) return;
+        access.commit(frame, frame, base, tree, () -> {
+            updated.forEach((server, profile) -> {
+                server.profile(profile);
+                var node = access.findNode(server);
+                if (node != null) access.nodeChanged(node);
+            });
+            access.refreshVisuals();
+            access.showSelected(frame);
+        });
+    }
 }

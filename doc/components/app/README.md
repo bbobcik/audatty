@@ -7,12 +7,15 @@ This package assembles the Swing desktop and coordinates application workflows a
 ## Package layout
 
 - The root holds startup, Guice assembly, and cross-feature desktop composition.
+- `MainWindowFactory` wires the frame and the desktop workflows.
+- Its collaborators own window shutdown, exact session admission and retirement, action policy, operator tools, configuration publication, and preference transactions.
 - `launch` owns validated launch intents, `workspace` stores profiles and placement metadata, and `gui.workspace` owns arrangement and review.
-- `gui.workspace` owns the named workspace document and anonymous per-display state, including ordered persistence.
+- `gui.workspace` owns the named workspace document, session slot restoration, display changes, and anonymous per-display state, including ordered persistence.
 - `session` owns terminal I/O and the connection-attempt lifecycle, and `gui.session` owns desktop session identity, windows, focus, and session tools.
 - The session coordinator keeps connection ordering and delegates shell command tracking, clipboard review, and sensitive-attempt capture boundaries to session-local owners.
-- `gui.connection` owns the connection tree, inventory, saved-connection admission, and connection prompts, and `gui.config` owns preferences and configuration panels.
-- `gui.sftp` owns the file-transfer panes and copy queue, and `sftp` owns transfer activity and the reviewed initial-directory policy shared across the desktop.
+- `gui.connection` owns the connection tree, inventory, saved-connection admission, and ad hoc connections, and `gui.config` owns preferences and configuration panels.
+- `gui.session` registers desktop sessions and supplies their live rows and selection to the connection views.
+- `gui.sftp` owns desktop transfer entry points, file-transfer panes, and the copy queue, and `sftp` owns transfer activity and the reviewed initial-directory policy shared across the desktop.
 - `mcp` owns application endpoint registration and authority, and `gui.mcp` owns the desktop approval and token dialogs.
 - The `gui.editor`, `gui.diagnostics`, `gui.presentation`, `gui.forwarding`, and `gui.probe` packages group their respective windows and supporting components.
 - Compiled dependency checks guard the package directions behind the command-receipt interface, supplied session rows, and MCP desktop callbacks.
@@ -27,6 +30,7 @@ This package assembles the Swing desktop and coordinates application workflows a
 - Application preferences and their generated Corusco companions live in `gui.config`, with the input-sequence editor supplied through the `SequenceEditor` contract.
 - [`InputSequenceCatalogEditor.canLeave`](../../../app/src/main/java/cz/auderis/audatty/app/InputSequenceCatalogEditor.java#L207) gates navigation on an explicit save or discard when an input-sequence draft has changes.
 - [`TerminalSessionCoordinator`](../../../app/src/main/java/cz/auderis/audatty/app/session/TerminalSessionCoordinator.java) connects, reconnects, and closes the connection behind a terminal panel.
+- Session-local owners handle guarded input dispatch, semantic event routing, timeout protection, forwarding activity, and capture state.
 - [`MultiSessionCoordinator.createSession`](../../../app/src/main/java/cz/auderis/audatty/app/MultiSessionCoordinator.java#L31) assigns a runtime ID and starts an injected coordinator for the supplied panel, and [`closeSession`](../../../app/src/main/java/cz/auderis/audatty/app/MultiSessionCoordinator.java#L95) removes that managed session by ID.
 - [`SessionWorkspace`](../../../app/src/main/java/cz/auderis/audatty/app/gui/session/SessionWorkspace.java) owns the desktop's live runtime identities, activation and window placement, and retiring cleanup stages, and applies completion effects on the Swing event thread.
 - [`SwingSessionLifecycleDelegate`](../../../app/src/main/java/cz/auderis/audatty/app/gui/session/SwingSessionLifecycleDelegate.java) dispatches authorized lifecycle requests to that workspace and narrow desktop callbacks while preserving the live permission check.

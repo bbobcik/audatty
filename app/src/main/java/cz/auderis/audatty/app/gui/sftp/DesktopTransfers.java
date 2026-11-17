@@ -1,0 +1,189 @@
+package cz.auderis.audatty.app.gui.sftp;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+import cz.auderis.audatty.app.gui.session.SessionWorkspace;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.session.ExecutionContext;
+import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+import cz.auderis.audatty.ssh.SftpEndpoint;
+import cz.auderis.audatty.ssh.SftpTransferService;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import java.awt.Component;
+import java.awt.Window;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.tree.DefaultMutableTreeNode;
+import org.slf4j.Logger;
+
+/** Owns the open SFTP dialogs and the reviewed, attempt-bound transfer targets. */
+public final class DesktopTransfers {
+    public interface Desktop {
+        boolean acceptsSessions();
+        void place(JDialog window);
+        SessionWorkspace sessions();
+        Optional<ServerNode> serverFor(Object target);
+        boolean inventoryCurrent(ServerNode server);
+        Optional<SshConnectionParameters> parameters(Window owner, ServerNode server, BooleanSupplier permitted);
+        DefaultMutableTreeNode findNode(Object target);
+        ExecutionContext.Environment displayedEnvironment(ServerNode server);
+        void problem(Component owner, String operation, String reason, String recovery);
+    }
+
+    private final Desktop desktop;
+    private final SftpTransferService sftpTransferService;
+    private final AppMcpSessionRegistry mcpSessionRegistry;
+    private final Logger log;
+    private final Set<SftpTransferDialog> sftpDialogs = new HashSet<>();
+
+    public DesktopTransfers(Desktop desktop, SftpTransferService sftpTransferService, AppMcpSessionRegistry registry, Logger log) {
+        this.desktop = desktop;
+        this.sftpTransferService = sftpTransferService;
+        this.mcpSessionRegistry = registry;
+        this.log = log;
+    }
+
+    public boolean hasPendingWork() { return sftpDialogs.stream().anyMatch(SftpTransferDialog::hasPendingWork); }
+
+    public CompletableFuture<Void> closeDialogs() {
+        return CompletableFuture.allOf(List.copyOf(sftpDialogs).stream()
+                .map(SftpTransferDialog::closeAsync).map(CompletionStage::toCompletableFuture)
+                .toArray(CompletableFuture<?>[]::new));
+    }
+
+    public void openSftpTransfer(JFrame frame, ServerNode serverNode) {
+        if (!desktop.acceptsSessions()) {
+            return;
+        }
+        log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile().id(), serverNode.profile().name(), serverNode.profile().host());
+        desktop.parameters(frame, serverNode, () -> true).filter(_ -> desktop.acceptsSessions())
+                .ifPresent(parameters -> sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity))
+                        .showProfile(frame, parameters, serverNode.profile().name(), sftpAppearance(serverNode)));
+    }
+
+    private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
+        var dialog = new SftpTransferDialog(sftpTransferService, activities, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED));
+        dialog.placeWith(window -> desktop.place(window));
+        sftpDialogs.add(dialog);
+        dialog.onClosed(() -> sftpDialogs.remove(dialog));
+        return dialog;
+    }
+
+    private Optional<SessionCurrentDirectory> reviewableSftpDirectory(
+            ActiveSessionNode session, SshConnectionParameters parameters, BooleanSupplier live) {
+        if (session == null || !desktop.sessions().contains(session)) {
+            return Optional.empty();
+        }
+        // Saved-profile SFTP currently opens a direct connection, whereas a shell can use a reviewed route.
+        boolean direct = session.coordinator().executionContext().binding()
+                .filter(binding -> binding.routeName().isEmpty() && binding.verifiedPath().size() == 1
+                        && binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
+                        && binding.account().equals(parameters.username())).isPresent();
+        return SftpInitialDirectory.reviewable(session.coordinator().semanticStateSource().snapshot(),
+                parameters, Instant.now(), direct && live.getAsBoolean());
+    }
+
+    /**
+     * Records the record sftp transfer activity observation for diagnostics and semantic state.
+     */
+    private void recordSftpTransferActivity(ServerNode serverNode, SftpTransferActivity activity) {
+        DefaultMutableTreeNode serverTreeNode = desktop.findNode(serverNode);
+        if (serverTreeNode == null) {
+            log.debug("SFTP transfer activity not recorded because server node is missing serverId={}", serverNode.profile().id());
+            return;
+        }
+        log.debug("Recording SFTP transfer activity serverId={} activity={}", serverNode.profile().id(), activity);
+        for (int index = 0; index < serverTreeNode.getChildCount(); index++) {
+            Object child = ((DefaultMutableTreeNode) serverTreeNode.getChildAt(index)).getUserObject();
+            if (child instanceof ActiveSessionNode sessionNode) {
+                sessionNode.coordinator().recordSftpTransferActivity(activity);
+            }
+        }
+    }
+
+    public Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session) {
+        if (session == null || !desktop.sessions().contains(session) || !session.coordinator().captureInputTarget().getAsBoolean()) {
+            return Optional.of(UserDiagnostic.safe("Open SFTP", "Select a connected session, or reconnect the current session."));
+        }
+        var server = desktop.serverFor(session).filter(desktop::inventoryCurrent).orElse(null);
+        var binding = session.coordinator().executionContext().binding().orElse(null);
+        if (server == null || binding == null || !binding.routeName().isBlank() || binding.verifiedPath().size() != 1) {
+            return Optional.of(UserDiagnostic.safe("Open SFTP", "Open a verified direct SSH session to use SFTP."));
+        }
+        var profile = server.profile();
+        if (!binding.host().equalsIgnoreCase(profile.host()) || binding.port() != profile.port()
+                || (!profile.username().isBlank() && !binding.account().equals(profile.username()))) {
+            return Optional.of(UserDiagnostic.safe("Open SFTP", "The saved destination changed. Reconnect to that profile before using SFTP."));
+        }
+        return Optional.empty();
+    }
+
+    public void openInspectorSftp(Window frame, ActiveSessionNode session,
+                                   SessionCurrentDirectory directory) {
+        var blocker = sessionSftpBlocker(session);
+        if (blocker.isPresent()) {
+            desktop.problem(frame, "Open SFTP", "SFTP_TARGET_UNAVAILABLE", blocker.get().message());
+            return;
+        }
+        var server = desktop.serverFor(session).orElseThrow();
+        var reviewed = server.profile();
+        BooleanSupplier live = session.coordinator().captureInputTarget();
+        BooleanSupplier permitted = () -> live.getAsBoolean() && desktop.acceptsSessions() && server.profile() == reviewed
+                && sessionSftpBlocker(session).isEmpty();
+        if (directory != null && !SftpTransferDialog.confirmDirectory(frame, session.targetLabel(), directory)) {
+            return;
+        }
+        desktop.parameters(frame, server, permitted)
+                .filter(parameters -> permitted.getAsBoolean())
+                .filter(parameters -> session.coordinator().executionContext().binding().filter(binding ->
+                        binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
+                                && binding.account().equals(parameters.username())).isPresent())
+                .ifPresent(parameters -> {
+                    var latest = reviewableSftpDirectory(session, parameters, permitted);
+                    var target = sftpTarget(frame, session).orElseThrow();
+                    sftpDialog(session.coordinator()::recordSftpTransferActivity)
+                            .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
+                                    () -> reviewableSftpDirectory(session, parameters, permitted), target,
+                                    () -> desktop.sessions().sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
+                                            .flatMap(candidate -> sftpTarget(frame, candidate).stream()).toList());
+                });
+    }
+
+    private Optional<SftpSessionTarget> sftpTarget(Window frame, ActiveSessionNode session) {
+        if (sessionSftpBlocker(session).isPresent()) return Optional.empty();
+        var server = desktop.serverFor(session).orElseThrow();
+        var profile = server.profile();
+        var attempt = session.coordinator().captureInputTarget();
+        var fingerprint = session.coordinator().executionContext().binding().orElseThrow()
+                .verifiedPath().getLast().hostKeyFingerprint();
+        var activityAttempt = session.coordinator().verifiedSftpAttempt();
+        BooleanSupplier current = () -> attempt.getAsBoolean() && desktop.acceptsSessions() && server.profile() == profile
+                && sessionSftpBlocker(session).isEmpty();
+        return Optional.of(new SftpSessionTarget(session.id(), session.targetLabel(), current, owner ->
+                desktop.parameters(frame, server, current)
+                        .filter(parameters -> current.getAsBoolean()
+                                && session.coordinator().executionContext().binding().filter(binding ->
+                                        binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()
+                                                && binding.account().equals(parameters.username())).isPresent())
+                        .map(parameters -> new SftpEndpoint.Remote(parameters, fingerprint)),
+                remote -> reviewableSftpDirectory(session, remote.parameters(), current),
+                session.coordinator()::recordSftpTransferActivity, sftpAppearance(server), fingerprint,
+                () -> mcpSessionRegistry.captureSftpActivity(session.id(), session.coordinator(), activityAttempt)));
+    }
+
+    private SftpPaneAppearance sftpAppearance(ServerNode server) {
+        var own = server.profile().terminalPreferences();
+        return SftpAppearances.profile(own.borderColor(), own.borderSize(), desktop.displayedEnvironment(server));
+    }
+}

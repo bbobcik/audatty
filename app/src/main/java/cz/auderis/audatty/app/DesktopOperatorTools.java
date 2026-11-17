@@ -1,0 +1,345 @@
+package cz.auderis.audatty.app;
+
+import cz.auderis.audatty.app.gui.sftp.DesktopTransfers;
+import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
+import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
+import cz.auderis.audatty.app.gui.connection.SessionConnectionParameters;
+import cz.auderis.audatty.app.gui.diagnostics.DiagnosticsDialog;
+import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
+import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.gui.editor.ServerSnippetDialog;
+import cz.auderis.audatty.app.gui.editor.ServerSnippets;
+import cz.auderis.audatty.app.gui.forwarding.NamedForwarding;
+import cz.auderis.audatty.app.gui.forwarding.NamedForwardingDialog;
+import cz.auderis.audatty.app.gui.probe.CanaryProbeDialog;
+import cz.auderis.audatty.app.gui.probe.CanaryProbeRun;
+import cz.auderis.audatty.app.gui.probe.HumanProbeDialog;
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+import cz.auderis.audatty.app.gui.session.SessionInspector;
+import cz.auderis.audatty.app.gui.session.SessionWorkspace;
+import cz.auderis.audatty.app.logging.AudattyLogging;
+import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.mcp.api.McpAccessControl;
+import cz.auderis.audatty.settings.EffectiveConnectionSettings;
+import cz.auderis.audatty.settings.SavedServerProfile;
+import cz.auderis.audatty.ssh.SshConnectionParameters;
+import cz.auderis.audatty.ssh.SshForwardingRegistry;
+import cz.auderis.audatty.ssh.hostkey.KnownHostsStore;
+import cz.auderis.audatty.ssh.probe.SshProbeExecutor;
+import java.awt.Component;
+import java.awt.Font;
+import java.awt.Window;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
+import java.io.IOException;
+import java.util.List;
+import java.util.Optional;
+import java.util.function.BooleanSupplier;
+import javax.swing.JDialog;
+import javax.swing.JFrame;
+import javax.swing.JOptionPane;
+import javax.swing.JScrollPane;
+import javax.swing.WindowConstants;
+import javax.swing.tree.DefaultMutableTreeNode;
+import org.slf4j.Logger;
+
+/** Owns desktop inspection, diagnostics, probes, and tunnel dialogs. */
+final class DesktopOperatorTools {
+    interface Desktop {
+        boolean acceptsSessions();
+        SessionWorkspace sessions();
+        Optional<ActiveSessionNode> selectedSession();
+        Optional<Object> selectedUserObject();
+        Optional<ServerNode> profileFor(Object target);
+        boolean activateSession(ActiveSessionNode session, boolean focus);
+        DefaultMutableTreeNode findNode(Object target);
+        DefaultMutableTreeNode root();
+        ConnectionNodeKey connectionKey(Object target);
+        EffectiveConnectionSettings effectiveSettings(ServerNode server);
+        Optional<SshConnectionParameters> parameters(Window owner, ServerNode server, BooleanSupplier permitted);
+        Window windowFor(ActiveSessionNode session);
+        Font fixedWidthFont();
+        DesktopTransfers transfers();
+        DesktopSessionInteraction interaction();
+        void placeCapture(JDialog dialog);
+        void problem(Component owner, String operation, String reason, String recovery);
+    }
+
+    private final Desktop desktop;
+    private final NamedForwarding namedForwarding;
+    private final SshForwardingRegistry forwardingRegistry;
+    private final SshProbeExecutor probeExecutor;
+    private final KnownHostsStore knownHosts;
+    private final McpAccessControl mcpAccessControl;
+    private final AppMcpSessionRegistry mcpSessionRegistry;
+    private final Logger log;
+    private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
+    private JDialog tunnelOverview;
+
+    DesktopOperatorTools(Desktop desktop, NamedForwarding namedForwarding, SshForwardingRegistry forwardingRegistry,
+                         SshProbeExecutor probeExecutor, KnownHostsStore knownHosts, McpAccessControl mcpAccessControl,
+                         AppMcpSessionRegistry mcpSessionRegistry, Logger log) {
+        this.desktop = desktop;
+        this.namedForwarding = namedForwarding;
+        this.forwardingRegistry = forwardingRegistry;
+        this.probeExecutor = probeExecutor;
+        this.knownHosts = knownHosts;
+        this.mcpAccessControl = mcpAccessControl;
+        this.mcpSessionRegistry = mcpSessionRegistry;
+        this.log = log;
+    }
+
+    void showTunnelOverview(JFrame owner) {
+        if (tunnelOverview != null && tunnelOverview.isDisplayable()) {
+            tunnelOverview.toFront();
+            return;
+        }
+        tunnelOverview = cz.auderis.audatty.app.gui.diagnostics.TunnelOverviewDialog.show(owner,
+                new cz.auderis.audatty.app.gui.diagnostics.TunnelOverviewDialog.Actions(
+                forwardingRegistry::snapshot, forwardingRegistry::setEnabled,
+                row -> tunnelSession(row).isPresent(), row -> {
+                    boolean live = forwardingRegistry.snapshot().stream().anyMatch(current -> current.id().equals(row.id()));
+                    return live && tunnelSession(row).filter(session -> desktop.activateSession(session, true)).isPresent();
+                }));
+    }
+
+    private Optional<ActiveSessionNode> tunnelSession(cz.auderis.audatty.ssh.SshForwardingRegistry.Snapshot row) {
+        return desktop.sessions().sessions().stream().filter(session -> !session.isRetiring())
+                .filter(session -> session.coordinator().executionContext().binding()
+                        .filter(binding -> binding.attemptId().equals(row.ownerAttempt())).isPresent()).findFirst();
+    }
+
+    /**
+     * Ensures the actions exist before it is used.
+     */
+    void showDiagnostics(JFrame frame) {
+        log.info("Diagnostics requested");
+        DiagnosticsDialog.showDialog(frame, AudattyLogging.internalLogBuffer(), desktop.fixedWidthFont());
+    }
+
+    void showIncidentEvidence(JFrame frame) {
+        desktop.selectedSession().ifPresent(session -> {
+            DefaultMutableTreeNode node = desktop.findNode(session);
+            if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
+                    && parent.getUserObject() instanceof ServerNode server) {
+                String profileKey = desktop.connectionKey(server).externalForm();
+                var identity = session.coordinator().semanticStateSource().snapshot().identity();
+                var summaries = identity.map(target -> probeHistory.forTarget(new HumanProbeDialog.Target(
+                        profileKey, target.remoteHost(), target.remotePort(), target.username())).stream()
+                        .map(value -> new IncidentEvidence.ProbeSummary(profileKey, target.remoteHost(), target.remotePort(),
+                                target.username(), value.observedAt(), value.result())).toList()).orElseGet(List::of);
+                IncidentEvidenceDialog.show(frame, session, profileKey, summaries, desktop.fixedWidthFont());
+            }
+        });
+    }
+
+    void showLiveCommunication(JFrame frame) {
+        log.info("Live communication diagnostics requested");
+        desktop.selectedSession().ifPresent(session -> {
+            LiveCommunicationDialog existingDialog = session.communicationDialog();
+            if (existingDialog != null && existingDialog.isDisplayable()) {
+                if (session.coordinator().isRawCaptureActive()) {
+                    existingDialog.setFixedWidthFont(desktop.fixedWidthFont());
+                    existingDialog.toFront();
+                    existingDialog.requestFocus();
+                    return;
+                }
+                session.clearCommunicationDialog(existingDialog);
+                existingDialog.dispose();
+            }
+            if (!session.coordinator().beginRawCapture()) {
+                ResizableOptionPane.showMessageDialog(frame, "Live communication is available on a connected session before sensitive text is sent.",
+                        "Live Communication", JOptionPane.INFORMATION_MESSAGE);
+                return;
+            }
+            final RawCommunicationCaptureBuffer captureBuffer = session.coordinator().rawCommunicationCapture();
+            LiveCommunicationDialog dialog = new LiveCommunicationDialog(
+                    frame,
+                    session.title(),
+                    captureBuffer, desktop.fixedWidthFont());
+            session.registerCommunicationDialog(dialog);
+            dialog.addWindowListener(new WindowAdapter() {
+
+                /**
+                 * {@inheritDoc}
+                 */
+                @Override
+                public void windowClosed(WindowEvent event) {
+                    if (session.clearCommunicationDialog(dialog)) {
+                        session.coordinator().endRawCapture();
+                    }
+                }
+            });
+            showSessionDialog(session, dialog);
+        });
+    }
+
+    /**
+     * Resets the reset mcp access state to its baseline behavior.
+     */
+    void resetMcpAccess(JFrame frame) {
+        log.info("Reset AI access requested from Help menu");
+        mcpAccessControl.resetApprovals();
+        mcpSessionRegistry.resetControlGrants();
+        ResizableOptionPane.showMessageDialog(frame, "AI access approval has been reset. MCP clients must request access again.", "Reset AI Access", JOptionPane.INFORMATION_MESSAGE);
+    }
+
+    /**
+     * Shows the show session diagnostics UI or diagnostic view.
+     */
+    void showSessionDiagnostics(JFrame frame) {
+        log.info("Session diagnostics requested");
+        desktop.selectedSession().ifPresent(session -> showSessionDiagnostics(frame, session));
+    }
+
+    void showSessionDiagnostics(Window frame, ActiveSessionNode session) {
+        showSessionDialog(session,
+                SessionInspector.create(frame, session.targetLabel(), session.coordinator().semanticStateSource(),
+                        () -> desktop.transfers().sessionSftpBlocker(session),
+                        () -> desktop.transfers().openInspectorSftp(frame, session, null),
+                        directory -> desktop.transfers().openInspectorSftp(frame, session, directory), desktop.fixedWidthFont()));
+    }
+
+    void showConnectionProbes(JFrame frame) {
+        var server = desktop.selectedUserObject().flatMap(desktop::profileFor).orElse(null);
+        if (server == null) {
+            ResizableOptionPane.showMessageDialog(frame, "Select a saved profile or one of its sessions.",
+                    "Connection Probes", JOptionPane.INFORMATION_MESSAGE);
+            return;
+        }
+        var source = server;
+        var reviewed = source.profile();
+        var target = new HumanProbeDialog.Target(desktop.connectionKey(source).externalForm(), reviewed.host(),
+                reviewed.port(), reviewed.username());
+        HumanProbeDialog.show(frame, target, probeExecutor, probeHistory, () -> desktop.parameters(frame, source, () -> true),
+                () -> desktop.acceptsSessions() && desktop.findNode(source) != null && source.profile() == reviewed);
+    }
+
+    void showCanaryProbes(JFrame frame) {
+        CanaryProbeDialog.show(frame, ConnectionInventory.capture(desktop.root()), selected ->
+                ConnectionInventory.resolve(desktop.root(), selected).flatMap(node -> {
+                    var server = (ServerNode) node.getUserObject();
+                    var profile = server.profile();
+                    var effective = desktop.effectiveSettings(server);
+                    var pin = probeHostFingerprint(profile);
+                    if (profile.username().isBlank() || pin.isEmpty()) {
+                        return Optional.empty();
+                    }
+                    var destination = new HumanProbeDialog.Target(selected.key().externalForm(), profile.host(),
+                            profile.port(), profile.username());
+                    var target = new CanaryProbeRun.Target(destination, selected.name(), pin.orElseThrow());
+                    return Optional.of(new CanaryProbeDialog.Reviewed(target, () -> desktop.acceptsSessions()
+                            && ConnectionInventory.resolve(desktop.root(), selected).filter(current -> current == node).isPresent()
+                            && server.profile() == profile && desktop.effectiveSettings(server).equals(effective)
+                            && probeHostFingerprint(profile).equals(pin), permitted -> desktop.parameters(frame, server, permitted)));
+                }), probeExecutor);
+    }
+
+    private Optional<String> probeHostFingerprint(SavedServerProfile profile) {
+        try {
+            return knownHosts.find(profile.host(), profile.port()).map(pin -> pin.keyDetails().fingerprint());
+        } catch (IOException | RuntimeException unavailable) {
+            return Optional.empty();
+        }
+    }
+
+    void showNamedTunnels(JFrame frame) {
+        var server = desktop.selectedUserObject().flatMap(desktop::profileFor).orElse(null);
+        if (server == null) {
+            NamedForwardingDialog.show(frame, namedForwarding, "", "", List.of(), Optional::empty, () -> false);
+            return;
+        }
+        var reviewed = server.profile();
+        var rules = reviewed.portForwardingRules().stream()
+                .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), SessionConnectionParameters.forwardingKind(rule.kind()),
+                        rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort())).toList();
+        BooleanSupplier current = () -> desktop.acceptsSessions() && desktop.findNode(server) != null && server.profile() == reviewed;
+        NamedForwardingDialog.show(frame, namedForwarding, desktop.connectionKey(server).externalForm(),
+                reviewed.username() + "@" + reviewed.host() + ":" + reviewed.port(), rules,
+                () -> desktop.parameters(frame, server, current), current);
+    }
+
+    static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {
+        trackSessionDialog(session, dialog);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setModal(false);
+        dialog.setVisible(true);
+    }
+
+    void showSessionFailure(Window frame, ActiveSessionNode session, UserDiagnostic diagnostic) {
+        if (!desktop.sessions().contains(session) || !desktop.acceptsSessions()) return;
+        var window = new JDialog(frame, session.displayLabel() + " · " + diagnostic.title());
+        var message = new javax.swing.JTextArea(session.targetLabel() + "\n\n" + diagnostic.message(), 5, 44);
+        message.setEditable(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setCaretPosition(0);
+        var actions = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING));
+        var reveal = new javax.swing.JButton("Show affected session");
+        reveal.addActionListener(event -> {
+            if (desktop.sessions().findSession(session.id()).filter(current -> current == session).isPresent() && desktop.activateSession(session, true)) {
+                window.dispose();
+            }
+        });
+        var dismiss = new javax.swing.JButton("Dismiss");
+        dismiss.addActionListener(event -> window.dispose());
+        actions.add(reveal);
+        actions.add(dismiss);
+        window.add(new JScrollPane(message), java.awt.BorderLayout.CENTER);
+        window.add(actions, java.awt.BorderLayout.SOUTH);
+        window.setAutoRequestFocus(session.terminalPanel().isFocusOwner());
+        window.pack();
+        window.setLocationRelativeTo(frame);
+        log.warn("Session notification sessionId={} label={}. {}", session.id(), session.displayLabel(), diagnostic.safeLogMessage());
+        showSessionDialog(session, window);
+    }
+
+    static void trackSessionDialog(ActiveSessionNode session, JDialog dialog) {
+        session.trackDialog(dialog);
+        dialog.addWindowListener(new WindowAdapter() {
+            @Override
+            public void windowClosed(WindowEvent event) {
+                session.untrackDialog(dialog);
+            }
+        });
+    }
+
+    static void showSessionPrompt(ActiveSessionNode session, JDialog dialog) {
+        session.trackDialog(dialog);
+        try {
+            dialog.setVisible(true);
+        } finally {
+            session.untrackDialog(dialog);
+            dialog.dispose();
+        }
+    }
+
+    /**
+     * Coordinates the send sensitive text helper behavior for the surrounding workflow.
+     */
+    void showServerSnippet(JFrame frame, ActiveSessionNode session, ServerSnippets.Task initial) {
+        var current = session.coordinator().captureInputTarget();
+        if (!current.getAsBoolean()) {
+            desktop.problem(frame, "Review server snippet", "SESSION_NOT_CONNECTED", "Connect the target session and try again.");
+            return;
+        }
+        try {
+            String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial,
+                    session.coordinator().shellTimeoutSettings());
+            if (script != null) desktop.interaction().showCommandEditor(frame, session, current, script);
+        } catch (IOException failure) {
+            String message = failure.getClass() == IOException.class ? failure.getMessage()
+                    : "Check that the .pub file is readable, then try again.";
+            desktop.problem(frame, "Review server snippet", "SNIPPET_UNAVAILABLE", message);
+        }
+    }
+
+    void showTerminalCapture(ActiveSessionNode session) {
+        if (!desktop.sessions().contains(session) || session.isRetiring()) return;
+        TerminalCaptureDialog.show(desktop.windowFor(session), session.terminalPanel(), session.title(), desktop.fixedWidthFont(),
+                dialog -> desktop.placeCapture(dialog));
+    }
+}
