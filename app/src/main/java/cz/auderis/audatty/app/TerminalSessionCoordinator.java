@@ -92,6 +92,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final java.util.LinkedHashMap<String, CommandRanges.Block> mcpEvidenceAnchors = new java.util.LinkedHashMap<>();
     private final TmuxTimeoutControl tmuxTimeout;
     private ShellTimeoutProtection inputBlockOwner;
+    private String retiredTimeoutDiagnostic = "";
     private ShellTimeoutSettings timeoutSettings = ShellTimeoutSettings.defaults();
     private final long timeoutClockOrigin;
     private PendingMcpCommand pendingMcpCommand;
@@ -295,7 +296,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     String shellTimeoutDiagnostic() {
         var protection = currentProtection();
-        return protection == null ? "" : protection.diagnostic();
+        return protection == null ? retiredTimeoutDiagnostic : protection.diagnostic();
     }
 
     private boolean canRequestShellHold() {
@@ -332,6 +333,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             inputBlockOwner = null;
             terminalPanel.setLocalInputBlocked(false);
         }
+    }
+
+    private void retireTimeoutProtection(SessionConnectionAttempt attempt) {
+        attempt.timeoutProtection.connectionClosed();
+        retiredTimeoutDiagnostic = attempt.timeoutProtection.diagnostic();
     }
 
     private String timeoutSessionId() {
@@ -581,6 +587,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         connectionAttemptsStarted++;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
                 this::applyOutput, this::publishOutputState, this::handleWriteFailure, automaticResume);
+        retiredTimeoutDiagnostic = "";
         attempt.timeoutProtection = new ShellTimeoutProtection(attempt, tmuxTimeout, new ShellTimeoutProtection.Desktop() {
             @Override public ShellTimeoutSettings settings() { return timeoutSettings; }
             @Override public boolean current(SessionConnectionAttempt candidate) { return currentAttempt == candidate; }
@@ -924,7 +931,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt == null) {
             return CompletableFuture.completedFuture(false);
         }
-        attempt.timeoutProtection.connectionClosed();
+        retireTimeoutProtection(attempt);
         currentAttempt = null;
         endRawCapture();
         sensitiveAttempt = null;
@@ -1486,7 +1493,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, "SSH_CHANNEL", "HIGH", false);
         watchedCommandId = null;
-        attempt.timeoutProtection.connectionClosed();
+        retireTimeoutProtection(attempt);
         currentAttempt = null;
         attempt.timeoutProtection.forgetTmux();
         endRawCapture();

@@ -50,6 +50,39 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TerminalSessionCoordinatorTest {
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void interruptedHoldDiagnosticSurvivesDisconnectUntilReplacement(boolean explicitDisconnect) throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ShellTimeoutProtection.class);
+        var captured = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        var connector = new FakeConnector();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        String recovery = "The connection closed during the shell hold. Reconnect and check the shell state.";
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> {
+                timeoutReport(panel, "prompt;-;-;bash;1;60;900;default");
+                coordinator.holdShell();
+                assertThat(coordinator.replayInputSequence("blocked")).isFalse();
+            });
+            if (explicitDisconnect) coordinator.disconnect();
+            else connector.listener.onEvent(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""));
+            awaitCondition(coordinator::canConnect);
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.shellTimeoutDiagnostic()).isEqualTo(recovery));
+            assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                    .anyMatch(message -> message.contains(recovery));
+            coordinator.connect(parameters());
+            awaitCondition(() -> connector.connectCount == 2 && coordinator.canDisconnect());
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.shellTimeoutDiagnostic()).isEmpty());
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
     @Test
     void terminalSignalPreventsQueuedTmuxReadyFromDispatchingHold() throws Exception {
         var callbacks = new LinkedBlockingQueue<Runnable>();
