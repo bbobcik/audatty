@@ -10,6 +10,8 @@ This package assembles Swing configuration editors from tab contributions and se
 - [`AppConfigurationTabModule.standardContributions`](../../../app/src/main/java/cz/auderis/audatty/app/config/AppConfigurationTabModule.java) supplies the standard tab bindings.
 - [`ConfigurationTabContribution`](../../../app/src/main/java/cz/auderis/audatty/app/config/ConfigurationTabContribution.java), [`ConfigurationTarget`](../../../app/src/main/java/cz/auderis/audatty/app/config/ConfigurationTarget.java), and [`SettingsGroupDescriptor`](../../../app/src/main/java/cz/auderis/audatty/app/config/SettingsGroupDescriptor.java) define tab applicability by scope and capability.
 - [`ConfigurationTabModel`](../../../app/src/main/java/cz/auderis/audatty/app/config/ConfigurationTabModel.java) exposes tab creation and the draft, save, and revert callbacks.
+- [`ConfigurationEditorPanel.SequenceEditor`](../../../app/src/main/java/cz/auderis/audatty/app/config/ConfigurationEditorPanel.java) supplies the sequence view and draft lifecycle without coupling the editor to desktop composition.
+- [`SettingsTabs`](../../../app/src/main/java/cz/auderis/audatty/app/gui/SettingsTabs.java) provides shared category navigation and scrolling.
 
 ## Invariants
 

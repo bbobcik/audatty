@@ -6,7 +6,7 @@ import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import com.google.inject.Inject;
-import cz.auderis.audatty.app.InputSequenceCatalogEditor;
+import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
@@ -165,8 +165,8 @@ public final class MainWindowConfigurationPanelFactory {
         return editor;
     }
 
-    private static void registerSequences(SwitchingConfigurationTabModel model, String id, InputSequenceCatalogEditor catalog) {
-        model.registerReadOnlyTab(id, ignored -> catalog != null ? catalog
+    private static void registerSequences(SwitchingConfigurationTabModel model, String id, ConfigurationEditorPanel.SequenceEditor catalog) {
+        model.registerReadOnlyTab(id, ignored -> catalog != null ? catalog.view()
                 : new JLabel("This configuration has no writable input sequence catalog."));
     }
 

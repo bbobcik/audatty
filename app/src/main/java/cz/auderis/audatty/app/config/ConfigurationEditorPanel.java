@@ -1,7 +1,6 @@
 package cz.auderis.audatty.app.config;
 
-import cz.auderis.audatty.app.InputSequenceCatalogEditor;
-import cz.auderis.audatty.app.gui.config.SettingsTabs;
+import cz.auderis.audatty.app.gui.SettingsTabs;
 import net.miginfocom.swing.MigLayout;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import lombok.extern.slf4j.Slf4j;
@@ -19,6 +18,13 @@ import java.util.List;
 @Slf4j
 public final class ConfigurationEditorPanel extends JPanel {
 
+    public interface SequenceEditor {
+        JComponent view();
+        boolean hasDraft();
+        void discardDraft();
+        boolean canLeave();
+    }
+
     private static final long serialVersionUID = 1L;
 
     private final transient ConfigurationEditorContext context;
@@ -27,7 +33,7 @@ public final class ConfigurationEditorPanel extends JPanel {
     private final transient List<String> titles;
     private final transient ConfigurationTabModel model;
     private final JLabel feedback = new JLabel(" ");
-    private transient InputSequenceCatalogEditor sequenceEditor;
+    private transient SequenceEditor sequenceEditor;
     private boolean confirmingLeave;
 
     /**
@@ -48,7 +54,7 @@ public final class ConfigurationEditorPanel extends JPanel {
         add(header, "cell 0 0, growx, wmin 0");
     }
 
-    public void setSequenceEditor(InputSequenceCatalogEditor editor) {
+    public void setSequenceEditor(SequenceEditor editor) {
         sequenceEditor = editor;
     }
 
@@ -102,7 +108,7 @@ public final class ConfigurationEditorPanel extends JPanel {
         confirmingLeave = true;
         try {
             if (sequenceEditor != null && !sequenceEditor.canLeave()) {
-                tabs.reveal(sequenceEditor);
+                tabs.reveal(sequenceEditor.view());
                 return false;
             }
             if (!hasConfigurationDraft()) return true;

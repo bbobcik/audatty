@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app.config;
 
 import com.google.inject.Inject;
-import cz.auderis.audatty.app.gui.config.SettingsTabs;
+import cz.auderis.audatty.app.gui.SettingsTabs;
 import cz.auderis.audatty.settings.ConfigurationScope;
 
 import javax.swing.JTabbedPane;

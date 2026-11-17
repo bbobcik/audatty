@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app.gui.config;
+package cz.auderis.audatty.app.gui;
 
 import javax.swing.BorderFactory;
 import javax.swing.JComponent;

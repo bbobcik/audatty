@@ -6,7 +6,7 @@ import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.SettingsLabels;
-import cz.auderis.audatty.app.gui.config.SettingsTabs;
+import cz.auderis.audatty.app.gui.SettingsTabs;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.settings.McpSettings;

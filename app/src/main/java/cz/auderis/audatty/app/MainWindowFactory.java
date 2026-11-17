@@ -1689,7 +1689,7 @@ public final class MainWindowFactory {
             }
 
             @Override
-            public InputSequenceCatalogEditor inputSequences(JFrame frame) {
+            public ConfigurationEditorPanel.SequenceEditor inputSequences(JFrame frame) {
                 if (editorOwner instanceof GroupNode group && isUniqueLocalGroup(group)) {
                     var location = new SequenceLocation(ScopedInputSequences.Scope.group(groupIdentity(group)), null,
                             "Group · " + group.name(), () -> isUniqueLocalGroup(group));

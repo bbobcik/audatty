@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import java.awt.Font;
 
+import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ScopedInputSequences;
 import cz.auderis.audatty.settings.ScopedInputSequences.Entry;
@@ -19,8 +20,11 @@ import java.util.Objects;
 import java.util.UUID;
 
 /** Edits the entries owned by a single configuration scope. */
-public final class InputSequenceCatalogEditor extends JPanel {
+public final class InputSequenceCatalogEditor extends JPanel implements ConfigurationEditorPanel.SequenceEditor {
     private static final long serialVersionUID = 1L;
+
+    @Override
+    public JComponent view() { return this; }
 
     interface Access {
         List<Entry> entries();

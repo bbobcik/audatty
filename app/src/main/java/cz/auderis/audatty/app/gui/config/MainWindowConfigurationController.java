@@ -1,6 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
-import cz.auderis.audatty.app.InputSequenceCatalogEditor;
+import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
@@ -16,7 +16,7 @@ public interface MainWindowConfigurationController {
 
     boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate);
 
-    default InputSequenceCatalogEditor inputSequences(JFrame frame) { return null; }
+    default ConfigurationEditorPanel.SequenceEditor inputSequences(JFrame frame) { return null; }
 
     /**
      * Returns inherited terminal defaults that apply before this group.

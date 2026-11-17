@@ -10,6 +10,7 @@ This package adapts application, group, and profile configuration models to Swin
 - [`GroupConfigurationModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/GroupConfigurationModel.java) and [`ServerConfigurationModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/ServerConfigurationModel.java) supply the values rendered by the factory.
 - [`SwitchingConfigurationTabModel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/SwitchingConfigurationTabModel.java) dispatches tab factories and manages draft validation and save.
 - [`EffectiveSettingsPanel`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/EffectiveSettingsPanel.java) displays effective values and their sources.
+- [`MainWindowConfigurationController`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/config/MainWindowConfigurationController.java) supplies an optional sequence editor through the configuration editor contract.
 
 ## Invariants
 

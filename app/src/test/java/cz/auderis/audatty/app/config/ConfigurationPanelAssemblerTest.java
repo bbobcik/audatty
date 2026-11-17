@@ -18,6 +18,27 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class ConfigurationPanelAssemblerTest {
 
+    @Test
+    void sequenceDraftVetoKeepsTheCurrentEditor() {
+        var target = new ConfigurationTarget(ConfigurationScope.INTERNAL_SERVER, "", "", "", Set.of());
+        ConfigurationTabModel model = (id, context) -> new JLabel(id);
+        var context = new ConfigurationEditorContext(null, target, model);
+        var view = new JLabel("sequence draft");
+        var editor = new ConfigurationPanelAssembler().assembleEditor(context, List.of(
+                new SimpleConfigurationTabContribution("01-sequence", "Sequences", 1,
+                        List.of(new SettingsGroupDescriptor("sequence", "Sequences", Set.of(ConfigurationScope.INTERNAL_SERVER), null)),
+                        ignored -> view)));
+        editor.setSequenceEditor(new ConfigurationEditorPanel.SequenceEditor() {
+            public javax.swing.JComponent view() { return view; }
+            public boolean hasDraft() { return true; }
+            public void discardDraft() { }
+            public boolean canLeave() { return false; }
+        });
+
+        assertThat(editor.isDirty()).isTrue();
+        assertThat(editor.canLeave()).isFalse();
+    }
+
     @ParameterizedTest
     @CsvSource(textBlock = """
             INTERNAL_GROUP, GROUP_SETTINGS
