@@ -7,7 +7,8 @@ The processor converts annotated Java endpoint methods into runtime contribution
 ## Interface
 
 - [`McpAnnotationProcessor.process`](../../../mcp/processor/src/main/java/cz/auderis/audatty/mcp/processor/McpAnnotationProcessor.java#L45) groups methods annotated with `@McpResource` or `@McpTool` by their enclosing type.
-- The generated contribution supplies resource and tool descriptors, tool input schemas, and invocation code that converts arguments into typed records before delegating to the original methods in [`McpAnnotationProcessor`](../../../mcp/processor/src/main/java/cz/auderis/audatty/mcp/processor/McpAnnotationProcessor.java#L167).
+- [`McpContributionSource`](../../../mcp/processor/src/main/java/cz/auderis/audatty/mcp/processor/McpContributionSource.java) renders resource and tool descriptors and invocation code for typed-record arguments.
+- [`McpToolInputSchema`](../../../mcp/processor/src/main/java/cz/auderis/audatty/mcp/processor/McpToolInputSchema.java) renders the schema expressions from the declared argument metadata.
 
 ## Invariants
 
