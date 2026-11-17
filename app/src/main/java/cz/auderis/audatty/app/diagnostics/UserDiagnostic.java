@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.diagnostics;
 
 /**
  * Carries user diagnostic data across desktop application boundaries.
@@ -9,7 +9,7 @@ public record UserDiagnostic(String title, String message, String safeLogMessage
         this(title, message, "See the session diagnostic for details.");
     }
 
-    static UserDiagnostic safe(String title, String message) {
+    public static UserDiagnostic safe(String title, String message) {
         return new UserDiagnostic(title, message, message);
     }
 

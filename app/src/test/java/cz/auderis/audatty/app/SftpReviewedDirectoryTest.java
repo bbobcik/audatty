@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
+
 import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.ssh.SshAuthentication;

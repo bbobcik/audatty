@@ -1,5 +1,9 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;

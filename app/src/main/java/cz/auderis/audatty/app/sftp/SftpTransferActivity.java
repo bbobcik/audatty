@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.sftp;
 
 /**
  * Carries sftp transfer activity data across desktop application boundaries.

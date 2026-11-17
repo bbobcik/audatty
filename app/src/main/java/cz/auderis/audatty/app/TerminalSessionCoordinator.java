@@ -1,5 +1,11 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnosticMapper;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.session.CommandReceipt;
 import cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition;

@@ -1,5 +1,11 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
+
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+
 import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 import cz.auderis.audatty.app.workspace.WorkspaceProfiles;

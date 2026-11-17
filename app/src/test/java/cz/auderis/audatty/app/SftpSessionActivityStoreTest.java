@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+
 import org.junit.jupiter.api.Test;
 
 import java.time.Clock;

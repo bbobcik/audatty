@@ -1,5 +1,9 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.UserDiagnosticMapper;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+
 import cz.auderis.audatty.ssh.ApacheMinaSshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshClientFactory;

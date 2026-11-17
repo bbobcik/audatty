@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.diagnostics;
 
 import cz.auderis.audatty.ssh.SshAuthenticationException;
 import cz.auderis.audatty.ssh.SshConnectionConfigurationException;
@@ -109,7 +109,7 @@ public final class UserDiagnosticMapper {
         return new UserDiagnostic("Connection Failure", message);
     }
 
-    UserDiagnostic interruptedSession() {
+    public UserDiagnostic interruptedSession() {
         return UserDiagnostic.safe("Connection Failure",
                 "The SSH session ended with an error. Check the connection and reconnect. Verify the last command's outcome before repeating it.");
     }

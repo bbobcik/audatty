@@ -1,6 +1,6 @@
 package cz.auderis.audatty.app.gui.sftp;
 
-import cz.auderis.audatty.app.SftpTransferActivity;
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;

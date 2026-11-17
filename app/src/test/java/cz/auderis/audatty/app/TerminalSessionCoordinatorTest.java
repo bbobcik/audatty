@@ -1,5 +1,9 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+
+import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectCleanupException;
