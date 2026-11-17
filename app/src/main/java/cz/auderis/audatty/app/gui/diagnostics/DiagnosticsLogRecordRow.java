@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.diagnostics;
 
 import cz.auderis.audatty.app.logging.InternalLogLevel;
 import cz.auderis.audatty.app.logging.InternalLogRecord;

@@ -2,11 +2,12 @@
 
 ## Overview
 
-This package presents live SSH communication to the desktop operator through a bounded Swing document.
+This package presents buffered application diagnostics and live SSH communication to the desktop operator.
 
 ## Interface
 
 - [`LiveCommunicationDialog`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/diagnostics/LiveCommunicationDialog.java) reads from a session capture buffer and supports pausing the live view, resuming, and clearing the displayed view.
+- [`DiagnosticsDialog`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/diagnostics/DiagnosticsDialog.java) shows filtered application log records using Corusco-generated table and action bindings.
 
 ## Invariants
 

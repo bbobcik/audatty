@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.diagnostics;
 
 import cz.auderis.corusco.annotations.command.UiAction;
 

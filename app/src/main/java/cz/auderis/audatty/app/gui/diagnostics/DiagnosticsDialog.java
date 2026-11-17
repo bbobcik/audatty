@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.diagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
@@ -52,7 +52,7 @@ import java.util.Map;
  */
 
 @Slf4j
-final class DiagnosticsDialog extends JDialog {
+public final class DiagnosticsDialog extends JDialog {
 
     private static final long serialVersionUID = 1L;
     private static final Resources RESOURCES = Resources.of(Map.ofEntries(
@@ -97,7 +97,7 @@ final class DiagnosticsDialog extends JDialog {
         super.dispose();
     }
 
-    static void showDialog(JFrame owner, InternalLogBuffer buffer, Font fixedWidthFont) {
+    public static void showDialog(JFrame owner, InternalLogBuffer buffer, Font fixedWidthFont) {
         DiagnosticsDialog dialog = new DiagnosticsDialog(owner, buffer, fixedWidthFont);
         log.info("Diagnostics log viewer opened");
         dialog.setVisible(true);
