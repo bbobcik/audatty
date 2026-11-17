@@ -11,6 +11,7 @@ This package provides the transport-independent terminal model, streaming parser
 - Observe protocol operations and higher-level facts through [`TerminalOperationListener`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalOperationListener.java#L7) and [`TerminalSemanticEventListener`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalSemanticEventListener.java#L8), and replay supported operations through [`TerminalOperationApplier`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalOperationApplier.java#L13).
 - [Paste inspection](./paste.md) provides local findings and suggested actions for consumers that make paste policy decisions.
 - The incremental parser dispatches completed OSC controls to [`TerminalOscHandler`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalOscHandler.java) and derives SGR style changes through [`TerminalSgr`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalSgr.java).
+- [`TerminalCsiHandler`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalCsiHandler.java) applies completed CSI controls and emits ordered replies and semantic events through the parser's callbacks.
 - [`TerminalTabStops`](../../../terminal/core/src/main/java/cz/auderis/audatty/terminal/core/TerminalTabStops.java) owns default and custom stops across screen resizes.
 
 ## Invariants
