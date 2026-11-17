@@ -12,17 +12,14 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.BorderFactory;
 import javax.swing.DefaultListCellRenderer;
-import javax.swing.DefaultListModel;
 import javax.swing.JButton;
 import javax.swing.JCheckBox;
-import javax.swing.JComponent;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
 import javax.swing.JProgressBar;
-import javax.swing.JScrollPane;
 import javax.swing.JSplitPane;
 import javax.swing.JTextField;
 import javax.swing.ListSelectionModel;
@@ -57,13 +54,11 @@ final class SftpTransferDialog {
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual()
                                                                                    .name("audatty-sftp-ui-", 0)
                                                                                    .factory());
-    private final DefaultListModel<SftpFileEntry> entryModel = new DefaultListModel<>();
-    private final DefaultListModel<File> localEntryModel = new DefaultListModel<>();
     private SftpTransferHandle activeTransfer;
     private Timer repaintProgress;
     private Future<?> remoteLoad;
-    private final SftpPaneState<String, SftpFileEntry> remotePane = new SftpPaneState<>();
-    private final SftpPaneState<Path, File> localPane = new SftpPaneState<>();
+    private final SftpFilePane<String, SftpFileEntry> remotePane = new SftpFilePane<>();
+    private final SftpFilePane<Path, File> localPane = new SftpFilePane<>();
     private Runnable updateActions = () -> { };
     private boolean closed;
 
@@ -82,7 +77,7 @@ final class SftpTransferDialog {
         JDialog dialog = new JDialog(owner, "SFTP Transfer", false);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         JTextField remoteDirectory = new JTextField(initialDirectory.map(SessionCurrentDirectory::path).orElse("."), 32);
-        JList<SftpFileEntry> entries = new JList<>(entryModel);
+        JList<SftpFileEntry> entries = remotePane.files();
         entries.setCellRenderer(new EntryRenderer());
         entries.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         final String initialLocalDirectory = Path.of(".")
@@ -90,7 +85,7 @@ final class SftpTransferDialog {
                                                  .normalize()
                                                  .toString();
         JTextField localDirectory = new JTextField(initialLocalDirectory, 32);
-        JList<File> localEntries = new JList<>(localEntryModel);
+        JList<File> localEntries = localPane.files();
         localEntries.setCellRenderer(new LocalEntryRenderer());
         JLabel status = statusLabel();
         JLabel remoteStatus = statusLabel();
@@ -115,9 +110,9 @@ final class SftpTransferDialog {
         downloadDrop.setBorder(BorderFactory.createEtchedBorder());
         downloadDrop.setMinimumSize(new Dimension(downloadDrop.getMinimumSize().width,
                 followCurrentDirectory.getPreferredSize().height));
-        var remotePanel = filePane("Remote directory", remoteDirectory, refresh, entries, followCurrentDirectory,
+        var remotePanel = remotePane.panel("Remote directory", remoteDirectory, refresh, followCurrentDirectory,
                 remoteStatus, up, open, download);
-        var localPanel = filePane("Local directory", localDirectory, refreshLocal, localEntries, downloadDrop,
+        var localPanel = localPane.panel("Local directory", localDirectory, refreshLocal, downloadDrop,
                 localStatus, localUp, openLocal, upload, overwrite);
 
         JSplitPane fileSplit = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, remotePanel, localPanel);
@@ -163,13 +158,11 @@ final class SftpTransferDialog {
         };
         invalidateOnEdit(remoteDirectory, () -> {
             remotePane.invalidate();
-            entryModel.clear();
             remoteStatus.setText("Press Enter or Refresh to load this directory.");
             updateActions.run();
         });
         invalidateOnEdit(localDirectory, () -> {
             localPane.invalidate();
-            localEntryModel.clear();
             localStatus.setText("Press Enter or Refresh to load this directory.");
             updateActions.run();
         });
@@ -315,27 +308,6 @@ final class SftpTransferDialog {
                 javax.swing.JOptionPane.DEFAULT_OPTION, javax.swing.JOptionPane.WARNING_MESSAGE, null, choices, choices[1]) == 0;
     }
 
-    private static JPanel filePane(
-            String title, JTextField path, JButton refresh, JList<?> files, JComponent shortcut, JLabel status,
-            JComponent... actions
-    ) {
-        var pane = new JPanel(new MigLayout("insets 8, fill", "[grow,fill][]", "[][][grow,fill][][][]"));
-        JLabel label = new JLabel(title);
-        label.setLabelFor(path);
-        pane.add(label, "span, wrap");
-        pane.add(path, "wmin 0");
-        pane.add(refresh, "wrap");
-        pane.add(new JScrollPane(files), "span, wmin 0, hmin 80, wrap");
-        var actionRow = new JPanel(new MigLayout("insets 0", "", "[]"));
-        for (JComponent action : actions) {
-            actionRow.add(action);
-        }
-        pane.add(actionRow, "span, wrap");
-        pane.add(shortcut, "span, wrap");
-        pane.add(status, "span, wmin 0, wrap");
-        return pane;
-    }
-
     private static JLabel statusLabel() {
         var label = new JLabel(" ");
         label.putClientProperty("html.disable", true);
@@ -406,7 +378,6 @@ final class SftpTransferDialog {
                 directory);
         status.setText("Loading " + directory + "...");
         long loadVersion = remotePane.invalidate();
-        entryModel.clear();
         updateActions.run();
         if (remoteLoad != null) {
             remoteLoad.cancel(true);
@@ -424,7 +395,6 @@ final class SftpTransferDialog {
                     if (closed || !remotePane.complete(loadVersion, directory, entries)) {
                         return;
                     }
-                    entries.forEach(entryModel::addElement);
                     status.setText("Loaded " + entries.size() + " entr" + (entries.size() == 1 ? "y" : "ies"));
                     updateActions.run();
                 });
@@ -442,14 +412,12 @@ final class SftpTransferDialog {
 
     private void loadLocalDirectory(String directory, JLabel status) {
         long version = localPane.invalidate();
-        localEntryModel.clear();
         updateActions.run();
         final String directoryName = directory == null || directory.isBlank() ? "." : directory;
         File dir;
         try {
             dir = Path.of(directoryName).toFile();
         } catch (InvalidPathException invalid) {
-            localEntryModel.clear();
             status.setText(OperationDiagnostics.report(log, "List local SFTP directory", "INVALID_PATH",
                     "The local path is invalid. Browse to a valid directory and retry."));
             return;
@@ -470,7 +438,6 @@ final class SftpTransferDialog {
                     return;
                 }
                 localPane.complete(version, dir.toPath().toAbsolutePath().normalize(), entries);
-                entries.forEach(localEntryModel::addElement);
                 status.setText("Loaded " + entries.size() + " entries");
                 updateActions.run();
             });
