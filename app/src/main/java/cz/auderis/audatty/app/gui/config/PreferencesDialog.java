@@ -1,4 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.config;
+
+import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 
 import cz.auderis.audatty.app.session.SystemSleepCoordinator;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -120,8 +122,8 @@ public final class PreferencesDialog {
         return show(owner, settings, null);
     }
 
-    Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings,
-                                       InputSequenceCatalogEditor catalog) {
+    public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings,
+                                       ConfigurationEditorPanel.SequenceEditor catalog) {
         AtomicReference<Optional<ApplicationSettings>> result = new AtomicReference<>(Optional.empty());
         runOnEdt(() -> result.set(showOnEdt(owner, settings, catalog)));
         return result.get();
@@ -137,12 +139,12 @@ public final class PreferencesDialog {
     }
 
     private Optional<ApplicationSettings> showOnEdt(Frame owner, ApplicationSettings settings,
-                                                     InputSequenceCatalogEditor catalog) {
+                                                     ConfigurationEditorPanel.SequenceEditor catalog) {
         SwingEdt.requireEdt();
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         PreferencesView view = new PreferencesView(RESOURCES);
-        if (catalog != null) view.tabs.addPage("Input Sequences", catalog, false);
+        if (catalog != null) view.tabs.addPage("Input Sequences", catalog.view(), false);
         Optional<ApplicationSettings> accepted;
         try (var session = ApplicationPreferencesSession.from(effective);
              var controller = new FormDialog<>(session, view,
@@ -482,13 +484,13 @@ public final class PreferencesDialog {
                 FormDialog<ApplicationPreferencesSession, ApplicationSettings> controller,
                 FormDialogValidationBinding validation,
                 FormDialogLifecycle lifecycle,
-                InputSequenceCatalogEditor catalog
+                ConfigurationEditorPanel.SequenceEditor catalog
         ) {
             lifecycle.addBinding(BindingFactory.enabled(saveButton, controller.okCommand().enabled()));
             lifecycle.addBinding(BindingFactory.enabled(cancelButton, controller.cancelCommand().enabled()));
             addButtonAction(lifecycle, saveButton, event -> {
                 if (catalog != null && !catalog.canLeave()) {
-                    tabs.reveal(catalog);
+                    tabs.reveal(catalog.view());
                     return;
                 }
                 if (!shell.accept()) {

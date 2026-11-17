@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.settings.TagDefinition;
 
@@ -9,10 +9,10 @@ import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.util.List;
 
-final class ConnectionTagChips {
+public final class ConnectionTagChips {
     private ConnectionTagChips() {}
 
-    static Icon icon(List<TagDefinition> tags, FontMetrics metrics) {
+    public static Icon icon(List<TagDefinition> tags, FontMetrics metrics) {
         if (tags.isEmpty()) {
             return null;
         }
@@ -46,7 +46,7 @@ final class ConnectionTagChips {
         };
     }
 
-    static Icon swatch(String name) {
+    public static Icon swatch(String name) {
         Color fill = background(name);
         return new Icon() {
             @Override public int getIconWidth() { return 12; }

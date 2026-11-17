@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ConnectDialog;
+
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;

@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.GroupIdentity;
@@ -47,10 +47,10 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** Edits structured finder criteria and selects saved views. */
-final class InventoryViewDialog {
+public final class InventoryViewDialog {
     private InventoryViewDialog() { }
 
-    static InventoryQuery edit(Component owner, InventoryQuery initial, OrganizationSettings organization,
+    public static InventoryQuery edit(Component owner, InventoryQuery initial, OrganizationSettings organization,
                                ViewOrganization views, Set<String> sourceIds, Map<GroupIdentity, String> groups) {
         var tags = new Choices<>("Tag", labels(organization.tags(), TagDefinition::id, TagDefinition::label),
                 initial.includedTags(), initial.excludedTags());
@@ -113,7 +113,7 @@ final class InventoryViewDialog {
         return accepted.get();
     }
 
-    static SavedInventoryView choose(Component owner, List<SavedInventoryView> views, String title) {
+    public static SavedInventoryView choose(Component owner, List<SavedInventoryView> views, String title) {
         if (views.isEmpty()) {
             return null;
         }

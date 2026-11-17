@@ -1,4 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
+
+import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.GuiDefaults;

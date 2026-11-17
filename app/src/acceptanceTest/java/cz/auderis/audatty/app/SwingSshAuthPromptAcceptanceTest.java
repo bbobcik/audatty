@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.SwingSshAuthPrompt;
+
 import cz.auderis.audatty.ssh.SshAuthPrompt;
 import cz.auderis.audatty.ssh.SshConnectionPurpose;
 import org.junit.jupiter.params.ParameterizedTest;

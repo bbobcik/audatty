@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.TagRelationshipsDialog;
+
 import com.google.inject.Guice;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;

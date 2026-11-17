@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.config;
 
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.corusco.annotations.form.CoruscoForm;

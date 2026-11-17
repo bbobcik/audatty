@@ -1,6 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.config;
 
-import cz.auderis.audatty.app.PreferencesDialog.ApplicationPreferencesSession;
+import cz.auderis.audatty.app.gui.config.PreferencesDialog.ApplicationPreferencesSession;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.CursorStyle;
 import cz.auderis.audatty.settings.FontRenderingMode;

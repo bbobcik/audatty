@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -35,10 +35,10 @@ import java.util.function.BiPredicate;
 import java.util.stream.Collectors;
 
 /** Reviews hierarchy changes, edits named predicates, and repairs references before deletion. */
-final class TagRelationshipsDialog {
+public final class TagRelationshipsDialog {
     private TagRelationshipsDialog() { }
 
-    static ViewOrganization edit(Component owner, OrganizationSettings organization, ViewOrganization views,
+    public static ViewOrganization edit(Component owner, OrganizationSettings organization, ViewOrganization views,
                                  List<InventoryRow> rows, BiPredicate<InventoryQuery, InventoryRow> textMatches) {
         var actions = new ArrayList<String>();
         if (!organization.tags().isEmpty()) {
@@ -86,7 +86,7 @@ final class TagRelationshipsDialog {
         return editParent(owner, organization, views, rows, textMatches, tag);
     }
 
-    static ViewOrganization editParent(Component owner, OrganizationSettings organization, ViewOrganization views,
+    public static ViewOrganization editParent(Component owner, OrganizationSettings organization, ViewOrganization views,
                                        List<InventoryRow> rows, BiPredicate<InventoryQuery, InventoryRow> textMatches,
                                        TagDefinition tag) {
         var parents = tagChoices(organization.tags(), Set.of(tag.id()));
@@ -125,7 +125,7 @@ final class TagRelationshipsDialog {
         return candidate;
     }
 
-    static ViewOrganization repairRemoval(Component owner, OrganizationSettings organization, ViewOrganization views,
+    public static ViewOrganization repairRemoval(Component owner, OrganizationSettings organization, ViewOrganization views,
                                           TagReference.Kind kind, String id) {
         var target = new TagReference(kind, id);
         var pending = new ArrayList<TagReference>();

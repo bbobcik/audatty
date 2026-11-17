@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.dialog;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import net.miginfocom.swing.MigLayout;
@@ -12,14 +12,14 @@ import java.awt.Component;
 import java.util.Optional;
 
 /** Prompts for a transient credential or one-off sensitive value. */
-final class SensitiveTextDialog {
+public final class SensitiveTextDialog {
     private SensitiveTextDialog() {}
 
-    static Optional<char[]> promptPassword(Component owner, String title, String prompt) {
+    public static Optional<char[]> promptPassword(Component owner, String title, String prompt) {
         return promptSensitiveText(owner, title, prompt, "Password");
     }
 
-    static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
+    public static Optional<char[]> promptSensitiveText(Component owner, String title, String prompt, String fieldLabel) {
         var field = new JPasswordField(24);
         var panel = new JPanel(new MigLayout("fillx, insets 0", "[][grow][]", ""));
         var instructions = new JLabel(prompt);

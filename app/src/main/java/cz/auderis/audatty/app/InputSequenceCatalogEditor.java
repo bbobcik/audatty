@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
+
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;

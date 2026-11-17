@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshAuthPrompt;
@@ -28,14 +28,14 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /** Shows transient SSH login prompts on the EDT and dismisses them on cancellation. */
-final class SwingSshAuthPrompt {
+public final class SwingSshAuthPrompt {
     private SwingSshAuthPrompt() {}
 
     static SshAuthPrompt.Passphrase passphrase(Component owner) {
         return passphrase(owner, () -> true);
     }
 
-    static SshAuthPrompt.Passphrase passphrase(Component owner, BooleanSupplier permitted) {
+    public static SshAuthPrompt.Passphrase passphrase(Component owner, BooleanSupplier permitted) {
         return (destination, keyFile, attempt) -> {
             List<char[]> answer = show(owner, permitted, "SSH private-key passphrase", () -> new Prompt(
                     List.of("SSH destination " + address(destination), "Purpose " + destination.purpose(),
@@ -50,7 +50,7 @@ final class SwingSshAuthPrompt {
         return challenge(owner, () -> true);
     }
 
-    static SshAuthPrompt.Challenge challenge(Component owner, BooleanSupplier permitted) {
+    public static SshAuthPrompt.Challenge challenge(Component owner, BooleanSupplier permitted) {
         return (destination, round) -> show(owner, permitted, "SSH keyboard-interactive login", () -> new Prompt(
                 List.of("SSH destination " + address(destination), "Purpose " + destination.purpose(), "Round " + round.number(),
                         "The server supplied the questions below.", round.name(), round.instructions()), round.questions()));

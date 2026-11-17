@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.TagDefinition;
@@ -19,12 +19,12 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 
-final class ConnectionTagDialog {
+public final class ConnectionTagDialog {
     private ConnectionTagDialog() {}
 
-    record Assignment(String tagId, boolean assign, Set<GroupIdentity> groups) {}
+    public record Assignment(String tagId, boolean assign, Set<GroupIdentity> groups) {}
 
-    static Assignment assignment(Component owner, List<TagDefinition> tags, int targetCount,
+    public static Assignment assignment(Component owner, List<TagDefinition> tags, int targetCount,
                                  Map<GroupIdentity, String> availableGroups) {
         if (tags.isEmpty()) {
             return null;
@@ -66,7 +66,7 @@ final class ConnectionTagDialog {
         return selected == null ? null : selected.tag();
     }
 
-    static TagDefinition edit(Component owner, TagDefinition before) {
+    public static TagDefinition edit(Component owner, TagDefinition before) {
         var label = new JTextField(before == null ? "" : before.label(), 25);
         var colors = new ArrayList<>(TagDefinition.COLORS);
         colors.addFirst("Default");

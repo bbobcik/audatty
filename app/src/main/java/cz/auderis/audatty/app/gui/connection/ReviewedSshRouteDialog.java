@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -22,7 +22,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
-final class ReviewedSshRouteDialog {
+public final class ReviewedSshRouteDialog {
 
     private final JPanel editor = new JPanel(GuiLayouts.settingsForm());
     private final JTextField name = new JTextField(28);
@@ -46,7 +46,7 @@ final class ReviewedSshRouteDialog {
         addHop();
     }
 
-    static Optional<SshConnectionParameters> show(JFrame owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
+    public static Optional<SshConnectionParameters> show(JFrame owner, SshConnectionParameters destination, BooleanSupplier currentProfile) {
         var dialog = new ReviewedSshRouteDialog(destination);
         var editor = new JScrollPane(dialog.editor);
         editor.setPreferredSize(new java.awt.Dimension(560, 365));

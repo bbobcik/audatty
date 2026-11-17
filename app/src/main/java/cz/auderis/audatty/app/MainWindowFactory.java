@@ -1,5 +1,14 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ConnectDialog;
+import cz.auderis.audatty.app.gui.connection.SwingSshAuthPrompt;
+import cz.auderis.audatty.app.gui.connection.ReviewedSshRouteDialog;
+import cz.auderis.audatty.app.gui.connection.ConnectionTagDialog;
+import cz.auderis.audatty.app.gui.connection.InventoryViewDialog;
+import cz.auderis.audatty.app.gui.connection.TagRelationshipsDialog;
+import cz.auderis.audatty.app.gui.config.PreferencesDialog;
+import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
+
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.session.SessionWorkspace;
 import cz.auderis.audatty.app.gui.session.InputTargetControl;

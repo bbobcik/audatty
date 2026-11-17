@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ConnectionTagChips;
+
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.OrganizationSettings;
 import cz.auderis.audatty.settings.TagDefinition;

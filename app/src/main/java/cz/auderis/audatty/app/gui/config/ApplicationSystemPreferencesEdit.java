@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.config;
 
 import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.settings.SystemPreferences;
