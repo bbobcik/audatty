@@ -20,14 +20,19 @@ public record SftpFileEntry(String name, String path, Kind kind, long size, Inst
     }
 
     public SftpFileEntry(String name, String path, Kind kind, long size, Instant modifiedTime, Integer permissions) {
-        this(name, path, kind, size, modifiedTime, permissions, modeDeniesRead(kind, permissions, false));
+        this(name, path, kind, size, modifiedTime, permissions, false);
     }
 
-    static boolean modeDeniesRead(Kind kind, Integer permissions, boolean ownerMatchesAccount) {
-        if (permissions == null || kind == Kind.SYMLINK) return false;
+    static boolean modeDeniesReadForAccount(Kind kind, Integer mode, String owner, String account) {
+        if (mode == null || owner == null || owner.isBlank() || owner.endsWith("@")
+                || account == null || account.isBlank() || account.equals("root")
+                || kind != Kind.REGULAR && kind != Kind.DIRECTORY) {
+            return false;
+        }
         int required = kind == Kind.DIRECTORY ? 05 : 04;
-        if ((permissions >> 6 & required) == required) return false;
-        return ownerMatchesAccount || ((permissions >> 3 & required) != required && (permissions & required) != required);
+        if (owner.equals(account)) return (mode >> 6 & required) != required;
+        // A non-owner could match the file's group. Only mark denial when both possible classes deny access.
+        return (mode >> 3 & required) != required && (mode & required) != required;
     }
 
     public SftpFileEntry(String name, String path, boolean directory, long size, Instant modifiedTime) {

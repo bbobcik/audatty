@@ -28,7 +28,7 @@ final class SftpLocalListing {
                 boolean inaccessible = switch (kind) {
                     case REGULAR -> !Files.isReadable(path);
                     case DIRECTORY -> !Files.isReadable(path) || !Files.isExecutable(path);
-                    default -> SftpFileEntry.modeDeniesRead(kind, mode, false);
+                    default -> false;
                 };
                 entries.add(new SftpFileEntry(path.getFileName().toString(), path.toString(), kind,
                         attributes.size(), attributes.lastModifiedTime().toInstant(), mode, inaccessible));

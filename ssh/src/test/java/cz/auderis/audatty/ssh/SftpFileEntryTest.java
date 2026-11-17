@@ -1,3 +1,4 @@
+
 package cz.auderis.audatty.ssh;
 
 import org.junit.jupiter.params.ParameterizedTest;
@@ -8,16 +9,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SftpFileEntryTest {
     @ParameterizedTest
     @CsvSource({
-            "REGULAR, 0200, false, true",
-            "REGULAR, 0004, false, false",
-            "REGULAR, 0044, true, true",
-            "REGULAR, 0400, true, false",
-            "DIRECTORY, 0410, false, true",
-            "DIRECTORY, 0050, false, false",
-            "SYMLINK, 0000, true, false"
+            "REGULAR, 0200, amy, amy, true",
+            "REGULAR, 0044, amy, amy, true",
+            "REGULAR, 0400, amy, amy, false",
+            "REGULAR, 0600, amy, bob, true",
+            "REGULAR, 0640, amy, bob, false",
+            "REGULAR, 0604, amy, bob, false",
+            "REGULAR, 0000, , bob, false",
+            "REGULAR, 0000, OWNER@, bob, false",
+            "REGULAR, 0000, amy, root, false",
+            "DIRECTORY, 0741, amy, bob, true",
+            "DIRECTORY, 0750, amy, bob, false",
+            "SYMLINK, 0000, amy, amy, false"
     })
-    void assessesRemoteReadabilityFromKnownPermissionClasses(SftpFileEntry.Kind kind, String mode,
-                                                             boolean ownerMatchesAccount, boolean denied) {
-        assertThat(SftpFileEntry.modeDeniesRead(kind, Integer.parseInt(mode, 8), ownerMatchesAccount)).isEqualTo(denied);
+    void assessesReadabilityForTheConnectedAccount(SftpFileEntry.Kind kind, String mode,
+                                                   String owner, String account, boolean denied) {
+        assertThat(SftpFileEntry.modeDeniesReadForAccount(kind, Integer.parseInt(mode, 8), owner, account))
+                .isEqualTo(denied);
     }
 }

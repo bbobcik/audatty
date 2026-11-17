@@ -152,11 +152,11 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                 : attrs.isSymbolicLink() ? SftpFileEntry.Kind.SYMLINK
                 : attrs.isRegularFile() ? SftpFileEntry.Kind.REGULAR : SftpFileEntry.Kind.OTHER;
         Integer permissions = attrs.getFlags().contains(SftpClient.Attribute.Perms) ? attrs.getPermissions() & 07777 : null;
-        boolean ownerMatches = account != null && attrs.getFlags().contains(SftpClient.Attribute.OwnerGroup)
-                && account.equals(attrs.getOwner());
+        String owner = attrs.getFlags().contains(SftpClient.Attribute.OwnerGroup) ? attrs.getOwner() : null;
+        boolean hasAcl = attrs.getAcl() != null && !attrs.getAcl().isEmpty();
         return new SftpFileEntry(name, path, kind,
                 attrs.getFlags().contains(SftpClient.Attribute.Size) ? attrs.getSize() : -1,
-                modifiedTime(attrs), permissions, SftpFileEntry.modeDeniesRead(kind, permissions, ownerMatches));
+                modifiedTime(attrs), permissions, !hasAcl && SftpFileEntry.modeDeniesReadForAccount(kind, permissions, owner, account));
     }
 
     /**
