@@ -492,11 +492,13 @@ public final class MainWindowFactory {
         statusBarPanel.setMcpStatusText(mcpStatusText());
         workspacePanel = workspacePanelProvider.get();
         sessionWorkspace = new SessionWorkspace(workspacePanel, new SessionWorkspace.RetirementEffects() {
+            @Override public void withdraw(ActiveSessionNode session) {
+                mcpSessionRegistry.remove(session.id);
+            }
             @Override public void beforeRetirement(ActiveSessionNode session) {
                 terminalFullScreen.exitFor(session.terminalPanel);
             }
             @Override public CompletionStage<Void> close(ActiveSessionNode session) {
-                mcpSessionRegistry.remove(session.id);
                 return session.coordinator.closeAsync();
             }
             @Override public void retirementStarted(ActiveSessionNode session) {

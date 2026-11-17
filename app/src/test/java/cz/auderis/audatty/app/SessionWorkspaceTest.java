@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.CompletionStage;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,6 +63,7 @@ class SessionWorkspaceTest {
         var first = session(1);
         var second = session(2);
         var workspace = new SessionWorkspace(new WorkspacePanel(), new SessionWorkspace.RetirementEffects() {
+            @Override public void withdraw(ActiveSessionNode session) { }
             @Override public void beforeRetirement(ActiveSessionNode session) { }
             @Override public java.util.concurrent.CompletionStage<Void> close(ActiveSessionNode session) {
                 closes.incrementAndGet();
@@ -88,7 +91,75 @@ class SessionWorkspaceTest {
             assertThat(removed).isEmpty();
             assertThat(failed).containsExactly(first);
             assertThat(workspace.committedSession()).containsSame(second);
-            assertThat(workspace.retiring()).containsExactly(close);
+            assertThat(workspace.retiring()).containsExactly(first.retirement);
+        });
+    }
+
+    @Test
+    void retirementIsPublishedBeforeReentrantEffectsAndRejectsForeignNodes() throws Exception {
+        var holder = new AtomicReference<SessionWorkspace>();
+        var observed = new AtomicReference<CompletionStage<Void>>();
+        var events = new ArrayList<String>();
+        var close = new CompletableFuture<Void>();
+        var target = session(1);
+        var foreign = session(1);
+        var workspace = new SessionWorkspace(new WorkspacePanel(), new SessionWorkspace.RetirementEffects() {
+            @Override public void withdraw(ActiveSessionNode session) {
+                events.add("withdraw");
+                assertThat(holder.get().retiring()).containsExactly(session.retirement);
+                assertThat(holder.get().findSession(session.id)).isEmpty();
+                observed.set(holder.get().retire(session));
+            }
+            @Override public void beforeRetirement(ActiveSessionNode session) { events.add("fullscreen"); }
+            @Override public CompletionStage<Void> close(ActiveSessionNode session) { events.add("close"); return close; }
+            @Override public void retirementStarted(ActiveSessionNode session) {
+                events.add("started");
+                assertThat(holder.get().retire(session)).isSameAs(observed.get());
+            }
+            @Override public void retirementCompleted(ActiveSessionNode session, Throwable failure) { events.add("completed"); }
+        });
+        holder.set(workspace);
+        SwingUtilities.invokeAndWait(() -> {
+            workspace.register(target);
+            workspace.retire(foreign);
+            workspace.retire(foreign);
+            assertThat(events).isEmpty();
+            var stage = workspace.retire(target);
+            assertThat(stage).isSameAs(observed.get());
+            assertThat(workspace.retiring()).containsExactly(stage);
+            assertThat(events).containsExactly("withdraw", "fullscreen", "close", "started");
+            assertThat(workspace.retire(target)).isSameAs(stage);
+            assertThat(events).containsExactly("withdraw", "fullscreen", "close", "started");
+        });
+        close.complete(null);
+        SwingUtilities.invokeAndWait(() -> assertThat(events).endsWith("completed"));
+    }
+
+    @Test
+    void synchronousCloseFailureRemainsTrackedAndCompletesOnEdt() throws Exception {
+        var target = session(1);
+        var failure = new IllegalStateException("close failed");
+        var reported = new AtomicReference<Throwable>();
+        var workspace = new SessionWorkspace(new WorkspacePanel(), new SessionWorkspace.RetirementEffects() {
+            @Override public void withdraw(ActiveSessionNode session) { }
+            @Override public void beforeRetirement(ActiveSessionNode session) { }
+            @Override public CompletionStage<Void> close(ActiveSessionNode session) { throw failure; }
+            @Override public void retirementStarted(ActiveSessionNode session) { }
+            @Override public void retirementCompleted(ActiveSessionNode session, Throwable problem) {
+                assertThat(SwingUtilities.isEventDispatchThread()).isTrue();
+                reported.set(problem);
+            }
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            workspace.register(target);
+            var stage = workspace.retire(target);
+            assertThat(stage.toCompletableFuture()).isCompletedExceptionally();
+            assertThat(workspace.retiring()).containsExactly(stage);
+            assertThat(workspace.retire(target)).isSameAs(stage);
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(reported.get()).isSameAs(failure);
+            assertThat(target.stateLabel()).isEqualTo("CLOSE FAILED");
         });
     }
 

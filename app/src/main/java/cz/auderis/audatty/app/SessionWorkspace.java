@@ -45,6 +45,7 @@ final class SessionWorkspace {
     }
 
     interface RetirementEffects {
+        void withdraw(ActiveSessionNode session);
         void beforeRetirement(ActiveSessionNode session);
         CompletionStage<Void> close(ActiveSessionNode session);
         void retirementStarted(ActiveSessionNode session);
@@ -204,19 +205,34 @@ final class SessionWorkspace {
     }
 
     CompletionStage<Void> retire(ActiveSessionNode active) {
-        retirementEffects.beforeRetirement(active);
         if (!live.remove(active.id, active)) {
             return active.retirement == null ? CompletableFuture.completedFuture(null) : active.retirement;
         }
-        CompletionStage<Void> cleanup = retirementEffects.close(active);
+        var cleanup = new CompletableFuture<Void>();
         active.retirement = cleanup;
-        retirementEffects.retirementStarted(active);
         retiring.add(cleanup);
         cleanup.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
             if (failure == null) retiring.remove(cleanup);
             else active.retirementFailed = true;
             retirementEffects.retirementCompleted(active, failure);
         }));
+        try {
+            retirementEffects.withdraw(active);
+            retirementEffects.beforeRetirement(active);
+            CompletionStage<Void> closing;
+            try {
+                closing = retirementEffects.close(active);
+            } catch (RuntimeException failure) {
+                closing = CompletableFuture.failedFuture(failure);
+            }
+            retirementEffects.retirementStarted(active);
+            closing.whenComplete((_, failure) -> {
+                if (failure == null) cleanup.complete(null);
+                else cleanup.completeExceptionally(failure);
+            });
+        } catch (RuntimeException failure) {
+            cleanup.completeExceptionally(failure);
+        }
         return cleanup;
     }
 
