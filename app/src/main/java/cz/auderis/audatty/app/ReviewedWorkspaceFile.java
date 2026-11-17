@@ -30,7 +30,11 @@ final class ReviewedWorkspaceFile {
     }
 
     static void replace(Path file, byte[] contents) throws IOException {
-        if (contents.length > MAX_BYTES) throw new IOException("Workspace storage exceeds 256 KiB");
+        replace(file, contents, MAX_BYTES);
+    }
+
+    static void replace(Path file, byte[] contents, int limit) throws IOException {
+        if (contents.length > limit) throw new IOException("Workspace storage limit exceeded");
         Path temporary = Files.createTempFile(file.getParent(), "workspace-", ".tmp");
         try {
             Files.write(temporary, contents);
