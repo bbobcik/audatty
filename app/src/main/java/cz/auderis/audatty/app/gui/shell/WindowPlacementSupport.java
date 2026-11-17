@@ -21,7 +21,9 @@ import java.util.Optional;
 /** Restores and captures logical window placement on the EDT. */
 @Slf4j
 public final class WindowPlacementSupport {
-    public record Display(String id, Rectangle workArea) {
+    public record Display(String id, Rectangle workArea, String legacyId) {
+        public Display(String id, Rectangle workArea) { this(id, workArea, id); }
+
         public Display {
             workArea = new Rectangle(workArea);
         }
@@ -77,7 +79,7 @@ public final class WindowPlacementSupport {
         int minHeight = Math.min(minimum.height, work.height);
         int width = Math.clamp(saved.width(), minWidth, work.width);
         int height = Math.clamp(saved.height(), minHeight, work.height);
-        boolean sameDisplay = saved.displayId().equals(display.id());
+        boolean sameDisplay = matches(saved, display);
         int relativeX = sameDisplay ? Math.clamp(saved.x(), 0, work.width - width) : (work.width - width) / 2;
         int relativeY = sameDisplay ? Math.clamp(saved.y(), 0, work.height - height) : (work.height - height) / 2;
         return new Rectangle(work.x + relativeX, work.y + relativeY, width, height);
@@ -85,7 +87,25 @@ public final class WindowPlacementSupport {
 
     private static Display displayFor(WindowPlacement placement, List<Display> displays) {
         return placement == null ? displays.getFirst() : displays.stream()
-                .filter(display -> display.id().equals(placement.displayId())).findFirst().orElse(displays.getFirst());
+                .filter(display -> matches(placement, display)).findFirst().orElse(displays.getFirst());
+    }
+
+    private static boolean matches(WindowPlacement placement, Display display) {
+        return placement.displayId().equals(display.id()) || placement.displayId().equals(display.legacyId());
+    }
+
+    public static void recover(Window window) {
+        var displays = displays();
+        var bounds = window.getBounds();
+        var best = displays.stream().max(Comparator.comparingLong(display -> overlap(display.workArea(), bounds)))
+                .orElse(displays.getFirst());
+        var area = best.workArea();
+        var id = overlap(area, bounds) == 0 ? "" : best.id();
+        var saved = new WindowPlacement(id, bounds.x - area.x, bounds.y - area.y, bounds.width, bounds.height, false);
+        var minimum = window.getMinimumSize();
+        window.setMinimumSize(new Dimension(Math.min(minimum.width, area.width), Math.min(minimum.height, area.height)));
+        if (window instanceof Frame frame && frame.getExtendedState() != Frame.NORMAL) frame.setExtendedState(Frame.NORMAL);
+        window.setBounds(restoreBounds(saved, displays, minimum));
     }
 
     private void captureLater() {
@@ -124,7 +144,9 @@ public final class WindowPlacementSupport {
         var config = device.getDefaultConfiguration();
         var bounds = config.getBounds();
         var insets = Toolkit.getDefaultToolkit().getScreenInsets(config);
-        return new Display(device.getIDstring(), new Rectangle(bounds.x + insets.left, bounds.y + insets.top,
-                Math.max(1, bounds.width - insets.left - insets.right), Math.max(1, bounds.height - insets.top - insets.bottom)));
+        String id = bounds.x + ":" + bounds.y + ":" + bounds.width + ":" + bounds.height;
+        return new Display(id, new Rectangle(bounds.x + insets.left, bounds.y + insets.top,
+                Math.max(1, bounds.width - insets.left - insets.right), Math.max(1, bounds.height - insets.top - insets.bottom)),
+                device.getIDstring());
     }
 }
