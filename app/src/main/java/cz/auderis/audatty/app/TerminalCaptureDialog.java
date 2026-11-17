@@ -10,22 +10,28 @@ import cz.auderis.audatty.terminal.core.TerminalCell;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import net.miginfocom.swing.MigLayout;
 
+import javax.swing.JButton;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.KeyStroke;
+import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 import java.awt.Component;
+import java.awt.Dialog;
 import java.awt.Font;
 import java.awt.Toolkit;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.StringSelection;
 import java.awt.datatransfer.Transferable;
 import java.awt.datatransfer.UnsupportedFlavorException;
+import java.awt.event.KeyEvent;
 import java.nio.file.Files;
 import java.nio.file.StandardOpenOption;
 import java.io.IOException;
@@ -95,30 +101,30 @@ final class TerminalCaptureDialog {
         spaces.addActionListener(event -> update.run());
         update.run();
 
-        var panel = new JPanel(new MigLayout("fill, insets 0", "[][grow]",
-                availableModes.length == 0 ? "[][][][grow]" : "[][][][][grow]"));
+        var controls = new JPanel(new MigLayout("fillx, insets 0", "[][grow]"));
         var target = new JLabel(title);
         target.putClientProperty("html.disable", true);
-        panel.add(target, "span 2, wrap");
+        controls.add(target, "span 2, wrap");
         var captureLabel = new JLabel("Capture");
         captureLabel.setLabelFor(source);
-        panel.add(captureLabel);
-        panel.add(source, "wrap");
+        controls.add(captureLabel);
+        controls.add(source, "wrap");
         if (availableModes.length > 0) {
-            panel.add(modeLabel);
-            panel.add(mode, "wrap");
+            controls.add(modeLabel);
+            controls.add(mode, "wrap");
         }
-        panel.add(join, "span 2, split 3");
-        panel.add(spaces);
-        panel.add(rich, "wrap");
-        panel.add(new JScrollPane(preview), "span 2, grow, wrap");
-        if (selectionProblem != null) panel.add(new JLabel(selectionProblem), "span 2, wrap");
+        controls.add(join, "span 2, split 3");
+        controls.add(spaces);
+        controls.add(rich, "wrap");
+
+        var content = new JPanel(new MigLayout("fill, insets 12", "[grow,fill]", "[][grow,fill][][][]"));
+        content.add(controls, "wrap");
+        content.add(new JScrollPane(preview), "hmin 64, wrap");
+        if (selectionProblem != null) content.add(new JLabel(selectionProblem), "wrap");
         if (scrollbackUnavailable) {
-            panel.add(new JLabel("Scrollback exceeds the capture limit. Select a smaller range."), "span 2");
+            content.add(new JLabel("Scrollback exceeds the capture limit. Select a smaller range."), "wrap");
         }
-        Object[] choices = { "Copy", "Export…", "Cancel" };
-        int action = ResizableOptionPane.showOptionDialog(owner, panel, "Capture Terminal", JOptionPane.DEFAULT_OPTION,
-                JOptionPane.PLAIN_MESSAGE, null, choices, choices[2]);
+        int action = showPreview(owner, content);
         var value = currentCapture.get();
         if (value == null || action < 0 || action == 2) {
             return;
@@ -160,6 +166,33 @@ final class TerminalCaptureDialog {
                 }
             }.execute();
         }
+    }
+
+    private static int showPreview(Component owner, JPanel content) {
+        var window = owner instanceof java.awt.Window topLevel ? topLevel : SwingUtilities.getWindowAncestor(owner);
+        var dialog = new JDialog(window, "Capture Terminal", Dialog.ModalityType.APPLICATION_MODAL);
+        var buttons = new JPanel(new MigLayout("insets 0", "[][][]"));
+        var copy = new JButton("Copy");
+        var export = new JButton("Export…");
+        var cancel = new JButton("Cancel");
+        int[] result = {2};
+        copy.addActionListener(event -> { result[0] = 0; dialog.dispose(); });
+        export.addActionListener(event -> { result[0] = 1; dialog.dispose(); });
+        cancel.addActionListener(event -> dialog.dispose());
+        buttons.add(copy);
+        buttons.add(export);
+        buttons.add(cancel);
+        content.add(buttons, "growx 0, alignx right");
+        dialog.setContentPane(content);
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+        dialog.getRootPane().setDefaultButton(cancel);
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        dialog.pack();
+        dialog.setMinimumSize(dialog.getMinimumSize());
+        dialog.setLocationRelativeTo(owner);
+        dialog.setVisible(true);
+        return result[0];
     }
 
     static String html(TerminalCapture capture, boolean join, boolean preserveSpaces) {

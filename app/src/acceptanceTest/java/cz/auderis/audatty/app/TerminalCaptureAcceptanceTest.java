@@ -19,6 +19,7 @@ import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.JMenuItem;
+import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.MenuSelectionManager;
 import javax.swing.SwingUtilities;
@@ -156,6 +157,13 @@ class TerminalCaptureAcceptanceTest {
                     assertThat(preview.getText()).contains("abcdefghij", "next").doesNotContain("new output");
                     var join = components(dialog).filter(JCheckBox.class::isInstance).map(JCheckBox.class::cast)
                             .filter(value -> value.getText().equals("Join soft wraps")).findFirst().orElseThrow();
+                    var scroll = (JScrollPane) SwingUtilities.getAncestorOfClass(JScrollPane.class, preview);
+                    int controlsHeight = join.getHeight();
+                    int previewHeight = scroll.getHeight();
+                    dialog.setSize(dialog.getWidth(), dialog.getHeight() + 180);
+                    dialog.validate();
+                    assertThat(join.getHeight()).isEqualTo(controlsHeight);
+                    assertThat(scroll.getHeight() - previewHeight).isGreaterThanOrEqualTo(176);
                     join.doClick();
                     assertThat(preview.getText()).contains("abcdefgh" + System.lineSeparator() + "ij");
                     var image = new BufferedImage(dialog.getWidth(), dialog.getHeight(), BufferedImage.TYPE_INT_RGB);
