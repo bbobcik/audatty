@@ -57,6 +57,31 @@ class ProbeMcpOperationsTest {
     }
 
     @Test
+    void retainedComparisonUsesTheSameOwnedObservationsWithoutSsh() throws Exception {
+        var executions = new java.util.concurrent.atomic.AtomicInteger();
+        SshProbeExecutor executor = (parameters, definition) -> {
+            int run = executions.getAndIncrement();
+            return SshProbeResult.completed(definition, run == 0 ? 0 : 3, Duration.ZERO, 9, 0,
+                    Map.of("state", run == 0 ? "active" : "inactive"));
+        };
+        var profileStore = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);
+        var operations = new ProbeMcpOperations(profileStore, executor, authority(McpAccessPreset.CONTROL_AND_PROBES));
+        var request = new McpProbeRunRequest("server-1", "ssh-service", "");
+        var active = run(operations, request);
+        var inactive = run(operations, request);
+        var pair = new ProbeMcpOperations.RetainedComparisonRequest(active.operationId(), inactive.operationId());
+        var result = McpRequestContext.call(AppMcpAuthorityFixture.client("agent-a"), () -> operations.compareRetained(pair));
+        assertThat(result.status()).isEqualTo("COMPARED");
+        assertThat(result.left().observedAt()).isEqualTo(active.observedAt());
+        assertThat(result.right().observedAt()).isEqualTo(inactive.observedAt());
+        assertThat(result.right().exitCode()).isEqualTo(3);
+        var foreign = McpRequestContext.call(AppMcpAuthorityFixture.client("agent-b"), () -> operations.compareRetained(pair));
+        assertThat(foreign.status()).isEqualTo("UNAVAILABLE");
+        assertThat(foreign.left()).isNull();
+        assertThat(executions.get()).isEqualTo(2);
+    }
+
+    @Test
     void shouldEvictOldAndExpiredResults() throws Exception {
         ApplicationSettingsStore store = storeWithProfile(McpAccessPreset.CONTROL_AND_PROBES);
         var time = new java.util.concurrent.atomic.AtomicReference<>(Instant.parse("2026-01-01T00:00:00Z"));

@@ -114,7 +114,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private volatile McpCommandReceiptStore commandReceipts;
 
     private record PendingMcpCommand(String id, McpCommandReceiptStore.Receipt receipt,
-                                     java.util.concurrent.atomic.AtomicLong admittedAt) {
+                                     java.util.concurrent.atomic.AtomicLong admittedAt, long captureEpoch) {
         boolean expired(long now) {
             long admission = admittedAt.get();
             return admission != Long.MIN_VALUE && now - admission >= TimeUnit.SECONDS.toNanos(10);
@@ -581,8 +581,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             terminalPanel.clearCaptureContents();
             commandRanges.reset();
             mcpEvidenceAnchors.clear();
-            pendingMcpCommand = null;
-            runningMcpCommand = null;
             watchedCommandId = null;
             evidenceEpoch++;
             captureOpenedFor = connectionAttemptsStarted;
@@ -618,7 +616,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                     && !pendingMcpCommand.expired(monotonicNanos.getAsLong()) ? pendingMcpCommand : null;
             pendingMcpCommand = null;
             if (runningMcpCommand != null) runningMcpCommand.receipt().started();
-            watchedCommandId = runningMcpCommand == null ? java.util.UUID.randomUUID().toString() : runningMcpCommand.id();
+            watchedCommandId = runningMcpCommand == null ? java.util.UUID.randomUUID().toString()
+                    : runningMcpCommand.captureEpoch() == evidenceEpoch ? runningMcpCommand.id() : null;
         } else if ("D".equals(marker)) {
             if (watchedCommandId != null) {
                 var watchId = watchedCommandId;
@@ -1345,7 +1344,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             if (!permitted.getAsBoolean() || pendingMcpCommand != null || runningMcpCommand != null) {
                 return false;
             }
-            var pending = new PendingMcpCommand(operationId, receipt, new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE));
+            var pending = new PendingMcpCommand(operationId, receipt, new java.util.concurrent.atomic.AtomicLong(Long.MIN_VALUE), evidenceEpoch);
             pendingMcpCommand = pending;
             boolean accepted = writeInputWithDisposition(bytes, true, RawCommunicationPacketKind.OUTGOING_OTHER, permitted,
                     () -> {

@@ -172,7 +172,10 @@ The MCP surface exposes application status, MCP capability coverage, MCP-enabled
 summaries, semantic snapshots, diagnostics, terminal-health summaries, presentation status, structured diagnostics logs,
 terminal control grants, terminal input tools, session lifecycle tools, and read-only no-PTY probe tools.
 Saved servers opt in through the profile's `AI Access` category.
-Saved servers must use the control-and-probes preset before MCP clients can request terminal control or run probes.
+Saved servers must use a control-and-probes preset before MCP clients can request terminal control or run probes.
+The reviewed preset requires local submission of staged commands.
+MCP clients can read owner-scoped command receipts and request bounded, operator-approved evidence.
+See [the MCP server guide](doc/components/mcp/server.md) for profile and tool behavior.
 The current preset applies to sessions already open, and downgrading it cancels queued MCP control actions.
 Closing or reconnecting a session requires an active control grant for that session.
 The MCP diagnostics log contains connection state changes for currently visible sessions.
@@ -229,6 +232,3 @@ Package interfaces and invariants are indexed under [Component Contracts](./doc/
 
 From the repository root, run `bash ./gradlew test` on Linux or `./gradlew.bat test` on Windows.
 See [Build And Run](#build-and-run) for AudEnv and the separate desktop and SSH acceptance targets.
-
-MCP clients can stage commands for local review, read owner-scoped command receipts and request bounded, operator-approved evidence.
-See [the MCP server guide](doc/components/mcp/server.md) for profile and tool behavior.

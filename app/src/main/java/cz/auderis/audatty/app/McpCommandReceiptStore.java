@@ -129,6 +129,9 @@ final class McpCommandReceiptStore {
         private long admittedAt;
         private Integer exitStatus;
         private Instant completedAt;
+        private Integer pendingExitStatus;
+        private Instant pendingCompletionTime;
+        private boolean settled;
 
         private Receipt(String id, String session, McpClientIdentity owner, BooleanSupplier authority,
                         BooleanSupplier attempt, Instant expires) {
@@ -155,30 +158,49 @@ final class McpCommandReceiptStore {
 
         void written(SessionInputWriter.WriteDisposition disposition) {
             synchronized (McpCommandReceiptStore.this) {
+                settled = true;
                 if (state == State.QUEUED) {
                     state = switch (disposition) {
                         case NOT_SENT -> State.NOT_SENT;
                         case SENT -> State.SENT;
                         case OUTCOME_UNKNOWN -> State.OUTCOME_UNKNOWN;
                     };
+                    if (disposition != SessionInputWriter.WriteDisposition.NOT_SENT && pendingExitStatus != null) {
+                        publishCompletion(pendingExitStatus, pendingCompletionTime);
+                    }
                     McpCommandReceiptStore.this.notifyAll();
                 }
+                pendingExitStatus = null;
+                pendingCompletionTime = null;
             }
         }
 
         void completed(int status, Instant at) {
             synchronized (McpCommandReceiptStore.this) {
-                if (entered && (state == State.QUEUED || state == State.SENT || state == State.OUTCOME_UNKNOWN)) {
-                    state = State.COMPLETED;
-                    exitStatus = status;
-                    completedAt = at;
-                    McpCommandReceiptStore.this.notifyAll();
+                if (entered && (state == State.QUEUED || state == State.SENT || state == State.OUTCOME_UNKNOWN)
+                        && attempt.getAsBoolean()) {
+                    if (settled) {
+                        publishCompletion(status, at);
+                        McpCommandReceiptStore.this.notifyAll();
+                    } else {
+                        pendingExitStatus = status;
+                        pendingCompletionTime = at;
+                    }
                 }
             }
         }
 
+        private void publishCompletion(int status, Instant at) {
+            state = State.COMPLETED;
+            exitStatus = status;
+            completedAt = at;
+        }
+
         private boolean resolved() {
-            if (state == State.SENT && !attempt.getAsBoolean()) state = State.OUTCOME_UNKNOWN;
+            if ((state == State.SENT || state == State.QUEUED && entered)
+                    && pendingExitStatus == null && !attempt.getAsBoolean()) {
+                state = State.OUTCOME_UNKNOWN;
+            }
             return state != State.QUEUED && state != State.SENT;
         }
 

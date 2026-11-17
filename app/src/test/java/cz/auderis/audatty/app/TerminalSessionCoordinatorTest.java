@@ -307,10 +307,20 @@ class TerminalSessionCoordinatorTest {
             awaitCondition(() -> screen.lineText(0).contains("OLD_SENTINEL"));
             var replaced = coordinator.captureInputTarget();
             var oldCapture = coordinator.captureEvidenceTarget();
-            coordinator.reconnect();
+            coordinator.disconnect();
+            awaitCondition(coordinator::canConnect);
+            coordinator.connect(key);
             var next = listeners.poll(5, TimeUnit.SECONDS);
             assertThat(next).isNotNull();
             awaitCondition(coordinator::canDisconnect);
+            var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
+            var owner = AppMcpAuthorityFixture.client("agent-a");
+            var receipt = receipts.issue("during-clear", "session", owner, () -> true, coordinator.captureInputTarget());
+            coordinator.setCommandReceipts(receipts);
+            assertThat(coordinator.submitMcpCommand("true", "during-clear", () -> true, receipt)).isTrue();
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
+            next.onEvent(SshShellSessionEvent.output("\u001B]133;C\u0007".getBytes(StandardCharsets.UTF_8)));
+            awaitCondition(() -> "during-clear".equals(coordinator.watchedCommandId()));
             SwingUtilities.invokeAndWait(() -> {
                 screen.setBracketedPaste(true);
                 assertThat(coordinator.startFreshEvidenceCapture(replaced)).isFalse();
@@ -321,6 +331,10 @@ class TerminalSessionCoordinatorTest {
             });
             assertThat(oldCapture.getAsBoolean()).isFalse();
             assertThat(coordinator.terminalEvidenceAvailable()).isTrue();
+            next.onEvent(SshShellSessionEvent.output("\u001B]133;D;7\u0007".getBytes(StandardCharsets.UTF_8)));
+            awaitCondition(() -> receipts.completed("during-clear"));
+            assertThat(receipts.await("session", "during-clear", owner, 0).exitStatus()).isEqualTo(7);
+            assertThat(coordinator.commandRanges()).isEmpty();
         }
     }
 

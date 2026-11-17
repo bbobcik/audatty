@@ -772,7 +772,10 @@ Reused tunnels stay under the control of the session or named tunnel that opened
     - `READ_ONLY` exposes redacted profile and session context.
     - `CONTROL_AND_PROBES` allows read context, terminal control grants, bounded terminal input, session lifecycle
       tools, and read-only no-PTY probes.
-    - The preset does not expose credentials, key paths, raw terminal contents, raw probe output, or scrollback.
+    - `REVIEWED_CONTROL_AND_PROBES` allows the operator to submit an MCP command staged for local review.
+    - Its direct terminal input tools and dedicated development job channel are unavailable.
+    - On `CONTROL_AND_PROBES`, direct command submission requires an observed idle prompt and one printable UTF-8 line of at most 4 KiB.
+    - These presets exclude credentials, key paths, raw terminal contents, raw probe output and scrollback.
 
 ## Authentication
 
@@ -1108,9 +1111,7 @@ manager tree. They are not persisted.
 ### Experimental dedicated development session
 
 Set the JVM system property `audatty.devjob.fixtureProfileId` to the saved profile ID of the disposable SSH fixture.
-The profile requires a current control grant, an open verified direct connection, and the Development environment.
+The profile requires `CONTROL_AND_PROBES`, a current control grant, a verified direct connection and the Development environment.
+Run the disposable fixture with protocol v2.
+The ready handshake has a five-second limit, and the fixed recipe has a 60-second limit.
 Only one dedicated job session can run at a time.
-
-The opt-in **Reviewed commands and probes** preset allows the operator to submit an MCP command staged for local review.
-Its direct terminal input tools and dedicated development job channel are unavailable.
-On an existing control profile, direct command submission requires an observed idle shell prompt and one printable UTF-8 line of at most 4 KiB.

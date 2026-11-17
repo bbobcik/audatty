@@ -74,14 +74,27 @@ The same authorized client can read safe metadata after control release or recon
 It releases active waits without sending terminal bytes or stopping the shell command.
 Foreign, expired and unknown IDs return the same unavailable response.
 
+### Fresh capture after reconnect
+
+In **Command History**, use **Start Fresh Evidence Capture…** on a verified reconnected session.
+The confirmation clears visible terminal contents and scrollback while preserving live terminal modes.
+Existing command receipts retain their own visibility rules.
+Only excerpts from the new capture can be approved and shared.
+
+### Retained probes
+
 Use `probes.compare_results` with two retained operation IDs to compare observations already owned by the authenticated caller.
 The call never starts SSH.
 A validated inactive service can be compared while retaining its original exit status and execution outcome.
+
+### Dedicated job fixture
 
 The dedicated development fixture requires runner protocol v2.
 Job metadata can remain available to the issuing client after control loss while the profile and authorization are current.
 Final stream counts and truncation are separate from excerpt approval.
 An unconfirmed stop or transport interruption can leave the outcome unknown.
+
+### SFTP activity
 
 `sftp.activity.list` returns recent transfer direction, state and byte counts for a visible live verified attempt.
 It reads activity already recorded by the desktop and opens no SSH or SFTP session.

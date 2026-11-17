@@ -45,10 +45,6 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
         return new McpCapabilityCoverage(code, name, category, "PARTIAL", "READ_ONLY", notes);
     }
 
-    private static McpCapabilityCoverage planned(String code, String name, String category, String notes) {
-        return new McpCapabilityCoverage(code, name, category, "PLANNED", "READ_ONLY", notes);
-    }
-
     private static McpCapabilityCoverage partialControl(String code, String name, String category, String notes) {
         return new McpCapabilityCoverage(code, name, category, "PARTIAL", "CONTROL_PLANE", notes);
     }

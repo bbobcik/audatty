@@ -118,8 +118,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 (id, text) -> {
                     var receipt = issueCommandReceipt(state, id, client);
                     if (receipt == null) return java.util.concurrent.CompletableFuture.completedFuture(false);
+                    var capture = coordinator.captureEvidenceTarget();
                     return coordinator.submitStagedCommand(text, id, current, receipt).thenApply(written -> {
-                        if (written) registerEvidence(request.sessionId(), id, client, coordinator);
+                        if (written) registerEvidence(request.sessionId(), id, client, coordinator, capture);
                         return written;
                     });
                 });
@@ -164,10 +165,15 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     void registerEvidence(String sessionId, String operationId, McpClientIdentity recipient,
                           TerminalSessionCoordinator coordinator) {
+        registerEvidence(sessionId, operationId, recipient, coordinator, coordinator.captureEvidenceTarget());
+    }
+
+    private void registerEvidence(String sessionId, String operationId, McpClientIdentity recipient,
+                                  TerminalSessionCoordinator coordinator, BooleanSupplier attempt) {
         var permit = permitSession(sessionId, recipient);
-        if (permit != null) {
-            var attempt = coordinator.captureEvidenceTarget();
-            shareWatch(sessionId, operationId, recipient, coordinator);
+        if (permit != null && attempt.getAsBoolean()) {
+            watches.register(sessionId, operationId, client -> client == recipient && permit.isCurrent()
+                    && sessions.containsKey(sessionId) && attempt.getAsBoolean());
             evidence.register(new McpCommandEvidence.Ref(sessionId, operationId, ""),
                     recipient, () -> permit.isCurrent() && sessions.containsKey(sessionId),
                     () -> attempt.getAsBoolean() && coordinator.terminalEvidenceAvailable());
@@ -430,10 +436,12 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         String operationId = java.util.UUID.randomUUID().toString();
         var receipt = issueCommandReceipt(state, operationId, client);
         if (receipt == null) return inputDenial(safeSessionId, "CONTROL_GRANT_REQUIRED", "Request control of the current terminal session.");
+        var coordinator = state.terminalInputTarget() instanceof TerminalSessionCoordinator terminal ? terminal : null;
+        var capture = coordinator == null ? (BooleanSupplier) () -> false : coordinator.captureEvidenceTarget();
         boolean submitted = state.terminalInputTarget().submitMcpCommand(safeCommand, operationId,
                 () -> permitted.getAsBoolean() && prompt.getAsBoolean(), receipt);
-        if (submitted && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator) {
-            registerEvidence(safeSessionId, operationId, client, coordinator);
+        if (submitted && coordinator != null) {
+            registerEvidence(safeSessionId, operationId, client, coordinator, capture);
         }
         return new McpTerminalInputResult(
                 submitted,

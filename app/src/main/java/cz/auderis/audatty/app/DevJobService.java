@@ -27,6 +27,7 @@ final class DevJobService {
     private final AppMcpSessionRegistry sessions;
     private final java.util.function.BiFunction<String, McpClientIdentity, AppMcpSessionRegistry.DevJobTarget> targets;
     private final ChannelFactory connector;
+    private final java.util.function.BiConsumer<java.time.Duration, Runnable> schedule;
 
     @FunctionalInterface
     interface ChannelFactory {
@@ -48,9 +49,21 @@ final class DevJobService {
     DevJobService(AppMcpSessionRegistry sessions,
                   java.util.function.BiFunction<String, McpClientIdentity, AppMcpSessionRegistry.DevJobTarget> targets,
                   ChannelFactory connector) {
+        this(sessions, targets, connector,
+                (delay, task) -> CompletableFuture.delayedExecutor(delay.toNanos(), TimeUnit.NANOSECONDS).execute(task));
+    }
+
+    DevJobService(AppMcpSessionRegistry sessions,
+                  java.util.function.BiFunction<String, McpClientIdentity, AppMcpSessionRegistry.DevJobTarget> targets,
+                  ChannelFactory connector, java.util.function.BiConsumer<java.time.Duration, Runnable> schedule) {
         this.sessions = sessions;
         this.targets = targets;
         this.connector = connector;
+        this.schedule = schedule;
+    }
+
+    private void afterSeconds(int seconds, Runnable task) {
+        schedule.accept(java.time.Duration.ofSeconds(seconds), task);
     }
 
     synchronized Result open(OpenRequest request, McpClientIdentity client) {
@@ -169,7 +182,7 @@ final class DevJobService {
         instance.stopOperation = stopId;
         var request = new SshDevJobProtocol.Request(SshDevJobProtocol.VERSION, instance.id, stopId, "STOP", "", "");
         if (instance.channel != null) Thread.startVirtualThread(() -> send(instance, request));
-        CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() -> lost(instance));
+        afterSeconds(1, () -> lost(instance));
     }
 
     private Instance permitted(String id, McpClientIdentity client) {
@@ -183,7 +196,7 @@ final class DevJobService {
             synchronized (this) {
                 if (instance.stopping || instance.closed) return;
                 instance.channel = channel;
-                CompletableFuture.delayedExecutor(5, TimeUnit.SECONDS).execute(() -> {
+                afterSeconds(5, () -> {
                     synchronized (this) {
                         if (!instance.closed && instance.latest().state() == State.OPENING) {
                             requestStop(instance, "RUNNER_READY_TIMEOUT");
@@ -281,7 +294,7 @@ final class DevJobService {
                             return;
                         }
                         instance.runAdmitted = true;
-                        CompletableFuture.delayedExecutor(60, TimeUnit.SECONDS).execute(() -> {
+                        afterSeconds(60, () -> {
                             synchronized (this) {
                                 if (!instance.closed && instance.operation.equals(request.operationId())
                                         && instance.latest().state() == State.RUNNING) {
@@ -299,7 +312,7 @@ final class DevJobService {
     }
 
     private void watchdog(Instance instance) {
-        CompletableFuture.delayedExecutor(1, TimeUnit.SECONDS).execute(() -> {
+        afterSeconds(1, () -> {
             synchronized (this) {
                 if (instance.closed) return;
                 if (!instance.target.permitted().getAsBoolean()) {

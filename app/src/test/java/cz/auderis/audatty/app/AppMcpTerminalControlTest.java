@@ -217,6 +217,37 @@ class AppMcpTerminalControlTest {
     }
 
     @Test
+    void admittedWriteWithoutWriterCallbackBecomesUnknownAfterAttemptEnds() {
+        var store = new McpCommandReceiptStore(Clock.systemUTC());
+        var owner = client("agent-a");
+        var connected = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var receipt = store.issue("job", "session", owner, () -> true, connected::get);
+        receipt.enteringWrite();
+        connected.set(false);
+        assertThat(store.await("session", "job", owner, 0).executionState()).isEqualTo("OUTCOME_UNKNOWN");
+        receipt.written(SessionInputWriter.WriteDisposition.SENT);
+        assertThat(store.await("session", "job", owner, 0).executionState()).isEqualTo("OUTCOME_UNKNOWN");
+    }
+
+    @Test
+    void earlyCompletionMarkerIsHeldUntilTheWriterSettles() {
+        var store = new McpCommandReceiptStore(Clock.systemUTC());
+        var owner = client("agent-a");
+        var receipt = store.issue("job", "session", owner, () -> true, () -> true);
+        receipt.enteringWrite();
+        receipt.completed(7, Instant.EPOCH);
+
+        var waiting = store.await("session", "job", owner, 0);
+        assertThat(waiting.executionState()).isEqualTo("QUEUED");
+        assertThat(waiting.exitStatus()).isNull();
+
+        receipt.written(SessionInputWriter.WriteDisposition.OUTCOME_UNKNOWN);
+        var finished = store.await("session", "job", owner, 0);
+        assertThat(finished.executionState()).isEqualTo("COMPLETED");
+        assertThat(finished.exitStatus()).isEqualTo(7);
+    }
+
+    @Test
     void cancelsOnlyAnActiveWaitAndRetainsTheCommandReceipt() throws Exception {
         var store = new McpCommandReceiptStore(Clock.systemUTC());
         var owner = client("agent-a");

@@ -103,6 +103,16 @@ class SshDevJobIntegrationTest {
                 assertThat(blocked.kind()).isEqualTo(Kind.BLOCKED);
                 assertThat(blocked.exitStatus()).isNull();
                 assertThat(blocked.cause()).isEqualTo("UNSUPPORTED_INPUT");
+                assertThat(SERVER.execInContainer("sh", "-c", "rm -f /opt/audatty-dev/workspace/sub/.fixture-input-unavailable"
+                        + " && touch /opt/audatty-dev/workspace/sub/.fixture-hold").getExitCode()).isZero();
+                job.send(request("hold", "RUN", "fixture-test", ""));
+                assertThat(job.read().kind()).isEqualTo(Kind.STARTED);
+                job.send(request("hold", "STOP", "", ""));
+                var stopped = job.read();
+                assertThat(stopped.kind()).isEqualTo(Kind.CANCELLED);
+                assertThat(stopped.operationId()).isEqualTo("hold");
+                assertThat(stopped.hasFinalCounts()).isTrue();
+                assertThat(stopped.exitStatus()).isNull();
                 human.write("history -s human-after; history -w\r".getBytes(java.nio.charset.StandardCharsets.UTF_8));
                 var saved = SERVER.execInContainer("sh", "-c",
                         "for step in 1 2 3 4 5; do grep -q '^human-after$' /home/fixture/.bash_history && exit 0; sleep 0.2; done; exit 1");
