@@ -50,6 +50,89 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TerminalSessionCoordinatorTest {
 
+    @Test
+    void repeatedOldCancellationDoesNotConsumeLiveReplacementGeneration() throws Exception {
+        var callbacks = new LinkedBlockingQueue<Runnable>();
+        var active = new java.util.concurrent.atomic.AtomicReference<SessionConnectionAttempt>();
+        var oldCalls = new AtomicInteger();
+        var newCalls = new AtomicInteger();
+        var key = cz.auderis.audatty.ssh.hostkey.HostKeyIdentity.fromPublicKey("host", 22,
+                java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic());
+        var binding = new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
+                cz.auderis.audatty.ssh.SshConnectionPurpose.SHELL, "host", 22, "user",
+                java.net.InetSocketAddress.createUnresolved("host", 22),
+                cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(key,
+                        cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH));
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.OFF, 900, "default", false, true);
+        var desktop = new ShellTimeoutProtection.Desktop() {
+            @Override public ShellTimeoutSettings settings() { return policy; }
+            @Override public boolean current(SessionConnectionAttempt attempt) { return active.get() == attempt; }
+            @Override public boolean alternateScreen() { return false; }
+            @Override public long nanoTime() { return 0; }
+            @Override public long clockOrigin() { return 0; }
+            @Override public String sessionId() { return "test"; }
+            @Override public void inputBlocked(ShellTimeoutProtection owner, boolean blocked) { }
+        };
+        var control = new TmuxTimeoutControl(callbacks::add);
+        var oldAttempt = new SessionConnectionAttempt((attempt, bytes) -> {}, attempt -> {}, (attempt, failure) -> {});
+        var newAttempt = new SessionConnectionAttempt((attempt, bytes) -> {}, attempt -> {}, (attempt, failure) -> {});
+        oldAttempt.verifiedBinding = java.util.Optional.of(binding);
+        newAttempt.verifiedBinding = java.util.Optional.of(binding);
+        oldAttempt.handle = new FakeSession() {
+            @Override public cz.auderis.audatty.ssh.SshTmuxTimeout.Response tmuxTimeout(
+                    cz.auderis.audatty.ssh.SshTmuxTimeout.Request request) {
+                return new cz.auderis.audatty.ssh.SshTmuxTimeout.Response(oldCalls.incrementAndGet() == 1
+                        ? cz.auderis.audatty.ssh.SshTmuxTimeout.Status.ARMED
+                        : cz.auderis.audatty.ssh.SshTmuxTimeout.Status.CANCELLED, null, null);
+            }
+        };
+        newAttempt.handle = new FakeSession() {
+            @Override public cz.auderis.audatty.ssh.SshTmuxTimeout.Response tmuxTimeout(
+                    cz.auderis.audatty.ssh.SshTmuxTimeout.Request request) {
+                newCalls.incrementAndGet();
+                return new cz.auderis.audatty.ssh.SshTmuxTimeout.Response(
+                        cz.auderis.audatty.ssh.SshTmuxTimeout.Status.ARMED, null, null);
+            }
+        };
+        var oldOwner = new ShellTimeoutProtection(oldAttempt, control, desktop);
+        var newOwner = new ShellTimeoutProtection(newAttempt, control, desktop);
+        var first = new AtomicInteger();
+        var second = new AtomicInteger();
+        try {
+            active.set(oldAttempt);
+            SwingUtilities.invokeAndWait(() -> oldOwner.onSignal(new cz.auderis.audatty.terminal.core.ShellTimeoutSignal(
+                    cz.auderis.audatty.terminal.core.ShellTimeoutSignal.Kind.PROMPT, "tmux-1", "%1", "bash", 1, 60, 900, "default")));
+            var oldArm = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(oldArm).isNotNull();
+            SwingUtilities.invokeAndWait(oldArm);
+            SwingUtilities.invokeAndWait(() -> {
+                oldOwner.cancel(first::incrementAndGet);
+                oldOwner.cancel(second::incrementAndGet);
+            });
+            var oldCancellation = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(oldCancellation).isNotNull();
+            active.set(newAttempt);
+            SwingUtilities.invokeAndWait(() -> newOwner.onSignal(new cz.auderis.audatty.terminal.core.ShellTimeoutSignal(
+                    cz.auderis.audatty.terminal.core.ShellTimeoutSignal.Kind.PROMPT, "tmux-2", "%2", "bash", 1, 60, 900, "default")));
+            var newArm = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(newArm).isNotNull();
+            SwingUtilities.invokeAndWait(newArm);
+            SwingUtilities.invokeAndWait(() -> {
+                assertThat(newOwner.armedPanes()).isEqualTo(1);
+                oldCancellation.run();
+                assertThat(first).hasValue(1);
+                assertThat(second).hasValue(1);
+                assertThat(newOwner.armedPanes()).isEqualTo(1);
+            });
+            assertThat(oldCalls).hasValue(2);
+            assertThat(newCalls).hasValue(1);
+        } finally {
+            oldAttempt.stop();
+            newAttempt.stop();
+            control.close();
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void lateTmuxCancellationCannotClearReplacementAttemptProtection(boolean cancelled) throws Exception {
@@ -114,12 +197,21 @@ class TerminalSessionCoordinatorTest {
             Runnable replacementArm = callbacks.poll(5, TimeUnit.SECONDS);
             assertThat(replacementArm).isNotNull();
             SwingUtilities.invokeAndWait(replacementArm);
+            var releaseInput = TerminalSessionCoordinator.class.getDeclaredMethod("setTimeoutInputBlocked",
+                    ShellTimeoutProtection.class, boolean.class);
+            releaseInput.setAccessible(true);
             SwingUtilities.invokeAndWait(() -> {
                 var warning = coordinator.shellTimeoutWarning();
                 var diagnostic = coordinator.shellTimeoutDiagnostic();
                 assertThat(coordinator.armedTmuxPanes()).isEqualTo(1);
+                timeoutReport(panel, "prompt;-;-;bash;1;60;900;default");
+                coordinator.holdShell();
+                try { releaseInput.invoke(coordinator, oldAttempt.timeoutProtection, false); }
+                catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+                assertThat(panel.emitPasteText("blocked paste")).isFalse();
+                assertThat(coordinator.replayInputSequence("blocked")).isFalse();
                 oldCancellation.run();
-                assertThat(coordinator.shellTimeoutWarning()).isEqualTo(warning);
+                assertThat(coordinator.shellTimeoutWarning().panes()).containsAll(warning.panes());
                 assertThat(coordinator.armedTmuxPanes()).isEqualTo(1);
                 assertThat(coordinator.shellTimeoutDiagnostic()).isEqualTo(diagnostic);
                 assertThat(continuations).hasValue(1);

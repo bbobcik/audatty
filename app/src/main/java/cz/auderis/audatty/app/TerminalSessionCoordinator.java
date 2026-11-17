@@ -24,7 +24,6 @@ import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
 import cz.auderis.audatty.ssh.SshShellSessionEventType;
-import cz.auderis.audatty.ssh.SshTmuxTimeout;
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.terminal.core.ShellTimeoutSignal;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
@@ -91,22 +90,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 java.time.Instant.now(), source, confidence, ref));
     }
     private final java.util.LinkedHashMap<String, CommandRanges.Block> mcpEvidenceAnchors = new java.util.LinkedHashMap<>();
-    private final ShellTimeout shellTimeout = new ShellTimeout();
     private final TmuxTimeoutControl tmuxTimeout;
-    private final Map<SessionConnectionAttempt, List<Runnable>> cancellingTmuxAttempts = new LinkedHashMap<>();
-    private boolean tmuxControlUsed;
-    private String tmuxGeneration = newTmuxGeneration();
-    private boolean tmuxAcknowledgementPending;
-    private long tmuxAcknowledgementAt;
-    private static final byte[] HOLD_PROBE = "\u001b[983~".getBytes(StandardCharsets.US_ASCII);
-    private static final byte[] HOLD_DISPATCH = "\u001b[984~".getBytes(StandardCharsets.US_ASCII);
-    private static final long HOLD_GUARD_NANOS = TimeUnit.SECONDS.toNanos(2);
-    private record HoldRequest(ShellTimeoutSignal prompt, long startedAt) {}
-    private volatile HoldRequest holdRequest;
-    private boolean holdDispatched;
-    private String shellTimeoutDiagnostic = "";
-    private final javax.swing.Timer holdWatchdog = new javax.swing.Timer(2_000, event ->
-            endHold("The shell did not confirm the hold. Check the Shell Timeout snippet and retry at an empty Bash prompt."));
+    private ShellTimeoutProtection inputBlockOwner;
     private ShellTimeoutSettings timeoutSettings = ShellTimeoutSettings.defaults();
     private final long timeoutClockOrigin;
     private PendingMcpCommand pendingMcpCommand;
@@ -175,7 +160,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         this.tmuxTimeout = tmuxTimeout;
         this.monotonicNanos = monotonicNanos;
         this.timeoutClockOrigin = monotonicNanos.getAsLong();
-        holdWatchdog.setRepeats(false);
         this.diagnosticMapper = new UserDiagnosticMapper();
         this.semanticModel = new DefaultSessionSemanticModel();
         this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
@@ -242,9 +226,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             if (currentState == SshConnectionState.CONNECTED) {
                 var signal = ShellTimeoutSignal.fromEvent(event);
                 if (!signal.direct() || !terminalPanel.alternateScreen()) {
-                    boolean newPrompt = shellTimeout.receive(signal, timeoutNow(), timeoutSettings);
-                    if (signal.direct()) observeHold(signal);
-                    else if (newPrompt) armTmuxPrompt(signal);
+                    var protection = currentProtection();
+                    if (protection != null) protection.onSignal(signal);
                 }
             }
             return;
@@ -275,278 +258,80 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     void setShellTimeoutSettings(ShellTimeoutSettings policy) {
-        if (!timeoutSettings.equals(policy) && holdRequest != null) endHold("Shell timeout settings changed during the hold request.");
-        if (tmuxControlUsed && !timeoutSettings.equals(policy)) cancelTmuxProtection(currentAttempt, () -> {});
+        var protection = currentProtection();
+        if (!timeoutSettings.equals(policy) && protection != null) protection.settingsChanged();
         timeoutSettings = policy;
     }
 
-    ShellTimeoutSettings shellTimeoutSettings() {
-        return timeoutSettings;
-    }
+    ShellTimeoutSettings shellTimeoutSettings() { return timeoutSettings; }
 
     ShellTimeout.Warning shellTimeoutWarning() {
-        return currentState == SshConnectionState.CONNECTED
-                ? shellTimeout.warning(timeoutNow(), timeoutSettings, !lastAlternateScreen) : null;
+        var protection = currentProtection();
+        return currentState == SshConnectionState.CONNECTED && protection != null
+                ? protection.warning().orElse(null) : null;
     }
 
     boolean shellHeld() {
-        return currentState == SshConnectionState.CONNECTED && shellTimeout.held(timeoutNow());
+        var protection = currentProtection();
+        return currentState == SshConnectionState.CONNECTED && protection != null && protection.held();
     }
 
     private void acknowledgeShellTimeout() {
-        if (!lastAlternateScreen) {
-            if (shellTimeout.acknowledgeDirect(timeoutNow(), timeoutSettings)) {
-                log.info("Shell timeout warning acknowledged sessionId={} source=terminal-keyboard", timeoutSessionId());
-            }
-        } else {
-            shellTimeout.recordTmuxActivity();
-            acknowledgeTmuxPane();
-        }
+        var protection = currentProtection();
+        if (protection != null) protection.acknowledge();
     }
 
     void runAutomaticShellHold(boolean displaySleep) {
-        if (!canRequestShellHold()) return;
-        if (!terminalPanel.alternateScreen()) {
-            requestHold(shellTimeout.candidate(timeoutNow(), timeoutSettings, displaySleep));
-        } else if (!tmuxAcknowledgementPending) {
-            requestTmuxHold(shellTimeout.tmuxCandidate(timeoutNow(), timeoutSettings, displaySleep, true), true);
-        }
+        if (canRequestShellHold()) currentProtection().automaticHold(displaySleep);
     }
 
     boolean canHoldShell() {
-        if (!canRequestShellHold()) return false;
-        return terminalPanel.alternateScreen()
-                ? shellTimeout.tmuxCandidate(timeoutNow(), timeoutSettings, false, false) != null
-                : shellTimeout.manualCandidate(timeoutNow(), timeoutSettings) != null;
+        return canRequestShellHold() && currentProtection().canHold();
     }
 
     void holdShell() {
-        if (!canRequestShellHold()) return;
-        if (terminalPanel.alternateScreen()) {
-            requestTmuxHold(shellTimeout.tmuxCandidate(timeoutNow(), timeoutSettings, false, false), false);
-        } else {
-            requestHold(shellTimeout.manualCandidate(timeoutNow(), timeoutSettings));
-        }
+        if (canRequestShellHold()) currentProtection().hold();
     }
 
     String shellTimeoutDiagnostic() {
-        return shellTimeoutDiagnostic;
+        var protection = currentProtection();
+        return protection == null ? "" : protection.diagnostic();
     }
 
     private boolean canRequestShellHold() {
-        return !closed && currentState == SshConnectionState.CONNECTED
-                && holdRequest == null && !clipboardApprovalPending && pendingMcpCommand == null && runningMcpCommand == null;
-    }
-
-    private void requestHold(ShellTimeoutSignal candidate) {
-        var attempt = currentAttempt;
-        if (candidate == null || attempt == null || attempt.handle == null || attempt.terminalSignalled()) return;
-        shellTimeout.markAttempted(candidate);
-        var request = beginHold(candidate);
-        if (writeHoldKey(attempt, request, HOLD_PROBE)) {
-            log.info("Shell timeout hold probe queued sessionId={} prompt={}", timeoutSessionId(), candidate.prompt());
-        } else {
-            endHold("The session could not queue a hold. Try again at the next Bash prompt.");
-        }
-    }
-
-    private HoldRequest beginHold(ShellTimeoutSignal candidate) {
-        shellTimeoutDiagnostic = "";
-        var request = new HoldRequest(candidate, monotonicNanos.getAsLong());
-        holdRequest = request;
-        holdDispatched = false;
-        terminalPanel.setLocalInputBlocked(true);
-        holdWatchdog.restart();
-        return request;
-    }
-
-    private boolean writeHoldKey(SessionConnectionAttempt attempt, HoldRequest request, byte[] key) {
-        return attempt != null && attempt.handle != null && attempt.input.write(attempt.handle, key, () ->
-                currentAttempt == attempt && holdRequest == request && !attempt.terminalSignalled()
-                        && monotonicNanos.getAsLong() - request.startedAt() < HOLD_GUARD_NANOS);
-    }
-
-    private void observeHold(ShellTimeoutSignal signal) {
-        var request = holdRequest;
-        if (request == null || !request.prompt().direct()) return;
-        if (!ShellTimeout.matches(request.prompt(), signal)) {
-            if (signal.kind() == ShellTimeoutSignal.Kind.PROMPT) {
-                endHold("The Bash prompt changed before the hold. Try again at the new prompt.");
-            }
-            return;
-        }
-        switch (signal.kind()) {
-            case READY -> {
-                if (!holdDispatched) {
-                    holdDispatched = true;
-                    if (!writeHoldKey(currentAttempt, request, HOLD_DISPATCH)) {
-                        endHold("The session could not dispatch the hold. Try again at the next Bash prompt.");
-                    }
-                }
-            }
-            case REJECTED -> endHold("Bash declined the hold. Finish or clear the draft before trying again.");
-            case STARTED -> {
-                if (holdDispatched) {
-                    shellTimeout.markHeld(signal, timeoutNow());
-                    endHold("");
-                    log.info("Shell timeout hold started sessionId={}", timeoutSessionId());
-                }
-            }
-            case LEAVE -> {
-                if (!holdDispatched) endHold("Bash left the prompt before the hold. Try again at the next prompt.");
-            }
-            case PROMPT -> { }
-        }
-    }
-
-    private void endHold(String message) {
-        holdRequest = null;
-        holdWatchdog.stop();
-        terminalPanel.setLocalInputBlocked(false);
-        shellTimeoutDiagnostic = message;
-        if (!message.isEmpty()) log.info("Shell timeout hold sessionId={}: {}", timeoutSessionId(), message);
+        var protection = currentProtection();
+        return !closed && currentState == SshConnectionState.CONNECTED && protection != null
+                && !protection.holding() && !clipboardApprovalPending && pendingMcpCommand == null && runningMcpCommand == null;
     }
 
     long armedTmuxPanes() {
-        return shellTimeout.armedPanes(timeoutNow(), timeoutSettings);
-    }
-
-    private void armTmuxPrompt(ShellTimeoutSignal signal) {
-        if (!timeoutSettings.protectDetachedTmux() || !ShellTimeout.matchesAction(signal, timeoutSettings) || !shellTimeout.mayArm(signal)
-                || !signal.tmuxServer().matches("tmux-[0-9]{1,10}")) return;
-        var attempt = currentAttempt;
-        if (attempt == null || attempt.handle == null || attempt.verifiedBinding.isEmpty()) return;
-        int fixed = fixedTimeoutSeconds();
-        if (fixed == 0 && signal.seconds() <= 0) return;
-        var request = SshTmuxTimeout.arm(tmuxGeneration, tmuxPrompt(signal), fixed, timeoutSettings.holdSeconds(), timeoutSettings.action());
-        tmuxControlUsed = true;
-        var policy = timeoutSettings;
-        if (!tmuxTimeout.submit(attempt.handle, request, () -> attempt == currentAttempt, reply -> {
-            if (!policy.equals(timeoutSettings)) return;
-            if (reply.status() == SshTmuxTimeout.Status.ARMED) {
-                shellTimeout.markArmed(signal);
-                setTmuxDiagnostic("");
-            } else if (reply.status() == SshTmuxTimeout.Status.UNAVAILABLE) {
-                setTmuxDiagnostic("Detached tmux protection is unavailable. Install the companion and attach with audatty_tmux.");
-            }
-        })) {
-            setTmuxDiagnostic("The tmux companion is busy. Check the session and try again at a new prompt.");
-        }
-    }
-
-    private void acknowledgeTmuxPane() {
-        var attempt = currentAttempt;
-        long now = monotonicNanos.getAsLong();
-        if (!timeoutSettings.protectDetachedTmux() || attempt == null || attempt.handle == null
-                || attempt.verifiedBinding.isEmpty() || shellTimeoutWarning() == null || holdRequest != null
-                || tmuxAcknowledgementPending || now - tmuxAcknowledgementAt < TimeUnit.MILLISECONDS.toNanos(750)) return;
-        tmuxAcknowledgementAt = now;
-        tmuxAcknowledgementPending = tmuxTimeout.submit(attempt.handle,
-                SshTmuxTimeout.acknowledge(timeoutSettings.warningSeconds(), fixedTimeoutSeconds()),
-                () -> attempt == currentAttempt, reply -> {
-                    tmuxAcknowledgementPending = false;
-                    if (reply.status() == SshTmuxTimeout.Status.ACKNOWLEDGED) {
-                        shellTimeout.markAcknowledged(reply.prompt());
-                        log.info("Tmux timeout warning acknowledged sessionId={} source=terminal-keyboard", timeoutSessionId());
-                    }
-                });
-    }
-
-    private void requestTmuxHold(ShellTimeoutSignal signal, boolean automatic) {
-        var attempt = currentAttempt;
-        if (signal == null || attempt == null || attempt.handle == null || attempt.verifiedBinding.isEmpty()
-                || !signal.tmuxServer().matches("tmux-[0-9]{1,10}")) return;
-        if (automatic) shellTimeout.markAttempted(signal);
-        var hold = beginHold(signal);
-        tmuxControlUsed = true;
-        var command = automatic ? SshTmuxTimeout.hold(tmuxPrompt(signal), timeoutSettings.holdSeconds(), timeoutSettings.action())
-                : SshTmuxTimeout.holdActive(timeoutSettings.holdSeconds(), timeoutSettings.action());
-        BooleanSupplier current = () -> attempt == currentAttempt && holdRequest == hold
-                && monotonicNanos.getAsLong() - hold.startedAt() < HOLD_GUARD_NANOS;
-        // The 500 ms server permit starts before READY. Accept READY within the first second.
-        BooleanSupplier promptStillReady = () -> current.getAsBoolean()
-                && monotonicNanos.getAsLong() - hold.startedAt() < TimeUnit.SECONDS.toNanos(1);
-        if (!tmuxTimeout.submit(attempt.handle, command, current, reply -> {
-            if (reply.status() != SshTmuxTimeout.Status.READY) {
-                finishTmuxHold(reply, hold, automatic);
-            } else if (!promptStillReady.getAsBoolean() || !tmuxTimeout.submit(attempt.handle,
-                    SshTmuxTimeout.commitHold(reply.nonce()), current,
-                    result -> finishTmuxHold(result, hold, automatic))) {
-                endHold("The tmux prompt permit expired. Try again at an empty Bash prompt.");
-            }
-        })) endHold("The tmux companion is busy. Try again at an empty Bash prompt.");
-    }
-
-    private void finishTmuxHold(SshTmuxTimeout.Response reply, HoldRequest hold, boolean automatic) {
-        switch (reply.status()) {
-            case STARTED -> {
-                if (automatic) {
-                    shellTimeout.markHeld(hold.prompt(), timeoutNow());
-                } else {
-                    shellTimeout.markUnidentifiedTmuxHold(TimeUnit.NANOSECONDS.toSeconds(hold.startedAt() - timeoutClockOrigin),
-                            timeoutSettings.holdSeconds(), timeoutNow());
-                }
-                endHold("");
-                log.info("Tmux shell timeout hold started sessionId={}", timeoutSessionId());
-            }
-            case REJECTED -> endHold("Bash declined the tmux hold. Finish or clear the draft before trying again.");
-            case CLIENT_PRESENT -> endHold("Another tmux client can access the pane. Close the other client before requesting a hold.");
-            case PROMPT_CHANGED, EXPIRED -> endHold("The tmux pane or prompt permit changed. Try again at an empty Bash prompt.");
-            default -> endHold("The tmux companion did not confirm a hold. Check the companion and try again.");
-        }
+        var protection = currentProtection();
+        return protection == null ? 0 : protection.armedPanes();
     }
 
     private void cancelTmuxProtection(SessionConnectionAttempt attempt, Runnable continuation) {
-        var handle = attempt == null ? null : attempt.handle;
-        tmuxAcknowledgementPending = false;
-        var pending = cancellingTmuxAttempts.get(attempt);
-        if (pending != null) {
-            pending.add(() -> cancelTmuxProtection(attempt, continuation));
-            return;
+        if (attempt == null) continuation.run();
+        else attempt.timeoutProtection.cancel(continuation);
+    }
+
+    private ShellTimeoutProtection currentProtection() {
+        var attempt = currentAttempt;
+        return attempt == null ? null : attempt.timeoutProtection;
+    }
+
+    private boolean holdActive() {
+        var protection = currentProtection();
+        return protection != null && protection.holding();
+    }
+
+    private void setTimeoutInputBlocked(ShellTimeoutProtection owner, boolean blocked) {
+        if (blocked) {
+            inputBlockOwner = owner;
+            terminalPanel.setLocalInputBlocked(true);
+        } else if (inputBlockOwner == owner) {
+            inputBlockOwner = null;
+            terminalPanel.setLocalInputBlocked(false);
         }
-        if (!tmuxControlUsed || handle == null) {
-            continuation.run();
-            return;
-        }
-        tmuxControlUsed = false;
-        var generation = tmuxGeneration;
-        tmuxGeneration = newTmuxGeneration();
-        var continuations = new java.util.ArrayList<Runnable>();
-        continuations.add(continuation);
-        cancellingTmuxAttempts.put(attempt, continuations);
-        tmuxTimeout.cancel(handle, generation, reply -> {
-            cancellingTmuxAttempts.remove(attempt);
-            if (attempt == currentAttempt) {
-                shellTimeout.clearArmedPanes();
-                if (reply.status() != SshTmuxTimeout.Status.CANCELLED) {
-                    setTmuxDiagnostic("Cancellation of detached tmux protection was unconfirmed. Check the pane before its deadline.");
-                }
-            }
-            continuations.forEach(Runnable::run);
-        });
-    }
-
-    private int fixedTimeoutSeconds() {
-        return timeoutSettings.source() == ShellTimeoutSettings.Source.FIXED ? timeoutSettings.fixedSeconds() : 0;
-    }
-
-    private static String newTmuxGeneration() {
-        return java.util.UUID.randomUUID().toString().replace("-", "");
-    }
-
-    private void setTmuxDiagnostic(String message) {
-        if (!shellTimeoutDiagnostic.equals(message)) {
-            shellTimeoutDiagnostic = message;
-            if (!message.isEmpty()) log.info("Shell timeout companion: {}", message);
-        }
-    }
-
-    private static SshTmuxTimeout.Prompt tmuxPrompt(ShellTimeoutSignal signal) {
-        return new SshTmuxTimeout.Prompt(signal.tmuxServer(), signal.pane(), signal.shell(), signal.prompt());
-    }
-
-    private long timeoutNow() {
-        return TimeUnit.NANOSECONDS.toSeconds(monotonicNanos.getAsLong() - timeoutClockOrigin);
     }
 
     private String timeoutSessionId() {
@@ -796,6 +581,15 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         connectionAttemptsStarted++;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
                 this::applyOutput, this::publishOutputState, this::handleWriteFailure, automaticResume);
+        attempt.timeoutProtection = new ShellTimeoutProtection(attempt, tmuxTimeout, new ShellTimeoutProtection.Desktop() {
+            @Override public ShellTimeoutSettings settings() { return timeoutSettings; }
+            @Override public boolean current(SessionConnectionAttempt candidate) { return currentAttempt == candidate; }
+            @Override public boolean alternateScreen() { return terminalPanel.alternateScreen(); }
+            @Override public long nanoTime() { return monotonicNanos.getAsLong(); }
+            @Override public long clockOrigin() { return timeoutClockOrigin; }
+            @Override public String sessionId() { return timeoutSessionId(); }
+            @Override public void inputBlocked(ShellTimeoutProtection owner, boolean blocked) { setTimeoutInputBlocked(owner, blocked); }
+        });
         currentAttempt = attempt;
         attempts.add(attempt);
         attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> onDisposed(attempt, failure)));
@@ -1130,6 +924,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt == null) {
             return CompletableFuture.completedFuture(false);
         }
+        attempt.timeoutProtection.connectionClosed();
         currentAttempt = null;
         endRawCapture();
         sensitiveAttempt = null;
@@ -1152,7 +947,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             attempt.stop();
         };
         if (forSleep) {
-            tmuxControlUsed = false;
+            attempt.timeoutProtection.forgetTmux();
             stop.run();
         } else {
             cancelTmuxProtection(attempt, stop);
@@ -1178,12 +973,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             endRawCapture();
             sensitiveAttempt = null;
             var lastAttempt = currentAttempt;
+            if (lastAttempt != null) lastAttempt.timeoutProtection.shutdown();
             currentAttempt = null;
-            if (holdRequest != null) endHold("");
             reconnectParameters = null;
             stopAntiIdle();
             antiIdleExecutor.shutdownNow();
-            attempts.stream().filter(attempt -> attempt != lastAttempt && !cancellingTmuxAttempts.containsKey(attempt))
+            attempts.stream().filter(attempt -> attempt != lastAttempt && !attempt.timeoutProtection.cancelling())
                     .forEach(SessionConnectionAttempt::stop);
             cancelTmuxProtection(lastAttempt, () -> {
                 if (lastAttempt != null) {
@@ -1250,12 +1045,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Coordinates the report status helper behavior for the surrounding workflow.
      */
     private void reportStatus(SshConnectionState state, String message) {
-        if (state != SshConnectionState.CONNECTED) {
-            shellTimeout.clear();
-            tmuxAcknowledgementPending = false;
-            if (holdRequest != null) endHold("The connection closed during the shell hold. Reconnect and check the shell state.");
-            else if (state == SshConnectionState.CONNECTING) shellTimeoutDiagnostic = "";
-        }
         semanticModel.recordConnectionState(state.name());
         lastAlternateScreen = terminalPanel.alternateScreen();
         semanticModel.recordAlternateScreen(lastAlternateScreen);
@@ -1475,7 +1264,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                                               Runnable entering,
                                               Consumer<SessionInputWriter.WriteDisposition> completed) {
         SessionConnectionAttempt attempt = currentAttempt;
-        if (attempt == null || attempt.handle == null || attempt.terminalSignalled() || holdRequest != null) {
+        if (attempt == null || attempt.handle == null || attempt.terminalSignalled() || attempt.timeoutProtection.holding()) {
             return false;
         }
         if (!attempt.input.writeWithDisposition(attempt.handle, bytes, permitted, entering, completed)) {
@@ -1654,7 +1443,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     private boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
         return withCurrentAttempt(() -> {
-            if (holdRequest != null) return false;
+            if (holdActive()) return false;
             if (source != TerminalInputSource.TERMINAL_REPLY) {
                 invalidateMcpCommand();
             }
@@ -1697,8 +1486,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.DISCONNECTED, "SSH_CHANNEL", "HIGH", false);
         watchedCommandId = null;
+        attempt.timeoutProtection.connectionClosed();
         currentAttempt = null;
-        tmuxControlUsed = false;
+        attempt.timeoutProtection.forgetTmux();
         endRawCapture();
         sensitiveAttempt = null;
         attempt.handle = null;
@@ -1738,9 +1528,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         boolean alternateScreen = terminalPanel.alternateScreen();
         if (attempt == currentAttempt && alternateScreen != lastAlternateScreen) {
             lastAlternateScreen = alternateScreen;
-            if (alternateScreen && holdRequest != null) {
-                endHold("The terminal entered an alternate screen during the shell hold. Return to Bash and try again.");
-            }
+            if (alternateScreen) attempt.timeoutProtection.alternateScreenEntered();
             stagedPromptRevision++;
             if (alternateScreen) publishWatch(cz.auderis.audatty.mcp.api.McpWatch.Kind.OPERATOR_ATTENTION,
                     "ALTERNATE_SCREEN", "LOW", false);
@@ -1785,7 +1573,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         log.info("SSH shell anti-idle started intervalSeconds={} bytes={}", intervalSeconds, bytes.length);
         antiIdleTask = antiIdleExecutor.scheduleAtFixedRate(
                 () -> SwingUtilities.invokeLater(() -> {
-                    if (attempt == currentAttempt && holdRequest == null && attempt.handle != null
+                    if (attempt == currentAttempt && !attempt.timeoutProtection.holding() && attempt.handle != null
                             && attempt.input.write(attempt.handle, bytes)) {
                         if (attempt == captureAttempt) {
                             rawCommunicationCapture.captureOutgoing(RawCommunicationPacketKind.OUTGOING_OTHER, bytes);
