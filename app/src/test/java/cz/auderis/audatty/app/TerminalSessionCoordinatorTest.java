@@ -286,7 +286,7 @@ class TerminalSessionCoordinatorTest {
                     var verified = cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(host,
                             cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH);
                     return java.util.Optional.of(new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
-                            cz.auderis.audatty.ssh.SshSessionAuthentication.Purpose.SHELL, parameters.host(),
+                            cz.auderis.audatty.ssh.SshConnectionPurpose.SHELL, parameters.host(),
                             parameters.port(), parameters.username(),
                             java.net.InetSocketAddress.createUnresolved(parameters.host(), parameters.port()), verified,
                             List.of(new cz.auderis.audatty.ssh.SshConnectionBinding.Hop(parameters.host(), parameters.port(),

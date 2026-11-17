@@ -245,7 +245,7 @@ class McpTriageProtocolAcceptanceTest {
                 var verified = cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(host,
                         cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH);
                 return java.util.Optional.of(new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
-                        cz.auderis.audatty.ssh.SshSessionAuthentication.Purpose.SHELL, target.host(), target.port(), target.username(),
+                        cz.auderis.audatty.ssh.SshConnectionPurpose.SHELL, target.host(), target.port(), target.username(),
                         java.net.InetSocketAddress.createUnresolved(target.host(), target.port()), verified,
                         List.of(new cz.auderis.audatty.ssh.SshConnectionBinding.Hop(target.host(), target.port(),
                                 target.username(), host.keyDetails().fingerprint())), ""));

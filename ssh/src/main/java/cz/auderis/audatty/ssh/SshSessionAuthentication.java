@@ -32,8 +32,6 @@ public final class SshSessionAuthentication {
     private SshSessionAuthentication() {
     }
 
-    public enum Purpose { SHELL, SFTP, PROBE, KEY_VERIFICATION, FORWARDING }
-
     static PublicKey configure(SshClient client, SshAuthentication authentication, String expectedFingerprint,
                              SshAuthPrompt.Destination destination) throws IOException {
         client.setAgentFactory(null);
@@ -69,7 +67,7 @@ public final class SshSessionAuthentication {
             if (!agent.approval().approve(destination, fingerprint(agent.publicKey()))) {
                 throw new InterruptedIOException("Agent approval was declined");
             }
-            ApacheMinaSshConnectionSetup.checkInterrupted();
+            SshInterruption.check();
         } catch (InterruptedIOException cancelled) {
             throw new InterruptedIOException("SSH local-agent approval was cancelled");
         } catch (IOException | RuntimeException failure) {
@@ -77,7 +75,7 @@ public final class SshSessionAuthentication {
         }
     }
 
-    static void authenticateSelectedKey(ClientSession session, PublicKey selected, Duration timeout, Purpose purpose)
+    static void authenticateSelectedKey(ClientSession session, PublicKey selected, Duration timeout, SshConnectionPurpose purpose)
             throws IOException {
         var signed = new AtomicBoolean();
         var accepted = new AtomicBoolean();
@@ -113,7 +111,7 @@ public final class SshSessionAuthentication {
     /**
      * Never propagates raw authentication exception messages, causes, or suppressed failures.
      */
-    public static void authenticate(ClientSession session, SshAuthentication authentication, Duration timeout, Purpose purpose)
+    public static void authenticate(ClientSession session, SshAuthentication authentication, Duration timeout, SshConnectionPurpose purpose)
             throws IOException {
         log.info("SSH authentication purpose={} status=STARTED", purpose);
         try {

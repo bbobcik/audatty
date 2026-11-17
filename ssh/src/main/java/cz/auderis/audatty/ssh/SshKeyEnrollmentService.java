@@ -56,7 +56,7 @@ public final class SshKeyEnrollmentService {
         var parameters = new SshConnectionParameters(destination.host(), destination.port(), destination.account(),
                 new SshAuthentication.PublicKeyFile(review.selectedPrivateKey()));
         var binding = verifier.verify(parameters, review.publicKey().fingerprint());
-        if (!destination.matches(binding) || binding.purpose() != SshSessionAuthentication.Purpose.KEY_VERIFICATION
+        if (!destination.matches(binding) || binding.purpose() != SshConnectionPurpose.KEY_VERIFICATION
                 || binding.hostKey().status() != HostKeyVerificationStatus.KNOWN_MATCH) {
             throw new IOException("Selected-key verification returned a different connection identity");
         }

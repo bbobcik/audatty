@@ -51,7 +51,7 @@ class SshKeyboardInteractiveTest {
             var received = new ArrayList<SshAuthPrompt.Round>();
             var authentication = new SshAuthentication.KeyboardInteractive((destination, round) -> {
                 assertThat(destination).isEqualTo(new SshAuthPrompt.Destination(HOST, destinationPort, ACCOUNT,
-                        SshSessionAuthentication.Purpose.SFTP));
+                        SshConnectionPurpose.SFTP));
                 rounds.add(round.number());
                 received.add(round);
                 if (round.number() == cancelRound) {

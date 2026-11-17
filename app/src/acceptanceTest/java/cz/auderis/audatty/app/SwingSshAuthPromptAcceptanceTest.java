@@ -1,7 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.ssh.SshAuthPrompt;
-import cz.auderis.audatty.ssh.SshSessionAuthentication;
+import cz.auderis.audatty.ssh.SshConnectionPurpose;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -46,7 +46,7 @@ class SwingSshAuthPromptAcceptanceTest {
         var rendered = new CompletableFuture<Void>();
         var response = new CompletableFuture<List<char[]>>();
         var destination = new SshAuthPrompt.Destination("2001:db8::42", 2244, "fixture-user",
-                SshSessionAuthentication.Purpose.SHELL);
+                SshConnectionPurpose.SHELL);
         var challenge = new SshAuthPrompt.Round(2, "Verification", "Use the disposable fixture code.",
                 List.of(new SshAuthPrompt.Question("Code", false)));
         var timerRef = new AtomicReference<Timer>();

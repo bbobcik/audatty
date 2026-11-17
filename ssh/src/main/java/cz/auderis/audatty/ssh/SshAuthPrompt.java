@@ -8,8 +8,8 @@ import java.util.List;
 public final class SshAuthPrompt {
     private SshAuthPrompt() {}
 
-    public record Destination(String host, int port, String account, SshSessionAuthentication.Purpose purpose) {
-        static Destination from(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose) {
+    public record Destination(String host, int port, String account, SshConnectionPurpose purpose) {
+        static Destination from(SshConnectionParameters parameters, SshConnectionPurpose purpose) {
             return new Destination(parameters.host(), parameters.port(), parameters.username(), purpose);
         }
     }

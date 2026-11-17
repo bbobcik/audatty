@@ -5,6 +5,7 @@ import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.SshConstants;
 import org.apache.sshd.common.SshException;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -20,11 +21,23 @@ import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.params.provider.Arguments.arguments;
 
 class SshSessionAuthenticationTest {
     private static final String MARKER = "synthetic-auth-secret-fixture";
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
+
+    @Test
+    void interruptCheckRetainsTheInterruptFlag() {
+        Thread.currentThread().interrupt();
+        try {
+            assertThatThrownBy(SshInterruption::check).isInstanceOf(InterruptedIOException.class);
+            assertThat(Thread.currentThread().isInterrupted()).isTrue();
+        } finally {
+            Thread.interrupted();
+        }
+    }
 
     static Stream<Arguments> failures() {
         return Stream.of(
@@ -64,9 +77,9 @@ class SshSessionAuthenticationTest {
         var authentication = new SshAuthentication.Password(MARKER.toCharArray());
 
         Throwable reported = catchThrowable(() -> SshSessionAuthentication.authenticate(
-                session, authentication, TIMEOUT, SshSessionAuthentication.Purpose.SHELL));
+                session, authentication, TIMEOUT, SshConnectionPurpose.SHELL));
         assertThat(reported).isInstanceOf(expectedType).hasMessage(detail).hasNoCause().hasNoSuppressedExceptions();
-        SshSessionAuthentication.authenticate(session, authentication, TIMEOUT, SshSessionAuthentication.Purpose.SHELL);
+        SshSessionAuthentication.authenticate(session, authentication, TIMEOUT, SshConnectionPurpose.SHELL);
         assertThat(calls).containsExactly("addPasswordIdentity", "removePasswordIdentity", "addPasswordIdentity", "removePasswordIdentity");
     }
 

@@ -2,7 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.ssh.SshConnectionBinding;
-import cz.auderis.audatty.ssh.SshSessionAuthentication;
+import cz.auderis.audatty.ssh.SshConnectionPurpose;
 import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
 import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult;
 import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
@@ -41,7 +41,7 @@ class IncidentEvidenceTest {
         var key = HostKeyIdentity.fromPublicKey("target.example", 22, generator.generateKeyPair().getPublic());
         String fingerprint = key.keyDetails().fingerprint();
         var attempt = new java.util.UUID(0, 1);
-        var binding = new SshConnectionBinding(attempt, SshSessionAuthentication.Purpose.SHELL,
+        var binding = new SshConnectionBinding(attempt, SshConnectionPurpose.SHELL,
                 "target.example", 22, "operator", java.net.InetSocketAddress.createUnresolved("first.example", 2200),
                 HostKeyVerificationResult.accepted(key, HostKeyVerificationStatus.KNOWN_MATCH), List.of(
                 new SshConnectionBinding.Hop("first.example", 2200, "bastion-user", fingerprint),

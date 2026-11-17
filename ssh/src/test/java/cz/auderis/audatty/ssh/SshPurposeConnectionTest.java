@@ -134,7 +134,7 @@ class SshPurposeConnectionTest {
             assertThatThrownBy(() -> setup.openForwarding(fixture.parameters, rule)).isInstanceOf(IOException.class);
             occupied.close();
             try (var lease = setup.openForwarding(fixture.parameters, rule)) {
-                assertThat(lease.binding().purpose()).isEqualTo(SshSessionAuthentication.Purpose.FORWARDING);
+                assertThat(lease.binding().purpose()).isEqualTo(SshConnectionPurpose.FORWARDING);
                 assertThat(lease.isOpen()).isTrue();
                 assertThatThrownBy(() -> new ServerSocket(port, 1, InetAddress.getByName(HOST))).isInstanceOf(IOException.class);
             }
@@ -240,7 +240,7 @@ class SshPurposeConnectionTest {
             var approvals = new AtomicInteger();
             var authentication = new SshAuthentication.AgentIdentity(selected, agent, (destination, fingerprint) -> {
                 assertThat(destination).isEqualTo(new SshAuthPrompt.Destination(HOST, fixture.parameters.port(), ACCOUNT,
-                        SshSessionAuthentication.Purpose.SFTP));
+                        SshConnectionPurpose.SFTP));
                 assertThat(fingerprint).isEqualTo(KeyUtils.getFingerPrint(selected));
                 approvals.incrementAndGet();
                 return approved;
@@ -319,7 +319,7 @@ class SshPurposeConnectionTest {
             var authentication = new SshAuthentication.PublicKeyFile(encrypted, (destination, path, attempt) -> {
                 assertThat(destination.host()).isEqualTo(HOST);
                 assertThat(destination.account()).isEqualTo(ACCOUNT);
-                assertThat(destination.purpose()).isEqualTo(SshSessionAuthentication.Purpose.KEY_VERIFICATION);
+                assertThat(destination.purpose()).isEqualTo(SshConnectionPurpose.KEY_VERIFICATION);
                 assertThat(path).isEqualTo(encrypted);
                 requests.add(attempt);
                 char[] answer = (attempt == correctAttempt ? "synthetic-protected-key" : "synthetic-wrong-key").toCharArray();
@@ -366,7 +366,7 @@ class SshPurposeConnectionTest {
                 var second = setup.verifySelectedKey(fixture.parameters, fixture.userFingerprint);
                 assertThat(first.attemptId()).isNotEqualTo(second.attemptId());
                 assertThat(first.account()).isEqualTo(ACCOUNT);
-                assertThat(first.purpose()).isEqualTo(SshSessionAuthentication.Purpose.KEY_VERIFICATION);
+                assertThat(first.purpose()).isEqualTo(SshConnectionPurpose.KEY_VERIFICATION);
                 assertThat(fixture.authenticated).hasValue(2);
                 assertThat(fixture.transportClosed.await(5, SECONDS)).isTrue();
                 assertThat(fixture.commandStarted.getCount()).isEqualTo(1);
@@ -375,8 +375,8 @@ class SshPurposeConnectionTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = SshSessionAuthentication.Purpose.class, names = {"SHELL", "SFTP", "PROBE"})
-    void honorsTrustAndSelectedPublicKeyForEveryPurpose(SshSessionAuthentication.Purpose purpose) throws Exception {
+    @EnumSource(value = SshConnectionPurpose.class, names = {"SHELL", "SFTP", "PROBE"})
+    void honorsTrustAndSelectedPublicKeyForEveryPurpose(SshConnectionPurpose purpose) throws Exception {
         try (var fixture = new Fixture()) {
             var rejected = new AtomicInteger();
             assertThatThrownBy(() -> fixture.run(purpose,
@@ -413,9 +413,9 @@ class SshPurposeConnectionTest {
                 assertThat(shellBinding.port()).isEqualTo(fixture.parameters.port());
                 assertThat(shellBinding.account()).isEqualTo(ACCOUNT);
                 assertThat(shellBinding.hostKey().status()).isEqualTo(HostKeyVerificationStatus.TRUSTED_NEW_KEY);
-                assertThat(sftp.binding().purpose()).isEqualTo(SshSessionAuthentication.Purpose.SFTP);
+                assertThat(sftp.binding().purpose()).isEqualTo(SshConnectionPurpose.SFTP);
                 try (var probe = setup.openProbe(fixture.parameters, PROBE.command())) {
-                    assertThat(probe.binding().purpose()).isEqualTo(SshSessionAuthentication.Purpose.PROBE);
+                    assertThat(probe.binding().purpose()).isEqualTo(SshConnectionPurpose.PROBE);
                     assertThat(probe.binding().hostKey().status()).isEqualTo(HostKeyVerificationStatus.KNOWN_MATCH);
                     assertThat(Set.of(shellBinding.attemptId(), sftp.binding().attemptId(), probe.binding().attemptId())).hasSize(3);
                     assertThat(fixture.live).hasSize(3);
@@ -567,7 +567,7 @@ class SshPurposeConnectionTest {
             parameters = new SshConnectionParameters(HOST, server.getPort(), ACCOUNT, new SshAuthentication.PublicKeyFile(key));
         }
 
-        void run(SshSessionAuthentication.Purpose purpose, HostKeyPolicy policy) throws Exception {
+        void run(SshConnectionPurpose purpose, HostKeyPolicy policy) throws Exception {
             switch (purpose) {
                 case SHELL -> {
                     var connector = new ApacheMinaSshShellSessionConnector(clients, policy);

@@ -8,7 +8,7 @@ import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult;
 import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
 import cz.auderis.audatty.ssh.SshConnectionBinding;
 import cz.auderis.audatty.ssh.SshConnectionState;
-import cz.auderis.audatty.ssh.SshSessionAuthentication;
+import cz.auderis.audatty.ssh.SshConnectionPurpose;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
@@ -51,7 +51,7 @@ class McpStagedCommandAcceptanceTest {
             @Override public void close() {}
             @Override public Optional<SshConnectionBinding> connectionBinding() {
                 var key = HostKeyIdentity.fromPublicKey(parameters.host(), parameters.port(), keyPair.getPublic());
-                return Optional.of(new SshConnectionBinding(UUID.randomUUID(), SshSessionAuthentication.Purpose.SHELL,
+                return Optional.of(new SshConnectionBinding(UUID.randomUUID(), SshConnectionPurpose.SHELL,
                         parameters.host(), parameters.port(), parameters.username(),
                         InetSocketAddress.createUnresolved(parameters.host(), parameters.port()),
                         HostKeyVerificationResult.accepted(key, HostKeyVerificationStatus.KNOWN_MATCH),

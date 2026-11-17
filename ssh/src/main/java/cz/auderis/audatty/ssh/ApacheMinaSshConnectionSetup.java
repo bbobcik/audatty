@@ -47,7 +47,7 @@ public final class ApacheMinaSshConnectionSetup {
 
     ApacheMinaSshTransport openShell(SshConnectionParameters parameters, boolean withoutPrompts,
                                     ShellConnectionEvents events) throws IOException {
-        var purpose = SshSessionAuthentication.Purpose.SHELL;
+        var purpose = SshConnectionPurpose.SHELL;
         if (!withoutPrompts) return authenticate(parameters, purpose, events);
         if (parameters.reviewedRoute() != null
                 || !(parameters.authentication() instanceof SshAuthentication.PublicKeyFile key)
@@ -58,7 +58,7 @@ public final class ApacheMinaSshConnectionSetup {
     }
 
     ChannelLease<SftpClient> openSftp(SshConnectionParameters parameters) throws IOException {
-        return openChannel(parameters, SshSessionAuthentication.Purpose.SFTP,
+        return openChannel(parameters, SshConnectionPurpose.SFTP,
                 session -> SftpClientFactory.instance().createSftpClient(session));
     }
 
@@ -67,13 +67,13 @@ public final class ApacheMinaSshConnectionSetup {
         if (remote.parameters().reviewedRoute() != null) {
             throw new IllegalArgumentException("A session-bound SFTP endpoint requires a direct connection");
         }
-        var transport = authenticate(remote.parameters(), SshSessionAuthentication.Purpose.SFTP, ShellConnectionEvents.NONE,
+        var transport = authenticate(remote.parameters(), SshConnectionPurpose.SFTP, ShellConnectionEvents.NONE,
                 null, HostTrust.CONFIGURED, remote.expectedFingerprint(), UNCONDITIONAL, null, null);
         return openChannel(transport, session -> SftpClientFactory.instance().createSftpClient(session));
     }
 
     public ChannelLease<ChannelExec> openProbe(SshConnectionParameters parameters, String command) throws IOException {
-        return openChannel(parameters, SshSessionAuthentication.Purpose.PROBE, session -> session.createExecChannel(command));
+        return openChannel(parameters, SshConnectionPurpose.PROBE, session -> session.createExecChannel(command));
     }
 
     /** Opens a direct probe only after verifying the already-reviewed saved host fingerprint. */
@@ -82,7 +82,7 @@ public final class ApacheMinaSshConnectionSetup {
         if (parameters.reviewedRoute() != null || hostFingerprint == null || !hostFingerprint.startsWith("SHA256:")) {
             throw new IllegalArgumentException("A pinned probe requires a direct connection and a reviewed host fingerprint");
         }
-        var transport = authenticate(parameters, SshSessionAuthentication.Purpose.PROBE, ShellConnectionEvents.NONE,
+        var transport = authenticate(parameters, SshConnectionPurpose.PROBE, ShellConnectionEvents.NONE,
                 null, HostTrust.PIN_REQUIRED, hostFingerprint, permitted, null, null);
         return openChannel(transport, session -> session.createExecChannel(command));
     }
@@ -96,7 +96,7 @@ public final class ApacheMinaSshConnectionSetup {
         if (!rule.enabled() || !("127.0.0.1".equals(rule.bindHost()) || "::1".equals(rule.bindHost()))) {
             throw new IOException("Named forwarding requires an enabled, explicit loopback bind");
         }
-        var transport = authenticate(parameters, SshSessionAuthentication.Purpose.FORWARDING, ShellConnectionEvents.NONE);
+        var transport = authenticate(parameters, SshConnectionPurpose.FORWARDING, ShellConnectionEvents.NONE);
         return openChannel(transport, _ -> forwarding.start(transport, rule));
     }
 
@@ -118,14 +118,14 @@ public final class ApacheMinaSshConnectionSetup {
                 || parameters.reviewedRoute() != null) {
             throw new IllegalArgumentException("Selected-key verification requires a private key file and SHA-256 fingerprint");
         }
-        try (var transport = authenticate(parameters, SshSessionAuthentication.Purpose.KEY_VERIFICATION,
+        try (var transport = authenticate(parameters, SshConnectionPurpose.KEY_VERIFICATION,
                 ShellConnectionEvents.NONE, expectedFingerprint, requireKnownHost)) {
             return transport.binding();
         }
     }
 
     private <C extends AutoCloseable> ChannelLease<C> openChannel(
-            SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose, OpenChannel<C> opener) throws IOException {
+            SshConnectionParameters parameters, SshConnectionPurpose purpose, OpenChannel<C> opener) throws IOException {
         return openChannel(authenticate(parameters, purpose, ShellConnectionEvents.NONE), opener);
     }
 
@@ -133,9 +133,9 @@ public final class ApacheMinaSshConnectionSetup {
             throws IOException {
         C channel = null;
         try {
-            checkInterrupted();
+            SshInterruption.check();
             channel = opener.open(transport.session());
-            checkInterrupted();
+            SshInterruption.check();
             return new ChannelLease<>(channel, transport);
         } catch (IOException | RuntimeException failure) {
             ApacheMinaSshTransport.releaseAfterFailure(failure, channel, transport);
@@ -143,25 +143,25 @@ public final class ApacheMinaSshConnectionSetup {
         }
     }
 
-    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
+    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshConnectionPurpose purpose,
                                                ShellConnectionEvents events) throws IOException {
         var route = parameters.reviewedRoute();
         return route == null ? authenticate(parameters, purpose, events, null, false)
                 : authenticateRoute(parameters, purpose, events, route);
     }
 
-    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
+    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshConnectionPurpose purpose,
                                                ShellConnectionEvents events, String expectedFingerprint,
                                                boolean requireKnownHost) throws IOException {
         var trust = requireKnownHost ? HostTrust.PIN_REQUIRED : HostTrust.INTERACTIVE;
         return authenticate(parameters, purpose, events, expectedFingerprint, trust, null, UNCONDITIONAL, null, null);
     }
 
-    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshSessionAuthentication.Purpose purpose,
+    private ApacheMinaSshTransport authenticate(SshConnectionParameters parameters, SshConnectionPurpose purpose,
                                                ShellConnectionEvents events, String expectedFingerprint,
                                                HostTrust trust, String hostFingerprint, BooleanSupplier permitted,
                                                RoutedHop routed, ChannelDirectTcpip channel) throws IOException {
-        checkInterrupted();
+        SshInterruption.check();
         requireApproval(permitted);
         SshClient client = clientFactory.get();
         // An invalid certificate must never be downgraded into raw-key first-use trust.
@@ -207,10 +207,10 @@ public final class ApacheMinaSshConnectionSetup {
             client.start();
             phase.set(SshRouteException.Stage.TRANSPORT);
             events.connecting();
-            checkInterrupted();
+            SshInterruption.check();
             session = client.connect(direct).verify(CONNECT_TIMEOUT).getSession();
             events.connected(session);
-            checkInterrupted();
+            SshInterruption.check();
             requireApproval(permitted);
             if (routed != null) {
                 requireApproved(routed);
@@ -231,7 +231,7 @@ public final class ApacheMinaSshConnectionSetup {
             if (hostKey == null || !hostKey.accepted()) {
                 throw new IOException("SSH authentication completed without verified peer identity");
             }
-            checkInterrupted();
+            SshInterruption.check();
             if (routed != null) {
                 requireApproved(routed);
             }
@@ -255,7 +255,7 @@ public final class ApacheMinaSshConnectionSetup {
         }
     }
 
-    private ApacheMinaSshTransport authenticateRoute(SshConnectionParameters destination, SshSessionAuthentication.Purpose purpose,
+    private ApacheMinaSshTransport authenticateRoute(SshConnectionParameters destination, SshConnectionPurpose purpose,
                                                     ShellConnectionEvents events, SshReviewedRoute route) throws IOException {
         var resources = new ArrayList<AutoCloseable>();
         var verified = new ArrayList<SshConnectionBinding.Hop>();
@@ -320,12 +320,6 @@ public final class ApacheMinaSshConnectionSetup {
     private record RoutedHop(SshReviewedRoute route, int index, SshReviewedRoute.Hop target) {
         SshRouteException failure(SshRouteException.Stage stage) {
             return new SshRouteException(index, stage);
-        }
-    }
-
-    static void checkInterrupted() throws InterruptedIOException {
-        if (Thread.currentThread().isInterrupted()) {
-            throw new InterruptedIOException("SSH operation was interrupted");
         }
     }
 

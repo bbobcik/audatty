@@ -182,13 +182,13 @@ public final class SshPrivateKeyValidator {
             if (prompt == null) {
                 throw new PassphraseRequired();
             }
-            ApacheMinaSshConnectionSetup.checkInterrupted();
+            SshInterruption.check();
             char[] chars = prompt.request(destination, path, retryIndex + 1);
             if (chars == null) {
                 throw new InterruptedIOException("SSH private-key passphrase entry was cancelled");
             }
             try {
-                ApacheMinaSshConnectionSetup.checkInterrupted();
+                SshInterruption.check();
                 return new String(chars);
             } finally {
                 Arrays.fill(chars, '\0');

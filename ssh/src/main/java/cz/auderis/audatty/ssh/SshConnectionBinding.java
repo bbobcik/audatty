@@ -10,7 +10,7 @@ import java.util.UUID;
 /** Identity and peer verification evidence for one authenticated direct SSH attempt. */
 public record SshConnectionBinding(
         UUID attemptId,
-        SshSessionAuthentication.Purpose purpose,
+        SshConnectionPurpose purpose,
         String host,
         int port,
         String account,
@@ -19,7 +19,7 @@ public record SshConnectionBinding(
         List<Hop> verifiedPath,
         String routeName
 ) {
-    public SshConnectionBinding(UUID attemptId, SshSessionAuthentication.Purpose purpose, String host, int port,
+    public SshConnectionBinding(UUID attemptId, SshConnectionPurpose purpose, String host, int port,
                                 String account, SocketAddress directPeer, HostKeyVerificationResult hostKey) {
         this(attemptId, purpose, host, port, account, directPeer, hostKey, List.of(Hop.verified(host, port, account, hostKey)), "");
     }

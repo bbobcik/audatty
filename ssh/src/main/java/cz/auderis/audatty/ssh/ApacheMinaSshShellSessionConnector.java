@@ -133,7 +133,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             });
             ClientSession session = transport.session();
             startPortForwarding(transport, parameters.portForwardingRules(), listener, forwardingTrackers);
-            ApacheMinaSshConnectionSetup.checkInterrupted();
+            SshInterruption.check();
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENING", "STARTED", ""));
             openingChannel = true;
@@ -141,7 +141,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             channel.setRedirectErrorStream(true);
             channel.open()
                    .verify(OPEN_TIMEOUT);
-            ApacheMinaSshConnectionSetup.checkInterrupted();
+            SshInterruption.check();
             openingChannel = false;
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENED", "SUCCEEDED", ""));
             ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(transport, channel, listener, forwardingTrackers);
@@ -202,7 +202,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
     private void startPortForwarding(ApacheMinaSshTransport transport, List<SshPortForwardingRule> rules,
                                      SshShellSessionListener listener, List<AutoCloseable> trackers) throws IOException {
         for (SshPortForwardingRule rule : rules) {
-            ApacheMinaSshConnectionSetup.checkInterrupted();
+            SshInterruption.check();
             if (!rule.enabled() || reuseForwarding(transport, rule, listener)) continue;
             try {
                 trackers.add(forwarding.start(transport, rule));
@@ -210,7 +210,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 if (failure instanceof InterruptedIOException interrupted && !(interrupted instanceof SocketTimeoutException)) {
                     throw interrupted;
                 }
-                ApacheMinaSshConnectionSetup.checkInterrupted();
+                SshInterruption.check();
                 if (reuseForwarding(transport, rule, listener)) continue;
                 handleForwardingFailure(rule, failure, listener);
             }
