@@ -25,11 +25,13 @@ interface McpTerminalInputTarget {
         return false;
     }
 
-    default java.util.Optional<CommandCompletion> commandCompletion(String operationId) {
-        return java.util.Optional.empty();
+    default boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted,
+                                     McpCommandReceiptStore.Receipt receipt) {
+        boolean queued = submitMcpCommand(text, operationId, permitted);
+        if (queued) receipt.enteringWrite();
+        receipt.written(queued ? SessionInputWriter.WriteDisposition.SENT : SessionInputWriter.WriteDisposition.NOT_SENT);
+        return queued;
     }
-
-    record CommandCompletion(Integer exitStatus, java.time.Instant observedAt) {}
 
     /**
      * Sends normalized key names through the normal terminal input path.

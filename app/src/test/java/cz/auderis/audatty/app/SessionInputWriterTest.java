@@ -15,6 +15,26 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionInputWriterTest {
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void distinguishesSkippedInputFromAnIoFailure(boolean admitted) throws Exception {
+        var result = new java.util.concurrent.CompletableFuture<SessionInputWriter.WriteDisposition>();
+        var entered = new java.util.concurrent.atomic.AtomicBoolean();
+        SshShellSession session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) throws IOException { throw new IOException("fixture failure"); }
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        try (var writer = new SessionInputWriter(4, (handle, failure) -> {})) {
+            assertThat(writer.writeWithDisposition(session, new byte[] {1}, () -> admitted,
+                    () -> entered.set(true), result::complete)).isTrue();
+            assertThat(result.get(2, TimeUnit.SECONDS)).isEqualTo(admitted
+                    ? SessionInputWriter.WriteDisposition.OUTCOME_UNKNOWN : SessionInputWriter.WriteDisposition.NOT_SENT);
+            assertThat(entered.get()).isEqualTo(admitted);
+        }
+    }
+
     @Test
     void reportsRevokedQueuedWriteWithoutSendingIt() throws Exception {
         var entered = new CountDownLatch(1);

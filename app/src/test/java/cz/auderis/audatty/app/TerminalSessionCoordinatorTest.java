@@ -1264,14 +1264,18 @@ class TerminalSessionCoordinatorTest {
                     "\u001B]133;D;2\u0007\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(StandardCharsets.UTF_8)));
             awaitCondition(() -> coordinator.semanticStateSource().snapshot().shellState() == SessionShellState.PROMPT_IDLE);
 
-            assertThat(coordinator.submitMcpCommand("true", "operation-1", () -> true)).isTrue();
+            var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
+            var owner = AppMcpAuthorityFixture.client("agent-a");
+            var receipt = receipts.issue("operation-1", "session-1", owner, () -> true, () -> true);
+            coordinator.setCommandReceipts(receipts);
+            assertThat(coordinator.submitMcpCommand("true", "operation-1", () -> true, receipt)).isTrue();
             assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
-            assertThat(coordinator.commandCompletion("operation-1")).isEmpty();
+            assertThat(receipts.completed("operation-1")).isFalse();
             connector.listener.onEvent(SshShellSessionEvent.output(
                     "\u001B]133;C\u0007done\r\n\u001B]133;D;7\u0007".getBytes(StandardCharsets.UTF_8)));
-            awaitCondition(() -> coordinator.commandCompletion("operation-1").isPresent());
-            assertThat(coordinator.commandCompletion("operation-1").orElseThrow().exitStatus()).isEqualTo(7);
-            assertThat(coordinator.commandCompletion("operation-2")).isEmpty();
+            awaitCondition(() -> receipts.completed("operation-1"));
+            assertThat(receipts.await("session-1", "operation-1", owner, 0).exitStatus()).isEqualTo(7);
+            assertThat(receipts.completed("operation-2")).isFalse();
             connector.listener.onEvent(SshShellSessionEvent.output(
                     "\u001B]133;B\u0007human\r\n\u001B]133;C\u0007different\r\n\u001B]133;D;9\u0007"
                             .getBytes(StandardCharsets.UTF_8)));

@@ -83,7 +83,7 @@ final class McpStagedCommandService {
                 return failure(id, Status.UNAVAILABLE, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
             }
             operationId = UUID.randomUUID().toString();
-            proposal.result = new Result(id, "", Status.QUEUED, "QUEUED", "");
+            proposal.result = new Result(id, operationId, Status.QUEUED, "QUEUED", "");
         }
         proposal.dispatch.apply(operationId, reviewedCommand)
                 .whenComplete((written, error) -> completed(proposal, id, operationId, Boolean.TRUE.equals(written)));
@@ -106,10 +106,11 @@ final class McpStagedCommandService {
     }
 
     private synchronized void completed(Proposal proposal, String id, String operationId, boolean written) {
-        proposal.result = written ? new Result(id, operationId, Status.SUBMITTED, "SUBMITTED", "")
+        var result = written ? new Result(id, operationId, Status.SUBMITTED, "SUBMITTED", "")
                 : proposal.current.getAsBoolean()
                 ? failure(id, Status.DECLINED, "NOT_WRITTEN", "Check the paste review and terminal status before staging again.")
                 : stale(id);
+        proposal.result = new Result(result.proposalId(), operationId, result.status(), result.reasonCode(), result.guidance());
         proposal.delivered.complete(proposal.result);
         if (written) {
             log.info("MCP staged command dispatched proposalId={} operationId={}", id, operationId);

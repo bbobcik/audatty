@@ -195,6 +195,48 @@ class AppMcpTerminalControlTest {
      * Provides fake terminal input target behavior for desktop application code.
      */
     @Test
+    void commandReceiptIsReadableOnlyByItsIssuingPrincipal() {
+        var registry = registryWithSession();
+        registry.updateTerminalInputTarget("session-1", new FakeTerminalInputTarget());
+        var owner = new cz.auderis.audatty.mcp.api.McpClientIdentity("shared", true, () -> true);
+        var foreign = new cz.auderis.audatty.mcp.api.McpClientIdentity("shared", true, () -> true);
+        assertThat(registry.requestControl("session-1", owner).granted()).isTrue();
+        var issued = registry.runCommand("session-1", owner, "pwd");
+        registry.releaseControl("session-1", owner);
+
+        var receipt = cz.auderis.audatty.mcp.api.McpRequestContext.call(owner,
+                () -> registry.waitForCommand("session-1", issued.operationId(), 0));
+        var other = cz.auderis.audatty.mcp.api.McpRequestContext.call(foreign,
+                () -> registry.waitForCommand("session-1", issued.operationId(), 0));
+        var unknown = cz.auderis.audatty.mcp.api.McpRequestContext.call(foreign,
+                () -> registry.waitForCommand("session-1", "unknown", 0));
+        assertThat(receipt.sessionId()).isEqualTo("session-1");
+        assertThat(other).isEqualTo(unknown);
+        assertThat(other.reasonCode()).isEqualTo("UNAVAILABLE");
+        assertThat(other.sessionId()).isEmpty();
+    }
+
+    @Test
+    void cancelsOnlyAnActiveWaitAndRetainsTheCommandReceipt() throws Exception {
+        var store = new McpCommandReceiptStore(Clock.systemUTC());
+        var owner = client("agent-a");
+        var receipt = store.issue("job", "session", owner, () -> true, () -> true);
+        receipt.enteringWrite();
+        receipt.written(SessionInputWriter.WriteDisposition.SENT);
+        var wait = new java.util.concurrent.CompletableFuture<cz.auderis.audatty.mcp.api.McpCommandWaitResult>();
+        var thread = Thread.ofPlatform().daemon().start(() -> wait.complete(store.await("session", "job", owner, 5_000)));
+        long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+        while (thread.getState() != Thread.State.TIMED_WAITING && System.nanoTime() < deadline) {
+            Thread.sleep(1);
+        }
+        assertThat(store.cancel("session", "job", client("agent-b"), () -> true)).isEqualTo("UNAVAILABLE");
+        assertThat(store.cancel("session", "job", owner, () -> true)).isEqualTo("WAIT_CANCELLED");
+        assertThat(wait.get(2, java.util.concurrent.TimeUnit.SECONDS).waitDisposition()).isEqualTo("CANCELLED");
+        receipt.completed(0, Instant.now());
+        assertThat(store.await("session", "job", owner, 0).executionState()).isEqualTo("COMPLETED");
+    }
+
+    @Test
     void reviewedProfileDeniesEveryDirectInputEvenWithGrant() {
         var registry = registryWithSession();
         setPreset(registry, McpAccessPreset.REVIEWED_CONTROL_AND_PROBES);

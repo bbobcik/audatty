@@ -11,7 +11,10 @@ public record McpCommandWaitResult(
         String sessionId,
         String confidence,
         Integer exitStatus,
-        Instant observedAt
+        Instant observedAt,
+        String operationId,
+        String executionState,
+        String waitDisposition
 ) {
 
     public McpCommandWaitResult {

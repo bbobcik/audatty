@@ -65,3 +65,11 @@ A profile with `REVIEWED_CONTROL_AND_PROBES` returns `REVIEW_REQUIRED` for direc
 Use `terminal.command.stage` with a control grant and supported idle shell prompt to ask the operator to review and submit a command.
 On `CONTROL_AND_PROBES`, `terminal.command.run` requires an observed idle prompt and one printable UTF-8 line of at most 4 KiB without a final newline.
 The app applies paste inspection and supplies Enter.
+
+### Command receipts
+
+`terminal.command.wait` reads the issuing client's operation receipt, including separate execution state and wait disposition.
+The same authorized client can read safe metadata after control release or reconnect while the recorded profile permit is current.
+`terminal.command.cancel` requires the original session ID, operation ID and current control grant for the original attempt.
+It releases active waits without sending terminal bytes or stopping the shell command.
+Foreign, expired and unknown IDs return the same unavailable response.

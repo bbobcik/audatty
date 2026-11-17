@@ -113,10 +113,14 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         var prompt = coordinator.captureStagedCommandGuard();
         BooleanSupplier current = () -> granted.getAsBoolean() && prompt.getAsBoolean();
         var result = stagedCommands.stage(request, client, current,
-                (id, text) -> coordinator.submitStagedCommand(text, id, current).thenApply(written -> {
-                    if (written) registerEvidence(request.sessionId(), id, client, coordinator);
-                    return written;
-                }));
+                (id, text) -> {
+                    var receipt = issueCommandReceipt(state, id, client);
+                    if (receipt == null) return java.util.concurrent.CompletableFuture.completedFuture(false);
+                    return coordinator.submitStagedCommand(text, id, current, receipt).thenApply(written -> {
+                        if (written) registerEvidence(request.sessionId(), id, client, coordinator);
+                        return written;
+                    });
+                });
         if (result.status() == McpStagedCommand.Status.STAGED) {
             javax.swing.SwingUtilities.invokeLater(() -> presenter.accept(request, result));
         }
@@ -170,6 +174,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     private final AppMcpProfileAuthority authority = new AppMcpProfileAuthority();
     private final ArrayDeque<SessionDiagnostic> diagnosticEvents = new ArrayDeque<>();
     private final Clock clock;
+    private final McpCommandReceiptStore commandReceipts;
     private String controllingSessionId = "";
     private String controllingClientId = "";
     private McpClientIdentity controllingClient;
@@ -183,6 +188,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     AppMcpSessionRegistry(Clock clock) {
         this.clock = clock;
+        this.commandReceipts = new McpCommandReceiptStore(clock);
     }
 
     void register(String sessionId, String savedServerId, String title, String remoteHost, int remotePort, String username) {
@@ -273,6 +279,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      * Handles the update terminal input target operation.
      */
     public void updateTerminalInputTarget(String sessionId, McpTerminalInputTarget inputTarget) {
+        if (inputTarget instanceof TerminalSessionCoordinator coordinator) coordinator.setCommandReceipts(commandReceipts);
         sessions.computeIfPresent(sessionId, (ignored, state) -> state.withTerminalInputTarget(inputTarget));
     }
 
@@ -414,7 +421,10 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                     "Enable supported shell markers or use a permitted interactive input tool.");
         }
         String operationId = java.util.UUID.randomUUID().toString();
-        boolean submitted = state.terminalInputTarget().submitMcpCommand(safeCommand, operationId, () -> permitted.getAsBoolean() && prompt.getAsBoolean());
+        var receipt = issueCommandReceipt(state, operationId, client);
+        if (receipt == null) return inputDenial(safeSessionId, "CONTROL_GRANT_REQUIRED", "Request control of the current terminal session.");
+        boolean submitted = state.terminalInputTarget().submitMcpCommand(safeCommand, operationId,
+                () -> permitted.getAsBoolean() && prompt.getAsBoolean(), receipt);
         if (submitted && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator) {
             registerEvidence(safeSessionId, operationId, client, coordinator);
         }
@@ -424,7 +434,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 safeSessionId,
                 safeCommand.length(),
                 0,
-                submitted ? operationId : "");
+                operationId);
     }
 
     /**
@@ -516,29 +526,28 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
     /**
      * Waits for wait for command state and returns a bounded result.
      */
+    private McpCommandReceiptStore.Receipt issueCommandReceipt(SessionState state, String operationId,
+                                                              McpClientIdentity client) {
+        var permit = permitSession(state.sessionId(), client);
+        if (permit == null) return null;
+        var attempt = state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator
+                ? coordinator.captureInputTarget()
+                : (BooleanSupplier) () -> sessions.containsKey(state.sessionId());
+        return commandReceipts.issue(operationId, state.sessionId(), client, permit::isCurrent, attempt);
+    }
+
     public McpCommandWaitResult waitForCommand(String sessionId, String operationId, int timeoutMillis) {
-        String safeSessionId = normalize(sessionId);
-        long deadlineNanos = System.nanoTime() + java.util.concurrent.TimeUnit.MILLISECONDS.toNanos(Math.max(0, timeoutMillis));
-        while (true) {
-            SessionState state = visibleSession(safeSessionId);
-            if (state == null || state.terminalInputTarget() == null) {
-                return new McpCommandWaitResult(false, "SESSION_NOT_FOUND", safeSessionId, "LOW", null, null);
-            }
-            var completion = state.terminalInputTarget().commandCompletion(operationId);
-            if (completion.isPresent()) {
-                return new McpCommandWaitResult(
-                        true,
-                        "COMMAND_COMPLETED",
-                        safeSessionId,
-                        "MEDIUM",
-                        completion.get().exitStatus(),
-                        completion.get().observedAt());
-            }
-            if (System.nanoTime() >= deadlineNanos || Thread.currentThread().isInterrupted()) {
-                return new McpCommandWaitResult(false, "UNKNOWN", safeSessionId, "LOW", null, null);
-            }
-            sleepBriefly();
-        }
+        var client = McpRequestContext.permitsControl() ? McpRequestContext.identity() : null;
+        return commandReceipts.await(normalize(sessionId), normalize(operationId), client, timeoutMillis);
+    }
+
+    McpSessionOperationResult cancelCommandWait(String sessionId, String operationId, McpClientIdentity client) {
+        String session = normalize(sessionId);
+        String operation = normalize(operationId);
+        if (operation.isEmpty()) return new McpSessionOperationResult(false, "OPERATION_ID_REQUIRED", "", "", "", "");
+        String reason = commandReceipts.cancel(session, operation, client, controlGuard(session, client));
+        if ("UNAVAILABLE".equals(reason)) return new McpSessionOperationResult(false, reason, "", "", "", "");
+        return new McpSessionOperationResult("WAIT_CANCELLED".equals(reason), reason, operation, session, "", "");
     }
 
     /**

@@ -261,7 +261,8 @@ final class TerminalControlMcpOperations implements McpOperations {
         log.info("MCP terminal command wait tool invoked sessionId={} timeoutMillis={}",
                 request.sessionId(),
                 request.timeoutMillis());
-        return sessionRegistry.waitForCommand(request.sessionId(), request.operationId(), timeoutMillis(request.timeoutMillis()));
+        return sessionRegistry.waitForCommand(request.sessionId(), request.operationId(),
+                request.timeoutMillis() == null ? 5_000 : request.timeoutMillis());
     }
 
     @McpTool(
@@ -272,10 +273,8 @@ final class TerminalControlMcpOperations implements McpOperations {
             destructiveHint = false,
             idempotentHint = true,
             openWorldHint = false)
-    McpSessionOperationResult cancelTerminalCommand(McpSessionLifecycleRequest request) {
-        log.info("MCP terminal command cancel tool invoked sessionId={} clientId={}", request.sessionId(), McpRequestContext.identity());
-        boolean visible = sessionRegistry.canSeeSession(request.sessionId());
-        return new McpSessionOperationResult(visible, visible ? "NO_ACTIVE_WAIT" : "SESSION_NOT_FOUND", "", request.sessionId(), "", "");
+    McpSessionOperationResult cancelTerminalCommand(McpCommandCancelRequest request) {
+        return sessionRegistry.cancelCommandWait(request.sessionId(), request.operationId(), McpRequestContext.identity());
     }
 
     /**

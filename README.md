@@ -229,3 +229,6 @@ Package interfaces and invariants are indexed under [Component Contracts](./doc/
 
 From the repository root, run `bash ./gradlew test` on Linux or `./gradlew.bat test` on Windows.
 See [Build And Run](#build-and-run) for AudEnv and the separate desktop and SSH acceptance targets.
+
+MCP clients can stage commands for local review, read owner-scoped command receipts and request bounded, operator-approved evidence.
+See [the MCP server guide](doc/components/mcp/server.md) for profile and tool behavior.
