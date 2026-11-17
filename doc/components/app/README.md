@@ -4,6 +4,17 @@
 
 This package assembles the Swing desktop and coordinates application workflows across the settings store, SSH services, terminal panels, and MCP server.
 
+## Package layout
+
+- The root holds startup, Guice assembly, and cross-feature desktop composition.
+- `launch` owns validated launch intents, `workspace` stores profiles and placement metadata, and `gui.workspace` owns arrangement and review.
+- `session` owns terminal I/O and the connection-attempt lifecycle, and `gui.session` owns desktop session identity, windows, focus, and session tools.
+- `gui.connection` owns the connection tree, inventory, saved-connection admission, and connection prompts, and `gui.config` owns preferences and configuration panels.
+- `gui.sftp` owns the file-transfer panes and copy queue, and `sftp` owns transfer activity and the reviewed initial-directory policy shared across the desktop.
+- `mcp` owns application endpoint registration and authority, and `gui.mcp` owns the desktop approval and token dialogs.
+- The `gui.editor`, `gui.diagnostics`, `gui.presentation`, `gui.forwarding`, and `gui.probe` packages group their respective windows and supporting components.
+- Compiled dependency checks guard the package directions behind the command-receipt interface, supplied session rows, and MCP desktop callbacks.
+
 ## Interface
 
 - [`AudattyApplication.main`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyApplication.java#L30) dispatches the desktop CLI through Picocli, and [`AudattyApplication.createInjector`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyApplication.java#L46) builds the Guice injector for the application profile.
@@ -55,10 +66,10 @@ This package assembles the Swing desktop and coordinates application workflows a
 - [`SessionConnectionAttempt.start`](../../../app/src/main/java/cz/auderis/audatty/app/session/SessionConnectionAttempt.java) connects on a virtual thread, and [`SessionOutputQueue`](../../../app/src/main/java/cz/auderis/audatty/app/session/SessionOutputQueue.java) bounds the pending output it drains on the Swing event dispatch thread.
 - [`MainWindowFactory.retireSession`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L2576) removes the session from MCP and closes its coordinator and detached window, then removes the tree row after cleanup succeeds.
 - [`MainWindowFactory.beginShutdown`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L349) locks the vault and coordinates settings, session, SFTP, forwarding, and MCP cleanup.
-- [`SystemSleepCoordinator.suspend`](../../../app/src/main/java/cz/auderis/audatty/app/SystemSleepCoordinator.java#L94) locks the vault and suspends shell sessions, and [`finishWake`](../../../app/src/main/java/cz/auderis/audatty/app/SystemSleepCoordinator.java#L112) applies the configured reconnect policy.
+- [`SystemSleepCoordinator.suspend`](../../../app/src/main/java/cz/auderis/audatty/app/session/SystemSleepCoordinator.java#L94) locks the vault and suspends shell sessions, and [`finishWake`](../../../app/src/main/java/cz/auderis/audatty/app/session/SystemSleepCoordinator.java#L112) applies the configured reconnect policy.
 - [`SftpTransferDialog.show`](../../../app/src/main/java/cz/auderis/audatty/app/gui/sftp/SftpTransferDialog.java#L76) owns the SFTP browsers and copy queue, including retry and cancellation.
-- [`SftpCopyWorkflow.prepare`](../../../app/src/main/java/cz/auderis/audatty/app/SftpCopyWorkflow.java#L50) prepares and reviews a captured selection, checks listing freshness and pinned endpoints before enqueue, and retains only pinned endpoint authority for queued work.
-- [`OperationDiagnostics.report`](../../../app/src/main/java/cz/auderis/audatty/app/OperationDiagnostics.java#L20) writes the operation, reason, and guidance to the application log and returns that guidance for display.
+- [`SftpCopyWorkflow.prepare`](../../../app/src/main/java/cz/auderis/audatty/app/gui/sftp/SftpCopyWorkflow.java#L51) prepares and reviews a captured selection, checks listing freshness and pinned endpoints before enqueue, and retains only pinned endpoint authority for queued work.
+- [`OperationDiagnostics.report`](../../../app/src/main/java/cz/auderis/audatty/app/diagnostics/OperationDiagnostics.java#L20) writes the operation, reason, and guidance to the application log and returns that guidance for display.
 
 ## Verification
 

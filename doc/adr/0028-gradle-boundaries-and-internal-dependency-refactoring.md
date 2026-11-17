@@ -106,7 +106,7 @@ See the [Gradle project inventory](../../settings.gradle#L44), [app build](../..
 
 - **Shell timeout.** Keep deadlines, hold acknowledgement, and tmux cancellation with their owning connection attempt.
   Test a replacement attempt and late acknowledgement during teardown while preserving the protocol and guarded writes.
-  See [timeout and hold handling](../../app/src/main/java/cz/auderis/audatty/app/TerminalSessionCoordinator.java#L270) and [ADR 0027](0027-shell-timeout-prompt-protocol.md).
+  See [timeout and hold handling](../../app/src/main/java/cz/auderis/audatty/app/session/ShellTimeoutProtection.java#L119) and [ADR 0027](0027-shell-timeout-prompt-protocol.md).
 - **SFTP dialog.** Deepen the request, revalidation, and enqueue flow shared by button, keyboard, and drag entry points while keeping the queue dialog-owned and retaining independent authenticated SFTP transports.
   Exercise endpoint loss during review and navigation after enqueue through the copy workflow.
   See [copy request preparation](../../app/src/main/java/cz/auderis/audatty/app/gui/sftp/SftpTransferDialog.java#L207) and the [two-pane SFTP design](../../docs/superpowers/specs/2026-11-17-sftp-dialog-design.md).
