@@ -247,6 +247,16 @@ The **Terminal → Notification Settings…** override belongs to the live sessi
 The icon becomes subdued when the terminal comes to the foreground and clears on accepted keyboard input or after an uninterrupted acknowledgement interval.
 Leaving early resets that interval, and rearming clears the marker immediately.
 
+### Desktop sudo
+
+Use **Terminal → Set Up Desktop Sudo…** on a verified live connection running Bash or Zsh.
+The optional companion needs Python 3, an executable temporary directory, and an SSH server that allows a second session channel on the same transport.
+Review the shell activation before sending it.
+When sudo requests a password, select the marked session and choose **Terminal → Review Sudo Request…**.
+Check the displayed SSH account and endpoint, then enter a one-time password or deliberately choose a saved vault value.
+A request expires after 60 seconds and closes when its SSH connection ends.
+Use `command sudo` in Bash or Zsh for ordinary terminal sudo, or run `unalias sudo` to undo the activation.
+
 ### Session Input Mode
 
 - Open the input icon menu in the session title to enable all input or disable keyboard input, mouse input, or both.

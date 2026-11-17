@@ -32,6 +32,12 @@ public final class MainMenuFactory {
         findMenu(menuBar, "Audatty").insert(new JMenuItem(defaults), 2);
     }
 
+    public void installDesktopSudoActions(JMenuBar menuBar, Action setup, Action review) {
+        var terminal = findMenu(menuBar, "Terminal");
+        terminal.add(new JMenuItem(setup));
+        terminal.add(new JMenuItem(review));
+    }
+
     private static JMenu findMenu(JMenuBar menuBar, String name) {
         for (int index = 0; index < menuBar.getMenuCount(); index++) {
             JMenu menu = menuBar.getMenu(index);

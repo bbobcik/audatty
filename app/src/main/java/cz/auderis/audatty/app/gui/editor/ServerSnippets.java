@@ -30,6 +30,32 @@ public final class ServerSnippets {
 
     private ServerSnippets() {}
 
+    public static String desktopSudoActivation(cz.auderis.audatty.ssh.SshSudoCompanion.Activation activation) {
+        String helper = quotePosix(activation.askpassPath());
+        return """
+                if alias sudo >/dev/null 2>&1 || typeset -f sudo >/dev/null 2>&1; then
+                    printf 'Desktop sudo setup skipped. This shell already customizes sudo.\n' >&2
+                else
+                    _audatty_desktop_sudo() (
+                        for argument do
+                            case "$argument" in
+                                --askpass|--stdin|--non-interactive|-[AnS]) exec sudo "$@" ;;
+                                --) break ;;
+                                -*) ;;
+                                *) break ;;
+                            esac
+                        done
+                        if [ -x %1$s ]; then
+                            SUDO_ASKPASS=%1$s exec sudo -A "$@"
+                        fi
+                        exec sudo "$@"
+                    )
+                    alias sudo='_audatty_desktop_sudo'
+                    printf 'Desktop sudo enabled for this shell. Undo with unalias sudo.\n'
+                fi
+                """.formatted(helper);
+    }
+
     static String render(Task task, Shell shell, String publicKey) throws IOException {
         return render(task, shell, publicKey, ShellTimeoutSettings.defaults());
     }

@@ -279,6 +279,8 @@ public final class MainWindowFactory {
     private Action closeSessionAction;
     private Action sessionAttentionAction;
     private Action sessionAttentionSettingsAction;
+    private Action desktopSudoSetup;
+    private Action desktopSudoReview;
     private final cz.auderis.audatty.app.gui.session.SessionAttentionSound sessionAttentionSound =
             new cz.auderis.audatty.app.gui.session.SessionAttentionSound();
     private Action copyAction;
@@ -1105,6 +1107,9 @@ public final class MainWindowFactory {
                 () -> selectedSession().ifPresent(this::editSessionAttention));
         mainMenuFactory.installNotificationActions(menuBar, sessionAttentionAction, sessionAttentionSettingsAction,
                 action("Notification Defaults…", () -> editAttentionDefaults(frame)));
+        desktopSudoSetup = action("Set Up Desktop Sudo…", () -> selectedSession().ifPresent(this::setUpDesktopSudo));
+        desktopSudoReview = action("Review Sudo Request…", () -> selectedSession().ifPresent(this::reviewDesktopSudo));
+        mainMenuFactory.installDesktopSudoActions(menuBar, desktopSudoSetup, desktopSudoReview);
         refreshAttentionActions();
         return menuBar;
     }
@@ -3711,6 +3716,13 @@ public final class MainWindowFactory {
         sessionAttentionAction.putValue(Action.SELECTED_KEY,
                 selected.map(session -> session.coordinator().attentionWatch().armed()).orElse(false));
         sessionAttentionSettingsAction.setEnabled(selected.isPresent());
+        if (desktopSudoSetup != null) {
+            desktopSudoSetup.setEnabled(selected.filter(this::canArmAttention).filter(session ->
+                    session.coordinator().executionContext().binding().isPresent()
+                            && session.coordinator().desktopSudo().isEmpty()).isPresent());
+            desktopSudoReview.setEnabled(selected.flatMap(session -> session.coordinator().desktopSudo())
+                    .flatMap(approval -> approval.pendingRequest()).isPresent());
+        }
     }
 
     private cz.auderis.audatty.settings.SessionAttentionSettings attentionSettings(ActiveSessionNode session) {
@@ -3752,6 +3764,71 @@ public final class MainWindowFactory {
             }
         }
         if (alert.settings().sound()) sessionAttentionSound.play(statusBarPanel::setStatusText);
+    }
+
+    private void setUpDesktopSudo(ActiveSessionNode session) {
+        var origin = session.coordinator().executionContext().binding().orElse(null);
+        if (origin == null) return;
+        var owner = windowFor(session);
+        var current = session.coordinator().captureInputTarget();
+        int choice = ResizableOptionPane.showConfirmDialog(owner,
+                "Start a temporary sudo companion for " + origin.account() + "@" + origin.host() + ":" + origin.port()
+                        + "?\nThe next step reviews the activation snippet for Bash or Zsh.",
+                "Set Up Desktop Sudo", JOptionPane.OK_CANCEL_OPTION);
+        if (choice != JOptionPane.OK_OPTION || !current.getAsBoolean()) return;
+        var activation = cz.auderis.audatty.ssh.SshSudoCompanion.Activation.create();
+        session.coordinator().enableDesktopSudo(activation,
+                () -> showCommandEditor(owner, session, current, ServerSnippets.desktopSudoActivation(activation)),
+                () -> refreshSudoAttention(session), this::reportDesktopSudo);
+    }
+
+    private void refreshSudoAttention(ActiveSessionNode session) {
+        var row = findNode(session);
+        if (row != null) treeModel.nodeChanged(row);
+        refreshAttentionActions();
+        if (session.coordinator().desktopSudo().flatMap(approval -> approval.pendingRequest()).isPresent()) {
+            statusBarPanel.setStatusText("Sudo approval pending for " + session.displayLabel() + ". Select the session and choose Terminal → Review Sudo Request.");
+        }
+    }
+
+    private void reportDesktopSudo(String code) {
+        String guidance = switch (code) {
+            case "SUDO_CHANNEL_UNAVAILABLE" -> "Desktop sudo could not start. Check Python 3, executable temporary storage, and SSH session limits, or use terminal sudo.";
+            case "SUDO_DELIVERY_UNCERTAIN" -> "Desktop sudo could not confirm delivery. Check the originating terminal before invoking sudo again.";
+            case "SUDO_REQUEST_EXPIRED" -> "The sudo request expired. Invoke sudo again in the intended terminal.";
+            case "SUDO_RESPONSE_REJECTED" -> "The sudo response was rejected. Invoke sudo again and enter a single-line password.";
+            default -> "The desktop sudo channel closed. Set it up again or use terminal sudo.";
+        };
+        statusBarPanel.setStatusText(OperationDiagnostics.report(log, "Desktop sudo approval", code, guidance));
+    }
+
+    private void reviewDesktopSudo(ActiveSessionNode session) {
+        var approval = session.coordinator().desktopSudo().orElse(null);
+        if (approval == null) return;
+        var request = approval.pendingRequest().orElse(null);
+        if (request == null) return;
+        var owner = windowFor(session);
+        var entries = effectiveSequences(session).stream().filter(choice -> choice.entry().sensitive()).toList();
+        int choice = cz.auderis.audatty.app.gui.dialog.SudoApprovalDialog.choose(
+                owner, session.displayLabel(), approval.binding(), !entries.isEmpty());
+        if (!approval.current(request)) {
+            reportDesktopSudo("SUDO_REQUEST_EXPIRED");
+            return;
+        }
+        if (choice == 0) {
+            var binding = approval.binding();
+            approval.resolve(request, SensitiveTextDialog.promptPassword(owner, "Desktop Sudo Password",
+                    "Send once to " + binding.account() + "@" + binding.host() + ":" + binding.port()).orElse(null));
+        } else if (choice == 1 && !entries.isEmpty()) {
+            var chosen = JOptionPane.showInputDialog(owner, "Choose the saved value for this request.",
+                    "Desktop Sudo Vault Entry", JOptionPane.QUESTION_MESSAGE, null, entries.toArray(), null);
+            char[] value = chosen instanceof InputSequenceDialog.Choice entry
+                    && approval.current(request) && VaultAccessDialog.unlock(owner, sensitiveTextVault)
+                    && approval.current(request) ? sensitiveTextVault.recall(entry.entry().vaultId()).orElse(null) : null;
+            approval.resolve(request, value);
+        } else {
+            approval.resolve(request, null);
+        }
     }
 
     private Optional<Object> selectedUserObject() {

@@ -35,6 +35,10 @@ public final class SessionTreePresentation {
                 state += " · Acknowledged";
             }
         }
+        if (session.coordinator().desktopSudo().flatMap(approval -> approval.pendingRequest()).isPresent()) {
+            state += " · Sudo approval pending";
+            if (attention == null) attention = new NodeIcon(new Color(219, 110, 27), NodeIconKind.SESSION_FAILED);
+        }
         return new ConnectionTreeCellRenderer.SessionRow(
                 (warning == null ? "" : warning.text() + "  ") + session.displayLabel(),
                 session.displayLabel() + " · " + state,

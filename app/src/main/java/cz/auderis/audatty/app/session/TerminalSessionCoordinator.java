@@ -1201,6 +1201,25 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 ? java.util.Optional.empty() : attempt.verifiedBinding);
     }
 
+    public java.util.Optional<SessionSudoApproval> desktopSudo() {
+        var attempt = currentAttempt;
+        return attempt == null ? java.util.Optional.empty() : java.util.Optional.ofNullable(attempt.desktopSudo)
+                .filter(SessionSudoApproval::available);
+    }
+
+    public boolean enableDesktopSudo(cz.auderis.audatty.ssh.SshSudoCompanion.Activation activation,
+                                     Runnable ready, Runnable changed, Consumer<String> diagnostic) {
+        var attempt = currentAttempt;
+        if (attempt == null || attempt.handle == null || !captureInputTarget().getAsBoolean()
+                || desktopSudo().isPresent() || attempt.verifiedBinding.isEmpty()) return false;
+        var approval = new SessionSudoApproval(attempt.verifiedBinding.orElseThrow(),
+                () -> !attempt.terminalSignalled(), changed, diagnostic);
+        attempt.desktopSudo = approval;
+        approval.start(attempt.handle, activation, ready);
+        changed.run();
+        return true;
+    }
+
     /**
      * Returns whether send sensitive text is true for the current state.
      */

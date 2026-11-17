@@ -87,6 +87,10 @@ public final class SshSudoCompanion implements AutoCloseable {
 
     /** The reader has one owner and may block until a request or channel closure. */
     public Request nextRequest() throws IOException {
+        return nextRequest(() -> {});
+    }
+
+    public Request nextRequest(Runnable cancelled) throws IOException {
         while (!closed.get()) {
             String line = readLine();
             if (line == null) {
@@ -99,7 +103,8 @@ public final class SshSudoCompanion implements AutoCloseable {
             }
             long id = Long.parseLong(line.substring(line.indexOf(' ') + 1));
             if (line.startsWith("CANCEL ")) {
-                pending.updateAndGet(value -> value != null && value.id == id ? null : value);
+                Request previous = pending.getAndUpdate(value -> value != null && value.id == id ? null : value);
+                if (previous != null && previous.id == id) cancelled.run();
                 continue;
             }
             Request request = new Request(id, clock.getAsLong());
