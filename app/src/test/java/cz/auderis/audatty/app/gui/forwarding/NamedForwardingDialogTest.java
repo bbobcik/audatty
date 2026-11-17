@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.forwarding;
 
 import cz.auderis.audatty.ssh.SshPortForwardingKind;
 import cz.auderis.audatty.ssh.SshPortForwardingRule;

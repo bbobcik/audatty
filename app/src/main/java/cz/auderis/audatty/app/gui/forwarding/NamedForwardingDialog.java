@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.forwarding;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -32,10 +32,10 @@ import java.util.function.Supplier;
 
 /** Starts reviewed forwarding rules independently of terminal sessions. */
 @Slf4j
-final class NamedForwardingDialog {
+public final class NamedForwardingDialog {
     private NamedForwardingDialog() {}
 
-    static void show(JFrame owner, NamedForwarding manager, String profile, String destination,
+    public static void show(JFrame owner, NamedForwarding manager, String profile, String destination,
                      List<SshPortForwardingRule> candidates, Supplier<Optional<SshConnectionParameters>> resolve,
                      BooleanSupplier current) {
         var dialog = new JDialog(owner, "Named Tunnels", false);

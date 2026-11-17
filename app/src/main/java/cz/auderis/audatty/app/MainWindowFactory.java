@@ -3,6 +3,8 @@ package cz.auderis.audatty.app;
 import cz.auderis.audatty.app.gui.diagnostics.DiagnosticsDialog;
 import cz.auderis.audatty.app.gui.presentation.PresentationWindow;
 import cz.auderis.audatty.app.gui.mcp.PermanentMcpTokenDialog;
+import cz.auderis.audatty.app.gui.forwarding.NamedForwarding;
+import cz.auderis.audatty.app.gui.forwarding.NamedForwardingDialog;
 
 import cz.auderis.audatty.app.gui.connection.ApplicationNode;
 import cz.auderis.audatty.app.gui.connection.ConnectDialog;

@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.forwarding;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -18,7 +18,7 @@ import java.util.function.BooleanSupplier;
 
 /** Independently owned forwarding connections, keyed by the saved profile and reviewed rule. */
 @Slf4j
-final class NamedForwarding {
+public final class NamedForwarding {
     enum State { STARTING, READY, STOPPING, FAILED }
 
     record Key(String profile, SshPortForwardingRule rule) {
@@ -150,11 +150,11 @@ final class NamedForwarding {
         return lease != null && task.state == State.READY && task.attempt.equals(status.attempt()) && lease.isOpen();
     }
 
-    boolean hasActiveTunnels() {
+    public boolean hasActiveTunnels() {
         return entries.values().stream().anyMatch(task -> task.state != State.FAILED);
     }
 
-    CompletionStage<Void> shutdown() {
+    public CompletionStage<Void> shutdown() {
         closed = true;
         List<CompletableFuture<Void>> pending = entries.values().stream().map(value -> value.stopped).toList();
         List.copyOf(entries.keySet()).forEach(this::stop);

@@ -15,6 +15,7 @@ This package groups shared visual defaults, labels, layouts, and the main Swing 
 - [Shared dialogs](./dialog.md) provide search, chooser, and option dialog behavior.
 - [Session overview](./presentation.md) presents session selection.
 - [`gui.mcp`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/mcp/package-info.java) presents MCP approval requests, desktop attention, and one-time token display.
+- [`gui.forwarding`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/forwarding/package-info.java) manages reviewed named forwarding connections independently of terminal sessions.
 - [Main window shell](./shell.md) mounts the application workspace.
 
 ## Invariants
