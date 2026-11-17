@@ -35,7 +35,7 @@ class SftpTransferDialogTest {
             '', xyz, xyz
             """)
     void shouldResolveRemoteChildPath(String directory, String name, String expectedPath) {
-        assertThat(SftpTransferDialog.child(directory, name)).isEqualTo(expectedPath);
+        assertThat(SftpBrowser.child(directory, name)).isEqualTo(expectedPath);
     }
 
     @ParameterizedTest
@@ -49,7 +49,7 @@ class SftpTransferDialogTest {
             relative/nested, relative
             """)
     void shouldPreserveTheRootWhenTakingRemoteParent(String directory, String expected) {
-        assertThat(SftpTransferDialog.parent(directory)).isEqualTo(expected);
+        assertThat(SftpBrowser.parent(directory)).isEqualTo(expected);
     }
 
     @Test
