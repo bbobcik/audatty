@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.mcp.api.McpClientIdentity;
 import cz.auderis.audatty.mcp.api.McpCommandWaitResult;
+import cz.auderis.audatty.app.session.CommandReceipt;
 
 import java.time.Clock;
 import java.time.Duration;
@@ -115,7 +116,7 @@ final class McpCommandReceiptStore {
         private boolean cancelled;
     }
 
-    final class Receipt {
+    final class Receipt implements CommandReceipt {
         private final String id;
         private final String session;
         private final McpClientIdentity owner;
@@ -143,20 +144,20 @@ final class McpCommandReceiptStore {
             this.expires = expires;
         }
 
-        void enteringWrite() {
+        public void enteringWrite() {
             synchronized (McpCommandReceiptStore.this) {
                 admittedAt = System.nanoTime();
                 entered = true;
             }
         }
 
-        void started() {
+        public void started() {
             synchronized (McpCommandReceiptStore.this) {
                 started = true;
             }
         }
 
-        void written(SessionInputWriter.WriteDisposition disposition) {
+        public void written(WriteDisposition disposition) {
             synchronized (McpCommandReceiptStore.this) {
                 settled = true;
                 if (state == State.QUEUED) {
@@ -165,7 +166,7 @@ final class McpCommandReceiptStore {
                         case SENT -> State.SENT;
                         case OUTCOME_UNKNOWN -> State.OUTCOME_UNKNOWN;
                     };
-                    if (disposition != SessionInputWriter.WriteDisposition.NOT_SENT && pendingExitStatus != null) {
+                    if (disposition != WriteDisposition.NOT_SENT && pendingExitStatus != null) {
                         publishCompletion(pendingExitStatus, pendingCompletionTime);
                     }
                     McpCommandReceiptStore.this.notifyAll();
@@ -175,7 +176,7 @@ final class McpCommandReceiptStore {
             }
         }
 
-        void completed(int status, Instant at) {
+        public void completed(int status, Instant at) {
             synchronized (McpCommandReceiptStore.this) {
                 if (entered && (state == State.QUEUED || state == State.SENT || state == State.OUTCOME_UNKNOWN)
                         && attempt.getAsBoolean()) {

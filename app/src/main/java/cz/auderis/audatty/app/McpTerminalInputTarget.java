@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.CommandReceipt;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 
@@ -26,10 +27,10 @@ interface McpTerminalInputTarget {
     }
 
     default boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted,
-                                     McpCommandReceiptStore.Receipt receipt) {
+                                     CommandReceipt receipt) {
         boolean queued = submitMcpCommand(text, operationId, permitted);
         if (queued) receipt.enteringWrite();
-        receipt.written(queued ? SessionInputWriter.WriteDisposition.SENT : SessionInputWriter.WriteDisposition.NOT_SENT);
+        receipt.written(queued ? CommandReceipt.WriteDisposition.SENT : CommandReceipt.WriteDisposition.NOT_SENT);
         return queued;
     }
 

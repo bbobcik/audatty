@@ -225,7 +225,7 @@ class AppMcpTerminalControlTest {
         receipt.enteringWrite();
         connected.set(false);
         assertThat(store.await("session", "job", owner, 0).executionState()).isEqualTo("OUTCOME_UNKNOWN");
-        receipt.written(SessionInputWriter.WriteDisposition.SENT);
+        receipt.written(cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition.SENT);
         assertThat(store.await("session", "job", owner, 0).executionState()).isEqualTo("OUTCOME_UNKNOWN");
     }
 
@@ -241,7 +241,7 @@ class AppMcpTerminalControlTest {
         assertThat(waiting.executionState()).isEqualTo("QUEUED");
         assertThat(waiting.exitStatus()).isNull();
 
-        receipt.written(SessionInputWriter.WriteDisposition.OUTCOME_UNKNOWN);
+        receipt.written(cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition.OUTCOME_UNKNOWN);
         var finished = store.await("session", "job", owner, 0);
         assertThat(finished.executionState()).isEqualTo("COMPLETED");
         assertThat(finished.exitStatus()).isEqualTo(7);
@@ -253,7 +253,7 @@ class AppMcpTerminalControlTest {
         var owner = client("agent-a");
         var receipt = store.issue("job", "session", owner, () -> true, () -> true);
         receipt.enteringWrite();
-        receipt.written(SessionInputWriter.WriteDisposition.SENT);
+        receipt.written(cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition.SENT);
         var wait = new java.util.concurrent.CompletableFuture<cz.auderis.audatty.mcp.api.McpCommandWaitResult>();
         var thread = Thread.ofPlatform().daemon().start(() -> wait.complete(store.await("session", "job", owner, 5_000)));
         long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);

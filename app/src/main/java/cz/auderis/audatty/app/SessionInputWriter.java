@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition;
+
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -76,8 +78,6 @@ final class SessionInputWriter implements AutoCloseable {
         return writeWithDisposition(session, bytes, permitted, () -> {},
                 disposition -> completed.accept(disposition == WriteDisposition.SENT));
     }
-
-    enum WriteDisposition { NOT_SENT, SENT, OUTCOME_UNKNOWN }
 
     boolean writeWithDisposition(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
                                  Runnable entering, java.util.function.Consumer<WriteDisposition> completed) {

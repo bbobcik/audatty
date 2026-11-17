@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Inject;
+import cz.auderis.audatty.app.session.CommandReceipt;
+import cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationCaptureBuffer;
 import cz.auderis.audatty.app.diagnostics.RawCommunicationPacketKind;
 import cz.auderis.audatty.app.policy.DefaultTerminalFeaturePolicyService;
@@ -97,9 +99,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final long timeoutClockOrigin;
     private PendingMcpCommand pendingMcpCommand;
     private PendingMcpCommand runningMcpCommand;
-    private volatile McpCommandReceiptStore commandReceipts;
+    private volatile java.util.function.Predicate<String> completedCommand = ignored -> false;
 
-    private record PendingMcpCommand(String id, McpCommandReceiptStore.Receipt receipt,
+    private record PendingMcpCommand(String id, CommandReceipt receipt,
                                      java.util.concurrent.atomic.AtomicLong admittedAt, long captureEpoch) {
         boolean expired(long now) {
             long admission = admittedAt.get();
@@ -399,7 +401,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     boolean commandOutputRangeUnavailable(String operationId) {
         return withCurrentAttempt(() -> {
             var block = mcpEvidenceAnchors.get(operationId);
-            return block == null ? commandReceipts != null && commandReceipts.completed(operationId)
+            return block == null ? completedCommand.test(operationId)
                     : !CommandRanges.available(terminalPanel.screen(), block);
         });
     }
@@ -1131,22 +1133,22 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return result.get();
     }
 
-    void setCommandReceipts(McpCommandReceiptStore receipts) {
-        commandReceipts = receipts;
+    void setCompletedCommandLookup(java.util.function.Predicate<String> lookup) {
+        completedCommand = lookup;
     }
 
     CompletableFuture<Boolean> submitStagedCommand(String text, String operationId, BooleanSupplier permitted,
-                                                   McpCommandReceiptStore.Receipt receipt) {
+                                                   CommandReceipt receipt) {
         var written = new CompletableFuture<Boolean>();
         if (!queueMcpCommand(text, operationId, permitted, receipt, written::complete)) {
-            receipt.written(SessionInputWriter.WriteDisposition.NOT_SENT);
+            receipt.written(WriteDisposition.NOT_SENT);
             written.complete(false);
         }
         return written;
     }
 
     private boolean queueMcpCommand(String text, String operationId, BooleanSupplier permitted,
-                                    McpCommandReceiptStore.Receipt receipt, Consumer<Boolean> completed) {
+                                    CommandReceipt receipt, Consumer<Boolean> completed) {
         return withCurrentAttempt(() -> terminalPanel.emitPasteText(text, true, permitted,
                 McpTerminalInputPolicy::printableCommand, bytes -> {
             if (pendingMcpCommand != null && pendingMcpCommand.expired(monotonicNanos.getAsLong())) {
@@ -1163,12 +1165,12 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                         pending.admittedAt().set(monotonicNanos.getAsLong());
                     }, disposition -> {
                         receipt.written(disposition);
-                        if (disposition == SessionInputWriter.WriteDisposition.NOT_SENT) {
+                        if (disposition == WriteDisposition.NOT_SENT) {
                             SwingUtilities.invokeLater(() -> {
                                 if (pendingMcpCommand == pending) pendingMcpCommand = null;
                             });
                         }
-                        completed.accept(disposition == SessionInputWriter.WriteDisposition.SENT);
+                        completed.accept(disposition == WriteDisposition.SENT);
                     });
             if (!accepted) pendingMcpCommand = null;
             return accepted;
@@ -1269,13 +1271,13 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private boolean writeInput(byte[] bytes, boolean commandEditingCandidate, RawCommunicationPacketKind packetKind,
                                BooleanSupplier permitted, Consumer<Boolean> completed) {
         return writeInputWithDisposition(bytes, commandEditingCandidate, packetKind, permitted, () -> {},
-                disposition -> completed.accept(disposition == SessionInputWriter.WriteDisposition.SENT));
+                disposition -> completed.accept(disposition == WriteDisposition.SENT));
     }
 
     private boolean writeInputWithDisposition(byte[] bytes, boolean commandEditingCandidate,
                                               RawCommunicationPacketKind packetKind, BooleanSupplier permitted,
                                               Runnable entering,
-                                              Consumer<SessionInputWriter.WriteDisposition> completed) {
+                                              Consumer<WriteDisposition> completed) {
         SessionConnectionAttempt attempt = currentAttempt;
         if (attempt == null || attempt.handle == null || attempt.terminalSignalled() || attempt.timeoutProtection.holding()) {
             return false;
@@ -1349,9 +1351,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     @Override
     public boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted,
-                                    McpCommandReceiptStore.Receipt receipt) {
+                                    CommandReceipt receipt) {
         boolean queued = queueMcpCommand(text, operationId, permitted, receipt, ignored -> {});
-        if (!queued) receipt.written(SessionInputWriter.WriteDisposition.NOT_SENT);
+        if (!queued) receipt.written(WriteDisposition.NOT_SENT);
         return queued;
     }
 

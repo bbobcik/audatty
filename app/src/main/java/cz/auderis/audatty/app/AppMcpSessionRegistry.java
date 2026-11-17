@@ -293,7 +293,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
      * Handles the update terminal input target operation.
      */
     public void updateTerminalInputTarget(String sessionId, McpTerminalInputTarget inputTarget) {
-        if (inputTarget instanceof TerminalSessionCoordinator coordinator) coordinator.setCommandReceipts(commandReceipts);
+        if (inputTarget instanceof TerminalSessionCoordinator coordinator) coordinator.setCompletedCommandLookup(commandReceipts::completed);
         sessions.computeIfPresent(sessionId, (ignored, state) -> state.withTerminalInputTarget(inputTarget));
     }
 

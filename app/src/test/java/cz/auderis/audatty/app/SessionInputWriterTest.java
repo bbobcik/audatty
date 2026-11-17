@@ -18,7 +18,7 @@ class SessionInputWriterTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void distinguishesSkippedInputFromAnIoFailure(boolean admitted) throws Exception {
-        var result = new java.util.concurrent.CompletableFuture<SessionInputWriter.WriteDisposition>();
+        var result = new java.util.concurrent.CompletableFuture<cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition>();
         var entered = new java.util.concurrent.atomic.AtomicBoolean();
         SshShellSession session = new SshShellSession() {
             public SshConnectionState state() { return SshConnectionState.CONNECTED; }
@@ -30,7 +30,7 @@ class SessionInputWriterTest {
             assertThat(writer.writeWithDisposition(session, new byte[] {1}, () -> admitted,
                     () -> entered.set(true), result::complete)).isTrue();
             assertThat(result.get(2, TimeUnit.SECONDS)).isEqualTo(admitted
-                    ? SessionInputWriter.WriteDisposition.OUTCOME_UNKNOWN : SessionInputWriter.WriteDisposition.NOT_SENT);
+                    ? cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition.OUTCOME_UNKNOWN : cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition.NOT_SENT);
             assertThat(entered.get()).isEqualTo(admitted);
         }
     }

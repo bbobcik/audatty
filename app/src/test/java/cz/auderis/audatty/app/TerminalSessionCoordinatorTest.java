@@ -658,7 +658,7 @@ class TerminalSessionCoordinatorTest {
             var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
             var owner = AppMcpAuthorityFixture.client("agent-a");
             var receipt = receipts.issue("during-clear", "session", owner, () -> true, coordinator.captureInputTarget());
-            coordinator.setCommandReceipts(receipts);
+            coordinator.setCompletedCommandLookup(receipts::completed);
             assertThat(coordinator.submitMcpCommand("true", "during-clear", () -> true, receipt)).isTrue();
             assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
             next.onEvent(SshShellSessionEvent.output("\u001B]133;C\u0007".getBytes(StandardCharsets.UTF_8)));
@@ -1673,7 +1673,7 @@ class TerminalSessionCoordinatorTest {
             var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
             var owner = AppMcpAuthorityFixture.client("agent-a");
             var receipt = receipts.issue("operation-1", "session-1", owner, () -> true, () -> true);
-            coordinator.setCommandReceipts(receipts);
+            coordinator.setCompletedCommandLookup(receipts::completed);
             assertThat(coordinator.submitMcpCommand("true", "operation-1", () -> true, receipt)).isTrue();
             assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
             assertThat(receipts.completed("operation-1")).isFalse();
@@ -1711,7 +1711,7 @@ class TerminalSessionCoordinatorTest {
             });
             var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
             var receipt = receipts.issue("operation-1", "session-1", client("agent-a"), current::get, () -> true);
-            coordinator.setCommandReceipts(receipts);
+            coordinator.setCompletedCommandLookup(receipts::completed);
             assertThat(coordinator.submitMcpCommand("original", "operation-1", current::get, receipt))
                     .isEqualTo(scenario.equals("allowed"));
             if (scenario.equals("allowed")) {
