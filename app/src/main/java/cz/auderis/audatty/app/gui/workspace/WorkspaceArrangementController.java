@@ -1,4 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.workspace;
+
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
@@ -13,8 +15,8 @@ import java.util.Map;
 import java.util.UUID;
 
 /** In-memory arrangements for exactly one working workspace. */
-final class WorkspaceArrangementController {
-    interface Effects {
+public final class WorkspaceArrangementController {
+    public interface Effects {
         default DisplaySetup sample() { return null; }
         default WorkspaceArrangement capture() { return null; }
         default void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {}
@@ -46,10 +48,10 @@ final class WorkspaceArrangementController {
     private Runnable pendingSave;
     private final Map<ActiveSessionNode, Boolean> deferredDocks = new LinkedHashMap<>();
 
-    WorkspaceArrangementController() { this(new Effects() {}); }
-    WorkspaceArrangementController(Effects effects) { this.effects = effects; }
+    public WorkspaceArrangementController() { this(new Effects() {}); }
+    public WorkspaceArrangementController(Effects effects) { this.effects = effects; }
 
-    void captureStable(DisplaySetup setup, boolean immediate) {
+    public void captureStable(DisplaySetup setup, boolean immediate) {
         if (setup == null || !setup.equals(effects.sample())) return;
         effects.captureDialogs(setup, immediate);
         if (!immediate) finishDeferredDocks();
@@ -67,7 +69,7 @@ final class WorkspaceArrangementController {
         pendingArrangement = captured;
     }
 
-    void switchSetup(DisplaySetup previous, DisplaySetup current) {
+    public void switchSetup(DisplaySetup previous, DisplaySetup current) {
         var outgoing = lastStableArrangement;
         if (previous != null && outgoing != null) {
             leave(previous, outgoing);
@@ -86,22 +88,22 @@ final class WorkspaceArrangementController {
         pendingArrangement = null;
     }
 
-    void recoverStableSetup() {
+    public void recoverStableSetup() {
         if (lastStableArrangement != null) apply(lastStableArrangement, true, false);
         effects.recoverDialogs();
         pendingArrangement = null;
     }
 
-    void resetWindowPositions() {
+    public void resetWindowPositions() {
         if (effects.resetWindows()) captureStable(effects.stableSetupForCapture(), true);
     }
 
-    void saveWhenSettled(boolean settled, Runnable save) {
+    public void saveWhenSettled(boolean settled, Runnable save) {
         if (settled) save.run();
         else pendingSave = save;
     }
 
-    void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
+    public void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
         effects.apply(arrangement, showMain, selectMain);
         applied(arrangement);
         deferredDocks.clear();
@@ -155,47 +157,47 @@ final class WorkspaceArrangementController {
     private WorkspaceArrangement applied;
     private final LinkedHashMap<DisplaySetup, WorkspaceArrangement> cached = new LinkedHashMap<>();
 
-    void activate(WorkspaceProfile profile) {
+    public void activate(WorkspaceProfile profile) {
         this.profile = profile == null || profile.fallback() == null ? null : profile;
         applied = null;
         cached.clear();
     }
 
-    void clearPlacement(boolean clearSave) {
+    public void clearPlacement(boolean clearSave) {
         lastStableArrangement = null;
         pendingArrangement = null;
         deferredDocks.clear();
         if (clearSave) pendingSave = null;
     }
 
-    WorkspaceProfile profile() {
+    public WorkspaceProfile profile() {
         return profile;
     }
 
-    void acknowledge(WorkspaceProfile expected, WorkspaceProfile saved) {
+    public void acknowledge(WorkspaceProfile expected, WorkspaceProfile saved) {
         if (java.util.Objects.equals(profile, expected)) profile = saved;
     }
 
-    void leave(DisplaySetup setup, WorkspaceArrangement outgoing) {
+    public void leave(DisplaySetup setup, WorkspaceArrangement outgoing) {
         cached.put(setup, outgoing);
     }
 
-    WorkspaceArrangement destination(DisplaySetup setup, WorkspaceArrangement fallback) {
+    public WorkspaceArrangement destination(DisplaySetup setup, WorkspaceArrangement fallback) {
         var previous = cached.get(setup);
         if (previous != null) return previous;
         if (profile == null) return fallback;
         return profile.arrangement(setup).orElse(fallback == null ? profile.fallback() : fallback);
     }
 
-    void applied(WorkspaceArrangement arrangement) {
+    public void applied(WorkspaceArrangement arrangement) {
         applied = arrangement;
     }
 
-    WorkspaceArrangement captureBaseline(DisplaySetup setup) {
+    public WorkspaceArrangement captureBaseline(DisplaySetup setup) {
         return applied == null ? destination(setup, null) : applied;
     }
 
-    WorkspaceProfile prepareSave(DisplaySetup setup, WorkspaceArrangement current) {
+    public WorkspaceProfile prepareSave(DisplaySetup setup, WorkspaceArrangement current) {
         var arrangements = new LinkedHashMap<DisplaySetup, WorkspaceArrangement>();
         profile.arrangements().forEach(variant -> arrangements.put(variant.setup(), variant.arrangement()));
         arrangements.putAll(cached);

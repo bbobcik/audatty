@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
@@ -46,8 +46,9 @@ class SessionRetirementEffectsTest {
         });
         close.complete(null);
         SwingUtilities.invokeAndWait(() -> {
-            assertThat(target.retirement.toCompletableFuture()).isCompletedExceptionally();
-            assertThat(workspace.retiring()).containsExactly(target.retirement);
+            var stage = workspace.retire(target);
+            assertThat(stage.toCompletableFuture()).isCompletedExceptionally();
+            assertThat(workspace.retiring()).containsExactly(stage);
             assertThat(reported.get()).isSameAs(failure);
             assertThat(target.stateLabel()).isEqualTo("CLOSE FAILED");
         });

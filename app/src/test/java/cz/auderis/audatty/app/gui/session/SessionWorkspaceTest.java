@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
@@ -52,11 +52,11 @@ class SessionWorkspaceTest {
             delegate.run(AppMcpSessionLifecycleService.Action.OPEN, "gateway", "", guard);
             assertThat(opened.get()).isEqualTo("gateway");
             assertThat(forwarded.get()).isSameAs(guard);
-            delegate.run(AppMcpSessionLifecycleService.Action.RECONNECT, "", target.id, guard);
+            delegate.run(AppMcpSessionLifecycleService.Action.RECONNECT, "", target.id(), guard);
             assertThat(reconnected.get()).isSameAs(target);
             assertThat(forwarded.get()).isSameAs(guard);
-            delegate.run(AppMcpSessionLifecycleService.Action.CLOSE, "", target.id, guard);
-            assertThat(workspace.findSession(target.id)).isEmpty();
+            delegate.run(AppMcpSessionLifecycleService.Action.CLOSE, "", target.id(), guard);
+            assertThat(workspace.findSession(target.id())).isEmpty();
             assertThat(refreshes).hasValue(1);
         });
     }
@@ -133,8 +133,8 @@ class SessionWorkspaceTest {
             workspace.commitSession(second);
             var stage = workspace.retire(first);
             assertThat(workspace.retire(first)).isSameAs(stage);
-            assertThat(workspace.findSession(first.id)).isEmpty();
-            assertThat(workspace.findSession(second.id)).containsSame(second);
+            assertThat(workspace.findSession(first.id())).isEmpty();
+            assertThat(workspace.findSession(second.id())).containsSame(second);
             assertThat(workspace.committedSession()).containsSame(second);
             assertThat(closes).hasValue(1);
         });
@@ -144,7 +144,7 @@ class SessionWorkspaceTest {
             assertThat(removed).isEmpty();
             assertThat(failed).containsExactly(first);
             assertThat(workspace.committedSession()).containsSame(second);
-            assertThat(workspace.retiring()).containsExactly(first.retirement);
+            assertThat(workspace.retiring()).containsExactly(workspace.retire(first));
         });
     }
 
@@ -159,8 +159,8 @@ class SessionWorkspaceTest {
         var workspace = new SessionWorkspace(new WorkspacePanel(), new SessionWorkspace.RetirementEffects() {
             @Override public void withdraw(ActiveSessionNode session) {
                 events.add("withdraw");
-                assertThat(holder.get().retiring()).containsExactly(session.retirement);
-                assertThat(holder.get().findSession(session.id)).isEmpty();
+                assertThat(holder.get().retiring()).containsExactly(holder.get().retire(session));
+                assertThat(holder.get().findSession(session.id())).isEmpty();
                 observed.set(holder.get().retire(session));
             }
             @Override public void beforeRetirement(ActiveSessionNode session) { events.add("fullscreen"); }
@@ -223,8 +223,8 @@ class SessionWorkspaceTest {
             var workspace = new SessionWorkspace(panel);
             var first = session(1);
             var third = session(3);
-            first.remoteTitle = "sh";
-            third.remoteTitle = "sh";
+            first.updateRemoteTitle("sh");
+            third.updateRemoteTitle("sh");
             workspace.showSession(first);
             assertThat(workspace.selectedSession()).containsSame(first);
             assertThat(panel.getComponent(0)).isSameAs(first.view());

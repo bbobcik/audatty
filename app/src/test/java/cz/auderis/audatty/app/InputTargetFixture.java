@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+import cz.auderis.audatty.app.gui.session.InputTargetControl;
+
 import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import javax.swing.SwingUtilities;

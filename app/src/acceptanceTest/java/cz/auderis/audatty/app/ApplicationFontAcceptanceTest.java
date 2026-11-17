@@ -33,8 +33,8 @@ class ApplicationFontAcceptanceTest {
             @Override public void close() { }
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
-            var terminal = edt(() -> app.sessions().findFirst().orElseThrow().terminalPanel);
+            await(() -> app.sessions().anyMatch(session -> session.status().connectionState() == SshConnectionState.CONNECTED));
+            var terminal = edt(() -> app.sessions().findFirst().orElseThrow().terminalPanel());
             assertThat(edt(() -> terminal.getFont().getFamily(Locale.ROOT))).isEqualTo("DejaVu Sans Mono");
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command Editor").doClick(0));
             var editor = app.dialog("Command Editor");

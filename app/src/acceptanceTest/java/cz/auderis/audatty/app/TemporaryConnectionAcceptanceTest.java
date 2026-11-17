@@ -49,7 +49,7 @@ class TemporaryConnectionAcceptanceTest {
                         .filter(method -> "Keyboard-interactive".equals(method.getText())).findFirst().orElseThrow().doClick(0);
             });
             app.answer(connect, "Connect");
-            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(session -> session.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> {
                 var tree = app.factory.connectionTree;

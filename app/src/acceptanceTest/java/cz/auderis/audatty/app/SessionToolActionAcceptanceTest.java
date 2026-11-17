@@ -31,7 +31,7 @@ class SessionToolActionAcceptanceTest {
         })) {
             app.useFixturePublicKey("gateway");
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var shell = edt(() -> app.sessions().findFirst().orElseThrow());
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command Editor").doClick(0));
             var editor = app.dialog("Command Editor");
@@ -40,7 +40,7 @@ class SessionToolActionAcceptanceTest {
             assertThat(edt(() -> buttons(editor).filter(button -> button.getText().startsWith("Send"))
                     .allMatch(button -> button.isEnabled()))).isTrue();
             edt(() -> app.factory.reconnectSession(shell, () -> true));
-            await(() -> attempts.get() == 2 && shell.status.connectionState() == SshConnectionState.CONNECTED);
+            await(() -> attempts.get() == 2 && shell.status().connectionState() == SshConnectionState.CONNECTED);
             assertThat(edt(() -> buttons(editor).filter(button -> button.getText().startsWith("Send"))
                     .noneMatch(button -> button.isEnabled()))).isTrue();
             app.answer(editor, "Use Selected Session");

@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+import cz.auderis.audatty.app.gui.session.InputTargetControl;
+
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
 import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
@@ -84,7 +87,7 @@ final class InputSequenceDialog extends JDialog {
             var selected = rows.getSelectedValue();
             if (selected != null && selected.entry().sensitive()) {
                 target.boundSession().ifPresent(session -> {
-                    var binding = target.captureReviewGuard(session.coordinator);
+                    var binding = target.captureReviewGuard(session.coordinator());
                     BooleanSupplier current = () -> binding.getAsBoolean() && contains(session, selected);
                     if (current.getAsBoolean()) setValue.edit(session, selected, current);
                 });
@@ -196,7 +199,7 @@ final class InputSequenceDialog extends JDialog {
                     typed.ifPresent(value -> sendSensitive(session, value, false, current));
                 } else if (selected.entry().sensitive()) {
                     var failure = SavedSensitiveSequenceSend.send(this, vault, selected, current,
-                            value -> session.coordinator.sendSensitiveText(value, enter, current));
+                            value -> session.coordinator().sendSensitiveText(value, enter, current));
                     if (failure == null) {
                         session.disposeCommunicationDialog();
                     } else if (failure != null && failure != SavedSensitiveSequenceSend.Failure.VAULT_NOT_UNLOCKED) {
@@ -218,7 +221,7 @@ final class InputSequenceDialog extends JDialog {
                 ResizableOptionPane.showMessageDialog(this, "Enter a value to send.", "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            if (!session.coordinator.sendSensitiveText(value, enter, current)) {
+            if (!session.coordinator().sendSensitiveText(value, enter, current)) {
                 String message = OperationDiagnostics.report(org.slf4j.LoggerFactory.getLogger(InputSequenceDialog.class),
                         "Send sensitive input sequence", "INPUT_TARGET_CHANGED",
                         "Sensitive text was not sent. Check the session and selected sequence, then try again.");

@@ -29,9 +29,9 @@ class SessionNavigationAcceptanceTest {
         })) {
             app.open("gateway");
             app.open("staging");
-            await(() -> app.sessions().count() == 2 && app.sessions().allMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
-            var gateway = edt(() -> app.sessions().filter(n -> n.title.equals("Gateway")).findFirst().orElseThrow());
-            edt(() -> gateway.terminalPanel.acceptOutput("search-fixture-hit".getBytes(StandardCharsets.UTF_8)));
+            await(() -> app.sessions().count() == 2 && app.sessions().allMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
+            var gateway = edt(() -> app.sessions().filter(n -> n.title().equals("Gateway")).findFirst().orElseThrow());
+            edt(() -> gateway.terminalPanel().acceptOutput("search-fixture-hit".getBytes(StandardCharsets.UTF_8)));
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Find Across Sessions…").doClick(0));
             var search = app.dialog("Find Across Sessions");
             var query = edt(() -> children(search).filter(JTextField.class::isInstance).map(JTextField.class::cast)
@@ -49,7 +49,7 @@ class SessionNavigationAcceptanceTest {
             });
             app.answer(search, "Show Location");
             await(() -> gateway.view().isShowing() && !search.isShowing());
-            assertThat(edt(gateway.terminalPanel::selectedText)).isEqualTo("search-fixture-hit");
+            assertThat(edt(gateway.terminalPanel()::selectedText)).isEqualTo("search-fixture-hit");
         }
     }
 

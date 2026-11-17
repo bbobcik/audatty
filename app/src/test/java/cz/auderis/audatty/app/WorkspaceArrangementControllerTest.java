@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.workspace.WorkspaceArrangementController;
+
 import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 

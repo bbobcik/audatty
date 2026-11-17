@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
@@ -19,7 +19,7 @@ import java.util.function.Supplier;
  * Provides command editor dialog behavior for desktop application code.
  */
 
-final class CommandEditorDialog extends JDialog {
+public final class CommandEditorDialog extends JDialog {
 
     private static final long serialVersionUID = 1L;
 
@@ -33,11 +33,11 @@ final class CommandEditorDialog extends JDialog {
     private boolean proposalConsumed;
     private final javax.swing.JLabel feedback = new javax.swing.JLabel();
 
-    CommandEditorDialog(Window owner, InputTargetControl target) {
+    public CommandEditorDialog(Window owner, InputTargetControl target) {
         this(owner, target, null, null);
     }
 
-    CommandEditorDialog(Window owner, InputTargetControl target,
+    public CommandEditorDialog(Window owner, InputTargetControl target,
                         Function<String, McpStagedCommand.Result> submitProposal,
                         Supplier<CompletionStage<McpStagedCommand.Result>> delivery) {
         super(owner, submitProposal == null ? "Command Editor" : "Review Agent Command");
@@ -118,22 +118,22 @@ final class CommandEditorDialog extends JDialog {
         feedback.setToolTipText(feedback.getText());
     }
 
-    void replaceTextAndShow(String text) {
+    public void replaceTextAndShow(String text) {
         editor.load(text);
         showDialog();
     }
 
-    void showDialog() {
+    public void showDialog() {
         target.refresh();
         setVisible(true);
         editor.textArea().requestFocusInWindow();
     }
 
-    void setFixedWidthFont(Font font) {
+    public void setFixedWidthFont(Font font) {
         editor.setFixedWidthFont(font);
     }
 
-    void refreshTarget() {
+    public void refreshTarget() {
         if (isShowing()) target.refresh();
     }
 

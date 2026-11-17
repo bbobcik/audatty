@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 
@@ -55,7 +57,7 @@ class SessionWorkspaceToolsAcceptanceTest {
         try (var app = fixture(writes)) {
             var session = connected(app);
             if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
-            var terminal = session.terminalPanel;
+            var terminal = session.terminalPanel();
             var source = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
             var devices = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
             if (detached && devices.length > 1) {
@@ -146,7 +148,7 @@ class SessionWorkspaceToolsAcceptanceTest {
         try (var app = fixture(new LinkedBlockingQueue<>())) {
             var session = connected(app);
             if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
-            var terminal = session.terminalPanel;
+            var terminal = session.terminalPanel();
             var source = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
             var monitor = edt(() -> source.getGraphicsConfiguration().getBounds());
             edt(() -> {
@@ -218,7 +220,7 @@ class SessionWorkspaceToolsAcceptanceTest {
         try (var app = fixture(new LinkedBlockingQueue<>())) {
             var session = connected(app);
             if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
-            var terminal = session.terminalPanel;
+            var terminal = session.terminalPanel();
             var source = edt(() -> SwingUtilities.getWindowAncestor(terminal));
             edt(() -> chooseTerminalContextItem(terminal, "Enter Full Screen"));
             await(() -> SwingUtilities.getWindowAncestor(terminal) != source);
@@ -265,12 +267,12 @@ class SessionWorkspaceToolsAcceptanceTest {
                     var item = choices.get(mode.ordinal());
                     item.doClick(0);
                     assertThat(choices.stream().filter(JRadioButtonMenuItem::isSelected)).containsExactly(item);
-                    assertThat(session.terminalPanel.inputMode()).isEqualTo(mode);
+                    assertThat(session.terminalPanel().inputMode()).isEqualTo(mode);
                     assertThat(input.getToolTipText()).contains(item.getText());
                     icons.add(input.getIcon());
                 }
                 assertThat(icons).hasSize(4);
-                assertThat(session.coordinator.replayInputSequence("dedicated")).isTrue();
+                assertThat(session.coordinator().replayInputSequence("dedicated")).isTrue();
             });
             edt(() -> {
                 var bounds = SwingUtilities.convertRectangle(toolbar.getParent(), toolbar.getBounds(), session.view());
@@ -296,7 +298,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             edt(() -> tool(toolbar, "Move Session Between Windows").doClick(0));
             await(() -> SwingUtilities.getWindowAncestor(session.view()) instanceof DetachedSessionWindow);
             edt(() -> {
-                assertThat(session.terminalPanel.inputMode()).isEqualTo(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL);
+                assertThat(session.terminalPanel().inputMode()).isEqualTo(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL);
                 var window = (DetachedSessionWindow) SwingUtilities.getWindowAncestor(session.view());
                 var root = window.getRootPane();
                 var keys = root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW);
@@ -304,7 +306,7 @@ class SessionWorkspaceToolsAcceptanceTest {
                 root.getActionMap().get(move).actionPerformed(new ActionEvent(root, ActionEvent.ACTION_PERFORMED, ""));
             });
             await(() -> SwingUtilities.getWindowAncestor(session.view()) == app.frame);
-            edt(() -> assertThat(session.terminalPanel.inputMode()).isEqualTo(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
+            edt(() -> assertThat(session.terminalPanel().inputMode()).isEqualTo(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
         }
     }
 
@@ -349,14 +351,14 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(edt(() -> field(recalled, JList.class).getSelectedValue().toString()))
                     .contains("Fixture login", "Application", "Sensitive");
             assertThat(edt(() -> field(recalled, JTextArea.class).getText())).isEmpty();
-            edt(() -> session.terminalPanel.setInputMode(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
+            edt(() -> session.terminalPanel().setInputMode(cz.auderis.audatty.terminal.swing.TerminalInputMode.DISABLE_ALL));
             edt(() -> button(recalled, enter ? "Send + Enter" : "Send"));
             click(recalled, enter ? "Send + Enter" : "Send");
             var unlock = dialog("Unlock Sensitive Text Vault");
             edt(() -> field(unlock, JPasswordField.class).setText("07"));
             click(unlock, "Unlock Vault");
             assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo(enter ? "fixture-replacement\r" : "fixture-replacement");
-            assertThat(session.coordinator.terminalEvidenceAvailable()).isFalse();
+            assertThat(session.coordinator().terminalEvidenceAvailable()).isFalse();
             click(recalled, "Send One-Off Sensitive Text…");
             var oneOff = dialog("Send One-Off Sensitive Text");
             edt(() -> field(oneOff, JPasswordField.class).setText("one-off-value"));
@@ -418,7 +420,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             var login = dialog("SSH Password");
             edt(() -> field(login, JPasswordField.class).setText("fixture-authentication"));
             click(login, "OK");
-            await(() -> app.sessions().anyMatch(session -> session.coordinator.captureInputTarget().getAsBoolean()));
+            await(() -> app.sessions().anyMatch(session -> session.coordinator().captureInputTarget().getAsBoolean()));
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Input Sequences").doClick(0));
             var picker = dialog("Input Sequences");
             assertThat(edt(() -> field(picker, JList.class).getModel().getElementAt(0).toString())).contains("check", "Connection");
@@ -532,7 +534,7 @@ class SessionWorkspaceToolsAcceptanceTest {
 
     private static ActiveSessionNode connected(GuiWorkspaceFixture app) throws Exception {
         app.open("gateway");
-        await(() -> app.sessions().anyMatch(session -> session.coordinator.captureInputTarget().getAsBoolean()));
+        await(() -> app.sessions().anyMatch(session -> session.coordinator().captureInputTarget().getAsBoolean()));
         return edt(() -> app.sessions().findFirst().orElseThrow());
     }
 

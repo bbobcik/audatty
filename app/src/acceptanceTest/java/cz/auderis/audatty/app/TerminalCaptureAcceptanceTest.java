@@ -57,11 +57,11 @@ class TerminalCaptureAcceptanceTest {
             @Override public void close() {}
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(session -> session.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
             var owner = edt(() -> app.factory.windowFor(session));
-            var terminal = session.terminalPanel;
+            var terminal = session.terminalPanel();
             edt(() -> {
                 terminal.acceptOutput("abcdef\r\n123456".getBytes(StandardCharsets.UTF_8));
                 mouse(terminal, MouseEvent.MOUSE_PRESSED, 2, 0, MouseEvent.BUTTON1);

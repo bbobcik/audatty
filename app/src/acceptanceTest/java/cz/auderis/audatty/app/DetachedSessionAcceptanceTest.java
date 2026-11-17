@@ -46,9 +46,9 @@ class DetachedSessionAcceptanceTest {
             };
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var original = edt(() -> app.sessions().findFirst().orElseThrow());
-            var terminal = original.terminalPanel;
+            var terminal = original.terminalPanel();
             edt(() -> terminal.acceptOutput("\u001B[?1049hDetached fixture".getBytes(StandardCharsets.UTF_8)));
             await(terminal::alternateScreen);
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
@@ -59,9 +59,9 @@ class DetachedSessionAcceptanceTest {
             assertThat(opens.get()).isEqualTo(1);
 
             app.open("staging");
-            await(() -> app.sessions().count() == 2 && app.sessions().allMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
-            var staging = edt(() -> app.sessions().filter(n -> n.title.equals("Staging")).findFirst().orElseThrow());
-            await(() -> currentFocus() == staging.terminalPanel);
+            await(() -> app.sessions().count() == 2 && app.sessions().allMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
+            var staging = edt(() -> app.sessions().filter(n -> n.title().equals("Staging")).findFirst().orElseThrow());
+            await(() -> currentFocus() == staging.terminalPanel());
             edt(() -> type('a'));
             await(() -> writes.contains("staging.example.test:a"));
             edt(() -> app.factory.activateSession(original, true));
@@ -80,11 +80,11 @@ class DetachedSessionAcceptanceTest {
 
             edt(() -> {
                 app.frame.toFront();
-                staging.terminalPanel.dispatchEvent(new java.awt.event.MouseEvent(staging.terminalPanel,
+                staging.terminalPanel().dispatchEvent(new java.awt.event.MouseEvent(staging.terminalPanel(),
                         java.awt.event.MouseEvent.MOUSE_PRESSED, System.currentTimeMillis(), 0, 8, 8, 1, false,
                         java.awt.event.MouseEvent.BUTTON1));
             });
-            await(() -> currentFocus() == staging.terminalPanel);
+            await(() -> currentFocus() == staging.terminalPanel());
             edt(() -> type('c'));
             await(() -> writes.contains("staging.example.test:c"));
             assertThat(writes).containsExactly("staging.example.test:a", "gateway.example.test:b", "staging.example.test:c");
@@ -93,13 +93,13 @@ class DetachedSessionAcceptanceTest {
             var committed = edt(() -> children(overview).filter(javax.swing.JList.class::isInstance)
                     .map(javax.swing.JList.class::cast).findFirst().orElseThrow().getSelectedValue());
             assertThat(committed).isInstanceOfSatisfying(cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow.Entry.class,
-                    entry -> assertThat(entry.id()).isEqualTo(staging.id));
+                    entry -> assertThat(entry.id()).isEqualTo(staging.id()));
             app.answer(overview, "Cancel");
             await(() -> !overview.isShowing());
 
             edt(() -> detached.dispatchEvent(new WindowEvent(detached, WindowEvent.WINDOW_CLOSING)));
             await(() -> !detached.isDisplayable() && SwingUtilities.getWindowAncestor(terminal) == app.frame);
-            assertThat(edt(() -> app.factory.findSessionById(original.id).orElseThrow())).isSameAs(original);
+            assertThat(edt(() -> app.factory.findSessionById(original.id()).orElseThrow())).isSameAs(original);
             assertThat(closes.get()).isZero();
             assertThat(opens.get()).isEqualTo(2);
             assertThat(edt(terminal::alternateScreen)).isTrue();
@@ -126,7 +126,7 @@ class DetachedSessionAcceptanceTest {
             @Override public void close() { }
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
             var detached = edt(() -> (JFrame) app.factory.windowFor(session));

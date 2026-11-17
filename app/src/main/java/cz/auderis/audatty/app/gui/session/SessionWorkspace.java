@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
@@ -19,7 +19,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 
 /** Owns the mounted workspace view and the committed session on the EDT. */
-final class SessionWorkspace {
+public final class SessionWorkspace {
     private final WorkspacePanel panel;
     private final RetirementEffects retirementEffects;
     private final WindowEffects windowEffects;
@@ -30,21 +30,21 @@ final class SessionWorkspace {
     private ActiveSessionNode committed;
     private Object owner;
 
-    SessionWorkspace(WorkspacePanel panel) {
+    public SessionWorkspace(WorkspacePanel panel) {
         this(panel, null);
     }
 
-    SessionWorkspace(WorkspacePanel panel, RetirementEffects retirementEffects) {
+    public SessionWorkspace(WorkspacePanel panel, RetirementEffects retirementEffects) {
         this(panel, retirementEffects, null);
     }
 
-    SessionWorkspace(WorkspacePanel panel, RetirementEffects retirementEffects, WindowEffects windowEffects) {
+    public SessionWorkspace(WorkspacePanel panel, RetirementEffects retirementEffects, WindowEffects windowEffects) {
         this.panel = panel;
         this.retirementEffects = retirementEffects;
         this.windowEffects = windowEffects;
     }
 
-    interface RetirementEffects {
+    public interface RetirementEffects {
         void withdraw(ActiveSessionNode session);
         void beforeRetirement(ActiveSessionNode session);
         CompletionStage<Void> close(ActiveSessionNode session);
@@ -52,7 +52,7 @@ final class SessionWorkspace {
         void retirementCompleted(ActiveSessionNode session, Throwable failure);
     }
 
-    interface WindowEffects {
+    public interface WindowEffects {
         boolean acceptsSessions();
         boolean canActivateDocked(boolean requestKeyboardFocus);
         boolean canLeaveEditor();
@@ -70,10 +70,10 @@ final class SessionWorkspace {
         void moveFailed(ActiveSessionNode session, boolean returning);
     }
 
-    Object owner() { return owner; }
-    void owner(Object owner) { this.owner = owner; }
+    public Object owner() { return owner; }
+    public void owner(Object owner) { this.owner = owner; }
 
-    boolean activate(ActiveSessionNode active, boolean requestKeyboardFocus) {
+    public boolean activate(ActiveSessionNode active, boolean requestKeyboardFocus) {
         if (!windowEffects.acceptsSessions() || !contains(active)) return false;
         if (detachedWindow(active).isEmpty()) {
             if (!windowEffects.canActivateDocked(requestKeyboardFocus)) return false;
@@ -86,28 +86,28 @@ final class SessionWorkspace {
         return true;
     }
 
-    void mount(ActiveSessionNode active, boolean requestKeyboardFocus) {
+    public void mount(ActiveSessionNode active, boolean requestKeyboardFocus) {
         windowEffects.prepareMount(active, requestKeyboardFocus);
         owner = active;
         showSession(active);
         windowEffects.mounted(active);
     }
 
-    boolean canMove(ActiveSessionNode active) {
+    public boolean canMove(ActiveSessionNode active) {
         return windowEffects.acceptsSessions() && contains(active)
                 && !active.hasVisibleModalDialog();
     }
 
-    boolean canDock(ActiveSessionNode active, Window window) {
+    public boolean canDock(ActiveSessionNode active, Window window) {
         return canMove(active) && Arrays.stream(window.getOwnedWindows()).noneMatch(Window::isShowing);
     }
 
-    boolean detach(ActiveSessionNode active, WindowPlacement placement, boolean requestKeyboardFocus) {
+    public boolean detach(ActiveSessionNode active, WindowPlacement placement, boolean requestKeyboardFocus) {
         if (!canMove(active) || detachedWindow(active).isPresent()) return false;
         windowEffects.exitFullScreen(active);
         boolean displayed = selectedSession().orElse(null) == active;
         var window = windowEffects.createWindow(active);
-        active.terminalPanel.setViewportResizeSuspended(true);
+        active.terminalPanel().setViewportResizeSuspended(true);
         boolean moved = false;
         try {
             registerDetached(active, window);
@@ -124,7 +124,7 @@ final class SessionWorkspace {
             window.dispose();
         } finally {
             windowEffects.validateMain();
-            active.terminalPanel.setViewportResizeSuspended(false);
+            active.terminalPanel().setViewportResizeSuspended(false);
         }
         if (!moved) {
             windowEffects.moveFailed(active, false);
@@ -138,7 +138,7 @@ final class SessionWorkspace {
         return true;
     }
 
-    boolean reattach(ActiveSessionNode active, boolean requestKeyboardFocus) {
+    public boolean reattach(ActiveSessionNode active, boolean requestKeyboardFocus) {
         var window = detachedWindow(active).orElse(null);
         if (window == null || !canDock(active, window) || !windowEffects.canLeaveEditor() || !canDock(active, window)
                 || detachedWindow(active).orElse(null) != window) return false;
@@ -146,7 +146,7 @@ final class SessionWorkspace {
         var previousView = panel.getComponentCount() == 0 ? null : (JComponent) panel.getComponent(0);
         var previousSession = selectedSession().orElse(null);
         var previousOwner = owner;
-        active.terminalPanel.setViewportResizeSuspended(true);
+        active.terminalPanel().setViewportResizeSuspended(true);
         boolean moved = false;
         try {
             removeDetached(active);
@@ -165,7 +165,7 @@ final class SessionWorkspace {
             window.setVisible(true);
             window.validate();
         } finally {
-            active.terminalPanel.setViewportResizeSuspended(false);
+            active.terminalPanel().setViewportResizeSuspended(false);
         }
         if (!moved) {
             windowEffects.moveFailed(active, true);
@@ -174,39 +174,48 @@ final class SessionWorkspace {
         return activate(active, requestKeyboardFocus);
     }
 
-    void park(ActiveSessionNode active, JFrame window) {
-        active.terminalPanel.setViewportResizeSuspended(true);
+    public void park(ActiveSessionNode active, JFrame window) {
+        active.terminalPanel().setViewportResizeSuspended(true);
         try {
             removeDetached(active);
             window.setContentPane(new javax.swing.JPanel());
             window.dispose();
         } finally {
-            active.terminalPanel.setViewportResizeSuspended(false);
+            active.terminalPanel().setViewportResizeSuspended(false);
         }
     }
 
-    void register(ActiveSessionNode active) {
-        if (live.putIfAbsent(active.id, active) != null) throw new IllegalStateException("Duplicate session ID");
+    public void register(ActiveSessionNode active) {
+        if (live.putIfAbsent(active.id(), active) != null) throw new IllegalStateException("Duplicate session ID");
     }
 
-    Optional<ActiveSessionNode> findSession(String runtimeId) {
+    public Optional<ActiveSessionNode> findSession(String runtimeId) {
         return Optional.ofNullable(live.get(runtimeId == null ? "" : runtimeId.trim()));
     }
 
-    Set<ActiveSessionNode> sessions() {
+    public Set<ActiveSessionNode> sessions() {
         return Set.copyOf(live.values());
     }
 
-    boolean contains(ActiveSessionNode active) {
-        return active != null && live.get(active.id) == active;
+    public boolean contains(ActiveSessionNode active) {
+        return active != null && live.get(active.id()) == active;
     }
 
     List<CompletionStage<Void>> retiring() {
         return List.copyOf(retiring);
     }
 
-    CompletionStage<Void> retire(ActiveSessionNode active) {
-        if (!live.remove(active.id, active)) {
+    public boolean hasPendingRetirements() {
+        return retiring.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone());
+    }
+
+    public CompletableFuture<Void> retirementCompletion() {
+        return CompletableFuture.allOf(retiring.stream().map(CompletionStage::toCompletableFuture)
+                .toArray(CompletableFuture[]::new));
+    }
+
+    public CompletionStage<Void> retire(ActiveSessionNode active) {
+        if (!live.remove(active.id(), active)) {
             return active.retirement == null ? CompletableFuture.completedFuture(null) : active.retirement;
         }
         var cleanup = new CompletableFuture<Void>();
@@ -244,22 +253,22 @@ final class SessionWorkspace {
         return first;
     }
 
-    Optional<ActiveSessionNode> selectedSession() {
+    public Optional<ActiveSessionNode> selectedSession() {
         return Optional.ofNullable(session).filter(active -> !active.isRetiring());
     }
 
-    void showSession(ActiveSessionNode active) {
+    public void showSession(ActiveSessionNode active) {
         if (session != active || !SwingUtilities.isDescendingFrom(active.view(), panel)) {
             session = active;
             panel.showContent(active.view());
         }
     }
 
-    Optional<ActiveSessionNode> committedSession() {
+    public Optional<ActiveSessionNode> committedSession() {
         return Optional.ofNullable(committed).filter(active -> !active.isRetiring());
     }
 
-    boolean isCommitted(ActiveSessionNode active) {
+    public boolean isCommitted(ActiveSessionNode active) {
         return committed == active;
     }
 
@@ -267,21 +276,21 @@ final class SessionWorkspace {
         committed = active;
     }
 
-    void commitSelection(ActiveSessionNode active) {
+    public void commitSelection(ActiveSessionNode active) {
         windowEffects.reveal(active);
         publishSelection(active);
     }
 
-    void publishSelection(ActiveSessionNode active) {
+    public void publishSelection(ActiveSessionNode active) {
         commitSession(active);
         windowEffects.publish(active);
     }
 
-    Optional<DetachedSessionWindow> detachedWindow(ActiveSessionNode active) {
+    public Optional<DetachedSessionWindow> detachedWindow(ActiveSessionNode active) {
         return Optional.ofNullable(detached.get(active));
     }
 
-    Optional<WindowPlacement> detachedPlacement(ActiveSessionNode active) {
+    public Optional<WindowPlacement> detachedPlacement(ActiveSessionNode active) {
         return detachedWindow(active).flatMap(DetachedSessionWindow::placement);
     }
 
@@ -289,16 +298,16 @@ final class SessionWorkspace {
         detached.put(active, window);
     }
 
-    DetachedSessionWindow removeDetached(ActiveSessionNode active) {
+    public DetachedSessionWindow removeDetached(ActiveSessionNode active) {
         return detached.remove(active);
     }
 
-    void showConfiguration(JComponent content) {
+    public void showConfiguration(JComponent content) {
         session = null;
         panel.showContent(content);
     }
 
-    void clear() {
+    public void clear() {
         session = null;
         panel.clearContent();
     }

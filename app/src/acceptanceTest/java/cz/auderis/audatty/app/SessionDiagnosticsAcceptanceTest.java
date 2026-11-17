@@ -71,13 +71,13 @@ class SessionDiagnosticsAcceptanceTest {
             };
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var first = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> {
                 app.frame.toFront();
-                first.terminalPanel.requestFocusInWindow();
+                first.terminalPanel().requestFocusInWindow();
             });
-            await(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == first.terminalPanel);
+            await(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == first.terminalPanel());
             edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
                     .run(AppMcpSessionLifecycleService.Action.OPEN, "gateway", "", () -> true));
             var notification = app.dialog("Gateway #2 · Network Failure");
@@ -85,7 +85,7 @@ class SessionDiagnosticsAcceptanceTest {
                     .findFirst().orElseThrow().getText())).contains("Gateway #2", "Check the profile's host name, DNS")
                     .doesNotContain("private fixture detail");
             assertThat(edt(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner()))
-                    .isSameAs(first.terminalPanel);
+                    .isSameAs(first.terminalPanel());
         }
     }
 }

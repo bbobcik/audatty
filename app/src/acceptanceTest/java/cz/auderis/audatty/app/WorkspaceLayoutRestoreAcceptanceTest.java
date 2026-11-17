@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
@@ -70,9 +72,9 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             app.answer(app.dialog("Restore Workspace Profile"), "Review Connections");
             app.answer(app.dialog("Open Saved Connection"), "Connect");
             app.answer(app.dialog("Workspace Restore Result"), "OK");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
-            var coordinator = session.coordinator;
+            var coordinator = session.coordinator();
             var window = edt(() -> app.factory.windowFor(session));
             assertThat(window).isNotSameAs(app.frame);
             var dialog = edt(() -> {
@@ -91,8 +93,8 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             await(() -> app.factory.windowFor(session) == app.frame);
             assertThat(edt(() -> SwingUtilities.getWindowAncestor(session.view()))).isSameAs(app.frame);
             assertThat(edt(() -> app.sessions().findFirst().orElseThrow())).isSameAs(session);
-            assertThat(session.coordinator).isSameAs(coordinator);
-            assertThat(session.status.connectionState()).isEqualTo(SshConnectionState.CONNECTED);
+            assertThat(session.coordinator()).isSameAs(coordinator);
+            assertThat(session.status().connectionState()).isEqualTo(SshConnectionState.CONNECTED);
             assertThat(calls).hasValue(1);
             assertThat(closes).hasValue(0);
         }
@@ -112,7 +114,7 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             };
         })) {
             app.open("staging");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var previous = edt(() -> app.sessions().findFirst().orElseThrow());
             var layout = new WorkspaceLayout(List.of(
                     new WorkspaceLayout.Slot("logs", "server:internal:gateway", new WindowPlacement("unavailable", 30, 45, 700, 420, false)),
@@ -137,11 +139,11 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             await(() -> connections.size() == 3);
             assertThat(connections).containsExactly("staging.example.test", "gateway.example.test", "gateway.example.test");
             var logs = edt(() -> app.sessions().filter(n -> "logs".equals(n.roleLabel())).findFirst().orElseThrow());
-            await(() -> logs.status.connectionState() == SshConnectionState.CONNECTED);
+            await(() -> logs.status().connectionState() == SshConnectionState.CONNECTED);
             assertThat(edt(() -> app.factory.windowFor(logs))).isNotSameAs(app.frame);
             assertThat(edt(previous.view()::isShowing)).isTrue();
             assertThat(edt(() -> app.sessions().filter(n -> n == previous).count())).isEqualTo(1);
-            assertThat(previous.status.connectionState()).isEqualTo(SshConnectionState.CONNECTED);
+            assertThat(previous.status().connectionState()).isEqualTo(SshConnectionState.CONNECTED);
             assertThat(closes).hasValue(0);
             app.answer(result, "OK");
         }

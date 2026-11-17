@@ -74,11 +74,11 @@ class SessionAppearanceAcceptanceTest {
                 app.frame.setSize(920, 560);
             });
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             var badge = edt(() -> label(session.view(), "PROD"));
             assertThat(edt(() -> badge.getAccessibleContext().getAccessibleName())).isEqualTo("Production");
-            assertThat(edt(() -> session.terminalPanel.preferences().borderColor())).isEqualTo(inherited);
+            assertThat(edt(() -> session.terminalPanel().preferences().borderColor())).isEqualTo(inherited);
             assertThat(edt(() -> session.view().getBorder()))
                     .isInstanceOfSatisfying(LineBorder.class, border -> assertThat(border.getLineColor()).isNotEqualTo(inherited));
             assertThat(edt(() -> app.frame.getRootPane().getVisibleRect().contains(SwingUtilities.convertRectangle(
@@ -90,10 +90,10 @@ class SessionAppearanceAcceptanceTest {
                             && button.getAccessibleContext().getAccessibleDescription().endsWith(" · " + cue)));
             assertThat(edt(() -> children(session.view()).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .anyMatch(label -> label.getToolTipText() != null && label.getToolTipText().contains(host)))).isTrue();
-            edt(() -> session.terminalPanel.acceptOutput("\u001b[31mFixture\u001b[0m".getBytes(StandardCharsets.UTF_8)));
-            await(() -> "F".equals(session.terminalPanel.screen().cellAt(0, 0).text()));
-            var initialGlyph = edt(() -> session.terminalPanel.screen().cellAt(0, 0));
-            var initialGrid = edt(session.terminalPanel::currentTerminalSize);
+            edt(() -> session.terminalPanel().acceptOutput("\u001b[31mFixture\u001b[0m".getBytes(StandardCharsets.UTF_8)));
+            await(() -> "F".equals(session.terminalPanel().screen().cellAt(0, 0).text()));
+            var initialGlyph = edt(() -> session.terminalPanel().screen().cellAt(0, 0));
+            var initialGrid = edt(session.terminalPanel()::currentTerminalSize);
             edt(() -> menuItem(app.frame, "Presentation Mode").doClick(0));
             await(PresentationWindow::isPresenting);
             var mirror = edt(() -> Arrays.stream(Window.getWindows()).filter(Window::isShowing)
@@ -106,9 +106,9 @@ class SessionAppearanceAcceptanceTest {
             app.answer(review, "OK");
             await(() -> "TEST".equals(badge.getText()));
             assertThat(edt(() -> label(mirror, "TEST"))).isNotNull();
-            assertThat(edt(() -> session.terminalPanel.preferences().borderColor())).isEqualTo(inherited);
-            assertThat(edt(session.terminalPanel::currentTerminalSize)).isEqualTo(initialGrid);
-            assertThat(edt(() -> session.terminalPanel.screen().cellAt(0, 0))).isEqualTo(initialGlyph);
+            assertThat(edt(() -> session.terminalPanel().preferences().borderColor())).isEqualTo(inherited);
+            assertThat(edt(session.terminalPanel()::currentTerminalSize)).isEqualTo(initialGrid);
+            assertThat(edt(() -> session.terminalPanel().screen().cellAt(0, 0))).isEqualTo(initialGlyph);
             assertThat(edt(session::toString)).contains("Gateway #1").doesNotContain("TEST");
             edt(() -> {
                 var tree = app.factory.connectionTree;

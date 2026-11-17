@@ -35,13 +35,13 @@ class CommandHistoryAcceptanceTest {
             @Override public void close() { }
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             String longCommand = "printf " + "x".repeat(200);
             String stream = "$ " + marker("B") + longCommand + "\r\n" + marker("C") + "visible output\r\n"
                     + marker("D;130") + "$ " + marker("B") + "cd /tmp\r\n" + marker("C") + marker("D;3");
-            edt(() -> session.terminalPanel.acceptOutput(stream.getBytes(StandardCharsets.UTF_8)));
-            await(() -> session.coordinator.commandRanges().size() == 2);
+            edt(() -> session.terminalPanel().acceptOutput(stream.getBytes(StandardCharsets.UTF_8)));
+            await(() -> session.coordinator().commandRanges().size() == 2);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command History…").doClick(0));
             var history = app.dialog("Command History");
             var table = edt(() -> children(history).filter(CommandHistoryTable.class::isInstance)
@@ -94,7 +94,7 @@ class CommandHistoryAcceptanceTest {
             await(() -> !capture.isShowing());
             app.answer(history, "Show in Terminal");
             await(() -> !history.isShowing());
-            assertThat(edt(session.terminalPanel::selectedText)).isEqualTo("cd /tmp");
+            assertThat(edt(session.terminalPanel()::selectedText)).isEqualTo("cd /tmp");
         }
     }
 
@@ -107,29 +107,29 @@ class CommandHistoryAcceptanceTest {
             @Override public void close() { }
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             var recipient = new cz.auderis.audatty.mcp.api.McpClientIdentity("test agent", true, () -> true);
             var registry = app.factory.mcpSessionRegistry;
             registry.replaceProfiles(java.util.Map.of("gateway",
                     new AppMcpProfileAuthority.Target("internal", "gateway.example.test", 22, "operator",
                             cz.auderis.audatty.settings.McpAccessPreset.CONTROL_AND_PROBES)));
-            registry.register(session.id, "gateway", session.title, "gateway.example.test", 22, "operator");
-            registry.updateTerminalInputTarget(session.id, session.coordinator);
-            assertThat(registry.requestControl(session.id, recipient).granted()).isTrue();
+            registry.register(session.id(), "gateway", session.title(), "gateway.example.test", 22, "operator");
+            registry.updateTerminalInputTarget(session.id(), session.coordinator());
+            assertThat(registry.requestControl(session.id(), recipient).granted()).isTrue();
 
             String stream = marker("B") + "build\r\n" + marker("C") + "selected output\r\n";
-            edt(() -> session.terminalPanel.acceptOutput(stream.getBytes(StandardCharsets.UTF_8)));
-            await(() -> session.coordinator.watchedCommandId() != null);
+            edt(() -> session.terminalPanel().acceptOutput(stream.getBytes(StandardCharsets.UTF_8)));
+            await(() -> session.coordinator().watchedCommandId() != null);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Command History…").doClick(0));
             var runningHistory = app.dialog("Command History");
             app.answer(runningHistory, "Share Running Command Watch…");
-            await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).list(session.id, recipient).size() == 1);
-            String operation = cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).list(session.id, recipient).getFirst();
-            String watch = cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).start(session.id, operation, recipient);
+            await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).list(session.id(), recipient).size() == 1);
+            String operation = cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).list(session.id(), recipient).getFirst();
+            String watch = cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).start(session.id(), operation, recipient);
             edt(() -> runningHistory.dispose());
-            edt(() -> session.terminalPanel.acceptOutput(marker("D;7").getBytes(StandardCharsets.UTF_8)));
-            await(() -> session.coordinator.commandRanges().size() == 1);
+            edt(() -> session.terminalPanel().acceptOutput(marker("D;7").getBytes(StandardCharsets.UTF_8)));
+            await(() -> session.coordinator().commandRanges().size() == 1);
             var event = cz.auderis.audatty.app.mcp.McpFixtureAccess.watches(registry).read(watch, 0, recipient).terminalEvent();
             assertThat(event.kind()).isEqualTo(cz.auderis.audatty.mcp.api.McpWatch.Kind.COMPLETED);
             assertThat(event.evidence().operationId()).isEqualTo(operation);
@@ -142,15 +142,15 @@ class CommandHistoryAcceptanceTest {
             String shown = edt(() -> children(preview).filter(JTextArea.class::isInstance)
                     .map(JTextArea.class::cast).findFirst().orElseThrow().getText());
             assertThat(shown.stripTrailing()).isEqualTo("selected output");
-            assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id, recipient)).isEmpty();
+            assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id(), recipient)).isEmpty();
             app.answer(preview, "OK");
-            await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id, recipient).size() == 1);
-            var reference = cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id, recipient).getFirst();
+            await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id(), recipient).size() == 1);
+            var reference = cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id(), recipient).getFirst();
             assertThat(reference.operationId()).isEqualTo(operation);
             assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).read(reference, recipient).text()).isEqualTo(shown);
             app.answer(history, "Show in Terminal");
             await(() -> !history.isShowing());
-            assertThat(edt(session.terminalPanel::selectedText)).isEqualTo("build");
+            assertThat(edt(session.terminalPanel()::selectedText)).isEqualTo("build");
         }
     }
 

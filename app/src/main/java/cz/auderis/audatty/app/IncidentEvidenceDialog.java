@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
@@ -47,9 +49,9 @@ final class IncidentEvidenceDialog {
 
     static void show(Component owner, ActiveSessionNode session, String profileKey,
                      List<IncidentEvidence.ProbeSummary> probes, Font font) {
-        var coordinator = session.coordinator;
+        var coordinator = session.coordinator();
         var snapshot = coordinator.semanticStateSource().snapshot();
-        var identity = snapshot.identity().filter(value -> value.sessionId().equals(session.id)).orElse(null);
+        var identity = snapshot.identity().filter(value -> value.sessionId().equals(session.id())).orElse(null);
         if (identity == null) {
             message(owner, "Connection context is unavailable for the selected session.");
             return;
@@ -63,7 +65,7 @@ final class IncidentEvidenceDialog {
         boolean allowTerminal = coordinator.terminalEvidenceAvailable();
         if (allowTerminal) {
             choices.add(new Choice("Terminal selection", () -> coordinator.terminalEvidenceAvailable()
-                    ? session.terminalPanel.capture(TerminalPanel.CaptureArea.SELECTION).map(capture ->
+                    ? session.terminalPanel().capture(TerminalPanel.CaptureArea.SELECTION).map(capture ->
                     new IncidentEvidence.Item("Terminal selection", Instant.now(), capture.plainText(true, false)))
                     : Optional.empty()));
             List<CommandRanges.Block> blocks = coordinator.commandRanges().stream()
@@ -74,7 +76,7 @@ final class IncidentEvidenceDialog {
                 String label = "Command %d  •  Exit %s  •  %s".formatted(number,
                         block.exitCode() == null ? "unknown" : block.exitCode(), block.completedAt());
                 choices.add(new Choice(label, () -> coordinator.terminalEvidenceAvailable()
-                        ? IncidentEvidence.command(session.terminalPanel.screen(), block, number) : Optional.empty()));
+                        ? IncidentEvidence.command(session.terminalPanel().screen(), block, number) : Optional.empty()));
             }
         }
         for (var probe : IncidentEvidence.matchingProbes(new IncidentEvidence.Target(profileKey, identity), probes)) {

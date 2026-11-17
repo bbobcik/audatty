@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.session.ShellTimeout;
 import cz.auderis.audatty.app.session.TerminalSessionStatus;
@@ -7,7 +7,6 @@ import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
-import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -25,34 +24,35 @@ import java.util.function.Consumer;
  */
 @Getter
 @Setter(value = AccessLevel.PACKAGE)
-final class ActiveSessionNode {
-    final String id;
-    final long ordinal;
-    final String title;
-    final String presentationTitle;
-    final TerminalPanel terminalPanel;
-    final TerminalSessionCoordinator coordinator;
+public final class ActiveSessionNode {
+    private final String id;
+    private final long ordinal;
+    private final String title;
+    private final String presentationTitle;
+    private final TerminalPanel terminalPanel;
+    private final TerminalSessionCoordinator coordinator;
     private final SessionTerminalView view;
     private String roleLabel = "";
-    volatile TerminalSessionStatus status;
-    boolean pendingConnection;
-    ConnectionNodeKey sequenceProfile;
+    private volatile TerminalSessionStatus status;
+    private boolean pendingConnection;
+    private ConnectionNodeKey sequenceProfile;
+    @Getter(AccessLevel.NONE)
     CompletionStage<Void> retirement;
     boolean retirementFailed;
     @Getter(AccessLevel.NONE)
     private final Set<JDialog> dialogs = new HashSet<>();
-    CommandEditorDialog commandEditor;
-    volatile String remoteTitle = "";
-    ShellTimeout.Warning timeoutWarning;
-    boolean shellHoldAvailable;
-    boolean shellHeld;
-    long armedTmuxPanes;
-    String shellTimeoutDiagnostic = "";
+    private CommandEditorDialog commandEditor;
+    private volatile String remoteTitle = "";
+    private ShellTimeout.Warning timeoutWarning;
+    private boolean shellHoldAvailable;
+    private boolean shellHeld;
+    private long armedTmuxPanes;
+    private String shellTimeoutDiagnostic = "";
     @Getter(AccessLevel.NONE)
     @Setter(AccessLevel.NONE)
     private LiveCommunicationDialog liveCommunicationDialog;
 
-    ActiveSessionNode(String id, long ordinal, String title, String presentationTitle,
+    public ActiveSessionNode(String id, long ordinal, String title, String presentationTitle,
                       TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
         this.id = id;
         this.ordinal = ordinal;
@@ -74,32 +74,32 @@ final class ActiveSessionNode {
         return displayLabel() + (remoteTitle.isBlank() ? "" : " \u2014 " + remoteTitle) + " [" + stateLabel() + "]";
     }
 
-    String stateLabel() {
+    public String stateLabel() {
         return isRetiring() ? retirementFailed ? "CLOSE FAILED" : "CLOSING" : status.connectionState().name();
     }
 
-    String displayLabel() {
+    public String displayLabel() {
         return title + " #" + ordinal + (roleLabel.isBlank() ? "" : " · " + roleLabel);
     }
 
-    String roleLabel() {
+    public String roleLabel() {
         return roleLabel;
     }
 
-    void setRoleLabel(String role) {
+    public void setRoleLabel(String role) {
         roleLabel = role;
         view.setSessionLabel(locationLabel());
     }
 
-    long ordinal() {
+    public long ordinal() {
         return ordinal;
     }
 
-    SessionTerminalView view() {
+    public SessionTerminalView view() {
         return view;
     }
 
-    SessionAppearance appearance() {
+    public SessionAppearance appearance() {
         return switch (coordinator.executionContext().environment()) {
             case PRODUCTION -> new SessionAppearance("PROD", true);
             case TEST -> new SessionAppearance("TEST", false);
@@ -108,60 +108,67 @@ final class ActiveSessionNode {
         };
     }
 
-    String destinationLabel() {
+    public String destinationLabel() {
         return coordinator.semanticStateSource().snapshot().identity()
                 .map(identity -> identity.username() + "@" + identity.remoteHost() + ":" + identity.remotePort())
                 .orElse("");
     }
 
-    String locationLabel() {
+    public String locationLabel() {
         String destination = destinationLabel();
         return displayLabel() + (destination.isBlank() ? "" : " · " + destination);
     }
 
-    String targetLabel() {
+    public String targetLabel() {
         String environment = appearance().environmentText();
         return locationLabel() + (environment.isBlank() ? "" : " · " + environment);
     }
 
-    boolean isRetiring() {
+    public void updateStatus(TerminalSessionStatus value) { status = value; }
+    public void updateRemoteTitle(String value) { remoteTitle = value; }
+    public void setConnectionPending(boolean value) { pendingConnection = value; }
+    public void setSequenceProfile(ConnectionNodeKey value) { sequenceProfile = value; }
+    public void setCommandEditor(CommandEditorDialog value) { commandEditor = value; }
+    public boolean retirementFailed() { return retirementFailed; }
+
+    public boolean isRetiring() {
         return retirement != null;
     }
 
-    void trackDialog(JDialog dialog) { dialogs.add(dialog); }
+    public void trackDialog(JDialog dialog) { dialogs.add(dialog); }
 
-    void untrackDialog(JDialog dialog) { dialogs.remove(dialog); }
+    public void untrackDialog(JDialog dialog) { dialogs.remove(dialog); }
 
-    void forEachDialog(Consumer<JDialog> action) { Set.copyOf(dialogs).forEach(action); }
+    public void forEachDialog(Consumer<JDialog> action) { Set.copyOf(dialogs).forEach(action); }
 
-    boolean hasVisibleModalDialog() {
+    public boolean hasVisibleModalDialog() {
         return dialogs.stream().anyMatch(dialog -> dialog.isShowing() && dialog.isModal());
     }
 
-    void disposeCommunicationDialog() {
+    public void disposeCommunicationDialog() {
         if (liveCommunicationDialog != null) liveCommunicationDialog.dispose();
     }
 
-    LiveCommunicationDialog communicationDialog() { return liveCommunicationDialog; }
+    public LiveCommunicationDialog communicationDialog() { return liveCommunicationDialog; }
 
-    void registerCommunicationDialog(LiveCommunicationDialog dialog) { liveCommunicationDialog = dialog; }
+    public void registerCommunicationDialog(LiveCommunicationDialog dialog) { liveCommunicationDialog = dialog; }
 
-    boolean clearCommunicationDialog(LiveCommunicationDialog expected) {
+    public boolean clearCommunicationDialog(LiveCommunicationDialog expected) {
         if (liveCommunicationDialog != expected) return false;
         liveCommunicationDialog = null;
         return true;
     }
 
-    void updateHoldAvailability(boolean available) {
+    public void updateHoldAvailability(boolean available) {
         if (available != shellHoldAvailable) {
             shellHoldAvailable = available;
             view.refreshTools();
         }
     }
 
-    record TimeoutChanges(boolean changed, boolean holdChanged, boolean protectionChanged, boolean diagnosticChanged) {}
+    public record TimeoutChanges(boolean changed, boolean holdChanged, boolean protectionChanged, boolean diagnosticChanged) {}
 
-    TimeoutChanges updateTimeout(ShellTimeout.Warning warning, long armed, boolean held, String message) {
+    public TimeoutChanges updateTimeout(ShellTimeout.Warning warning, long armed, boolean held, String message) {
         boolean holdChanged = held != shellHeld;
         shellHeld = held;
         boolean protectionChanged = armed != armedTmuxPanes;

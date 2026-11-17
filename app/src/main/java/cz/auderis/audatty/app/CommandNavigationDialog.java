@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
 import cz.auderis.audatty.app.mcp.EvidenceText;
 import cz.auderis.audatty.app.session.CommandRanges;
@@ -50,9 +52,9 @@ final class CommandNavigationDialog {
 
     static void show(Component owner, ActiveSessionNode session, CommandHistorySettings settings,
                      Font font, AppMcpSessionRegistry registry) {
-        var blocks = session.coordinator.commandRanges();
-        var currentAttempt = session.coordinator.captureEvidenceTarget();
-        var table = new CommandHistoryTable(blocks, session.terminalPanel.screen(), currentAttempt, settings,
+        var blocks = session.coordinator().commandRanges();
+        var currentAttempt = session.coordinator().captureEvidenceTarget();
+        var table = new CommandHistoryTable(blocks, session.terminalPanel().screen(), currentAttempt, settings,
                 Clock.systemDefaultZone(), Locale.getDefault(Locale.Category.FORMAT));
         var message = new JLabel(blocks.isEmpty()
                 ? "No command ranges. Enable OSC 133 shell integration or use manual capture."
@@ -69,7 +71,7 @@ final class CommandNavigationDialog {
             boolean hasSelection = table.getSelectedRow() >= 0;
             reveal.setEnabled(hasSelection);
             preview.setEnabled(hasSelection);
-            share.setEnabled(table.getSelectedRowCount() == 1 && registry.evidenceRecipient(session.id) != null);
+            share.setEnabled(table.getSelectedRowCount() == 1 && registry.evidenceRecipient(session.id()) != null);
         });
         reveal.addActionListener(event -> revealCommand(session, currentAttempt, table, reveal, message));
         failures.addActionListener(event -> selectNextFailure(table));
@@ -89,27 +91,27 @@ final class CommandNavigationDialog {
         panel.add(share);
         var watch = new JButton("Share Running Command Watch…");
         watch.addActionListener(event -> {
-            var recipient = registry.evidenceRecipient(session.id);
-            String operation = session.coordinator.watchedCommandId();
+            var recipient = registry.evidenceRecipient(session.id());
+            String operation = session.coordinator().watchedCommandId();
             boolean shared = recipient != null && operation != null && currentAttempt.getAsBoolean()
-                    && registry.shareWatch(session.id, operation, recipient, session.coordinator);
+                    && registry.shareWatch(session.id(), operation, recipient, session.coordinator());
             message.setText(shared ? "Running command watch shared." :
                     OperationDiagnostics.report(LOG, "Share command watch", "WATCH_UNAVAILABLE",
                             "Start a command in this session and give the agent control."));
         });
         panel.add(watch, "wrap");
-        if (session.coordinator.canStartFreshEvidenceCapture()) {
+        if (session.coordinator().canStartFreshEvidenceCapture()) {
             var fresh = new JButton("Start Fresh Evidence Capture…");
-            var originalAttempt = session.coordinator.captureInputTarget();
+            var originalAttempt = session.coordinator().captureInputTarget();
             fresh.addActionListener(event -> {
                 int decision = JOptionPane.showConfirmDialog(owner,
                         "Clear visible terminal content and scrollback for " + session.displayLabel() + "?",
                         "Start Fresh Evidence Capture", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (decision == JOptionPane.OK_OPTION) {
-                    boolean opened = session.coordinator.startFreshEvidenceCapture(originalAttempt);
+                    boolean opened = session.coordinator().startFreshEvidenceCapture(originalAttempt);
                     message.setText(opened ? "Fresh capture is ready. Reopen Command History after the next command."
                             : "The session changed. Check the current connection and try again.");
-                    fresh.setEnabled(!opened && session.coordinator.canStartFreshEvidenceCapture());
+                    fresh.setEnabled(!opened && session.coordinator().canStartFreshEvidenceCapture());
                 }
             });
             panel.add(fresh, "wrap");
@@ -136,8 +138,8 @@ final class CommandNavigationDialog {
             return;
         }
         var block = table.blockAt(table.getSelectedRow());
-        if (CommandRanges.revealMatch(session.terminalPanel.screen(), block)
-                .filter(session.terminalPanel::revealTextMatch).isEmpty()) {
+        if (CommandRanges.revealMatch(session.terminalPanel().screen(), block)
+                .filter(session.terminalPanel()::revealTextMatch).isEmpty()) {
             report(message, Failure.BLOCK_UNAVAILABLE);
             return;
         }
@@ -161,7 +163,7 @@ final class CommandNavigationDialog {
 
     private static void previewCapture(Component owner, ActiveSessionNode session, CommandHistoryTable table, JLabel message,
                                        Font font) {
-        var screen = session.terminalPanel.screen();
+        var screen = session.terminalPanel().screen();
         int[] indices = table.getSelectedRows();
         var choices = new LinkedHashMap<String, TerminalCapture>();
         var rows = new ArrayList<TerminalCapture.Row>();
@@ -213,17 +215,17 @@ final class CommandNavigationDialog {
 
     private static void shareOutput(Component owner, ActiveSessionNode session, CommandRanges.Block block,
                                     BooleanSupplier currentAttempt, AppMcpSessionRegistry registry, JLabel message, Font font) {
-        if (!currentAttempt.getAsBoolean() || !session.coordinator.terminalEvidenceAvailable()) {
+        if (!currentAttempt.getAsBoolean() || !session.coordinator().terminalEvidenceAvailable()) {
             report(message, Failure.BLOCK_UNAVAILABLE);
             return;
         }
-        var recipient = registry.evidenceRecipient(session.id);
+        var recipient = registry.evidenceRecipient(session.id());
         if (recipient == null) {
             message.setText(OperationDiagnostics.report(LOG, "Share command output", "CONTROL_GRANT_REQUIRED",
                     "Give the agent control of this session before sharing command output."));
             return;
         }
-        var capture = CommandRanges.sample(session.terminalPanel.screen(), block.output(), block.end());
+        var capture = CommandRanges.sample(session.terminalPanel().screen(), block.output(), block.end());
         if (block.hasOutput() && capture.isEmpty()) {
             report(message, Failure.BLOCK_UNAVAILABLE);
             return;
@@ -239,14 +241,14 @@ final class CommandNavigationDialog {
         if (decision != JOptionPane.OK_OPTION) {
             return;
         }
-        if (!currentAttempt.getAsBoolean() || registry.evidenceRecipient(session.id) != recipient) {
+        if (!currentAttempt.getAsBoolean() || registry.evidenceRecipient(session.id()) != recipient) {
             report(message, Failure.SESSION_CHANGED);
             return;
         }
-        String operation = session.coordinator.evidenceOperationId(block)
+        String operation = session.coordinator().evidenceOperationId(block)
                 .orElseGet(() -> java.util.UUID.randomUUID().toString());
-        registry.registerEvidence(session.id, operation, recipient, session.coordinator);
-        var ref = new McpCommandEvidence.Ref(session.id, operation, "");
+        registry.registerEvidence(session.id(), operation, recipient, session.coordinator());
+        var ref = new McpCommandEvidence.Ref(session.id(), operation, "");
         boolean shared = registry.approveEvidence(ref, excerpt, recipient, block.exitCode(),
                 excerpt.length() < full.length(), "OSC133_RENDERED_RANGE", "MEDIUM", block.completedAt()).isPresent();
         if (shared) {

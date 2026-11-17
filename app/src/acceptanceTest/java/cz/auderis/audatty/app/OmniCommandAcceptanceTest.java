@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
@@ -46,25 +48,25 @@ class OmniCommandAcceptanceTest {
             edt(() -> app.factory.connectionTree.requestFocusInWindow());
             await(app.factory.connectionTree::isFocusOwner);
             doubleTap(KeyEvent.VK_ESCAPE);
-            await(first.terminalPanel::isFocusOwner);
-            edt(() -> first.terminalPanel.setSpecialKeysSentToServer(true));
+            await(first.terminalPanel()::isFocusOwner);
+            edt(() -> first.terminalPanel().setSpecialKeysSentToServer(true));
             doubleTap(KeyEvent.VK_ESCAPE);
             assertThat(writes).containsExactly("\u001b", "\u001b");
             writes.clear();
 
             edt(() -> {
-                first.terminalPanel.acceptOutput("selected".getBytes(StandardCharsets.UTF_8));
-                long line = first.terminalPanel.screen().scrolledLineCount();
-                assertThat(first.terminalPanel.revealTextMatch(
+                first.terminalPanel().acceptOutput("selected".getBytes(StandardCharsets.UTF_8));
+                long line = first.terminalPanel().screen().scrolledLineCount();
+                assertThat(first.terminalPanel().revealTextMatch(
                         new cz.auderis.audatty.terminal.core.TerminalTextMatch(line, 0, 7))).isTrue();
-                assertThat(first.terminalPanel.selectedText()).isEqualTo("selected");
+                assertThat(first.terminalPanel().selectedText()).isEqualTo("selected");
             });
             tap(KeyEvent.VK_ESCAPE, 0);
             await(() -> writes.size() == 1);
             assertThat(writes).containsExactly("\u001b");
             writes.clear();
             doubleTap(KeyEvent.VK_ESCAPE);
-            await(() -> !first.terminalPanel.hasSelection());
+            await(() -> !first.terminalPanel().hasSelection());
             assertThat(writes).isEmpty();
 
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
@@ -75,18 +77,18 @@ class OmniCommandAcceptanceTest {
             edt(() -> local.requestFocusInWindow());
             await(local::isFocusOwner);
             doubleTap(KeyEvent.VK_ESCAPE);
-            await(first.terminalPanel::isFocusOwner);
+            await(first.terminalPanel()::isFocusOwner);
             doubleTap(KeyEvent.VK_SHIFT);
             var palette = awaitDialog(detached, "Omni-command");
             await(() -> field(palette).isFocusOwner());
             tap(KeyEvent.VK_ESCAPE, 0);
-            await(() -> !palette.isShowing() && first.terminalPanel.isFocusOwner());
+            await(() -> !palette.isShowing() && first.terminalPanel().isFocusOwner());
             assertThat(writes).isEmpty();
 
             app.open("gateway");
             await(() -> ready(app).size() == 2);
             var second = edt(() -> ready(app).getLast());
-            await(second.terminalPanel::isFocusOwner);
+            await(second.terminalPanel()::isFocusOwner);
             doubleTap(KeyEvent.VK_SHIFT);
             var search = app.dialog("Omni-command");
             await(() -> field(search).isFocusOwner());
@@ -98,7 +100,7 @@ class OmniCommandAcceptanceTest {
             assertThat(edt(() -> suggestions(search).getSelectedIndex())).isEqualTo(1);
             tap(KeyEvent.VK_UP, 0);
             tap(KeyEvent.VK_ENTER, 0);
-            await(() -> !search.isShowing() && first.terminalPanel.isFocusOwner());
+            await(() -> !search.isShowing() && first.terminalPanel().isFocusOwner());
             assertThat(writes).isEmpty();
         }
     }
@@ -109,7 +111,7 @@ class OmniCommandAcceptanceTest {
             app.open("gateway");
             await(() -> ready(app).size() == 1);
             var session = edt(() -> ready(app).getFirst());
-            await(session.terminalPanel::isFocusOwner);
+            await(session.terminalPanel()::isFocusOwner);
             edt(() -> {
                 var menu = app.frame.getJMenuBar().getMenu(0);
                 MenuSelectionManager.defaultManager().setSelectedPath(
@@ -164,7 +166,7 @@ class OmniCommandAcceptanceTest {
             app.open("gateway");
             await(() -> ready(app).size() == 1);
             var session = edt(() -> ready(app).getFirst());
-            await(session.terminalPanel::isFocusOwner);
+            await(session.terminalPanel()::isFocusOwner);
             doubleTap(KeyEvent.VK_SHIFT);
             var palette = app.dialog("Omni-command");
             edt(() -> field(palette).setText("+fixt"));
@@ -185,7 +187,7 @@ class OmniCommandAcceptanceTest {
                 await(() -> attempts.get() == 2 && ready(app).contains(session));
             }
             if (send == Send.INVALIDATED_WHILE_QUEUED) {
-                assertThat(edt(() -> session.coordinator.submitEditorText("block fixture", false))).isTrue();
+                assertThat(edt(() -> session.coordinator().submitEditorText("block fixture", false))).isTrue();
                 assertThat(writerBlocked.await(5, TimeUnit.SECONDS)).isTrue();
             }
             edt(() -> children(unlock).filter(JPasswordField.class::isInstance).map(JPasswordField.class::cast)
@@ -196,12 +198,12 @@ class OmniCommandAcceptanceTest {
                 assertThat(writes).isEmpty();
             } else if (send == Send.INVALIDATED_WHILE_QUEUED) {
                 await(() -> !unlock.isShowing() && guidanceShown(palette, "Sending sensitive snippet"));
-                edt(() -> session.coordinator.setEnvironment(ExecutionContext.Environment.TEST));
+                edt(() -> session.coordinator().setEnvironment(ExecutionContext.Environment.TEST));
                 releaseWriter.countDown();
                 await(() -> guidanceShown(palette, "The send did not complete"));
                 assertThat(writes).containsExactly("block fixture");
             } else {
-                await(() -> !palette.isShowing() && session.terminalPanel.isFocusOwner());
+                await(() -> !palette.isShowing() && session.terminalPanel().isFocusOwner());
                 assertThat(writes).containsExactly(send == Send.TEXT ? "example value" : "example value\r");
             }
         } finally {
@@ -258,7 +260,7 @@ class OmniCommandAcceptanceTest {
     }
 
     private static List<ActiveSessionNode> ready(GuiWorkspaceFixture app) {
-        return app.sessions().filter(session -> session.status.connectionState() == SshConnectionState.CONNECTED)
+        return app.sessions().filter(session -> session.status().connectionState() == SshConnectionState.CONNECTED)
                 .sorted(Comparator.comparingLong(ActiveSessionNode::ordinal)).toList();
     }
 

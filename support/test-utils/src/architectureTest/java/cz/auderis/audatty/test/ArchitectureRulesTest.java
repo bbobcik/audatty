@@ -23,7 +23,7 @@ class ArchitectureRulesTest {
         String app = "cz.auderis.audatty.app.";
         String ssh = "cz.auderis.audatty.ssh.";
         return Stream.of(
-            org.junit.jupiter.params.provider.Arguments.of(":app", app + "SwingSessionLifecycleDelegate$Inner", app + "MainWindowFactory$Inner"),
+            org.junit.jupiter.params.provider.Arguments.of(":app", app + "gui.session.SwingSessionLifecycleDelegate$Inner", app + "MainWindowFactory$Inner"),
             org.junit.jupiter.params.provider.Arguments.of(":app", app + "config.Example$Inner", app + "gui.config.Example$Inner"),
             org.junit.jupiter.params.provider.Arguments.of(":app", app + "gui.config.Example$Inner", app + "InputSequenceCatalogEditor$Inner"),
             org.junit.jupiter.params.provider.Arguments.of(":app", app + "logging.Example$Inner", app + "ApplicationPaths$Inner"),
@@ -56,7 +56,7 @@ class ArchitectureRulesTest {
             new ClassEdge(":app", app + "config.Example", ":app", app + "gui.config.extra.Example"),
             new ClassEdge(":app", app + "gui.config.Example", ":app", app + "other.InputSequenceCatalogEditor"),
             new ClassEdge(":app", app + "logging.Example", ":app", app + "other.ApplicationPaths"),
-            new ClassEdge(":app", app + "SwingSessionLifecycleDelegateExtra", ":app", app + "MainWindowFactory")
+            new ClassEdge(":app", app + "gui.session.SwingSessionLifecycleDelegateExtra", ":app", app + "MainWindowFactory")
         );
         assertThat(new ArchitectureRules().check(Set.of(), nearby)).isEmpty();
     }

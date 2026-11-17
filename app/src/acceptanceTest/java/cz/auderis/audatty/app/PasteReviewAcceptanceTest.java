@@ -48,9 +48,9 @@ class PasteReviewAcceptanceTest {
         })) {
             app.useFixturePublicKey("gateway");
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(session -> session.coordinator.captureInputTarget().getAsBoolean()));
+            await(() -> app.sessions().anyMatch(session -> session.coordinator().captureInputTarget().getAsBoolean()));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
-            edt(() -> session.terminalPanel.screen().setBracketedPaste(true));
+            edt(() -> session.terminalPanel().screen().setBracketedPaste(true));
             if (outcome == Outcome.CANCEL_FULLSCREEN) {
                 edt(() -> menuItem(app.frame, "Terminal Full Screen").doClick(0));
                 await(() -> app.factory.windowFor(session) instanceof JDialog);
@@ -58,7 +58,7 @@ class PasteReviewAcceptanceTest {
             var owner = edt(() -> app.factory.windowFor(session));
             var completed = new java.util.concurrent.atomic.AtomicBoolean();
             SwingUtilities.invokeLater(() -> {
-                session.coordinator.replayInputSequence("original\r\nsecond", true, () -> true);
+                session.coordinator().replayInputSequence("original\r\nsecond", true, () -> true);
                 completed.set(true);
             });
             var review = dialog("Review Paste");
@@ -85,12 +85,12 @@ class PasteReviewAcceptanceTest {
             if (outcome == Outcome.LINE_BY_LINE) choose(review, "Paste Line by Line");
             if (outcome == Outcome.DENY) {
                 await(() -> button(review, "Paste").isEnabled());
-                edt(() -> session.terminalPanel.setPastePolicyEvaluator(context ->
+                edt(() -> session.terminalPanel().setPastePolicyEvaluator(context ->
                         TerminalPastePolicyDecision.deny("fixture.policy.deny", List.of())));
             }
             if (outcome == Outcome.RECONNECT) {
                 edt(() -> app.factory.reconnectSession(session, () -> true));
-                await(() -> attempts.get() == 2 && session.status.connectionState() == SshConnectionState.CONNECTED);
+                await(() -> attempts.get() == 2 && session.status().connectionState() == SshConnectionState.CONNECTED);
             }
             if (outcome == Outcome.OPEN_EDITOR) {
                 choose(review, "Open in Command Editor");

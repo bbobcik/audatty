@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.InputTargetControl;
+
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
 import cz.auderis.audatty.settings.ScopedInputSequences;
@@ -37,14 +39,14 @@ class InputSequenceDraftAcceptanceTest {
         var writes = new ConcurrentLinkedQueue<String>();
         try (var app = fixture(writes)) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var originalSettings = Files.readAllBytes(app.settingsFile);
             var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
             assertThat(edt(() -> children(dialog).anyMatch(SnippetEditor.class::isInstance))).isTrue();
             boolean enter = decision.equals("Send + Enter");
             edt(() -> {
                 text(dialog).setText("draft fixture");
-                if (enter) app.sessions().findFirst().orElseThrow().terminalPanel.screen().setBracketedPaste(true);
+                if (enter) app.sessions().findFirst().orElseThrow().terminalPanel().screen().setBracketedPaste(true);
                 button(dialog, enter ? "Send + Enter" : "Send");
             });
             SwingUtilities.invokeLater(() -> button(dialog, enter ? "Send + Enter" : "Send").doClick(0));
@@ -68,7 +70,7 @@ class InputSequenceDraftAcceptanceTest {
     void shouldPreserveEditsWhenSwitchingRows() throws Exception {
         try (var app = fixture(new ConcurrentLinkedQueue<>())) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
             edt(() -> {
                 var rows = children(dialog).filter(JList.class::isInstance).map(JList.class::cast).findFirst().orElseThrow();
@@ -91,7 +93,7 @@ class InputSequenceDraftAcceptanceTest {
         try (var app = fixture(writes, attempts)) {
             app.useFixturePublicKey("gateway");
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             var originalSettings = Files.readAllBytes(app.settingsFile);
             var catalog = new java.util.concurrent.atomic.AtomicReference<>(defaultCatalog());
@@ -112,7 +114,7 @@ class InputSequenceDraftAcceptanceTest {
                 assertThat(edt(() -> text(review).getText())).contains("printf %s fixture", "gateway.example.test");
                 if (interruption == ReplayInterruption.RECONNECTED) {
                     edt(() -> app.factory.reconnectSession(session, () -> true));
-                    await(() -> attempts.get() == 2 && session.status.connectionState() == SshConnectionState.CONNECTED);
+                    await(() -> attempts.get() == 2 && session.status().connectionState() == SshConnectionState.CONNECTED);
                 }
                 if (interruption == ReplayInterruption.REPLACED_SEQUENCE) {
                     catalog.set(List.of(choice("new", "First", "another winning definition")));
@@ -155,7 +157,7 @@ class InputSequenceDraftAcceptanceTest {
 
     private InputSequenceDialog open(GuiWorkspaceFixture app, java.util.function.Supplier<List<InputSequenceDialog.Choice>> catalog) {
         var dialog = new InputSequenceDialog(app.frame,
-                new InputTargetControl(() -> app.sessions().filter(node -> node.title.equals("Gateway")).findFirst()),
+                new InputTargetControl(() -> app.sessions().filter(node -> node.title().equals("Gateway")).findFirst()),
                 ignored -> catalog.get(), new SensitiveTextVault(home.resolve("fixture-vault")), (session, entry, current) -> {});
         dialog.showDialog();
         return dialog;

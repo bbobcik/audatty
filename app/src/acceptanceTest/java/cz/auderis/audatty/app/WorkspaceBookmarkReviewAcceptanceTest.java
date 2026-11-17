@@ -43,7 +43,7 @@ class WorkspaceBookmarkReviewAcceptanceTest {
             byte[] before = Files.readAllBytes(file);
 
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(session -> session.status().connectionState() == SshConnectionState.CONNECTED));
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Save Workspace…").doClick(0));
             enterName(app, "Operations");
 

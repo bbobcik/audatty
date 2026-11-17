@@ -63,9 +63,9 @@ class CompactWorkspaceAcceptanceTest {
             LocalEnvironmentSettings.write("server:internal:gateway", ExecutionContext.Environment.PRODUCTION);
             edt(() -> app.frame.setSize(920, 560));
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
-            assertThat(edt(() -> session.terminalPanel.getVisibleRect().width)).isGreaterThanOrEqualTo(600);
+            assertThat(edt(() -> session.terminalPanel().getVisibleRect().width)).isGreaterThanOrEqualTo(600);
 
             var connections = edt(() -> buttons(app.frame).filter(button ->
                     "Connection Manager".equals(button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow());
@@ -77,7 +77,7 @@ class CompactWorkspaceAcceptanceTest {
 
             edt(() -> menuItem(app.frame, "Compact Mode").doClick(0));
             await(() -> !app.factory.connectionTree.isShowing()
-                    && session.terminalPanel.getVisibleRect().width >= app.frame.getContentPane().getWidth() * 9 / 10);
+                    && session.terminalPanel().getVisibleRect().width >= app.frame.getContentPane().getWidth() * 9 / 10);
             edt(() -> app.frame.setSize(640, 420));
             await(() -> app.frame.getWidth() == 640);
             edt(() -> {
@@ -101,7 +101,7 @@ class CompactWorkspaceAcceptanceTest {
             @Override public void close() {}
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Settings…").doClick(0));
             var dialog = app.dialog("Settings");
@@ -127,7 +127,7 @@ class CompactWorkspaceAcceptanceTest {
             var saved = new ApplicationSettingsStore(app.settingsFile, new cz.auderis.audatty.settings.SettingsJsonMapper()).load();
             assertThat(saved.terminalPreferences().theme()).isEqualTo(TerminalThemeName.LIGHT);
             assertThat(saved.terminalPreferences().padding()).isEqualTo(12);
-            assertThat(edt(() -> session.terminalPanel.preferences().padding())).isEqualTo(12);
+            assertThat(edt(() -> session.terminalPanel().preferences().padding())).isEqualTo(12);
             assertThat(saved.uiLayoutSettings().chromeVisibility().manager()).isFalse();
             assertThat(saved.uiLayoutSettings().chromeVisibility().detailedStatus()).isFalse();
             assertThat(saved.uiLayoutSettings().rememberConnectionTreeExpansion()).isTrue();

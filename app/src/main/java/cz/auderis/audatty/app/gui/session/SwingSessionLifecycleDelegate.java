@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import lombok.AccessLevel;
@@ -8,8 +8,8 @@ import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
 
 /** Runs authorized lifecycle work on the Swing event thread. */
-@RequiredArgsConstructor(access = AccessLevel.PACKAGE)
-final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleService.Delegate {
+@RequiredArgsConstructor
+public final class SwingSessionLifecycleDelegate implements AppMcpSessionLifecycleService.Delegate {
 
     private final SessionWorkspace workspace;
     private final BooleanSupplier acceptsSessions;

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.app.mcp.AppMcpSessionLifecycleService;
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.ssh.SshConnectionState;
@@ -46,24 +48,24 @@ class SessionFocusAcceptanceTest {
             edt(() -> {
                 app.frame.toFront();
                 app.factory.connectionTree.requestFocusInWindow();
-                session.coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(
+                session.coordinator().setShellTimeoutSettings(new ShellTimeoutSettings(
                         ShellTimeoutSettings.Source.FROM_SHELL, 0, 9,
                         ShellTimeoutSettings.Hold.WHEN_UNATTENDED, 900, "default", false, false));
             });
             await(() -> focusOwner() == app.factory.connectionTree);
             edt(() -> reportShellTimeout(session, "prompt;-;-;bash;1;10;900;default"));
-            await(() -> session.timeoutWarning != null);
+            await(() -> session.timeoutWarning() != null);
             edt(() -> assertTimeoutIndicator(app, session, cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ARMED,
                     "Automatic hold armed"));
             if (returned == ReturnToTerminal.EXPLICIT_ACTIVATION) {
                 edt(() -> app.factory.activateSession(session, true));
             } else {
-                edt(() -> { session.terminalPanel.requestFocusInWindow(); });
+                edt(() -> { session.terminalPanel().requestFocusInWindow(); });
             }
-            await(() -> focusOwner() == session.terminalPanel);
+            await(() -> focusOwner() == session.terminalPanel());
             if (returned == ReturnToTerminal.MOUSE_ACTIVITY) {
                 edt(() -> {
-                    var terminal = session.terminalPanel;
+                    var terminal = session.terminalPanel();
                     terminal.dispatchEvent(new MouseEvent(terminal, MouseEvent.MOUSE_MOVED,
                             System.currentTimeMillis(), 0, 15, 15, 0, false));
                     clickWithMouse(terminal);
@@ -75,8 +77,8 @@ class SessionFocusAcceptanceTest {
                 await(() -> timeoutLabel(session).getIcon() == cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ACKNOWLEDGED);
                 edt(() -> assertTimeoutIndicator(app, session, cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ACKNOWLEDGED,
                         "Warning acknowledged by keyboard input"));
-                await(() -> session.timeoutWarning != null && "00:05".equals(session.timeoutWarning.text()));
-                assertThat(edt(session.coordinator::canHoldShell)).isTrue();
+                await(() -> session.timeoutWarning() != null && "00:05".equals(session.timeoutWarning().text()));
+                assertThat(edt(session.coordinator()::canHoldShell)).isTrue();
                 assertThat(writes).doesNotContain("1:\u001b[983~");
             } else {
                 await(() -> writes.contains("1:\u001b[983~"));
@@ -100,7 +102,7 @@ class SessionFocusAcceptanceTest {
                 return buttons(session.view()).filter(button -> "Hold Shell".equals(
                         button.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
             });
-            await(() -> hold.isShowing() && hold.isEnabled() && session.terminalPanel.isFocusOwner());
+            await(() -> hold.isShowing() && hold.isEnabled() && session.terminalPanel().isFocusOwner());
             if (activateByKeyboard) {
                 edt(() -> hold.requestFocusInWindow());
                 await(hold::isFocusOwner);
@@ -118,7 +120,7 @@ class SessionFocusAcceptanceTest {
                 reportShellTimeout(session, "leave;-;-;bash;1");
                 reportShellTimeout(session, "started;-;-;bash;1");
             });
-            await(() -> !hold.isEnabled() && focusOwner() == session.terminalPanel);
+            await(() -> !hold.isEnabled() && focusOwner() == session.terminalPanel());
             await(() -> sessionRow(app, session).getAccessibleContext().getAccessibleName().contains("Shell held"));
             assertThat(edt(() -> sessionRow(app, session).getIcon())).isInstanceOfSatisfying(NodeIcon.class,
                     icon -> assertThat(icon.kind().name()).isEqualTo("SESSION_HELD"));
@@ -145,7 +147,7 @@ class SessionFocusAcceptanceTest {
             edt(() -> {
                 app.frame.toFront();
                 app.factory.activateSession(first, true);
-                second.terminalPanel.setSpecialKeysSentToServer(true);
+                second.terminalPanel().setSpecialKeysSentToServer(true);
                 app.factory.connectionTree.requestFocusInWindow();
             });
             await(() -> focusOwner() == app.factory.connectionTree);
@@ -158,7 +160,7 @@ class SessionFocusAcceptanceTest {
             assertThat(edt(() -> cue(first, "Keyboard input elsewhere"))).isTrue();
             assertThat(writes).isEmpty();
             press(KeyEvent.VK_ENTER, 0);
-            await(() -> focusOwner() == second.terminalPanel && cue(second, "Keyboard input"));
+            await(() -> focusOwner() == second.terminalPanel() && cue(second, "Keyboard input"));
             edt(() -> sendKey(KeyEvent.KEY_TYPED, KeyEvent.VK_UNDEFINED, 0, 'x'));
             await(() -> writes.contains("2:x"));
             press(KeyEvent.VK_L, KeyEvent.CTRL_DOWN_MASK | KeyEvent.SHIFT_DOWN_MASK);
@@ -197,7 +199,7 @@ class SessionFocusAcceptanceTest {
             assertThat(edt(() -> first.view().isShowing())).isTrue();
             assertThat(edt(SessionFocusAcceptanceTest::focusOwner)).isSameAs(app.factory.connectionTree);
             edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
-                    .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id, () -> true));
+                    .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id(), () -> true));
             assertThat(edt(() -> second.view().isShowing())).isTrue();
             assertThat(edt(SessionFocusAcceptanceTest::focusOwner)).isSameAs(app.factory.connectionTree);
         } finally {
@@ -219,9 +221,9 @@ class SessionFocusAcceptanceTest {
                 menuItem(app.frame, "Compact Mode").doClick(0);
                 app.factory.activateSession(first, true);
             });
-            await(() -> !app.factory.connectionTree.isShowing() && focusOwner() == first.terminalPanel);
+            await(() -> !app.factory.connectionTree.isShowing() && focusOwner() == first.terminalPanel());
             edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
-                    .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id, () -> true));
+                    .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id(), () -> true));
             await(() -> second.view().isShowing()
                     && focusOwner() instanceof cz.auderis.audatty.app.gui.shell.WorkspacePanel);
             assertThat(edt(() -> cue(second, "Keyboard input elsewhere"))).isTrue();
@@ -275,7 +277,7 @@ class SessionFocusAcceptanceTest {
     }
 
     private static List<ActiveSessionNode> ready(GuiWorkspaceFixture app) {
-        return app.sessions().filter(session -> session.status.connectionState() == SshConnectionState.CONNECTED)
+        return app.sessions().filter(session -> session.status().connectionState() == SshConnectionState.CONNECTED)
                 .sorted(Comparator.comparingLong(ActiveSessionNode::ordinal)).toList();
     }
 
@@ -304,7 +306,7 @@ class SessionFocusAcceptanceTest {
     }
 
     private static void reportShellTimeout(ActiveSessionNode session, String payload) {
-        session.terminalPanel.acceptOutput(("\u001b]8247;audatty-timeout;1;" + payload + "\u0007")
+        session.terminalPanel().acceptOutput(("\u001b]8247;audatty-timeout;1;" + payload + "\u0007")
                 .getBytes(StandardCharsets.US_ASCII));
     }
 

@@ -1,5 +1,7 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -40,11 +42,11 @@ class SessionOverviewAcceptanceTest {
                 }
             });
             await(() -> app.sessions().count() == count && app.sessions().allMatch(
-                    session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+                    session -> session.status().connectionState() == SshConnectionState.CONNECTED));
             var original = edt(() -> app.sessions().min(Comparator.comparingLong(ActiveSessionNode::ordinal)).orElseThrow());
             var last = edt(() -> app.sessions().max(Comparator.comparingLong(ActiveSessionNode::ordinal)).orElseThrow());
-            edt(() -> last.terminalPanel.acceptOutput("\u001B[?1049hDashboard fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
-            await(() -> last.terminalPanel.screen().alternateScreen());
+            edt(() -> last.terminalPanel().acceptOutput("\u001B[?1049hDashboard fixture".getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            await(() -> last.terminalPanel().screen().alternateScreen());
             int beforeUserResize = resizes.get();
             edt(() -> app.frame.setSize(1210, 810));
             await(() -> resizes.get() > beforeUserResize);
@@ -95,9 +97,9 @@ class SessionOverviewAcceptanceTest {
             app.open("gateway");
             edt(() -> app.factory.openSession(app.frame, app.profile("staging"), () -> true, false));
             await(() -> app.sessions().count() == 2 && app.sessions().allMatch(
-                    session -> session.status.connectionState() == SshConnectionState.CONNECTED));
-            var original = edt(() -> app.sessions().filter(session -> session.title.equals("Gateway")).findFirst().orElseThrow());
-            var candidate = edt(() -> app.sessions().filter(session -> session.title.equals("Staging")).findFirst().orElseThrow());
+                    session -> session.status().connectionState() == SshConnectionState.CONNECTED));
+            var original = edt(() -> app.sessions().filter(session -> session.title().equals("Gateway")).findFirst().orElseThrow());
+            var candidate = edt(() -> app.sessions().filter(session -> session.title().equals("Staging")).findFirst().orElseThrow());
             int beforeResize = resizes.get();
             edt(() -> app.frame.setSize(1210, 810));
             await(() -> resizes.get() > beforeResize);
@@ -106,12 +108,12 @@ class SessionOverviewAcceptanceTest {
             var list = edt(() -> list(overview));
             int resizeBaseline = resizes.get();
             edt(() -> list.setSelectedIndex(1));
-            assertThat(edt(() -> selectedId(list))).isEqualTo(candidate.id);
+            assertThat(edt(() -> selectedId(list))).isEqualTo(candidate.id());
 
             if (reconnect) {
                 edt(() -> app.factory.reconnectSession(candidate, () -> true));
-                await(() -> attempts.get() == 3 && candidate.status.connectionState() == SshConnectionState.CONNECTED);
-                assertThat(edt(() -> selectedId(list))).isEqualTo(candidate.id);
+                await(() -> attempts.get() == 3 && candidate.status().connectionState() == SshConnectionState.CONNECTED);
+                assertThat(edt(() -> selectedId(list))).isEqualTo(candidate.id());
                 assertThat(edt(() -> list.getModel().getSize())).isEqualTo(2);
             } else {
                 edt(() -> app.factory.closeSession(candidate));
@@ -129,7 +131,7 @@ class SessionOverviewAcceptanceTest {
             assertThat(resizes.get()).isEqualTo(resizeBaseline);
             openOverview(app);
             await(overview::isShowing);
-            assertThat(edt(() -> selectedId(list))).isEqualTo(original.id);
+            assertThat(edt(() -> selectedId(list))).isEqualTo(original.id());
             app.answer(overview, "Cancel");
         }
     }

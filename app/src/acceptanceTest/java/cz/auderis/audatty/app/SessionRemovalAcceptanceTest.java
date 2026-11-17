@@ -51,22 +51,22 @@ class SessionRemovalAcceptanceTest {
             };
         })) {
             app.open("gateway");
-            await(() -> app.sessions().count() == 1 && app.sessions().allMatch(s -> s.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().count() == 1 && app.sessions().allMatch(s -> s.status().connectionState() == SshConnectionState.CONNECTED));
             var first = edt(() -> app.sessions().findFirst().orElseThrow());
             app.open("gateway");
-            await(() -> app.sessions().count() == 2 && app.sessions().allMatch(s -> s.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().count() == 2 && app.sessions().allMatch(s -> s.status().connectionState() == SshConnectionState.CONNECTED));
             var second = edt(() -> app.sessions().filter(s -> s != first).findFirst().orElseThrow());
             edt(() -> {
                 app.factory.closeSession(first);
                 if (selectFailedRow) app.factory.connectionTree.setSelectionPath(new TreePath(app.factory.findNode(first).getPath()));
             });
             release.countDown();
-            await(() -> first.retirementFailed);
+            await(first::retirementFailed);
             edt(() -> {
                 assertThat(app.factory.findNode(first)).isNotNull();
                 assertThat(first.stateLabel()).isEqualTo("CLOSE FAILED");
-                assertThat(app.factory.findSessionById(first.id)).isEmpty();
-                assertThat(app.factory.findSessionById(second.id)).containsSame(second);
+                assertThat(app.factory.findSessionById(first.id())).isEmpty();
+                assertThat(app.factory.findSessionById(second.id())).containsSame(second);
                 assertThat(second.view().isShowing()).isTrue();
                 assertThat(app.factory.connectionTree.getLastSelectedPathComponent())
                         .isSameAs(app.factory.findNode(selectFailedRow ? first : second));
@@ -74,7 +74,7 @@ class SessionRemovalAcceptanceTest {
                 if (selectFailedRow) assertThat(labels).contains("The session could not finish closing. Check the application log before exiting.");
                 else assertThat(labels).doesNotContain("The session could not finish closing. Check the application log before exiting.");
                 assertThat(messages.list).extracting(ILoggingEvent::getFormattedMessage)
-                        .anyMatch(message -> message.contains("SESSION_CLEANUP_FAILED") && message.contains(first.id));
+                        .anyMatch(message -> message.contains("SESSION_CLEANUP_FAILED") && message.contains(first.id()));
             });
         } finally {
             release.countDown();
@@ -92,8 +92,8 @@ class SessionRemovalAcceptanceTest {
             app.open("gateway");
             app.open("staging");
             await(() -> app.sessions().count() == 2
-                    && app.sessions().allMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
-            var gateway = edt(() -> app.sessions().filter(node -> node.title.equals("Gateway")).findFirst().orElseThrow());
+                    && app.sessions().allMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
+            var gateway = edt(() -> app.sessions().filter(node -> node.title().equals("Gateway")).findFirst().orElseThrow());
             edt(() -> app.factory.connectionTree.setSelectionPath(new TreePath(app.factory.findNode(gateway).getPath())));
             app.clickLater("Close Session…");
             app.answer(app.dialog("Close Session"), "Yes");
@@ -114,7 +114,7 @@ class SessionRemovalAcceptanceTest {
         try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) ->
                 session(parameters.host(), closed, new CountDownLatch(0)))) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(node -> node.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
             byte[] before = Files.readAllBytes(app.settingsFile);
             var profile = edt(() -> app.profile("gateway"));
             app.select(profile);
@@ -139,7 +139,7 @@ class SessionRemovalAcceptanceTest {
             app.open("gateway");
             app.open("staging");
             await(() -> app.sessions().count() == 3 && app.sessions().allMatch(node ->
-                    node.status.connectionState() == SshConnectionState.CONNECTED));
+                    node.status().connectionState() == SshConnectionState.CONNECTED));
             var profile = edt(() -> app.profile("gateway"));
             var path = app.settingsFile;
             if (writeFails) Files.writeString(path, "{");
@@ -158,7 +158,7 @@ class SessionRemovalAcceptanceTest {
             } else {
                 await(() -> app.factory.findNode(profile) == null && app.sessions().count() == 1);
                 assertThat(closed).containsExactly("gateway.example.test", "gateway.example.test");
-                assertThat(edt(() -> app.sessions().findFirst().orElseThrow().title)).isEqualTo("Staging");
+                assertThat(edt(() -> app.sessions().findFirst().orElseThrow().title())).isEqualTo("Staging");
                 assertThat(Files.readString(path)).doesNotContain("gateway.example.test");
             }
         }

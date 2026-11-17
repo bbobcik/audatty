@@ -50,7 +50,7 @@ class WindowPositionRecoveryAcceptanceTest {
             @Override public void close() { closes.incrementAndGet(); }
         })) {
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(session -> session.status().connectionState() == SshConnectionState.CONNECTED));
             var original = edt(() -> app.sessions().findFirst().orElseThrow());
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Capture Terminal…").doClick(0));
             var first = app.dialog("Capture Terminal");
@@ -77,7 +77,7 @@ class WindowPositionRecoveryAcceptanceTest {
                 });
                 await(() -> restored.getX() < 25000 && restored.getY() < 25000);
                 assertThat(edt(() -> app.sessions().findFirst().orElseThrow())).isSameAs(original);
-                assertThat(original.status.connectionState()).isEqualTo(SshConnectionState.CONNECTED);
+                assertThat(original.status().connectionState()).isEqualTo(SshConnectionState.CONNECTED);
                 assertThat(closes).hasValue(0);
             } finally {
                 app.answer(restored, "Cancel");

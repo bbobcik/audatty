@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
 import cz.auderis.audatty.app.session.CommandRanges;
 import cz.auderis.audatty.terminal.core.TerminalTextMatch;
@@ -27,7 +27,7 @@ import java.util.function.Predicate;
 import java.util.function.Supplier;
 
 /** Searches the retained portions of active terminals without retaining a transcript. */
-final class SessionSearchDialog {
+public final class SessionSearchDialog {
     private static final int MAX_SESSIONS = 32;
     private static final int MAX_LINES = 1_000;
     private static final int MAX_MATCHES = 200;
@@ -57,7 +57,7 @@ final class SessionSearchDialog {
 
     private SessionSearchDialog() { }
 
-    static void show(JFrame owner, Supplier<Collection<ActiveSessionNode>> visibleSessions, Predicate<ActiveSessionNode> activate) {
+    public static void show(JFrame owner, Supplier<Collection<ActiveSessionNode>> visibleSessions, Predicate<ActiveSessionNode> activate) {
         var dialog = new JDialog(owner, "Find Across Sessions", false);
         var query = new JTextField(26);
         query.getAccessibleContext().setAccessibleName("Search term");
@@ -106,12 +106,12 @@ final class SessionSearchDialog {
                 status.setText("The session could not be activated. Check the current workspace.");
                 return;
             }
-            var window = SwingUtilities.getWindowAncestor(match.session().terminalPanel);
+            var window = SwingUtilities.getWindowAncestor(match.session().terminalPanel());
             if (window != null) window.validate();
             SwingUtilities.invokeLater(() -> {
-                if (!dialog.isShowing() || !criteria.get().equals(reviewed) || !match.session().terminalPanel.isShowing()) return;
+                if (!dialog.isShowing() || !criteria.get().equals(reviewed) || !match.session().terminalPanel().isShowing()) return;
                 if (match.position() != null && (!isRetained(match, reviewed)
-                        || !match.session().terminalPanel.revealTextMatch(match.position()))) {
+                        || !match.session().terminalPanel().revealTextMatch(match.position()))) {
                     status.setText("The location is no longer retained. Search again.");
                     return;
                 }
@@ -157,9 +157,9 @@ final class SessionSearchDialog {
         for (var session : sessions) {
             if (matches.size() >= MAX_MATCHES) break;
             searched++;
-            var screen = session.terminalPanel.screen();
+            var screen = session.terminalPanel().screen();
             long epoch = screen.captureEpoch();
-            var current = session.coordinator.captureEvidenceTarget();
+            var current = session.coordinator().captureEvidenceTarget();
             boolean identityMatches = session.targetLabel().toLowerCase(Locale.ROOT).contains(query.text().toLowerCase(Locale.ROOT));
             if (!query.failures() && !query.commands() && identityMatches) {
                 matches.add(new Match(session, null, epoch, "session name or destination", current));
@@ -168,7 +168,7 @@ final class SessionSearchDialog {
                 skipped++;
                 continue;
             }
-            var blocks = query.commands() || query.failures() ? session.coordinator.commandRanges().stream()
+            var blocks = query.commands() || query.failures() ? session.coordinator().commandRanges().stream()
                     .filter(CommandRanges.Block::hasOutput).toList() : List.<CommandRanges.Block>of();
             if (query.failures()) {
                 if (query.text().isBlank() || identityMatches) addFailures(session, blocks, epoch, current, matches);
@@ -191,7 +191,7 @@ final class SessionSearchDialog {
 
     private static void addFailures(ActiveSessionNode session, List<CommandRanges.Block> blocks, long epoch,
                                     BooleanSupplier current, List<Match> matches) {
-        long retainedFrom = session.terminalPanel.screen().firstCapturableLine();
+        long retainedFrom = session.terminalPanel().screen().firstCapturableLine();
         for (var block : blocks.reversed()) {
             if (matches.size() >= MAX_MATCHES) return;
             var anchor = block.command() == null ? block.output() : block.command();
@@ -205,7 +205,7 @@ final class SessionSearchDialog {
     private static boolean isRetained(Match match, Query reviewed) {
         if (!match.current().getAsBoolean()) return false;
         if (match.position() == null) return true;
-        var screen = match.session().terminalPanel.screen();
+        var screen = match.session().terminalPanel().screen();
         return screen.captureEpoch() == match.epoch() && !screen.alternateScreen()
                 && screen.capturableLineColumns(match.position().line()) > match.position().lastColumn()
                 && (reviewed.failures() || screen.findTextInLine(match.position().line(), reviewed.text()).contains(match.position()));

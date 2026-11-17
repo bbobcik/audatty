@@ -32,7 +32,7 @@ class PresentationControlsAcceptanceTest {
         })) {
             edt(() -> app.frame.setSize(1200, 700));
             app.open("gateway");
-            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            await(() -> app.sessions().anyMatch(n -> n.status().connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> menuItem(app.frame, "Presentation Mode").doClick(0));
             await(PresentationWindow::isPresenting);
@@ -47,7 +47,7 @@ class PresentationControlsAcceptanceTest {
                 assertThat(buttons(presentation).filter(JToggleButton.class::isInstance)).isEmpty();
                 var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
                 choices.get(2).doClick(0);
-                assertThat(session.terminalPanel.presentationKeystrokeMode())
+                assertThat(session.terminalPanel().presentationKeystrokeMode())
                         .isEqualTo(PresentationKeystrokeMode.SPECIAL_AND_FOLLOWING);
                 assertThat(modes.getItem(2).isSelected()).isTrue();
                 assertThat(choices.get(2).isSelected()).isTrue();
@@ -56,7 +56,7 @@ class PresentationControlsAcceptanceTest {
                 assertThat(app.factory.connectionTree.isShowing()).isFalse();
                 assertThat(toolbar.isShowing()).isFalse();
                 modes.getItem(1).doClick(0);
-                assertThat(session.terminalPanel.presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.SPECIAL_ONLY);
+                assertThat(session.terminalPanel().presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.SPECIAL_ONLY);
                 assertThat(choices.get(1).isSelected()).isTrue();
                 menuItem(app.frame, "Compact Mode").doClick(0);
             });
@@ -75,7 +75,7 @@ class PresentationControlsAcceptanceTest {
             });
             await(() -> buttons(toolbar).noneMatch(JToggleButton.class::isInstance));
             edt(() -> {
-                assertThat(session.terminalPanel.presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.NONE);
+                assertThat(session.terminalPanel().presentationKeystrokeMode()).isEqualTo(PresentationKeystrokeMode.NONE);
                 var modes = (JMenu) menuItem(app.frame, "Presentation Keystrokes");
                 assertThat(modes.getItem(1).isEnabled()).isFalse();
             });
