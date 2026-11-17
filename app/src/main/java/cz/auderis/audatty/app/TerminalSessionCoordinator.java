@@ -92,7 +92,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
     private final java.util.LinkedHashMap<String, CommandRanges.Block> mcpEvidenceAnchors = new java.util.LinkedHashMap<>();
     private final ShellTimeout shellTimeout = new ShellTimeout();
-    private final TmuxTimeoutControl tmuxTimeout = new TmuxTimeoutControl();
+    private final TmuxTimeoutControl tmuxTimeout;
     private final Map<SessionConnectionAttempt, List<Runnable>> cancellingTmuxAttempts = new LinkedHashMap<>();
     private boolean tmuxControlUsed;
     private String tmuxGeneration = newTmuxGeneration();
@@ -164,8 +164,15 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     TerminalSessionCoordinator(TerminalPanel terminalPanel, SshShellSessionConnector connector,
                                TerminalFeaturePolicyService terminalFeaturePolicyService, LongSupplier monotonicNanos) {
+        this(terminalPanel, connector, terminalFeaturePolicyService, monotonicNanos, new TmuxTimeoutControl());
+    }
+
+    TerminalSessionCoordinator(TerminalPanel terminalPanel, SshShellSessionConnector connector,
+                               TerminalFeaturePolicyService terminalFeaturePolicyService, LongSupplier monotonicNanos,
+                               TmuxTimeoutControl tmuxTimeout) {
         this.terminalPanel = terminalPanel;
         this.connector = connector;
+        this.tmuxTimeout = tmuxTimeout;
         this.monotonicNanos = monotonicNanos;
         this.timeoutClockOrigin = monotonicNanos.getAsLong();
         holdWatchdog.setRepeats(false);
@@ -509,9 +516,11 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         cancellingTmuxAttempts.put(attempt, continuations);
         tmuxTimeout.cancel(handle, generation, reply -> {
             cancellingTmuxAttempts.remove(attempt);
-            shellTimeout.clearArmedPanes();
-            if (reply.status() != SshTmuxTimeout.Status.CANCELLED) {
-                setTmuxDiagnostic("Cancellation of detached tmux protection was unconfirmed. Check the pane before its deadline.");
+            if (attempt == currentAttempt) {
+                shellTimeout.clearArmedPanes();
+                if (reply.status() != SshTmuxTimeout.Status.CANCELLED) {
+                    setTmuxDiagnostic("Cancellation of detached tmux protection was unconfirmed. Check the pane before its deadline.");
+                }
             }
             continuations.forEach(Runnable::run);
         });

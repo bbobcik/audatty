@@ -14,11 +14,17 @@ import java.util.function.Consumer;
 
 /** Serializes companion calls per logical session and delivers typed results on the EDT. */
 final class TmuxTimeoutControl {
+    private final Consumer<Runnable> dispatch;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(
             1, 1, 10, TimeUnit.SECONDS, new ArrayBlockingQueue<>(64),
             Thread.ofVirtual().name("audatty-tmux-timeout-", 0).factory());
 
     TmuxTimeoutControl() {
+        this(SwingUtilities::invokeLater);
+    }
+
+    TmuxTimeoutControl(Consumer<Runnable> dispatch) {
+        this.dispatch = dispatch;
         worker.allowCoreThreadTimeOut(true);
     }
 
@@ -37,7 +43,7 @@ final class TmuxTimeoutControl {
             worker.execute(new Call(() -> {
                 if (!current.getAsBoolean()) return;
                 var reply = call(channel, request);
-                SwingUtilities.invokeLater(() -> {
+                dispatch.accept(() -> {
                     if (current.getAsBoolean()) complete.accept(reply);
                 });
             }, cancellation));
