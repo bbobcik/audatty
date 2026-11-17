@@ -40,7 +40,8 @@ This is the canonical repo guidance; other agent files should point here.
 - Use `audenv path` for path conversion; do not hand-convert Windows, Git Bash, WSL, file URI, or POSIX paths.
 - Use `audenv recommend --list-tasks` when task support is uncertain; supported AudEnv task ids include `build`, `test`, `lint`, search, and GitHub workflows.
 - Run `audenv recommend <task> --project .` before supported build, test, lint, search, or GitHub workflows.
-- Before tests, run `audenv recommend test --project .`; prefer `project-compact:` when listed, otherwise use `project:`.
+- Before tests, run `audenv recommend test --project .` and prefer `project-compact:` when listed, otherwise use `project:`.
+- Apply the test selection and desktop limits below to recommended commands, including tasks that run tests indirectly.
 - Use `.github/skills` only when the task matches the trigger; load reference files only for the needed pattern.
 - Prefer high-value MCP tools for Java semantic navigation, references, hierarchy, diagnostics, and safe IDE refactors when available.
 - Use shell tools directly for file reads, exact text search, docs, manifests, logs, Git state, and broad file inventory.
@@ -49,6 +50,11 @@ This is the canonical repo guidance; other agent files should point here.
 
 ## Tests And Dependencies
 
+- Select focused tests based on the affected code and its callers, using blast-radius analysis such as Ripwire when AudEnv verifies it for the current runtime and project.
+- Run the full suite only when the change surface or an explicit acceptance gate requires it.
+- Run GUI tests headlessly or on an isolated display where they cannot open windows, steal focus, or send mouse or keyboard input on the user's desktop.
+- If a GUI check requires the user's desktop, collect the necessary focused checks in at most one interactive run per work package.
+- Count that desktop run across all agents, retries, and resumed sessions, including runs that fail partway through.
 - Use JUnit Jupiter and AssertJ.
 - Default to `@ParameterizedTest` unless the behavior has exactly one meaningful case.
 - Put behavior variables in parameters; keep the test body case-independent.
