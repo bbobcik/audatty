@@ -51,6 +51,71 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class TerminalSessionCoordinatorTest {
 
     @Test
+    void terminalSignalPreventsQueuedTmuxReadyFromDispatchingHold() throws Exception {
+        var callbacks = new LinkedBlockingQueue<Runnable>();
+        var calls = new AtomicInteger();
+        var barrier = new CountDownLatch(1);
+        var key = cz.auderis.audatty.ssh.hostkey.HostKeyIdentity.fromPublicKey("host", 22,
+                java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic());
+        var binding = new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
+                cz.auderis.audatty.ssh.SshConnectionPurpose.SHELL, "host", 22, "user",
+                java.net.InetSocketAddress.createUnresolved("host", 22),
+                cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(key,
+                        cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH));
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.OFF, 900, "default", false, true);
+        var desktop = new ShellTimeoutProtection.Desktop() {
+            @Override public ShellTimeoutSettings settings() { return policy; }
+            @Override public boolean current(SessionConnectionAttempt attempt) { return true; }
+            @Override public boolean alternateScreen() { return true; }
+            @Override public long nanoTime() { return 0; }
+            @Override public long clockOrigin() { return 0; }
+            @Override public String sessionId() { return "test"; }
+            @Override public void inputBlocked(ShellTimeoutProtection owner, boolean blocked) { }
+        };
+        var control = new TmuxTimeoutControl(callbacks::add);
+        var attempt = new SessionConnectionAttempt((owner, bytes) -> {}, owner -> {}, (owner, failure) -> {});
+        attempt.verifiedBinding = java.util.Optional.of(binding);
+        attempt.handle = new FakeSession() {
+            @Override public cz.auderis.audatty.ssh.SshTmuxTimeout.Response tmuxTimeout(
+                    cz.auderis.audatty.ssh.SshTmuxTimeout.Request request) {
+                int call = calls.incrementAndGet();
+                return new cz.auderis.audatty.ssh.SshTmuxTimeout.Response(call == 2
+                        ? cz.auderis.audatty.ssh.SshTmuxTimeout.Status.READY
+                        : cz.auderis.audatty.ssh.SshTmuxTimeout.Status.ARMED,
+                        null, call == 2 ? "0123456789abcdef01234567" : null);
+            }
+        };
+        var owner = new ShellTimeoutProtection(attempt, control, desktop);
+        try {
+            SwingUtilities.invokeAndWait(() -> owner.onSignal(new cz.auderis.audatty.terminal.core.ShellTimeoutSignal(
+                    cz.auderis.audatty.terminal.core.ShellTimeoutSignal.Kind.PROMPT, "tmux-1", "%1", "bash", 1, 60, 900, "default")));
+            var armed = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(armed).isNotNull();
+            SwingUtilities.invokeAndWait(armed);
+            SwingUtilities.invokeAndWait(owner::hold);
+            var ready = callbacks.poll(5, TimeUnit.SECONDS);
+            assertThat(ready).isNotNull();
+            attempt.finish(() -> {}, false);
+            SwingUtilities.invokeAndWait(ready);
+            var fence = new FakeSession() {
+                @Override public cz.auderis.audatty.ssh.SshTmuxTimeout.Response tmuxTimeout(
+                        cz.auderis.audatty.ssh.SshTmuxTimeout.Request request) {
+                    barrier.countDown();
+                    return cz.auderis.audatty.ssh.SshTmuxTimeout.Response.unavailable();
+                }
+            };
+            assertThat(control.submit(fence, cz.auderis.audatty.ssh.SshTmuxTimeout.acknowledge(120, 0),
+                    () -> true, ignored -> {})).isTrue();
+            assertThat(barrier.await(5, TimeUnit.SECONDS)).isTrue();
+            assertThat(calls).hasValue(2);
+        } finally {
+            SwingUtilities.invokeAndWait(owner::connectionClosed);
+            attempt.stop();
+            control.close();
+        }
+    }
+
+    @Test
     void repeatedOldCancellationDoesNotConsumeLiveReplacementGeneration() throws Exception {
         var callbacks = new LinkedBlockingQueue<Runnable>();
         var active = new java.util.concurrent.atomic.AtomicReference<SessionConnectionAttempt>();

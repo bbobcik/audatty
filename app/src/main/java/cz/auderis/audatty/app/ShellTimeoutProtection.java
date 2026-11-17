@@ -220,7 +220,7 @@ final class ShellTimeoutProtection {
         tmuxControlUsed = true;
         var command = automatic ? SshTmuxTimeout.hold(tmuxPrompt(signal), settings().holdSeconds(), settings().action())
                 : SshTmuxTimeout.holdActive(settings().holdSeconds(), settings().action());
-        BooleanSupplier current = () -> desktop.current(attempt) && holdRequest == hold
+        BooleanSupplier current = () -> desktop.current(attempt) && !attempt.terminalSignalled() && holdRequest == hold
                 && desktop.nanoTime() - hold.startedAt() < HOLD_GUARD_NANOS;
         BooleanSupplier promptStillReady = () -> current.getAsBoolean()
                 && desktop.nanoTime() - hold.startedAt() < TimeUnit.SECONDS.toNanos(1);
