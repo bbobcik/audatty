@@ -27,7 +27,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /** Counts payload at the forwarding channel boundary of one authenticated SSH transport. */
 public final class SshForwardingMetrics implements ChannelListener {
     private static final AttributeKey<SshForwardingMetrics> KEY = new AttributeKey<>();
-    private final Set<Binding> listeners = ConcurrentHashMap.newKeySet();
+    private final Map<Counter, Binding> listeners = new ConcurrentHashMap<>();
+    private final AtomicLong channelSequence = new AtomicLong();
+    private final Map<Channel, Long> opening = new ConcurrentHashMap<>();
     private final Map<Long, Counter> openChannels = new ConcurrentHashMap<>();
 
     public record Snapshot(int connectedClients, long sourceToTargetBytes, long targetToSourceBytes) {}
@@ -37,7 +39,7 @@ public final class SshForwardingMetrics implements ChannelListener {
         private final Set<Channel> channels = ConcurrentHashMap.newKeySet();
         private final AtomicLong outgoing = new AtomicLong();
         private final AtomicLong incoming = new AtomicLong();
-        private boolean admitting = true;
+        private boolean admitting;
 
         Counter(SshPortForwardingKind kind) { remote = kind == SshPortForwardingKind.REMOTE; }
 
@@ -76,7 +78,12 @@ public final class SshForwardingMetrics implements ChannelListener {
         }
     }
 
-    record Binding(SshdSocketAddress address, SshdSocketAddress approvedTarget, Counter counter) {
+    record Binding(SshdSocketAddress address, SshdSocketAddress approvedTarget, Counter counter,
+                   long registeredSequence) {
+        boolean acceptsBirth(long birth) {
+            return birth > registeredSequence && counter.admitting();
+        }
+
         boolean matches(SshdSocketAddress requested, boolean remote) {
             if (counter.remote != remote || address.getPort() != requested.getPort()) return false;
             String expected = address.getHostName();
@@ -97,23 +104,36 @@ public final class SshForwardingMetrics implements ChannelListener {
     }
 
     Binding bind(SshdSocketAddress address, SshdSocketAddress approvedTarget, Counter counter) {
-        var binding = new Binding(address, approvedTarget, counter);
-        listeners.add(binding);
+        var binding = new Binding(address, approvedTarget, counter, channelSequence.get());
+        listeners.put(counter, binding);
         return binding;
+    }
+
+    long nextChannelSequence() {
+        return channelSequence.incrementAndGet();
     }
 
     static boolean allowsRemoteTarget(Session session, SshdSocketAddress address) {
         var metrics = session.getAttribute(KEY);
-        return metrics != null && metrics.listeners.stream().anyMatch(listener ->
+        return metrics != null && metrics.listeners.values().stream().anyMatch(listener ->
                 address.equals(listener.approvedTarget()) && listener.counter().admitting());
     }
 
-    void unbind(Binding binding) {
-        listeners.remove(binding);
+    void unbind(Counter counter) {
+        listeners.remove(counter);
+    }
+
+    @Override
+    public void channelInitialized(Channel channel) {
+        if (channel instanceof TcpipClientChannel || channel instanceof TcpipServerChannel) {
+            // An asynchronous open can finish after its original listener has been replaced.
+            opening.put(channel, nextChannelSequence());
+        }
     }
 
     @Override
     public void channelOpenSuccess(Channel channel) {
+        var birth = opening.remove(channel);
         SshdSocketAddress entrance;
         boolean remote;
         if (channel instanceof TcpipClientChannel client) {
@@ -126,29 +146,47 @@ public final class SshForwardingMetrics implements ChannelListener {
             return;
         }
         if (entrance == null) return;
+        boolean managedEntrance = false;
         Binding matched = null;
-        for (Binding candidate : listeners) {
+        for (Binding candidate : listeners.values()) {
             if (!candidate.matches(entrance, remote)) continue;
-            if (matched != null) return;
+            managedEntrance = true;
+            if (birth == null || !candidate.acceptsBirth(birth)) continue;
+            if (matched != null) {
+                rejectChannel(channel);
+                return;
+            }
             matched = candidate;
         }
         if (matched != null) {
             var counter = matched.counter();
             synchronized (counter) {
-                if (counter.admitting && listeners.contains(matched)) {
+                if (listeners.get(counter) == matched && matched.acceptsBirth(birth)) {
                     counter.channels.add(channel);
                     openChannels.put(channel.getChannelId(), counter);
                     return;
                 }
             }
-            channel.close(true);
         }
+        if (managedEntrance) rejectChannel(channel);
+    }
+
+    private static void rejectChannel(Channel channel) {
+        var port = channel instanceof TcpipServerChannel server ? server.getPort() : null;
+        var closing = channel.close(false);
+        if (port != null) closing.addListener(_ -> port.getPortSession().close(true));
     }
 
     @Override
     public void channelClosed(Channel channel, Throwable reason) {
+        opening.remove(channel);
         var counter = openChannels.remove(channel.getChannelId());
         if (counter != null) counter.channels.remove(channel);
+    }
+
+    @Override
+    public void channelOpenFailure(Channel channel, Throwable reason) {
+        opening.remove(channel);
     }
 
     static ChannelStreamWriter writer(Channel channel, byte command) {

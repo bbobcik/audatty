@@ -55,7 +55,12 @@ public final class SshForwardingRegistry {
 
     Handle start(ApacheMinaSshTransport transport, SshPortForwardingRule rule) throws IOException {
         var listener = new Entry(transport, rule);
-        listener.open();
+        try {
+            listener.open();
+        } catch (IOException | RuntimeException failure) {
+            listener.metrics.unbind(listener.counter);
+            throw failure;
+        }
         listener.status = new Status(0, State.ENABLED);
         listeners.put(listener.id, listener);
         return listener;
@@ -74,7 +79,6 @@ public final class SshForwardingRegistry {
         volatile Status status = new Status(0, State.ENABLING);
         volatile SshdSocketAddress source;
         private volatile PortForwardingTracker tracker;
-        private SshForwardingMetrics.Binding metricsBinding;
 
         Entry(ApacheMinaSshTransport transport, SshPortForwardingRule rule) {
             this.transport = transport;
@@ -97,8 +101,8 @@ public final class SshForwardingRegistry {
             var target = rule.kind() == SshPortForwardingKind.DYNAMIC ? null
                     : new SshdSocketAddress(rule.targetHost(), rule.targetPort());
             var approvedTarget = rule.kind() == SshPortForwardingKind.REMOTE ? target : null;
+            metrics.bind(address, approvedTarget, counter);
             counter.startAdmission();
-            metricsBinding = metrics.bind(address, approvedTarget, counter);
             try {
                 var session = transport.session();
                 tracker = switch (rule.kind()) {
@@ -108,8 +112,6 @@ public final class SshForwardingRegistry {
                 };
                 source = tracker.getBoundAddress();
             } catch (IOException | RuntimeException failure) {
-                metrics.unbind(metricsBinding);
-                metricsBinding = null;
                 counter.stopAdmission(true);
                 throw failure;
             }
@@ -143,10 +145,6 @@ public final class SshForwardingRegistry {
 
         private void closeListener() throws IOException {
             var owned = tracker;
-            if (metricsBinding != null) {
-                metrics.unbind(metricsBinding);
-                metricsBinding = null;
-            }
             try {
                 if (owned != null) owned.close();
             } finally {
@@ -165,7 +163,11 @@ public final class SshForwardingRegistry {
             if (!retired.compareAndSet(false, true)) return;
             listeners.remove(id, this);
             counter.stopAdmission(true);
-            closeListener();
+            try {
+                closeListener();
+            } finally {
+                metrics.unbind(counter);
+            }
         }
     }
 
