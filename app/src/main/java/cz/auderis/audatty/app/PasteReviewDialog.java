@@ -13,7 +13,6 @@ import javax.swing.ButtonGroup;
 import javax.swing.JButton;
 import javax.swing.JComponent;
 import javax.swing.JDialog;
-import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JPanel;
@@ -25,6 +24,7 @@ import javax.swing.KeyStroke;
 import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.util.Optional;
@@ -48,9 +48,9 @@ final class PasteReviewDialog extends JDialog {
     private transient TerminalPasteReviewRequest.Candidate presented;
     private transient TerminalPasteReviewRequest.Draft result;
 
-    PasteReviewDialog(JFrame owner, String target, String context, TerminalPasteReviewRequest request, BooleanSupplier current,
+    PasteReviewDialog(Window owner, String target, String context, TerminalPasteReviewRequest request, BooleanSupplier current,
                       Font font) {
-        super(owner, "Review Paste", true);
+        super(owner, "Review Paste", ModalityType.APPLICATION_MODAL);
         this.request = request;
         this.current = current;
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);

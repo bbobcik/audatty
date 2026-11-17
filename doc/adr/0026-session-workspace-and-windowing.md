@@ -56,7 +56,8 @@ The overview and MCP selection use the last deliberately activated live session 
 
 ## Terminal Full Screen
 
-Alt+Enter moves the displayed terminal into an undecorated window on the source monitor.
+Alt+Enter moves the displayed terminal into an undecorated utility window owned by the source window.
+The utility window opens on the source monitor and the source window represents the session in Windows Alt+Tab and the taskbar.
 The editable terminal and its configured border fill the monitor.
 Alt+Enter, Terminal Full Screen in the window menu, and Enter Full Screen or Exit Full Screen in the terminal context menu toggle the same state.
 When another application takes foreground focus, the terminal returns to its original docked or detached view without taking focus back.

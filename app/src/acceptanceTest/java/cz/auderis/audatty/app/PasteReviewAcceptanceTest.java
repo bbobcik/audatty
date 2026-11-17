@@ -28,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PasteReviewAcceptanceTest {
     @TempDir Path home;
 
-    private enum Outcome { SEND, STRIP, LINE_BY_LINE, CANCEL, DENY, RECONNECT, OPEN_EDITOR }
+    private enum Outcome { SEND, STRIP, LINE_BY_LINE, CANCEL, CANCEL_FULLSCREEN, DENY, RECONNECT, OPEN_EDITOR }
 
     @ParameterizedTest
     @EnumSource(Outcome.class)
@@ -49,12 +49,18 @@ class PasteReviewAcceptanceTest {
             await(() -> app.sessions().anyMatch(session -> session.coordinator.captureInputTarget().getAsBoolean()));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> session.terminalPanel.screen().setBracketedPaste(true));
+            if (outcome == Outcome.CANCEL_FULLSCREEN) {
+                edt(() -> menuItem(app.frame, "Terminal Full Screen").doClick(0));
+                await(() -> app.factory.windowFor(session) instanceof JDialog);
+            }
+            var owner = edt(() -> app.factory.windowFor(session));
             var completed = new java.util.concurrent.atomic.AtomicBoolean();
             SwingUtilities.invokeLater(() -> {
                 session.coordinator.replayInputSequence("original\r\nsecond", true, () -> true);
                 completed.set(true);
             });
             var review = dialog("Review Paste");
+            assertThat(edt(review::getOwner)).isSameAs(owner);
             var editor = edt(() -> children(review).filter(SnippetEditor.class::isInstance)
                     .map(SnippetEditor.class::cast).findFirst().orElseThrow());
             assertThat(edt(editor::text)).isEqualTo("original\r\nsecond");
@@ -89,7 +95,7 @@ class PasteReviewAcceptanceTest {
                 var command = dialog("Command Editor");
                 assertThat(edt(() -> children(command).filter(SnippetEditor.class::isInstance)
                         .map(SnippetEditor.class::cast).findFirst().orElseThrow().text())).isEqualTo("reviewed\r\nlast\n");
-            } else if (outcome == Outcome.CANCEL) {
+            } else if (outcome == Outcome.CANCEL || outcome == Outcome.CANCEL_FULLSCREEN) {
                 click(review, "Cancel");
             } else if (outcome == Outcome.RECONNECT) {
                 if (edt(review::isShowing)) {

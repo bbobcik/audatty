@@ -10,6 +10,7 @@ import javax.swing.*;
 import javax.swing.Timer;
 import java.awt.Dimension;
 import java.awt.Component;
+import java.awt.Window;
 import java.awt.event.*;
 import java.io.IOException;
 import java.lang.reflect.InvocationTargetException;
@@ -38,7 +39,7 @@ final class SftpTransferDialog {
         this.activityConsumer = activityConsumer == null ? ignored -> {} : activityConsumer;
     }
 
-    void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+    void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
               Supplier<Optional<SessionCurrentDirectory>> directory) {
         show(owner, parameters, initial, directory, null, List::of);
     }
@@ -48,7 +49,7 @@ final class SftpTransferDialog {
                 profile + " · " + endpointLabel(parameters), appearance);
     }
 
-    void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+    void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
               Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
               Supplier<List<SftpSessionTarget>> availableSessions) {
         String identity = source == null ? endpointLabel(parameters) : source.label();
@@ -57,10 +58,10 @@ final class SftpTransferDialog {
         show(owner, parameters, initial, directory, source, availableSessions, identity, appearance);
     }
 
-    private void show(JFrame owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
+    private void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
                       Supplier<Optional<SessionCurrentDirectory>> directory, SftpSessionTarget source,
                       Supplier<List<SftpSessionTarget>> availableSessions, String identity, SftpPaneAppearance appearance) {
-        var dialog = new JDialog(owner, "SFTP Transfer", false);
+        var dialog = new JDialog(owner, "SFTP Transfer");
         window = dialog;
         dialog.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
 

@@ -6,6 +6,7 @@ import javax.swing.InputMap;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
 import javax.swing.KeyStroke;
+import javax.swing.RootPaneContainer;
 import java.awt.event.InputEvent;
 
 /**
@@ -54,8 +55,8 @@ public final class MainWindowKeyBindings {
         bind(inputMap, actionMap, "application.exit", KeyStroke.getKeyStroke('Q', TERMINAL_SAFE_MASK), exitAction);
     }
 
-    public static void bindWorkspaceCommand(JFrame frame, String actionId, int keyCode, Action action) {
-        var root = frame.getRootPane();
+    public static void bindWorkspaceCommand(RootPaneContainer window, String actionId, int keyCode, Action action) {
+        var root = window.getRootPane();
         bind(root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW), root.getActionMap(),
                 actionId, KeyStroke.getKeyStroke(keyCode, TERMINAL_SAFE_MASK), action);
     }

@@ -11,7 +11,6 @@ import net.miginfocom.swing.MigLayout;
 import cz.auderis.corusco.swing.command.SwingActionAdapter;
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
@@ -20,6 +19,7 @@ import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Font;
+import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.time.Clock;
@@ -31,10 +31,10 @@ import java.util.Optional;
 final class SessionInspector {
     private SessionInspector() {}
 
-    static JDialog create(JFrame owner, String target, SessionSemanticStateSource source,
+    static JDialog create(Window owner, String target, SessionSemanticStateSource source,
                           Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
                           Consumer<SessionCurrentDirectory> openSuggested, Font font) {
-        var dialog = new JDialog(owner, "Session Inspector", false);
+        var dialog = new JDialog(owner, "Session Inspector");
         var summary = new JTextArea(8, 60);
         var diagnostics = new JTextArea(12, 60);
         Font sized = font.deriveFont(12f);

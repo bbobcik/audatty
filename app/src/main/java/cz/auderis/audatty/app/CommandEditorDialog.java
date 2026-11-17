@@ -5,10 +5,10 @@ import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
 import javax.swing.JDialog;
-import javax.swing.JFrame;
 import javax.swing.JPanel;
 import java.awt.BorderLayout;
 import java.awt.Font;
+import java.awt.Window;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -31,14 +31,14 @@ final class CommandEditorDialog extends JDialog {
     private boolean proposalConsumed;
     private final javax.swing.JLabel feedback = new javax.swing.JLabel();
 
-    CommandEditorDialog(JFrame owner, InputTargetControl target) {
+    CommandEditorDialog(Window owner, InputTargetControl target) {
         this(owner, target, null, null);
     }
 
-    CommandEditorDialog(JFrame owner, InputTargetControl target,
+    CommandEditorDialog(Window owner, InputTargetControl target,
                         Function<String, McpStagedCommand.Result> submitProposal,
                         Supplier<CompletionStage<McpStagedCommand.Result>> delivery) {
-        super(owner, submitProposal == null ? "Command Editor" : "Review Agent Command", false);
+        super(owner, submitProposal == null ? "Command Editor" : "Review Agent Command");
         this.submitProposal = submitProposal;
         this.delivery = delivery;
         this.target = target;

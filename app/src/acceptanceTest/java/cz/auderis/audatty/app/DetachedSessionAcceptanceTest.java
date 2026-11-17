@@ -105,7 +105,7 @@ class DetachedSessionAcceptanceTest {
             assertThat(edt(terminal::alternateScreen)).isTrue();
 
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
-            var detachedAgain = edt(() -> app.factory.windowFor(original));
+            var detachedAgain = edt(() -> (JFrame) app.factory.windowFor(original));
             var cancellation = closePrompt(detachedAgain);
             app.answer(cancellation, "No");
             await(() -> !cancellation.isShowing());
@@ -129,7 +129,7 @@ class DetachedSessionAcceptanceTest {
             await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
             var session = edt(() -> app.sessions().findFirst().orElseThrow());
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
-            var detached = edt(() -> app.factory.windowFor(session));
+            var detached = edt(() -> (JFrame) app.factory.windowFor(session));
             edt(() -> menuItem(detached, "Command Editor").doClick(0));
             var editor = edt(() -> showingEditor(app.frame, detached));
             edt(() -> {

@@ -4,6 +4,7 @@ import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 
 import javax.swing.AbstractAction;
+import javax.swing.JDialog;
 import javax.swing.JFrame;
 import javax.swing.MenuSelectionManager;
 import javax.swing.JPanel;
@@ -14,6 +15,7 @@ import java.awt.Component;
 import java.awt.Container;
 import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
+import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
@@ -34,14 +36,14 @@ final class TerminalFullScreen {
     };
     private final Consumer<JFrame> reportFailure;
     private Request request;
-    private JFrame host;
+    private JDialog host;
 
     TerminalFullScreen(Consumer<JFrame> reportFailure) {
         this.reportFailure = reportFailure;
         focusSettled.setRepeats(false);
     }
 
-    JFrame host(TerminalPanel terminal) {
+    Window host(TerminalPanel terminal) {
         return request != null && request.terminal == terminal ? host : null;
     }
 
@@ -97,34 +99,35 @@ final class TerminalFullScreen {
     private void showHost(Request active) {
         var terminal = active.terminal;
         var configuration = active.origin.getGraphicsConfiguration();
-        var frame = new JFrame(active.origin.getTitle(), configuration);
-        frame.setUndecorated(true);
-        frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        frame.setIconImages(active.origin.getIconImages());
-        frame.setBounds(configuration.getBounds());
-        host = frame;
-        frame.addWindowListener(new WindowAdapter() {
+        var window = new JDialog(active.origin, active.origin.getTitle(), JDialog.ModalityType.MODELESS, configuration);
+        window.setUndecorated(true);
+        window.setType(Window.Type.UTILITY);
+        window.setDefaultCloseOperation(JDialog.DO_NOTHING_ON_CLOSE);
+        window.setIconImages(active.origin.getIconImages());
+        window.setBounds(configuration.getBounds());
+        host = window;
+        window.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) { exitForHost(); }
             @Override public void windowClosed(WindowEvent event) { exitForHost(); }
 
             private void exitForHost() {
-                if (host == frame) exit(true);
+                if (host == window) exit(true);
             }
         });
-        installShortcut(frame, () -> host == frame, () -> exit(true));
+        installShortcut(window, () -> host == window, () -> exit(true));
         var copy = new AbstractAction() {
             @Override public void actionPerformed(ActionEvent event) { terminal.copyVisibleTextToClipboard(); }
         };
         var paste = new AbstractAction() {
             @Override public void actionPerformed(ActionEvent event) { terminal.pasteClipboardText(); }
         };
-        MainWindowKeyBindings.bindWorkspaceCommand(frame, "fullscreen.copy", KeyEvent.VK_C, copy);
-        MainWindowKeyBindings.bindWorkspaceCommand(frame, "fullscreen.paste", KeyEvent.VK_V, paste);
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "fullscreen.copy", KeyEvent.VK_C, copy);
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "fullscreen.paste", KeyEvent.VK_V, paste);
         terminal.setViewportResizeSuspended(true);
         try {
-            frame.setContentPane(terminal);
-            frame.setVisible(true);
-            frame.validate();
+            window.setContentPane(terminal);
+            window.setVisible(true);
+            window.validate();
             terminal.requestFocusInWindow();
         } finally {
             terminal.setViewportResizeSuspended(false);
@@ -142,14 +145,14 @@ final class TerminalFullScreen {
     }
 
     private void closeHost(Request active, boolean restoreFocus) {
-        var frame = host;
-        if (frame == null) return;
+        var window = host;
+        if (window == null) return;
         host = null;
         active.terminal.setViewportResizeSuspended(true);
         try {
-            frame.setContentPane(new JPanel());
+            window.setContentPane(new JPanel());
             active.parent.add(active.terminal, BorderLayout.CENTER);
-            frame.dispose();
+            window.dispose();
             active.origin.validate();
             if (restoreFocus && active.origin.isShowing()) {
                 active.origin.toFront();
@@ -163,7 +166,7 @@ final class TerminalFullScreen {
         }
     }
 
-    static void installShortcut(JFrame window, BooleanSupplier available, Runnable toggle) {
+    static void installShortcut(Window window, BooleanSupplier available, Runnable toggle) {
         var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         var dispatcher = new KeyEventDispatcher() {
             private boolean enter;

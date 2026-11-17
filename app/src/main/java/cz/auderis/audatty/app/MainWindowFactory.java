@@ -1079,7 +1079,7 @@ public final class MainWindowFactory {
     /**
      * Shows the show command editor UI or diagnostic view.
      */
-    private void showCommandEditor(JFrame frame, ActiveSessionNode session, BooleanSupplier isCurrent, String text) {
+    private void showCommandEditor(Window frame, ActiveSessionNode session, BooleanSupplier isCurrent, String text) {
         log.info("Command editor requested with initial text lineCount={} characterCount={}", lineCount(text), text == null ? 0 : text.length());
         if (!isCurrent.getAsBoolean()) {
             return;
@@ -1096,7 +1096,7 @@ public final class MainWindowFactory {
     /**
      * Coordinates the review paste helper behavior for the surrounding workflow.
      */
-    private Optional<TerminalPasteReviewRequest.Draft> reviewPaste(JFrame frame, ActiveSessionNode session,
+    private Optional<TerminalPasteReviewRequest.Draft> reviewPaste(Window frame, ActiveSessionNode session,
                                                                   TerminalPasteReviewRequest request) {
         BooleanSupplier isCurrent = session.coordinator.captureInputTarget();
         if (!isCurrent.getAsBoolean()) {
@@ -1437,8 +1437,8 @@ public final class MainWindowFactory {
         publishSessionSelection(session);
     }
 
-    private void focusTerminal(JFrame owner, ActiveSessionNode session) {
-        owner.setExtendedState(owner.getExtendedState() & ~java.awt.Frame.ICONIFIED);
+    private void focusTerminal(Window owner, ActiveSessionNode session) {
+        if (owner instanceof JFrame frame) frame.setExtendedState(frame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
         if (!owner.isFocused()) owner.toFront();
         if (!session.terminalPanel.requestFocusInWindow()) {
             SwingUtilities.invokeLater(() -> {
@@ -1456,7 +1456,7 @@ public final class MainWindowFactory {
         recordSelectedSession(sessionId);
     }
 
-    JFrame windowFor(ActiveSessionNode session) {
+    Window windowFor(ActiveSessionNode session) {
         var fullScreen = terminalFullScreen.host(session.terminalPanel);
         return fullScreen != null ? fullScreen : sessionWindow(session);
     }
@@ -2431,7 +2431,7 @@ public final class MainWindowFactory {
         return connectionParameters(frame, serverNode, shutdown::acceptsSessions);
     }
 
-    private Optional<SshConnectionParameters> connectionParameters(JFrame frame, ServerNode serverNode, BooleanSupplier loginPermitted) {
+    private Optional<SshConnectionParameters> connectionParameters(Window frame, ServerNode serverNode, BooleanSupplier loginPermitted) {
         if (!inventoryAdmission(frame, serverNode)) {
             return Optional.empty();
         }
@@ -2493,7 +2493,7 @@ public final class MainWindowFactory {
     /**
      * Returns whether activate hyperlink is true for the current state.
      */
-    private boolean activateHyperlink(JFrame frame, ActiveSessionNode session, TerminalHyperlinkActivation activation) {
+    private boolean activateHyperlink(Window frame, ActiveSessionNode session, TerminalHyperlinkActivation activation) {
         var coordinator = session.coordinator;
         var current = coordinator.captureInputTarget();
         if (!current.getAsBoolean() || !activation.stillVisible().getAsBoolean()) {
@@ -2541,7 +2541,7 @@ public final class MainWindowFactory {
     /**
      * Returns whether approve clipboard request is true for the current state.
      */
-    private boolean approveClipboardRequest(JFrame frame, ActiveSessionNode session, TerminalClipboardRequest request,
+    private boolean approveClipboardRequest(Window frame, ActiveSessionNode session, TerminalClipboardRequest request,
                                             BooleanSupplier isCurrent) {
         String preview = request.text()
                                 .length() > 500 ? request.text()
@@ -2732,7 +2732,7 @@ public final class MainWindowFactory {
         selectedSession().ifPresent(session -> requestCloseSession(frame, session));
     }
 
-    boolean requestCloseSession(JFrame frame, ActiveSessionNode session) {
+    boolean requestCloseSession(Window frame, ActiveSessionNode session) {
         if (!sessions.contains(session) || !confirmClose(frame, session) || !sessions.contains(session)) return false;
         closeSession(session);
         return true;
@@ -2813,7 +2813,7 @@ public final class MainWindowFactory {
     /**
      * Returns whether confirm close is true for the current state.
      */
-    private boolean confirmClose(JFrame frame, ActiveSessionNode session) {
+    private boolean confirmClose(Window frame, ActiveSessionNode session) {
         if (session.coordinator.hasPendingCleanup() || session.pendingConnection) {
             int result = ResizableOptionPane.showConfirmDialog(frame, "Close active session " + session.displayLabel() + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (result != JOptionPane.YES_OPTION) {
@@ -3070,7 +3070,7 @@ public final class MainWindowFactory {
         selectedSession().ifPresent(session -> showSessionDiagnostics(frame, session));
     }
 
-    private void showSessionDiagnostics(JFrame frame, ActiveSessionNode session) {
+    private void showSessionDiagnostics(Window frame, ActiveSessionNode session) {
         showSessionDialog(session,
                 SessionInspector.create(frame, session.targetLabel(), session.coordinator.semanticStateSource(),
                         () -> sessionSftpBlocker(session),
@@ -3110,7 +3110,7 @@ public final class MainWindowFactory {
         return Optional.empty();
     }
 
-    private void openInspectorSftp(JFrame frame, ActiveSessionNode session,
+    private void openInspectorSftp(Window frame, ActiveSessionNode session,
                                    SessionCurrentDirectory directory) {
         var blocker = sessionSftpBlocker(session);
         if (blocker.isPresent()) {
@@ -3141,7 +3141,7 @@ public final class MainWindowFactory {
                 });
     }
 
-    private Optional<SftpSessionTarget> sftpTarget(JFrame frame, ActiveSessionNode session) {
+    private Optional<SftpSessionTarget> sftpTarget(Window frame, ActiveSessionNode session) {
         if (sessionSftpBlocker(session).isPresent()) return Optional.empty();
         var server = serverFor(session).orElseThrow();
         var profile = server.profile;
@@ -3232,9 +3232,9 @@ public final class MainWindowFactory {
         dialog.setVisible(true);
     }
 
-    private void showSessionFailure(JFrame frame, ActiveSessionNode session, UserDiagnostic diagnostic) {
+    private void showSessionFailure(Window frame, ActiveSessionNode session, UserDiagnostic diagnostic) {
         if (!sessions.contains(session) || !shutdown.acceptsSessions()) return;
-        var window = new JDialog(frame, session.displayLabel() + " · " + diagnostic.title(), false);
+        var window = new JDialog(frame, session.displayLabel() + " · " + diagnostic.title());
         var message = new javax.swing.JTextArea(session.targetLabel() + "\n\n" + diagnostic.message(), 5, 44);
         message.setEditable(false);
         message.setLineWrap(true);
@@ -4212,7 +4212,7 @@ public final class MainWindowFactory {
         return current ? Optional.empty() : Optional.of("Refresh the inventory before connecting.");
     }
 
-    private boolean inventoryAdmission(JFrame frame, ServerNode server) {
+    private boolean inventoryAdmission(Window frame, ServerNode server) {
         if (inventoryCurrent(server)) {
             return true;
         }

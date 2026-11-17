@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import com.sun.jna.Native;
+import com.sun.jna.NativeLibrary;
+import com.sun.jna.Platform;
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
@@ -35,6 +38,11 @@ import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionWorkspaceToolsAcceptanceTest {
+    private static final int GWL_EXSTYLE = -20;
+    private static final int GA_ROOTOWNER = 3;
+    private static final int WS_EX_TOOLWINDOW = 0x00000080;
+    private static final int WS_EX_APPWINDOW = 0x00040000;
+
     @TempDir Path home;
 
     @ParameterizedTest
@@ -71,12 +79,23 @@ class SessionWorkspaceToolsAcceptanceTest {
             await(() -> source.isFocused() && terminal.isFocusOwner());
             edt(() -> menuItem(source, "Terminal Full Screen").doClick(0));
             await(() -> SwingUtilities.getWindowAncestor(terminal) != source);
-            var host = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
+            var host = edt(() -> (JDialog) SwingUtilities.getWindowAncestor(terminal));
             edt(() -> {
                 assertThat(host.isUndecorated()).isTrue();
+                assertThat(host.getOwner()).isSameAs(source);
                 assertThat(host.getContentPane()).isSameAs(terminal);
                 assertThat(host.getJMenuBar()).isNull();
                 assertThat(host.getBounds()).isEqualTo(monitor);
+                if (Platform.isWindows()) {
+                    var user32 = NativeLibrary.getInstance("user32");
+                    var getWindowLong = user32.getFunction("GetWindowLongW");
+                    int style = getWindowLong.invokeInt(new Object[]{Native.getWindowPointer(host), GWL_EXSTYLE});
+                    assertThat(style & (WS_EX_TOOLWINDOW | WS_EX_APPWINDOW))
+                            .as("full-screen window style for Windows Alt+Tab").isEqualTo(WS_EX_TOOLWINDOW);
+                    var rootOwner = user32.getFunction("GetAncestor")
+                            .invokePointer(new Object[]{Native.getWindowPointer(host), GA_ROOTOWNER});
+                    assertThat(rootOwner).as("Windows root owner (GA_ROOTOWNER)").isEqualTo(Native.getWindowPointer(source));
+                }
                 assertThat(session.view().isAncestorOf(terminal)).isFalse();
                 var pixels = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
                 var graphics = pixels.createGraphics();
@@ -143,10 +162,12 @@ class SessionWorkspaceToolsAcceptanceTest {
                 var robot = new Robot();
                 robot.setAutoDelay(50);
                 for (int i = 0; i < 2; i++) {
-                    click(robot, monitor.x + 80, monitor.y + 100);
+                    if (i == 1 && Platform.isWindows()) altTab(robot);
+                    else click(robot, monitor.x + 80, monitor.y + 100);
                     await(() -> SwingUtilities.getWindowAncestor(terminal) == source && !source.isFocused());
                     edt(() -> assertThat(menuItem(source, "Terminal Full Screen").isEnabled()).isTrue());
-                    click(robot, monitor.x + 450, monitor.y + 135);
+                    if (i == 1 && Platform.isWindows()) altTab(robot);
+                    else click(robot, monitor.x + 450, monitor.y + 135);
                     await(() -> terminal.isFocusOwner() && SwingUtilities.getWindowAncestor(terminal) != source);
                     edt(() -> assertThat(SwingUtilities.getWindowAncestor(terminal).getBounds()).isEqualTo(monitor));
                 }
@@ -166,6 +187,14 @@ class SessionWorkspaceToolsAcceptanceTest {
         robot.mouseMove(x, y);
         robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
         robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+    }
+
+    private static void altTab(Robot robot) {
+        robot.keyPress(KeyEvent.VK_ALT);
+        robot.keyPress(KeyEvent.VK_TAB);
+        robot.keyRelease(KeyEvent.VK_TAB);
+        robot.delay(250);
+        robot.keyRelease(KeyEvent.VK_ALT);
     }
 
     public static class ForegroundWindow {
