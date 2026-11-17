@@ -275,6 +275,56 @@ class TerminalSessionCoordinatorTest {
     }
 
     @Test
+    void freshCaptureClearsPriorAttemptContentAndKeepsLiveTerminalModes() throws Exception {
+        var listeners = new LinkedBlockingQueue<SshShellSessionListener>();
+        var publicKey = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            listeners.add(listener);
+            return new FakeSession() {
+                @Override public java.util.Optional<cz.auderis.audatty.ssh.SshConnectionBinding> connectionBinding() {
+                    var host = cz.auderis.audatty.ssh.hostkey.HostKeyIdentity.fromPublicKey(parameters.host(), parameters.port(), publicKey);
+                    var verified = cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(host,
+                            cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH);
+                    return java.util.Optional.of(new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
+                            cz.auderis.audatty.ssh.SshSessionAuthentication.Purpose.SHELL, parameters.host(),
+                            parameters.port(), parameters.username(),
+                            java.net.InetSocketAddress.createUnresolved(parameters.host(), parameters.port()), verified,
+                            List.of(new cz.auderis.audatty.ssh.SshConnectionBinding.Hop(parameters.host(), parameters.port(),
+                                    parameters.username(), host.keyDetails().fingerprint())), ""));
+                }
+            };
+        };
+        var screen = new TerminalScreen(new TerminalSize(24, 3), 10);
+        var panel = new TerminalPanel(screen);
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            var key = new SshConnectionParameters("host", 22, "user",
+                    new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("id_rsa")));
+            coordinator.connect(key);
+            var old = listeners.poll(5, TimeUnit.SECONDS);
+            assertThat(old).isNotNull();
+            awaitCondition(coordinator::canDisconnect);
+            old.onEvent(SshShellSessionEvent.output("OLD_SENTINEL".getBytes(StandardCharsets.UTF_8)));
+            awaitCondition(() -> screen.lineText(0).contains("OLD_SENTINEL"));
+            var replaced = coordinator.captureInputTarget();
+            var oldCapture = coordinator.captureEvidenceTarget();
+            coordinator.reconnect();
+            var next = listeners.poll(5, TimeUnit.SECONDS);
+            assertThat(next).isNotNull();
+            awaitCondition(coordinator::canDisconnect);
+            SwingUtilities.invokeAndWait(() -> {
+                screen.setBracketedPaste(true);
+                assertThat(coordinator.startFreshEvidenceCapture(replaced)).isFalse();
+                assertThat(screen.lineText(0)).contains("OLD_SENTINEL");
+                assertThat(coordinator.startFreshEvidenceCapture(coordinator.captureInputTarget())).isTrue();
+                assertThat(screen.lineText(0)).doesNotContain("OLD_SENTINEL");
+                assertThat(screen.bracketedPaste()).isTrue();
+            });
+            assertThat(oldCapture.getAsBoolean()).isFalse();
+            assertThat(coordinator.terminalEvidenceAvailable()).isTrue();
+        }
+    }
+
+    @Test
     void shouldRejectReviewedPasteAndSensitiveSendAfterTheTargetIsReplaced() throws Exception {
         var oldSession = new FakeSession();
         var replacement = new FakeSession();

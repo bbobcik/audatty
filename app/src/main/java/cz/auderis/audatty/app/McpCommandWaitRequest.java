@@ -11,7 +11,7 @@ record McpCommandWaitRequest(
         String sessionId,
         @McpArgument(description = "Operation ID returned by direct run or staged command status.", required = true)
         String operationId,
-        @McpArgument(description = "Maximum wait time in milliseconds.")
+        @McpArgument(type = "integer", description = "Maximum wait time in milliseconds.", required = false)
         Integer timeoutMillis
 ) {
 }

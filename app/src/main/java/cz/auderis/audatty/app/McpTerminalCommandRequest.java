@@ -11,7 +11,7 @@ record McpTerminalCommandRequest(
         String sessionId,
         @McpArgument(description = "Legacy client label; ignored for authorization.", required = false)
         String clientId,
-        @McpArgument(description = "Command text to submit. A trailing line break is added when missing.")
+        @McpArgument(description = "One printable UTF-8 line of at most 4 KiB, without a trailing line break.")
         String command) {
 
     McpTerminalCommandRequest {
