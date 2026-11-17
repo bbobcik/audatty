@@ -63,13 +63,17 @@ public final class WindowPlacementSupport {
     public Optional<WindowPlacement> snapshot() {
         captureNormalBounds();
         if (normalBounds == null) return Optional.empty();
+        boolean maximized = window instanceof Frame frame && (frame.getExtendedState() & Frame.MAXIMIZED_BOTH) != 0;
+        return Optional.of(placementOf(normalBounds, maximized));
+    }
+
+    public static WindowPlacement placementOf(Rectangle bounds, boolean maximized) {
         var displays = displays();
-        var display = displays.stream().max(Comparator.comparingLong(candidate -> overlap(candidate.workArea(), normalBounds)))
+        var display = displays.stream().max(Comparator.comparingLong(candidate -> overlap(candidate.workArea(), bounds)))
                 .orElse(displays.getFirst());
         var work = display.workArea();
-        boolean maximized = window instanceof Frame frame && (frame.getExtendedState() & Frame.MAXIMIZED_BOTH) != 0;
-        return Optional.of(new WindowPlacement(display.id(), normalBounds.x - work.x, normalBounds.y - work.y,
-                normalBounds.width, normalBounds.height, maximized));
+        return new WindowPlacement(display.id(), bounds.x - work.x, bounds.y - work.y,
+                bounds.width, bounds.height, maximized);
     }
 
     public static Rectangle restoreBounds(WindowPlacement saved, List<Display> displays, Dimension minimum) {
@@ -100,6 +104,7 @@ public final class WindowPlacementSupport {
         var best = displays.stream().max(Comparator.comparingLong(display -> overlap(display.workArea(), bounds)))
                 .orElse(displays.getFirst());
         var area = best.workArea();
+        if (area.contains(bounds)) return;
         var id = overlap(area, bounds) == 0 ? "" : best.id();
         var saved = new WindowPlacement(id, bounds.x - area.x, bounds.y - area.y, bounds.width, bounds.height, false);
         var minimum = window.getMinimumSize();

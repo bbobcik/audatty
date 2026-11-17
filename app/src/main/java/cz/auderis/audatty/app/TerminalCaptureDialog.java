@@ -44,6 +44,10 @@ final class TerminalCaptureDialog {
     private TerminalCaptureDialog() {}
 
     static void show(Component owner, TerminalPanel terminal, String title, Font font) {
+        show(owner, terminal, title, font, ignored -> {});
+    }
+
+    static void show(Component owner, TerminalPanel terminal, String title, Font font, java.util.function.Consumer<JDialog> place) {
         var captured = new EnumMap<TerminalPanel.CaptureArea, TerminalCapture>(TerminalPanel.CaptureArea.class);
         var selection = terminal.captureSelectionModes();
         for (var area : TerminalPanel.CaptureArea.values()) {
@@ -56,17 +60,18 @@ final class TerminalCaptureDialog {
                         "The terminal selection is unavailable. Select a smaller or retained range in the terminal and reopen Capture Terminal.")
                 : null;
         show(owner, title, captured, !captured.containsKey(TerminalPanel.CaptureArea.SCROLLBACK), font,
-                TerminalPanel.CaptureArea.SELECTION, selection, selectionProblem);
+                TerminalPanel.CaptureArea.SELECTION, selection, selectionProblem, place);
     }
 
     static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured, boolean scrollbackUnavailable,
                          Font font) {
-        show(owner, title, captured, scrollbackUnavailable, font, null, null, null);
+        show(owner, title, captured, scrollbackUnavailable, font, null, null, null, ignored -> {});
     }
 
     private static <T> void show(Component owner, String title, Map<T, TerminalCapture> captured,
                                  boolean scrollbackUnavailable, Font font, T selectionSource,
-                                 TerminalPanel.SelectionCaptures selection, String selectionProblem) {
+                                 TerminalPanel.SelectionCaptures selection, String selectionProblem,
+                                 java.util.function.Consumer<JDialog> place) {
         var source = new JComboBox<>(new java.util.Vector<>(captured.keySet()));
         var availableModes = selection == null || !captured.containsKey(selectionSource) ? new TerminalPanel.SelectionMode[0]
                 : java.util.Arrays.stream(TerminalPanel.SelectionMode.values())
@@ -124,7 +129,7 @@ final class TerminalCaptureDialog {
         if (scrollbackUnavailable) {
             content.add(new JLabel("Scrollback exceeds the capture limit. Select a smaller range."), "wrap");
         }
-        int action = showPreview(owner, content);
+        int action = showPreview(owner, content, place);
         var value = currentCapture.get();
         if (value == null || action < 0 || action == 2) {
             return;
@@ -168,8 +173,9 @@ final class TerminalCaptureDialog {
         }
     }
 
-    private static int showPreview(Component owner, JPanel content) {
-        var window = owner instanceof java.awt.Window topLevel ? topLevel : SwingUtilities.getWindowAncestor(owner);
+    private static int showPreview(Component owner, JPanel content, java.util.function.Consumer<JDialog> place) {
+        var window = owner == null || owner instanceof java.awt.Window
+                ? (java.awt.Window) owner : SwingUtilities.getWindowAncestor(owner);
         var dialog = new JDialog(window, "Capture Terminal", Dialog.ModalityType.APPLICATION_MODAL);
         var buttons = new JPanel(new MigLayout("insets 0", "[][][]"));
         var copy = new JButton("Copy");
@@ -191,6 +197,7 @@ final class TerminalCaptureDialog {
         dialog.pack();
         dialog.setMinimumSize(dialog.getMinimumSize());
         dialog.setLocationRelativeTo(owner);
+        place.accept(dialog);
         dialog.setVisible(true);
         return result[0];
     }

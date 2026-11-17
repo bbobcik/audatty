@@ -32,11 +32,16 @@ final class SftpTransferDialog {
     private JDialog window;
     private Runnable onClosed = () -> {};
     private Runnable updateActions = () -> {};
+    private Consumer<JDialog> place = ignored -> {};
     private boolean closed;
 
     SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activityConsumer) {
         this.transferService = transferService;
         this.activityConsumer = activityConsumer == null ? ignored -> {} : activityConsumer;
+    }
+
+    void placeWith(Consumer<JDialog> placement) {
+        place = placement;
     }
 
     void show(Window owner, SshConnectionParameters parameters, Optional<SessionCurrentDirectory> initial,
@@ -124,6 +129,7 @@ final class SftpTransferDialog {
         content.setPreferredSize(new Dimension(1050, 650));
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
+        place.accept(dialog);
 
         updateActions = () -> {
             left.updateActions();
