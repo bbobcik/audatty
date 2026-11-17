@@ -7,7 +7,11 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.SwingUtilities;
+import java.awt.KeyboardFocusManager;
 import java.awt.Rectangle;
+import java.awt.Toolkit;
+import java.awt.event.InputEvent;
+import java.awt.event.KeyEvent;
 import java.nio.file.Path;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
@@ -59,6 +63,16 @@ class WindowPositionRecoveryAcceptanceTest {
             var restored = app.dialog("Capture Terminal");
             try {
                 assertThat(edt(() -> { return restored.getBounds(); })).isEqualTo(wanted);
+                var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+                edt(() -> { restored.requestFocus(); });
+                await(() -> focus.getFocusedWindow() == restored && focus.getFocusOwner() != null);
+                edt(() -> {
+                    restored.setLocation(25000, 25000);
+                    Toolkit.getDefaultToolkit().getSystemEventQueue().postEvent(new KeyEvent(focus.getFocusOwner(),
+                            KeyEvent.KEY_PRESSED, System.currentTimeMillis(), InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK,
+                            KeyEvent.VK_F12, KeyEvent.CHAR_UNDEFINED));
+                });
+                await(() -> restored.getX() < 25000 && restored.getY() < 25000);
             } finally {
                 app.answer(restored, "Cancel");
             }
