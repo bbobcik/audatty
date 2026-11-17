@@ -80,3 +80,13 @@ tasks.register('sudoCompanionIntegrationTest', Test) {
     filter { includeTestsMatching '*SshSudoCompanionIT' }
     addTestListener(new RequiredCases(2))
 }
+
+tasks.register('forwardingMetricsIntegrationTest', Test) {
+    description = 'Checks forwarding payload and connected client counts over SSH.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    filter { includeTestsMatching '*SshForwardingMetricsIT' }
+    addTestListener(new RequiredCases(3))
+}
