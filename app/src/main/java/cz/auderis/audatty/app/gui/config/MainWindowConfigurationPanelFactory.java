@@ -7,7 +7,6 @@ import cz.auderis.audatty.app.gui.dialog.FontChooserDialog;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.InputSequenceCatalogEditor;
-import cz.auderis.audatty.app.PortForwardingRuleLineCodec;
 import cz.auderis.audatty.app.config.ConfigurationEditorContext;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
@@ -436,24 +435,15 @@ public final class MainWindowConfigurationPanelFactory {
         JCheckBox keepaliveEnabledBox = new JCheckBox();
         keepaliveEnabledBox.setSelected(keepalive.enabled());
         JSpinner keepaliveIntervalSpinner = new JSpinner(new SpinnerNumberModel(keepalive.intervalSeconds(), 1, 86_400, 30));
-        JTextArea forwardingRules = new JTextArea(6, 48);
-        forwardingRules.setText(PortForwardingRuleLineCodec.format(server.profile()
-                                                                         .portForwardingRules()));
+        var forwardingRules = new ForwardingRulesEditor(server.profile().portForwardingRules());
 
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
         panel.add(new JLabel("SSH keepalive"), "");
         panel.add(keepaliveEnabledBox, "growx, wrap");
         panel.add(new JLabel("Keepalive interval seconds"), "");
         panel.add(keepaliveIntervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Forwarding rules"), "top");
-        panel.add(new JScrollPane(forwardingRules), "growx, wrap");
-        var syntax = new JTextArea("LOCAL ENABLED name bindHost bindPort targetHost targetPort\n"
-                + "DYNAMIC ENABLED name bindHost bindPort");
-        syntax.setEditable(false);
-        syntax.setLineWrap(true);
-        syntax.setWrapStyleWord(true);
-        syntax.setOpaque(false);
-        panel.add(syntax, "skip, growx, wmin 0, wrap");
+        panel.add(new JLabel("Forwarding rules"), "span, gaptop 10, wrap");
+        panel.add(forwardingRules, "span, growx, wmin 0, wrap");
         var sftp = new JButton("Open SFTP…");
         sftp.addActionListener(event -> controller.openSftpTransfer(frame, server));
         var route = new JButton("Open via Route…");
@@ -463,7 +453,7 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerDraft(tabId, () -> {
             var keepaliveSettings = new SshKeepaliveSettings(keepaliveEnabledBox.isSelected(),
                     spinnerValue(keepaliveIntervalSpinner, "Enter an SSH keepalive interval from 1 to 86400 seconds."));
-            var rules = PortForwardingRuleLineCodec.parse(forwardingRules.getText());
+            var rules = forwardingRules.rules();
             return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
                     old.username(), old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(),
                     old.terminalPreferences(), old.mcpAccessPreset(), old.antiIdleSettings(), keepaliveSettings, rules));
@@ -472,8 +462,7 @@ public final class MainWindowConfigurationPanelFactory {
                                                           .keepaliveSettings();
             keepaliveEnabledBox.setSelected(currentKeepalive.enabled());
             keepaliveIntervalSpinner.setValue(currentKeepalive.intervalSeconds());
-            forwardingRules.setText(PortForwardingRuleLineCodec.format(server.profile()
-                                                                             .portForwardingRules()));
+            forwardingRules.setRules(server.profile().portForwardingRules());
         }, keepaliveEnabledBox, (JSpinner.DefaultEditor) keepaliveIntervalSpinner.getEditor(), forwardingRules);
         return panel;
     }

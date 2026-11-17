@@ -640,16 +640,21 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Null becomes empty list.
 - Current default: empty list.
-- UI section: Saved server / Network.
+- UI section: Saved server / SSH / Forwarding rules.
 - Notes:
     - Rules are persisted in Audatty settings JSON.
+    - Choose **Add Rule…** or select a rule and choose **Edit Rule…** or **Remove Rule**.
+    - Use **Save All** to save the profile or **Revert All** to discard pending changes.
     - Enabled rules start automatically when a session opens.
     - Rules stop when the owning shell session closes.
-    - Initial UI uses one text line per rule.
-    - Line syntax is `LOCAL ENABLED name bindHost bindPort targetHost targetPort`,
-      `REMOTE ENABLED name bindHost bindPort targetHost targetPort`, or `DYNAMIC ENABLED name bindHost bindPort`.
-    - `DISABLED` may be used instead of `ENABLED`.
-    - Older lines without an enabled state are accepted as enabled.
+    - New rules start as enabled Local rules with listen address `127.0.0.1:8080` and destination `127.0.0.1:80`.
+    - Dynamic SOCKS suggests listen port `1080` and hides the destination fields.
+
+| Type | Where clients connect | Where SSH forwards the connection |
+| --- | --- | --- |
+| Local | To the listen address on your computer, for example `127.0.0.1:15432`. | The SSH server connects to a fixed destination it can reach, for example `db.internal:5432`. |
+| Remote | To the listen address on the SSH server, for example `127.0.0.1:8080` from an app running there. | Audatty connects to a fixed destination your computer can reach, for example `127.0.0.1:3000` for a local dev server. |
+| Dynamic SOCKS | To the proxy on your computer, for example `127.0.0.1:1080`. | The SSH server connects to the destination requested by the SOCKS client. |
 
 ### Port Forwarding Rule Enabled
 
@@ -657,8 +662,8 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.enabled`.
 - Inherited: No.
 - Validation: Boolean.
-- Current default: parsed text rules default to `true` when the state token is omitted.
-- UI section: Saved server / Network.
+- Current default: `true` for new rules.
+- UI section: Saved server / SSH / Forwarding rules.
 
 ### Port Forwarding Rule Kind
 
@@ -666,7 +671,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.kind`.
 - Inherited: No.
 - Values: `LOCAL`, `REMOTE`, `DYNAMIC`.
-- UI section: Saved server / Network.
+- UI section: Saved server / SSH / Forwarding rules.
 
 ### Port Forwarding Rule Bind Host
 
@@ -674,7 +679,9 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.bindHost`.
 - Inherited: No.
 - Validation: Blank values become `127.0.0.1`.
-- UI section: Saved server / Network.
+- UI section: Saved server / SSH / Forwarding rules, labeled **Listen host**.
+- Notes: `127.0.0.1` requests loopback on the listening side.
+  For Remote forwarding, the SSH server's policy controls how the listener is exposed.
 
 ### Port Forwarding Rule Bind Port
 
@@ -682,7 +689,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `PortForwardingRule.bindPort`.
 - Inherited: No.
 - Validation: Must be between 1 and 65535.
-- UI section: Saved server / Network.
+- UI section: Saved server / SSH / Forwarding rules, labeled **Listen port**.
 
 ### Port Forwarding Rule Target
 
@@ -690,7 +697,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code fields: `PortForwardingRule.targetHost`, `PortForwardingRule.targetPort`.
 - Inherited: No.
 - Validation: Required for `LOCAL` and `REMOTE`; ignored for `DYNAMIC`.
-- UI section: Saved server / Network.
+- UI section: Saved server / SSH / Forwarding rules, labeled **Destination host** and **Destination port**.
 
 ### Anti-Idle Enabled
 
