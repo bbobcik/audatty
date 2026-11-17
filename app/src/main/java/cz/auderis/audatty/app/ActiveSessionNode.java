@@ -7,6 +7,7 @@ import cz.auderis.audatty.app.gui.diagnostics.LiveCommunicationDialog;
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -15,6 +16,7 @@ import lombok.Setter;
 import javax.swing.JDialog;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.Objects;
 import java.util.concurrent.CompletionStage;
 import java.util.function.Consumer;
 
@@ -148,5 +150,32 @@ final class ActiveSessionNode {
         if (liveCommunicationDialog != expected) return false;
         liveCommunicationDialog = null;
         return true;
+    }
+
+    void updateHoldAvailability(boolean available) {
+        if (available != shellHoldAvailable) {
+            shellHoldAvailable = available;
+            view.refreshTools();
+        }
+    }
+
+    record TimeoutChanges(boolean changed, boolean holdChanged, boolean protectionChanged, boolean diagnosticChanged) {}
+
+    TimeoutChanges updateTimeout(ShellTimeout.Warning warning, long armed, boolean held, String message) {
+        boolean holdChanged = held != shellHeld;
+        shellHeld = held;
+        boolean protectionChanged = armed != armedTmuxPanes;
+        boolean changed = !Objects.equals(warning, timeoutWarning) || protectionChanged;
+        if (changed) {
+            timeoutWarning = warning;
+            armedTmuxPanes = armed;
+            view.setShellTimeout(warning == null ? null : warning.text(),
+                    warning == null ? null : ShellTimeout.describe(warning)
+                            + (armed > 0 ? " · " + ShellTimeout.describeArmed(armed) : ""),
+                    warning == null ? null : ShellTimeoutIndicator.icon(warning));
+        }
+        boolean diagnosticChanged = !message.equals(shellTimeoutDiagnostic);
+        if (changed || holdChanged || diagnosticChanged) shellTimeoutDiagnostic = message;
+        return new TimeoutChanges(changed, holdChanged, protectionChanged, diagnosticChanged);
     }
 }

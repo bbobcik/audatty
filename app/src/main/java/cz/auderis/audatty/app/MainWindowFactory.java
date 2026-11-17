@@ -1,7 +1,6 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.session.SessionInspector;
-import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
 import cz.auderis.audatty.app.gui.session.TimeoutWarningSound;
 import cz.auderis.audatty.app.gui.session.TerminalFullScreen;
 
@@ -5322,31 +5321,15 @@ public final class MainWindowFactory {
                 session.coordinator.runAutomaticShellHold(displayAsleep);
             }
             boolean available = !session.isRetiring() && session.coordinator.canHoldShell();
-            if (available != session.shellHoldAvailable) {
-                session.shellHoldAvailable = available;
-                session.view().refreshTools();
-            }
+            session.updateHoldAvailability(available);
             String message = session.coordinator.shellTimeoutDiagnostic();
             long armed = session.coordinator.armedTmuxPanes();
             boolean held = !session.isRetiring() && session.coordinator.shellHeld();
-            boolean holdChanged = held != session.shellHeld;
-            session.shellHeld = held;
-            boolean protectionChanged = armed != session.armedTmuxPanes;
-            boolean changed = !java.util.Objects.equals(warning, session.timeoutWarning) || protectionChanged;
-            if (changed) {
-                session.timeoutWarning = warning;
-                session.armedTmuxPanes = armed;
-                session.view().setShellTimeout(warning == null ? null : warning.text(),
-                        warning == null ? null : ShellTimeout.describe(warning)
-                                + (armed > 0 ? " · " + ShellTimeout.describeArmed(armed) : ""),
-                        warning == null ? null : ShellTimeoutIndicator.icon(warning));
-            }
-            if (changed || holdChanged || !message.equals(session.shellTimeoutDiagnostic)) {
-                boolean diagnosticChanged = !message.equals(session.shellTimeoutDiagnostic);
-                session.shellTimeoutDiagnostic = message;
+            var changes = session.updateTimeout(warning, armed, held, message);
+            if (changes.changed() || changes.holdChanged() || changes.diagnosticChanged()) {
                 var row = findNode(session);
                 if (row != null) treeModel.nodeChanged(row);
-                if ((diagnosticChanged || protectionChanged) && sessionWorkspace.owner() == session) updateStatus(session);
+                if ((changes.diagnosticChanged() || changes.protectionChanged()) && sessionWorkspace.owner() == session) updateStatus(session);
             }
         }
         holdShellAction.setEnabled(selectedSession().map(session -> session.shellHoldAvailable).orElse(false));
