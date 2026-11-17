@@ -37,6 +37,7 @@ public final class SshForwardingMetrics implements ChannelListener {
         private final Set<Channel> channels = ConcurrentHashMap.newKeySet();
         private final AtomicLong outgoing = new AtomicLong();
         private final AtomicLong incoming = new AtomicLong();
+        private boolean admitting = true;
 
         Counter(SshPortForwardingKind kind) { remote = kind == SshPortForwardingKind.REMOTE; }
 
@@ -45,8 +46,33 @@ public final class SshForwardingMetrics implements ChannelListener {
                     remote ? outgoing.get() : incoming.get());
         }
 
-        void closeClients() {
-            for (Channel channel : Set.copyOf(channels)) channel.close(true);
+        synchronized void startAdmission() { admitting = true; }
+
+        synchronized boolean stopAdmission(boolean disconnectClients) {
+            if (!disconnectClients && !channels.isEmpty()) return false;
+            admitting = false;
+            return true;
+        }
+
+        synchronized boolean admitting() { return admitting; }
+
+        void closeClients() throws IOException {
+            var clients = Set.copyOf(channels);
+            var ports = clients.stream().filter(TcpipServerChannel.class::isInstance)
+                    .map(TcpipServerChannel.class::cast).map(TcpipServerChannel::getPort)
+                    .filter(java.util.Objects::nonNull)
+                    .map(org.apache.sshd.common.forward.ChannelToPortHandler::getPortSession).toList();
+            var closing = clients.stream().map(channel -> channel.close(false)).toList();
+            long deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(2);
+            for (var close : closing) {
+                awaitClosure(close, deadline);
+            }
+            for (var port : ports) awaitClosure(port.close(true), deadline);
+        }
+
+        private static void awaitClosure(org.apache.sshd.common.future.CloseFuture close, long deadline) throws IOException {
+            long millis = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+            if (!close.await(Math.max(1, millis))) throw new IOException("A forwarding channel did not close");
         }
     }
 
@@ -78,7 +104,8 @@ public final class SshForwardingMetrics implements ChannelListener {
 
     static boolean allowsRemoteTarget(Session session, SshdSocketAddress address) {
         var metrics = session.getAttribute(KEY);
-        return metrics != null && metrics.listeners.stream().anyMatch(listener -> address.equals(listener.approvedTarget()));
+        return metrics != null && metrics.listeners.stream().anyMatch(listener ->
+                address.equals(listener.approvedTarget()) && listener.counter().admitting());
     }
 
     void unbind(Binding binding) {
@@ -107,9 +134,14 @@ public final class SshForwardingMetrics implements ChannelListener {
         }
         if (matched != null) {
             var counter = matched.counter();
-            counter.channels.add(channel);
-            openChannels.put(channel.getChannelId(), counter);
-            if (!listeners.contains(matched)) channel.close(true);
+            synchronized (counter) {
+                if (counter.admitting && listeners.contains(matched)) {
+                    counter.channels.add(channel);
+                    openChannels.put(channel.getChannelId(), counter);
+                    return;
+                }
+            }
+            channel.close(true);
         }
     }
 

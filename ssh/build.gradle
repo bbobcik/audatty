@@ -88,5 +88,5 @@ tasks.register('forwardingMetricsIntegrationTest', Test) {
     classpath = sourceSets.integrationTest.runtimeClasspath
     outputs.upToDateWhen { false }
     filter { includeTestsMatching '*SshForwardingMetricsIT' }
-    addTestListener(new RequiredCases(3))
+    addTestListener(new RequiredCases(5))
 }

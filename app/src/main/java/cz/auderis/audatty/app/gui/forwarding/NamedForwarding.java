@@ -19,7 +19,7 @@ import java.util.function.BooleanSupplier;
 /** Independently owned forwarding connections, keyed by the saved profile and reviewed rule. */
 @Slf4j
 public final class NamedForwarding {
-    enum State { STARTING, READY, STOPPING, FAILED }
+    enum State { STARTING, READY, DISABLED, STOPPING, FAILED }
 
     record Key(String profile, SshPortForwardingRule rule) {
         @Override public String toString() {
@@ -140,14 +140,20 @@ public final class NamedForwarding {
     List<Status> status() {
         return entries.entrySet().stream().map(entry -> {
             var task = entry.getValue();
-            return new Status(entry.getKey(), task.state, task.reason, task.attempt);
+            State state = task.state == State.READY && !listenerEnabled(task.lease) ? State.DISABLED : task.state;
+            return new Status(entry.getKey(), state, task.reason, task.attempt);
         }).toList();
     }
 
     boolean isReady(Status status) {
         var task = entries.get(status.key());
         var lease = task == null ? null : task.lease;
-        return lease != null && task.state == State.READY && task.attempt.equals(status.attempt()) && lease.isOpen();
+        return listenerEnabled(lease) && task.state == State.READY && task.attempt.equals(status.attempt());
+    }
+
+    private static boolean listenerEnabled(ApacheMinaSshConnectionSetup.ChannelLease<AutoCloseable> lease) {
+        return lease != null && lease.isOpen()
+                && (!(lease.channel() instanceof SshForwardingRegistry.Handle listener) || listener.isEnabled());
     }
 
     public boolean hasActiveTunnels() {

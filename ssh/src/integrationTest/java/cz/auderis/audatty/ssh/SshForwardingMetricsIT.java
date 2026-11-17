@@ -45,6 +45,85 @@ class SshForwardingMetricsIT {
 
     @TempDir Path temp;
 
+    @org.junit.jupiter.api.Test
+    void requiresConfirmationAndKeepsTheSiblingOnTheSameTransportRunning() throws Exception {
+        var registry = new SshForwardingRegistry();
+        try (var target = new ServerSocket(0, 4, java.net.InetAddress.getByName(LOOPBACK));
+             var spareA = new ServerSocket(0); var spareB = new ServerSocket(0)) {
+            target.setSoTimeout(5_000);
+            int first = spareA.getLocalPort();
+            int second = spareB.getLocalPort();
+            var a = new SshPortForwardingRule("first", SshPortForwardingKind.REMOTE, true,
+                    LOOPBACK, first, LOOPBACK, target.getLocalPort());
+            var b = new SshPortForwardingRule("second", SshPortForwardingKind.REMOTE, true,
+                    LOOPBACK, second, LOOPBACK, target.getLocalPort());
+            var connector = new ApacheMinaSshShellSessionConnector(clientFactory(), hostKeys(), registry);
+            try (var shell = connector.connect(parameters(List.of(a, b)),
+                    new cz.auderis.audatty.terminal.core.TerminalSize(80, 24), _ -> {})) {
+                var traffic = new java.util.concurrent.FutureTask<>(() -> SERVER.execInContainer("python3", "-c", """
+                        import socket, sys
+                        with socket.create_connection(('127.0.0.1', int(sys.argv[1])), timeout=8) as a:
+                            a.sendall(b'A')
+                            with socket.create_connection(('127.0.0.1', int(sys.argv[2])), timeout=8) as b:
+                                b.sendall(b'B')
+                                assert a.recv(1) == b''
+                                assert b.recv(1) == b'!'
+                                b.sendall(b'?')
+                        """, Integer.toString(first), Integer.toString(second)));
+                Thread.startVirtualThread(traffic);
+                try (var one = target.accept(); var two = target.accept()) {
+                    one.setSoTimeout(5_000);
+                    two.setSoTimeout(5_000);
+                    int initial = one.getInputStream().read();
+                    assertThat(initial).isIn((int) 'A', (int) 'B');
+                    var sibling = initial == 'B' ? one : two;
+                    var disabled = initial == 'A' ? one : two;
+                    assertThat(two.getInputStream().read()).isEqualTo(initial == 'A' ? (int) 'B' : (int) 'A');
+                    var row = registry.snapshot().stream().filter(item -> item.rule().name().equals("first")).findFirst().orElseThrow();
+                    assertThat(row.metrics().connectedClients()).isEqualTo(1);
+                    assertThat(registry.setEnabled(row.id(), row.generation(), false, false).join())
+                            .isEqualTo(SshForwardingRegistry.ToggleResult.CONFIRM_CLIENTS);
+                    assertThat(registry.setEnabled(row.id(), row.generation(), false, true).join())
+                            .isEqualTo(SshForwardingRegistry.ToggleResult.CHANGED);
+                    assertThat(disabled.getInputStream().read()).isEqualTo(-1);
+                    sibling.getOutputStream().write('!');
+                    assertThat(sibling.getInputStream().read()).isEqualTo((int) '?');
+                    assertThat(traffic.get(5, java.util.concurrent.TimeUnit.SECONDS).getExitCode()).isZero();
+                    assertThat(shell.state()).isEqualTo(SshConnectionState.CONNECTED);
+                }
+            }
+            assertThat(registry.snapshot()).isEmpty();
+        }
+    }
+
+    @org.junit.jupiter.api.Test
+    void disablesAndEnablesTheSameRuntimeRuleWithoutClosingItsTransport() throws Exception {
+        var registry = new SshForwardingRegistry();
+        int listenPort = freePort();
+        var rule = new SshPortForwardingRule("fixture", SshPortForwardingKind.LOCAL, true,
+                LOOPBACK, listenPort, LOOPBACK, REMOTE_TARGET);
+        try (var lease = connectionSetup().openForwarding(parameters(), rule, registry)) {
+            var first = registry.snapshot().getFirst();
+            exchangeFromLocal(rule.kind(), listenPort, registry);
+            await(registry, 0, 5, 9);
+            assertThat(registry.setEnabled(first.id(), first.generation(), false, false).join())
+                    .isEqualTo(SshForwardingRegistry.ToggleResult.CHANGED);
+            var disabled = registry.snapshot().getFirst();
+            assertThat(disabled.state()).isEqualTo(SshForwardingRegistry.State.DISABLED);
+            assertThat(disabled.metrics().sourceToTargetBytes()).isEqualTo(5);
+            assertThat(lease.isOpen()).isTrue();
+            assertThat(registry.setEnabled(first.id(), first.generation(), true, false).join())
+                    .isEqualTo(SshForwardingRegistry.ToggleResult.STALE);
+            assertThat(registry.setEnabled(disabled.id(), disabled.generation(), true, false).join())
+                    .isEqualTo(SshForwardingRegistry.ToggleResult.CHANGED);
+            var restored = registry.snapshot().getFirst();
+            assertThat(restored.id()).isEqualTo(first.id());
+            assertThat(restored.state()).isEqualTo(SshForwardingRegistry.State.ENABLED);
+            assertThat(restored.metrics().targetToSourceBytes()).isEqualTo(9);
+        }
+        assertThat(registry.snapshot()).isEmpty();
+    }
+
     @ParameterizedTest
     @EnumSource(SshPortForwardingKind.class)
     void countsOnlyForwardedPayloadInBothDirections(SshPortForwardingKind kind) throws Exception {
@@ -134,19 +213,29 @@ class SshForwardingMetricsIT {
     }
 
     private ApacheMinaSshConnectionSetup connectionSetup() {
-        var keys = new HostKeyPolicy(new FileKnownHostsStore(temp.resolve("known_hosts")), identity -> HostKeyDecision.TRUST_AND_STORE);
-        var factory = new SshClientFactory() {
+        return new ApacheMinaSshConnectionSetup(clientFactory(), hostKeys());
+    }
+
+    private HostKeyPolicy hostKeys() {
+        return new HostKeyPolicy(new FileKnownHostsStore(temp.resolve("known_hosts")), identity -> HostKeyDecision.TRUST_AND_STORE);
+    }
+
+    private SshClientFactory clientFactory() {
+        return new SshClientFactory() {
             @Override protected HostConfigEntryResolver hostConfigResolver() { return HostConfigEntryResolver.EMPTY; }
         };
-        return new ApacheMinaSshConnectionSetup(factory, keys);
     }
 
     private SshConnectionParameters parameters() throws Exception {
+        return parameters(List.of());
+    }
+
+    private SshConnectionParameters parameters(List<SshPortForwardingRule> rules) throws Exception {
         var key = temp.resolve("id_rsa");
         try (var resource = getClass().getResourceAsStream("/ssh/id_rsa_test")) {
             Files.copy(resource, key);
         }
         return new SshConnectionParameters(SERVER.getHost(), SERVER.getMappedPort(22), "fixture",
-                new SshAuthentication.PublicKeyFile(key), null, null, List.of());
+                new SshAuthentication.PublicKeyFile(key), null, null, rules);
     }
 }
