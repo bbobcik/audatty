@@ -262,8 +262,8 @@ public final class MainWindowFactory {
             return mainFrame.isShowing() && displaySetupMonitor.settled() ? displaySetupMonitor.stableSetup().orElse(null) : null;
         }
         @Override public Map<UUID, ActiveSessionNode> liveSlots() { return liveWorkspaceSlots(); }
-        @Override public List<ActiveSessionNode> sessions() { return List.copyOf(sessions); }
-        @Override public boolean live(ActiveSessionNode session) { return sessions.contains(session) && !session.isRetiring(); }
+        @Override public List<ActiveSessionNode> sessions() { return List.copyOf(sessionWorkspace.sessions()); }
+        @Override public boolean live(ActiveSessionNode session) { return sessionWorkspace.contains(session) && !session.isRetiring(); }
         @Override public DetachedSessionWindow detached(ActiveSessionNode session) { return sessionWorkspace.detachedWindow(session).orElse(null); }
         @Override public boolean canDock(ActiveSessionNode session, DetachedSessionWindow window) { return canDockWorkspaceSession(session, window); }
         @Override public void recover(DetachedSessionWindow window) { WindowPlacementSupport.recover(window); }
@@ -316,10 +316,8 @@ public final class MainWindowFactory {
     private TerminalFindDialog terminalFindDialog;
     private ActiveSessionNode searchSession;
     private ActiveSessionNode presentingSession;
-    private final Set<ActiveSessionNode> sessions = new HashSet<>();
     private final Set<SftpTransferDialog> sftpDialogs = new HashSet<>();
     private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
-    private final Set<CompletionStage<Void>> retiringSessions = new HashSet<>();
     private final Set<ServerNode> pendingProfileRemovals = new HashSet<>();
     private DefaultMutableTreeNode closingSessionGroup;
     private Object workspaceOwner;
@@ -355,8 +353,8 @@ public final class MainWindowFactory {
         settings = loadSettings(frame);
         initializeWorkspaceStores(frame);
         shutdown = new ApplicationShutdown(
-                () -> sessions.stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
-                        || retiringSessions.stream().anyMatch(stage -> !stage.toCompletableFuture().isDone())
+                () -> sessionWorkspace.sessions().stream().anyMatch(session -> session.coordinator.hasPendingCleanup() || session.pendingConnection)
+                        || sessionWorkspace.retiring().stream().anyMatch(stage -> !stage.toCompletableFuture().isDone())
                         || namedForwarding.hasActiveTunnels()
                         || sftpDialogs.stream().anyMatch(SftpTransferDialog::hasPendingWork)
                         || sftpTransferService.hasActiveOperations(),
@@ -389,7 +387,7 @@ public final class MainWindowFactory {
         VaultScreenLock.install(frame, sensitiveTextVault);
         DisplaySleepMonitor.install(frame, asleep -> displayAsleep = asleep);
         SystemSleepCoordinator.install(frame, () -> settings.systemPreferences().wakePolicy(),
-                () -> sessions.stream().map(session -> session.coordinator).toList(),
+                () -> sessionWorkspace.sessions().stream().map(session -> session.coordinator).toList(),
                 shutdown::acceptsSessions, sensitiveTextVault::lock);
         frame.setLocationByPlatform(true);
         frame.pack();
@@ -441,13 +439,13 @@ public final class MainWindowFactory {
         CompletionStage<Void> sftpClosed = sftpTransferService.closeAsync();
         ApplicationSettings finalSettings = connectionSettingsRecoveryFailed ? null
                 : settings.withUiLayoutSettings(uiLayoutSettingsForPersistence(frame));
-        for (ActiveSessionNode session : List.copyOf(sessions)) {
+        for (ActiveSessionNode session : List.copyOf(sessionWorkspace.sessions())) {
             retireSession(session);
         }
         for (Window dialog : frame.getOwnedWindows()) {
             dialog.dispose();
         }
-        CompletableFuture<?>[] cleanup = retiringSessions.stream()
+        CompletableFuture<?>[] cleanup = sessionWorkspace.retiring().stream()
                 .map(CompletionStage::toCompletableFuture).toArray(CompletableFuture[]::new);
         CompletableFuture<Void> shutdownComplete = new CompletableFuture<>();
         CompletableFuture<Void> layoutSaved = new CompletableFuture<>();
@@ -494,7 +492,21 @@ public final class MainWindowFactory {
         statusBarPanel = statusBarPanelProvider.get();
         statusBarPanel.setMcpStatusText(mcpStatusText());
         workspacePanel = workspacePanelProvider.get();
-        sessionWorkspace = new SessionWorkspace(workspacePanel);
+        sessionWorkspace = new SessionWorkspace(workspacePanel, new SessionWorkspace.RetirementEffects() {
+            @Override public void beforeRetirement(ActiveSessionNode session) {
+                terminalFullScreen.exitFor(session.terminalPanel);
+            }
+            @Override public CompletionStage<Void> close(ActiveSessionNode session) {
+                mcpSessionRegistry.remove(session.id);
+                return session.coordinator.closeAsync();
+            }
+            @Override public void retirementStarted(ActiveSessionNode session) {
+                sessionRetirementStarted(session);
+            }
+            @Override public void retirementCompleted(ActiveSessionNode session, Throwable failure) {
+                sessionRetirementCompleted(session, failure);
+            }
+        });
         rootTreeNode = new DefaultMutableTreeNode(new ApplicationNode(settings.applicationName()));
         internalRootTreeNode = toTree(settings.rootGroup());
         rootTreeNode.add(internalRootTreeNode);
@@ -662,7 +674,7 @@ public final class MainWindowFactory {
 
     private void refreshKeyboardCue() {
         if (sessionWorkspace == null) return;
-        for (var session : sessions) {
+        for (var session : sessionWorkspace.sessions()) {
             if (session.view().isShowing()) updateKeyboardCue(session);
         }
     }
@@ -703,7 +715,7 @@ public final class MainWindowFactory {
     }
 
     private boolean isLiveSession(ActiveSessionNode session) {
-        return session != null && sessions.contains(session) && !session.isRetiring();
+        return session != null && sessionWorkspace.contains(session) && !session.isRetiring();
     }
 
     private static boolean terminalShowingIn(JFrame owner, ActiveSessionNode session) {
@@ -714,7 +726,7 @@ public final class MainWindowFactory {
         if (!shutdown.acceptsSessions()) return;
         BooleanSupplier attempt = terminalVisibleIn(owner, target) ? target.coordinator.captureInputTarget() : () -> false;
         boolean bound = attempt.getAsBoolean();
-        BooleanSupplier current = () -> bound && sessions.contains(target) && !target.isRetiring() && attempt.getAsBoolean();
+        BooleanSupplier current = () -> bound && sessionWorkspace.contains(target) && !target.isRetiring() && attempt.getAsBoolean();
         String destination = bound ? target.targetLabel() : "";
         var handlers = Map.<Character, Supplier<List<OmniCommandDialog.Item>>>of(
                 '.', this::omniSessions, '+', () -> omniSnippets(owner, target, current));
@@ -724,7 +736,7 @@ public final class MainWindowFactory {
     }
 
     private List<OmniCommandDialog.Item> omniSessions() {
-        return sessions.stream().filter(session -> !session.isRetiring())
+        return sessionWorkspace.sessions().stream().filter(session -> !session.isRetiring())
                 .sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
                 .map(session -> {
                     String destination = session.destinationLabel();
@@ -733,7 +745,7 @@ public final class MainWindowFactory {
                             + (destination.isBlank() ? "" : " · " + destination)
                             + (title.isBlank() ? "" : " · " + title);
                     return new OmniCommandDialog.Item(session.title, title + " " + destination, detail, (dialog, _) -> {
-                        if (!sessions.contains(session) || session.isRetiring()) {
+                        if (!sessionWorkspace.contains(session) || session.isRetiring()) {
                             dialog.guidance(OperationDiagnostics.report(log, "Switch session", "SESSION_UNAVAILABLE",
                                     "This session is no longer available. Search again to choose an open session."));
                             return;
@@ -788,7 +800,7 @@ public final class MainWindowFactory {
 
     private void showSessionOverview(JFrame frame) {
         if (sessionOverview == null) {
-            sessionOverview = new SessionOverviewWindow(frame, () -> sessions.stream()
+            sessionOverview = new SessionOverviewWindow(frame, () -> sessionWorkspace.sessions().stream()
                     .sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
                     .map(session -> new SessionOverviewWindow.Entry(session.id, session.displayLabel(), session.appearance(),
                             session.stateLabel(), session.terminalPanel, sessionWorkspace.committedSession().orElse(null) == session)).toList(),
@@ -838,7 +850,7 @@ public final class MainWindowFactory {
         managerVisibilityAction.putValue(Action.SELECTED_KEY, visibility.manager());
         detailedStatusVisibilityAction.putValue(Action.SELECTED_KEY, visibility.detailedStatus());
         sessionToolbarVisibilityAction.putValue(Action.SELECTED_KEY, visibility.sessionToolbar());
-        sessions.forEach(session -> session.view().setToolsVisible(visibility.sessionToolbar()));
+        sessionWorkspace.sessions().forEach(session -> session.view().setToolsVisible(visibility.sessionToolbar()));
         compactModeAction.putValue(Action.SELECTED_KEY, compact);
         refreshConnectionEditingActions();
     }
@@ -905,7 +917,7 @@ public final class MainWindowFactory {
         final Action canaryProbesAction = action("Canary Probes…", () -> showCanaryProbes(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> showNamedTunnels(frame));
         final Action searchSessionsAction = action("Find Across Sessions…", () -> SessionSearchDialog.show(
-                frame, () -> Set.copyOf(sessions), session -> activateSession(session, true)));
+                frame, () -> sessionWorkspace.sessions(), session -> activateSession(session, true)));
         final Action saveWorkspaceAction = action("Save Workspace…", () -> saveWorkspace(frame));
         final Action restoreWorkspaceAction = action("Open Workspace…", () -> chooseWorkspace(frame, false));
         final Action manageWorkspaceAction = action("Manage Workspace Profiles…", () -> chooseWorkspace(frame, true));
@@ -1135,7 +1147,7 @@ public final class MainWindowFactory {
     }
 
     private void showSessionCommandEditor(ActiveSessionNode session) {
-        if (!sessions.contains(session) || !shutdown.acceptsSessions()) return;
+        if (!sessionWorkspace.contains(session) || !shutdown.acceptsSessions()) return;
         if (session.commandEditor == null) {
             var target = new InputTargetControl(() -> findSessionById(session.id));
             session.commandEditor = new CommandEditorDialog(mainFrame, target);
@@ -1204,7 +1216,7 @@ public final class MainWindowFactory {
                     (session, choice, current) -> setSequenceValue(frame, session, choice, current));
         }
         inputSequenceDialog.selectFrom(detachedTarget == null ? this::selectedSession
-                : () -> sessions.contains(detachedTarget) ? Optional.of(detachedTarget) : Optional.empty(), detachedTarget != null);
+                : () -> sessionWorkspace.contains(detachedTarget) ? Optional.of(detachedTarget) : Optional.empty(), detachedTarget != null);
         inputSequenceDialog.setFixedWidthFont(fixedWidthFont());
         inputSequenceDialog.showDialog();
     }
@@ -1468,7 +1480,7 @@ public final class MainWindowFactory {
     }
 
     boolean activateSession(ActiveSessionNode session, boolean requestKeyboardFocus) {
-        if (!shutdown.acceptsSessions() || !sessions.contains(session)) return false;
+        if (!shutdown.acceptsSessions() || !sessionWorkspace.contains(session)) return false;
         var detached = sessionWorkspace.detachedWindow(session).orElse(null);
         if (detached != null) {
             commitSessionActivation(session);
@@ -1479,7 +1491,7 @@ public final class MainWindowFactory {
         var editor = currentEditor();
         if (editor != null && editor.isDirty() && (!requestKeyboardFocus || !canLeaveEditor())) return false;
         var node = findNode(session);
-        if (node == null || !sessions.contains(session)) return false;
+        if (node == null || !sessionWorkspace.contains(session)) return false;
         showDockedSession(session, requestKeyboardFocus);
         commitSessionActivation(session);
         if (requestKeyboardFocus) focusTerminal(windowFor(session), session);
@@ -1515,7 +1527,7 @@ public final class MainWindowFactory {
         if (!owner.isFocused()) owner.toFront();
         if (!session.terminalPanel.requestFocusInWindow()) {
             SwingUtilities.invokeLater(() -> {
-                if (sessions.contains(session) && windowFor(session) == owner && session.terminalPanel.isShowing()) {
+                if (sessionWorkspace.contains(session) && windowFor(session) == owner && session.terminalPanel.isShowing()) {
                     session.terminalPanel.requestFocusInWindow();
                 }
             });
@@ -1619,7 +1631,7 @@ public final class MainWindowFactory {
     }
 
     private boolean canMoveSession(ActiveSessionNode session) {
-        return shutdown.acceptsSessions() && sessions.contains(session)
+        return shutdown.acceptsSessions() && sessionWorkspace.contains(session)
                 && session.dialogs.stream().noneMatch(dialog -> dialog.isShowing() && dialog.isModal());
     }
 
@@ -2415,13 +2427,13 @@ public final class MainWindowFactory {
         terminalPanel.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent event) {
                 if (SwingUtilities.isLeftMouseButton(event) && sessionNode.terminalPanel.isShowing()
-                        && sessions.contains(sessionNode) && sessionWorkspace.committedSession().orElse(null) != sessionNode) {
+                        && sessionWorkspace.contains(sessionNode) && sessionWorkspace.committedSession().orElse(null) != sessionNode) {
                     commitSessionActivation(sessionNode);
                     refreshActionState();
                 }
             }
         });
-        sessions.add(sessionNode);
+        sessionWorkspace.register(sessionNode);
         installSessionTools(sessionNode);
         sessionNode.pendingConnection = true;
         final SshConnectionParameters connectionParameters = parameters.get();
@@ -2490,7 +2502,7 @@ public final class MainWindowFactory {
         if (activate) activateSession(sessionNode, true);
         SwingUtilities.invokeLater(() -> {
             sessionNode.pendingConnection = false;
-            if (!shutdown.acceptsSessions() || !sessions.contains(sessionNode)) {
+            if (!shutdown.acceptsSessions() || !sessionWorkspace.contains(sessionNode)) {
                 return;
             }
             if (!loginPermitted.getAsBoolean()) {
@@ -2599,7 +2611,7 @@ public final class MainWindowFactory {
             log.debug("Hyperlink review cancelled");
             return true;
         }
-        if (!current.getAsBoolean() || !sessions.contains(session) || !activation.stillVisible().getAsBoolean()) {
+        if (!current.getAsBoolean() || !sessionWorkspace.contains(session) || !activation.stillVisible().getAsBoolean()) {
             coordinator.recordHyperlinkActivation("DENY", "hyperlink.target.changed", activation);
             configurationProblem(frame, "Open Link", "HYPERLINK_TARGET_CHANGED",
                     "The displayed link or connection changed. Select it again.");
@@ -2639,7 +2651,7 @@ public final class MainWindowFactory {
                         preview), JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
         showSessionPrompt(session, ResizableOptionPane.createDialog(pane, frame, "Remote Clipboard Request"));
         if (!Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue())
-                || !sessions.contains(session) || !isCurrent.getAsBoolean()) {
+                || !sessionWorkspace.contains(session) || !isCurrent.getAsBoolean()) {
             log.info("OSC 52 clipboard request denied selection={} characterCount={}", request.selection(), request.characterCount());
             return false;
         }
@@ -2672,7 +2684,7 @@ public final class MainWindowFactory {
 
     private Optional<SessionCurrentDirectory> reviewableSftpDirectory(
             ActiveSessionNode session, SshConnectionParameters parameters, BooleanSupplier live) {
-        if (session == null || !sessions.contains(session)) {
+        if (session == null || !sessionWorkspace.contains(session)) {
             return Optional.empty();
         }
         // Saved-profile SFTP currently opens a direct connection, whereas a shell can use a reviewed route.
@@ -2800,7 +2812,7 @@ public final class MainWindowFactory {
         var node = findNode(session);
         if (node != null && node.getParent() instanceof DefaultMutableTreeNode parent
                 && parent.getUserObject() instanceof ServerNode server && !pendingProfileRemovals.contains(server)) {
-            session.coordinator.reconnect(() -> sessions.contains(session)
+            session.coordinator.reconnect(() -> sessionWorkspace.contains(session)
                     && !pendingProfileRemovals.contains(server) && permitted.getAsBoolean());
         }
     }
@@ -2813,7 +2825,7 @@ public final class MainWindowFactory {
     }
 
     boolean requestCloseSession(Window frame, ActiveSessionNode session) {
-        if (!sessions.contains(session) || !confirmClose(frame, session) || !sessions.contains(session)) return false;
+        if (!sessionWorkspace.contains(session) || !confirmClose(frame, session) || !sessionWorkspace.contains(session)) return false;
         closeSession(session);
         return true;
     }
@@ -2825,14 +2837,12 @@ public final class MainWindowFactory {
     }
 
     private CompletionStage<Void> retireSession(ActiveSessionNode session) {
-        terminalFullScreen.exitFor(session.terminalPanel);
-        if (!sessions.remove(session)) {
-            return session.retirement == null ? CompletableFuture.completedFuture(null) : session.retirement;
-        }
-        mcpSessionRegistry.remove(session.id);
-        boolean committed = sessionWorkspace.committedSession().orElse(null) == session;
-        CompletionStage<Void> cleanup = session.coordinator.closeAsync();
-        session.retirement = cleanup;
+        return sessionWorkspace.retire(session);
+    }
+
+    private void sessionRetirementStarted(ActiveSessionNode session) {
+        // The retired node is filtered by committedSession(), so compare its raw identity before retirement.
+        boolean committed = sessionWorkspace.isCommitted(session);
         refreshInputWindows(session);
         var closing = findNode(session);
         if (closing != null) treeModel.nodeChanged(closing);
@@ -2851,29 +2861,6 @@ public final class MainWindowFactory {
         } else if (committed) {
             publishSessionSelection(selectedSession().orElse(null));
         }
-        retiringSessions.add(cleanup);
-        cleanup.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> {
-            var node = findNode(session);
-            if (failure == null) {
-                retiringSessions.remove(cleanup);
-                if (node != null) {
-                    boolean selected = selectedTreeNode().orElse(null) == node;
-                    treeModel.removeNodeFromParent(node);
-                    if (closingSessionGroup != null && closingSessionGroup.getChildCount() == 0) {
-                        treeModel.removeNodeFromParent(closingSessionGroup);
-                        closingSessionGroup = null;
-                    }
-                    if (selected && shutdown.acceptsSessions()) selectApplicationRoot();
-                }
-            } else {
-                session.retirementFailed = true;
-                if (node != null) treeModel.nodeChanged(node);
-                String message = OperationDiagnostics.report(log, "Close session " + session.id, "SESSION_CLEANUP_FAILED",
-                        "The session could not finish closing. Check the application log before exiting.");
-                if (selectedTreeNode().orElse(null) == node && statusBarPanel != null) statusBarPanel.setStatusText(message);
-            }
-            refreshActionState();
-        }));
         if (searchSession == session) {
             closeFindDialog();
         }
@@ -2883,8 +2870,28 @@ public final class MainWindowFactory {
         for (JDialog dialog : List.copyOf(session.dialogs)) {
             dialog.dispose();
         }
-        return cleanup;
     }
+
+    private void sessionRetirementCompleted(ActiveSessionNode session, Throwable failure) {
+        var node = findNode(session);
+        if (failure == null) {
+            if (node != null) {
+                boolean selected = selectedTreeNode().orElse(null) == node;
+                treeModel.removeNodeFromParent(node);
+                if (closingSessionGroup != null && closingSessionGroup.getChildCount() == 0) {
+                    treeModel.removeNodeFromParent(closingSessionGroup);
+                    closingSessionGroup = null;
+                }
+                if (selected && shutdown.acceptsSessions()) selectApplicationRoot();
+            }
+        } else {
+            if (node != null) treeModel.nodeChanged(node);
+            String message = OperationDiagnostics.report(log, "Close session " + session.id, "SESSION_CLEANUP_FAILED",
+                    "The session could not finish closing. Check the application log before exiting.");
+            if (selectedTreeNode().orElse(null) == node && statusBarPanel != null) statusBarPanel.setStatusText(message);
+        }
+        refreshActionState();
+}
 
     private void selectApplicationRoot() {
         connectionTree.setSelectionPath(new TreePath(rootTreeNode.getPath()));
@@ -3191,7 +3198,7 @@ public final class MainWindowFactory {
     }
 
     Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session) {
-        if (session == null || !sessions.contains(session) || !session.coordinator.captureInputTarget().getAsBoolean()) {
+        if (session == null || !sessionWorkspace.contains(session) || !session.coordinator.captureInputTarget().getAsBoolean()) {
             return Optional.of(UserDiagnostic.safe("Open SFTP", "Select a connected session, or reconnect the current session."));
         }
         var server = serverFor(session).filter(this::inventoryCurrent).orElse(null);
@@ -3233,7 +3240,7 @@ public final class MainWindowFactory {
                     sftpDialog(session.coordinator::recordSftpTransferActivity)
                             .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
                                     () -> reviewableSftpDirectory(session, parameters, permitted), target,
-                                    () -> sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
+                                    () -> sessionWorkspace.sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
                                             .flatMap(candidate -> sftpTarget(frame, candidate).stream()).toList());
                 });
     }
@@ -3332,7 +3339,7 @@ public final class MainWindowFactory {
     }
 
     private void showSessionFailure(Window frame, ActiveSessionNode session, UserDiagnostic diagnostic) {
-        if (!sessions.contains(session) || !shutdown.acceptsSessions()) return;
+        if (!sessionWorkspace.contains(session) || !shutdown.acceptsSessions()) return;
         var window = new JDialog(frame, session.displayLabel() + " · " + diagnostic.title());
         var message = new javax.swing.JTextArea(session.targetLabel() + "\n\n" + diagnostic.message(), 5, 44);
         message.setEditable(false);
@@ -3403,7 +3410,7 @@ public final class MainWindowFactory {
      * Coordinates the refresh action state helper behavior for the surrounding workflow.
      */
     void refreshActionState() {
-        sessions.stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
+        sessionWorkspace.sessions().stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
         if (terminalFullScreenAction != null) {
             terminalFullScreenAction.setEnabled(canToggleTerminalFullScreen(mainFrame, selectedSession().orElse(null)));
         }
@@ -3595,7 +3602,7 @@ public final class MainWindowFactory {
 
     private void installSessionTools(ActiveSessionNode session) {
         var view = session.view();
-        BooleanSupplier available = () -> shutdown.acceptsSessions() && sessions.contains(session) && !session.isRetiring();
+        BooleanSupplier available = () -> shutdown.acceptsSessions() && sessionWorkspace.contains(session) && !session.isRetiring();
         view.setTools(List.of(
                 new SessionTerminalView.Tool("Reconnect", "Ctrl+Shift+R", WorkspaceIcon.RECONNECT,
                         () -> available.getAsBoolean() && session.coordinator.canReconnect(), () -> reconnectSession(session, available)),
@@ -4545,7 +4552,7 @@ public final class MainWindowFactory {
         }
         var candidates = new ArrayList<WorkspaceLayoutDialog.ProposedSlot>();
         var omitted = new ArrayList<String>();
-        for (var session : sessions.stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal)).toList()) {
+        for (var session : sessionWorkspace.sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal)).toList()) {
             var profile = profileFor(session);
             if (profile.isEmpty() || candidates.size() == WorkspaceLayout.MAX_SLOTS) {
                 omitted.add(session.displayLabel() + " · no unique saved connection or workspace slot limit reached");
@@ -4692,7 +4699,7 @@ public final class MainWindowFactory {
     private Map<UUID, ActiveSessionNode> liveWorkspaceSlots() {
         if (arrangements.profile() != null) return workspaceSlots;
         var live = new LinkedHashMap<UUID, ActiveSessionNode>();
-        for (var session : sessions) live.put(UUID.fromString(session.id), session);
+        for (var session : sessionWorkspace.sessions()) live.put(UUID.fromString(session.id), session);
         return live;
     }
 
@@ -4706,7 +4713,7 @@ public final class MainWindowFactory {
         var active = selectedSession().orElse(null);
         for (var entry : liveWorkspaceSlots().entrySet()) {
             var session = entry.getValue();
-            if (!sessions.contains(session) || session.isRetiring()) continue;
+            if (!sessionWorkspace.contains(session) || session.isRetiring()) continue;
             var detached = sessionWorkspace.detachedPlacement(session);
             if (detached.isEmpty() && sessionWorkspace.detachedWindow(session).isPresent()) continue;
             slots.put(entry.getKey(), new WorkspaceArrangement.SlotPlacement(detached.orElse(null)));
@@ -4749,7 +4756,7 @@ public final class MainWindowFactory {
     private boolean ownsWindow(Window window) {
         for (var owner = window; owner != null; owner = owner.getOwner()) {
             var candidate = owner;
-            if (candidate == mainFrame || sessions.stream().anyMatch(session ->
+            if (candidate == mainFrame || sessionWorkspace.sessions().stream().anyMatch(session ->
                     sessionWorkspace.detachedWindow(session).orElse(null) == candidate)) return true;
         }
         return false;
@@ -4951,25 +4958,7 @@ public final class MainWindowFactory {
     }
 
     Optional<ActiveSessionNode> findSessionById(String sessionId) {
-        return findSessionById(rootTreeNode, sessionId == null ? "" : sessionId.trim())
-                .filter(session -> !session.isRetiring());
-    }
-
-    /**
-     * Finds the find session by id entry in the current model.
-     */
-    private Optional<ActiveSessionNode> findSessionById(DefaultMutableTreeNode node, String sessionId) {
-        Object userObject = node.getUserObject();
-        if (userObject instanceof ActiveSessionNode sessionNode && sessionNode.id.equals(sessionId)) {
-            return Optional.of(sessionNode);
-        }
-        for (int index = 0; index < node.getChildCount(); index++) {
-            Optional<ActiveSessionNode> found = findSessionById((DefaultMutableTreeNode) node.getChildAt(index), sessionId);
-            if (found.isPresent()) {
-                return found;
-            }
-        }
-        return Optional.empty();
+        return sessionWorkspace.findSession(sessionId);
     }
 
     /**
@@ -5326,7 +5315,7 @@ public final class MainWindowFactory {
 
     private void refreshShellTimeouts(TimeoutWarningSound sound) {
         if (!shutdown.acceptsSessions()) return;
-        for (var session : sessions) {
+        for (var session : sessionWorkspace.sessions()) {
             var warning = session.isRetiring() ? null : session.coordinator.shellTimeoutWarning();
             boolean foreground = session.terminalPanel.isShowing() && session.terminalPanel.isFocusOwner();
             if (warning != null && session.timeoutWarning == null && !foreground && !displayAsleep
@@ -5371,7 +5360,7 @@ public final class MainWindowFactory {
     }
 
     private void refreshOpenTerminalVisuals() {
-        for (var session : sessions) {
+        for (var session : sessionWorkspace.sessions()) {
             var row = findNode(session);
             if (row == null || !(row.getParent() instanceof DefaultMutableTreeNode parent)
                     || !(parent.getUserObject() instanceof ServerNode server)) continue;
@@ -5530,7 +5519,7 @@ public final class MainWindowFactory {
     }
 
     private void showTerminalCapture(ActiveSessionNode session) {
-        if (!sessions.contains(session) || session.isRetiring()) return;
+        if (!sessionWorkspace.contains(session) || session.isRetiring()) return;
         TerminalCaptureDialog.show(windowFor(session), session.terminalPanel, session.title, fixedWidthFont(),
                 dialog -> dialogPlacements.show(dialog, DialogPlacementPreferences.Type.TERMINAL_CAPTURE));
     }
