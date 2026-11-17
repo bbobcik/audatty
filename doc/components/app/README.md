@@ -52,7 +52,8 @@ This package assembles the Swing desktop and coordinates application workflows a
 - [`MainWindowFactory.retireSession`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L2576) removes the session from MCP and closes its coordinator and detached window, then removes the tree row after cleanup succeeds.
 - [`MainWindowFactory.beginShutdown`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L349) locks the vault and coordinates settings, session, SFTP, forwarding, and MCP cleanup.
 - [`SystemSleepCoordinator.suspend`](../../../app/src/main/java/cz/auderis/audatty/app/SystemSleepCoordinator.java#L94) locks the vault and suspends shell sessions, and [`finishWake`](../../../app/src/main/java/cz/auderis/audatty/app/SystemSleepCoordinator.java#L112) applies the configured reconnect policy.
-- [`SftpTransferDialog.show`](../../../app/src/main/java/cz/auderis/audatty/app/SftpTransferDialog.java#L76) browses local and remote files and submits user-selected upload and download requests through the SFTP service.
+- [`SftpTransferDialog.show`](../../../app/src/main/java/cz/auderis/audatty/app/SftpTransferDialog.java#L76) owns the SFTP browsers and copy queue, including retry and cancellation.
+- [`SftpCopyWorkflow.prepare`](../../../app/src/main/java/cz/auderis/audatty/app/SftpCopyWorkflow.java#L50) prepares and reviews a captured selection, checks listing freshness and pinned endpoints before enqueue, and retains only pinned endpoint authority for queued work.
 - [`OperationDiagnostics.report`](../../../app/src/main/java/cz/auderis/audatty/app/OperationDiagnostics.java#L20) writes the operation, reason, and guidance to the application log and returns that guidance for display.
 
 ## Verification

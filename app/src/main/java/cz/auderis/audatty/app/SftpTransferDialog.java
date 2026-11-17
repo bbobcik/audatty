@@ -13,7 +13,6 @@ import java.awt.Component;
 import java.awt.Window;
 import java.awt.event.*;
 import java.io.IOException;
-import java.lang.reflect.InvocationTargetException;
 import java.util.concurrent.atomic.AtomicReference;
 import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
@@ -154,7 +153,9 @@ final class SftpTransferDialog {
             right.pane.files().repaint();
         });
         picker.refresh();
-        Consumer<CopyRequest> begin = request -> prepare(request, review, status);
+        var workflow = new SftpCopyWorkflow(transferService, queue, worker, SwingUtilities::invokeLater,
+                (plan, from, to) -> review.show(dialog, plan, from, to), status::setText, () -> !closed);
+        Consumer<SftpCopyWorkflow.Request> begin = workflow::prepare;
         download.addActionListener(ignored -> copyRequest(left, right).ifPresent(begin));
         upload.addActionListener(ignored -> copyRequest(right, left).ifPresent(begin));
         new SftpDownloadDrag<>(left.pane.files(), drop, () -> right.endpoint instanceof SftpEndpoint.Local
@@ -185,7 +186,7 @@ final class SftpTransferDialog {
         dialog.setVisible(true);
     }
 
-    private static void setPaneKeys(Browser from, Browser to, Consumer<CopyRequest> begin) {
+    private static void setPaneKeys(Browser from, Browser to, Consumer<SftpCopyWorkflow.Request> begin) {
         JTable table = from.pane.files();
         table.setFocusTraversalKeysEnabled(false);
         bind(table, KeyEvent.VK_TAB, 0, "other-pane", () -> to.pane.files().requestFocusInWindow());
@@ -204,121 +205,23 @@ final class SftpTransferDialog {
         });
     }
 
-    private static Optional<CopyRequest> copyRequest(Browser from, Browser to) {
+    private static Optional<SftpCopyWorkflow.Request> copyRequest(Browser from, Browser to) {
         var selection = from.pane.selection();
         if (selection.isEmpty()) return Optional.empty();
-        return from.current().flatMap(source -> to.current().map(destination ->
-                new CopyRequest(from, to, source.path(), destination.path(), source.generation(),
-                        destination.generation(), selection, from.identity, to.identity, from.guard, to.guard,
-                        from.activity, to.activity, from.journal, to.journal)));
-    }
-
-    private void prepare(CopyRequest request, SftpCopyReview review, JLabel status) {
-        status.setText("Preparing copy…");
-        worker.submit(() -> {
-            try {
-                var plan = transferService.prepareCopy(request.source, request.items, request.destination);
-                SwingUtilities.invokeLater(() -> {
-                    if (closed) return;
-                    if (!request.isVisible()) {
-                        status.setText(changedCopy());
-                        return;
-                    }
-                    status.setText(" ");
-                    review.show(window, plan, request.sourceName, request.destinationName).ifPresent(approval -> {
-                        if (!closed && request.isVisible()) {
-                            queue.enqueue(plan, approval, queueTarget(request));
-                        } else if (!closed) {
-                            status.setText(changedCopy());
-                        }
+        return from.current().flatMap(source -> to.current().map(destination -> {
+            BooleanSupplier sourceGuard = from.guard;
+            BooleanSupplier destinationGuard = to.guard;
+            return new SftpCopyWorkflow.Request(source.path(), destination.path(), selection, from.identity, to.identity,
+                    () -> from.current().filter(listing -> listing.generation() == source.generation()).isPresent()
+                            && to.current().filter(listing -> listing.generation() == destination.generation()).isPresent()
+                            && from.pane.selection().equals(selection),
+                    () -> sourceGuard.getAsBoolean() && destinationGuard.getAsBoolean(), sourceGuard, destinationGuard,
+                    from.activity, to.activity, from.journal, to.journal,
+                    location -> {
+                        if (to.current().filter(view -> view.path().equals(location)).isPresent()) to.load();
                     });
-                });
-            } catch (IOException | RuntimeException failure) {
-                SwingUtilities.invokeLater(() -> {
-                    if (!closed) status.setText(OperationDiagnostics.forFailure(log, "Prepare SFTP copy", failure,
-                            "The copy could not be prepared. Check both directories, connections, and permissions."));
-                });
-            }
-        });
+        }));
     }
-
-    private static String changedCopy() {
-        return OperationDiagnostics.report(log, "Review SFTP copy", "SFTP_SELECTION_CHANGED",
-                "The source or destination selection changed. Select the files and review the copy again.");
-    }
-
-    private SftpCopyQueue.Target queueTarget(CopyRequest request) {
-        BooleanSupplier current = () -> onEdt(() -> !closed
-                && request.sourceAvailable.getAsBoolean() && request.destinationAvailable.getAsBoolean());
-        var sourceJournal = request.sourceJournal.get();
-        var destinationJournal = request.destinationJournal.get();
-        return new SftpCopyQueue.Target(request.sourceName, request.destinationName, current,
-                entry -> recordActivity(entry, request, "STARTED", sourceJournal, destinationJournal),
-                entry -> {
-                    var result = entry.result;
-                    var reasons = EnumSet.noneOf(SftpCopyPlan.Reason.class);
-                    if (result.warning() != null) reasons.add(result.warning());
-                    result.items().forEach(item -> {
-                        if (item.reason() != null && item.reason() != SftpCopyPlan.Reason.USER_SKIP) reasons.add(item.reason());
-                    });
-                    reasons.forEach(reason -> OperationDiagnostics.report(log, "SFTP copy", reason.name(),
-                            SftpCopyMessages.advice(reason)));
-                    if (entry.job != null) {
-                        String phase = result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.FAILED
-                                || item.status() == SftpCopyJob.Status.REVIEW_REQUIRED) ? "FAILED"
-                                : result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.CANCELLED)
-                                        ? "CANCELLED" : "COMPLETED";
-                        recordActivity(entry, request, phase, sourceJournal, destinationJournal);
-                    }
-                    if (!closed && request.to.current().filter(view -> view.path().equals(entry.plan.destinationDirectory())).isPresent()
-                            && result.items().stream().anyMatch(item -> item.status() == SftpCopyJob.Status.COPIED)) {
-                        request.to.load();
-                    }
-                });
-    }
-
-    private static void recordActivity(SftpCopyQueue.Entry entry, CopyRequest request, String phase,
-                                       Consumer<SftpTransferActivity> sourceJournal,
-                                       Consumer<SftpTransferActivity> destinationJournal) {
-        var progress = entry.progress;
-        long bytes = progress == null ? 0L : progress.transferredBytes();
-        long total = progress == null ? -1L : progress.totalBytes();
-        var source = new SftpTransferActivity("DOWNLOAD", phase, entry.replacing(), bytes, total);
-        var destination = new SftpTransferActivity("UPLOAD", phase, entry.replacing(), bytes, total);
-        request.sourceActivity.accept(source);
-        request.destinationActivity.accept(destination);
-        if (request.sourceAvailable.getAsBoolean()) sourceJournal.accept(source);
-        if (request.destinationAvailable.getAsBoolean()) destinationJournal.accept(destination);
-    }
-
-    private static boolean onEdt(BooleanSupplier condition) {
-        if (SwingUtilities.isEventDispatchThread()) return condition.getAsBoolean();
-        var allowed = new java.util.concurrent.atomic.AtomicBoolean();
-        try {
-            SwingUtilities.invokeAndWait(() -> allowed.set(condition.getAsBoolean()));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            return false;
-        } catch (InvocationTargetException failure) {
-            return false;
-        }
-        return allowed.get();
-    }
-
-    private record CopyRequest(Browser from, Browser to, SftpLocation source, SftpLocation destination,
-                               long sourceGeneration, long destinationGeneration, List<SftpFileEntry> items,
-                               String sourceName, String destinationName, BooleanSupplier sourceAvailable,
-                               BooleanSupplier destinationAvailable, Consumer<SftpTransferActivity> sourceActivity,
-                               Consumer<SftpTransferActivity> destinationActivity,
-                               Supplier<Consumer<SftpTransferActivity>> sourceJournal,
-                               Supplier<Consumer<SftpTransferActivity>> destinationJournal) {
-        boolean isVisible() {
-            return from.current().filter(listing -> listing.generation() == sourceGeneration).isPresent()
-                    && to.current().filter(listing -> listing.generation() == destinationGeneration).isPresent()
-                    && from.pane.selection().equals(items);
-        }
-    }
-
     void onClosed(Runnable action) { onClosed = action; }
 
     boolean hasPendingWork() { return queue != null && queue.hasPendingWork(); }
