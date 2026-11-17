@@ -9,6 +9,18 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class McpProbeCompareServiceTest {
+    @org.junit.jupiter.api.Test
+    void comparesObservedInactiveServiceWithoutChangingItsExecutionStatus() {
+        var active = new McpProbeRunResult(true, "COMPLETED", "left", "left", "ssh-service", "SUCCEEDED",
+                1L, 0, 7, 0, Map.of("state", "active"));
+        var inactive = new McpProbeRunResult(true, "COMPLETED", "right", "right", "ssh-service", "FAILED",
+                1L, 3, 9, 0, Map.of("state", "inactive"));
+        var result = McpProbeCompareService.compare(active, Instant.EPOCH, inactive, Instant.EPOCH.plusSeconds(1));
+        assertThat(result.status()).isEqualTo("COMPARED");
+        assertThat(result.right().status()).isEqualTo("FAILED");
+        assertThat(result.fields()).containsExactly(new McpProbeComparison.FieldDiff("state", "active", "inactive"));
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"SUCCEEDED", "UNKNOWN", "TIMED_OUT"})
     void comparesOnlyEquivalentTypedObservations(String rightStatus) {

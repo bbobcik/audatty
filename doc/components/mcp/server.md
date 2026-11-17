@@ -73,3 +73,7 @@ The same authorized client can read safe metadata after control release or recon
 `terminal.command.cancel` requires the original session ID, operation ID and current control grant for the original attempt.
 It releases active waits without sending terminal bytes or stopping the shell command.
 Foreign, expired and unknown IDs return the same unavailable response.
+
+Use `probes.compare_results` with two retained operation IDs to compare observations already owned by the authenticated caller.
+The call never starts SSH.
+A validated inactive service can be compared while retaining its original exit status and execution outcome.

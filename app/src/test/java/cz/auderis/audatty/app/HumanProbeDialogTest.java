@@ -48,6 +48,7 @@ class HumanProbeDialogTest {
     private static HumanProbeDialog.Observation result(HumanProbeDialog.Target target, String probe, Instant time, String fact) {
         Map<String, String> facts = fact == null ? Map.of() : Map.of("system", fact);
         return new HumanProbeDialog.Observation(target, probe, time, new SshProbeResult(probe, SshProbeStatus.SUCCEEDED,
-                Duration.ZERO, OptionalInt.of(0), 0, 0, false, facts));
+                Duration.ZERO, OptionalInt.of(0), fact == null ? 0 : fact.getBytes(java.nio.charset.StandardCharsets.UTF_8).length,
+                0, false, facts));
     }
 }

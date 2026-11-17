@@ -34,7 +34,7 @@ final class AppMcpCapabilityCoverageSource implements McpCapabilityCoverageSourc
                 partialControl("COMMAND-WATCHES", "Watch bounded command and job events", "diagnostics", "terminal.watch.list, terminal.watch.start, terminal.watch.read, terminal.watch.wait"),
                 partialControl("DEVELOPMENT-JOBS", "Run an experimental dedicated fixture recipe", "control", "dev_jobs.open, dev_jobs.run, dev_jobs.status, dev_jobs.stop"),
                 deferred("SENSITIVE-INPUT", "Send sensitive input", "control", "requires credential and redaction policy approval"),
-                partialControl("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "probes.list, probes.run, probes.result.read, probes.compare"));
+                partialControl("REMOTE-PROBES", "Run structured remote probes", "diagnostics", "probes.list, probes.run, probes.result.read, probes.compare, probes.compare_results"));
     }
 
     private static McpCapabilityCoverage covered(String code, String name, String category, String notes) {

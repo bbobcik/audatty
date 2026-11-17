@@ -19,8 +19,17 @@ public record McpProbeRunResult(
         Integer exitCode,
         int stdoutBytes,
         int stderrBytes,
-        Map<String, String> parsedFields
+        Map<String, String> parsedFields,
+        java.time.Instant observedAt,
+        String observationQuality
 ) {
+    public McpProbeRunResult(boolean accepted, String reasonCode, String operationId, String profileId, String probeId,
+                             String status, Long durationMillis, Integer exitCode, int stdoutBytes, int stderrBytes,
+                             Map<String, String> parsedFields) {
+        this(accepted, reasonCode, operationId, profileId, probeId, status, durationMillis, exitCode,
+                stdoutBytes, stderrBytes, parsedFields, null, null);
+    }
+
 
     public McpProbeRunResult {
         reasonCode = reasonCode == null || reasonCode.isBlank() ? "UNKNOWN" : reasonCode;

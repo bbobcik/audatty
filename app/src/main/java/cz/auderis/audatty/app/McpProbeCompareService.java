@@ -15,10 +15,10 @@ final class McpProbeCompareService {
     static Result compare(McpProbeRunResult left, Instant leftAt, McpProbeRunResult right, Instant rightAt) {
         var first = observation(left, leftAt);
         var second = observation(right, rightAt);
-        if (!comparable(left) || !comparable(right) || !left.probeId().equals(right.probeId())
-                || !left.parsedFields().keySet().equals(right.parsedFields().keySet())) {
-            return new Result("INCOMPARABLE", first, second, List.of());
-        }
+        String reason = ProbeObservationProjector.comparisonReason(left.probeId(), right.probeId(),
+                "OBSERVED".equals(first.observationQuality()) && "OBSERVED".equals(second.observationQuality()),
+                left.parsedFields().keySet(), right.parsedFields().keySet());
+        if (!"COMPARED".equals(reason)) return new Result("INCOMPARABLE", first, second, List.of(), reason);
         var changes = left.parsedFields().keySet().stream().sorted()
                 .filter(key -> !Objects.equals(left.parsedFields().get(key), right.parsedFields().get(key)))
                 .map(key -> new FieldDiff(key, left.parsedFields().get(key), right.parsedFields().get(key))).toList();
@@ -26,11 +26,9 @@ final class McpProbeCompareService {
     }
 
     static Observation observation(McpProbeRunResult result, Instant observedAt) {
-        return new Observation(result.profileId(), result.operationId(), observedAt, "SSH_NO_PTY_PROBE",
-                result.status(), result.reasonCode());
-    }
-
-    private static boolean comparable(McpProbeRunResult result) {
-        return result.accepted() && "SUCCEEDED".equals(result.status()) && !result.parsedFields().isEmpty();
+        var observation = result.observationQuality() == null ? ProbeObservationProjector.stamp(result, observedAt) : result;
+        return new Observation(result.profileId(), result.operationId(), observation.observedAt(), "SSH_NO_PTY_PROBE",
+                result.status(), result.reasonCode(), result.probeId(), result.exitCode(), observation.observationQuality(),
+                "OBSERVED".equals(observation.observationQuality()) ? result.parsedFields() : java.util.Map.of());
     }
 }

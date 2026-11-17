@@ -50,6 +50,21 @@ public final class StandardProbeCatalog {
         });
     }
 
+    /** Validates an observation independently of a positive canary decision. */
+    public static boolean observed(String probe, String status, Integer exitCode, int stdoutBytes, int stderrBytes,
+                                   Map<String, String> fields) {
+        if (exitCode == null || stdoutBytes <= 0 || stdoutBytes > 2048 || stderrBytes != 0) return false;
+        return ENTRIES.stream().filter(entry -> entry.definition().id().equals(probe)).anyMatch(entry -> {
+            String value = fields.get(entry.field());
+            if (fields.size() != 1 || value == null || !entry.pattern().matcher(value).matches()) return false;
+            if ("ssh-service".equals(probe)) {
+                return ("active".equals(value) && exitCode == 0 && "SUCCEEDED".equals(status))
+                        || ("inactive".equals(value) && exitCode == 3 && "FAILED".equals(status));
+            }
+            return exitCode == 0 && "SUCCEEDED".equals(status);
+        });
+    }
+
     static boolean parses(SshProbeDefinition definition) {
         return ENTRIES.stream().anyMatch(entry -> entry.definition().equals(definition));
     }

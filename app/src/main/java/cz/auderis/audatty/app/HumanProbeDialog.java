@@ -163,7 +163,8 @@ final class HumanProbeDialog {
                             var previous = history.remember(observation);
                             evidence.setText(render(observation, previous));
                             evidence.setCaretPosition(0);
-                            status.setText(switch (result.status()) {
+                            status.setText(ProbeObservationProjector.observed(result) && result.status() == cz.auderis.audatty.ssh.probe.SshProbeStatus.FAILED
+                                    ? "Observed: " + result.parsedFields() : switch (result.status()) {
                                 case SUCCEEDED -> "Completed: " + result.status();
                                 case TIMED_OUT -> OperationDiagnostics.report(log, "Run SSH probe", "TIMED_OUT",
                                         "The probe timed out. Check the network and server availability, then run it again.");
@@ -259,8 +260,9 @@ final class HumanProbeDialog {
     private static String difference(Observation left, Observation right) {
         var fields = left.result().parsedFields();
         var otherFields = right.result().parsedFields();
-        if (!left.probeId().equals(right.probeId()) || left.result().status() != right.result().status()
-                || fields.isEmpty() || !fields.keySet().equals(otherFields.keySet())) {
+        if (!"COMPARED".equals(ProbeObservationProjector.comparisonReason(left.probeId(), right.probeId(),
+                ProbeObservationProjector.observed(left.result()) && ProbeObservationProjector.observed(right.result()),
+                fields.keySet(), otherFields.keySet()))) {
             return "Comparison unknown";
         }
         return fields.equals(otherFields) ? "Observed facts match" : "Observed facts differ";

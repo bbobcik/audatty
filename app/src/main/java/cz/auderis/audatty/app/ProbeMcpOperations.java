@@ -52,7 +52,7 @@ final class ProbeMcpOperations implements McpOperations {
     private static final long MAX_RETAINED_BYTES = 256 * 1024L;
     private static final Duration RETENTION = Duration.ofMinutes(15);
 
-    private record RetainedProbe(McpProbeRunResult result, Instant observedAt, Instant expiresAt, long bytes,
+    private record RetainedProbe(McpProbeRunResult result, Instant expiresAt, long bytes,
                                  McpClientIdentity client, AppMcpProfileAuthority.Permit permit) {}
 
     record ProbeEvidence(McpProbeComparison.Observation observation, Map<String, String> fields) {}
@@ -140,11 +140,29 @@ final class ProbeMcpOperations implements McpOperations {
             return unavailableComparison();
         }
         var first = runPrepared(left, client);
-        Instant firstAt = clock.instant();
         var second = runPrepared(right, client);
-        Instant secondAt = clock.instant();
         if (!left.permit().isCurrent() || !right.permit().isCurrent()) return unavailableComparison();
-        return McpProbeCompareService.compare(first, firstAt, second, secondAt);
+        return McpProbeCompareService.compare(first, first.observedAt(), second, second.observedAt());
+    }
+
+    record RetainedComparisonRequest(
+            @cz.auderis.audatty.mcp.api.McpArgument(description = "First retained operation ID.", required = true)
+            String leftOperationId,
+            @cz.auderis.audatty.mcp.api.McpArgument(description = "Second retained operation ID.", required = true)
+            String rightOperationId) {}
+
+    @McpTool(name = "probes.compare_results", description = "Compare authorized retained observations without contacting SSH.",
+            title = "Compare retained probes", readOnlyHint = true, destructiveHint = false,
+            idempotentHint = true, openWorldHint = false)
+    synchronized McpProbeComparison.Result compareRetained(RetainedComparisonRequest request) {
+        if (!McpRequestContext.permitsControl()) return unavailableComparison();
+        var owner = McpRequestContext.identity();
+        var left = retained(request.leftOperationId(), owner);
+        var right = retained(request.rightOperationId(), owner);
+        if (left == null || right == null) return unavailableComparison();
+        var result = McpProbeCompareService.compare(left, left.observedAt(), right, right.observedAt());
+        return retained(request.leftOperationId(), owner) == left && retained(request.rightOperationId(), owner) == right
+                ? result : unavailableComparison();
     }
 
     private static McpProbeComparison.Result unavailableComparison() {
@@ -305,6 +323,7 @@ final class ProbeMcpOperations implements McpOperations {
     private synchronized McpProbeRunResult remember(McpProbeRunResult result, McpClientIdentity client,
                                                     AppMcpProfileAuthority.Permit permit) {
         Instant now = clock.instant();
+        result = ProbeObservationProjector.stamp(result, now);
         expire(now);
         long bytes = retainedBytes(result);
         if (bytes > MAX_RETAINED_BYTES) {
@@ -313,7 +332,7 @@ final class ProbeMcpOperations implements McpOperations {
         while (results.size() >= MAX_RETAINED_RESULTS || retainedBytes + bytes > MAX_RETAINED_BYTES) {
             retainedBytes -= results.pollFirstEntry().getValue().bytes();
         }
-        results.put(result.operationId(), new RetainedProbe(result, now, now.plus(RETENTION), bytes, client, permit));
+        results.put(result.operationId(), new RetainedProbe(result, now.plus(RETENTION), bytes, client, permit));
         retainedBytes += bytes;
         return result;
     }
@@ -328,8 +347,8 @@ final class ProbeMcpOperations implements McpOperations {
         expire(clock.instant());
         var probe = results.get(operationId);
         if (probe == null || probe.client() != client || !probe.permit().isCurrent()) return Optional.empty();
-        return Optional.of(new ProbeEvidence(McpProbeCompareService.observation(probe.result(), probe.observedAt()),
-                probe.result().accepted() ? probe.result().parsedFields() : Map.of()));
+        var observation = McpProbeCompareService.observation(probe.result(), probe.result().observedAt());
+        return Optional.of(new ProbeEvidence(observation, observation.observedFields()));
     }
 
     private void expire(Instant now) {
