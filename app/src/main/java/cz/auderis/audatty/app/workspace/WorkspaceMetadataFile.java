@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 

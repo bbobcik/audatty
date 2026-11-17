@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;

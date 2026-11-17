@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import org.junit.jupiter.api.Test;

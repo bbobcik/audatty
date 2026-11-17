@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 
@@ -10,9 +10,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 
-final class WorkspaceProfiles {
-    record Document(int version, List<WorkspaceProfile> profiles, List<UUID> recent) {
-        Document {
+public final class WorkspaceProfiles {
+    public record Document(int version, List<WorkspaceProfile> profiles, List<UUID> recent) {
+        public Document {
             profiles = List.copyOf(profiles);
             recent = List.copyOf(recent);
             var ids = profiles.stream().map(WorkspaceProfile::id).collect(java.util.stream.Collectors.toSet());
@@ -24,7 +24,7 @@ final class WorkspaceProfiles {
             }
         }
 
-        List<WorkspaceProfile> startupProfiles() {
+        public List<WorkspaceProfile> startupProfiles() {
             var used = recent.stream().map(id -> profilesById(profiles, id));
             var unused = profiles.stream().filter(profile -> !recent.contains(profile.id()))
                     .sorted(Comparator.comparing(WorkspaceProfile::name, String.CASE_INSENSITIVE_ORDER)
@@ -33,7 +33,7 @@ final class WorkspaceProfiles {
         }
     }
 
-    static final class Conflict extends IOException {
+    public static final class Conflict extends IOException {
         private static final long serialVersionUID = 1L;
     }
 
@@ -41,13 +41,13 @@ final class WorkspaceProfiles {
     private final Path home;
     private final SettingsJsonMapper mapper;
 
-    WorkspaceProfiles(Path home, SettingsJsonMapper mapper) {
+    public WorkspaceProfiles(Path home, SettingsJsonMapper mapper) {
         this.home = home;
         this.mapper = mapper;
         file = new WorkspaceMetadataFile<>(home.resolve("workspace-profiles-v1.json"), mapper, Document.class);
     }
 
-    Document read() throws IOException {
+    public Document read() throws IOException {
         var persisted = file.read();
         if (persisted.isPresent()) return persisted.get();
         file.locked(() -> {
@@ -56,11 +56,11 @@ final class WorkspaceProfiles {
         return file.read().orElseThrow(() -> new IOException("Missing workspace profiles"));
     }
 
-    void replace(WorkspaceProfile expected, WorkspaceProfile replacement) throws IOException {
+    public void replace(WorkspaceProfile expected, WorkspaceProfile replacement) throws IOException {
         edit(expected, replacement);
     }
 
-    void delete(WorkspaceProfile expected) throws IOException {
+    public void delete(WorkspaceProfile expected) throws IOException {
         edit(expected, null);
     }
 
@@ -84,7 +84,7 @@ final class WorkspaceProfiles {
         });
     }
 
-    void markOpened(UUID id) throws IOException {
+    public void markOpened(UUID id) throws IOException {
         file.locked(() -> {
             var current = file.read().orElseThrow(Conflict::new);
             if (profilesById(current.profiles(), id) == null) throw new Conflict();

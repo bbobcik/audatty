@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.launch.LaunchIntent;
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
+
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;

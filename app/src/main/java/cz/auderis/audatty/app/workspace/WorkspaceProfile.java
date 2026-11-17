@@ -1,4 +1,7 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
+
+import cz.auderis.audatty.app.launch.LaunchIntent;
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 
@@ -7,26 +10,26 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-record WorkspaceProfile(UUID id, String name, List<Slot> slots, List<Variant> arrangements,
+public record WorkspaceProfile(UUID id, String name, List<Slot> slots, List<Variant> arrangements,
                         WorkspaceArrangement fallback) {
-    record Slot(UUID id, String role, String reference) {
-        Slot {
+    public record Slot(UUID id, String role, String reference) {
+        public Slot {
             Objects.requireNonNull(id);
-            if (!WorkspaceBookmarks.validName(role)) throw new IllegalArgumentException("Invalid workspace role");
+            if (!LaunchIntent.Workspace.validName(role)) throw new IllegalArgumentException("Invalid workspace role");
             reference = ConnectionOpenIntent.parse(reference).profile().externalForm();
         }
     }
 
-    record Variant(DisplaySetup setup, WorkspaceArrangement arrangement) {
-        Variant {
+    public record Variant(DisplaySetup setup, WorkspaceArrangement arrangement) {
+        public Variant {
             Objects.requireNonNull(setup);
             Objects.requireNonNull(arrangement);
         }
     }
 
-    WorkspaceProfile {
+    public WorkspaceProfile {
         Objects.requireNonNull(id);
-        if (!WorkspaceBookmarks.validName(name)) throw new IllegalArgumentException("Invalid workspace name");
+        if (!LaunchIntent.Workspace.validName(name)) throw new IllegalArgumentException("Invalid workspace name");
         slots = List.copyOf(slots);
         arrangements = List.copyOf(arrangements);
         var ids = slots.stream().map(Slot::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
@@ -40,11 +43,11 @@ record WorkspaceProfile(UUID id, String name, List<Slot> slots, List<Variant> ar
         }
     }
 
-    Optional<WorkspaceArrangement> arrangement(DisplaySetup setup) {
+    public Optional<WorkspaceArrangement> arrangement(DisplaySetup setup) {
         return arrangements.stream().filter(variant -> variant.setup().equals(setup)).map(Variant::arrangement).findFirst();
     }
 
-    WorkspaceProfile renamed(String renamed) {
+    public WorkspaceProfile renamed(String renamed) {
         return new WorkspaceProfile(id, renamed, slots, arrangements, fallback);
     }
 }

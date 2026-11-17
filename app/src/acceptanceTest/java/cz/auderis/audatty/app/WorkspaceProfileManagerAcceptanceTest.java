@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
+
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

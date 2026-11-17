@@ -1,5 +1,17 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
+import cz.auderis.audatty.app.workspace.WorkspaceProfileMigration;
+import cz.auderis.audatty.app.workspace.WorkspaceLayout;
+import cz.auderis.audatty.app.launch.LaunchIntent;
+import cz.auderis.audatty.app.workspace.AnonymousWorkspaceLayouts;
+import cz.auderis.audatty.app.workspace.DialogPlacementPreferences;
+import cz.auderis.audatty.app.gui.workspace.WorkspaceLayoutDialog;
+import cz.auderis.audatty.app.gui.workspace.WorkspaceProfileManagerDialog;
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
+
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.sftp.SftpPaneAppearance;
 import cz.auderis.audatty.app.gui.sftp.SftpSessionTarget;
@@ -4477,7 +4489,7 @@ public final class MainWindowFactory {
                     String name = ResizableOptionPane.showInputDialog(frame, "Workspace name", "Rename Workspace",
                             JOptionPane.PLAIN_MESSAGE);
                     if (name == null) return;
-                    if (!WorkspaceBookmarks.validName(name.strip())) {
+                    if (!LaunchIntent.Workspace.validName(name.strip())) {
                         configurationProblem(frame, "Rename workspace", "INVALID_WORKSPACE_NAME",
                                 "Enter a name from 1 to 64 characters without control characters.");
                         return;

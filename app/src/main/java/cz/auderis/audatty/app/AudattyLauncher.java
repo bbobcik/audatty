@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.launch.LaunchIntent;
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
+
 import com.google.inject.Inject;
 import cz.auderis.audatty.app.gui.GuiDefaults;
 import cz.auderis.audatty.mcp.api.McpRuntime;

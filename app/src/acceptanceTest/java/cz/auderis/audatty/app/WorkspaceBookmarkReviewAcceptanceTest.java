@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
+
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.ssh.SshShellSession;

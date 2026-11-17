@@ -1,4 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
+
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

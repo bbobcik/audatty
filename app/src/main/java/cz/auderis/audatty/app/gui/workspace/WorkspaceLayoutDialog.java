@@ -1,4 +1,8 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.workspace;
+
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+import cz.auderis.audatty.app.workspace.WorkspaceLayout;
+import cz.auderis.audatty.app.launch.LaunchIntent;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.UiLayoutSettings;
@@ -18,17 +22,17 @@ import java.util.List;
 import java.util.Optional;
 
 /** Names session roles and reviews the metadata saved or applied to a workspace. */
-final class WorkspaceLayoutDialog {
-    record ProposedSlot(String id, String sessionLabel, String role, String profileReference,
+public final class WorkspaceLayoutDialog {
+    public record ProposedSlot(String id, String sessionLabel, String role, String profileReference,
                         WindowPlacement detachedPlacement) { }
-    record NamedLayout(String name, WorkspaceLayout layout) { }
-    record PreparedProfile(NamedLayout named, boolean includeLayout) { }
+    public record NamedLayout(String name, WorkspaceLayout layout) { }
+    public record PreparedProfile(NamedLayout named, boolean includeLayout) { }
 
-    enum SaveDecision { SAVE, NEW_NAME, CANCEL }
+    public enum SaveDecision { SAVE, NEW_NAME, CANCEL }
 
     private WorkspaceLayoutDialog() { }
 
-    static Optional<PreparedProfile> editProfile(JFrame owner, List<ProposedSlot> proposed, List<String> omitted,
+    public static Optional<PreparedProfile> editProfile(JFrame owner, List<ProposedSlot> proposed, List<String> omitted,
                                                 String mainId, UiLayoutSettings geometry) {
         var name = new JTextField(30);
         var nameLabel = new JLabel("Workspace name");
@@ -59,7 +63,7 @@ final class WorkspaceLayoutDialog {
                     JOptionPane.PLAIN_MESSAGE, null, options, options[1]) != 0) return Optional.empty();
             try {
                 String title = name.getText().strip();
-                if (!WorkspaceBookmarks.validName(title)) throw new IllegalArgumentException("Enter a layout name from 1 to 64 characters.");
+                if (!LaunchIntent.Workspace.validName(title)) throw new IllegalArgumentException("Enter a layout name from 1 to 64 characters.");
                 var slots = new ArrayList<WorkspaceLayout.Slot>(proposed.size());
                 String mainRole = null;
                 for (int index = 0; index < proposed.size(); index++) {
@@ -79,7 +83,7 @@ final class WorkspaceLayoutDialog {
         }
     }
 
-    static SaveDecision reviewProfile(JFrame owner, WorkspaceProfile profile, Optional<WorkspaceProfile> existing) {
+    public static SaveDecision reviewProfile(JFrame owner, WorkspaceProfile profile, Optional<WorkspaceProfile> existing) {
         String preview = profile.name() + "\n\nIncluded sessions\n" + profileSummary(profile);
         if (existing.isPresent()) preview += "\n\nPreviously saved sessions\n" + profileSummary(existing.get());
         Object[] choices = existing.isPresent() ? new Object[]{"Replace", "Save With New Name…", "Cancel"}
@@ -90,7 +94,7 @@ final class WorkspaceLayoutDialog {
         return result == 1 && existing.isPresent() ? SaveDecision.NEW_NAME : SaveDecision.CANCEL;
     }
 
-    static boolean reviewRestore(JFrame owner, WorkspaceProfile profile) {
+    public static boolean reviewRestore(JFrame owner, WorkspaceProfile profile) {
         Object[] options = {"Review Connections", "Cancel"};
         return ResizableOptionPane.showOptionDialog(owner, textArea(profile.name() + "\n\nSession roles\n"
                 + profileSummary(profile), 12), "Restore Workspace Profile", JOptionPane.DEFAULT_OPTION,
@@ -109,7 +113,7 @@ final class WorkspaceLayoutDialog {
                 .collect(java.util.stream.Collectors.joining("\n"));
     }
 
-    static void showRestoreResult(JFrame owner, List<String> outcomes) {
+    public static void showRestoreResult(JFrame owner, List<String> outcomes) {
         ResizableOptionPane.showMessageDialog(owner, textArea(String.join("\n", outcomes), 12),
                 "Workspace Restore Result", JOptionPane.INFORMATION_MESSAGE);
     }

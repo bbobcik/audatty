@@ -1,4 +1,7 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
+
+import cz.auderis.audatty.app.launch.LaunchIntent;
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
@@ -9,20 +12,20 @@ import java.util.Locale;
 import java.util.Objects;
 
 /** Persisted placement and role labels keyed by saved-profile references. */
-record WorkspaceLayout(List<Slot> slots, String mainRole, WindowPlacement mainPlacement,
+public record WorkspaceLayout(List<Slot> slots, String mainRole, WindowPlacement mainPlacement,
                        WindowPlacement overviewPlacement, UiLayoutSettings.ChromeVisibility chromeVisibility,
                        UiLayoutSettings.ChromeVisibility chromeBeforeCompact, int dividerLocation) {
-    static final int MAX_SLOTS = 32;
+    public static final int MAX_SLOTS = 32;
 
-    record Slot(String role, String profileReference, WindowPlacement detachedPlacement) {
-        Slot {
-            if (!WorkspaceBookmarks.validName(role) || !role.equals(role.strip())) throw new IllegalArgumentException("Invalid session role");
+    public record Slot(String role, String profileReference, WindowPlacement detachedPlacement) {
+        public Slot {
+            if (!LaunchIntent.Workspace.validName(role) || !role.equals(role.strip())) throw new IllegalArgumentException("Invalid session role");
             profileReference = ConnectionOpenIntent.parse(profileReference).profile().externalForm();
             validatePlacement(detachedPlacement);
         }
     }
 
-    WorkspaceLayout {
+    public WorkspaceLayout {
         slots = List.copyOf(slots);
         if (slots.isEmpty() || slots.size() > MAX_SLOTS || dividerLocation <= 0) {
             throw new IllegalArgumentException("Invalid workspace layout");

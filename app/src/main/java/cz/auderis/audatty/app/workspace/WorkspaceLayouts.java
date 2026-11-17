@@ -1,5 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
+import cz.auderis.audatty.app.launch.LaunchIntent;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 
 import java.io.IOException;
@@ -39,14 +40,14 @@ final class WorkspaceLayouts {
         if (document == null || document.version() != VERSION || document.layouts() == null
                 || document.layouts().size() > MAX_LAYOUTS
                 || document.layouts().entrySet().stream().anyMatch(entry ->
-                        !WorkspaceBookmarks.validName(entry.getKey()) || entry.getValue() == null)) {
+                        !LaunchIntent.Workspace.validName(entry.getKey()) || entry.getValue() == null)) {
             throw new IOException("Invalid workspace layout document");
         }
         return Collections.unmodifiableMap(new LinkedHashMap<>(document.layouts()));
     }
 
     void save(String name, WorkspaceLayout layout, Optional<WorkspaceLayout> expected) throws IOException {
-        if (!WorkspaceBookmarks.validName(name) || layout == null) throw new IOException("Invalid workspace layout name or value");
+        if (!LaunchIntent.Workspace.validName(name) || layout == null) throw new IOException("Invalid workspace layout name or value");
         ReviewedWorkspaceFile.whileLocked(file, () -> {
             var layouts = new LinkedHashMap<>(read());
             if (!expected.equals(Optional.ofNullable(layouts.get(name)))) throw new Conflict();

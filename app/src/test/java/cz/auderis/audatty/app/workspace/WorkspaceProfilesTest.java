@@ -1,4 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
+
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 import cz.auderis.audatty.settings.UiLayoutSettings;

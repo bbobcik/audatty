@@ -1,5 +1,11 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
+import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
+import cz.auderis.audatty.app.workspace.WorkspaceProfileMigration;
+import cz.auderis.audatty.app.workspace.WorkspaceLayout;
+
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;

@@ -1,4 +1,7 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
+
+import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
+import cz.auderis.audatty.app.launch.LaunchIntent;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,7 +31,7 @@ final class WorkspaceBookmarks {
         }
         for (String line : Files.readAllLines(file)) {
             String[] parts = line.split("\t", -1);
-            if (parts.length < 2 || parts.length > MAX_PROFILES + 1 || !validName(parts[0]) || result.size() >= MAX_BOOKMARKS) {
+            if (parts.length < 2 || parts.length > MAX_PROFILES + 1 || !LaunchIntent.Workspace.validName(parts[0]) || result.size() >= MAX_BOOKMARKS) {
                 throw new IOException("Invalid workspace bookmark");
             }
             try {
@@ -48,7 +51,7 @@ final class WorkspaceBookmarks {
     }
 
     void save(String name, List<ConnectionOpenIntent> profiles, Optional<List<ConnectionOpenIntent>> expected) throws IOException {
-        if (!validName(name) || profiles.isEmpty() || profiles.size() > MAX_PROFILES) {
+        if (!LaunchIntent.Workspace.validName(name) || profiles.isEmpty() || profiles.size() > MAX_PROFILES) {
             throw new IOException("Use a short name and include between 1 and 32 profiles");
         }
         ReviewedWorkspaceFile.whileLocked(file, () -> writeReviewed(name, profiles, expected));
@@ -75,9 +78,5 @@ final class WorkspaceBookmarks {
         Conflict() {
             super("The bookmark changed during review.");
         }
-    }
-
-    static boolean validName(String value) {
-        return value != null && !value.isBlank() && value.length() <= 64 && value.chars().noneMatch(Character::isISOControl);
     }
 }

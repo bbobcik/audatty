@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
@@ -7,21 +7,21 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
-record WorkspaceArrangement(Shell shell, UUID mainSlot, Map<UUID, SlotPlacement> slots) {
-    record SlotPlacement(WindowPlacement detached) {
-        SlotPlacement { validate(detached); }
+public record WorkspaceArrangement(Shell shell, UUID mainSlot, Map<UUID, SlotPlacement> slots) {
+    public record SlotPlacement(WindowPlacement detached) {
+        public SlotPlacement { validate(detached); }
     }
 
-    record Shell(WindowPlacement main, WindowPlacement overview, UiLayoutSettings.ChromeVisibility chrome,
+    public record Shell(WindowPlacement main, WindowPlacement overview, UiLayoutSettings.ChromeVisibility chrome,
                  UiLayoutSettings.ChromeVisibility beforeCompact, int divider) {
-        Shell {
+        public Shell {
             Objects.requireNonNull(chrome);
             if (divider <= 0) throw new IllegalArgumentException("Invalid workspace divider");
             validate(main);
             validate(overview);
         }
 
-        static Shell from(UiLayoutSettings ui) {
+        public static Shell from(UiLayoutSettings ui) {
             return new Shell(usable(ui.mainWindowPlacement()), usable(ui.overviewWindowPlacement()), ui.chromeVisibility(),
                     ui.chromeBeforeCompact(), ui.connectionManagerDividerLocation());
         }
@@ -31,7 +31,7 @@ record WorkspaceArrangement(Shell shell, UUID mainSlot, Map<UUID, SlotPlacement>
         }
     }
 
-    WorkspaceArrangement {
+    public WorkspaceArrangement {
         Objects.requireNonNull(shell);
         slots = Map.copyOf(slots);
         if (mainSlot != null && (!slots.containsKey(mainSlot) || slots.get(mainSlot).detached() != null)) {

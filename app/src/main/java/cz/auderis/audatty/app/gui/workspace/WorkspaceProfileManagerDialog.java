@@ -1,4 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.workspace;
+
+import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 
@@ -12,13 +14,13 @@ import java.awt.Dimension;
 import java.util.Comparator;
 import java.util.List;
 
-final class WorkspaceProfileManagerDialog {
-    enum Command { OPEN, RENAME, DELETE }
-    record Selection(Command command, WorkspaceProfile profile) { }
+public final class WorkspaceProfileManagerDialog {
+    public enum Command { OPEN, RENAME, DELETE }
+    public record Selection(Command command, WorkspaceProfile profile) { }
 
     private WorkspaceProfileManagerDialog() { }
 
-    static Selection show(JFrame owner, List<WorkspaceProfile> profiles, boolean manage) {
+    public static Selection show(JFrame owner, List<WorkspaceProfile> profiles, boolean manage) {
         var ordered = profiles.stream().sorted(Comparator.comparing(WorkspaceProfile::name, String.CASE_INSENSITIVE_ORDER)
                 .thenComparing(WorkspaceProfile::id)).toArray(WorkspaceProfile[]::new);
         var list = new JList<>(ordered);

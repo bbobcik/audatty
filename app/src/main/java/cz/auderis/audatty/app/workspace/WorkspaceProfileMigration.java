@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
 import cz.auderis.audatty.settings.SettingsJsonMapper;
 
@@ -10,7 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
 
-final class WorkspaceProfileMigration {
+public final class WorkspaceProfileMigration {
     private WorkspaceProfileMigration() { }
 
     static List<WorkspaceProfile> read(Path home, SettingsJsonMapper mapper) throws IOException {
@@ -40,7 +40,7 @@ final class WorkspaceProfileMigration {
         return List.copyOf(result);
     }
 
-    static WorkspaceProfile fromLayout(String name, WorkspaceLayout layout) {
+    public static WorkspaceProfile fromLayout(String name, WorkspaceLayout layout) {
         var positions = new LinkedHashMap<UUID, WorkspaceArrangement.SlotPlacement>();
         var slots = new ArrayList<WorkspaceProfile.Slot>();
         UUID main = null;

@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.workspace;
 
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
@@ -24,8 +24,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /** Local window preferences with independent placement for each tool and display setup. */
-final class DialogPlacementPreferences {
-    enum Type { SFTP, TERMINAL_CAPTURE }
+public final class DialogPlacementPreferences {
+    public enum Type { SFTP, TERMINAL_CAPTURE }
     record Key(Type type, DisplaySetup setup) {
         Key { Objects.requireNonNull(type); Objects.requireNonNull(setup); }
     }
@@ -68,12 +68,12 @@ final class DialogPlacementPreferences {
     private DisplaySetup setup;
     private long nextMovement;
 
-    DialogPlacementPreferences(Path home, SettingsJsonMapper mapper, Consumer<String> failure) {
+    public DialogPlacementPreferences(Path home, SettingsJsonMapper mapper, Consumer<String> failure) {
         file = new WorkspaceMetadataFile<>(home.resolve("dialog-placement-v1.json"), mapper, Document.class);
         this.failure = failure;
     }
 
-    void load() throws IOException {
+    public void load() throws IOException {
         for (var entry : read().entries()) saved.put(entry.key(), entry.placement());
     }
 
@@ -81,7 +81,7 @@ final class DialogPlacementPreferences {
         return file.read().orElseGet(() -> new Document(1, List.of()));
     }
 
-    void show(JDialog dialog, Type type) {
+    public void show(JDialog dialog, Type type) {
         if (setup == null) setup = DisplaySetup.current().orElse(null);
         var managed = new Managed(dialog, type);
         open.put(dialog, managed);
@@ -102,13 +102,13 @@ final class DialogPlacementPreferences {
         });
     }
 
-    void changeSetup(DisplaySetup current) {
+    public void changeSetup(DisplaySetup current) {
         if (current.equals(setup)) return;
         setup = current;
         open.forEach(this::place);
     }
 
-    void recoverStableSetup() {
+    public void recoverStableSetup() {
         open.forEach((dialog, managed) -> {
             if (!dialog.isShowing()) return;
             dialog.setBounds(managed.previousBounds);
@@ -130,7 +130,7 @@ final class DialogPlacementPreferences {
         managed.pendingBounds = null;
     }
 
-    void captureStable(DisplaySetup current, boolean immediate) {
+    public void captureStable(DisplaySetup current, boolean immediate) {
         if (!current.equals(setup)) changeSetup(current);
         open.entrySet().stream().filter(entry -> entry.getKey().isShowing())
                 .sorted(java.util.Comparator.comparingLong(entry -> entry.getValue().movement))
@@ -167,7 +167,7 @@ final class DialogPlacementPreferences {
         }
     }
 
-    CompletableFuture<Void> writes() {
+    public CompletableFuture<Void> writes() {
         return writes;
     }
 }
