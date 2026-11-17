@@ -9,6 +9,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.JLabel;
 import javax.swing.JTable;
+import javax.swing.SwingConstants;
 import javax.swing.SwingUtilities;
 import java.time.Clock;
 import java.time.Instant;
@@ -50,6 +51,7 @@ class SftpFilePaneTest {
                     .containsExactly("owner-execute-write", "owner-execute", "owner-write", "owner-only",
                             "group", "world", "none", "unknown");
             assertThat(cell(table, 6, 4).getForeground()).isNotEqualTo(cell(table, 0, 4).getForeground());
+            assertThat(cell(table, 0, 4).getHorizontalAlignment()).isEqualTo(SwingConstants.RIGHT);
         });
     }
 
@@ -63,13 +65,18 @@ class SftpFilePaneTest {
                     entry("notes.txt", 12, NOW.plusSeconds(1), 0644, false)));
             assertThat(IntStream.range(0, 5).mapToObj(row -> cell(table, row, 0).getIcon()).toList())
                     .doesNotContainNull().doesNotHaveDuplicates();
-            var veryRecent = cell(table, 0, 3).getForeground();
-            var recent = cell(table, 1, 3).getForeground();
-            var ordinary = cell(table, 3, 3).getForeground();
-            assertThat(veryRecent).isNotEqualTo(recent).isNotEqualTo(ordinary);
-            assertThat(recent).isNotEqualTo(ordinary);
-            assertThat(cell(table, 2, 3).getForeground()).isEqualTo(recent);
-            assertThat(cell(table, 4, 3).getForeground()).isEqualTo(ordinary);
+            var hour = cell(table, 0, 3).getIcon();
+            var day = cell(table, 1, 3).getIcon();
+            assertThat(hour).isNotNull().isNotEqualTo(day);
+            assertThat(day).isNotNull();
+            assertThat(cell(table, 2, 3).getIcon()).isSameAs(day);
+            assertThat(cell(table, 3, 3).getIcon()).isNull();
+            assertThat(cell(table, 4, 3).getIcon()).isNull();
+            for (int row = 0; row < table.getRowCount(); row++) {
+                var timestamp = cell(table, row, 3);
+                assertThat(timestamp.getHorizontalAlignment()).isEqualTo(SwingConstants.RIGHT);
+                assertThat(timestamp.getForeground()).isEqualTo(table.getForeground());
+            }
         });
     }
 

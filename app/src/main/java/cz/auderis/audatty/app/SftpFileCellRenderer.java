@@ -1,10 +1,14 @@
 package cz.auderis.audatty.app;
 
+import javax.swing.Icon;
 import javax.swing.JTable;
 import javax.swing.SwingConstants;
 import javax.swing.table.DefaultTableCellRenderer;
 import java.awt.Color;
 import java.awt.Component;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
+import java.awt.RenderingHints;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -28,6 +32,7 @@ final class SftpFileCellRenderer extends DefaultTableCellRenderer {
     SftpFileCellRenderer(Clock clock) {
         this.clock = clock;
         putClientProperty("html.disable", true);
+        setHorizontalTextPosition(SwingConstants.RIGHT);
     }
 
     @Override public Component getTableCellRendererComponent(JTable table, Object value, boolean selected,
@@ -53,14 +58,16 @@ final class SftpFileCellRenderer extends DefaultTableCellRenderer {
             }
             case Instant instant -> {
                 setText(DATE.format(instant));
+                setHorizontalAlignment(SwingConstants.RIGHT);
                 var age = Duration.between(instant, clock.instant());
                 if (!age.isNegative() && age.compareTo(ONE_HOUR) < 0) {
-                    highlight(0x14643B, 0x8FE4A8, "Modified less than one hour ago");
+                    markFreshness(Freshness.HOUR);
                 } else if (!age.isNegative() && age.compareTo(ONE_DAY) < 0) {
-                    highlight(0x2457A5, 0xA6C9FF, "Modified less than 24 hours ago");
+                    markFreshness(Freshness.DAY);
                 }
             }
             case Permissions permissions -> {
+                setHorizontalAlignment(SwingConstants.RIGHT);
                 setText(permissions.mode() == null ? permissions.inaccessible() ? "Restricted" : ""
                         : String.format(Locale.ROOT, "%04o", permissions.mode()));
                 if (permissions.inaccessible()) {
@@ -72,13 +79,57 @@ final class SftpFileCellRenderer extends DefaultTableCellRenderer {
         return this;
     }
 
+    private void markFreshness(Freshness freshness) {
+        setIcon(freshness);
+        describe(freshness.hint);
+    }
+
     private void highlight(int onLight, int onDark, String hint) {
-        var background = getBackground();
-        boolean darkBackground = 299 * background.getRed() + 587 * background.getGreen()
-                + 114 * background.getBlue() < 140_000;
-        setForeground(new Color(darkBackground ? onDark : onLight));
+        setForeground(new Color(isDark(getBackground()) ? onDark : onLight));
+        describe(hint);
+    }
+
+    private void describe(String hint) {
         setToolTipText(hint);
         getAccessibleContext().setAccessibleName(getText() + " · " + hint);
+    }
+
+    private static boolean isDark(Color background) {
+        return 299 * background.getRed() + 587 * background.getGreen()
+                + 114 * background.getBlue() < 140_000;
+    }
+
+    private enum Freshness implements Icon {
+        HOUR(360, 0x207848, 0x8FE4A8, "Modified less than one hour ago"),
+        DAY(180, 0x3069BB, 0xA6C9FF, "Modified less than 24 hours ago");
+
+        private static final int SIZE = 9;
+        private final int sweep;
+        private final Color onLight;
+        private final Color onDark;
+        private final String hint;
+
+        Freshness(int sweep, int onLight, int onDark, String hint) {
+            this.sweep = sweep;
+            this.onLight = new Color(onLight);
+            this.onDark = new Color(onDark);
+            this.hint = hint;
+        }
+
+        @Override public int getIconWidth() { return SIZE; }
+
+        @Override public int getIconHeight() { return SIZE; }
+
+        @Override public void paintIcon(Component component, Graphics graphics, int x, int y) {
+            var canvas = (Graphics2D) graphics.create();
+            try {
+                canvas.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                canvas.setColor(isDark(component.getBackground()) ? onDark : onLight);
+                canvas.fillArc(x, y, SIZE, SIZE, -90, sweep);
+            } finally {
+                canvas.dispose();
+            }
+        }
     }
 
     private static String formatSize(long bytes) {
