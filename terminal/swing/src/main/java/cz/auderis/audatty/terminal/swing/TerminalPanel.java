@@ -23,6 +23,7 @@ import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
 import cz.auderis.audatty.terminal.core.paste.TerminalPasteInspector;
 import lombok.extern.slf4j.Slf4j;
 
+import javax.swing.Action;
 import javax.swing.JComponent;
 import javax.swing.JScrollBar;
 import javax.swing.KeyStroke;
@@ -149,6 +150,7 @@ public final class TerminalPanel extends JComponent {
     private transient SavedSelection frozenSelection;
     private transient SavedSelection previousSelection;
     private transient Runnable captureRequestHandler;
+    private transient Supplier<Action> contextMenuAction;
     private boolean rectangularSelection;
     private boolean selectionAlternateScreen;
     private boolean selectingWithMouse;
@@ -506,6 +508,11 @@ public final class TerminalPanel extends JComponent {
 
     public void setCaptureRequestHandler(Runnable handler) {
         captureRequestHandler = handler;
+    }
+
+    /** Supplies the application's terminal action when the local popup opens. */
+    public void setContextMenuAction(Supplier<Action> action) {
+        contextMenuAction = action;
     }
 
     private int contentInset() {
@@ -1855,6 +1862,10 @@ public final class TerminalPanel extends JComponent {
         menu.add(paste);
         linkAt(point).ifPresent(activation ->
                 menu.add(new javax.swing.JMenuItem("Open Link…")).addActionListener(action -> hyperlinkActivationHandler.activate(activation)));
+        if (contextMenuAction != null) {
+            menu.addSeparator();
+            menu.add(contextMenuAction.get());
+        }
         return menu;
     }
 

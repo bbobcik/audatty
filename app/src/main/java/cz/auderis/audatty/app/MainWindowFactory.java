@@ -245,7 +245,7 @@ public final class MainWindowFactory {
     private boolean displayAsleep;
     private Action compactModeAction;
     private Action terminalFullScreenAction;
-    private final TerminalFullScreen terminalFullScreen = new TerminalFullScreen();
+    private final TerminalFullScreen terminalFullScreen = new TerminalFullScreen(this::reportTerminalFullScreenFailure);
     private Action settingsAction;
     private Action overviewAction;
     private Action findProfilesAction;
@@ -602,7 +602,7 @@ public final class MainWindowFactory {
     }
 
     private void installWindowGestures(JFrame owner, Supplier<ActiveSessionNode> target) {
-        TerminalFullScreen.installShortcut(owner, () -> terminalVisibleIn(owner, target.get()),
+        TerminalFullScreen.installShortcut(owner, () -> canToggleTerminalFullScreen(owner, target.get()),
                 () -> toggleTerminalFullScreen(owner, target.get()));
         WindowKeyGestures.install(owner, () -> {
             var session = target.get();
@@ -611,18 +611,37 @@ public final class MainWindowFactory {
     }
 
     private void toggleTerminalFullScreen(JFrame owner, ActiveSessionNode target) {
-        if (!shutdown.acceptsSessions() || !terminalVisibleIn(owner, target)) return;
-        try {
-            terminalFullScreen.toggle(owner, target.terminalPanel);
-        } catch (RuntimeException failure) {
-            configurationProblem(owner, "Terminal Full Screen", "TERMINAL_FULL_SCREEN_FAILED",
-                    "The monitor could not show this terminal full screen. Try again from the terminal window.");
-        }
+        if (canToggleTerminalFullScreen(owner, target)) terminalFullScreen.toggle(owner, target.terminalPanel);
+    }
+
+    private boolean canToggleTerminalFullScreen(JFrame owner, ActiveSessionNode target) {
+        return shutdown.acceptsSessions() && isLiveSession(target)
+                && (terminalFullScreen.isRequested(owner, target.terminalPanel) || terminalShowingIn(owner, target));
+    }
+
+    private void reportTerminalFullScreenFailure(JFrame owner) {
+        configurationProblem(owner, "Terminal Full Screen", "TERMINAL_FULL_SCREEN_FAILED",
+                "The monitor could not show this terminal full screen. Try again from the terminal window.");
+    }
+
+    private Action terminalFullScreenContextAction(ActiveSessionNode session) {
+        var owner = sessionWindow(session);
+        var label = terminalFullScreen.isRequested(owner, session.terminalPanel) ? "Exit Full Screen" : "Enter Full Screen";
+        var toggle = workspaceAction(label, () -> toggleTerminalFullScreen(owner, session));
+        toggle.setEnabled(canToggleTerminalFullScreen(owner, session));
+        return toggle;
     }
 
     private boolean terminalVisibleIn(JFrame owner, ActiveSessionNode session) {
-        return session != null && sessions.contains(session) && !session.isRetiring()
-                && session.terminalPanel.isShowing() && SwingUtilities.getWindowAncestor(session.terminalPanel) == owner;
+        return isLiveSession(session) && terminalShowingIn(owner, session);
+    }
+
+    private boolean isLiveSession(ActiveSessionNode session) {
+        return session != null && sessions.contains(session) && !session.isRetiring();
+    }
+
+    private static boolean terminalShowingIn(JFrame owner, ActiveSessionNode session) {
+        return session.terminalPanel.isShowing() && SwingUtilities.getWindowAncestor(session.terminalPanel) == owner;
     }
 
     private void showOmniCommand(JFrame owner, ActiveSessionNode target) {
@@ -797,7 +816,7 @@ public final class MainWindowFactory {
         sessionToolbarVisibilityAction = workspaceToggle("Session Toolbar", () -> changeChrome(frame, prior ->
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.detailedStatus(), !shellPanel.chromeVisibility().sessionToolbar())));
         compactModeAction = workspaceToggle("Compact Mode", () -> toggleCompactMode(frame));
-        terminalFullScreenAction = action("Terminal Full Screen",
+        terminalFullScreenAction = workspaceAction("Terminal Full Screen",
                 () -> toggleTerminalFullScreen(frame, selectedSession().orElse(null)));
         findProfilesAction = action("Find Saved Connections…", () -> showConnectionInventory(frame));
         settingsAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.SETTINGS);
@@ -1439,7 +1458,10 @@ public final class MainWindowFactory {
 
     JFrame windowFor(ActiveSessionNode session) {
         var fullScreen = terminalFullScreen.host(session.terminalPanel);
-        if (fullScreen != null) return fullScreen;
+        return fullScreen != null ? fullScreen : sessionWindow(session);
+    }
+
+    private JFrame sessionWindow(ActiveSessionNode session) {
         return sessionWorkspace.detachedWindow(session).map(JFrame.class::cast).orElse(mainFrame);
     }
 
@@ -1541,7 +1563,7 @@ public final class MainWindowFactory {
 
     private void addDetachedSessionActions(DetachedSessionWindow window, ActiveSessionNode session) {
         installWindowGestures(window, () -> session);
-        window.addSessionAction(action("Terminal Full Screen", () -> toggleTerminalFullScreen(window, session)));
+        window.addSessionAction(workspaceAction("Terminal Full Screen", () -> toggleTerminalFullScreen(window, session)));
         window.addSessionAction(workspaceAction("Omni-command…", () -> showOmniCommand(window, session)));
         addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
                 workspaceAction("Disconnect Session", session.coordinator::disconnect));
@@ -2309,6 +2331,7 @@ public final class MainWindowFactory {
         terminalPanel.setEditablePasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
         terminalPanel.setHyperlinkActivationHandler(activation -> activateHyperlink(windowFor(sessionNode), sessionNode, activation));
         terminalPanel.setCaptureRequestHandler(() -> showTerminalCapture(sessionNode));
+        terminalPanel.setContextMenuAction(() -> terminalFullScreenContextAction(sessionNode));
         coordinator.setClipboardRequestHandler((request, isCurrent) -> approveClipboardRequest(windowFor(sessionNode), sessionNode, request, isCurrent));
         terminalPanel.addMouseListener(new java.awt.event.MouseAdapter() {
             @Override public void mousePressed(java.awt.event.MouseEvent event) {
@@ -3283,8 +3306,7 @@ public final class MainWindowFactory {
     void refreshActionState() {
         sessions.stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
         if (terminalFullScreenAction != null) {
-            terminalFullScreenAction.setEnabled(shutdown.acceptsSessions()
-                    && terminalVisibleIn(mainFrame, selectedSession().orElse(null)));
+            terminalFullScreenAction.setEnabled(canToggleTerminalFullScreen(mainFrame, selectedSession().orElse(null)));
         }
         if (connectAction == null || !shutdown.acceptsSessions()) {
             if (connectAction != null) {

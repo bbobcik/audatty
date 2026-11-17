@@ -58,7 +58,10 @@ The overview and MCP selection use the last deliberately activated live session 
 
 Alt+Enter moves the displayed terminal into an undecorated window on the source monitor.
 The editable terminal and its configured border fill the monitor.
-A second Alt+Enter restores the same terminal to its original view and returns keyboard focus.
+Alt+Enter, Terminal Full Screen in the window menu, and Enter Full Screen or Exit Full Screen in the terminal context menu toggle the same state.
+When another application takes foreground focus, the terminal returns to its original docked or detached view without taking focus back.
+Full screen resumes on the source monitor when an Audatty workspace or detached terminal window regains focus.
+Exiting full screen explicitly restores the terminal to its original view and returns keyboard focus.
 Moving or closing the session, replacing its workspace view, or shutting down exits full screen.
 The application keeps one full-screen terminal at a time and starts with normal window placement.
 

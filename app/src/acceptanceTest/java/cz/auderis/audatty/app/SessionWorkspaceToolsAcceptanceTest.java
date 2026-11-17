@@ -17,10 +17,12 @@ import org.junit.jupiter.params.provider.ValueSource;
 import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
 import java.awt.Component;
+import java.awt.Robot;
 import java.awt.Window;
 import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
+import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -62,6 +64,11 @@ class SessionWorkspaceToolsAcceptanceTest {
             });
             var originBounds = edt(() -> { return source.getBounds(); });
             var monitor = edt(() -> source.getGraphicsConfiguration().getBounds());
+            var robot = new Robot();
+            robot.setAutoDelay(60);
+            var terminalPosition = edt(terminal::getLocationOnScreen);
+            click(robot, terminalPosition.x + 60, terminalPosition.y + 60);
+            await(() -> source.isFocused() && terminal.isFocusOwner());
             edt(() -> menuItem(source, "Terminal Full Screen").doClick(0));
             await(() -> SwingUtilities.getWindowAncestor(terminal) != source);
             var host = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
@@ -81,10 +88,9 @@ class SessionWorkspaceToolsAcceptanceTest {
                 assertThat(pixels.getRGB(0, 0)).isEqualTo(borderColor.getRGB());
                 host.toFront();
                 terminal.requestFocusInWindow();
+                app.factory.refreshActionState();
             });
             await(() -> host.isFocused() && terminal.isFocusOwner());
-            var robot = new java.awt.Robot();
-            robot.setAutoDelay(60);
             robot.waitForIdle();
             robot.keyPress(KeyEvent.VK_ENTER);
             robot.keyRelease(KeyEvent.VK_ENTER);
@@ -102,12 +108,108 @@ class SessionWorkspaceToolsAcceptanceTest {
                 assertThat(source.getBounds()).isEqualTo(originBounds);
                 assertThat(session.view().isAncestorOf(terminal)).isTrue();
                 assertThat(host.isDisplayable()).isFalse();
+                assertThat(menuItem(source, "Terminal Full Screen").isEnabled()).isTrue();
             });
             edt(() -> menuItem(source, "Terminal Full Screen").doClick(0));
             var closingHost = edt(() -> SwingUtilities.getWindowAncestor(terminal));
             assertThat(closingHost).isNotSameAs(source);
             edt(() -> { app.factory.closeSession(session); });
             await(() -> !closingHost.isDisplayable());
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void fullScreenSuspendsForAnotherApplicationAndRestoresOnReturn(boolean detached) throws Exception {
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            var session = connected(app);
+            if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
+            var terminal = session.terminalPanel;
+            var source = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
+            var monitor = edt(() -> source.getGraphicsConfiguration().getBounds());
+            edt(() -> {
+                source.setBounds(monitor.x + 240, monitor.y + 120, 530, 420);
+                menuItem(source, "Terminal Full Screen").doClick(0);
+            });
+            await(() -> terminal.isFocusOwner() && SwingUtilities.getWindowAncestor(terminal) != source);
+
+            Path ready = home.resolve("foreground-window-ready");
+            var other = new ProcessBuilder(Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                    "-cp", System.getProperty("audatty.test.classpath"), ForegroundWindow.class.getName(),
+                    ready.toString(), Integer.toString(monitor.x), Integer.toString(monitor.y))
+                    .redirectErrorStream(true).redirectOutput(home.resolve("foreground-window.log").toFile()).start();
+            try {
+                await(() -> Files.exists(ready));
+                var robot = new Robot();
+                robot.setAutoDelay(50);
+                for (int i = 0; i < 2; i++) {
+                    click(robot, monitor.x + 80, monitor.y + 100);
+                    await(() -> SwingUtilities.getWindowAncestor(terminal) == source && !source.isFocused());
+                    edt(() -> assertThat(menuItem(source, "Terminal Full Screen").isEnabled()).isTrue());
+                    click(robot, monitor.x + 450, monitor.y + 135);
+                    await(() -> terminal.isFocusOwner() && SwingUtilities.getWindowAncestor(terminal) != source);
+                    edt(() -> assertThat(SwingUtilities.getWindowAncestor(terminal).getBounds()).isEqualTo(monitor));
+                }
+                click(robot, monitor.x + 80, monitor.y + 100);
+                await(() -> SwingUtilities.getWindowAncestor(terminal) == source && !source.isFocused());
+                edt(() -> app.factory.closeSession(session));
+                click(robot, monitor.x + 450, monitor.y + 135);
+                await(() -> !terminal.isShowing());
+            } finally {
+                other.destroyForcibly();
+                assertThat(other.waitFor(5, TimeUnit.SECONDS)).isTrue();
+            }
+        }
+    }
+
+    private static void click(Robot robot, int x, int y) {
+        robot.mouseMove(x, y);
+        robot.mousePress(InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(InputEvent.BUTTON1_DOWN_MASK);
+    }
+
+    public static class ForegroundWindow {
+        public static void main(String[] arguments) throws Exception {
+            SwingUtilities.invokeAndWait(() -> {
+                var frame = new JFrame("Other application");
+                frame.setAlwaysOnTop(true);
+                frame.setBounds(Integer.parseInt(arguments[1]) + 20, Integer.parseInt(arguments[2]) + 40, 180, 140);
+                frame.setVisible(true);
+            });
+            Files.createFile(Path.of(arguments[0]));
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void terminalContextMenuEntersAndExitsFullScreen(boolean detached) throws Exception {
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            var session = connected(app);
+            if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
+            var terminal = session.terminalPanel;
+            var source = edt(() -> SwingUtilities.getWindowAncestor(terminal));
+            edt(() -> chooseTerminalContextItem(terminal, "Enter Full Screen"));
+            await(() -> SwingUtilities.getWindowAncestor(terminal) != source);
+            edt(() -> chooseTerminalContextItem(terminal, "Exit Full Screen"));
+            await(() -> SwingUtilities.getWindowAncestor(terminal) == source);
+        }
+    }
+
+    private static void chooseTerminalContextItem(Component terminal, String label) {
+        terminal.dispatchEvent(new MouseEvent(terminal, MouseEvent.MOUSE_RELEASED, System.currentTimeMillis(),
+                0, 30, 30, 1, true, MouseEvent.BUTTON3));
+        var selection = MenuSelectionManager.defaultManager();
+        try {
+            var item = Arrays.stream(selection.getSelectedPath()).filter(JPopupMenu.class::isInstance)
+                    .map(JPopupMenu.class::cast).flatMap(popup -> Arrays.stream(popup.getComponents()))
+                    .filter(JMenuItem.class::isInstance).map(JMenuItem.class::cast)
+                    .filter(entry -> label.equals(entry.getText())).findFirst().orElse(null);
+            assertThat(item).as("terminal context menu item %s", label).isNotNull();
+            assertThat(item.isEnabled()).isTrue();
+            selection.clearSelectedPath();
+            item.doClick(0);
+        } finally {
+            selection.clearSelectedPath();
         }
     }
 

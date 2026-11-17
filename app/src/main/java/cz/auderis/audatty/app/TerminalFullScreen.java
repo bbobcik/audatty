@@ -1,101 +1,155 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
 
+import javax.swing.AbstractAction;
 import javax.swing.JFrame;
 import javax.swing.MenuSelectionManager;
+import javax.swing.JPanel;
 import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.BorderLayout;
-import java.awt.Container;
 import java.awt.Component;
-import java.awt.GraphicsDevice;
+import java.awt.Container;
 import java.awt.KeyEventDispatcher;
 import java.awt.KeyboardFocusManager;
+import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.beans.PropertyChangeListener;
 import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /** Moves the editable terminal between its session view and an undecorated host on the EDT. */
 final class TerminalFullScreen {
-    private Mount mount;
+    private final KeyboardFocusManager focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
+    // Focus can temporarily be null while AWT switches between two Audatty windows.
+    private final Timer focusSettled = new Timer(120, event -> updateForeground());
+    private final PropertyChangeListener focusListener = event -> focusSettled.restart();
+    private final WindowAdapter originListener = new WindowAdapter() {
+        @Override public void windowClosed(WindowEvent event) { exitFrom((JFrame) event.getWindow()); }
+    };
+    private final Consumer<JFrame> reportFailure;
+    private Request request;
+    private JFrame host;
+
+    TerminalFullScreen(Consumer<JFrame> reportFailure) {
+        this.reportFailure = reportFailure;
+        focusSettled.setRepeats(false);
+    }
 
     JFrame host(TerminalPanel terminal) {
-        return mount != null && mount.terminal == terminal ? mount.host : null;
+        return request != null && request.terminal == terminal ? host : null;
+    }
+
+    boolean isRequested(JFrame owner, TerminalPanel terminal) {
+        return request != null && request.origin == owner && request.terminal == terminal;
     }
 
     void exitFrom(JFrame owner) {
-        if (mount != null && mount.origin == owner) exit(false);
+        if (request != null && request.origin == owner) exit(false);
     }
 
     void exitFor(TerminalPanel terminal) {
-        if (host(terminal) != null) exit(false);
+        if (request != null && request.terminal == terminal) exit(false);
     }
 
     void toggle(JFrame source, TerminalPanel terminal) {
-        if (host(terminal) != null) {
+        if (isRequested(source, terminal)) {
             exit(true);
             return;
         }
         if (!terminal.isShowing() || SwingUtilities.getWindowAncestor(terminal) != source) return;
         exit(false);
-        var configuration = source.getGraphicsConfiguration();
-        var device = configuration.getDevice();
-        if (device.getFullScreenWindow() != null) throw new IllegalStateException("Monitor already has a full-screen window");
-        var frame = new JFrame(source.getTitle(), configuration);
+        request = new Request(source, terminal.getParent(), terminal, source.getMostRecentFocusOwner());
+        source.addWindowListener(originListener);
+        focus.addPropertyChangeListener("focusedWindow", focusListener);
+        openHost();
+    }
+
+    private void updateForeground() {
+        if (request == null) return;
+        var focusedWindow = focus.getFocusedWindow();
+        if (host != null && focusedWindow == null) {
+            closeHost(request, false);
+        } else if (host == null && focusedWindow instanceof JFrame) {
+            if (!request.terminal.isShowing() || SwingUtilities.getWindowAncestor(request.terminal) != request.origin) {
+                exit(false);
+                return;
+            }
+            openHost();
+        }
+    }
+
+    private void openHost() {
+        var active = request;
+        try {
+            showHost(active);
+        } catch (RuntimeException failure) {
+            exit(false);
+            reportFailure.accept(active.origin);
+        }
+    }
+
+    private void showHost(Request active) {
+        var terminal = active.terminal;
+        var configuration = active.origin.getGraphicsConfiguration();
+        var frame = new JFrame(active.origin.getTitle(), configuration);
         frame.setUndecorated(true);
         frame.setDefaultCloseOperation(JFrame.DO_NOTHING_ON_CLOSE);
-        frame.setIconImages(source.getIconImages());
+        frame.setIconImages(active.origin.getIconImages());
         frame.setBounds(configuration.getBounds());
-        var sourceClosed = new WindowAdapter() {
-            @Override public void windowClosed(WindowEvent event) { exitFrom(source); }
-        };
-        var active = new Mount(source, frame, device, terminal.getParent(), terminal, source.getMostRecentFocusOwner(), sourceClosed);
-        terminal.setViewportResizeSuspended(true);
-        mount = active;
-        source.addWindowListener(sourceClosed);
+        host = frame;
         frame.addWindowListener(new WindowAdapter() {
             @Override public void windowClosing(WindowEvent event) { exitForHost(); }
             @Override public void windowClosed(WindowEvent event) { exitForHost(); }
 
             private void exitForHost() {
-                if (mount == active) exit(true);
+                if (host == frame) exit(true);
             }
         });
-        installShortcut(frame, () -> mount == active, () -> exit(true));
-        var copy = new javax.swing.AbstractAction() {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) { terminal.copyVisibleTextToClipboard(); }
+        installShortcut(frame, () -> host == frame, () -> exit(true));
+        var copy = new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) { terminal.copyVisibleTextToClipboard(); }
         };
-        var paste = new javax.swing.AbstractAction() {
-            @Override public void actionPerformed(java.awt.event.ActionEvent event) { terminal.pasteClipboardText(); }
+        var paste = new AbstractAction() {
+            @Override public void actionPerformed(ActionEvent event) { terminal.pasteClipboardText(); }
         };
-        cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings.bindWorkspaceCommand(frame, "fullscreen.copy", KeyEvent.VK_C, copy);
-        cz.auderis.audatty.app.gui.shell.MainWindowKeyBindings.bindWorkspaceCommand(frame, "fullscreen.paste", KeyEvent.VK_V, paste);
+        MainWindowKeyBindings.bindWorkspaceCommand(frame, "fullscreen.copy", KeyEvent.VK_C, copy);
+        MainWindowKeyBindings.bindWorkspaceCommand(frame, "fullscreen.paste", KeyEvent.VK_V, paste);
+        terminal.setViewportResizeSuspended(true);
         try {
             frame.setContentPane(terminal);
-            device.setFullScreenWindow(frame);
+            frame.setVisible(true);
             frame.validate();
             terminal.requestFocusInWindow();
-        } catch (RuntimeException failure) {
-            exit(true);
-            throw failure;
         } finally {
             terminal.setViewportResizeSuspended(false);
         }
     }
 
     void exit(boolean restoreFocus) {
-        var active = mount;
+        var active = request;
         if (active == null) return;
-        mount = null;
-        active.origin.removeWindowListener(active.sourceClosed);
+        request = null;
+        active.origin.removeWindowListener(originListener);
+        focus.removePropertyChangeListener("focusedWindow", focusListener);
+        focusSettled.stop();
+        closeHost(active, restoreFocus);
+    }
+
+    private void closeHost(Request active, boolean restoreFocus) {
+        var frame = host;
+        if (frame == null) return;
+        host = null;
         active.terminal.setViewportResizeSuspended(true);
         try {
-            active.host.setContentPane(new javax.swing.JPanel());
+            frame.setContentPane(new JPanel());
             active.parent.add(active.terminal, BorderLayout.CENTER);
-            if (active.device.getFullScreenWindow() == active.host) active.device.setFullScreenWindow(null);
-            active.host.dispose();
+            frame.dispose();
             active.origin.validate();
             if (restoreFocus && active.origin.isShowing()) {
                 active.origin.toFront();
@@ -111,8 +165,10 @@ final class TerminalFullScreen {
 
     static void installShortcut(JFrame window, BooleanSupplier available, Runnable toggle) {
         var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
-        KeyEventDispatcher dispatcher = new KeyEventDispatcher() {
+        var dispatcher = new KeyEventDispatcher() {
             private boolean enter;
+
+            private void reset() { enter = false; }
 
             @Override public boolean dispatchKeyEvent(KeyEvent event) {
                 if (focus.getFocusedWindow() != window) {
@@ -137,11 +193,13 @@ final class TerminalFullScreen {
             }
         };
         focus.addKeyEventDispatcher(dispatcher);
-        window.addWindowListener(new WindowAdapter() {
+        var cleanup = new WindowAdapter() {
+            @Override public void windowLostFocus(WindowEvent event) { dispatcher.reset(); }
             @Override public void windowClosed(WindowEvent event) { focus.removeKeyEventDispatcher(dispatcher); }
-        });
+        };
+        window.addWindowFocusListener(cleanup);
+        window.addWindowListener(cleanup);
     }
 
-    private record Mount(JFrame origin, JFrame host, GraphicsDevice device, Container parent,
-                         TerminalPanel terminal, Component previousFocus, WindowAdapter sourceClosed) {}
+    private record Request(JFrame origin, Container parent, TerminalPanel terminal, Component previousFocus) {}
 }
