@@ -243,7 +243,7 @@ public final class MainWindowFactory {
     private WorkspaceArrangement.Shell anonymousFallback;
     private CompletableFuture<Void> anonymousLayoutWrites = CompletableFuture.completedFuture(null);
     private final WorkspaceArrangementController arrangements = new WorkspaceArrangementController(new WorkspaceArrangementController.Effects() {
-        @Override public DisplaySetup sample() { return DisplaySetup.current().orElse(null); }
+        @Override public DisplaySetup sample() { return displaySampler.get(); }
         @Override public WorkspaceArrangement capture() { return captureWorkspaceArrangement(); }
         @Override public void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
             terminalFullScreen.exit(false);
@@ -278,6 +278,7 @@ public final class MainWindowFactory {
     });
     private Map<UUID, ActiveSessionNode> workspaceSlots = Map.of();
     private DisplaySetupMonitor displaySetupMonitor;
+    private java.util.function.Supplier<DisplaySetup> displaySampler;
     private WindowPlacement overviewPlacement;
     private Component focusBeforeOverview;
     private ActiveSessionNode sessionBeforeOverview;
@@ -330,6 +331,11 @@ public final class MainWindowFactory {
      * Creates the create result.
      */
     public JFrame create() {
+        return create(() -> DisplaySetup.current().orElse(null));
+    }
+
+    JFrame create(java.util.function.Supplier<DisplaySetup> sampler) {
+        displaySampler = java.util.Objects.requireNonNull(sampler);
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
         mainFrame = frame;
@@ -391,10 +397,10 @@ public final class MainWindowFactory {
         mainWindowPlacement = new WindowPlacementSupport(frame);
         mainWindowPlacement.restore(layoutSettings.mainWindowPlacement(),
                 new Dimension(layoutSettings.mainWindowWidth(), layoutSettings.mainWindowHeight()));
-        var initialSetup = DisplaySetup.current().orElse(null);
+        var initialSetup = displaySampler.get();
         var initialArrangement = anonymousShells.getOrDefault(initialSetup, anonymousFallback);
         if (initialArrangement != null) applyWorkspaceShell(frame, initialArrangement);
-        displaySetupMonitor = new DisplaySetupMonitor(initialSetup, this::switchDisplaySetup, this::restoreStableDisplaySetup);
+        displaySetupMonitor = new DisplaySetupMonitor(initialSetup, this::switchDisplaySetup, this::restoreStableDisplaySetup, displaySampler);
         displaySetupMonitor.start(() -> captureStableWorkspace(false));
         installWindowRecoveryShortcut(frame);
         log.info("Main application window created");

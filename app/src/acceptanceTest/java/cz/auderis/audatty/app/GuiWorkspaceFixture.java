@@ -39,6 +39,11 @@ final class GuiWorkspaceFixture implements AutoCloseable {
     private final String previousHome;
 
     GuiWorkspaceFixture(Path home, SshShellSessionConnector connector) throws IOException {
+        this(home, connector, null);
+    }
+
+    GuiWorkspaceFixture(Path home, SshShellSessionConnector connector,
+                        java.util.function.Supplier<cz.auderis.audatty.app.gui.shell.DisplaySetup> sampler) throws IOException {
         previousHome = System.setProperty("user.home", home.toString());
         Path profile = Files.createDirectories(home.resolve(".audatty"));
         settingsFile = profile.resolve("settings.json");
@@ -58,7 +63,7 @@ final class GuiWorkspaceFixture implements AutoCloseable {
             factory = injector.getInstance(MainWindowFactory.class);
             frame = edt(() -> {
                 injector.getInstance(LookAndFeelInstaller.class).install();
-                JFrame window = factory.create();
+                JFrame window = sampler == null ? factory.create() : factory.create(sampler);
                 window.setVisible(true);
                 return window;
             });

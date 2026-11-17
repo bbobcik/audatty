@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
+import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -9,17 +10,82 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.swing.JTextArea;
+import javax.swing.JDialog;
 import javax.swing.SwingUtilities;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class WorkspaceLayoutRestoreAcceptanceTest {
     @TempDir Path home;
+
+    @Test
+    void defersDockingConnectedWorkspaceSlotUntilOwnedDialogCloses() throws Exception {
+        var first = DisplaySetup.current().orElseThrow();
+        var second = new DisplaySetup(List.of(new DisplaySetup.Screen(123456, 0, 1234, 900, 1234, 900, 1, 1, true)));
+        if (second.equals(first)) {
+            second = new DisplaySetup(List.of(new DisplaySetup.Screen(123457, 0, 1234, 900, 1234, 900, 1, 1, true)));
+        }
+        var sample = new AtomicReference<>(first);
+        var samples = new AtomicInteger();
+        var calls = new AtomicInteger();
+        var closes = new AtomicInteger();
+        var transport = new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) {}
+            @Override public void resize(TerminalSize size) {}
+            @Override public void close() { closes.incrementAndGet(); }
+        };
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
+            calls.incrementAndGet();
+            return transport;
+        }, () -> { samples.incrementAndGet(); return sample.get(); })) {
+            var slot = UUID.fromString("a0000000-0000-0000-0000-000000000001");
+            var shell = new WorkspaceArrangement.Shell(null, null, UiLayoutSettings.ChromeVisibility.defaults(), null, 280);
+            var detached = new WorkspaceArrangement(shell, null, Map.of(slot, new WorkspaceArrangement.SlotPlacement(
+                    new WindowPlacement("unavailable", 30, 45, 700, 420, false))));
+            var docked = new WorkspaceArrangement(shell, slot, Map.of(slot, new WorkspaceArrangement.SlotPlacement(null)));
+            var profile = new WorkspaceProfile(UUID.fromString("a0000000-0000-0000-0000-000000000002"), "Operations", List.of(
+                    new WorkspaceProfile.Slot(slot, "control", "server:internal:gateway")),
+                    List.of(new WorkspaceProfile.Variant(first, detached), new WorkspaceProfile.Variant(second, docked)), detached);
+            SwingUtilities.invokeLater(() -> app.factory.openWorkspace(app.frame, profile, false));
+            app.answer(app.dialog("Restore Workspace Profile"), "Review Connections");
+            app.answer(app.dialog("Open Saved Connection"), "Connect");
+            app.answer(app.dialog("Workspace Restore Result"), "OK");
+            await(() -> app.sessions().anyMatch(n -> n.status.connectionState() == SshConnectionState.CONNECTED));
+            var session = edt(() -> app.sessions().findFirst().orElseThrow());
+            var coordinator = session.coordinator;
+            var window = edt(() -> app.factory.windowFor(session));
+            assertThat(window).isNotSameAs(app.frame);
+            var dialog = edt(() -> {
+                var owned = new JDialog(window);
+                owned.setSize(200, 100);
+                owned.setVisible(true);
+                return owned;
+            });
+            sample.set(second);
+            // Two monitor samples accept the new setup; further samples must still defer docking.
+            int priorSamples = samples.get();
+            await(() -> samples.get() >= priorSamples + 4);
+            assertThat(edt(() -> app.factory.windowFor(session))).isSameAs(window);
+            assertThat(edt(dialog::isShowing)).isTrue();
+            edt(dialog::dispose);
+            await(() -> app.factory.windowFor(session) == app.frame);
+            assertThat(edt(() -> SwingUtilities.getWindowAncestor(session.view()))).isSameAs(app.frame);
+            assertThat(edt(() -> app.sessions().findFirst().orElseThrow())).isSameAs(session);
+            assertThat(session.coordinator).isSameAs(coordinator);
+            assertThat(session.status.connectionState()).isEqualTo(SshConnectionState.CONNECTED);
+            assertThat(calls).hasValue(1);
+            assertThat(closes).hasValue(0);
+        }
+    }
 
     @Test
     void shouldReviewEachSlotAndKeepLiveContextThroughAPartialRestore() throws Exception {
