@@ -1,3 +1,50 @@
 dependencies {
     api libs.bundles.testPlatform
 }
+
+def architectureTest = sourceSets.create('architectureTest')
+configurations.named('architectureTestImplementation') { extendsFrom configurations.testImplementation }
+configurations.named('architectureTestRuntimeOnly') { extendsFrom configurations.testRuntimeOnly }
+
+def architectureTestTask = tasks.register('architectureTest', Test) {
+    testClassesDirs = architectureTest.output.classesDirs
+    classpath = architectureTest.runtimeClasspath
+}
+
+gradle.projectsEvaluated {
+    architectureTestTask.configure { Test gate ->
+        def projects = rootProject.subprojects.findAll { it.plugins.hasPlugin('java') }.sort { it.path }
+        def policy = rootProject.layout.projectDirectory.file('gradle/architecture/project-dependencies.properties').asFile
+        def snapshot = ['audatty.architecture.policy': policy.absolutePath,
+                        'audatty.architecture.project.count': projects.size().toString()]
+        def edges = []
+        def directories = []
+        projects.eachWithIndex { p, i ->
+            snapshot["audatty.architecture.project.${i}"] = p.path
+            p.configurations.findAll { it.canBeDeclared }.each { configuration ->
+                configuration.dependencies.withType(ProjectDependency).each { dependency ->
+                    edges << [p.path, configuration.name, dependency.path]
+                }
+            }
+            def main = p.extensions.getByType(SourceSetContainer).named('main').get()
+            main.output.classesDirs.files.sort { it.absolutePath }.each { dir -> directories << [p.path, dir] }
+            gate.dependsOn(p.tasks.named(main.classesTaskName))
+        }
+        edges.sort { a, b -> (a.join('|') <=> b.join('|')) }
+        snapshot['audatty.architecture.edge.count'] = edges.size().toString()
+        edges.eachWithIndex { e, i ->
+            snapshot["audatty.architecture.edge.${i}.consumer"] = e[0]
+            snapshot["audatty.architecture.edge.${i}.configuration"] = e[1]
+            snapshot["audatty.architecture.edge.${i}.dependency"] = e[2]
+        }
+        snapshot['audatty.architecture.directory.count'] = directories.size().toString()
+        directories.eachWithIndex { d, i ->
+            snapshot["audatty.architecture.directory.${i}.project"] = d[0]
+            snapshot["audatty.architecture.directory.${i}.path"] = d[1].absolutePath
+        }
+        gate.inputs.property('architectureSnapshot', snapshot)
+        gate.inputs.file(policy).withPropertyName('architecturePolicy').withPathSensitivity(PathSensitivity.NONE)
+        gate.inputs.files(directories.collect { it[1] }).withPropertyName('architectureMainClasses').withPathSensitivity(PathSensitivity.RELATIVE)
+        gate.systemProperties(snapshot)
+    }
+}
