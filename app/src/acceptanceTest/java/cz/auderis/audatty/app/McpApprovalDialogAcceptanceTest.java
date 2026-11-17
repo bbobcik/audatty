@@ -4,11 +4,15 @@ import cz.auderis.audatty.mcp.api.McpApprovalHandler.Decision;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
 import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
-import java.awt.KeyboardFocusManager;
+import javax.swing.JWindow;
+import java.awt.Component;
+import java.awt.Robot;
 import java.awt.Window;
 import java.awt.event.WindowEvent;
 import java.util.Arrays;
@@ -23,6 +27,48 @@ import static cz.auderis.audatty.app.GuiWorkspaceFixture.edt;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class McpApprovalDialogAcceptanceTest {
+    @Test
+    @Timeout(15)
+    void backgroundAlertIsVisibleAndOpensThePendingPrompt() throws Exception {
+        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
+            await(() -> SwingMcpApprovalHandler.foregroundWindow() == null);
+            var result = executor.submit(() -> new SwingMcpApprovalHandler().approve("desktop fixture"));
+            try {
+                await(() -> showingDialog() != null && alert() != null);
+                var banner = edt(McpApprovalDialogAcceptanceTest::alert);
+                edt(() -> {
+                    assertThat(banner.isAlwaysOnTop()).isTrue();
+                    assertThat(banner.getFocusableWindowState()).isFalse();
+                    assertThat(banner.getModalExclusionType()).isEqualTo(java.awt.Dialog.ModalExclusionType.APPLICATION_EXCLUDE);
+                });
+                // Capture the actual desktop region occupied by the alert before opening the prompt.
+                var bounds = edt(() -> banner.getBounds());
+                var robot = new Robot();
+                var image = robot.createScreenCapture(bounds);
+                var report = java.nio.file.Path.of("build", "reports", "mcp-approval");
+                java.nio.file.Files.createDirectories(report);
+                javax.imageio.ImageIO.write(image, "png", report.resolve("background-alert.png").toFile());
+                clickOnScreen(robot, edt(() -> buttons(banner)
+                        .filter(candidate -> "Review request".equals(candidate.getText())).findFirst().orElseThrow()));
+                await(() -> showingDialog().isActive() && !banner.isShowing());
+                edt(() -> buttons(showingDialog()).filter(button -> "Deny".equals(button.getText()))
+                        .findFirst().orElseThrow().doClick(0));
+                assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo(Decision.DENY);
+            } finally {
+                edt(() -> {
+                    if (showingDialog() != null) showingDialog().dispose();
+                    if (alert() != null) alert().dispose();
+                });
+            }
+        }
+    }
+
+    private static JWindow alert() {
+        return Arrays.stream(Window.getWindows()).filter(JWindow.class::isInstance).map(JWindow.class::cast)
+                .filter(window -> window.isShowing() && "Audatty MCP access request".equals(window.getName()))
+                .findFirst().orElse(null);
+    }
+
     @ParameterizedTest
     @CsvSource({
             "false, Allow, ALLOW_ONCE",
@@ -71,13 +117,16 @@ class McpApprovalDialogAcceptanceTest {
         var frame = edt(() -> {
             var window = new JFrame("Audatty fixture");
             window.setSize(400, 300);
-            if (foreground) window.setVisible(true);
+            if (foreground) {
+                window.setLocationRelativeTo(null);
+                window.setVisible(true);
+            }
             handler.setMainWindow(window);
             return window;
         });
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            await(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow()
-                    == (foreground ? frame : null));
+            if (foreground) clickOnScreen(new Robot(), frame);
+            await(() -> SwingMcpApprovalHandler.foregroundWindow() == (foreground ? frame : null));
             var pending = executor.submit(() -> handler.approve("fixture"));
             try {
                 await(() -> showingDialog() != null);
@@ -96,6 +145,17 @@ class McpApprovalDialogAcceptanceTest {
         } finally {
             edt(frame::dispose);
         }
+    }
+
+    private static void clickOnScreen(Robot robot, Component component) {
+        var point = edt(() -> {
+            var position = component.getLocationOnScreen();
+            position.translate(component.getWidth() / 2, component.getHeight() / 2);
+            return position;
+        });
+        robot.mouseMove(point.x, point.y);
+        robot.mousePress(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
+        robot.mouseRelease(java.awt.event.InputEvent.BUTTON1_DOWN_MASK);
     }
 
     private static JDialog showingDialog() {

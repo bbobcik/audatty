@@ -71,7 +71,7 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
         var pane = new JOptionPane(new Object[] {prompt, allowForRun,
                         "You can turn this off from Help > Reset AI access."},
                 JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION, null, options, options[1]);
-        Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        Window active = foregroundWindow();
         var dialog = ResizableOptionPane.createDialog(pane, active == null ? mainWindow : active, "MCP Access Request");
         dialog.setModalityType(Dialog.ModalityType.APPLICATION_MODAL);
         dialog.setAutoRequestFocus(active != null);
@@ -79,7 +79,12 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
         try {
             pane.selectInitialValue();
             if (active == null) {
-                cleanup = notifyBackground.apply(dialog);
+                try {
+                    cleanup = notifyBackground.apply(dialog);
+                } catch (RuntimeException failure) {
+                    OperationDiagnostics.report(log, "MCP approval desktop alert", "DESKTOP_ALERT_UNAVAILABLE",
+                            "Bring Audatty to the foreground to review the MCP access request.");
+                }
             } else {
                 SwingUtilities.invokeLater(() -> {
                     if (dialog.isShowing()) {
@@ -98,5 +103,10 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
                 : Decision.DENY;
         log.info("MCP access approval completed client={} decision={}", clientDescription, decision);
         return decision;
+    }
+
+    static Window foregroundWindow() {
+        Window active = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
+        return active != null && active.isShowing() ? active : null;
     }
 }
