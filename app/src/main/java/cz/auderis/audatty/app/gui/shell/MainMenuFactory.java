@@ -18,7 +18,13 @@ import java.awt.event.KeyEvent;
 public final class MainMenuFactory {
 
     public record WorkspaceActions(Action overview, Action connections, Action statusBar,
-                                   Action compact, Action saveLayout, Action restoreLayout, Action sessionToolbar) {}
+                                   Action compact, Action saveLayout, Action restoreLayout, Action sessionToolbar,
+                                   Action terminalFullScreen) {
+        public WorkspaceActions(Action overview, Action connections, Action statusBar, Action compact,
+                                Action saveLayout, Action restoreLayout, Action sessionToolbar) {
+            this(overview, connections, statusBar, compact, saveLayout, restoreLayout, sessionToolbar, null);
+        }
+    }
 
     @Inject
     public MainMenuFactory() {
@@ -93,6 +99,7 @@ public final class MainMenuFactory {
         terminal.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
 
         var view = new JMenu("View");
+        if (workspace.terminalFullScreen() != null) view.add(new JMenuItem(workspace.terminalFullScreen()));
         view.setMnemonic(KeyEvent.VK_V);
         addItems(view, workspace.overview());
         view.add(new JCheckBoxMenuItem(workspace.compact()));

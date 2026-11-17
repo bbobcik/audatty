@@ -35,6 +35,82 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SessionWorkspaceToolsAcceptanceTest {
     @TempDir Path home;
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void fullScreenMovesOnlyTheLiveTerminalAndRestoresItsOwner(boolean detached) throws Exception {
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            var session = connected(app);
+            if (detached) edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
+            var terminal = session.terminalPanel;
+            var source = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
+            var devices = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().getScreenDevices();
+            if (detached && devices.length > 1) {
+                var other = Arrays.stream(devices).filter(device -> device != source.getGraphicsConfiguration().getDevice())
+                        .findFirst().orElseThrow();
+                var bounds = other.getDefaultConfiguration().getBounds();
+                edt(() -> source.setBounds(bounds.x + 30, bounds.y + 30, 640, 440));
+                await(() -> source.getGraphicsConfiguration().getDevice() == other);
+            }
+            var borderColor = java.awt.Color.MAGENTA;
+            edt(() -> {
+                var existing = terminal.preferences();
+                terminal.applyPreferences(new cz.auderis.audatty.terminal.swing.TerminalPanelPreferences(
+                        existing.fontFamily(), existing.fontSize(), existing.theme(), existing.cursorStyle(),
+                        existing.fontRendering(), existing.pastePolicy(), borderColor, 4,
+                        existing.tintColor(), existing.tintStrength(), existing.padding(), existing.font()));
+            });
+            var originBounds = edt(() -> { return source.getBounds(); });
+            var monitor = edt(() -> source.getGraphicsConfiguration().getBounds());
+            edt(() -> menuItem(source, "Terminal Full Screen").doClick(0));
+            await(() -> SwingUtilities.getWindowAncestor(terminal) != source);
+            var host = edt(() -> (JFrame) SwingUtilities.getWindowAncestor(terminal));
+            edt(() -> {
+                assertThat(host.isUndecorated()).isTrue();
+                assertThat(host.getContentPane()).isSameAs(terminal);
+                assertThat(host.getJMenuBar()).isNull();
+                assertThat(host.getBounds()).isEqualTo(monitor);
+                assertThat(session.view().isAncestorOf(terminal)).isFalse();
+                var pixels = new java.awt.image.BufferedImage(4, 4, java.awt.image.BufferedImage.TYPE_INT_RGB);
+                var graphics = pixels.createGraphics();
+                try {
+                    terminal.paint(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+                assertThat(pixels.getRGB(0, 0)).isEqualTo(borderColor.getRGB());
+                host.toFront();
+                terminal.requestFocusInWindow();
+            });
+            await(() -> host.isFocused() && terminal.isFocusOwner());
+            var robot = new java.awt.Robot();
+            robot.setAutoDelay(60);
+            robot.waitForIdle();
+            robot.keyPress(KeyEvent.VK_ENTER);
+            robot.keyRelease(KeyEvent.VK_ENTER);
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("\r");
+            robot.keyPress(KeyEvent.VK_ESCAPE);
+            robot.keyRelease(KeyEvent.VK_ESCAPE);
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("\u001b");
+            robot.keyPress(KeyEvent.VK_ALT);
+            robot.keyPress(KeyEvent.VK_ENTER);
+            robot.keyRelease(KeyEvent.VK_ENTER);
+            robot.keyRelease(KeyEvent.VK_ALT);
+            await(() -> SwingUtilities.getWindowAncestor(terminal) == source);
+            assertThat(writes).isEmpty();
+            edt(() -> {
+                assertThat(source.getBounds()).isEqualTo(originBounds);
+                assertThat(session.view().isAncestorOf(terminal)).isTrue();
+                assertThat(host.isDisplayable()).isFalse();
+            });
+            edt(() -> menuItem(source, "Terminal Full Screen").doClick(0));
+            var closingHost = edt(() -> SwingUtilities.getWindowAncestor(terminal));
+            assertThat(closingHost).isNotSameAs(source);
+            edt(() -> { app.factory.closeSession(session); });
+            await(() -> !closingHost.isDisplayable());
+        }
+    }
+
     @Test
     void headerToolsFollowWidthAndVisibilityAndStayBoundToTheirSession() throws Exception {
         try (var app = fixture(new LinkedBlockingQueue<>())) {

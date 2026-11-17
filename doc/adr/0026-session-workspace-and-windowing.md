@@ -54,6 +54,14 @@ Hiding the editor or returning the terminal retains that draft, and the main win
 The overview and tree shortcuts work from either terminal window.
 The overview and MCP selection use the last deliberately activated live session across both types of window.
 
+## Terminal Full Screen
+
+Alt+Enter moves the displayed terminal into an undecorated window on the source monitor.
+The editable terminal and its configured border fill the monitor.
+A second Alt+Enter restores the same terminal to its original view and returns keyboard focus.
+Moving or closing the session, replacing its workspace view, or shutting down exits full screen.
+The application keeps one full-screen terminal at a time and starts with normal window placement.
+
 ## Desktop Lifecycle
 
 Register `SystemSleepListener` when the platform advertises `APP_EVENT_SYSTEM_SLEEP`.
