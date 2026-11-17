@@ -736,7 +736,7 @@ public final class PreferencesDialog {
             addRow(panel, ApplicationMcpPreferencesEditResources.AUTHORIZATION_MODE_LABEL, mcpAuthorizationMode);
             addRow(panel, ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_HTTP_HEADER_LABEL, mcpAccessTokenHttpHeader);
             panel.add(new JLabel("Changes take effect after restart."), "skip, wrap");
-            panel.add(new JLabel("Enter a runtime token from Tools > AI Access > MCP Status."), "skip, wrap");
+            panel.add(new JLabel("Manage permanent and temporary tokens in Tools > AI Access > MCP Status."), "skip, wrap");
             return panel;
         }
 

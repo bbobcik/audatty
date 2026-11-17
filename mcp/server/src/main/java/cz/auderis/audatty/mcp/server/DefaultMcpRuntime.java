@@ -19,6 +19,10 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.util.Map;
+import java.util.Arrays;
+import java.util.Base64;
+import java.security.SecureRandom;
+import cz.auderis.audatty.settings.McpTokenVerifierStore;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledThreadPoolExecutor;
@@ -38,6 +42,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
     private final McpProtocolService protocolService;
     private final McpHttpAuthorizationService authorizationService;
     private final ObjectMapper objectMapper;
+    private final McpTokenVerifierStore permanentTokens;
 
     private McpRuntimeStatus status = new McpRuntimeStatus(McpRuntimeState.STOPPED, "", 0, "");
     private HttpServer server;
@@ -53,6 +58,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
             ObjectMapper objectMapper
     ) {
         this.settingsStore = settingsStore;
+        this.permanentTokens = settingsStore.mcpTokenVerifierStore();
         this.protocolService = protocolService;
         this.authorizationService = authorizationService;
         this.objectMapper = objectMapper;
@@ -85,19 +91,7 @@ public final class DefaultMcpRuntime implements McpRuntime {
             log.info("MCP server disabled");
             return;
         }
-        if (mcpSettings.authorizationMode() == McpAuthorizationMode.TOKEN) {
-            if (token == null) {
-                status = new McpRuntimeStatus(McpRuntimeState.STOPPED, mcpSettings.bindAddress(), mcpSettings.port(),
-                        "Enter a token for this run from Help > MCP Status.");
-                return;
-            }
-            try {
-                tokenVerifier = new McpTokenVerifier(token);
-            } catch (IllegalArgumentException exception) {
-                status = new McpRuntimeStatus(McpRuntimeState.FAILED, mcpSettings.bindAddress(), mcpSettings.port(), exception.getMessage());
-                return;
-            }
-        }
+        if (mcpSettings.authorizationMode() == McpAuthorizationMode.TOKEN && !loadToken(mcpSettings, token)) return;
         McpTokenVerifier runningToken = tokenVerifier;
         status = new McpRuntimeStatus(McpRuntimeState.STARTING, mcpSettings.bindAddress(), mcpSettings.port(), "");
         try {
@@ -123,6 +117,88 @@ public final class DefaultMcpRuntime implements McpRuntime {
                     mcpSettings.port(),
                     exception.getMessage());
             log.warn("MCP server startup failed on {}:{}", mcpSettings.bindAddress(), mcpSettings.port(), exception);
+        }
+    }
+
+    private boolean loadToken(McpSettings settings, char[] temporary) {
+        try {
+            byte[] data = permanentTokens.load();
+            if (data != null) {
+                try {
+                    tokenVerifier = McpTokenVerifier.restore(data);
+                } finally {
+                    Arrays.fill(data, (byte) 0);
+                }
+            } else if (temporary != null) {
+                tokenVerifier = new McpTokenVerifier(temporary);
+            } else {
+                status = new McpRuntimeStatus(McpRuntimeState.STOPPED, settings.bindAddress(), settings.port(),
+                        "Generate a permanent token or enter a temporary token in Tools > AI Access > MCP Status.");
+                return false;
+            }
+            return true;
+        } catch (IOException failure) {
+            String recovery = "The permanent token verifier cannot be read. Rotate or revoke it from MCP Status.";
+            status = new McpRuntimeStatus(McpRuntimeState.FAILED, settings.bindAddress(), settings.port(), recovery);
+            log.warn("MCP token startup failed reason=MCP_TOKEN_STORE_UNREADABLE. {}", recovery);
+            return false;
+        } catch (IllegalArgumentException failure) {
+            status = new McpRuntimeStatus(McpRuntimeState.FAILED, settings.bindAddress(), settings.port(),
+                    failure.getMessage());
+            return false;
+        }
+    }
+
+    @Override
+    public synchronized PermanentTokenState permanentTokenState() {
+        try {
+            byte[] data = permanentTokens.load();
+            if (data == null) return PermanentTokenState.ABSENT;
+            Arrays.fill(data, (byte) 0);
+            return PermanentTokenState.CONFIGURED;
+        } catch (IOException failure) {
+            return PermanentTokenState.UNREADABLE;
+        }
+    }
+
+    @Override
+    public synchronized char[] generatePermanentToken() throws IOException {
+        requireTokenMode();
+        byte[] random = new byte[32];
+        new SecureRandom().nextBytes(random);
+        byte[] encoded = Base64.getUrlEncoder().withoutPadding().encode(random);
+        Arrays.fill(random, (byte) 0);
+        char[] token = new char[encoded.length];
+        for (int index = 0; index < token.length; index++) token[index] = (char) encoded[index];
+        Arrays.fill(encoded, (byte) 0);
+        boolean returned = false;
+        try (var verifier = new McpTokenVerifier(token)) {
+            byte[] data = verifier.encode();
+            try {
+                permanentTokens.save(data);
+            } finally {
+                Arrays.fill(data, (byte) 0);
+            }
+            stop();
+            start();
+            returned = true;
+            return token;
+        } finally {
+            if (!returned) Arrays.fill(token, '\0');
+        }
+    }
+
+    @Override
+    public synchronized void revokePermanentToken() throws IOException {
+        permanentTokens.revoke();
+        stop();
+        start();
+    }
+
+    private void requireTokenMode() throws IOException {
+        var settings = settingsStore.load().mcpSettings();
+        if (!settings.enabled() || settings.authorizationMode() != McpAuthorizationMode.TOKEN) {
+            throw new IOException("Enable token authorization in Preferences before generating a permanent token.");
         }
     }
 

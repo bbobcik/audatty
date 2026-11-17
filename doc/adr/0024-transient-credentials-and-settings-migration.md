@@ -5,8 +5,11 @@
 Audatty settings contain the IDs and labels of sensitive text entries and the MCP endpoint and authorization mode.
 They contain no sensitive text values or MCP bearer tokens.
 Audatty prompts for terminal text at the point of use and sends it only to the connection attempt selected when the prompt opened.
-Token mode starts listening only after the user enters a token for the running MCP endpoint.
-Stopping the listener ends that credential's lifetime.
+Token mode starts automatically when the profile has a permanent token verifier.
+Audatty generates the permanent token on request and shows it once for copying.
+A private profile file contains its version, salt, and digest.
+Rotation and revocation invalidate the previous token and the listener's outstanding authorization.
+A temporary token entered with no permanent token configured expires when the listener stops.
 
 The sensitive-text vault replaces the original attempt-scoped recall cache.
 It stores up to 128 explicitly saved values of up to 2,048 characters in a separate authenticated, encrypted file.
@@ -19,7 +22,7 @@ One-time sends require no vault access, and all sends require an explicit operat
 ## Migration and recovery
 
 Legacy settings stay readable as nonsecret preferences.
-Ordinary writes are blocked while known legacy credentials remain, and MCP token mode requires a fresh token even when the old file contains one.
+Ordinary writes are blocked while known legacy credentials remain, and MCP token mode requires explicit token setup even when the old file contains a token.
 The application exposes a migration report with counts and classifications.
 Before approving migration, the user must recover or replace the old credentials and review saved commands, sequences, and anti-idle text for embedded secrets.
 Preserve the clean labels and IDs so users can identify what to re-enter.

@@ -5,6 +5,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.List;
+import cz.auderis.audatty.settings.McpTokenVerifierStore;
 
 /** A salted verifier owned by one MCP listener. */
 final class McpTokenVerifier implements AutoCloseable {
@@ -23,6 +24,23 @@ final class McpTokenVerifier implements AutoCloseable {
         }
         new SecureRandom().nextBytes(salt);
         expected = digest(token);
+    }
+
+    private McpTokenVerifier(byte[] persisted) {
+        System.arraycopy(persisted, 1, salt, 0, salt.length);
+        expected = Arrays.copyOfRange(persisted, 1 + salt.length, McpTokenVerifierStore.LENGTH);
+    }
+
+    static McpTokenVerifier restore(byte[] persisted) {
+        return new McpTokenVerifier(persisted);
+    }
+
+    byte[] encode() {
+        byte[] persisted = new byte[McpTokenVerifierStore.LENGTH];
+        persisted[0] = McpTokenVerifierStore.VERSION;
+        System.arraycopy(salt, 0, persisted, 1, salt.length);
+        System.arraycopy(expected, 0, persisted, 1 + salt.length, expected.length);
+        return persisted;
     }
 
     synchronized boolean matches(List<String> values) {

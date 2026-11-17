@@ -100,6 +100,50 @@ class DefaultMcpRuntimeTest {
         }
     }
 
+    @Test
+    void permanentTokenSurvivesNewRuntimeAndCanBeReplacedAndRevoked() throws Exception {
+        final int port;
+        try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+            port = socket.getLocalPort();
+        }
+        Path file = tempDir.resolve("settings.json");
+        Files.writeString(file, """
+                {"applicationName":"Fixture","lastPort":22,
+                 "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"TOKEN"}}
+                """.formatted(port));
+        var first = tokenRuntime(file);
+        var next = tokenRuntime(file);
+        try (var client = HttpClient.newHttpClient()) {
+            String original = new String(first.generatePermanentToken());
+            assertThat(original).matches("[A-Za-z0-9_-]{43}");
+            assertThat(status(client, port, original)).isEqualTo(200);
+            first.stop();
+            next.start();
+            assertThat(status(client, port, original)).isEqualTo(200);
+            String replacement = new String(next.generatePermanentToken());
+            assertThat(status(client, port, original)).isEqualTo(403);
+            assertThat(status(client, port, replacement)).isEqualTo(200);
+            assertThat(Files.readString(file)).doesNotContain(original, replacement);
+            Path verifier = tempDir.resolve("mcp-token-verifier.dat");
+            assertThat(new String(Files.readAllBytes(verifier), java.nio.charset.StandardCharsets.US_ASCII))
+                    .doesNotContain(original, replacement);
+            next.revokePermanentToken();
+            assertThat(next.status().state()).isEqualTo(McpRuntimeState.STOPPED);
+            assertThat(verifier).doesNotExist();
+            Files.write(verifier, new byte[]{0});
+            next.start();
+            assertThat(next.status().state()).isEqualTo(McpRuntimeState.FAILED);
+        } finally {
+            first.stop();
+            next.stop();
+        }
+    }
+
+    private static DefaultMcpRuntime tokenRuntime(Path file) {
+        return new DefaultMcpRuntime(new ApplicationSettingsStore(file, new SettingsJsonMapper()),
+                _ -> Map.of("status", "accepted"), new DefaultMcpHttpAuthorizationService(_ -> DENY), new ObjectMapper());
+    }
+
     private static void start(DefaultMcpRuntime runtime, String token) {
         char[] input = token.toCharArray();
         try {

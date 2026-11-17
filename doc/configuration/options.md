@@ -354,13 +354,22 @@ The legacy tool `clientId` argument remains accepted for compatibility but does 
 Control grants additionally expire after five minutes and bind to the authenticated principal, session, profile destination, and current preset.
 Preset changes, profile replacement, session removal, grant release, expiry, and access resets invalidate the corresponding queued permits before execution.
 
-### Token for This Run
+### Permanent MCP token
+
+- Appears in: Application.
+- UI section: Tools / AI Access / MCP Status.
+- Notes: Generate a token and copy it when displayed.
+  The verifier in the profile directory lets the listener authenticate the same token after restart.
+  Use Rotate Token to replace the current token or Revoke Token to remove it.
+  Reset AI access clears approvals and grants and keeps the permanent verifier.
+
+### Temporary MCP token
 
 - Appears in: Application.
 - Inherited: No.
 - Validation: Enter 1 to 1024 visible ASCII characters.
-- UI section: Help / MCP Status.
-- Notes: In `TOKEN` mode, MCP starts listening after you enter this run's token.
+- UI section: Tools / AI Access / MCP Status.
+- Notes: In `TOKEN` mode without a permanent token, enter a temporary token to start listening.
   Audatty keeps a verifier in memory until the listener stops.
   Use the same token in the configured HTTP header on the client.
 

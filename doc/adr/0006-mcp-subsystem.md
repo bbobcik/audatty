@@ -107,11 +107,11 @@ Application-level options:
     - Meaning: Selects how local MCP clients are authorized.
     - `NONE` is available in production builds.
 
-- `accessToken`
-    - Type: generated secret if token mode is selected.
-    - Scope: Application only.
-    - Notes: Must be redacted from logs and diagnostics.
-    - Persistence: initially stored in the existing JSON settings.
+- Permanent token
+    - Scope: Application profile.
+    - Audatty shows the generated secret once.
+    - A private profile file stores only the salted verifier.
+    - See ADR 0024 for credential migration and lifecycle.
 
 - `accessTokenHttpHeader`
     - Type: string.

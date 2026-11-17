@@ -36,6 +36,10 @@ public final class ApplicationSettingsStore {
         this.objectMapper = mapper.objectMapper();
     }
 
+    public McpTokenVerifierStore mcpTokenVerifierStore() {
+        return new McpTokenVerifierStore(path.getParent());
+    }
+
     /**
      * Handles the load operation.
      */
