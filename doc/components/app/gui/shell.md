@@ -10,11 +10,13 @@ This package composes the main work area, connection panel, menus, and session v
 - [`MainMenuFactory`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/shell/MainMenuFactory.java) and [`MainWindowKeyBindings`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/shell/MainWindowKeyBindings.java) attach application actions to menus and keyboard shortcuts.
 - [`SessionTerminalView`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/shell/SessionTerminalView.java) hosts a terminal component and its session header controls.
 - [`DetachedSessionWindow`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/shell/DetachedSessionWindow.java) mounts a session view in a separate frame.
+- [`WorkspaceArrangementController`](../../../../app/src/main/java/cz/auderis/audatty/app/WorkspaceArrangementController.java) owns display-transition capture, placement decisions, recovery, and deferred workspace saves while the desktop wiring supplies Swing and persistence effects.
 
 ## Invariants
 
 - `MainWindowShellPanel.setChromeVisibility` preserves the expanded divider location when the connection pane is hidden.
 - [`WindowPlacementSupport.restoreBounds`](../../../../app/src/main/java/cz/auderis/audatty/app/gui/shell/WindowPlacementSupport.java) calculates bounds against the chosen display's work area.
+- Workspace placement retains the last stable arrangement across display recovery and parks detached sessions only when their windows can safely be docked.
 
 ## Side Effects
 

@@ -24,13 +24,14 @@ class WorkspaceLayoutRestoreAcceptanceTest {
     @Test
     void shouldReviewEachSlotAndKeepLiveContextThroughAPartialRestore() throws Exception {
         var connections = new ConcurrentLinkedQueue<String>();
+        var closes = new AtomicInteger();
         try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
             connections.add(parameters.host());
             return new SshShellSession() {
                 @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
                 @Override public void write(byte[] bytes) {}
                 @Override public void resize(TerminalSize size) {}
-                @Override public void close() {}
+                @Override public void close() { closes.incrementAndGet(); }
             };
         })) {
             app.open("staging");
@@ -59,8 +60,12 @@ class WorkspaceLayoutRestoreAcceptanceTest {
             await(() -> connections.size() == 3);
             assertThat(connections).containsExactly("staging.example.test", "gateway.example.test", "gateway.example.test");
             var logs = edt(() -> app.sessions().filter(n -> "logs".equals(n.roleLabel())).findFirst().orElseThrow());
+            await(() -> logs.status.connectionState() == SshConnectionState.CONNECTED);
             assertThat(edt(() -> app.factory.windowFor(logs))).isNotSameAs(app.frame);
             assertThat(edt(previous.view()::isShowing)).isTrue();
+            assertThat(edt(() -> app.sessions().filter(n -> n == previous).count())).isEqualTo(1);
+            assertThat(previous.status.connectionState()).isEqualTo(SshConnectionState.CONNECTED);
+            assertThat(closes).hasValue(0);
             app.answer(result, "OK");
         }
     }

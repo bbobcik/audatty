@@ -242,13 +242,42 @@ public final class MainWindowFactory {
     private final Map<DisplaySetup, WorkspaceArrangement.Shell> anonymousShells = new HashMap<>();
     private WorkspaceArrangement.Shell anonymousFallback;
     private CompletableFuture<Void> anonymousLayoutWrites = CompletableFuture.completedFuture(null);
-    private final WorkspaceArrangementController arrangements = new WorkspaceArrangementController();
+    private final WorkspaceArrangementController arrangements = new WorkspaceArrangementController(new WorkspaceArrangementController.Effects() {
+        @Override public DisplaySetup sample() { return DisplaySetup.current().orElse(null); }
+        @Override public WorkspaceArrangement capture() { return captureWorkspaceArrangement(); }
+        @Override public void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
+            terminalFullScreen.exit(false);
+            applyWorkspaceShell(mainFrame, arrangement.shell());
+        }
+        @Override public void captureDialogs(DisplaySetup setup, boolean immediate) { dialogPlacements.captureStable(setup, immediate); }
+        @Override public void changeDialogs(DisplaySetup setup) { dialogPlacements.changeSetup(setup); }
+        @Override public void recoverDialogs() { dialogPlacements.recoverStableSetup(); }
+        @Override public void saveAnonymous(DisplaySetup setup, WorkspaceArrangement.Shell shell) { saveAnonymousLayout(setup, shell); }
+        @Override public WorkspaceArrangement.Shell anonymousShell(DisplaySetup setup, WorkspaceArrangement.Shell fallback) {
+            return anonymousShells.getOrDefault(setup, fallback == null ? anonymousFallback : fallback);
+        }
+        @Override public boolean acceptsSaves() { return shutdown.acceptsSessions(); }
+        @Override public boolean resetWindows() { return recoverWindowPositions(); }
+        @Override public DisplaySetup stableSetupForCapture() {
+            return mainFrame.isShowing() && displaySetupMonitor.settled() ? displaySetupMonitor.stableSetup().orElse(null) : null;
+        }
+        @Override public Map<UUID, ActiveSessionNode> liveSlots() { return liveWorkspaceSlots(); }
+        @Override public List<ActiveSessionNode> sessions() { return List.copyOf(sessions); }
+        @Override public boolean live(ActiveSessionNode session) { return sessions.contains(session) && !session.isRetiring(); }
+        @Override public DetachedSessionWindow detached(ActiveSessionNode session) { return sessionWorkspace.detachedWindow(session).orElse(null); }
+        @Override public boolean canDock(ActiveSessionNode session, DetachedSessionWindow window) { return canDockWorkspaceSession(session, window); }
+        @Override public void recover(DetachedSessionWindow window) { WindowPlacementSupport.recover(window); }
+        @Override public void restore(DetachedSessionWindow window, WindowPlacement placement) { window.restore(placement); }
+        @Override public void detach(ActiveSessionNode session, WindowPlacement placement) { detachSession(session, placement, false); }
+        @Override public void park(ActiveSessionNode session, DetachedSessionWindow window) { parkDetachedSession(session, window); }
+        @Override public boolean canShowMain() { return currentEditor() == null; }
+        @Override public void showMain(ActiveSessionNode session, boolean select) {
+            if (select) activateSession(session, false); else showDockedSession(session, false);
+        }
+        @Override public void refresh() { refreshActionState(); }
+    });
     private Map<UUID, ActiveSessionNode> workspaceSlots = Map.of();
-    private final Map<ActiveSessionNode, Boolean> deferredWorkspaceDocks = new LinkedHashMap<>();
     private DisplaySetupMonitor displaySetupMonitor;
-    private WorkspaceArrangement lastStableArrangement;
-    private WorkspaceArrangement pendingArrangement;
-    private Runnable saveAfterDisplayTransition;
     private WindowPlacement overviewPlacement;
     private Component focusBeforeOverview;
     private ActiveSessionNode sessionBeforeOverview;
@@ -4474,9 +4503,7 @@ public final class MainWindowFactory {
                             && arrangements.profile() != null && arrangements.profile().id().equals(profile.id())) {
                         arrangements.activate(null);
                         workspaceSlots = Map.of();
-                        deferredWorkspaceDocks.clear();
-                        lastStableArrangement = null;
-                        pendingArrangement = null;
+                        arrangements.clearPlacement(false);
                     }
                 }
             }
@@ -4503,7 +4530,7 @@ public final class MainWindowFactory {
                 var setup = displaySetupMonitor.stableSetup().orElseThrow();
                 var saved = arrangements.prepareSave(setup, captureWorkspaceArrangement());
                 if (!DisplaySetup.current().filter(setup::equals).isPresent()) {
-                    saveAfterDisplayTransition = () -> saveWorkspace(frame);
+                    arrangements.saveWhenSettled(false, () -> saveWorkspace(frame));
                     return;
                 }
                 if (writeWorkspace(frame, active, saved)) arrangements.acknowledge(active, saved);
@@ -4565,8 +4592,8 @@ public final class MainWindowFactory {
     }
 
     private void runWhenDisplaySettles(Runnable save) {
-        if (displaySetupMonitor.settled() && DisplaySetup.current().equals(displaySetupMonitor.stableSetup())) save.run();
-        else saveAfterDisplayTransition = save;
+        arrangements.saveWhenSettled(displaySetupMonitor.settled()
+                && DisplaySetup.current().equals(displaySetupMonitor.stableSetup()), save);
     }
 
     private void saveNewArrangement(JFrame frame, WorkspaceProfile expected, WorkspaceProfile profile,
@@ -4586,7 +4613,7 @@ public final class MainWindowFactory {
         }
         var current = new WorkspaceArrangement(WorkspaceArrangement.Shell.from(currentUiLayoutSettings(frame)), main, positions);
         if (!DisplaySetup.current().filter(setup::equals).isPresent()) {
-            saveAfterDisplayTransition = () -> saveNewArrangement(frame, expected, profile, candidates);
+            arrangements.saveWhenSettled(false, () -> saveNewArrangement(frame, expected, profile, candidates));
             return;
         }
         writeWorkspace(frame, expected, new WorkspaceProfile(profile.id(), profile.name(), profile.slots(),
@@ -4640,13 +4667,10 @@ public final class MainWindowFactory {
             captureStableWorkspace(true);
             arrangements.activate(profile);
             workspaceSlots = arrangements.profile() == null ? Map.of() : Map.copyOf(opened);
-            lastStableArrangement = null;
-            pendingArrangement = null;
-            saveAfterDisplayTransition = null;
+            arrangements.clearPlacement(true);
             var setup = displaySetupMonitor.stableSetup().orElse(null);
             var destination = arrangements.destination(setup, null);
-            deferredWorkspaceDocks.clear();
-            if (destination != null) applyWorkspaceArrangement(destination, !hadLiveContext, !hadLiveContext);
+            if (destination != null) arrangements.apply(destination, !hadLiveContext, !hadLiveContext);
             if (!hadLiveContext && sessionWorkspace.committedSession().isEmpty() && selectedSession().isEmpty()) {
                 opened.values().stream().filter(session -> !session.isRetiring() && sessionWorkspace.detachedWindow(session).isEmpty())
                         .findFirst().ifPresent(session -> activateSession(session, false));
@@ -4690,47 +4714,15 @@ public final class MainWindowFactory {
 
     private void captureStableWorkspace(boolean immediate) {
         if (!mainFrame.isShowing() || !displaySetupMonitor.settled()) return;
-        var current = displaySetupMonitor.stableSetup().orElseThrow();
-        if (!DisplaySetup.current().filter(current::equals).isPresent()) return;
-        dialogPlacements.captureStable(current, immediate);
-        if (!immediate) finishDeferredWorkspaceDocks();
-        var captured = captureWorkspaceArrangement();
-        if (!DisplaySetup.current().filter(current::equals).isPresent()) return;
-        if (immediate || captured.equals(pendingArrangement)) {
-            lastStableArrangement = captured;
-            if (arrangements.profile() == null) saveAnonymousLayout(current, captured.shell());
-            if (saveAfterDisplayTransition != null && !immediate && shutdown.acceptsSessions()) {
-                var queued = saveAfterDisplayTransition;
-                saveAfterDisplayTransition = null;
-                queued.run();
-            }
-        }
-        pendingArrangement = captured;
+        arrangements.captureStable(displaySetupMonitor.stableSetup().orElseThrow(), immediate);
     }
 
     private void switchDisplaySetup(DisplaySetup previous, DisplaySetup current) {
-        var outgoing = lastStableArrangement;
-        if (previous != null && outgoing != null) {
-            arrangements.leave(previous, outgoing);
-            if (arrangements.profile() == null) saveAnonymousLayout(previous, outgoing.shell());
-        }
-        var fallback = outgoing;
-        if (arrangements.profile() == null) {
-            var saved = anonymousShells.getOrDefault(current, outgoing == null ? anonymousFallback : outgoing.shell());
-            fallback = new WorkspaceArrangement(saved, outgoing == null ? null : outgoing.mainSlot(),
-                    outgoing == null ? Map.of() : outgoing.slots());
-        }
-        var destination = arrangements.destination(current, fallback);
-        if (destination != null) applyWorkspaceArrangement(destination, true, false);
-        dialogPlacements.changeSetup(current);
-        lastStableArrangement = null;
-        pendingArrangement = null;
+        arrangements.switchSetup(previous, current);
     }
 
     private void restoreStableDisplaySetup() {
-        if (lastStableArrangement != null) applyWorkspaceArrangement(lastStableArrangement, true, false);
-        dialogPlacements.recoverStableSetup();
-        pendingArrangement = null;
+        arrangements.recoverStableSetup();
     }
 
     private void installWindowRecoveryShortcut(JFrame frame) {
@@ -4758,14 +4750,18 @@ public final class MainWindowFactory {
     }
 
     private void resetWindowPositions() {
+        arrangements.resetWindowPositions();
+    }
+
+    private boolean recoverWindowPositions() {
         terminalFullScreen.exit(false);
-        if (DisplaySetup.current().isEmpty()) return;
+        if (DisplaySetup.current().isEmpty()) return false;
         for (var window : Window.getWindows()) {
             if (window.isShowing() && ownsWindow(window) && (window instanceof JFrame || window instanceof javax.swing.JDialog)) {
                 WindowPlacementSupport.recover(window);
             }
         }
-        captureStableWorkspace(true);
+        return true;
     }
 
     private void saveAnonymousLayout(DisplaySetup setup, WorkspaceArrangement.Shell shell) {
@@ -4793,61 +4789,6 @@ public final class MainWindowFactory {
         if (shell.overview() != null) {
             overviewPlacement = shell.overview();
             if (sessionOverview != null) sessionOverview.setPlacement(overviewPlacement);
-        }
-    }
-
-    private void applyWorkspaceArrangement(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
-        terminalFullScreen.exit(false);
-        applyWorkspaceShell(mainFrame, arrangement.shell());
-        arrangements.applied(arrangement);
-        deferredWorkspaceDocks.clear();
-        var live = liveWorkspaceSlots();
-        var main = arrangement.mainSlot() == null ? null : live.get(arrangement.mainSlot());
-        for (var entry : live.entrySet()) {
-            var session = entry.getValue();
-            if (!sessions.contains(session) || session.isRetiring()) continue;
-            var placement = arrangement.slots().get(entry.getKey());
-            var detached = sessionWorkspace.detachedWindow(session).orElse(null);
-            if (placement == null) {
-                if (detached != null) WindowPlacementSupport.recover(detached);
-                continue;
-            }
-            if (placement.detached() != null) {
-                if (detached != null) detached.restore(placement.detached());
-                else detachSession(session, placement.detached(), false);
-            } else if (detached != null) {
-                if (!canDockWorkspaceSession(session, detached)) {
-                    WindowPlacementSupport.recover(detached);
-                    deferredWorkspaceDocks.put(session, session == main && showMain);
-                } else {
-                    parkDetachedSession(session, detached);
-                }
-            }
-        }
-        if (showMain && main != null && currentEditor() == null && sessionWorkspace.detachedWindow(main).isEmpty()) {
-            if (selectMain) activateSession(main, false);
-            else showDockedSession(main, false);
-        }
-        for (var session : sessions) {
-            if (!live.containsValue(session)) sessionWorkspace.detachedWindow(session).ifPresent(WindowPlacementSupport::recover);
-        }
-        refreshActionState();
-    }
-
-    private void finishDeferredWorkspaceDocks() {
-        var pending = deferredWorkspaceDocks.entrySet().iterator();
-        while (pending.hasNext()) {
-            var entry = pending.next();
-            var session = entry.getKey();
-            var detached = sessionWorkspace.detachedWindow(session).orElse(null);
-            if (detached == null || !sessions.contains(session) || session.isRetiring()) {
-                pending.remove();
-            } else if (canDockWorkspaceSession(session, detached)) {
-                parkDetachedSession(session, detached);
-                if (entry.getValue() && currentEditor() == null) showDockedSession(session, false);
-                pending.remove();
-                refreshActionState();
-            }
         }
     }
 

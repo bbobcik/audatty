@@ -5,12 +5,44 @@ import cz.auderis.audatty.settings.UiLayoutSettings;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class WorkspaceArrangementControllerTest {
+    @Test
+    void savesOnceAfterRecoveryAndTwoMatchingCaptures() {
+        var setup = setup(1200);
+        var original = arrangement(300);
+        var displayed = new AtomicReference<>(original);
+        var sample = new AtomicReference<>(setup);
+        var savedArrangement = new AtomicReference<WorkspaceArrangement>();
+        var saveCount = new AtomicInteger();
+        var effects = new ArrayList<String>();
+        var controller = new WorkspaceArrangementController(new WorkspaceArrangementController.Effects() {
+            @Override public DisplaySetup sample() { return sample.get(); }
+            @Override public WorkspaceArrangement capture() { effects.add("capture"); return displayed.get(); }
+            @Override public void apply(WorkspaceArrangement value, boolean showMain, boolean selectMain) {
+                effects.add("apply"); displayed.set(value);
+            }
+            @Override public void recoverDialogs() { effects.add("recover dialogs"); }
+        });
+        controller.captureStable(setup, true);
+        controller.saveWhenSettled(false, () -> { saveCount.incrementAndGet(); savedArrangement.set(displayed.get()); });
+        displayed.set(arrangement(500));
+        controller.recoverStableSetup();
+        controller.captureStable(setup, false);
+        assertThat(saveCount.get()).isZero();
+        controller.captureStable(setup, false);
+        assertThat(saveCount.get()).isEqualTo(1);
+        assertThat(savedArrangement.get()).isEqualTo(original);
+        assertThat(effects).containsExactly("capture", "apply", "recover dialogs", "capture", "capture");
+    }
+
     @Test
     void keepsUnsavedArrangementsAcrossMonitorSwitchesAndSavesBoth() {
         var a = setup(1200);

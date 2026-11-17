@@ -1,12 +1,153 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
+import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
+import cz.auderis.audatty.settings.WindowPlacement;
 
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 /** In-memory arrangements for exactly one working workspace. */
 final class WorkspaceArrangementController {
+    interface Effects {
+        default DisplaySetup sample() { return null; }
+        default WorkspaceArrangement capture() { return null; }
+        default void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {}
+        default void captureDialogs(DisplaySetup setup, boolean immediate) {}
+        default void changeDialogs(DisplaySetup setup) {}
+        default void recoverDialogs() {}
+        default void saveAnonymous(DisplaySetup setup, WorkspaceArrangement.Shell shell) {}
+        default WorkspaceArrangement.Shell anonymousShell(DisplaySetup setup, WorkspaceArrangement.Shell fallback) { return fallback; }
+        default boolean acceptsSaves() { return true; }
+        default boolean resetWindows() { return false; }
+        default DisplaySetup stableSetupForCapture() { return null; }
+        default Map<UUID, ActiveSessionNode> liveSlots() { return Map.of(); }
+        default List<ActiveSessionNode> sessions() { return List.of(); }
+        default boolean live(ActiveSessionNode session) { return false; }
+        default DetachedSessionWindow detached(ActiveSessionNode session) { return null; }
+        default boolean canDock(ActiveSessionNode session, DetachedSessionWindow window) { return false; }
+        default void recover(DetachedSessionWindow window) {}
+        default void restore(DetachedSessionWindow window, WindowPlacement placement) {}
+        default void detach(ActiveSessionNode session, WindowPlacement placement) {}
+        default void park(ActiveSessionNode session, DetachedSessionWindow window) {}
+        default boolean canShowMain() { return false; }
+        default void showMain(ActiveSessionNode session, boolean select) {}
+        default void refresh() {}
+    }
+
+    private final Effects effects;
+    private WorkspaceArrangement lastStableArrangement;
+    private WorkspaceArrangement pendingArrangement;
+    private Runnable pendingSave;
+    private final Map<ActiveSessionNode, Boolean> deferredDocks = new LinkedHashMap<>();
+
+    WorkspaceArrangementController() { this(new Effects() {}); }
+    WorkspaceArrangementController(Effects effects) { this.effects = effects; }
+
+    void captureStable(DisplaySetup setup, boolean immediate) {
+        if (setup == null || !setup.equals(effects.sample())) return;
+        effects.captureDialogs(setup, immediate);
+        if (!immediate) finishDeferredDocks();
+        var captured = effects.capture();
+        if (!setup.equals(effects.sample())) return;
+        if (immediate || captured.equals(pendingArrangement)) {
+            lastStableArrangement = captured;
+            if (profile == null) effects.saveAnonymous(setup, captured.shell());
+            if (pendingSave != null && !immediate && effects.acceptsSaves()) {
+                var save = pendingSave;
+                pendingSave = null;
+                save.run();
+            }
+        }
+        pendingArrangement = captured;
+    }
+
+    void switchSetup(DisplaySetup previous, DisplaySetup current) {
+        var outgoing = lastStableArrangement;
+        if (previous != null && outgoing != null) {
+            leave(previous, outgoing);
+            if (profile == null) effects.saveAnonymous(previous, outgoing.shell());
+        }
+        var fallback = outgoing;
+        if (profile == null) {
+            var saved = effects.anonymousShell(current, outgoing == null ? null : outgoing.shell());
+            fallback = new WorkspaceArrangement(saved, outgoing == null ? null : outgoing.mainSlot(),
+                    outgoing == null ? Map.of() : outgoing.slots());
+        }
+        var destination = destination(current, fallback);
+        if (destination != null) apply(destination, true, false);
+        effects.changeDialogs(current);
+        lastStableArrangement = null;
+        pendingArrangement = null;
+    }
+
+    void recoverStableSetup() {
+        if (lastStableArrangement != null) apply(lastStableArrangement, true, false);
+        effects.recoverDialogs();
+        pendingArrangement = null;
+    }
+
+    void resetWindowPositions() {
+        if (effects.resetWindows()) captureStable(effects.stableSetupForCapture(), true);
+    }
+
+    void saveWhenSettled(boolean settled, Runnable save) {
+        if (settled) save.run();
+        else pendingSave = save;
+    }
+
+    void apply(WorkspaceArrangement arrangement, boolean showMain, boolean selectMain) {
+        effects.apply(arrangement, showMain, selectMain);
+        applied(arrangement);
+        deferredDocks.clear();
+        var live = effects.liveSlots();
+        var main = arrangement.mainSlot() == null ? null : live.get(arrangement.mainSlot());
+        for (var entry : live.entrySet()) {
+            var session = entry.getValue();
+            if (!effects.live(session)) continue;
+            var placement = arrangement.slots().get(entry.getKey());
+            var detached = effects.detached(session);
+            if (placement == null) {
+                if (detached != null) effects.recover(detached);
+            } else if (placement.detached() != null) {
+                if (detached != null) effects.restore(detached, placement.detached());
+                else effects.detach(session, placement.detached());
+            } else if (detached != null) {
+                if (!effects.canDock(session, detached)) {
+                    effects.recover(detached);
+                    deferredDocks.put(session, session == main && showMain);
+                } else effects.park(session, detached);
+            }
+        }
+        if (showMain && main != null && effects.canShowMain() && effects.detached(main) == null) {
+            effects.showMain(main, selectMain);
+        }
+        for (var session : effects.sessions()) {
+            if (!live.containsValue(session)) {
+                var detached = effects.detached(session);
+                if (detached != null) effects.recover(detached);
+            }
+        }
+        effects.refresh();
+    }
+
+    private void finishDeferredDocks() {
+        var pending = deferredDocks.entrySet().iterator();
+        while (pending.hasNext()) {
+            var entry = pending.next();
+            var session = entry.getKey();
+            var detached = effects.detached(session);
+            if (detached == null || !effects.live(session)) pending.remove();
+            else if (effects.canDock(session, detached)) {
+                effects.park(session, detached);
+                if (entry.getValue() && effects.canShowMain()) effects.showMain(session, false);
+                pending.remove();
+                effects.refresh();
+            }
+        }
+    }
     private WorkspaceProfile profile;
     private WorkspaceArrangement applied;
     private final LinkedHashMap<DisplaySetup, WorkspaceArrangement> cached = new LinkedHashMap<>();
@@ -15,6 +156,13 @@ final class WorkspaceArrangementController {
         this.profile = profile == null || profile.fallback() == null ? null : profile;
         applied = null;
         cached.clear();
+    }
+
+    void clearPlacement(boolean clearSave) {
+        lastStableArrangement = null;
+        pendingArrangement = null;
+        deferredDocks.clear();
+        if (clearSave) pendingSave = null;
     }
 
     WorkspaceProfile profile() {

@@ -13,6 +13,7 @@ import java.awt.Toolkit;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.nio.file.Path;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,14 +42,16 @@ class WindowPositionRecoveryAcceptanceTest {
 
     @Test
     void captureRemembersAdjustedBoundsAfterClosing() throws Exception {
+        var closes = new AtomicInteger();
         try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> new SshShellSession() {
             @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
             @Override public void write(byte[] bytes) { }
             @Override public void resize(TerminalSize size) { }
-            @Override public void close() { }
+            @Override public void close() { closes.incrementAndGet(); }
         })) {
             app.open("gateway");
             await(() -> app.sessions().anyMatch(session -> session.status.connectionState() == SshConnectionState.CONNECTED));
+            var original = edt(() -> app.sessions().findFirst().orElseThrow());
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Capture Terminal…").doClick(0));
             var first = app.dialog("Capture Terminal");
             var wanted = edt(() -> {
@@ -73,6 +76,9 @@ class WindowPositionRecoveryAcceptanceTest {
                             KeyEvent.VK_F12, KeyEvent.CHAR_UNDEFINED));
                 });
                 await(() -> restored.getX() < 25000 && restored.getY() < 25000);
+                assertThat(edt(() -> app.sessions().findFirst().orElseThrow())).isSameAs(original);
+                assertThat(original.status.connectionState()).isEqualTo(SshConnectionState.CONNECTED);
+                assertThat(closes).hasValue(0);
             } finally {
                 app.answer(restored, "Cancel");
             }
