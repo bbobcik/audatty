@@ -1262,7 +1262,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 && acceptedEnvironment == environment;
     }
 
-    BooleanSupplier captureStagedCommandGuard() {
+    @Override
+    public BooleanSupplier captureStagedCommandGuard() {
         var result = new java.util.concurrent.atomic.AtomicReference<BooleanSupplier>(() -> false);
         withCurrentAttempt(() -> {
             if (currentState != SshConnectionState.CONNECTED || terminalPanel.alternateScreen()
@@ -1280,7 +1281,15 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     CompletableFuture<Boolean> submitStagedCommand(String text, String operationId, BooleanSupplier permitted) {
         var written = new CompletableFuture<Boolean>();
-        boolean queued = withCurrentAttempt(() -> terminalPanel.emitPasteText(text, true, permitted, bytes -> {
+        if (!queueMcpCommand(text, operationId, permitted, written::complete)) {
+            written.complete(false);
+        }
+        return written;
+    }
+
+    private boolean queueMcpCommand(String text, String operationId, BooleanSupplier permitted, Consumer<Boolean> completed) {
+        return withCurrentAttempt(() -> terminalPanel.emitPasteText(text, true, permitted,
+                McpTerminalInputPolicy::printableCommand, bytes -> {
             if (pendingMcpCommand != null && monotonicNanos.getAsLong() >= pendingMcpCommand.expiresAt()) {
                 pendingMcpCommand = null;
             }
@@ -1294,12 +1303,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 boolean current = permitted.getAsBoolean();
                 sent.set(current);
                 return current;
-            }, written::complete);
+            }, completed);
             if (!accepted) pendingMcpCommand = null;
             return accepted;
         }));
-        if (!queued) written.complete(false);
-        return written;
     }
 
     void setEnvironment(ExecutionContext.Environment environment) {
@@ -1468,39 +1475,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     @Override
     public boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted) {
-        return withCurrentAttempt(() -> {
-            if (!permitted.getAsBoolean()) {
-                return false;
-            }
-            var snapshot = semanticModel.snapshot();
-            var observed = snapshot.shellState();
-            if (pendingMcpCommand != null && monotonicNanos.getAsLong() >= pendingMcpCommand.expiresAt()) {
-                pendingMcpCommand = null;
-            }
-            if (runningMcpCommand != null || pendingMcpCommand != null || text == null || text.isEmpty()) {
-                return false;
-            }
-            int last = text.length() - 1;
-            boolean singleLine = (text.charAt(last) == '\r' || text.charAt(last) == '\n')
-                    && text.substring(0, text.length() - 1).chars().noneMatch(Character::isISOControl);
-            if (singleLine && observed == cz.auderis.audatty.app.semantic.SessionShellState.PROMPT_IDLE) {
-                var sent = new java.util.concurrent.atomic.AtomicBoolean();
-                pendingMcpCommand = new PendingMcpCommand(operationId, monotonicNanos.getAsLong()
-                        + TimeUnit.SECONDS.toNanos(10), sent);
-                boolean submitted = sendMcpTextOnEdt(text, () -> {
-                    boolean allowed = permitted.getAsBoolean();
-                    if (allowed) {
-                        sent.set(true);
-                    }
-                    return allowed;
-                });
-                if (!submitted) {
-                    pendingMcpCommand = null;
-                }
-                return submitted;
-            }
-            return sendMcpTextOnEdt(text, permitted);
-        });
+        return queueMcpCommand(text, operationId, permitted, ignored -> {});
     }
 
     @Override

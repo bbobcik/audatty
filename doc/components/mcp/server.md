@@ -58,3 +58,10 @@ Output travels only through the reviewed evidence tools.
 AudaTTY resolves those references again for the local review and before the operator-selected export is written.
 The review can omit entries and redact text before saving a new file.
 Repeated identical adjacent lines include an occurrence count.
+
+### Reviewed command profiles
+
+A profile with `REVIEWED_CONTROL_AND_PROBES` returns `REVIEW_REQUIRED` for direct text, key, paste and command requests.
+Use `terminal.command.stage` with a control grant and supported idle shell prompt to ask the operator to review and submit a command.
+On `CONTROL_AND_PROBES`, `terminal.command.run` requires an observed idle prompt and one printable UTF-8 line of at most 4 KiB without a final newline.
+The app applies paste inspection and supplies Enter.

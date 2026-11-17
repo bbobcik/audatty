@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app.gui;
 
 import cz.auderis.audatty.settings.FontRenderingMode;
+import cz.auderis.audatty.settings.McpAccessPreset;
 import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.SystemPreferences.WakePolicy;
 
@@ -30,6 +31,8 @@ public final class SettingsLabels {
                 case IF_IP_UNCHANGED -> "Reconnect if local IP addresses are unchanged";
                 case ALWAYS -> "Always try to reconnect";
             };
+            case McpAccessPreset preset when preset == McpAccessPreset.REVIEWED_CONTROL_AND_PROBES ->
+                    "Reviewed commands and probes";
             case Enum<?> option -> Arrays.stream(option.name().toLowerCase(Locale.ROOT).split("_"))
                     .map(word -> Character.toUpperCase(word.charAt(0)) + word.substring(1))
                     .collect(Collectors.joining(" "));

@@ -17,8 +17,12 @@ interface McpTerminalInputTarget {
         return false;
     }
 
+    default BooleanSupplier captureStagedCommandGuard() {
+        return () -> false;
+    }
+
     default boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted) {
-        return sendMcpText(text, permitted);
+        return false;
     }
 
     default java.util.Optional<CommandCompletion> commandCompletion(String operationId) {

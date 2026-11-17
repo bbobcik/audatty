@@ -764,7 +764,7 @@ Reused tunnels stay under the control of the session or named tunnel that opened
     - `SavedServerProfile.mcpAccessPreset`.
     - `SavedServerProfile.mcpAccessEnabled` remains as a compatibility flag derived from the preset.
 - Inherited: No.
-- Validation: One of `OFF`, `READ_ONLY`, or `CONTROL_AND_PROBES`.
+- Validation: One of `OFF`, `READ_ONLY`, `CONTROL_AND_PROBES`, or `REVIEWED_CONTROL_AND_PROBES`.
 - Current default: `OFF`.
 - UI section: Saved server / AI Access.
 - Notes:
@@ -1110,3 +1110,7 @@ manager tree. They are not persisted.
 Set the JVM system property `audatty.devjob.fixtureProfileId` to the saved profile ID of the disposable SSH fixture.
 The profile requires a current control grant, an open verified direct connection, and the Development environment.
 Only one dedicated job session can run at a time.
+
+The opt-in **Reviewed commands and probes** preset allows the operator to submit an MCP command staged for local review.
+Its direct terminal input tools and dedicated development job channel are unavailable.
+On an existing control profile, direct command submission requires an observed idle shell prompt and one printable UTF-8 line of at most 4 KiB.

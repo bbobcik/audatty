@@ -10,7 +10,8 @@ package cz.auderis.audatty.settings;
 public enum McpAccessPreset {
     OFF,
     READ_ONLY,
-    CONTROL_AND_PROBES;
+    CONTROL_AND_PROBES,
+    REVIEWED_CONTROL_AND_PROBES;
 
     /**
      * Handles the from legacy flag operation.
@@ -30,6 +31,10 @@ public enum McpAccessPreset {
      * Returns whether allows control is true for the current state.
      */
     public boolean allowsControl() {
+        return this == CONTROL_AND_PROBES || this == REVIEWED_CONTROL_AND_PROBES;
+    }
+
+    public boolean allowsDirectInput() {
         return this == CONTROL_AND_PROBES;
     }
 
@@ -37,6 +42,6 @@ public enum McpAccessPreset {
      * Returns whether allows probes is true for the current state.
      */
     public boolean allowsProbes() {
-        return this == CONTROL_AND_PROBES;
+        return allowsControl();
     }
 }

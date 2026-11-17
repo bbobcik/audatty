@@ -810,6 +810,12 @@ public final class TerminalPanel extends JComponent {
 
     /** Sends Enter after the reviewed paste, outside the closing bracketed-paste marker. */
     public boolean emitPasteText(String text, boolean enter, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
+        return emitPasteText(text, enter, permitted, ignored -> true, writer);
+    }
+
+    public boolean emitPasteText(String text, boolean enter, BooleanSupplier permitted,
+                                 java.util.function.Predicate<String> allowedText,
+                                 java.util.function.Predicate<byte[]> writer) {
         if (localInputBlocked || text == null || text.isEmpty()) return false;
         BooleanSupplier currentTarget = pasteTargetGuard.get();
         BooleanSupplier isCurrent = () -> !localInputBlocked && currentTarget.getAsBoolean() && permitted.getAsBoolean();
@@ -838,7 +844,7 @@ public final class TerminalPanel extends JComponent {
                 return false;
             }
         }
-        if (!isCurrent.getAsBoolean()) return false;
+        if (!isCurrent.getAsBoolean() || !allowedText.test(textToPaste)) return false;
         var codes = java.util.stream.Stream.concat(original.decision().findingCodes().stream(),
                 candidate.decision().findingCodes().stream()).distinct().toList();
         emitPasteActivity(original.decision(), Optional.of(action), text, textToPaste, codes);

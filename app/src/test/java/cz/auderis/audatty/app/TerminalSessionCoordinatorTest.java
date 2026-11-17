@@ -1264,7 +1264,7 @@ class TerminalSessionCoordinatorTest {
                     "\u001B]133;D;2\u0007\u001B]133;A\u0007\u001B]133;B\u0007".getBytes(StandardCharsets.UTF_8)));
             awaitCondition(() -> coordinator.semanticStateSource().snapshot().shellState() == SessionShellState.PROMPT_IDLE);
 
-            assertThat(coordinator.submitMcpCommand("true\r", "operation-1", () -> true)).isTrue();
+            assertThat(coordinator.submitMcpCommand("true", "operation-1", () -> true)).isTrue();
             assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
             assertThat(coordinator.commandCompletion("operation-1")).isEmpty();
             connector.listener.onEvent(SshShellSessionEvent.output(

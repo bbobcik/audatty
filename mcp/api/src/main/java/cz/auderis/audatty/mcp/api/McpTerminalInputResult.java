@@ -15,8 +15,14 @@ public record McpTerminalInputResult(
         String sessionId,
         int characterCount,
         int byteCount,
-        String operationId
+        String operationId,
+        String message
 ) {
+    public McpTerminalInputResult(boolean accepted, String reasonCode, String sessionId, int characterCount,
+                                  int byteCount, String operationId) {
+        this(accepted, reasonCode, sessionId, characterCount, byteCount, operationId, "");
+    }
+
     public McpTerminalInputResult(boolean accepted, String reasonCode, String sessionId, int characterCount, int byteCount) {
         this(accepted, reasonCode, sessionId, characterCount, byteCount, "");
     }

@@ -6,7 +6,6 @@ import cz.auderis.audatty.mcp.api.McpStagedCommand.Result;
 import cz.auderis.audatty.mcp.api.McpStagedCommand.Status;
 import lombok.extern.slf4j.Slf4j;
 
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -31,7 +30,7 @@ final class McpStagedCommandService {
     synchronized Result stage(Request request, McpClientIdentity client, BooleanSupplier current,
                               BiFunction<String, String, CompletionStage<Boolean>> dispatch) {
         expire();
-        if (!printableCommand(request.command())) {
+        if (!McpTerminalInputPolicy.printableCommand(request.command())) {
             return failure("", Status.UNAVAILABLE, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
         }
         if (!client.allowsControl() || !current.getAsBoolean()) {
@@ -80,7 +79,7 @@ final class McpStagedCommandService {
                 proposal.result = stale(id);
                 return proposal.result;
             }
-            if (!printableCommand(reviewedCommand)) {
+            if (!McpTerminalInputPolicy.printableCommand(reviewedCommand)) {
                 return failure(id, Status.UNAVAILABLE, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
             }
             operationId = UUID.randomUUID().toString();
@@ -132,12 +131,6 @@ final class McpStagedCommandService {
 
     private static Result failure(String id, Status status, String reason, String message) {
         return new Result(id, "", status, reason, OperationDiagnostics.report(log, "MCP staged command", reason, message));
-    }
-
-    private static boolean printableCommand(String command) {
-        return command != null && !command.isBlank() && command.length() <= 4096
-                && command.getBytes(StandardCharsets.UTF_8).length <= 4096
-                && command.codePoints().noneMatch(Character::isISOControl);
     }
 
     private static final class Proposal {

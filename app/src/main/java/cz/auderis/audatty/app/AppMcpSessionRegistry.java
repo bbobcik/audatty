@@ -72,7 +72,9 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
 
     DevJobTarget devJobTarget(String sessionId, McpClientIdentity client) {
         var state = visibleSession(sessionId);
-        if (state == null || !state.savedServerId().equals(System.getProperty("audatty.devjob.fixtureProfileId"))
+        var profile = state == null ? null : visibleProfile(state);
+        if (profile == null || !profile.target().preset().allowsDirectInput()
+                || !state.savedServerId().equals(System.getProperty("audatty.devjob.fixtureProfileId"))
                 || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
             return null;
         }
@@ -102,7 +104,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
         var state = visibleSession(request.sessionId());
         var presenter = stagePresenter;
         var granted = controlGuard(request.sessionId(), client);
-        if (presenter == null || state == null || !granted.getAsBoolean()
+        if (presenter == null || state == null || !terminalDenial(state, true, granted).isEmpty()
                 || !(state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator)) {
             return new McpStagedCommand.Result("", "", McpStagedCommand.Status.UNAVAILABLE, "CONTROL_GRANT_REQUIRED",
                     OperationDiagnostics.report(log, "Stage command", "CONTROL_GRANT_REQUIRED",
@@ -398,14 +400,21 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
         BooleanSupplier permitted = controlGuard(safeSessionId, client);
-        if (!permitted.getAsBoolean() || state.terminalInputTarget() == null || safeCommand.isBlank()) {
-            return new McpTerminalInputResult(false, "COMMAND_NOT_SUBMITTED", safeSessionId, 0, 0);
+        var denied = directInputDenial(state, permitted);
+        if (denied != null) return denied;
+        if (state.terminalInputTarget() == null) {
+            return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
         }
-        String submittedCommand = safeCommand.endsWith("\r") || safeCommand.endsWith("\n")
-                ? safeCommand
-                : safeCommand + "\r";
+        if (!McpTerminalInputPolicy.printableCommand(safeCommand)) {
+            return inputDenial(safeSessionId, "INVALID_COMMAND", "Provide one printable command of at most 4 KiB.");
+        }
+        var prompt = state.terminalInputTarget().captureStagedCommandGuard();
+        if (!prompt.getAsBoolean()) {
+            return inputDenial(safeSessionId, "IDLE_PROMPT_REQUIRED",
+                    "Enable supported shell markers or use a permitted interactive input tool.");
+        }
         String operationId = java.util.UUID.randomUUID().toString();
-        boolean submitted = state.terminalInputTarget().submitMcpCommand(submittedCommand, operationId, permitted);
+        boolean submitted = state.terminalInputTarget().submitMcpCommand(safeCommand, operationId, () -> permitted.getAsBoolean() && prompt.getAsBoolean());
         if (submitted && state.terminalInputTarget() instanceof TerminalSessionCoordinator coordinator) {
             registerEvidence(safeSessionId, operationId, client, coordinator);
         }
@@ -414,7 +423,7 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                 submitted ? "SUBMITTED" : "COMMAND_NOT_SUBMITTED",
                 safeSessionId,
                 safeCommand.length(),
-                submitted ? submittedCommand.getBytes(java.nio.charset.StandardCharsets.UTF_8).length : 0,
+                0,
                 submitted ? operationId : "");
     }
 
@@ -430,10 +439,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
         BooleanSupplier permitted = controlGuard(safeSessionId, client);
-        if (!permitted.getAsBoolean()) {
-            log.warn("MCP terminal text rejected sessionId={} clientId={} reason=CONTROL_GRANT_REQUIRED", safeSessionId, safeClientId);
-            return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
-        }
+        var denied = directInputDenial(state, permitted);
+        if (denied != null) return denied;
         if (state.terminalInputTarget() == null) {
             log.warn("MCP terminal text rejected sessionId={} clientId={} reason=TERMINAL_INPUT_UNAVAILABLE", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
@@ -443,6 +450,23 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
                                .sendMcpText(safeText, permitted);
         int byteCount = safeText.getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
         return new McpTerminalInputResult(emitted, emitted ? "SENT" : "NOT_CONNECTED", safeSessionId, safeText.length(), byteCount);
+    }
+
+    private String terminalDenial(SessionState state, boolean staged, BooleanSupplier grant) {
+        var profile = visibleProfile(state);
+        return profile == null ? "CONTROL_GRANT_REQUIRED" : McpTerminalInputPolicy.denial(profile.target().preset(), staged, grant);
+    }
+
+    private McpTerminalInputResult directInputDenial(SessionState state, BooleanSupplier grant) {
+        String reason = terminalDenial(state, false, grant);
+        if (reason.isEmpty()) return null;
+        return inputDenial(state.sessionId(), reason, McpTerminalInputPolicy.REVIEW_REQUIRED.equals(reason)
+                ? McpTerminalInputPolicy.STAGE_COMMAND : "Request control of the current terminal session.");
+    }
+
+    private McpTerminalInputResult inputDenial(String sessionId, String reason, String message) {
+        return new McpTerminalInputResult(false, reason, sessionId, 0, 0, "",
+                OperationDiagnostics.report(log, "MCP terminal input", reason, message));
     }
 
     BooleanSupplier controlGuard(String sessionId, McpClientIdentity client) {
@@ -479,9 +503,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
         BooleanSupplier permitted = controlGuard(safeSessionId, client);
-        if (!permitted.getAsBoolean()) {
-            return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
-        }
+        var denied = directInputDenial(state, permitted);
+        if (denied != null) return denied;
         if (state.terminalInputTarget() == null) {
             return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);
         }
@@ -606,10 +629,8 @@ public final class AppMcpSessionRegistry implements McpActiveSessionSource {
             return new McpTerminalInputResult(false, "SESSION_NOT_FOUND", safeSessionId, 0, 0);
         }
         BooleanSupplier permitted = controlGuard(safeSessionId, client);
-        if (!permitted.getAsBoolean()) {
-            log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=CONTROL_GRANT_REQUIRED", safeSessionId, safeClientId);
-            return new McpTerminalInputResult(false, "CONTROL_GRANT_REQUIRED", safeSessionId, 0, 0);
-        }
+        var denied = directInputDenial(state, permitted);
+        if (denied != null) return denied;
         if (state.terminalInputTarget() == null) {
             log.warn("MCP terminal keys rejected sessionId={} clientId={} reason=TERMINAL_INPUT_UNAVAILABLE", safeSessionId, safeClientId);
             return new McpTerminalInputResult(false, "TERMINAL_INPUT_UNAVAILABLE", safeSessionId, 0, 0);

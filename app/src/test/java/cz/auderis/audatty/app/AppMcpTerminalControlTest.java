@@ -176,7 +176,7 @@ class AppMcpTerminalControlTest {
      * Coordinates the should not append carriage return when command already ends with line break helper behavior for the surrounding workflow.
      */
     @Test
-    void shouldNotAppendCarriageReturnWhenCommandAlreadyEndsWithLineBreak() {
+    void rejectsExplicitLineBreakInDirectCommand() {
         // Given
         AppMcpSessionRegistry registry = registryWithSession();
         FakeTerminalInputTarget inputTarget = new FakeTerminalInputTarget();
@@ -187,17 +187,49 @@ class AppMcpTerminalControlTest {
         McpTerminalInputResult result = registry.runCommand("session-1", client("agent-a"), "pwd\n");
 
         // Then
-        assertThat(result.accepted()).isTrue();
-        assertThat(inputTarget.textInputs).containsExactly("pwd\n");
+        assertThat(result.reasonCode()).isEqualTo("INVALID_COMMAND");
+        assertThat(inputTarget.textInputs).isEmpty();
     }
 
     /**
      * Provides fake terminal input target behavior for desktop application code.
      */
+    @Test
+    void reviewedProfileDeniesEveryDirectInputEvenWithGrant() {
+        var registry = registryWithSession();
+        setPreset(registry, McpAccessPreset.REVIEWED_CONTROL_AND_PROBES);
+        var input = new FakeTerminalInputTarget();
+        registry.updateTerminalInputTarget("session-1", input);
+        var agent = client("agent-a");
+        assertThat(registry.requestControl("session-1", agent).granted()).isTrue();
+
+        assertThat(List.of(
+                registry.sendText("session-1", agent, "pwd"),
+                registry.sendKeys("session-1", agent, List.of("Enter")),
+                registry.sendPaste("session-1", agent, "pwd"),
+                registry.runCommand("session-1", agent, "pwd")))
+                .allSatisfy(result -> {
+                    assertThat(result.accepted()).isFalse();
+                    assertThat(result.reasonCode()).isEqualTo("REVIEW_REQUIRED");
+                });
+        assertThat(input.textInputs).isEmpty();
+        assertThat(input.keyInputs).isEmpty();
+    }
+
     private static final class FakeTerminalInputTarget implements McpTerminalInputTarget {
 
         private final List<String> textInputs = new ArrayList<>();
         private final List<List<String>> keyInputs = new ArrayList<>();
+
+        @Override
+        public BooleanSupplier captureStagedCommandGuard() {
+            return () -> true;
+        }
+
+        @Override
+        public boolean submitMcpCommand(String text, String operationId, BooleanSupplier permitted) {
+            return sendMcpText(text + "\r", permitted);
+        }
 
         /**
          * {@inheritDoc}
