@@ -3,6 +3,8 @@ package cz.auderis.audatty.app.gui.session;
 import cz.auderis.audatty.app.gui.connection.ConnectionTreeCellRenderer;
 import cz.auderis.audatty.app.gui.connection.NodeIcon;
 import cz.auderis.audatty.app.gui.connection.NodeIconKind;
+import cz.auderis.audatty.app.gui.WorkspaceIcon;
+import cz.auderis.audatty.app.session.SessionAttentionWatch;
 import cz.auderis.audatty.app.session.ShellTimeout;
 
 import javax.swing.Icon;
@@ -24,20 +26,20 @@ public final class SessionTreePresentation {
         var marker = watch.marker();
         Icon attention = switch (marker) {
             case NONE -> null;
-            case PROMINENT -> new NodeIcon(new Color(219, 110, 27), NodeIconKind.SESSION_FAILED);
-            case ACKNOWLEDGED -> new NodeIcon(new Color(135, 132, 126), NodeIconKind.SESSION_FAILED);
+            case PROMINENT -> WorkspaceIcon.NOTIFICATION_PENDING;
+            case ACKNOWLEDGED -> WorkspaceIcon.NOTIFICATION_ACKNOWLEDGED;
         };
         if (attention != null) {
             var alert = watch.latestAlert();
-            state += alert.reason() == cz.auderis.audatty.app.session.SessionAttentionWatch.Reason.OSC
+            state += alert.reason() == SessionAttentionWatch.Reason.OSC
                     ? " · Terminal notification" : " · Output resumed after " + alert.quietSeconds() + " seconds";
-            if (marker == cz.auderis.audatty.app.session.SessionAttentionWatch.Marker.ACKNOWLEDGED) {
+            if (marker == SessionAttentionWatch.Marker.ACKNOWLEDGED) {
                 state += " · Acknowledged";
             }
         }
         if (session.coordinator().desktopSudo().flatMap(approval -> approval.pendingRequest()).isPresent()) {
             state += " · Sudo approval pending";
-            if (attention == null) attention = new NodeIcon(new Color(219, 110, 27), NodeIconKind.SESSION_FAILED);
+            if (attention == null) attention = WorkspaceIcon.KEY;
         }
         return new ConnectionTreeCellRenderer.SessionRow(
                 (warning == null ? "" : warning.text() + "  ") + session.displayLabel(),

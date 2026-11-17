@@ -3,9 +3,9 @@ package cz.auderis.audatty.app.gui.diagnostics;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.ssh.SshConnectionPurpose;
-import cz.auderis.audatty.ssh.SshForwardingRegistry;
 import cz.auderis.audatty.ssh.SshForwardingRegistry.Snapshot;
 import cz.auderis.audatty.ssh.SshForwardingRegistry.State;
+import cz.auderis.audatty.ssh.SshForwardingRegistry.ToggleResult;
 import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
@@ -19,14 +19,24 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Predicate;
+import java.util.function.Supplier;
 
 public final class TunnelOverviewDialog {
+    @FunctionalInterface
+    public interface Toggle {
+        CompletableFuture<ToggleResult> setEnabled(UUID id, long generation, boolean enabled, boolean disconnectClients);
+    }
+
+    public record Actions(Supplier<List<Snapshot>> snapshot, Toggle toggle, Predicate<Snapshot> sessionPresent,
+                          Predicate<Snapshot> activate) {}
+
     private final JDialog dialog;
-    private final SshForwardingRegistry registry;
-    private final Predicate<Snapshot> sessionPresent;
-    private final Predicate<Snapshot> activate;
+    private final Actions actions;
     private final TunnelOverviewTableModel model = new TunnelOverviewTableModel();
     private final JTable table = new JTable(model);
     private final JButton toggle = new JButton("Enable / Disable");
@@ -34,11 +44,8 @@ public final class TunnelOverviewDialog {
     private final JLabel status = new JLabel(" ");
     private boolean updating;
 
-    private TunnelOverviewDialog(Window owner, SshForwardingRegistry registry,
-                                 Predicate<Snapshot> sessionPresent, Predicate<Snapshot> activate) {
-        this.registry = registry;
-        this.sessionPresent = sessionPresent;
-        this.activate = activate;
+    private TunnelOverviewDialog(Window owner, Actions actions) {
+        this.actions = actions;
         dialog = new JDialog(owner, "Tunnel Overview", Dialog.ModalityType.MODELESS);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         table.setAutoCreateRowSorter(true);
@@ -83,9 +90,8 @@ public final class TunnelOverviewDialog {
         timer.start();
     }
 
-    public static JDialog show(Window owner, SshForwardingRegistry registry,
-                               Predicate<Snapshot> sessionPresent, Predicate<Snapshot> activate) {
-        var overview = new TunnelOverviewDialog(owner, registry, sessionPresent, activate);
+    public static JDialog show(Window owner, Actions actions) {
+        var overview = new TunnelOverviewDialog(owner, actions);
         overview.dialog.setVisible(true);
         return overview.dialog;
     }
@@ -99,7 +105,7 @@ public final class TunnelOverviewDialog {
         Snapshot selected = selected();
         updating = true;
         try {
-            model.refresh(registry.snapshot());
+            model.refresh(actions.snapshot().get());
             if (selected != null) {
                 int index = model.indexOf(selected.id());
                 if (index < 0) table.clearSelection();
@@ -120,7 +126,7 @@ public final class TunnelOverviewDialog {
         toggle.setText(entry == null ? "Enable / Disable" : enable ? "Enable" : "Disable");
         toggle.setEnabled(entry != null && (enable || entry.state() == State.ENABLED));
         boolean shell = entry != null && entry.ownerPurpose() == SshConnectionPurpose.SHELL;
-        go.setEnabled(shell && sessionPresent.test(entry));
+        go.setEnabled(shell && actions.sessionPresent().test(entry));
         go.setToolTipText(entry == null || go.isEnabled() ? null
                 : shell ? "The owning session is unavailable" : "Independent named tunnel");
         go.getAccessibleContext().setAccessibleDescription(go.getToolTipText());
@@ -144,7 +150,7 @@ public final class TunnelOverviewDialog {
 
     private void change(Snapshot entry, boolean enable, boolean disconnectClients) {
         toggle.setEnabled(false);
-        registry.setEnabled(entry.id(), entry.generation(), enable, disconnectClients).whenComplete((result, failure) ->
+        actions.toggle().setEnabled(entry.id(), entry.generation(), enable, disconnectClients).whenComplete((result, failure) ->
                 SwingUtilities.invokeLater(() -> {
                     if (failure != null) {
                         report("TUNNEL_CONTROL_FAILED", "Refresh the overview and check the owning connection before retrying.");
@@ -164,7 +170,7 @@ public final class TunnelOverviewDialog {
     private void goToSelected() {
         Snapshot entry = selected();
         if (entry == null || !go.isEnabled()) return;
-        if (activate.test(entry)) {
+        if (actions.activate().test(entry)) {
             dialog.dispose();
         } else {
             report("TUNNEL_SESSION_UNAVAILABLE", "The owning session closed or reconnected. Select a current tunnel.");

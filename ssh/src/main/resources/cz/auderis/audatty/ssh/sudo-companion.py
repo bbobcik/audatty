@@ -6,17 +6,20 @@ from pathlib import Path
 import select
 import shutil
 import socket
+import stat
 import sys
 import time
 import uuid
 
 ASKPASS = """#!/usr/bin/env python3
+import os
 import socket
 from pathlib import Path
 import sys
+os.chdir(Path(__file__).resolve().parent)
 with socket.socket(socket.AF_UNIX) as channel:
     channel.settimeout(65)
-    channel.connect(str(Path(__file__).with_name('request.sock')))
+    channel.connect('request.sock')
     with channel.makefile('rb') as reply:
         value = reply.readline(1026)
         if not value or not value.endswith(b'\\n') or len(value) > 1025:
@@ -41,7 +44,7 @@ def broker(server):
                 readers.append(waiting)
                 timeout = max(0, deadline - time.monotonic())
             ready, _, _ = select.select(readers, [], [], timeout)
-            if waiting is not None and (not ready or waiting in ready):
+            if waiting is not None and (time.monotonic() >= deadline or waiting in ready):
                 waiting.close()
                 waiting = None
                 event(f"CANCEL {request}")
@@ -53,7 +56,8 @@ def broker(server):
                 if waiting is not None and len(parts) >= 2 and parts[1] == str(request).encode("ascii"):
                     if len(parts) == 3 and parts[0] == b"VALUE":
                         value = base64.b64decode(parts[2], validate=True)
-                        if 0 < len(value) <= 1024 and b"\n" not in value and b"\r" not in value and b"\0" not in value:
+                        if (time.monotonic() < deadline and 0 < len(value) <= 1024
+                                and b"\n" not in value and b"\r" not in value and b"\0" not in value):
                             waiting.sendall(value + b"\n")
                     waiting.close()
                     waiting = None
@@ -74,19 +78,32 @@ def broker(server):
 
 def main():
     identity = str(uuid.UUID(sys.argv[1]))
-    base = Path("/tmp") / ("audatty-sudo-" + identity)
     os.umask(0o077)
+    home = Path.home().resolve(strict=True)
+    verify_directory(home, 0o022)
+    parent = home / ".audatty-sudo"
+    parent.mkdir(mode=0o700, exist_ok=True)
+    verify_directory(parent, 0o077)
+    base = parent / identity
     base.mkdir(mode=0o700)
     try:
         helper = base / "askpass"
         helper.write_text(ASKPASS, encoding="utf-8")
         helper.chmod(0o700)
         with socket.socket(socket.AF_UNIX) as server:
-            server.bind(str(base / "request.sock"))
+            os.chdir(base)
+            server.bind("request.sock")
             server.listen(2)
             broker(server)
     finally:
+        os.chdir(parent)
         shutil.rmtree(base)
+
+
+def verify_directory(path, forbidden_mode):
+    info = path.lstat()
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & forbidden_mode:
+        raise OSError("Unsafe sudo companion directory")
 
 
 if __name__ == "__main__":

@@ -250,12 +250,14 @@ Leaving early resets that interval, and rearming clears the marker immediately.
 ### Desktop sudo
 
 Use **Terminal → Set Up Desktop Sudo…** on a verified live connection running Bash or Zsh.
-The optional companion needs Python 3, an executable temporary directory, and an SSH server that allows a second session channel on the same transport.
+The optional companion needs Python 3, a home directory that only the SSH account can modify, and an SSH server that allows a second session channel on the same transport.
+The companion creates a private directory under that home and removes the connection's helper when its channel closes.
 Review the shell activation before sending it.
 When sudo requests a password, select the marked session and choose **Terminal → Review Sudo Request…**.
 Check the displayed SSH account and endpoint, then enter a one-time password or deliberately choose a saved vault value.
 A request expires after 60 seconds and closes when its SSH connection ends.
-Use `command sudo` in Bash or Zsh for ordinary terminal sudo, or run `unalias sudo` to undo the activation.
+Use `command sudo` in Bash or Zsh for ordinary terminal sudo.
+**Terminal → Stop Desktop Sudo** closes the companion and restores terminal sudo for the installed wrapper, and `unalias sudo` removes the shell alias.
 
 ### Runtime tunnel management
 

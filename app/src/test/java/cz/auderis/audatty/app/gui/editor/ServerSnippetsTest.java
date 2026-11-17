@@ -6,6 +6,15 @@ import org.junit.jupiter.params.provider.EnumSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ServerSnippetsTest {
+    @org.junit.jupiter.api.Test
+    void activatesTheAccountOwnedHelperAndPreservesExplicitSudoAuthenticationOptions() {
+        var activation = new cz.auderis.audatty.ssh.SshSudoCompanion.Activation(
+                java.util.UUID.fromString("ab304cac-28cb-4013-93ac-66498218076c"));
+        assertThat(ServerSnippets.desktopSudoActivation(activation)).contains(
+                "\"$HOME\"/'.audatty-sudo/ab304cac-28cb-4013-93ac-66498218076c/askpass'",
+                " -O ", "A|n|S) exec sudo", "case \"${flags%\"$rest\"}\" in");
+    }
+
     @ParameterizedTest
     @org.junit.jupiter.params.provider.CsvSource({"default, 900", "reviewed_hold, 60"})
     void pinsTheHoldFunctionAndDurationInTheReviewedSnippet(String action, int seconds) throws Exception {

@@ -14,6 +14,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SshSudoCompanionTest {
     @Test
+    void placesTheTransientHelperUnderTheAccountPrivateHomeDirectory() {
+        var activation = new SshSudoCompanion.Activation(java.util.UUID.fromString("ab304cac-28cb-4013-93ac-66498218076c"));
+        assertThat(activation.askpassPath()).isEqualTo(".audatty-sudo/ab304cac-28cb-4013-93ac-66498218076c/askpass");
+    }
+
+    @Test
     void requestFromOneConnectionCannotAuthorizeAnotherEvenWithSameWireId() throws Exception {
         var wireA = new ByteArrayOutputStream();
         var wireB = new ByteArrayOutputStream();

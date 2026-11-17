@@ -33,20 +33,42 @@ public final class ServerSnippets {
     public static String desktopSudoActivation(cz.auderis.audatty.ssh.SshSudoCompanion.Activation activation) {
         String helper = quotePosix(activation.askpassPath());
         return """
+                case "$(alias sudo 2>/dev/null)" in
+                    "alias sudo='_audatty_desktop_sudo'"|"sudo=_audatty_desktop_sudo"|"sudo='_audatty_desktop_sudo'")
+                        unalias sudo ;;
+                esac
                 if alias sudo >/dev/null 2>&1 || typeset -f sudo >/dev/null 2>&1; then
                     printf 'Desktop sudo setup skipped. This shell already customizes sudo.\n' >&2
                 else
                     _audatty_desktop_sudo() (
+                        audatty_arg_pending=false
                         for argument do
+                            if "$audatty_arg_pending"; then audatty_arg_pending=false; continue; fi
                             case "$argument" in
-                                --askpass|--stdin|--non-interactive|-[AnS]) exec sudo "$@" ;;
+                                --askpass|--stdin|--non-interactive) exec sudo "$@" ;;
                                 --) break ;;
-                                -*) ;;
+                                --user|--group|--host|--prompt|--chdir|--chroot|--role|--type|--close-from|--command-timeout|--other-user)
+                                    audatty_arg_pending=true ;;
+                                --*) ;;
+                                -?*)
+                                    flags=${argument#-}
+                                    while [ -n "$flags" ]; do
+                                        rest=${flags#?}
+                                        case "${flags%%"$rest"}" in
+                                            A|n|S) exec sudo "$@" ;;
+                                            u|g|h|p|D|R|r|t|C|T|U)
+                                                if [ -z "$rest" ]; then audatty_arg_pending=true; fi
+                                                break ;;
+                                        esac
+                                        flags=$rest
+                                    done ;;
                                 *) break ;;
                             esac
                         done
-                        if [ -x %1$s ]; then
-                            SUDO_ASKPASS=%1$s exec sudo -A "$@"
+                        helper="$HOME"/%1$s
+                        if [ -O "$HOME/.audatty-sudo" ] && [ ! -L "$HOME/.audatty-sudo" ] && \
+                           [ -O "$helper" ] && [ ! -L "$helper" ] && [ -x "$helper" ]; then
+                            SUDO_ASKPASS="$helper" exec sudo -A "$@"
                         fi
                         exec sudo "$@"
                     )

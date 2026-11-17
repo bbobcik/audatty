@@ -52,6 +52,8 @@ class SshSudoCompanionIT {
         var b = SshSudoCompanion.Activation.create();
         try (var shellA = open(22, outputA, "a"); var shellB = open(22, outputB, "b");
              var relayA = shellA.openSudoCompanion(a); var relayB = shellB.openSudoCompanion(b)) {
+            assertThat(SERVER.execInContainer("stat", "-c", "%a %U",
+                    "/home/fixture/.audatty-sudo").getStdout().strip()).isEqualTo("700 fixture");
             invoke(shellA, a);
             invoke(shellB, b);
             var requestA = relayA.nextRequest();
@@ -91,7 +93,7 @@ class SshSudoCompanionIT {
     }
 
     private static void invoke(SshShellSession shell, SshSudoCompanion.Activation activation) throws Exception {
-        shell.write(("SUDO_ASKPASS=" + activation.askpassPath()
+        shell.write(("SUDO_ASKPASS=\"$HOME/" + activation.askpassPath() + "\""
                 + " sudo -k -A /usr/bin/true; printf 'sudo-result:%s\\n' $?\n").getBytes(UTF_8));
     }
 

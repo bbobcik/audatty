@@ -16,6 +16,7 @@ public enum WorkspaceIcon implements Icon {
     RECONNECT(0x218051), DISCONNECT(0xB3342C), EDIT(0x3469A5), KEY(0x927020), INSPECT(0x3469A5), CLOSE(0xB3342C),
     MOVE_WINDOW(0x3469A5),
     ALARM(0x927020), ALARM_ARMED(0x218051), ALARM_ACKNOWLEDGED(0xB3342C),
+    NOTIFICATION(0x555F6F), NOTIFICATION_PENDING(0xA85414), NOTIFICATION_ACKNOWLEDGED(0x687789),
     KEYBOARD_ACTIVE(0x218051), KEYBOARD_IDLE(0x687789), KEYBOARD_OFF(0x687789),
     INPUT_KEYBOARD_DISABLED(0xAD6817), INPUT_MOUSE_DISABLED(0xAD6817), INPUT_ALL_DISABLED(0xB3342C),
     READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
@@ -46,6 +47,16 @@ public enum WorkspaceIcon implements Icon {
                     g.drawLine(11, 12, 13, 15);
                     if (this == ALARM_ARMED) g.fillOval(10, 10, 5, 5);
                     if (this == ALARM_ACKNOWLEDGED) g.drawLine(3, 13, 13, 3);
+                }
+                case NOTIFICATION, NOTIFICATION_PENDING, NOTIFICATION_ACKNOWLEDGED -> {
+                    g.drawArc(4, 3, 8, 8, 0, 180);
+                    g.drawPolyline(new int[]{4, 4, 2, 14, 12, 12}, new int[]{7, 10, 12, 12, 10, 7}, 6);
+                    g.drawLine(7, 14, 9, 14);
+                    if (this == NOTIFICATION_PENDING) {
+                        g.fillRoundRect(5, 5, 6, 7, 3, 3);
+                        g.drawLine(1, 5, 3, 2);
+                        g.drawLine(13, 2, 15, 5);
+                    }
                 }
                 case KEYBOARD_ACTIVE, KEYBOARD_IDLE, KEYBOARD_OFF, INPUT_KEYBOARD_DISABLED -> {
                     g.drawRoundRect(1, 4, 14, 8, 2, 2);

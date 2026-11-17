@@ -26,7 +26,8 @@ public final class SshSudoCompanion implements AutoCloseable {
         }
 
         public static Activation create() { return new Activation(UUID.randomUUID()); }
-        public String askpassPath() { return "/tmp/audatty-sudo-" + id + "/askpass"; }
+        /** Relative to the remote account's home directory. */
+        public String askpassPath() { return ".audatty-sudo/" + id + "/askpass"; }
     }
 
     public static final class Request {
