@@ -277,7 +277,7 @@ public final class TerminalParser implements TerminalStreamParser {
             }
             case 0x0A, 0x0B, 0x0C -> {
                 emitOperation(TerminalOperation.control("line-feed"));
-                screen.lineFeed();
+                screen.outputLineFeed();
             }
             case 0x0D -> {
                 emitOperation(TerminalOperation.control("carriage-return"));
@@ -675,6 +675,10 @@ public final class TerminalParser implements TerminalStreamParser {
                 dispatchOsc133(value);
                 yield true;
             }
+            case "99" -> {
+                dispatchNotification(value);
+                yield true;
+            }
             case ShellTimeoutSignal.OSC -> {
                 var event = ShellTimeoutSignal.parse(value, stringControlBytes);
                 if (event != null) semanticEventListener.onTerminalSemanticEvent(event);
@@ -684,10 +688,24 @@ public final class TerminalParser implements TerminalStreamParser {
         };
     }
 
-    /**
-     * Surfaces an OSC 0/1/2 title with control characters removed and length
-     * bounded.
-     */
+    private void dispatchNotification(String value) {
+        int separator = value.indexOf(';');
+        if (separator < 0 || separator == value.length() - 1 || stringControlBytes > 2304) return;
+        String metadata = value.substring(0, separator);
+        if (!metadata.isEmpty()) {
+            for (String field : metadata.split(":", -1)) {
+                if (field.length() < 3 || !Character.isLetter(field.charAt(0)) || field.charAt(1) != '=') return;
+                if (field.charAt(0) == 'p' && !field.equals("p=title")) return;
+                if (field.charAt(0) == 'd' && !field.equals("d=1")) return;
+                if (field.charAt(0) == 'e' && !field.equals("e=0")) return;
+            }
+        }
+        semanticEventListener.onTerminalSemanticEvent(new TerminalSemanticEvent(
+                TerminalSemanticEventType.NOTIFICATION_REQUEST, TerminalStringControlKind.OSC,
+                stringControlBytes, "Terminal notification requested"));
+    }
+
+    /** Surfaces a bounded OSC 0/1/2 title with control characters removed. */
     private boolean dispatchTitle(String target, String value) {
         StringBuilder title = new StringBuilder(Math.min(value.length(), MAX_TITLE_CHARACTERS));
         value.codePoints()

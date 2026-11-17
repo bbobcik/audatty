@@ -18,6 +18,31 @@ import static org.assertj.core.api.Assertions.assertThat;
 class TerminalParserTest {
 
     @ParameterizedTest
+    @MethodSource("notificationCases")
+    void emitsOnlyCompleteTitleNotificationWithoutRetainingItsText(String metadata, String title, boolean expected) {
+        var events = new java.util.ArrayList<TerminalSemanticEvent>();
+        var parser = new TerminalParser(new TerminalScreen(new TerminalSize(12, 2), 10),
+                TerminalParserOptions.defaults(), events::add);
+        parser.accept(("\u001B]99;" + metadata + ";").getBytes(StandardCharsets.UTF_8));
+        assertThat(events).isEmpty();
+        parser.accept((title + "\u001B\\").getBytes(StandardCharsets.UTF_8));
+        assertThat(events.stream().filter(event -> event.type().name().equals("NOTIFICATION_REQUEST")))
+                .hasSize(expected ? 1 : 0)
+                .allSatisfy(event -> assertThat(event.attributes()).isEmpty());
+    }
+
+    private static Stream<Arguments> notificationCases() {
+        return Stream.of(
+                Arguments.of("", "Deployment waiting", true),
+                Arguments.of("i=build:p=title:d=1", "Done", true),
+                Arguments.of("p=title:d=0", "Chunk", false),
+                Arguments.of("p=?", "Probe", false),
+                Arguments.of("a=report", "", false),
+                Arguments.of("d=bad", "Bad", false),
+                Arguments.of("", "x".repeat(5000), false));
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void shouldConsumeOversizedIntermediatesAndRecover(boolean csi) {
         TerminalScreen screen = new TerminalScreen(new TerminalSize(8, 1), 10);

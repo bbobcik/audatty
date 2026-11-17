@@ -22,6 +22,7 @@ public final class TerminalBuffer {
     private final boolean[] softWrapped;
     private final BitSet dirtyRows;
     private int origin;
+    private long contentRevision;
 
     public TerminalBuffer(TerminalSize size) {
         this(size, TerminalTextStyle.defaults());
@@ -88,7 +89,9 @@ public final class TerminalBuffer {
      */
     public void put(int column, int row, TerminalCell cell) {
         validatePosition(column, row);
-        rows[physical(row)][column] = cell;
+        TerminalCell[] cells = rows[physical(row)];
+        if (!cell.equals(cells[column])) contentRevision++;
+        cells[column] = cell;
         dirtyRows.set(row);
     }
 
@@ -113,7 +116,14 @@ public final class TerminalBuffer {
      */
     void clearRow(int row, TerminalCell blank) {
         validatePosition(0, row);
-        Arrays.fill(rows[physical(row)], blank);
+        TerminalCell[] cells = rows[physical(row)];
+        for (TerminalCell cell : cells) {
+            if (!blank.equals(cell)) {
+                contentRevision++;
+                break;
+            }
+        }
+        Arrays.fill(cells, blank);
         setSoftWrapped(row, false);
         dirtyRows.set(row);
     }
@@ -125,6 +135,7 @@ public final class TerminalBuffer {
      * may be retained by the caller without copying
      */
     TerminalCell[] scrollUp(int top, int bottom, TerminalCell blank) {
+        contentRevision++;
         final TerminalCell[] removed = rows[physical(top)];
         if (top == 0 && bottom == rows.length - 1) {
             origin = physical(1);
@@ -144,6 +155,7 @@ public final class TerminalBuffer {
      * Scrolls rows {@code top..bottom} down by one and blanks the top row.
      */
     void scrollDown(int top, int bottom, TerminalCell blank) {
+        contentRevision++;
         for (int row = bottom; row > top; row--) {
             rows[physical(row)] = rows[physical(row - 1)];
             setSoftWrapped(row, softWrapped(row - 1));
@@ -158,6 +170,10 @@ public final class TerminalBuffer {
      */
     void markAllDirty() {
         dirtyRows.set(0, size.rows());
+    }
+
+    long contentRevision() {
+        return contentRevision;
     }
 
     /**

@@ -55,6 +55,7 @@ public final class TerminalScreen {
     private boolean synchronizedOutput;
     private boolean alternateScrollMode;
     private long scrolledLineCount;
+    private long logicalOutputLines;
     private long captureEpoch;
     private boolean autoWrap;
     private boolean originMode;
@@ -191,6 +192,19 @@ public final class TerminalScreen {
      */
     public long scrolledLineCount() {
         return scrolledLineCount;
+    }
+
+    public long logicalOutputLines() {
+        return logicalOutputLines;
+    }
+
+    public long contentRevision() {
+        return buffer.contentRevision() + (mainBuffer == null ? 0 : mainBuffer.contentRevision());
+    }
+
+    void outputLineFeed() {
+        if (!alternateScreen) logicalOutputLines++;
+        lineFeed();
     }
 
     /** Changes when a live position may refer to different screen contents. */

@@ -115,6 +115,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private SessionConnectionAttempt captureAttempt;
     private SessionConnectionAttempt sensitiveAttempt;
     private final LongSupplier monotonicNanos;
+    private final SessionAttentionWatch attentionWatch;
+    private Consumer<SessionAttentionWatch.Alert> attentionAlert = _ -> {};
     private final Set<SessionConnectionAttempt> attempts = new HashSet<>();
     private final CompletableFuture<Void> disposal = new CompletableFuture<>();
     private final Set<String> failedForwardingRules = new HashSet<>();
@@ -164,6 +166,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         this.connector = connector;
         this.tmuxTimeout = tmuxTimeout;
         this.monotonicNanos = monotonicNanos;
+        this.attentionWatch = new SessionAttentionWatch(monotonicNanos, alert -> attentionAlert.accept(alert));
         this.timeoutClockOrigin = monotonicNanos.getAsLong();
         this.diagnosticMapper = new UserDiagnosticMapper();
         this.semanticModel = new DefaultSessionSemanticModel();
@@ -227,6 +230,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * Handles the handle terminal semantic event event for the current state.
      */
     private void handleTerminalSemanticEvent(TerminalSemanticEvent event) {
+        if (event.type() == TerminalSemanticEventType.NOTIFICATION_REQUEST) {
+            attentionWatch.explicitNotification();
+            return;
+        }
         if (event.type() == TerminalSemanticEventType.SHELL_TIMEOUT) {
             if (currentState == SshConnectionState.CONNECTED) {
                 var signal = ShellTimeoutSignal.fromEvent(event);
@@ -602,6 +609,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             @Override public void inputBlocked(ShellTimeoutProtection owner, boolean blocked) { setTimeoutInputBlocked(owner, blocked); }
         });
         currentAttempt = attempt;
+        attentionWatch.reset();
         attempts.add(attempt);
         attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> onDisposed(attempt, failure)));
         // Only the connector worker receives credentials. Its EDT handoff captures
@@ -1465,7 +1473,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 invalidateMcpCommand();
             }
             boolean accepted = writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
-            if (accepted && source == TerminalInputSource.KEYBOARD) acknowledgeShellTimeout();
+            if (accepted && source == TerminalInputSource.KEYBOARD) {
+                acknowledgeShellTimeout();
+                attentionWatch.keyboardInput();
+            }
             return accepted;
         });
     }
@@ -1535,10 +1546,23 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         semanticModel.recordBytesReceived(bytes.length);
+        var screen = terminalPanel.screen();
+        long contentBefore = screen.contentRevision();
+        long linesBefore = screen.logicalOutputLines();
         final boolean outputDisplayed = terminalPanel.acceptOutput(bytes);
+        attentionWatch.output(bytes.length > 0, screen.contentRevision() != contentBefore,
+                screen.logicalOutputLines() != linesBefore);
         if (attempt == currentAttempt && attempt == captureAttempt) {
             rawCommunicationCapture.captureIncoming(bytes, outputDisplayed);
         }
+    }
+
+    public SessionAttentionWatch attentionWatch() {
+        return attentionWatch;
+    }
+
+    public void onAttentionAlert(Consumer<SessionAttentionWatch.Alert> consumer) {
+        attentionAlert = consumer;
     }
 
     private void publishOutputState(SessionConnectionAttempt attempt) {

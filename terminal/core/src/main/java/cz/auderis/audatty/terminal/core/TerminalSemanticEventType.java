@@ -16,6 +16,7 @@ public enum TerminalSemanticEventType {
     TERMINAL_MODE_CHANGED,
     CURSOR_SHAPE_CHANGED,
     TITLE_CHANGED,
+    NOTIFICATION_REQUEST,
     BELL
 
 }
