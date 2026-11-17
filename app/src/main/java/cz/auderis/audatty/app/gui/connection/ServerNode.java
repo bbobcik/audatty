@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.gui.config.ServerConfigurationModel;
@@ -14,33 +14,33 @@ import java.util.List;
 /**
  * Provides server node behavior for the surrounding package.
  */
-final class ServerNode implements ServerConfigurationModel {
+public final class ServerNode implements ServerConfigurationModel {
     private final boolean persisted;
     private final String sourceId;
-    final SshConfigHost importedHost;
-    final List<UnsupportedDirective> sourceDirectives;
-    final FileInventoryTarget inventoryTarget;
-    SavedServerProfile profile;
-    ExecutionContext.Environment displayedEnvironment;
+    private final SshConfigHost importedHost;
+    private final List<UnsupportedDirective> sourceDirectives;
+    private final FileInventoryTarget inventoryTarget;
+    private SavedServerProfile profile;
+    private ExecutionContext.Environment displayedEnvironment;
 
-    ServerNode(SavedServerProfile profile) {
+    public ServerNode(SavedServerProfile profile) {
         this(profile, true);
     }
 
-    ServerNode(SavedServerProfile profile, boolean persisted) {
+    public ServerNode(SavedServerProfile profile, boolean persisted) {
         this(profile, persisted, "internal");
     }
 
-    ServerNode(SavedServerProfile profile, boolean persisted, String sourceId) {
+    public ServerNode(SavedServerProfile profile, boolean persisted, String sourceId) {
         this(profile, persisted, sourceId, null, List.of());
     }
 
-    ServerNode(SavedServerProfile profile, boolean persisted, String sourceId, SshConfigHost importedHost,
+    public ServerNode(SavedServerProfile profile, boolean persisted, String sourceId, SshConfigHost importedHost,
                List<UnsupportedDirective> sourceDirectives) {
         this(profile, persisted, sourceId, importedHost, sourceDirectives, null);
     }
 
-    ServerNode(SavedServerProfile profile, String sourceId, FileInventoryTarget inventoryTarget) {
+    public ServerNode(SavedServerProfile profile, String sourceId, FileInventoryTarget inventoryTarget) {
         this(profile, false, sourceId, null, List.of(), inventoryTarget);
     }
 
@@ -54,8 +54,14 @@ final class ServerNode implements ServerConfigurationModel {
         this.inventoryTarget = inventoryTarget;
     }
 
-    record FileInventoryTarget(Path path, long generation, FileInventoryProfile sourceProfile,
+    public record FileInventoryTarget(Path path, long generation, FileInventoryProfile sourceProfile,
                                FileInventorySources.State state) { }
+
+    public SshConfigHost importedHost() { return importedHost; }
+    public List<UnsupportedDirective> sourceDirectives() { return sourceDirectives; }
+    public FileInventoryTarget inventoryTarget() { return inventoryTarget; }
+    public ExecutionContext.Environment displayedEnvironment() { return displayedEnvironment; }
+    public void displayedEnvironment(ExecutionContext.Environment environment) { displayedEnvironment = environment; }
 
     @Override
     public SavedServerProfile profile() {
@@ -72,7 +78,7 @@ final class ServerNode implements ServerConfigurationModel {
         return persisted;
     }
 
-    boolean isTemporary() {
+    public boolean isTemporary() {
         return !persisted && "internal".equals(sourceId);
     }
 

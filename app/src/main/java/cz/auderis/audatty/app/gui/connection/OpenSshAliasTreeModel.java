@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import javax.swing.tree.DefaultMutableTreeNode;
 import javax.swing.tree.DefaultTreeModel;
@@ -10,20 +10,20 @@ import java.util.Set;
 
 /** Filters only the displayed children of the OpenSSH source. */
 @SuppressWarnings("serial") // Live Swing tree state is never serialized.
-final class OpenSshAliasTreeModel extends DefaultTreeModel {
+public final class OpenSshAliasTreeModel extends DefaultTreeModel {
     private static final long serialVersionUID = 1L;
 
     private final DefaultMutableTreeNode source;
     private final Set<DefaultMutableTreeNode> revealed = new HashSet<>();
     private List<TreeNode> displayedAliases;
 
-    OpenSshAliasTreeModel(DefaultMutableTreeNode root, DefaultMutableTreeNode source, boolean firstOnly) {
+    public OpenSshAliasTreeModel(DefaultMutableTreeNode root, DefaultMutableTreeNode source, boolean firstOnly) {
         super(root);
         this.source = source;
         setFirstOnly(firstOnly);
     }
 
-    void setFirstOnly(boolean firstOnly) {
+    public void setFirstOnly(boolean firstOnly) {
         if (source == null) {
             return;
         }
@@ -32,7 +32,7 @@ final class OpenSshAliasTreeModel extends DefaultTreeModel {
         nodeStructureChanged(source);
     }
 
-    void reveal(DefaultMutableTreeNode node) {
+    public void reveal(DefaultMutableTreeNode node) {
         if (node != null && displayedAliases != null && node.getParent() == source && !displayedAliases.contains(node)) {
             revealed.add(node);
             displayedAliases = compactAliases();
@@ -48,8 +48,8 @@ final class OpenSshAliasTreeModel extends DefaultTreeModel {
     }
 
     private static boolean secondary(DefaultMutableTreeNode node) {
-        return node.getUserObject() instanceof ServerNode server && server.importedHost != null
-                && server.importedHost.secondaryAlias();
+        return node.getUserObject() instanceof ServerNode server && server.importedHost() != null
+                && server.importedHost().secondaryAlias();
     }
 
     @Override public Object getChild(Object parent, int index) {

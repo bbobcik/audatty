@@ -1,5 +1,8 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.FileInventorySources;
+import cz.auderis.audatty.app.gui.connection.SavedConnectionAdmission;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.settings.ApplicationSettings;
@@ -33,7 +36,7 @@ class SavedConnectionAdmissionTest {
         var permitted = new AtomicBoolean(true);
         var admission = new SavedConnectionAdmission(() -> root, (id, path, captured) ->
                 id.equals("inventory") && path.equals(Path.of("inventory.json")) && captured == generation.get(),
-                s -> EffectiveConnectionSettings.resolve(settings, List.of(group.get()), s.profile),
+                s -> EffectiveConnectionSettings.resolve(settings, List.of(group.get()), s.profile()),
                 s -> ExecutionContext.Environment.values()[0]);
         var target = admission.resolve(ConnectionNodeKey.server("inventory", "id"), permitted::get).target().orElseThrow();
         switch (expected) {

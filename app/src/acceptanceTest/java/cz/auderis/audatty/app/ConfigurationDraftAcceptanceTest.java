@@ -45,8 +45,8 @@ class ConfigurationDraftAcceptanceTest {
                 tabs.setSelectedIndex(saveTab);
                 saveButton(app).doClick(0);
             });
-            await(() -> "new.example.test".equals(app.profile("gateway").profile.host()));
-            assertThat(edt(() -> app.profile("gateway").profile.authentication()))
+            await(() -> "new.example.test".equals(app.profile("gateway").profile().host()));
+            assertThat(edt(() -> app.profile("gateway").profile().authentication()))
                     .isEqualTo(cz.auderis.audatty.settings.SavedServerAuthentication.PASSWORD);
             byte[] saved = Files.readAllBytes(app.settingsFile);
             edt(() -> {
@@ -94,7 +94,7 @@ class ConfigurationDraftAcceptanceTest {
     void shouldKeepAllTabsDirtyAfterRejectedSave(Rejection rejection) throws Exception {
         try (var app = fixture()) {
             app.select(edt(() -> app.profile("gateway")));
-            var originalProfile = edt(() -> app.profile("gateway").profile);
+            var originalProfile = edt(() -> app.profile("gateway").profile());
             if (rejection == Rejection.WRITE_FAILURE) Files.writeString(app.settingsFile, "{");
             byte[] previousSettings = Files.readAllBytes(app.settingsFile);
             var tabs = edt(() -> tabs(app));
@@ -110,13 +110,13 @@ class ConfigurationDraftAcceptanceTest {
                 authenticationField(tabs).setSelectedItem(SavedServerAuthentication.PASSWORD);
             });
             if (rejection == Rejection.REPLACED_PROFILE) app.replaceFixtureHost("gateway");
-            var publishedProfile = edt(() -> app.profile("gateway").profile);
+            var publishedProfile = edt(() -> app.profile("gateway").profile());
             SwingUtilities.invokeLater(() -> saveButton(app).doClick(0));
             var feedback = app.dialog(rejection == Rejection.INVALID_PORT ? "Check Configuration" : "Save configuration");
             app.answer(feedback, "OK");
             await(() -> !feedback.isShowing());
             edt(() -> {
-                assertThat(app.profile("gateway").profile).isEqualTo(publishedProfile);
+                assertThat(app.profile("gateway").profile()).isEqualTo(publishedProfile);
                 if (rejection == Rejection.INVALID_PORT) assertThat(tabs.getSelectedIndex()).isEqualTo(connectionTab);
                 assertThat(tabs.getTitleAt(connectionTab)).isEqualTo("Connection *");
                 assertThat(tabs.getTitleAt(authTab)).isEqualTo("Authentication *");

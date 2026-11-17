@@ -1,10 +1,4 @@
-package cz.auderis.audatty.app;
-
-import cz.auderis.audatty.app.gui.connection.ConnectionTagChips;
-import cz.auderis.audatty.app.gui.connection.NodeIcon;
-import cz.auderis.audatty.app.gui.connection.NodeIconKind;
-import cz.auderis.audatty.app.gui.connection.ConnectionProfileAppearance;
-
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.settings.TagDefinition;
@@ -22,16 +16,16 @@ import java.util.function.Function;
 /**
  * Provides connection tree cell renderer behavior for the surrounding package.
  */
-final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
+public final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     private static final long serialVersionUID = 1L;
     private static final Color NEUTRAL_ICON = new Color(112, 112, 112);
     private final transient Function<DefaultMutableTreeNode, List<TagDefinition>> tags;
     private final transient Function<ServerNode, ExecutionContext.Environment> environment;
     private final transient Function<Object, SessionRow> sessions;
 
-    record SessionRow(String text, String accessibleName, String details, Icon icon, Icon warning) { }
+    public record SessionRow(String text, String accessibleName, String details, Icon icon, Icon warning) { }
 
-    ConnectionTreeCellRenderer(Function<DefaultMutableTreeNode, List<TagDefinition>> tags,
+    public ConnectionTreeCellRenderer(Function<DefaultMutableTreeNode, List<TagDefinition>> tags,
                                Function<ServerNode, ExecutionContext.Environment> environment,
                                Function<Object, SessionRow> sessions) {
         this.tags = tags;

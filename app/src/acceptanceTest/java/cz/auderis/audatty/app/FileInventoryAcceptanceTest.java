@@ -4,6 +4,8 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
 import com.google.inject.util.Modules;
+import cz.auderis.audatty.app.gui.connection.FileInventorySources;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.test.SwingTestSupport;
@@ -90,7 +92,7 @@ class FileInventoryAcceptanceTest {
             openInventoryControls(first);
             var controls = awaitDialog(first, "File Inventory");
             onEdt(() -> button(controls, "Refresh").doClick(0));
-            await(() -> managed(first).getFirst().inventoryTarget.state() == FileInventorySources.State.STALE);
+            await(() -> managed(first).getFirst().inventoryTarget().state() == FileInventorySources.State.STALE);
             openInventoryControls(first);
             var refreshedControls = awaitDialog(first, "File Inventory");
             assertThat(onEdt(() -> text(refreshedControls)).toLowerCase(Locale.ROOT)).contains("stale", "last successful read");

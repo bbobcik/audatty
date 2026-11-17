@@ -1,6 +1,17 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ApplicationNode;
 import cz.auderis.audatty.app.gui.connection.ConnectDialog;
+import cz.auderis.audatty.app.gui.connection.ConnectionGroupChange;
+import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
+import cz.auderis.audatty.app.gui.connection.ConnectionInventoryDialog;
+import cz.auderis.audatty.app.gui.connection.ConnectionTreeCellRenderer;
+import cz.auderis.audatty.app.gui.connection.FileInventoryPanel;
+import cz.auderis.audatty.app.gui.connection.FileInventorySources;
+import cz.auderis.audatty.app.gui.connection.GroupNode;
+import cz.auderis.audatty.app.gui.connection.OpenSshAliasTreeModel;
+import cz.auderis.audatty.app.gui.connection.SavedConnectionAdmission;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.connection.SwingSshAuthPrompt;
 import cz.auderis.audatty.app.gui.connection.ReviewedSshRouteDialog;
 import cz.auderis.audatty.app.gui.connection.ConnectionTagDialog;
@@ -10,6 +21,7 @@ import cz.auderis.audatty.app.gui.config.PreferencesDialog;
 import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
 
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+import cz.auderis.audatty.app.gui.session.SessionTreePresentation;
 import cz.auderis.audatty.app.gui.session.SessionWorkspace;
 import cz.auderis.audatty.app.gui.session.InputTargetControl;
 import cz.auderis.audatty.app.gui.session.CommandEditorDialog;
@@ -541,7 +553,7 @@ public final class MainWindowFactory {
                             .map(DefaultMutableTreeNode.class::cast)
                             .map(DefaultMutableTreeNode::getUserObject)
                             .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
-                            .filter(server -> isMcpProfile(server) && server.profile.id().equals(profileId))
+                            .filter(server -> isMcpProfile(server) && server.profile().id().equals(profileId))
                             .limit(2).toList();
                     if (candidates.size() == 1) {
                         resolveSavedConnection(frame, new ConnectionOpenIntent(connectionNodeKey(candidates.getFirst())), false, permitted)
@@ -701,7 +713,7 @@ public final class MainWindowFactory {
                 } else if (!inventoryCurrent(server)) {
                     menu.add(action("Refresh Inventory", () -> configuredFileInventory().ifPresent(source -> refreshFileInventory(frame, source))));
                 }
-                if (uniqueProfileRow(key).isPresent()) menu.add(action(server.inventoryTarget != null ? "Connection Details" : "Edit Profile…",
+                if (uniqueProfileRow(key).isPresent()) menu.add(action(server.inventoryTarget() != null ? "Connection Details" : "Edit Profile…",
                         () -> editSavedConnection(frame, key)));
                 if (canCopyVirtualProfile(server) && uniqueProfileRow(key).isPresent()) {
                     menu.add(action("Copy to Local Profile…", () -> copyVirtualProfile(frame, server)));
@@ -717,8 +729,8 @@ public final class MainWindowFactory {
                         else connectionTree.expandPath(path);
                     }));
                 }
-                if (!group.persisted || uniqueGroupNode(groupIdentity(group)) != null) {
-                    menu.add(action(group.persisted ? "Edit Group" : "Source Details", () -> showEditor(frame, row)));
+                if (!group.persisted() || uniqueGroupNode(groupIdentity(group)) != null) {
+                    menu.add(action(group.persisted() ? "Edit Group" : "Source Details", () -> showEditor(frame, row)));
                 }
             }
             default -> { }
@@ -1346,7 +1358,7 @@ public final class MainWindowFactory {
     private SequenceLocation connectionSequenceLocation(ServerNode server) {
         var key = connectionNodeKey(server);
         var scope = ScopedInputSequences.Scope.connection(new EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId()));
-        var overlay = server.importedHost == null ? null : new OverlayAddress(key.sourceId(), server.importedHost.pattern());
+        var overlay = server.importedHost() == null ? null : new OverlayAddress(key.sourceId(), server.importedHost().pattern());
         return new SequenceLocation(scope, overlay, "Connection · " + server.profile().name(), () -> isEditableVisualProfile(server));
     }
 
@@ -1371,7 +1383,7 @@ public final class MainWindowFactory {
         var groups = new ArrayList<GroupIdentity>();
         for (var element : row.getPath()) {
             if (((DefaultMutableTreeNode) element).getUserObject() instanceof GroupNode group) {
-                var id = new GroupIdentity(source, group.id);
+                var id = new GroupIdentity(source, group.id());
                 groups.add(id);
                 labels.put(ScopedInputSequences.Scope.group(id), "Group · " + group.name());
             }
@@ -1533,14 +1545,14 @@ public final class MainWindowFactory {
         if (terminalFindDialog != null && selected != searchSession) closeFindDialog();
         if (!(selected instanceof ActiveSessionNode)) sessionWorkspace.publishSelection(null);
         if (selected instanceof GroupNode groupNode) {
-            log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
-            if (groupNode.sourceType == ConfigurationSourceType.FILE_INVENTORY) {
+            log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id());
+            if (groupNode.sourceType() == ConfigurationSourceType.FILE_INVENTORY) {
                 configuredFileInventory().ifPresent(source -> sessionWorkspace.showConfiguration(FileInventoryPanel.overview(
                         fileSources.current(source.id(), Path.of(source.location())),
                         action("Refresh", () -> refreshFileInventory(frame, source)),
                         action("Choose File…", () -> chooseFileInventory(frame)))));
             } else {
-                sessionWorkspace.showConfiguration(groupNode.persisted
+                sessionWorkspace.showConfiguration(groupNode.persisted()
                         ? configurationPanelFactory.groupPanel(frame, groupNode, configurationController(groupNode))
                         : configurationPanelFactory.virtualGroupPanel(groupNode, settings.uiLayoutSettings().showFirstOpenSshAliasOnly(),
                                 firstOnly -> saveOpenSshAliasView(frame, firstOnly)));
@@ -1551,18 +1563,18 @@ public final class MainWindowFactory {
             sessionWorkspace.showConfiguration(applicationPanel(frame, applicationNode));
             statusBarPanel.setStatusText("APPLICATION: " + applicationNode.name());
         } else if (selected instanceof ServerNode serverNode) {
-            log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile.name(), serverNode.profile.host(), serverNode.profile.port());
-            if (serverNode.inventoryTarget != null) {
+            log.debug("Connection tree selection changed nodeType=server name={} host={} port={}", serverNode.profile().name(), serverNode.profile().host(), serverNode.profile().port());
+            if (serverNode.inventoryTarget() != null) {
                 sessionWorkspace.showConfiguration(fileInventoryProfilePanel(frame, serverNode));
             } else if (serverNode.isTemporary()) {
-                sessionWorkspace.showConfiguration(new TemporaryConnectionPanel(endpoint(serverNode.profile),
+                sessionWorkspace.showConfiguration(new TemporaryConnectionPanel(endpoint(serverNode.profile()),
                         action("Save as Profile…", () -> saveTemporaryAsProfile(frame, serverNode))));
             } else {
                 sessionWorkspace.showConfiguration(serverNode.persisted()
                         ? configurationPanelFactory.serverPanel(frame, serverNode, configurationController(serverNode))
                         : configurationPanelFactory.virtualServerPanel(frame, serverNode, configurationController(serverNode)));
             }
-            statusBarPanel.setStatusText("SERVER: " + serverNode.profile.name());
+            statusBarPanel.setStatusText("SERVER: " + serverNode.profile().name());
         } else if (selected instanceof ActiveSessionNode sessionNode) {
             activateSession(sessionNode, true);
         } else {
@@ -1928,7 +1940,7 @@ public final class MainWindowFactory {
     private void saveTemporaryAsProfile(JFrame frame, ServerNode temporary) {
         var row = findNode(temporary);
         if (row == null || !temporary.isTemporary()) return;
-        var reviewed = temporary.profile;
+        var reviewed = temporary.profile();
         var name = new javax.swing.JTextField(reviewed.name(), 28);
         var naming = new javax.swing.JLabel("Profile name");
         naming.setLabelFor(name);
@@ -1938,7 +1950,7 @@ public final class MainWindowFactory {
         Object[] options = {"Save Profile", "Cancel"};
         if (ResizableOptionPane.showOptionDialog(frame, new Object[]{naming, name, details},
                 "Save as Profile", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE,
-                null, options, options[1]) != 0 || findNode(temporary) != row || temporary.profile != reviewed) return;
+                null, options, options[1]) != 0 || findNode(temporary) != row || temporary.profile() != reviewed) return;
         try {
             var created = new SavedServerProfile("", name.getText().strip(), reviewed.host(), reviewed.port(), reviewed.username(),
                     reviewed.authentication(), reviewed.privateKeyFile(), "", reviewed.terminalPreferences());
@@ -1968,7 +1980,7 @@ public final class MainWindowFactory {
     }
 
     private boolean canCopyVirtualProfile(ServerNode server) {
-        return server.importedHost != null || server.inventoryTarget != null && inventoryCurrent(server);
+        return server.importedHost() != null || server.inventoryTarget() != null && inventoryCurrent(server);
     }
 
     private void copyVirtualProfile(JFrame frame, ServerNode server) {
@@ -2092,7 +2104,7 @@ public final class MainWindowFactory {
             return duplicate;
         }
         if (userObject instanceof ServerNode serverNode) {
-            SavedServerProfile profile = serverNode.profile;
+            SavedServerProfile profile = serverNode.profile();
             final String serverId = UUID.randomUUID()
                                         .toString();
             final SavedServerProfile profileCopy = new SavedServerProfile(serverId, profile.name() + " Copy", profile.host(), profile.port(), profile.username(), profile.authentication(), profile.privateKeyFile(), profile.startupCommand(), profile.presentationTitle(), profile.terminalPreferences(), profile.mcpAccessPreset(), profile.antiIdleSettings(), profile.keepaliveSettings(), profile.portForwardingRules());
@@ -2152,7 +2164,7 @@ public final class MainWindowFactory {
 
     private void removeProfile(JFrame frame, DefaultMutableTreeNode node, ServerNode server) {
         var base = settings;
-        var reviewed = server.profile;
+        var reviewed = server.profile();
         var affected = activeSessions(node);
         var names = affected.stream().map(ActiveSessionNode::toString).collect(java.util.stream.Collectors.joining("\n"));
         String detail = affected.isEmpty() ? "" : "\n\nSessions to close:\n" + names;
@@ -2163,7 +2175,7 @@ public final class MainWindowFactory {
                 "Remove Profile", JOptionPane.DEFAULT_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]) != 0) {
             return;
         }
-        if (findNode(server) != node || server.profile != reviewed || !activeSessions(node).equals(affected)) {
+        if (findNode(server) != node || server.profile() != reviewed || !activeSessions(node).equals(affected)) {
             configurationProblem(frame, "Remove profile", "PROFILE_REMOVAL_STALE",
                     "The profile or its sessions changed. Review the current profile and try again.");
             return;
@@ -2214,7 +2226,7 @@ public final class MainWindowFactory {
 
     private void renameConnectionGroup(JFrame frame) {
         var selected = selectedTreeNode().filter(node -> node.getUserObject() instanceof GroupNode group
-                && group.persisted && !isProtectedRootNode(node)).orElse(null);
+                && group.persisted() && !isProtectedRootNode(node)).orElse(null);
         if (selected == null) {
             configurationProblem(frame, "Rename group", "GROUP_REQUIRED", "Select a local group below Connections and try again.");
             return;
@@ -2239,7 +2251,7 @@ public final class MainWindowFactory {
 
     private void moveConnectionItem(JFrame frame) {
         var node = selectedTreeNode().filter(candidate -> !isProtectedRootNode(candidate)).orElse(null);
-        if (node == null || !(node.getUserObject() instanceof GroupNode group && group.persisted
+        if (node == null || !(node.getUserObject() instanceof GroupNode group && group.persisted()
                 || node.getUserObject() instanceof ServerNode server && server.persisted())) {
             configurationProblem(frame, "Move connection", "LOCAL_TARGET_REQUIRED", "Select a local saved profile or group, then choose Move to Group.");
             return;
@@ -2258,7 +2270,7 @@ public final class MainWindowFactory {
         try {
             var candidate = target != null ? GroupEdits.move(base.configurationTree(), target, destination)
                     : GroupEdits.moveProfile(base.configurationTree(),
-                    new EffectiveConnectionExplanation.ProfileIdentity("internal", ((ServerNode) node.getUserObject()).profile.id()), destination);
+                    new EffectiveConnectionExplanation.ProfileIdentity("internal", ((ServerNode) node.getUserObject()).profile().id()), destination);
             if (confirmGroupChange(frame, "Move connection", "Move the selected item and keep its identity?", base, candidate)) {
                 commitConnectionEdit(frame, frame, base, candidate, () -> {
                     moveTreeNode(node, newParent);
@@ -2273,7 +2285,7 @@ public final class MainWindowFactory {
 
     private void removeConnectionGroup(JFrame frame) {
         var selected = selectedTreeNode().filter(node -> node.getUserObject() instanceof GroupNode group
-                && group.persisted && !isProtectedRootNode(node)).orElse(null);
+                && group.persisted() && !isProtectedRootNode(node)).orElse(null);
         if (selected == null) {
             configurationProblem(frame, "Remove group", "GROUP_REQUIRED", "Select an Audatty-owned group below Connections and try again.");
             return;
@@ -2320,8 +2332,8 @@ public final class MainWindowFactory {
 
     private static GroupDestination[] groupDestinations(ConnectionGroup root, GroupIdentity excluded) {
         return ConnectionGroupChange.destinations(root).stream()
-                .filter(choice -> !choice.group().equals(excluded) && (excluded == null || !choice.ancestors().contains(excluded)))
-                .map(GroupDestination::new).toArray(GroupDestination[]::new);
+                                    .filter(choice -> !choice.group().equals(excluded) && (excluded == null || !choice.ancestors().contains(excluded)))
+                                    .map(GroupDestination::new).toArray(GroupDestination[]::new);
     }
 
     private record GroupDestination(ConnectionGroupChange.Destination destination) {
@@ -2412,7 +2424,7 @@ public final class MainWindowFactory {
         if (!shutdown.acceptsSessions() || pendingProfileRemovals.contains(serverNode) || !permitted.getAsBoolean()) {
             return Optional.empty();
         }
-        log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile.id(), serverNode.profile.name(), explicitParameters.isPresent());
+        log.info("Open SSH session requested serverId={} name={} explicitParameters={}", serverNode.profile().id(), serverNode.profile().name(), explicitParameters.isPresent());
         if (!inventoryAdmission(frame, serverNode)) {
             return Optional.empty();
         }
@@ -2422,7 +2434,7 @@ public final class MainWindowFactory {
         Optional<SshConnectionParameters> parameters = explicitParameters.isPresent()
                 ? explicitParameters : connectionParameters(frame, serverNode, loginPermitted, target);
         if (parameters.isEmpty() || !loginPermitted.getAsBoolean() || findNode(serverNode) == null) {
-            log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile.id(), serverNode.profile.name());
+            log.debug("Open SSH session cancelled before parameters were available serverId={} name={}", serverNode.profile().id(), serverNode.profile().name());
             return Optional.empty();
         }
         EffectiveConnectionSettings effective = target == null ? effectiveSettings(serverNode) : target.settings();
@@ -2438,8 +2450,8 @@ public final class MainWindowFactory {
         coordinator.setEnvironment(target == null ? localEnvironment(serverNode) : target.environment());
         final String sessionId = UUID.randomUUID()
                                      .toString();
-        ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile.name(),
-                serverNode.profile.presentationTitle(), terminalPanel, coordinator);
+        ActiveSessionNode sessionNode = new ActiveSessionNode(sessionId, ++nextSessionOrdinal, serverNode.profile().name(),
+                serverNode.profile().presentationTitle(), terminalPanel, coordinator);
         if (!serverNode.isTemporary()) sessionNode.setSequenceProfile(connectionNodeKey(serverNode));
         coordinator.setShellTimeoutSettings(effective.terminalPreferences().shellTimeout());
         terminalPanel.setEditablePasteReviewer(request -> reviewPaste(windowFor(sessionNode), sessionNode, request));
@@ -2461,7 +2473,7 @@ public final class MainWindowFactory {
         sessionNode.setConnectionPending(true);
         final SshConnectionParameters connectionParameters = parameters.get();
         log.info("SSH session node created sessionId={} title={} host={} port={} username={}", sessionNode.id(), sessionNode.title(), connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
-        coordinator.recordIdentity(new SessionIdentity(sessionNode.id(), serverNode.profile.id(), sessionNode.title(), connectionParameters.host(), connectionParameters.port(), connectionParameters.username()));
+        coordinator.recordIdentity(new SessionIdentity(sessionNode.id(), serverNode.profile().id(), sessionNode.title(), connectionParameters.host(), connectionParameters.port(), connectionParameters.username()));
         sessionNode.view().setSessionLabel(sessionNode.displayLabel() + " · " + sessionNode.destinationLabel());
         coordinator.recordSessionStarted(activate);
         coordinator.recordParserPlugin(effective.terminalPreferences()
@@ -2476,8 +2488,8 @@ public final class MainWindowFactory {
                                                                                         .pastePolicy()
                                                                                         .name()));
         coordinator.recordSpecialKeyMode(terminalPanel.specialKeysSentToServer());
-        if (serverNode.inventoryTarget == null) {
-            mcpSessionRegistry.register(sessionNode.id(), serverNode.profile.id(), sessionNode.title(),
+        if (serverNode.inventoryTarget() == null) {
+            mcpSessionRegistry.register(sessionNode.id(), serverNode.profile().id(), sessionNode.title(),
                     connectionParameters.host(), connectionParameters.port(), connectionParameters.username());
         }
         mcpSessionRegistry.updateSemanticStateSource(sessionNode.id(), coordinator.semanticStateSource());
@@ -2554,7 +2566,7 @@ public final class MainWindowFactory {
         if (!inventoryAdmission(frame, serverNode)) {
             return Optional.empty();
         }
-        SavedServerProfile profile = target == null ? serverNode.profile : target.profile();
+        SavedServerProfile profile = target == null ? serverNode.profile() : target.profile();
         EffectiveConnectionSettings effective = target == null ? effectiveSettings(serverNode) : target.settings();
         SshAuthentication authentication;
         if (effective.authentication() == SavedServerAuthentication.PUBLIC_KEY) {
@@ -2596,10 +2608,10 @@ public final class MainWindowFactory {
         if (!shutdown.acceptsSessions()) {
             return;
         }
-        log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile.id(), serverNode.profile.name(), serverNode.profile.host());
+        log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile().id(), serverNode.profile().name(), serverNode.profile().host());
         connectionParameters(frame, serverNode).filter(_ -> shutdown.acceptsSessions())
                 .ifPresent(parameters -> sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity))
-                        .showProfile(frame, parameters, serverNode.profile.name(), sftpAppearance(serverNode)));
+                        .showProfile(frame, parameters, serverNode.profile().name(), sftpAppearance(serverNode)));
     }
 
     private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
@@ -2744,10 +2756,10 @@ public final class MainWindowFactory {
     private void recordSftpTransferActivity(ServerNode serverNode, SftpTransferActivity activity) {
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
         if (serverTreeNode == null) {
-            log.debug("SFTP transfer activity not recorded because server node is missing serverId={}", serverNode.profile.id());
+            log.debug("SFTP transfer activity not recorded because server node is missing serverId={}", serverNode.profile().id());
             return;
         }
-        log.debug("Recording SFTP transfer activity serverId={} activity={}", serverNode.profile.id(), activity);
+        log.debug("Recording SFTP transfer activity serverId={} activity={}", serverNode.profile().id(), activity);
         for (int index = 0; index < serverTreeNode.getChildCount(); index++) {
             Object child = ((DefaultMutableTreeNode) serverTreeNode.getChildAt(index)).getUserObject();
             if (child instanceof ActiveSessionNode sessionNode) {
@@ -3231,7 +3243,7 @@ public final class MainWindowFactory {
         if (server == null || binding == null || !binding.routeName().isBlank() || binding.verifiedPath().size() != 1) {
             return Optional.of(UserDiagnostic.safe("Open SFTP", "Open a verified direct SSH session to use SFTP."));
         }
-        var profile = server.profile;
+        var profile = server.profile();
         if (!binding.host().equalsIgnoreCase(profile.host()) || binding.port() != profile.port()
                 || (!profile.username().isBlank() && !binding.account().equals(profile.username()))) {
             return Optional.of(UserDiagnostic.safe("Open SFTP", "The saved destination changed. Reconnect to that profile before using SFTP."));
@@ -3247,9 +3259,9 @@ public final class MainWindowFactory {
             return;
         }
         var server = serverFor(session).orElseThrow();
-        var reviewed = server.profile;
+        var reviewed = server.profile();
         BooleanSupplier live = session.coordinator().captureInputTarget();
-        BooleanSupplier permitted = () -> live.getAsBoolean() && shutdown.acceptsSessions() && server.profile == reviewed
+        BooleanSupplier permitted = () -> live.getAsBoolean() && shutdown.acceptsSessions() && server.profile() == reviewed
                 && sessionSftpBlocker(session).isEmpty();
         if (directory != null && !SftpTransferDialog.confirmDirectory(frame, session.targetLabel(), directory)) {
             return;
@@ -3273,12 +3285,12 @@ public final class MainWindowFactory {
     private Optional<SftpSessionTarget> sftpTarget(Window frame, ActiveSessionNode session) {
         if (sessionSftpBlocker(session).isPresent()) return Optional.empty();
         var server = serverFor(session).orElseThrow();
-        var profile = server.profile;
+        var profile = server.profile();
         var attempt = session.coordinator().captureInputTarget();
         var fingerprint = session.coordinator().executionContext().binding().orElseThrow()
                 .verifiedPath().getLast().hostKeyFingerprint();
         var activityAttempt = session.coordinator().verifiedSftpAttempt();
-        BooleanSupplier current = () -> attempt.getAsBoolean() && shutdown.acceptsSessions() && server.profile == profile
+        BooleanSupplier current = () -> attempt.getAsBoolean() && shutdown.acceptsSessions() && server.profile() == profile
                 && sessionSftpBlocker(session).isEmpty();
         return Optional.of(new SftpSessionTarget(session.id(), session.targetLabel(), current, owner ->
                 connectionParameters(frame, server, current)
@@ -3293,7 +3305,7 @@ public final class MainWindowFactory {
     }
 
     private SftpPaneAppearance sftpAppearance(ServerNode server) {
-        var own = server.profile.terminalPreferences();
+        var own = server.profile().terminalPreferences();
         return SftpAppearances.profile(own.borderColor(), own.borderSize(), displayedEnvironment(server));
     }
 
@@ -3305,11 +3317,11 @@ public final class MainWindowFactory {
             return;
         }
         var source = server;
-        var reviewed = source.profile;
+        var reviewed = source.profile();
         var target = new HumanProbeDialog.Target(connectionNodeKey(source).externalForm(), reviewed.host(),
                 reviewed.port(), reviewed.username());
         HumanProbeDialog.show(frame, target, probeExecutor, probeHistory, () -> connectionParameters(frame, source),
-                () -> shutdown.acceptsSessions() && findNode(source) != null && source.profile == reviewed);
+                () -> shutdown.acceptsSessions() && findNode(source) != null && source.profile() == reviewed);
     }
 
     private void showCanaryProbes(JFrame frame) {
@@ -3346,11 +3358,11 @@ public final class MainWindowFactory {
             NamedForwardingDialog.show(frame, namedForwarding, "", "", List.of(), Optional::empty, () -> false);
             return;
         }
-        var reviewed = server.profile;
+        var reviewed = server.profile();
         var rules = reviewed.portForwardingRules().stream()
                 .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), toSshPortForwardingKind(rule.kind()),
                         rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort())).toList();
-        BooleanSupplier current = () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile == reviewed;
+        BooleanSupplier current = () -> shutdown.acceptsSessions() && findNode(server) != null && server.profile() == reviewed;
         NamedForwardingDialog.show(frame, namedForwarding, connectionNodeKey(server).externalForm(),
                 reviewed.username() + "@" + reviewed.host() + ":" + reviewed.port(), rules,
                 () -> connectionParameters(frame, server, current), current);
@@ -3500,7 +3512,7 @@ public final class MainWindowFactory {
         duplicateNodeAction.putValue(Action.NAME, virtualCopy ? "Copy to Local Profile…" : "Duplicate");
         duplicateNodeAction.setEnabled(canEdit && selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                                          .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
-                                                         .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
+                                                         .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted())
                                                          .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted() || virtualCopy)
                                                          .isPresent());
         moveUpAction.setEnabled(canEdit && canMoveSelectedNode(-1));
@@ -3510,7 +3522,7 @@ public final class MainWindowFactory {
         deleteNodeAction.setEnabled(canEdit && switch (row) {
             case ActiveSessionNode session -> !session.isRetiring();
             case ServerNode server -> server.persisted() && !pendingProfileRemovals.contains(server);
-            case GroupNode group -> group.persisted && selectedTreeNode().filter(node -> !isProtectedRootNode(node)).isPresent();
+            case GroupNode group -> group.persisted() && selectedTreeNode().filter(node -> !isProtectedRootNode(node)).isPresent();
             case null, default -> false;
         });
     }
@@ -3521,7 +3533,7 @@ public final class MainWindowFactory {
     private boolean canMoveSelectedNode(int direction) {
         return selectedTreeNode().filter(node -> !isProtectedRootNode(node))
                                  .filter(node -> !(node.getUserObject() instanceof ActiveSessionNode))
-                                 .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted)
+                                 .filter(node -> !(node.getUserObject() instanceof GroupNode groupNode) || groupNode.persisted())
                                  .filter(node -> !(node.getUserObject() instanceof ServerNode serverNode) || serverNode.persisted())
                                  .map(node -> {
                                      DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
@@ -3575,8 +3587,8 @@ public final class MainWindowFactory {
     }
 
     private ExecutionContext.Environment displayedEnvironment(ServerNode server) {
-        if (server.displayedEnvironment == null) server.displayedEnvironment = localEnvironment(server);
-        return server.displayedEnvironment;
+        if (server.displayedEnvironment() == null) server.displayedEnvironment(localEnvironment(server));
+        return server.displayedEnvironment();
     }
 
     private void chooseEnvironment(JFrame frame) {
@@ -3602,7 +3614,7 @@ public final class MainWindowFactory {
                         "Profile Environment", JOptionPane.ERROR_MESSAGE);
                 return;
             }
-            server.displayedEnvironment = environment;
+            server.displayedEnvironment(environment);
             treeModel.nodeChanged(node);
             activeSessions(node).forEach(session -> {
                 session.coordinator().setEnvironment(environment);
@@ -3688,8 +3700,8 @@ public final class MainWindowFactory {
     private ConnectionInventory captureOrganizationInventory(Component owner) {
         var external = new java.util.HashMap<ConnectionNodeKey, ServerNode.FileInventoryTarget>();
         for (var server : configurationServers()) {
-            if (server.inventoryTarget != null) {
-                external.put(connectionNodeKey(server), server.inventoryTarget);
+            if (server.inventoryTarget() != null) {
+                external.put(connectionNodeKey(server), server.inventoryTarget());
             }
         }
         var inventory = ConnectionInventory.capture(rootTreeNode, settings.configurationTree().organization());
@@ -4275,8 +4287,8 @@ public final class MainWindowFactory {
             for (var item : children) {
                 var server = (DefaultMutableTreeNode) item;
                 if (server.getChildCount() > 0 && server.getUserObject() instanceof ServerNode prior
-                        && prior.inventoryTarget != null && prior.inventoryTarget.path().equals(path)) {
-                    openSessions.put(prior.inventoryTarget.sourceProfile(), server);
+                        && prior.inventoryTarget() != null && prior.inventoryTarget().path().equals(path)) {
+                    openSessions.put(prior.inventoryTarget().sourceProfile(), server);
                 } else if (server.getChildCount() > 0) {
                     detached.add(server);
                 }
@@ -4335,7 +4347,7 @@ public final class MainWindowFactory {
     }
 
     private boolean inventoryCurrent(ServerNode server) {
-        var target = server.inventoryTarget;
+        var target = server.inventoryTarget();
         return target == null || fileSources.admits(server.sourceId(), target.path(), target.generation());
     }
 
@@ -4844,10 +4856,10 @@ public final class MainWindowFactory {
             return ConnectionNodeKey.application();
         }
         if (userObject instanceof GroupNode groupNode) {
-            return ConnectionNodeKey.group(groupNode.persisted ? "internal" : groupNode.id, groupNode.id);
+            return ConnectionNodeKey.group(groupNode.persisted() ? "internal" : groupNode.id(), groupNode.id());
         }
         if (userObject instanceof ServerNode serverNode) {
-            return ConnectionNodeKey.server(serverNode.sourceId(), serverNode.profile.id());
+            return ConnectionNodeKey.server(serverNode.sourceId(), serverNode.profile().id());
         }
         if (userObject instanceof ActiveSessionNode sessionNode) {
             return ConnectionNodeKey.session(sessionNode.id());
@@ -4887,12 +4899,12 @@ public final class MainWindowFactory {
     private Optional<DefaultMutableTreeNode> selectedGroupTreeNode() {
         return selectedTreeNode().flatMap(node -> {
             Object userObject = node.getUserObject();
-            if (userObject instanceof GroupNode groupNode && groupNode.persisted) {
+            if (userObject instanceof GroupNode groupNode && groupNode.persisted()) {
                 return Optional.of(node);
             }
             if (userObject instanceof ServerNode || userObject instanceof ActiveSessionNode) {
                 DefaultMutableTreeNode parent = (DefaultMutableTreeNode) node.getParent();
-                while (parent != null && (!(parent.getUserObject() instanceof GroupNode groupNode) || !groupNode.persisted)) {
+                while (parent != null && (!(parent.getUserObject() instanceof GroupNode groupNode) || !groupNode.persisted())) {
                     parent = (DefaultMutableTreeNode) parent.getParent();
                 }
                 return Optional.ofNullable(parent);
@@ -4934,7 +4946,7 @@ public final class MainWindowFactory {
      */
     private Optional<ServerNode> findServerById(DefaultMutableTreeNode node, String profileId) {
         Object userObject = node.getUserObject();
-        if (userObject instanceof ServerNode serverNode && isMcpProfile(serverNode) && serverNode.profile.id()
+        if (userObject instanceof ServerNode serverNode && isMcpProfile(serverNode) && serverNode.profile().id()
                                                                              .equals(profileId)) {
             return Optional.of(serverNode);
         }
@@ -4977,7 +4989,7 @@ public final class MainWindowFactory {
      * Coordinates the effective settings helper behavior for the surrounding workflow.
      */
     private EffectiveConnectionSettings effectiveSettings(ServerNode serverNode) {
-        return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), serverNode.profile);
+        return EffectiveConnectionSettings.resolve(settings, ancestorGroups(serverNode), serverNode.profile());
     }
 
     private EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server) {
@@ -4999,30 +5011,30 @@ public final class MainWindowFactory {
 
     static EffectiveConnectionExplanation explainEffectiveSettings(ApplicationSettings settings, List<ConnectionGroup> ancestors,
                                                                     ServerNode server, List<ServerNode> candidates) {
-        var identity = new EffectiveConnectionExplanation.ProfileIdentity(server.sourceId(), server.profile.id());
+        var identity = new EffectiveConnectionExplanation.ProfileIdentity(server.sourceId(), server.profile().id());
         if (!candidates.contains(server)) {
-            return new EffectiveConnectionExplanation(identity, server.profile.name(),
+            return new EffectiveConnectionExplanation(identity, server.profile().name(),
                     EffectiveConnectionExplanation.SourceState.UNAVAILABLE, List.of(), List.of());
         }
         if (!isUniqueProfile(server, candidates)) {
-            return new EffectiveConnectionExplanation(identity, server.profile.name(),
-                    EffectiveConnectionExplanation.SourceState.AMBIGUOUS, List.of(), server.sourceDirectives);
+            return new EffectiveConnectionExplanation(identity, server.profile().name(),
+                    EffectiveConnectionExplanation.SourceState.AMBIGUOUS, List.of(), server.sourceDirectives());
         }
-        boolean overlay = server.importedHost != null && settings.configurationTree()
-                .overlay(server.sourceId(), server.importedHost.pattern()).isPresent();
-        var explanation = EffectiveConnectionExplainer.explain(settings, ancestors, server.profile,
-                server.sourceId(), server.importedHost, overlay, server.sourceDirectives);
-        if (server.inventoryTarget == null) {
+        boolean overlay = server.importedHost() != null && settings.configurationTree()
+                .overlay(server.sourceId(), server.importedHost().pattern()).isPresent();
+        var explanation = EffectiveConnectionExplainer.explain(settings, ancestors, server.profile(),
+                server.sourceId(), server.importedHost(), overlay, server.sourceDirectives());
+        if (server.inventoryTarget() == null) {
             return explanation;
         }
         var origin = new EffectiveConnectionExplanation.Origin(EffectiveConnectionExplanation.Layer.IMPORT,
-                server.sourceId(), server.profile.id(), "File inventory", EffectiveConnectionExplanation.Ownership.EXTERNAL_READ_ONLY);
+                server.sourceId(), server.profile().id(), "File inventory", EffectiveConnectionExplanation.Ownership.EXTERNAL_READ_ONLY);
         var fields = explanation.entries().stream().map(entry -> switch (entry.id()) {
             case "ssh.host", "ssh.port", "ssh.username" ->
                     new EffectiveConnectionExplanation.Entry(entry.id(), entry.label(), entry.value(), origin);
             default -> entry;
         }).toList();
-        var state = server.inventoryTarget.state() == FileInventorySources.State.FRESH
+        var state = server.inventoryTarget().state() == FileInventorySources.State.FRESH
                 ? EffectiveConnectionExplanation.SourceState.SOURCE_CURRENT : EffectiveConnectionExplanation.SourceState.SOURCE_STALE;
         return new EffectiveConnectionExplanation(explanation.profile(), explanation.profileName(), state, fields,
                 explanation.unsupportedDirectives());
@@ -5030,7 +5042,7 @@ public final class MainWindowFactory {
 
     private static boolean isUniqueProfile(ServerNode server, List<ServerNode> candidates) {
         return candidates.stream().filter(candidate -> candidate.sourceId().equals(server.sourceId())
-                && candidate.profile.id().equals(server.profile.id())).limit(2).count() == 1;
+                && candidate.profile().id().equals(server.profile().id())).limit(2).count() == 1;
     }
 
     private boolean isEditableVisualProfile(ServerNode server) {
@@ -5040,7 +5052,7 @@ public final class MainWindowFactory {
         if (server.persisted()) {
             return true;
         }
-        var host = server.importedHost;
+        var host = server.importedHost();
         return host != null && settings.configurationTree().virtualServerOverlays().stream()
                 .filter(overlay -> overlayMatches(overlay, server.sourceId(), host.pattern())).limit(2).count() <= 1;
     }
@@ -5201,13 +5213,13 @@ public final class MainWindowFactory {
         for (int i = 0; i < treeNode.getChildCount(); i++) {
             DefaultMutableTreeNode child = (DefaultMutableTreeNode) treeNode.getChildAt(i);
             Object userObject = child.getUserObject();
-            if (userObject instanceof GroupNode childGroup && childGroup.persisted) {
+            if (userObject instanceof GroupNode childGroup && childGroup.persisted()) {
                 groups.add(toConnectionGroup(childGroup, child));
             } else if (userObject instanceof ServerNode serverNode && serverNode.persisted()) {
-                servers.add(serverNode.profile);
+                servers.add(serverNode.profile());
             }
         }
-        return new ConnectionGroup(groupNode.id, groupNode.name(), groupNode.terminalPreferences(), groupNode.authenticationSettings(), groups, servers, groupNode.sourceType);
+        return new ConnectionGroup(groupNode.id(), groupNode.name(), groupNode.terminalPreferences(), groupNode.authenticationSettings(), groups, servers, groupNode.sourceType());
     }
 
     private List<VirtualServerOverlay> virtualServerOverlays() {
@@ -5215,10 +5227,10 @@ public final class MainWindowFactory {
         var updated = new LinkedHashMap<OverlayAddress, VirtualServerOverlay>();
         var ambiguous = new HashSet<OverlayAddress>();
         for (ServerNode server : configurationServers()) {
-            if (server.importedHost == null) {
+            if (server.importedHost() == null) {
                 continue;
             }
-            var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
+            var address = new OverlayAddress(server.sourceId(), server.importedHost().pattern());
             var sequences = settings.configurationTree().overlay(address.sourceId(), address.serverKey())
                     .map(VirtualServerOverlay::sequenceEntries).orElse(List.of());
             if (updated.putIfAbsent(address, overlayFor(address, server.profile()).withSequenceEntries(sequences)) != null) {
@@ -5305,7 +5317,7 @@ public final class MainWindowFactory {
     }
 
     private static ConfigurationTree withImportedProfileOverlay(ConfigurationTree tree, ServerNode server, SavedServerProfile profile) {
-        var address = new OverlayAddress(server.sourceId(), server.importedHost.pattern());
+        var address = new OverlayAddress(server.sourceId(), server.importedHost().pattern());
         var sequences = tree.overlay(address.sourceId(), address.serverKey())
                 .map(VirtualServerOverlay::sequenceEntries).orElse(List.of());
         var overlay = overlayFor(address, profile).withSequenceEntries(sequences);
@@ -5410,7 +5422,7 @@ public final class MainWindowFactory {
         while (nodes.hasMoreElements()) {
             var node = (DefaultMutableTreeNode) nodes.nextElement();
             if (node.getUserObject() instanceof ServerNode server && isMcpProfile(server)) {
-                var profile = server.profile;
+                var profile = server.profile();
                 var target = new AppMcpProfileAuthority.Target(server.sourceId(), profile.host(), profile.port(),
                         profile.username(), profile.mcpAccessPreset());
                 if (profiles.putIfAbsent(profile.id(), target) != null) {

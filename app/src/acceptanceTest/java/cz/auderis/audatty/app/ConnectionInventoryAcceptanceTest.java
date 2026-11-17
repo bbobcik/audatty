@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Guice;
+import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.TagDefinition;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;

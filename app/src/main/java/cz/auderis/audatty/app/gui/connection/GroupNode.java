@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.gui.config.GroupConfigurationModel;
 import cz.auderis.audatty.settings.ConfigurationSourceType;
@@ -12,16 +12,16 @@ import lombok.Setter;
  */
 @Getter
 @Setter
-final class GroupNode implements GroupConfigurationModel {
-    final String id;
-    final ConfigurationSourceType sourceType;
-    final boolean persisted;
+public final class GroupNode implements GroupConfigurationModel {
+    private final String id;
+    private final ConfigurationSourceType sourceType;
+    private final boolean persisted;
     private String name;
     private InheritableTerminalPreferences terminalPreferences;
     private InheritableAuthenticationSettings authenticationSettings;
     private String sourceStatus = "";
 
-    void sourceStatus(String status) {
+    public void sourceStatus(String status) {
         this.sourceStatus = status;
     }
 
@@ -30,11 +30,11 @@ final class GroupNode implements GroupConfigurationModel {
         return sourceStatus;
     }
 
-    GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings) {
+    public GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings) {
         this(id, name, terminalPreferences, authenticationSettings, ConfigurationSourceType.INTERNAL, true);
     }
 
-    GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings, ConfigurationSourceType sourceType, boolean persisted) {
+    public GroupNode(String id, String name, InheritableTerminalPreferences terminalPreferences, InheritableAuthenticationSettings authenticationSettings, ConfigurationSourceType sourceType, boolean persisted) {
         this.id = id;
         this.name = name;
         this.terminalPreferences = terminalPreferences;

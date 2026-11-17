@@ -1,10 +1,10 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 /**
  * Provides application root node behavior for desktop application code.
  */
-record ApplicationNode(String name) {
-    ApplicationNode(String name) {
+public record ApplicationNode(String name) {
+    public ApplicationNode(String name) {
         this.name = name == null || name.isBlank() ? "Audatty" : name;
     }
 

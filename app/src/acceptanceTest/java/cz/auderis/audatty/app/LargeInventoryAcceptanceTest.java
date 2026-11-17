@@ -3,6 +3,8 @@ package cz.auderis.audatty.app;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.inject.Guice;
+import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import cz.auderis.audatty.settings.GroupIdentity;

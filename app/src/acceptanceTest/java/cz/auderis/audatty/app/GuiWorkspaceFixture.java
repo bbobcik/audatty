@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import com.google.inject.AbstractModule;
@@ -86,7 +87,7 @@ final class GuiWorkspaceFixture implements AutoCloseable {
     void useFixturePublicKey(String profileId) {
         edt(() -> {
             var node = profile(profileId);
-            var profile = node.profile;
+            var profile = node.profile();
             node.profile(new SavedServerProfile(profile.id(), profile.name(), profile.host(), profile.port(), profile.username(),
                     SavedServerAuthentication.PUBLIC_KEY, "fixture-key", "", profile.terminalPreferences()));
         });
@@ -95,7 +96,7 @@ final class GuiWorkspaceFixture implements AutoCloseable {
     void replaceFixtureHost(String profileId) {
         edt(() -> {
             var node = profile(profileId);
-            var profile = node.profile;
+            var profile = node.profile();
             node.profile(new SavedServerProfile(profile.id(), profile.name(), "replaced.example.test", profile.port(),
                     profile.username(), profile.authentication(), profile.privateKeyFile(), profile.startupCommand(),
                     profile.terminalPreferences()));

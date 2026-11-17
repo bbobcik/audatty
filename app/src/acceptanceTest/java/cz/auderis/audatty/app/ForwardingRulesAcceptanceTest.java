@@ -81,7 +81,7 @@ class ForwardingRulesAcceptanceTest {
             await(() -> button(app.frame, "Save All").isEnabled());
             assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(original);
             edt(() -> button(app.frame, "Save All").doClick(0));
-            var rules = edt(() -> app.profile("gateway").profile.portForwardingRules());
+            var rules = edt(() -> app.profile("gateway").profile().portForwardingRules());
             assertThat(rules).singleElement().satisfies(rule -> {
                 assertThat(rule.kind()).isEqualTo(kind);
                 assertThat(rule.name()).isEqualTo("Rule with spaces");
@@ -119,7 +119,7 @@ class ForwardingRulesAcceptanceTest {
             });
             await(() -> button(app.frame, "Save All").isEnabled());
             edt(() -> button(app.frame, "Save All").doClick(0));
-            var original = edt(() -> app.profile("gateway").profile.portForwardingRules().getFirst());
+            var original = edt(() -> app.profile("gateway").profile().portForwardingRules().getFirst());
             edt(() -> ruleTable(app).setRowSelectionInterval(0, 0));
             app.clickLater("Edit Rule…");
             var edit = app.dialog("Edit Forwarding Rule");
@@ -131,7 +131,7 @@ class ForwardingRulesAcceptanceTest {
             });
             await(() -> button(app.frame, "Save All").isEnabled());
             edt(() -> button(app.frame, "Save All").doClick(0));
-            var edited = edt(() -> app.profile("gateway").profile.portForwardingRules().getFirst());
+            var edited = edt(() -> app.profile("gateway").profile().portForwardingRules().getFirst());
             assertThat(edited.id()).isEqualTo(original.id());
             assertThat(edited.name()).isEqualTo("Edited rule");
             assertThat(edited.enabled()).isFalse();

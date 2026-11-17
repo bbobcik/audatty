@@ -1,7 +1,4 @@
-package cz.auderis.audatty.app;
-
-import cz.auderis.audatty.app.gui.connection.ConnectionTagChips;
-import cz.auderis.audatty.app.gui.connection.InventoryViewDialog;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
@@ -41,18 +38,18 @@ import cz.auderis.audatty.settings.ViewOrganization;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 
 /** Keyboard-accessible local search that reveals a profile for review in the connection manager. */
-final class ConnectionInventoryDialog {
+public final class ConnectionInventoryDialog {
     private ConnectionInventoryDialog() { }
 
-    record Actions(Supplier<ConnectionInventory> capture, Predicate<ConnectionInventory.Result> reveal,
-                   Predicate<ConnectionInventory.Result> open, Supplier<List<TagDefinition>> tags,
-                   BiFunction<List<ConnectionInventory.Result>, JDialog, Boolean> editTags,
-                   Consumer<JDialog> manageTags, Supplier<ViewOrganization> views,
-                   BiFunction<JDialog, InventoryQuery, InventoryQuery> editFilter,
-                   BiFunction<JDialog, ViewOrganization, Boolean> saveViews,
-                   Function<ConnectionInventory.Result, Optional<String>> openBlocker) {}
+    public record Actions(Supplier<ConnectionInventory> capture, Predicate<ConnectionInventory.Result> reveal,
+                          Predicate<ConnectionInventory.Result> open, Supplier<List<TagDefinition>> tags,
+                          BiFunction<List<ConnectionInventory.Result>, JDialog, Boolean> editTags,
+                          Consumer<JDialog> manageTags, Supplier<ViewOrganization> views,
+                          BiFunction<JDialog, InventoryQuery, InventoryQuery> editFilter,
+                          BiFunction<JDialog, ViewOrganization, Boolean> saveViews,
+                          Function<ConnectionInventory.Result, Optional<String>> openBlocker) {}
 
-    static void show(JFrame owner, Actions actions) {
+    public static void show(JFrame owner, Actions actions) {
         var dialog = new JDialog(owner, "Find Saved Connections", false);
         var query = new JTextField(32);
         var queryLabel = new JLabel("Search");

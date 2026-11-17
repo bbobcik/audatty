@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.SourceState;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;

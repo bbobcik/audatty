@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.GroupNode;
 import cz.auderis.audatty.app.gui.connection.NodeIcon;
 import cz.auderis.audatty.app.gui.connection.NodeIconKind;
 import cz.auderis.audatty.app.session.ExecutionContext;
@@ -69,7 +70,7 @@ class SessionAppearanceAcceptanceTest {
                 var group = (GroupNode) ((DefaultMutableTreeNode) app.factory.findNode(node).getParent()).getUserObject();
                 group.terminalPreferences(new InheritableTerminalPreferences(
                         null, null, null, null, null, null, null, "#246DDD", 3, null, null));
-                var original = node.profile;
+                var original = node.profile();
                 node.profile(new SavedServerProfile(original.id(), original.name(), host, original.port(),
                         "operations-oncall", original.authentication(), original.privateKeyFile(),
                         original.startupCommand(), original.terminalPreferences()));

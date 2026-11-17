@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.settings.inventory.FileInventoryCache;
 import cz.auderis.audatty.settings.inventory.FileInventoryException;
@@ -16,16 +16,16 @@ import java.util.function.Consumer;
 
 /** Coalesces local inventory refreshes and exposes the generation used for connection admission. */
 @Slf4j
-final class FileInventorySources {
-    enum State { REFRESHING, FRESH, STALE, UNAVAILABLE }
+public final class FileInventorySources {
+    public enum State { REFRESHING, FRESH, STALE, UNAVAILABLE }
 
-    record View(State state, long generation, Optional<FileInventorySnapshot> snapshot,
+    public record View(State state, long generation, Optional<FileInventorySnapshot> snapshot,
                 Optional<FileInventoryException> sourceFailure, Optional<FileInventoryException> cacheFailure) {
         private static View unavailable(long generation) {
             return new View(State.UNAVAILABLE, generation, Optional.empty(), Optional.empty(), Optional.empty());
         }
 
-        Optional<String> metadataWarning() {
+        public Optional<String> metadataWarning() {
             if (snapshot.isEmpty()) {
                 return Optional.empty();
             }
@@ -67,19 +67,19 @@ final class FileInventorySources {
     private Refresh pending;
     private boolean working;
 
-    FileInventorySources(Path cacheDirectory) {
+    public FileInventorySources(Path cacheDirectory) {
         this(cacheDirectory, Clock.systemUTC(), work -> Thread.ofVirtual().name("audatty-inventory-refresh").start(work),
                 SwingUtilities::invokeLater);
     }
 
-    FileInventorySources(Path cacheDirectory, Clock clock, Executor worker, Executor callbacks) {
+    public FileInventorySources(Path cacheDirectory, Clock clock, Executor worker, Executor callbacks) {
         cache = new FileInventoryCache(cacheDirectory);
         this.clock = clock;
         this.worker = worker;
         this.callbacks = callbacks;
     }
 
-    View refresh(String sourceId, Path location, Consumer<View> completed) {
+    public View refresh(String sourceId, Path location, Consumer<View> completed) {
         View refreshing;
         boolean start;
         synchronized (this) {
@@ -99,16 +99,16 @@ final class FileInventorySources {
         return refreshing;
     }
 
-    synchronized View current(String sourceId, Path location) {
+    public synchronized View current(String sourceId, Path location) {
         return lookup(Declaration.of(sourceId, location));
     }
 
-    synchronized boolean admits(String sourceId, Path location, long generation) {
+    public synchronized boolean admits(String sourceId, Path location, long generation) {
         View current = lookup(Declaration.of(sourceId, location));
         return current.state() == State.FRESH && current.generation() == generation;
     }
 
-    synchronized void deactivate() {
+    public synchronized void deactivate() {
         active = null;
         pending = null;
         view = View.unavailable(view.generation() + 1);

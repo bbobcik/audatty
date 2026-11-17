@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -71,7 +72,7 @@ class TemporaryConnectionAcceptanceTest {
                 await(() -> Collections.list(((DefaultMutableTreeNode) app.factory.connectionTree.getModel().getRoot()).preorderEnumeration())
                         .stream().map(DefaultMutableTreeNode.class::cast).map(DefaultMutableTreeNode::getUserObject)
                         .anyMatch(value -> value instanceof ServerNode server && server.persisted()
-                                && "Saved temporary".equals(server.profile.name()) && "temporary.example.test".equals(server.profile.host())));
+                                && "Saved temporary".equals(server.profile().name()) && "temporary.example.test".equals(server.profile().host())));
                 assertThat(Files.readString(app.settingsFile)).contains("Saved temporary");
             } else {
                 assertThat(Files.readAllBytes(app.settingsFile)).isEqualTo(baseline);

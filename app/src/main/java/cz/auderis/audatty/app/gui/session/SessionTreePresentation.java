@@ -1,19 +1,18 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.connection.ConnectionTreeCellRenderer;
 import cz.auderis.audatty.app.gui.connection.NodeIcon;
 import cz.auderis.audatty.app.gui.connection.NodeIconKind;
-import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
-import cz.auderis.audatty.app.gui.session.ShellTimeoutIndicator;
 import cz.auderis.audatty.app.session.ShellTimeout;
 
 import javax.swing.Icon;
 import java.awt.Color;
 
 /** Adapts live session state to an immutable connection-tree presentation. */
-final class SessionTreePresentation {
+public final class SessionTreePresentation {
     private SessionTreePresentation() {}
 
-    static ConnectionTreeCellRenderer.SessionRow row(Object value) {
+    public static ConnectionTreeCellRenderer.SessionRow row(Object value) {
         if (!(value instanceof ActiveSessionNode session)) return null;
         var warning = session.timeoutWarning();
         String state = session.stateLabel();

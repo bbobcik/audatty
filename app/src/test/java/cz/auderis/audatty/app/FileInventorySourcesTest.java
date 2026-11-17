@@ -3,6 +3,7 @@ package cz.auderis.audatty.app;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
+import cz.auderis.audatty.app.gui.connection.FileInventorySources;
 import cz.auderis.audatty.settings.inventory.FileInventoryException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;

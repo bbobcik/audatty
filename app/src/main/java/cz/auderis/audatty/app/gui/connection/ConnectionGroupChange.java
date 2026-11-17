@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ConfigurationSourceType;
@@ -21,23 +21,23 @@ import java.util.function.BiConsumer;
 import java.util.stream.Collectors;
 
 /** Compares the next-open settings and provenance for a reviewed local tree change. */
-final class ConnectionGroupChange {
+public final class ConnectionGroupChange {
     private static final String PRIVATE_KEY = "ssh.auth.privateKeyFile";
 
     private ConnectionGroupChange() { }
 
-    record Destination(GroupIdentity group, String path, List<GroupIdentity> ancestors) { }
+    public record Destination(GroupIdentity group, String path, List<GroupIdentity> ancestors) { }
 
-    record Impact(ProfileIdentity profile, String profileName, String beforePath, String afterPath,
+    public record Impact(ProfileIdentity profile, String profileName, String beforePath, String afterPath,
                   List<ChangedField> changes) { }
 
-    record ChangedField(String label, String before, String after) { }
+    public record ChangedField(String label, String before, String after) { }
 
-    static List<Destination> destinations(ConnectionGroup root) {
+    public static List<Destination> destinations(ConnectionGroup root) {
         return destinations("internal", root);
     }
 
-    static List<Destination> destinations(String sourceId, ConnectionGroup root) {
+    public static List<Destination> destinations(String sourceId, ConnectionGroup root) {
         var destinations = new ArrayList<Destination>();
         visitGroups(root, List.of(), (group, ancestors) -> destinations.add(new Destination(
                 new GroupIdentity(sourceId, group.id()), pathLabel(append(ancestors, group)),
@@ -53,7 +53,7 @@ final class ConnectionGroupChange {
         return destinations.stream().filter(destination -> !duplicateIds.contains(destination.group())).toList();
     }
 
-    static List<Impact> preview(ApplicationSettings before, ConfigurationTree candidate) {
+    public static List<Impact> preview(ApplicationSettings before, ConfigurationTree candidate) {
         var proposed = before.withConfigurationTree(candidate);
         var oldProfiles = profiles(before.configurationTree());
         var newProfiles = profiles(candidate);

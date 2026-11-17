@@ -46,7 +46,7 @@ class WorkspaceProfileManagerAcceptanceTest {
             await(() -> java.util.Arrays.stream(app.frame.getOwnedWindows()).noneMatch(java.awt.Window::isShowing));
             assertThat(store.read().profiles()).isEmpty();
             assertThat(store.read().recent()).isEmpty();
-            assertThat(edt(() -> app.profile("gateway").profile.id())).isEqualTo("gateway");
+            assertThat(edt(() -> app.profile("gateway").profile().id())).isEqualTo("gateway");
         }
     }
 }

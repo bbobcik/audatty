@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app;
 
 import com.google.inject.Guice;
+import cz.auderis.audatty.app.gui.connection.GroupNode;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.PastePolicy;

@@ -1,5 +1,9 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ApplicationNode;
+import cz.auderis.audatty.app.gui.connection.ConnectionInventory;
+import cz.auderis.audatty.app.gui.connection.GroupNode;
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;

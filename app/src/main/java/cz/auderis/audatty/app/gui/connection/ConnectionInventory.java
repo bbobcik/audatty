@@ -1,10 +1,8 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
-import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import cz.auderis.audatty.settings.GroupIdentity;
 import cz.auderis.audatty.settings.OrganizationSettings;
-import cz.auderis.audatty.settings.InventoryFacet;
 import cz.auderis.audatty.settings.InventoryFacets;
 import cz.auderis.audatty.settings.InventoryIndex;
 import cz.auderis.audatty.settings.InventoryQuery;
@@ -17,13 +15,12 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 
 /** Searchable projection of the saved profiles currently published in the connection tree. */
-final class ConnectionInventory {
+public final class ConnectionInventory {
     private static final Comparator<Result> DISPLAY_ORDER = Comparator
             .comparing(Result::name, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(result -> result.key().sourceId())
@@ -31,14 +28,14 @@ final class ConnectionInventory {
             .thenComparing(Result::destination, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(result -> result.key().nodeId());
 
-    record Result(ConnectionNodeKey key, String name, String destination, String provenance, String groups,
+    public record Result(ConnectionNodeKey key, String name, String destination, String provenance, String groups,
                   boolean ambiguous, Set<String> tags, List<GroupIdentity> ancestors, InventoryFacets facets,
                   List<String> inheritedTagOrigins) {
-        ProfileIdentity identity() {
+        public ProfileIdentity identity() {
             return new ProfileIdentity(key.sourceId(), key.nodeId());
         }
 
-        InventoryRow row() {
+        public InventoryRow row() {
             return new InventoryRow(identity(), tags, facets, Set.copyOf(ancestors));
         }
     }
@@ -64,19 +61,19 @@ final class ConnectionInventory {
         this.filters = filters;
     }
 
-    int size() {
+    public int size() {
         return rows.size();
     }
 
-    static ConnectionInventory capture(DefaultMutableTreeNode root) {
+    public static ConnectionInventory capture(DefaultMutableTreeNode root) {
         return capture(root, OrganizationSettings.empty());
     }
 
-    static ConnectionInventory capture(DefaultMutableTreeNode root, OrganizationSettings organization) {
+    public static ConnectionInventory capture(DefaultMutableTreeNode root, OrganizationSettings organization) {
         return capture(root, organization, ignored -> InventoryFacets.empty());
     }
 
-    static ConnectionInventory capture(DefaultMutableTreeNode root, OrganizationSettings organization,
+    public static ConnectionInventory capture(DefaultMutableTreeNode root, OrganizationSettings organization,
                                        java.util.function.Function<ConnectionNodeKey, InventoryFacets> facets) {
         var candidates = candidates(root);
         var membership = organization.membershipIndex();
@@ -88,21 +85,21 @@ final class ConnectionInventory {
                 organization.views().index(organization.tags().stream().map(TagDefinition::id).collect(java.util.stream.Collectors.toSet())));
     }
 
-    List<Result> search(InventoryQuery query) {
+    public List<Result> search(InventoryQuery query) {
         var matches = filters.filter(query);
         return search(query.text()).stream().filter(result -> matches.test(result.row())).toList();
     }
 
-    boolean hasUnresolvedReferences(InventoryQuery query) {
+    public boolean hasUnresolvedReferences(InventoryQuery query) {
         return !filters.unresolvedReferences(query).isEmpty();
     }
 
-    Set<ProfileIdentity> availableProfiles() {
+    public Set<ProfileIdentity> availableProfiles() {
         return profiles.stream().map(IndexedResult::result).filter(result -> !result.ambiguous())
                 .map(Result::identity).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
-    ConnectionInventory withFacets(java.util.function.Function<ConnectionNodeKey, InventoryFacets> facets) {
+    public ConnectionInventory withFacets(java.util.function.Function<ConnectionNodeKey, InventoryFacets> facets) {
         return new ConnectionInventory(rows.stream().map(result -> {
             var updated = new Result(result.key(), result.name(), result.destination(), result.provenance(), result.groups(),
                     result.ambiguous(), result.tags(), result.ancestors(), facets.apply(result.key()), result.inheritedTagOrigins());
@@ -110,7 +107,7 @@ final class ConnectionInventory {
         }).toList(), filters);
     }
 
-    List<Result> search(String query) {
+    public List<Result> search(String query) {
         var normalized = normalize(query.strip());
         if (normalized.isEmpty()) {
             return rows;
@@ -122,7 +119,7 @@ final class ConnectionInventory {
                 .map(RankedResult::result).toList();
     }
 
-    static Optional<DefaultMutableTreeNode> resolve(DefaultMutableTreeNode root, Result selected) {
+    public static Optional<DefaultMutableTreeNode> resolve(DefaultMutableTreeNode root, Result selected) {
         if (selected.ambiguous()) {
             return Optional.empty();
         }
@@ -162,7 +159,7 @@ final class ConnectionInventory {
         for (TreeNode item : candidate.node().getPath()) {
             if (item instanceof DefaultMutableTreeNode node && node.getUserObject() instanceof GroupNode group) {
                 groups.add(group.name());
-                ancestors.add(new GroupIdentity(candidate.key().sourceId(), group.id));
+                ancestors.add(new GroupIdentity(candidate.key().sourceId(), group.id()));
             }
         }
         String source = switch (candidate.key().sourceId()) {
@@ -170,8 +167,8 @@ final class ConnectionInventory {
             case "ssh-config" -> "OpenSSH startup snapshot";
             default -> candidate.key().sourceId();
         };
-        if (server.inventoryTarget != null) {
-            source = switch (server.inventoryTarget.state()) {
+        if (server.inventoryTarget() != null) {
+            source = switch (server.inventoryTarget().state()) {
                 case FRESH -> "File inventory";
                 case REFRESHING -> "File inventory · Refreshing";
                 case STALE, UNAVAILABLE -> "File inventory · Stale";

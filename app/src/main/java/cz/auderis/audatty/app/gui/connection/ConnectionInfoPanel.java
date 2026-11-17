@@ -1,4 +1,4 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.gui.GuiDefaults;
@@ -19,13 +19,13 @@ import java.awt.event.ActionEvent;
  */
 
 @Slf4j
-final class ConnectionInfoPanel extends JComponent {
+public final class ConnectionInfoPanel extends JComponent {
 
     private static final long serialVersionUID = 1L;
 
     private final transient SshConnectionParameters parameters;
 
-    ConnectionInfoPanel(SshConnectionParameters parameters) {
+    public ConnectionInfoPanel(SshConnectionParameters parameters) {
         this.parameters = parameters;
         log.debug("Connection info panel created host={} port={} username={} authentication={}",
                 parameters.host(),

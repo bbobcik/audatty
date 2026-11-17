@@ -1,7 +1,6 @@
-package cz.auderis.audatty.app;
+package cz.auderis.audatty.app.gui.connection;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
-
 import cz.auderis.audatty.settings.inventory.FileInventoryException;
 import cz.auderis.audatty.settings.inventory.FileInventoryReader;
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
@@ -36,10 +35,10 @@ import java.util.concurrent.ExecutionException;
 import java.util.function.BiPredicate;
 
 @Slf4j
-final class FileInventoryPanel {
+public final class FileInventoryPanel {
     private FileInventoryPanel() {}
 
-    static JPanel overview(FileInventorySources.View view, Action refresh, Action chooseFile) {
+    public static JPanel overview(FileInventorySources.View view, Action refresh, Action chooseFile) {
         var content = new JPanel(new MigLayout("insets 12, fillx", "[grow,fill]", ""));
         content.add(new JLabel("File inventory"), "wrap");
         content.add(details(view), "wrap");
@@ -48,7 +47,7 @@ final class FileInventoryPanel {
         return content;
     }
 
-    static void chooseFile(JFrame owner, String initialPath, BiPredicate<JDialog, Path> save) {
+    public static void chooseFile(JFrame owner, String initialPath, BiPredicate<JDialog, Path> save) {
         var dialog = new JDialog(owner, "Choose File Inventory", true);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         var form = new JPanel(new MigLayout("insets 10, fillx", "[0,grow,fill][]", ""));
@@ -135,7 +134,7 @@ final class FileInventoryPanel {
         dialog.setVisible(true);
     }
 
-    static JTextArea details(FileInventorySources.View view) {
+    public static JTextArea details(FileInventorySources.View view) {
         var lines = new ArrayList<String>();
         lines.add(switch (view.state()) {
             case FRESH -> "Current";

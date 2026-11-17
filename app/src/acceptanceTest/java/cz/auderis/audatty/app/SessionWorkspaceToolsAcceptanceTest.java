@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
@@ -399,9 +400,9 @@ class SessionWorkspaceToolsAcceptanceTest {
             var server = edt(() -> {
                 var root = (DefaultMutableTreeNode) app.factory.connectionTree.getModel().getRoot();
                 return java.util.Collections.list(root.depthFirstEnumeration()).stream()
-                        .map(DefaultMutableTreeNode.class::cast).map(DefaultMutableTreeNode::getUserObject)
-                        .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
-                        .filter(candidate -> candidate.importedHost != null).findFirst().orElseThrow();
+                                            .map(DefaultMutableTreeNode.class::cast).map(DefaultMutableTreeNode::getUserObject)
+                                            .filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
+                                            .filter(candidate -> candidate.importedHost() != null).findFirst().orElseThrow();
             });
             app.select(server);
             var editor = sequenceTab(app.frame);
@@ -413,7 +414,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             });
             click(editor, "Save Entry");
             await(() -> field(editor, JList.class).getModel().getSize() == 1);
-            assertThat(store.load().configurationTree().overlay("ssh-config", server.importedHost.pattern()).orElseThrow()
+            assertThat(store.load().configurationTree().overlay("ssh-config", server.importedHost().pattern()).orElseThrow()
                     .sequenceEntries()).singleElement().extracting(entry -> entry.text()).isEqualTo("printf overlay");
             assertThat(Files.readString(sshFile)).isEqualTo(sshConfig);
             SwingUtilities.invokeLater(() -> app.factory.openSession(app.frame, server));
