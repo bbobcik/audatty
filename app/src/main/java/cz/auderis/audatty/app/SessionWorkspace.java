@@ -217,24 +217,31 @@ final class SessionWorkspace {
             else active.retirementFailed = true;
             retirementEffects.retirementCompleted(active, failure);
         }));
-        try {
-            retirementEffects.withdraw(active);
-            retirementEffects.beforeRetirement(active);
-            CompletionStage<Void> closing;
-            try {
-                closing = retirementEffects.close(active);
-            } catch (RuntimeException failure) {
-                closing = CompletableFuture.failedFuture(failure);
-            }
-            retirementEffects.retirementStarted(active);
-            closing.whenComplete((_, failure) -> {
-                if (failure == null) cleanup.complete(null);
-                else cleanup.completeExceptionally(failure);
-            });
-        } catch (RuntimeException failure) {
-            cleanup.completeExceptionally(failure);
-        }
+        RuntimeException startupFailure = null;
+        try { retirementEffects.withdraw(active); }
+        catch (RuntimeException failure) { startupFailure = failure; }
+        try { retirementEffects.beforeRetirement(active); }
+        catch (RuntimeException failure) { startupFailure = combine(startupFailure, failure); }
+        CompletionStage<Void> closing;
+        try { closing = retirementEffects.close(active); }
+        catch (RuntimeException failure) { closing = CompletableFuture.failedFuture(failure); }
+        try { retirementEffects.retirementStarted(active); }
+        catch (RuntimeException failure) { startupFailure = combine(startupFailure, failure); }
+        var desktopFailure = startupFailure;
+        closing.whenComplete((_, failure) -> {
+            if (desktopFailure != null) {
+                if (failure != null && failure != desktopFailure) desktopFailure.addSuppressed(failure);
+                cleanup.completeExceptionally(desktopFailure);
+            } else if (failure != null) cleanup.completeExceptionally(failure);
+            else cleanup.complete(null);
+        });
         return cleanup;
+    }
+
+    private static RuntimeException combine(RuntimeException first, RuntimeException next) {
+        if (first == null) return next;
+        if (first != next) first.addSuppressed(next);
+        return first;
     }
 
     Optional<ActiveSessionNode> selectedSession() {
