@@ -31,6 +31,7 @@ record WorkspaceProfile(UUID id, String name, List<Slot> slots, List<Variant> ar
         arrangements = List.copyOf(arrangements);
         var ids = slots.stream().map(Slot::id).collect(java.util.stream.Collectors.toUnmodifiableSet());
         if (slots.isEmpty() || slots.size() > WorkspaceLayout.MAX_SLOTS || ids.size() != slots.size()
+                || slots.stream().map(slot -> slot.role().toLowerCase(java.util.Locale.ROOT)).distinct().count() != slots.size()
                 || arrangements.stream().map(Variant::setup).distinct().count() != arrangements.size()
                 || arrangements.stream().anyMatch(variant -> !ids.containsAll(variant.arrangement().slots().keySet()))
                 || fallback != null && !ids.containsAll(fallback.slots().keySet())

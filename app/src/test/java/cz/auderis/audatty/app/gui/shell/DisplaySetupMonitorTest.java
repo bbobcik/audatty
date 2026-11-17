@@ -15,13 +15,16 @@ class DisplaySetupMonitorTest {
         var undocked = new DisplaySetup(List.of(laptop));
         var docked = new DisplaySetup(List.of(laptop, external));
         var changes = new ArrayList<DisplaySetup>();
-        var monitor = new DisplaySetupMonitor(undocked, (previous, current) -> changes.add(current));
+        var recoveries = new ArrayList<DisplaySetup>();
+        var monitor = new DisplaySetupMonitor(undocked, (previous, current) -> changes.add(current),
+                () -> recoveries.add(undocked));
 
         assertThat(new DisplaySetup(List.of(external, laptop))).isEqualTo(docked);
         assertThat(monitor.observe(docked)).isFalse();
         assertThat(monitor.observe(null)).isFalse();
-        assertThat(monitor.observe(undocked)).isTrue();
+        assertThat(monitor.observe(undocked)).isFalse();
         assertThat(changes).isEmpty();
+        assertThat(recoveries).containsExactly(undocked);
         assertThat(monitor.observe(docked)).isFalse();
         assertThat(monitor.observe(docked)).isFalse();
         assertThat(changes).containsExactly(docked);

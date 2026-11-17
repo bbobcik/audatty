@@ -7,14 +7,20 @@ import java.util.function.BiConsumer;
 /** Accepts a new display setup after two consecutive samples. All operations run on the EDT. */
 public final class DisplaySetupMonitor {
     private final BiConsumer<DisplaySetup, DisplaySetup> changed;
+    private final Runnable returned;
     private final Timer timer;
     private DisplaySetup stable;
     private DisplaySetup candidate;
     private boolean unsettled;
 
     public DisplaySetupMonitor(DisplaySetup initial, BiConsumer<DisplaySetup, DisplaySetup> changed) {
+        this(initial, changed, () -> {});
+    }
+
+    public DisplaySetupMonitor(DisplaySetup initial, BiConsumer<DisplaySetup, DisplaySetup> changed, Runnable returned) {
         stable = initial;
         this.changed = changed;
+        this.returned = returned;
         timer = new Timer(250, null);
     }
 
@@ -44,9 +50,11 @@ public final class DisplaySetupMonitor {
             return false;
         }
         if (sample.equals(stable)) {
+            boolean recover = unsettled;
             candidate = null;
             unsettled = false;
-            return true;
+            if (recover) returned.run();
+            return !recover;
         }
         unsettled = true;
         if (sample.equals(candidate)) {
