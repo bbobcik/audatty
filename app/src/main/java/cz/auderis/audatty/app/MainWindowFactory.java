@@ -856,7 +856,7 @@ public final class MainWindowFactory {
                             if (dialog.isShowing()) dialog.sendFailed(problem.guidance());
                             return;
                         }
-                        if (target.liveCommunicationDialog != null) target.liveCommunicationDialog.dispose();
+                        target.disposeCommunicationDialog();
                         if (!dialog.isShowing()) return;
                         dialog.dispose();
                         if (terminalVisibleIn(owner, target)) focusTerminal(owner, target);
@@ -2878,9 +2878,7 @@ public final class MainWindowFactory {
         if (presentingSession == session) {
             PresentationWindow.stopPresenting();
         }
-        for (JDialog dialog : List.copyOf(session.dialogs)) {
-            dialog.dispose();
-        }
+        session.forEachDialog(JDialog::dispose);
     }
 
     private void sessionRetirementCompleted(ActiveSessionNode session, Throwable failure) {
@@ -3128,7 +3126,7 @@ public final class MainWindowFactory {
     private void showLiveCommunication(JFrame frame) {
         log.info("Live communication diagnostics requested");
         selectedSession().ifPresent(session -> {
-            LiveCommunicationDialog existingDialog = session.liveCommunicationDialog;
+            LiveCommunicationDialog existingDialog = session.communicationDialog();
             if (existingDialog != null && existingDialog.isDisplayable()) {
                 if (session.coordinator.isRawCaptureActive()) {
                     existingDialog.setFixedWidthFont(fixedWidthFont());
@@ -3136,7 +3134,7 @@ public final class MainWindowFactory {
                     existingDialog.requestFocus();
                     return;
                 }
-                session.liveCommunicationDialog = null;
+                session.clearCommunicationDialog(existingDialog);
                 existingDialog.dispose();
             }
             if (!session.coordinator.beginRawCapture()) {
@@ -3149,7 +3147,7 @@ public final class MainWindowFactory {
                     frame,
                     session.title,
                     captureBuffer, fixedWidthFont());
-            session.liveCommunicationDialog = dialog;
+            session.registerCommunicationDialog(dialog);
             dialog.addWindowListener(new WindowAdapter() {
 
                 /**
@@ -3157,8 +3155,7 @@ public final class MainWindowFactory {
                  */
                 @Override
                 public void windowClosed(WindowEvent event) {
-                    if (session.liveCommunicationDialog == dialog) {
-                        session.liveCommunicationDialog = null;
+                    if (session.clearCommunicationDialog(dialog)) {
                         session.coordinator.endRawCapture();
                     }
                 }
@@ -3378,21 +3375,21 @@ public final class MainWindowFactory {
     }
 
     private static void trackSessionDialog(ActiveSessionNode session, JDialog dialog) {
-        session.dialogs.add(dialog);
+        session.trackDialog(dialog);
         dialog.addWindowListener(new WindowAdapter() {
             @Override
             public void windowClosed(WindowEvent event) {
-                session.dialogs.remove(dialog);
+                session.untrackDialog(dialog);
             }
         });
     }
 
     private static void showSessionPrompt(ActiveSessionNode session, JDialog dialog) {
-        session.dialogs.add(dialog);
+        session.trackDialog(dialog);
         try {
             dialog.setVisible(true);
         } finally {
-            session.dialogs.remove(dialog);
+            session.untrackDialog(dialog);
             dialog.dispose();
         }
     }
@@ -3606,9 +3603,9 @@ public final class MainWindowFactory {
         session.view().refreshTools();
         if (commandEditorDialog != null) commandEditorDialog.refreshTarget();
         if (inputSequenceDialog != null) inputSequenceDialog.refreshTarget();
-        for (var dialog : session.dialogs) {
+        session.forEachDialog(dialog -> {
             if (dialog instanceof CommandEditorDialog editor && editor != commandEditorDialog) editor.refreshTarget();
-        }
+        });
     }
 
     private void installSessionTools(ActiveSessionNode session) {
@@ -4947,10 +4944,10 @@ public final class MainWindowFactory {
         review.addWindowListener(new java.awt.event.WindowAdapter() {
             @Override public void windowClosed(java.awt.event.WindowEvent event) {
                 mcpSessionRegistry.declineStagedCommand(proposal.proposalId());
-                session.get().dialogs.remove(review);
+                session.get().untrackDialog(review);
             }
         });
-        session.get().dialogs.add(review);
+        session.get().trackDialog(review);
         review.setFixedWidthFont(fixedWidthFont());
         review.replaceTextAndShow(request.command());
     }

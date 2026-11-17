@@ -95,7 +95,7 @@ final class SessionWorkspace {
 
     boolean canMove(ActiveSessionNode active) {
         return windowEffects.acceptsSessions() && contains(active)
-                && active.dialogs.stream().noneMatch(dialog -> dialog.isShowing() && dialog.isModal());
+                && !active.hasVisibleModalDialog();
     }
 
     boolean canDock(ActiveSessionNode active, Window window) {

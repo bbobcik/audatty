@@ -16,6 +16,7 @@ import javax.swing.JDialog;
 import java.util.HashSet;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
+import java.util.function.Consumer;
 
 /**
  * Provides active session node behavior for desktop application code.
@@ -36,7 +37,8 @@ final class ActiveSessionNode {
     ConnectionNodeKey sequenceProfile;
     CompletionStage<Void> retirement;
     boolean retirementFailed;
-    final Set<JDialog> dialogs = new HashSet<>();
+    @Getter(AccessLevel.NONE)
+    private final Set<JDialog> dialogs = new HashSet<>();
     CommandEditorDialog commandEditor;
     volatile String remoteTitle = "";
     ShellTimeout.Warning timeoutWarning;
@@ -44,7 +46,9 @@ final class ActiveSessionNode {
     boolean shellHeld;
     long armedTmuxPanes;
     String shellTimeoutDiagnostic = "";
-    LiveCommunicationDialog liveCommunicationDialog;
+    @Getter(AccessLevel.NONE)
+    @Setter(AccessLevel.NONE)
+    private LiveCommunicationDialog liveCommunicationDialog;
 
     ActiveSessionNode(String id, long ordinal, String title, String presentationTitle,
                       TerminalPanel terminalPanel, TerminalSessionCoordinator coordinator) {
@@ -120,5 +124,29 @@ final class ActiveSessionNode {
 
     boolean isRetiring() {
         return retirement != null;
+    }
+
+    void trackDialog(JDialog dialog) { dialogs.add(dialog); }
+
+    void untrackDialog(JDialog dialog) { dialogs.remove(dialog); }
+
+    void forEachDialog(Consumer<JDialog> action) { Set.copyOf(dialogs).forEach(action); }
+
+    boolean hasVisibleModalDialog() {
+        return dialogs.stream().anyMatch(dialog -> dialog.isShowing() && dialog.isModal());
+    }
+
+    void disposeCommunicationDialog() {
+        if (liveCommunicationDialog != null) liveCommunicationDialog.dispose();
+    }
+
+    LiveCommunicationDialog communicationDialog() { return liveCommunicationDialog; }
+
+    void registerCommunicationDialog(LiveCommunicationDialog dialog) { liveCommunicationDialog = dialog; }
+
+    boolean clearCommunicationDialog(LiveCommunicationDialog expected) {
+        if (liveCommunicationDialog != expected) return false;
+        liveCommunicationDialog = null;
+        return true;
     }
 }

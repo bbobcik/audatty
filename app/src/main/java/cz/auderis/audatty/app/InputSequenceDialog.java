@@ -197,8 +197,8 @@ final class InputSequenceDialog extends JDialog {
                 } else if (selected.entry().sensitive()) {
                     var failure = SavedSensitiveSequenceSend.send(this, vault, selected, current,
                             value -> session.coordinator.sendSensitiveText(value, enter, current));
-                    if (failure == null && session.liveCommunicationDialog != null) {
-                        session.liveCommunicationDialog.dispose();
+                    if (failure == null) {
+                        session.disposeCommunicationDialog();
                     } else if (failure != null && failure != SavedSensitiveSequenceSend.Failure.VAULT_NOT_UNLOCKED) {
                         ResizableOptionPane.showMessageDialog(this, failure.guidance(), "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                     }
@@ -223,8 +223,8 @@ final class InputSequenceDialog extends JDialog {
                         "Send sensitive input sequence", "INPUT_TARGET_CHANGED",
                         "Sensitive text was not sent. Check the session and selected sequence, then try again.");
                 ResizableOptionPane.showMessageDialog(this, message, "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
-            } else if (session.liveCommunicationDialog != null) {
-                session.liveCommunicationDialog.dispose();
+            } else {
+                session.disposeCommunicationDialog();
             }
         } finally {
             Arrays.fill(value, '\0');
