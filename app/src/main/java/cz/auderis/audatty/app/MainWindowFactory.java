@@ -365,9 +365,9 @@ public final class MainWindowFactory {
                 () -> statusBarPanel.setShutdownStatus("Closing Audatty…", null),
                 message -> statusBarPanel.setShutdownStatus(message, shutdown::request),
                 message -> statusBarPanel.setShutdownStatus(message, null));
-        mcpSessionLifecycleService.install(new SwingSessionLifecycleDelegate(this, frame));
         frame.setJMenuBar(menuBar(frame));
         frame.setContentPane(contentPane(frame));
+        mcpSessionLifecycleService.install(sessionLifecycleDelegate(frame));
         applyChrome(frame, settings.uiLayoutSettings().chromeVisibility());
         var timeoutWarningSound = new TimeoutWarningSound(ApplicationPaths.audattyHome());
         var shellTimeoutTimer = new Timer(250, event -> refreshShellTimeouts(timeoutWarningSound));
@@ -482,6 +482,13 @@ public final class MainWindowFactory {
 
     boolean acceptsSessionRequests() {
         return shutdown.acceptsSessions();
+    }
+
+    SwingSessionLifecycleDelegate sessionLifecycleDelegate(JFrame frame) {
+        return new SwingSessionLifecycleDelegate(sessionWorkspace, this::acceptsSessionRequests,
+                (profileId, permitted) -> findServerById(profileId)
+                        .ifPresent(server -> openSession(frame, server, permitted, false)),
+                this::reconnectSession, this::refreshActionState);
     }
 
     /**

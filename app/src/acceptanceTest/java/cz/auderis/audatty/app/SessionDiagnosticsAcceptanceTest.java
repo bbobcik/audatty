@@ -76,7 +76,7 @@ class SessionDiagnosticsAcceptanceTest {
                 first.terminalPanel.requestFocusInWindow();
             });
             await(() -> KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner() == first.terminalPanel);
-            edt(() -> new SwingSessionLifecycleDelegate(app.factory, app.frame)
+            edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
                     .run(AppMcpSessionLifecycleService.Action.OPEN, "gateway", "", () -> true));
             var notification = app.dialog("Gateway #2 · Network Failure");
             assertThat(edt(() -> children(notification).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)

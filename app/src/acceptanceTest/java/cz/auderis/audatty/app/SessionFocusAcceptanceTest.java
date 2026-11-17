@@ -186,7 +186,7 @@ class SessionFocusAcceptanceTest {
             edt(() -> {
                 app.frame.toFront();
                 app.factory.connectionTree.requestFocusInWindow();
-                var lifecycle = new SwingSessionLifecycleDelegate(app.factory, app.frame);
+                var lifecycle = app.factory.sessionLifecycleDelegate(app.frame);
                 lifecycle.run(AppMcpSessionLifecycleService.Action.OPEN, "staging", "", () -> true);
             });
             await(() -> focusOwner() == app.factory.connectionTree);
@@ -195,7 +195,7 @@ class SessionFocusAcceptanceTest {
             var second = edt(() -> ready(app).getLast());
             assertThat(edt(() -> first.view().isShowing())).isTrue();
             assertThat(edt(SessionFocusAcceptanceTest::focusOwner)).isSameAs(app.factory.connectionTree);
-            edt(() -> new SwingSessionLifecycleDelegate(app.factory, app.frame)
+            edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
                     .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id, () -> true));
             assertThat(edt(() -> second.view().isShowing())).isTrue();
             assertThat(edt(SessionFocusAcceptanceTest::focusOwner)).isSameAs(app.factory.connectionTree);
@@ -210,7 +210,7 @@ class SessionFocusAcceptanceTest {
             app.open("gateway");
             await(() -> ready(app).size() == 1);
             var first = edt(() -> ready(app).getFirst());
-            edt(() -> new SwingSessionLifecycleDelegate(app.factory, app.frame)
+            edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
                     .run(AppMcpSessionLifecycleService.Action.OPEN, "staging", "", () -> true));
             await(() -> ready(app).size() == 2);
             var second = edt(() -> ready(app).getLast());
@@ -219,7 +219,7 @@ class SessionFocusAcceptanceTest {
                 app.factory.activateSession(first, true);
             });
             await(() -> !app.factory.connectionTree.isShowing() && focusOwner() == first.terminalPanel);
-            edt(() -> new SwingSessionLifecycleDelegate(app.factory, app.frame)
+            edt(() -> app.factory.sessionLifecycleDelegate(app.frame)
                     .run(AppMcpSessionLifecycleService.Action.SELECT, "", second.id, () -> true));
             await(() -> second.view().isShowing()
                     && focusOwner() instanceof cz.auderis.audatty.app.gui.shell.WorkspacePanel);

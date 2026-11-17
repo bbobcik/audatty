@@ -19,6 +19,47 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionWorkspaceTest {
     @Test
+    void lifecycleDelegateRechecksAdmissionAndForwardsTheLivePermit() throws Exception {
+        var accepted = new AtomicBoolean(true);
+        var permit = new AtomicBoolean(false);
+        var opened = new AtomicReference<String>();
+        var reconnected = new AtomicReference<ActiveSessionNode>();
+        var forwarded = new AtomicReference<java.util.function.BooleanSupplier>();
+        var refreshes = new AtomicInteger();
+        var target = session(1);
+        var workspace = new SessionWorkspace(new WorkspacePanel(), new SessionWorkspace.RetirementEffects() {
+            @Override public void withdraw(ActiveSessionNode session) { }
+            @Override public void beforeRetirement(ActiveSessionNode session) { }
+            @Override public CompletionStage<Void> close(ActiveSessionNode session) { return new CompletableFuture<>(); }
+            @Override public void retirementStarted(ActiveSessionNode session) { }
+            @Override public void retirementCompleted(ActiveSessionNode session, Throwable failure) { }
+        });
+        var delegate = new SwingSessionLifecycleDelegate(workspace, accepted::get,
+                (id, guard) -> { opened.set(id); forwarded.set(guard); },
+                (node, guard) -> { reconnected.set(node); forwarded.set(guard); }, refreshes::incrementAndGet);
+        java.util.function.BooleanSupplier guard = permit::get;
+        SwingUtilities.invokeAndWait(() -> {
+            workspace.register(target);
+            delegate.run(AppMcpSessionLifecycleService.Action.OPEN, "gateway", "", guard);
+            assertThat(opened.get()).isNull();
+            permit.set(true);
+            accepted.set(false);
+            delegate.run(AppMcpSessionLifecycleService.Action.OPEN, "gateway", "", guard);
+            assertThat(opened.get()).isNull();
+            accepted.set(true);
+            delegate.run(AppMcpSessionLifecycleService.Action.OPEN, "gateway", "", guard);
+            assertThat(opened.get()).isEqualTo("gateway");
+            assertThat(forwarded.get()).isSameAs(guard);
+            delegate.run(AppMcpSessionLifecycleService.Action.RECONNECT, "", target.id, guard);
+            assertThat(reconnected.get()).isSameAs(target);
+            assertThat(forwarded.get()).isSameAs(guard);
+            delegate.run(AppMcpSessionLifecycleService.Action.CLOSE, "", target.id, guard);
+            assertThat(workspace.findSession(target.id)).isEmpty();
+            assertThat(refreshes).hasValue(1);
+        });
+    }
+
+    @Test
     void activationChecksLivenessAndEditorBeforeMountingWithoutFocus() throws Exception {
         var allow = new AtomicBoolean(false);
         var commits = new AtomicInteger();
