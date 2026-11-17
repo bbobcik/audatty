@@ -14,12 +14,15 @@ import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * Apache MINA backed SFTP transfer service.
@@ -30,6 +33,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     private final ApacheMinaSshConnectionSetup connections;
     private final SftpTransferEngine transferEngine;
     private final SftpCopyPlanner copyPlanner;
+    private final SftpCopyEngine copyEngine;
     private final ExecutorService transferExecutor;
     private final Set<SftpTransferTask> active = new HashSet<>();
     private final CompletableFuture<Void> closed = new CompletableFuture<>();
@@ -43,6 +47,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         this.connections = new ApacheMinaSshConnectionSetup(clientFactory, hostKeyPolicy);
         this.transferEngine = new SftpTransferEngine();
         this.copyPlanner = new SftpCopyPlanner(this::openCopyFiles);
+        this.copyEngine = new SftpCopyEngine(this::openCopyFiles);
         this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
                                                                          .name("audatty-sftp-", 0)
                                                                          .factory());
@@ -78,6 +83,26 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     @Override
     public SftpCopyPlan prepareRetry(SftpCopyPlan plan, Set<Integer> incompleteIds) throws IOException {
         return readTracked(() -> copyPlanner.prepareRetry(plan, incompleteIds));
+    }
+
+    @Override
+    public synchronized SftpCopyJob startCopy(SftpCopyPlan plan, Map<Integer, SftpCopyJob.Approval> approvals,
+                                             BooleanSupplier endpointsCurrent, Consumer<SftpCopyJob.Progress> progress) {
+        if (closing) throw new RejectedExecutionException("SFTP service is closing");
+        var choices = Map.copyOf(approvals);
+        var task = new SftpTransferTask();
+        var result = new CompletableFuture<SftpCopyJob.Result>();
+        active.add(task);
+        transferExecutor.execute(() -> {
+            try {
+                result.complete(copyEngine.copy(plan, choices, endpointsCurrent, task, progress));
+            } catch (RuntimeException failure) {
+                result.completeExceptionally(failure);
+            } finally {
+                finished(task);
+            }
+        });
+        return new SftpCopyJob(task, result);
     }
 
     private SftpFileSystem openCopyFiles(SftpEndpoint endpoint) throws IOException {

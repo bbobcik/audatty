@@ -60,14 +60,20 @@ final class StagedSftpDownload implements AutoCloseable {
         }
     }
 
+    Path path() { return staging; }
+
     void publish(SftpTransferTask task) throws IOException {
+        publish(task::beginCommit);
+    }
+
+    void publish(Runnable commit) throws IOException {
         if (destination.overwrite()) {
             destination.verifyTarget();
         } else {
             destination.verifyDirectory();
         }
         verifyOwnedStaging();
-        task.beginCommit();
+        commit.run();
         try {
             if (destination.overwrite()) {
                 if (secureDirectory == null) {

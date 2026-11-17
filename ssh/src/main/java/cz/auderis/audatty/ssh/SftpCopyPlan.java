@@ -6,7 +6,7 @@ import java.util.List;
 
 /** The observed source and destination paths for a reviewed copy. */
 public record SftpCopyPlan(SftpLocation sourceDirectory, SftpLocation destinationDirectory, List<Item> items,
-                           AccessPolicy destinationAccess) {
+                           AccessPolicy destinationAccess, Version sourceRoot, Version destinationRoot) {
     public SftpCopyPlan {
         items = List.copyOf(items);
     }

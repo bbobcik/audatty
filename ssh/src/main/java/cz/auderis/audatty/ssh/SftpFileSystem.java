@@ -37,6 +37,8 @@ interface SftpFileSystem extends AutoCloseable {
     void checkDirectory(String directory) throws IOException;
     AccessPolicy accessPolicy(String directory) throws IOException;
     boolean sameNamespace(SftpFileSystem other);
+    void createDirectory(String path) throws IOException;
+    SftpStagedFile stage(String target, boolean replace) throws IOException;
 
     default boolean sameFile(String first, String second) throws IOException { return false; }
 
@@ -123,6 +125,16 @@ interface SftpFileSystem extends AutoCloseable {
             return store.supportsFileAttributeView(AclFileAttributeView.class) ? AccessPolicy.ACL : AccessPolicy.VOLUME;
         }
 
+        @Override public void createDirectory(String path) throws IOException {
+            checkDirectory(parent(path));
+            Files.createDirectory(Path.of(path));
+        }
+
+        @Override public SftpStagedFile stage(String target, boolean replace) throws IOException {
+            checkDirectory(parent(target));
+            return new SftpStagedFile.Local(this, target, replace);
+        }
+
         @Override public boolean sameNamespace(SftpFileSystem other) { return other instanceof Local; }
 
         @Override public boolean sameFile(String first, String second) throws IOException {
@@ -168,7 +180,7 @@ interface SftpFileSystem extends AutoCloseable {
                 String owner = ids ? Integer.toUnsignedString(attrs.getUserId()) : names ? attrs.getOwner() : null;
                 String group = ids ? Integer.toUnsignedString(attrs.getGroupId()) : names ? attrs.getGroup() : null;
                 return new Version(entry.kind(), entry.size(), entry.modifiedTime(), null,
-                        new Access(entry.permissions(), owner, group, attrs.getAcl()));
+                        new Access(entry.permissions(), owner, group, flags.contains(SftpClient.Attribute.Acl) ? attrs.getAcl() : null));
             } catch (SftpException failure) {
                 if (failure.getStatus() == SftpConstants.SSH_FX_NO_SUCH_FILE
                         || failure.getStatus() == SftpConstants.SSH_FX_NO_SUCH_PATH) return null;
@@ -204,6 +216,16 @@ interface SftpFileSystem extends AutoCloseable {
         }
 
         @Override public AccessPolicy accessPolicy(String directory) { return AccessPolicy.POSIX; }
+
+        @Override public void createDirectory(String path) throws IOException {
+            checkDirectory(parent(path));
+            client.mkdir(path);
+        }
+
+        @Override public SftpStagedFile stage(String target, boolean replace) throws IOException {
+            checkDirectory(parent(target));
+            return new SftpStagedFile.Remote(this, target, replace);
+        }
 
         @Override public boolean sameNamespace(SftpFileSystem other) {
             if (!(other instanceof Remote remote)) return false;

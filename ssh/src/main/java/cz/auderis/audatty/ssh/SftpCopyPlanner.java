@@ -46,7 +46,8 @@ final class SftpCopyPlanner {
                     }
                 }
             }
-            return new SftpCopyPlan(source, destination, items, to.accessPolicy(destination.path()));
+            return new SftpCopyPlan(source, destination, items, to.accessPolicy(destination.path()),
+                    from.stat(source.path()), to.stat(destination.path()));
         }
     }
 
@@ -78,7 +79,8 @@ final class SftpCopyPlanner {
                 }
                 items.add(item);
             }
-            return new SftpCopyPlan(plan.sourceDirectory(), plan.destinationDirectory(), items, plan.destinationAccess());
+            return new SftpCopyPlan(plan.sourceDirectory(), plan.destinationDirectory(), items, plan.destinationAccess(),
+                    from.stat(plan.sourceDirectory().path()), to.stat(plan.destinationDirectory().path()));
         }
     }
 

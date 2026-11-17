@@ -40,6 +40,39 @@ class ApacheMinaSftpTransferServiceTest {
     @TempDir
     Path tempDir;
 
+
+    @Test
+    void publishesWholeFilesInAllEndpointDirections() throws Exception {
+        try (var alpha = new Fixture(); var beta = new Fixture(Files.createDirectory(tempDir.resolve("second")))) {
+            var local = new SftpLocation(new SftpEndpoint.Local(), alpha.localDirectory.toRealPath().toString());
+            var source = new SftpLocation(new SftpEndpoint.Remote(alpha.parameters), "/");
+            var destination = new SftpLocation(new SftpEndpoint.Remote(beta.parameters), "/");
+            Files.createDirectories(alpha.remoteDirectory.resolve("config/empty"));
+            Files.writeString(alpha.remoteDirectory.resolve("config/from-alpha.conf"), "alpha bytes");
+            Files.writeString(beta.remoteDirectory.resolve("from-beta.conf"), "beta bytes");
+            Files.writeString(alpha.localDirectory.resolve("from-local.conf"), "local bytes");
+
+            copy(alpha.service, source, destination, "config");
+            assertThat(beta.remoteDirectory.resolve("config/from-alpha.conf")).hasContent("alpha bytes");
+            assertThat(beta.remoteDirectory.resolve("config/empty")).isDirectory();
+            copy(alpha.service, destination, source, "from-beta.conf");
+            assertThat(alpha.remoteDirectory.resolve("from-beta.conf")).hasContent("beta bytes");
+            copy(alpha.service, destination, local, "from-beta.conf");
+            assertThat(alpha.localDirectory.resolve("from-beta.conf")).hasContent("beta bytes");
+            copy(alpha.service, local, destination, "from-local.conf");
+            assertThat(beta.remoteDirectory.resolve("from-local.conf")).hasContent("local bytes");
+        }
+    }
+
+    private static void copy(SftpTransferService service, SftpLocation from, SftpLocation to, String name)
+            throws Exception {
+        var selected = service.listDirectory(from).entries().stream().filter(entry -> entry.name().equals(name)).toList();
+        assertThat(selected).hasSize(1);
+        var plan = service.prepareCopy(from, selected, to);
+        assertThat(service.startCopy(plan, java.util.Map.of(), () -> true, ignored -> {}).result()
+                .toCompletableFuture().get(10, SECONDS).items())
+                .allMatch(item -> item.status() == SftpCopyJob.Status.COPIED);
+    }
     @Test
     void downloadsFromPinnedLoopbackServerAndClosesTheService() throws Exception {
         try (var fixture = new Fixture()) {
@@ -131,13 +164,19 @@ class ApacheMinaSftpTransferServiceTest {
     }
 
     private class Fixture implements AutoCloseable {
-        private final Path localDirectory = Files.createDirectory(tempDir.resolve("local"));
-        private final Path remoteDirectory = Files.createDirectory(tempDir.resolve("remote"));
+        private final Path localDirectory;
+        private final Path remoteDirectory;
         private final SshServer server = SshServer.setUpDefaultServer();
         private final ApacheMinaSftpTransferService service;
         private final SshConnectionParameters parameters;
 
         Fixture() throws Exception {
+            this(tempDir);
+        }
+
+        Fixture(Path root) throws Exception {
+            localDirectory = Files.createDirectory(root.resolve("local"));
+            remoteDirectory = Files.createDirectory(root.resolve("remote"));
             Files.writeString(remoteDirectory.resolve(NAME), PAYLOAD);
             KeyPairGenerator keyGenerator = KeyPairGenerator.getInstance("RSA");
             keyGenerator.initialize(2048);
@@ -147,7 +186,11 @@ class ApacheMinaSftpTransferServiceTest {
             server.setKeyPairProvider(KeyPairProvider.wrap(key));
             server.setPasswordAuthenticator((user, password, _) -> USER.equals(user) && PASSWORD.equals(password));
             server.setFileSystemFactory(new VirtualFileSystemFactory(remoteDirectory));
-            server.setSubsystemFactories(List.of(new SftpSubsystemFactory.Builder().build()));
+            var subsystem = new SftpSubsystemFactory.Builder().build();
+            if (!Files.getFileStore(remoteDirectory).supportsFileAttributeView("posix")) {
+                subsystem.setFileSystemAccessor(new ModeReportingAccessor());
+            }
+            server.setSubsystemFactories(List.of(subsystem));
             server.start();
             try {
                 var pins = new FileKnownHostsStore(tempDir.resolve("known-hosts"));
@@ -190,6 +233,30 @@ class ApacheMinaSftpTransferServiceTest {
             } catch (ExecutionException | TimeoutException failure) {
                 throw new IOException("Could not close fixture", failure);
             }
+        }
+    }
+
+    /** Model a POSIX-mode server on hosts where the test directory has only Windows ACLs. */
+    private static final class ModeReportingAccessor implements org.apache.sshd.sftp.server.SftpFileSystemAccessor {
+        private final java.util.Map<Path, java.util.Set<java.nio.file.attribute.PosixFilePermission>> permissions =
+                new java.util.concurrent.ConcurrentHashMap<>();
+
+        @Override
+        public void setFilePermissions(org.apache.sshd.sftp.server.SftpSubsystemProxy subsystem, Path path,
+                                       java.util.Set<java.nio.file.attribute.PosixFilePermission> mode,
+                                       java.nio.file.LinkOption... options) {
+            permissions.put(path.toAbsolutePath(), java.util.Set.copyOf(mode));
+        }
+
+        @Override
+        public java.util.Map<String, ?> readFileAttributes(org.apache.sshd.sftp.server.SftpSubsystemProxy subsystem,
+                                                           Path path, String requested, java.nio.file.LinkOption... options)
+                throws IOException {
+            var mode = permissions.get(path.toAbsolutePath());
+            var attributes = new java.util.HashMap<String, Object>(org.apache.sshd.sftp.server.SftpFileSystemAccessor.super
+                    .readFileAttributes(subsystem, path, requested, options));
+            if (mode != null) attributes.put("permissions", mode);
+            return attributes;
         }
     }
 

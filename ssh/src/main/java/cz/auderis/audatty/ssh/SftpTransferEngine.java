@@ -6,6 +6,7 @@ import java.io.OutputStream;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.function.LongConsumer;
 
 /** Transfers bytes between the SSH transport adapter and local files. */
 final class SftpTransferEngine {
@@ -50,9 +51,15 @@ final class SftpTransferEngine {
 
     private long copy(InputStream input, OutputStream output, long totalBytes, SftpTransferTask task,
                       SftpTransferListener listener) throws IOException {
+        return copyBytes(input, output, task,
+                bytes -> listener.onProgress(new SftpTransferProgress(bytes, totalBytes, false)));
+    }
+
+    static long copyBytes(InputStream input, OutputStream output, SftpTransferTask task, LongConsumer progress)
+            throws IOException {
         byte[] buffer = new byte[BUFFER_SIZE];
         long transferred = 0;
-        listener.onProgress(new SftpTransferProgress(0, totalBytes, false));
+        progress.accept(0);
         task.checkCancelled();
         for (int read; (read = task.interruptible(() -> input.read(buffer))) >= 0; ) {
             int count = read;
@@ -61,7 +68,7 @@ final class SftpTransferEngine {
                 return null;
             });
             transferred += read;
-            listener.onProgress(new SftpTransferProgress(transferred, totalBytes, false));
+            progress.accept(transferred);
             task.checkCancelled();
         }
         task.checkCancelled();

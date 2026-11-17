@@ -3,8 +3,11 @@ package cz.auderis.audatty.ssh;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
 
 /**
  * SFTP browsing and transfer entry point.
@@ -40,6 +43,11 @@ public interface SftpTransferService {
 
     default SftpCopyPlan prepareRetry(SftpCopyPlan plan, Set<Integer> incompleteIds) throws IOException {
         throw new IOException("Copy retry is unavailable");
+    }
+
+    default SftpCopyJob startCopy(SftpCopyPlan plan, Map<Integer, SftpCopyJob.Approval> approvals,
+                                 BooleanSupplier endpointsCurrent, Consumer<SftpCopyJob.Progress> progress) {
+        throw new UnsupportedOperationException("Copy execution is unavailable");
     }
 
     /** Stages bytes inside an existing directory and publishes them for a validated filename. */
