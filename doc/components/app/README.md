@@ -28,7 +28,7 @@ This package assembles the Swing desktop and coordinates application workflows a
 ## Invariants
 
 - [`AudattyCommand.call`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyCommand.java#L44) accepts at most one launch operation and holds the exclusive profile lock through the selected operation.
-- [`AudattyLauncher.launch`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyLauncher.java#L35) requires the Swing event dispatch thread, and [`SessionWorkspace.commitSession`](../../../app/src/main/java/cz/auderis/audatty/app/SessionWorkspace.java) stores deliberate session selection independently of the mounted main-window view.
+- [`AudattyLauncher.launch`](../../../app/src/main/java/cz/auderis/audatty/app/AudattyLauncher.java#L35) requires the Swing event dispatch thread, and [`SessionWorkspace.commitSelection`](../../../app/src/main/java/cz/auderis/audatty/app/SessionWorkspace.java) stores deliberate session selection independently of the mounted main-window view.
 - [`SessionWorkspace.activate`](../../../app/src/main/java/cz/auderis/audatty/app/SessionWorkspace.java) guards dirty editors through the desktop wiring, and [`SwingSessionLifecycleDelegate.run`](../../../app/src/main/java/cz/auderis/audatty/app/SwingSessionLifecycleDelegate.java#L17) selects a terminal with keyboard activation disabled.
 - [`MainWindowFactory.reviewConnection`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L4023) requires a unique source-qualified target and rechecks the reviewed destination and inventory admission after confirmation.
 - [`MainWindowFactory.reviewSavedWorkspace`](../../../app/src/main/java/cz/auderis/audatty/app/MainWindowFactory.java#L4297) sends each saved connection through the same individual review workflow.

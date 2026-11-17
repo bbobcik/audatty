@@ -517,7 +517,8 @@ public final class MainWindowFactory {
             @Override public boolean hasRow(ActiveSessionNode session) { return findNode(session) != null; }
             @Override public void prepareMount(ActiveSessionNode session, boolean focus) { prepareDockedSession(session, focus); }
             @Override public void mounted(ActiveSessionNode session) { updateStatus(session); }
-            @Override public void commit(ActiveSessionNode session) { commitSessionActivation(session); }
+            @Override public void reveal(ActiveSessionNode session) { revealSessionActivation(session); }
+            @Override public void publish(ActiveSessionNode session) { publishSessionSelection(session); }
             @Override public void focus(ActiveSessionNode session, Window owner) { focusTerminal(owner == null ? windowFor(session) : owner, session); }
             @Override public void refresh() { refreshActionState(); }
             @Override public void exitFullScreen(ActiveSessionNode session) { terminalFullScreen.exitFor(session.terminalPanel); }
@@ -1462,7 +1463,7 @@ public final class MainWindowFactory {
         if (selected != sessionWorkspace.owner()) terminalFullScreen.exitFrom(frame);
         sessionWorkspace.owner(selected);
         if (terminalFindDialog != null && selected != searchSession) closeFindDialog();
-        if (!(selected instanceof ActiveSessionNode)) publishSessionSelection(null);
+        if (!(selected instanceof ActiveSessionNode)) sessionWorkspace.publishSelection(null);
         if (selected instanceof GroupNode groupNode) {
             log.debug("Connection tree selection changed nodeType=group name={} id={}", groupNode.name(), groupNode.id);
             if (groupNode.sourceType == ConfigurationSourceType.FILE_INVENTORY) {
@@ -1516,7 +1517,7 @@ public final class MainWindowFactory {
         if (searchSession != session && searchSession != null && windowFor(searchSession) == mainFrame) closeFindDialog();
     }
 
-    private void commitSessionActivation(ActiveSessionNode session) {
+    private void revealSessionActivation(ActiveSessionNode session) {
         var node = findNode(session);
         checkingEditorNavigation = true;
         try {
@@ -1524,7 +1525,6 @@ public final class MainWindowFactory {
         } finally {
             checkingEditorNavigation = false;
         }
-        publishSessionSelection(session);
     }
 
     private void focusTerminal(Window owner, ActiveSessionNode session) {
@@ -1540,7 +1540,6 @@ public final class MainWindowFactory {
     }
 
     private void publishSessionSelection(ActiveSessionNode session) {
-        sessionWorkspace.commitSession(session);
         String sessionId = session == null ? "" : session.id;
         mcpSessionRegistry.select(sessionId);
         recordSelectedSession(sessionId);
@@ -2371,7 +2370,7 @@ public final class MainWindowFactory {
             @Override public void mousePressed(java.awt.event.MouseEvent event) {
                 if (SwingUtilities.isLeftMouseButton(event) && sessionNode.terminalPanel.isShowing()
                         && sessionWorkspace.contains(sessionNode) && sessionWorkspace.committedSession().orElse(null) != sessionNode) {
-                    commitSessionActivation(sessionNode);
+                    sessionWorkspace.commitSelection(sessionNode);
                     refreshActionState();
                 }
             }
@@ -2795,14 +2794,14 @@ public final class MainWindowFactory {
         if (sessionWorkspace.owner() == session) {
             sessionWorkspace.clear();
             sessionWorkspace.owner(null);
-            publishSessionSelection(null);
+            sessionWorkspace.publishSelection(null);
             if (shutdown.acceptsSessions()) {
                 var frame = (JFrame) SwingUtilities.getWindowAncestor(workspacePanel);
                 selectApplicationRoot();
                 showSelectedNode(frame);
             }
         } else if (committed) {
-            publishSessionSelection(selectedSession().orElse(null));
+            sessionWorkspace.publishSelection(selectedSession().orElse(null));
         }
         if (searchSession == session) {
             closeFindDialog();

@@ -23,6 +23,8 @@ class SessionWorkspaceTest {
         var allow = new AtomicBoolean(false);
         var commits = new AtomicInteger();
         var focuses = new AtomicInteger();
+        var currentWorkspace = new AtomicReference<SessionWorkspace>();
+        var events = new ArrayList<String>();
         var effects = new SessionWorkspace.WindowEffects() {
             @Override public boolean acceptsSessions() { return true; }
             @Override public boolean canActivateDocked(boolean focus) { return allow.get(); }
@@ -30,7 +32,12 @@ class SessionWorkspaceTest {
             @Override public boolean hasRow(ActiveSessionNode session) { return true; }
             @Override public void prepareMount(ActiveSessionNode session, boolean focus) { }
             @Override public void mounted(ActiveSessionNode session) { }
-            @Override public void commit(ActiveSessionNode session) { commits.incrementAndGet(); }
+            @Override public void reveal(ActiveSessionNode session) { events.add("reveal"); }
+            @Override public void publish(ActiveSessionNode session) {
+                assertThat(currentWorkspace.get().committedSession()).containsSame(session);
+                events.add("publish");
+                commits.incrementAndGet();
+            }
             @Override public void focus(ActiveSessionNode session, java.awt.Window owner) { focuses.incrementAndGet(); }
             @Override public void refresh() { }
             @Override public void exitFullScreen(ActiveSessionNode session) { }
@@ -41,6 +48,7 @@ class SessionWorkspaceTest {
         };
         SwingUtilities.invokeAndWait(() -> {
             var workspace = new SessionWorkspace(new WorkspacePanel(), null, effects);
+            currentWorkspace.set(workspace);
             var target = session(1);
             assertThat(workspace.activate(target, false)).isFalse();
             workspace.register(target);
@@ -49,8 +57,10 @@ class SessionWorkspaceTest {
             allow.set(true);
             assertThat(workspace.activate(target, false)).isTrue();
             assertThat(workspace.selectedSession()).containsSame(target);
+            assertThat(workspace.committedSession()).containsSame(target);
             assertThat(commits).hasValue(1);
             assertThat(focuses).hasValue(0);
+            assertThat(events).containsExactly("reveal", "publish");
         });
     }
 

@@ -59,7 +59,8 @@ final class SessionWorkspace {
         boolean hasRow(ActiveSessionNode session);
         void prepareMount(ActiveSessionNode session, boolean requestKeyboardFocus);
         void mounted(ActiveSessionNode session);
-        void commit(ActiveSessionNode session);
+        void reveal(ActiveSessionNode session);
+        void publish(ActiveSessionNode session);
         void focus(ActiveSessionNode session, Window owner);
         void refresh();
         void exitFullScreen(ActiveSessionNode session);
@@ -79,7 +80,7 @@ final class SessionWorkspace {
             if (!windowEffects.hasRow(active) || !contains(active)) return false;
             mount(active, requestKeyboardFocus);
         }
-        windowEffects.commit(active);
+        commitSelection(active);
         if (requestKeyboardFocus) windowEffects.focus(active, null);
         windowEffects.refresh();
         return true;
@@ -130,7 +131,7 @@ final class SessionWorkspace {
             return false;
         }
         if (requestKeyboardFocus) {
-            windowEffects.commit(active);
+            commitSelection(active);
             windowEffects.focus(active, window);
         }
         windowEffects.refresh();
@@ -257,6 +258,16 @@ final class SessionWorkspace {
 
     void commitSession(ActiveSessionNode active) {
         committed = active;
+    }
+
+    void commitSelection(ActiveSessionNode active) {
+        windowEffects.reveal(active);
+        publishSelection(active);
+    }
+
+    void publishSelection(ActiveSessionNode active) {
+        commitSession(active);
+        windowEffects.publish(active);
     }
 
     Optional<DetachedSessionWindow> detachedWindow(ActiveSessionNode active) {
