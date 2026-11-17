@@ -23,6 +23,10 @@ public interface SshShellSession extends Closeable {
         return SshTmuxTimeout.Response.unavailable();
     }
 
+    default SshSudoCompanion openSudoCompanion(SshSudoCompanion.Activation activation) throws IOException {
+        throw new IOException("Desktop sudo is unavailable for this connection");
+    }
+
     void write(byte[] bytes) throws IOException;
 
     void resize(TerminalSize size) throws IOException;

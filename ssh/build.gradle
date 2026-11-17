@@ -70,3 +70,13 @@ tasks.register('devJobIntegrationTest', Test) {
     filter { includeTestsMatching '*SshDevJobIntegrationTest' }
     addTestListener(new RequiredCases(1))
 }
+
+tasks.register('sudoCompanionIntegrationTest', Test) {
+    description = 'Qualifies connection-bound sudo with disposable OpenSSH and PAM.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    filter { includeTestsMatching '*SshSudoCompanionIT' }
+    addTestListener(new RequiredCases(2))
+}

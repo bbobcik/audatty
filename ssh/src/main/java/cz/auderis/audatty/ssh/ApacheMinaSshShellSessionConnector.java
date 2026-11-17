@@ -330,6 +330,14 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         }
 
         @Override
+        public SshSudoCompanion openSudoCompanion(SshSudoCompanion.Activation activation) throws IOException {
+            if (closed.get() || transport.binding() == null) {
+                throw new IOException("Desktop sudo requires a live verified SSH connection");
+            }
+            return SshSudoCompanion.open(transport.session(), activation);
+        }
+
+        @Override
         public void write(byte[] bytes) throws IOException {
             log.trace("Writing {} byte(s) to SSH shell channel", bytes.length);
             OutputStream input = channel.getInvertedIn();
