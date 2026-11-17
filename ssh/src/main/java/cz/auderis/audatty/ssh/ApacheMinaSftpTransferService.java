@@ -136,7 +136,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
             for (SftpClient.DirEntry entry : connected.channel().readDir(directory)) {
                 String name = entry.getFilename();
                 if (".".equals(name) || "..".equals(name)) continue;
-                entries.add(fileEntry(name, childPath(directory, name), entry.getAttributes()));
+                entries.add(fileEntry(name, childPath(directory, name), entry.getAttributes(), connected.binding().account()));
             }
             entries.sort(SftpFileEntry.DIRECTORY_ORDER);
             return new DirectoryListing(new SftpLocation(requested.endpoint(), directory), entries);
@@ -144,13 +144,19 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     }
 
     static SftpFileEntry fileEntry(String name, String path, SftpClient.Attributes attrs) {
+        return fileEntry(name, path, attrs, null);
+    }
+
+    private static SftpFileEntry fileEntry(String name, String path, SftpClient.Attributes attrs, String account) {
         var kind = attrs.isDirectory() ? SftpFileEntry.Kind.DIRECTORY
                 : attrs.isSymbolicLink() ? SftpFileEntry.Kind.SYMLINK
                 : attrs.isRegularFile() ? SftpFileEntry.Kind.REGULAR : SftpFileEntry.Kind.OTHER;
+        Integer permissions = attrs.getFlags().contains(SftpClient.Attribute.Perms) ? attrs.getPermissions() & 07777 : null;
+        boolean ownerMatches = account != null && attrs.getFlags().contains(SftpClient.Attribute.OwnerGroup)
+                && account.equals(attrs.getOwner());
         return new SftpFileEntry(name, path, kind,
                 attrs.getFlags().contains(SftpClient.Attribute.Size) ? attrs.getSize() : -1,
-                modifiedTime(attrs),
-                attrs.getFlags().contains(SftpClient.Attribute.Perms) ? attrs.getPermissions() & 07777 : null);
+                modifiedTime(attrs), permissions, SftpFileEntry.modeDeniesRead(kind, permissions, ownerMatches));
     }
 
     /**

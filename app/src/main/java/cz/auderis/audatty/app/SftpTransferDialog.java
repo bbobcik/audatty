@@ -141,6 +141,10 @@ final class SftpTransferDialog {
             queueView.refresh();
             updateActions.run();
         });
+        var timestampTimer = new Timer(30_000, ignored -> {
+            left.pane.files().repaint();
+            right.pane.files().repaint();
+        });
         picker.refresh();
         Consumer<CopyRequest> begin = request -> prepare(request, review, status);
         download.addActionListener(ignored -> copyRequest(left, right).ifPresent(begin));
@@ -158,12 +162,14 @@ final class SftpTransferDialog {
                 left.load();
                 right.load();
                 sessionTimer.start();
+                timestampTimer.start();
             }
 
             @Override public void windowClosing(WindowEvent event) { requestClose(); }
 
             @Override public void windowClosed(WindowEvent event) {
                 sessionTimer.stop();
+                timestampTimer.stop();
                 closeAsync();
             }
         });

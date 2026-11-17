@@ -45,6 +45,9 @@ work.
 - `Tools > SSH Trust and Credentials > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
 - Open SFTP from a connected session to browse its files on the left and either the local computer or another connected session on the right.
   Each pane has a toolbar, a filename filter, and sortable file details.
+  File icons indicate type, and the list highlights recent modifications and items whose access appears restricted.
+  Sizes sort by byte count and display in binary units for larger files.
+  The default permission sort prioritizes owner, group, and other read bits, then execute and write bits.
   Remote panes show a profile icon and use the profile's own enabled border color or the environment color.
   Select files or directories and press F5 to review a copy to the other pane.
   The review shows the source and destination and offers Skip, Replace, and Keep both for conflicts, plus a text comparison for small UTF-8 files.

@@ -192,7 +192,7 @@ class SftpPaneAcceptanceTest {
                 local.setText(first.toString());
                 local.postActionEvent();
             });
-            await(() -> service.requests.contains("ls /incoming"));
+            await(() -> service.requests.contains("ls /incoming") && localList.getRowCount() == 1);
             edt(() -> {
                 localList.setRowSelectionInterval(0, 0);
                 local.setText(second.toString());

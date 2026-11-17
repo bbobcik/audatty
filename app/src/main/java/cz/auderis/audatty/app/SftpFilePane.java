@@ -14,15 +14,12 @@ import javax.swing.JTable;
 import javax.swing.JTextField;
 import javax.swing.JToolBar;
 import javax.swing.RowFilter;
-import javax.swing.UIManager;
 import javax.swing.event.DocumentEvent;
 import javax.swing.event.DocumentListener;
 import javax.swing.table.AbstractTableModel;
-import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.TableRowSorter;
+import java.time.Clock;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
@@ -36,16 +33,22 @@ final class SftpFilePane {
     private JPanel panel;
 
     SftpFilePane() {
+        this(Clock.systemUTC());
+    }
+
+    SftpFilePane(Clock clock) {
         var sorter = new TableRowSorter<>(model);
+        sorter.setComparator(4, SftpFileCellRenderer.Permissions.SORT_ORDER);
         files.setRowSorter(sorter);
         files.setFillsViewportHeight(true);
         files.getColumnModel().getColumn(0).setPreferredWidth(30);
         files.getColumnModel().getColumn(0).setMaxWidth(40);
         files.getColumnModel().getColumn(1).setPreferredWidth(170);
         files.getColumnModel().getColumn(3).setPreferredWidth(130);
-        files.setDefaultRenderer(String.class, new CellRenderer());
-        files.setDefaultRenderer(Instant.class, new CellRenderer());
-        files.setDefaultRenderer(SftpFileEntry.Kind.class, new CellRenderer());
+        var renderer = new SftpFileCellRenderer(clock);
+        for (int column = 0; column < model.getColumnCount(); column++) {
+            files.getColumnModel().getColumn(column).setCellRenderer(renderer);
+        }
         filter.getAccessibleContext().setAccessibleName("Filter file names");
         filter.getDocument().addDocumentListener(new DocumentListener() {
             @Override public void insertUpdate(DocumentEvent event) { update(); }
@@ -137,7 +140,7 @@ final class SftpFilePane {
     private static final class Rows extends AbstractTableModel {
         private static final String[] HEADERS = {"Type", "Name", "Size", "Modified", "Permissions"};
         private static final Class<?>[] TYPES = {
-                SftpFileEntry.Kind.class, String.class, Long.class, Instant.class, String.class
+                SftpEntryIcon.class, String.class, Long.class, Instant.class, SftpFileCellRenderer.Permissions.class
         };
         private List<SftpFileEntry> rows = List.of();
 
@@ -153,45 +156,14 @@ final class SftpFilePane {
         @Override public Object getValueAt(int row, int column) {
             var entry = rows.get(row);
             return switch (column) {
-                case 0 -> entry.kind();
+                case 0 -> SftpEntryIcon.forEntry(entry);
                 case 1 -> entry.name();
                 case 2 -> entry.directory() || entry.size() < 0 ? null : entry.size();
                 case 3 -> entry.modifiedTime();
-                case 4 -> entry.permissions() == null ? null : String.format(Locale.ROOT, "%04o", entry.permissions());
+                case 4 -> new SftpFileCellRenderer.Permissions(entry.permissions(), entry.inaccessible());
                 default -> throw new IndexOutOfBoundsException(column);
             };
         }
     }
 
-    @SuppressWarnings("serial")
-    private static final class CellRenderer extends DefaultTableCellRenderer {
-        private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
-                .withZone(ZoneId.systemDefault());
-
-        CellRenderer() {
-            putClientProperty("html.disable", true);
-        }
-
-        @Override protected void setValue(Object value) {
-            setToolTipText(null);
-            setIcon(null);
-            if (value instanceof SftpFileEntry.Kind kind) {
-                setText(switch (kind) {
-                    case SYMLINK -> "↗";
-                    case OTHER -> "·";
-                    default -> "";
-                });
-                setIcon(switch (kind) {
-                    case DIRECTORY -> UIManager.getIcon("FileView.directoryIcon");
-                    case REGULAR -> UIManager.getIcon("FileView.fileIcon");
-                    default -> null;
-                });
-                setToolTipText(kind.toString());
-                getAccessibleContext().setAccessibleName(kind.toString());
-            } else {
-                getAccessibleContext().setAccessibleName(null);
-                super.setValue(value instanceof Instant time ? DATE.format(time) : value);
-            }
-        }
-    }
 }

@@ -25,8 +25,13 @@ final class SftpLocalListing {
                         : attributes.isRegularFile() ? SftpFileEntry.Kind.REGULAR : SftpFileEntry.Kind.OTHER;
                 var posix = Files.getFileAttributeView(path, PosixFileAttributeView.class, NOFOLLOW_LINKS);
                 Integer mode = posix == null ? null : mode(posix.readAttributes().permissions());
+                boolean inaccessible = switch (kind) {
+                    case REGULAR -> !Files.isReadable(path);
+                    case DIRECTORY -> !Files.isReadable(path) || !Files.isExecutable(path);
+                    default -> SftpFileEntry.modeDeniesRead(kind, mode, false);
+                };
                 entries.add(new SftpFileEntry(path.getFileName().toString(), path.toString(), kind,
-                        attributes.size(), attributes.lastModifiedTime().toInstant(), mode));
+                        attributes.size(), attributes.lastModifiedTime().toInstant(), mode, inaccessible));
             }
         }
         entries.sort(SftpFileEntry.DIRECTORY_ORDER);
