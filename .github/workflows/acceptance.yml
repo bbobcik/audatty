@@ -26,7 +26,7 @@ jobs:
             throw 'Unexpected Gradle wrapper JAR checksum'
           }
       - name: Build and install
-        run: .\gradlew.bat build :app:installDist :app:swingAcceptanceTest
+        run: .\gradlew.bat build :app:installDist :app:swingAcceptanceTest :support:test-utils:architectureTest
       - name: Smoke test with fresh profile
         shell: pwsh
         run: |
@@ -49,6 +49,6 @@ jobs:
       - name: Verify Gradle wrapper JAR
         run: printf '%s\n' '621008afc4f5d59357fcf06ffa644dd5aade5e091bdc363742710445f73cdaf8  gradle/wrapper/gradle-wrapper.jar' | sha256sum --check
       - name: SSH integration
-        run: bash ./gradlew :ssh:integrationTest
+        run: bash ./gradlew :ssh:integrationTest :support:test-utils:architectureTest
       - name: Real TUI acceptance
         run: bash ./gradlew :ssh:tuiAcceptanceTest
