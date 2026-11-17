@@ -1,6 +1,10 @@
 package cz.auderis.audatty.app.policy;
 
 import cz.auderis.audatty.app.semantic.SessionFeaturePolicyState;
+import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.semantic.SessionIdentity;
+import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
+import cz.auderis.audatty.app.semantic.SemanticObservation;
 import cz.auderis.audatty.app.semantic.SessionShellState;
 
 import java.util.List;
@@ -36,6 +40,19 @@ public record SessionPolicyContext(
         featurePolicy = featurePolicy == null ? Optional.empty() : featurePolicy;
         recentLocalActivityTypes = recentLocalActivityTypes == null ? List.of() : List.copyOf(recentLocalActivityTypes);
         recentHeuristicObservationKinds = recentHeuristicObservationKinds == null ? List.of() : List.copyOf(recentHeuristicObservationKinds);
+    }
+
+    /** Projects one coherent semantic snapshot into redacted policy context. */
+    public static SessionPolicyContext from(SessionSemanticSnapshot snapshot) {
+        return new SessionPolicyContext(
+                snapshot.identity().map(SessionIdentity::sessionId),
+                snapshot.identity().map(SessionIdentity::savedServerId),
+                snapshot.connectionState(), snapshot.shellState(), snapshot.selected(),
+                snapshot.alternateScreen(), snapshot.specialKeysSentToServer(),
+                snapshot.currentDirectory().map(SessionCurrentDirectory::hostMismatch).orElse(false),
+                snapshot.featurePolicy(),
+                snapshot.recentLocalActivities().stream().map(activity -> activity.type().name()).distinct().toList(),
+                snapshot.recentHeuristicObservations().stream().map(SemanticObservation::kind).distinct().toList());
     }
 
     /**

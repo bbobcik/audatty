@@ -1,9 +1,11 @@
 package cz.auderis.audatty.app.semantic;
 
+import cz.auderis.audatty.app.policy.SessionPolicyContext;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -765,16 +767,22 @@ class DefaultSessionSemanticModelTest {
         model.recordSpecialKeyMode(false);
         model.recordFeaturePolicy(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
         model.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of("outcome", "ALLOW"));
-        model.recordHeuristicObservations(List.of(new SemanticObservation(
+        model.recordLocalActivity(SessionLocalActivityType.POLICY_DECISION, "test", Map.of());
+        model.recordLocalActivity(SessionLocalActivityType.PASTE, "test", Map.of());
+        var observation = new SemanticObservation(
                 "shell.prompt",
                 "idle",
                 "test-heuristic",
                 SemanticObservationConfidence.MEDIUM,
                 Instant.parse("2026-05-29T12:00:00Z"),
-                Map.of("evidence", "redacted"))));
+                Map.of("evidence", "redacted"));
+        var secondObservation = new SemanticObservation(
+                "shell.command", "running", "test-heuristic", SemanticObservationConfidence.MEDIUM,
+                Instant.parse("2026-05-29T12:00:00Z"), Map.of());
+        model.recordHeuristicObservations(List.of(observation, secondObservation, observation));
 
         // When
-        var policyContext = model.policyContext();
+        var policyContext = SessionPolicyContext.from(model.snapshot());
 
         // Then
         assertThat(policyContext.sessionId()).contains("session-1");
@@ -784,9 +792,25 @@ class DefaultSessionSemanticModelTest {
         assertThat(policyContext.alternateScreen()).contains(true);
         assertThat(policyContext.specialKeysSentToServer()).contains(false);
         assertThat(policyContext.featurePolicy()).contains(SessionFeaturePolicyState.conservative("CONFIRM_MULTILINE"));
-        assertThat(policyContext.recentLocalActivityTypes()).containsExactly("PASTE");
-        assertThat(policyContext.recentHeuristicObservationKinds()).containsExactly("shell.prompt");
+        assertThat(policyContext.recentLocalActivityTypes()).containsExactly("PASTE", "POLICY_DECISION");
+        assertThat(policyContext.recentHeuristicObservationKinds()).containsExactly("shell.prompt", "shell.command");
         assertThat(policyContext.toString()).doesNotContain("redacted");
+    }
+
+    @ParameterizedTest
+    @EnumSource(SessionLocalActivityType.class)
+    void mapsHostMismatchAndDistinctLocalActivityKinds(SessionLocalActivityType activityType) {
+        DefaultSessionSemanticModel model = model();
+        model.setRemoteHost("prod.example.test");
+        model.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(
+                12, "file://other.example.test/srv/app", "other.example.test", "/srv/app"));
+        model.recordLocalActivity(activityType, "test", Map.of());
+        model.recordLocalActivity(activityType, "test", Map.of());
+
+        var context = SessionPolicyContext.from(model.snapshot());
+
+        assertThat(context.currentDirectoryHostMismatch()).isTrue();
+        assertThat(context.recentLocalActivityTypes()).containsExactly(activityType.name());
     }
 
     @ParameterizedTest

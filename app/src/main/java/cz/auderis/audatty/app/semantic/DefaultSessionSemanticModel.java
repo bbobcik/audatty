@@ -1,7 +1,5 @@
 package cz.auderis.audatty.app.semantic;
 
-import cz.auderis.audatty.app.policy.SessionPolicyContext;
-import cz.auderis.audatty.app.policy.SessionPolicyContextSource;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEventType;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -18,7 +16,7 @@ import java.util.Optional;
  */
 
 @Slf4j
-public final class DefaultSessionSemanticModel implements SessionSemanticStateSource, SessionSemanticEventSink, SessionPolicyContextSource {
+public final class DefaultSessionSemanticModel implements SessionSemanticStateSource, SessionSemanticEventSink {
 
     private static final int DEFAULT_RECENT_EVENT_LIMIT = 100;
 
@@ -185,36 +183,6 @@ public final class DefaultSessionSemanticModel implements SessionSemanticStateSo
                     lastExitStatusProvenance.observedAt()));
         }
         return List.copyOf(discrepancies);
-    }
-
-    /**
-     * {@inheritDoc}
-     */
-    @Override
-    public synchronized SessionPolicyContext policyContext() {
-        return new SessionPolicyContext(
-                Optional.ofNullable(identity)
-                        .map(SessionIdentity::sessionId),
-                Optional.ofNullable(identity)
-                        .map(SessionIdentity::savedServerId),
-                Optional.ofNullable(connectionState),
-                shellState,
-                Optional.ofNullable(selected),
-                Optional.ofNullable(alternateScreen),
-                Optional.ofNullable(specialKeysSentToServer),
-                Optional.ofNullable(currentDirectory)
-                        .map(SessionCurrentDirectory::hostMismatch)
-                        .orElse(false),
-                Optional.ofNullable(featurePolicy),
-                recentLocalActivities.stream()
-                                     .map(activity -> activity.type()
-                                                              .name())
-                                     .distinct()
-                                     .toList(),
-                recentHeuristicObservations.stream()
-                                           .map(SemanticObservation::kind)
-                                           .distinct()
-                                           .toList());
     }
 
     /**

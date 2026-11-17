@@ -252,7 +252,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (event.type() == TerminalSemanticEventType.CLIPBOARD_REQUEST) {
             TerminalSemanticEvent sanitizedEvent = sanitizedClipboardEvent(event);
             semanticModel.acceptTerminalEvent(sanitizedEvent);
-            SessionPolicyContext context = semanticModel.policyContext();
+            SessionPolicyContext context = SessionPolicyContext.from(semanticModel.snapshot());
             TerminalFeaturePolicyDecision decision = terminalFeaturePolicyService.decideClipboardRequest(sanitizedEvent, context);
             recordPolicyDecision(decision, sanitizedEvent, context);
             if (decision.outcome() == TerminalFeaturePolicyOutcome.ALLOW) {
@@ -260,7 +260,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             }
         } else if (event.type() == TerminalSemanticEventType.HYPERLINK) {
             semanticModel.acceptTerminalEvent(event);
-            SessionPolicyContext context = semanticModel.policyContext();
+            SessionPolicyContext context = SessionPolicyContext.from(semanticModel.snapshot());
             recordPolicyDecision(terminalFeaturePolicyService.decideHyperlink(event, context), event, context);
         } else {
             semanticModel.acceptTerminalEvent(event);

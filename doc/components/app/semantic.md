@@ -16,6 +16,7 @@ This package maintains advisory session observations for diagnostics and policy 
 - [`SessionSemanticProvenance`](../../../app/src/main/java/cz/auderis/audatty/app/semantic/SessionSemanticProvenance.java) requires a source, confidence, and observation time.
 - [`SessionCommandTranscriptEntry`](../../../app/src/main/java/cz/auderis/audatty/app/semantic/SessionCommandTranscriptEntry.java) requires a positive sequence and a finish time at or after the start when a finish is known.
 - `DefaultSessionSemanticModel` synchronizes access and enforces the recent-event limit.
+- Policy consumers derive their context from a single snapshot without introducing a policy dependency into this package.
 
 ## Side Effects
 
