@@ -20,8 +20,7 @@
  * Paste handling is split between inspection results from terminal core and
  * Swing policy contracts such as
  * {@link cz.auderis.audatty.terminal.swing.TerminalPastePolicyEvaluator},
- * {@link cz.auderis.audatty.terminal.swing.TerminalPasteReviewer},
- * {@link cz.auderis.audatty.terminal.swing.TerminalPasteConfirmation}, and
+ * {@link cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest.Reviewer}, and
  * {@link cz.auderis.audatty.terminal.swing.TerminalPasteActivityListener}.
  * <p>
  * The remaining records and enums describe UI configuration or observations:

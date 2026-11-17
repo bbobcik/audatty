@@ -19,7 +19,6 @@ import cz.auderis.audatty.terminal.core.TerminalStreamParser;
 import cz.auderis.audatty.terminal.core.TerminalTextMatch;
 import cz.auderis.audatty.terminal.core.paste.GenericTerminalPasteInspector;
 import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
-import cz.auderis.audatty.terminal.core.paste.PasteInspectionResult;
 import cz.auderis.audatty.terminal.core.paste.TerminalPasteInspector;
 import lombok.extern.slf4j.Slf4j;
 
@@ -139,7 +138,6 @@ public final class TerminalPanel extends JComponent {
     private final transient Timer bellFlashTimer;
     private transient volatile TerminalSize lastReportedSize;
     private transient TerminalPanelPreferences preferences;
-    private transient TerminalPasteConfirmation pasteConfirmation;
     private transient TerminalPasteInspector pasteInspector;
     private transient TerminalPasteReviewRequest.Reviewer pasteReviewer;
     private transient Supplier<BooleanSupplier> pasteTargetGuard = () -> () -> true;
@@ -207,10 +205,9 @@ public final class TerminalPanel extends JComponent {
         this.sizeListeners = new ArrayList<>();
         this.lastReportedSize = screen.size();
         this.preferences = TerminalPanelPreferences.defaults();
-        this.pasteConfirmation = ignored -> true;
         this.pasteInspector = new GenericTerminalPasteInspector();
         this.pasteReviewer = TerminalPanel::pasteAsIs;
-        this.pastePolicyEvaluator = TerminalPanel::defaultPastePolicyDecision;
+        this.pastePolicyEvaluator = ReviewedPaste::defaultPolicyDecision;
         this.hyperlinkActivationHandler = TerminalHyperlinkActivationHandler.IGNORE;
         this.specialKeysSentToServer = true;
         this.specialKeyModeListeners = new ArrayList<>();
@@ -571,41 +568,11 @@ public final class TerminalPanel extends JComponent {
     }
 
     /**
-     * Updates the set paste confirmation value.
-     */
-    public void setPasteConfirmation(TerminalPasteConfirmation pasteConfirmation) {
-        this.pasteConfirmation = pasteConfirmation == null ? ignored -> true : pasteConfirmation;
-        setPasteReviewer(request -> {
-            if (!containsFinding(request.inspectionResult(), "paste.multiline")) {
-                return Optional.of(PasteInspectionAction.PASTE_AS_IS);
-            }
-            return this.pasteConfirmation.confirmMultilinePaste(request.text())
-                    ? Optional.of(PasteInspectionAction.PASTE_AS_IS)
-                    : Optional.of(PasteInspectionAction.CANCEL);
-        });
-        log.debug("Terminal paste confirmation configured");
-    }
-
-    private boolean containsFinding(PasteInspectionResult inspectionResult, String code) {
-        return inspectionResult.findings()
-                               .stream()
-                               .anyMatch(finding -> code.equals(finding.code()));
-    }
-
-    /**
      * Updates the set paste inspector value.
      */
     public void setPasteInspector(TerminalPasteInspector pasteInspector) {
         this.pasteInspector = pasteInspector == null ? new GenericTerminalPasteInspector() : pasteInspector;
         log.debug("Terminal paste inspector configured inspectorId={}", this.pasteInspector.id());
-    }
-
-    /**
-     * Updates the set paste reviewer value.
-     */
-    public void setPasteReviewer(TerminalPasteReviewer pasteReviewer) {
-        setEditablePasteReviewer(pasteReviewer == null ? null : request -> pasteReviewer.reviewPaste(request)
-                .map(action -> new TerminalPasteReviewRequest.Draft(action, request.text())));
     }
 
     /** Installs a reviewer that can return edited text as part of its decision. */
@@ -622,7 +589,7 @@ public final class TerminalPanel extends JComponent {
      */
     public void setPastePolicyEvaluator(TerminalPastePolicyEvaluator pastePolicyEvaluator) {
         this.pastePolicyEvaluator = pastePolicyEvaluator == null
-                ? TerminalPanel::defaultPastePolicyDecision
+                ? ReviewedPaste::defaultPolicyDecision
                 : pastePolicyEvaluator;
         log.debug("Terminal paste policy evaluator configured evaluator={}", this.pastePolicyEvaluator.getClass()
                                                                                                       .getName());
@@ -631,29 +598,6 @@ public final class TerminalPanel extends JComponent {
     /** Captures a validity check for the input target before entering paste review. */
     public void setPasteTargetGuard(Supplier<BooleanSupplier> pasteTargetGuard) {
         this.pasteTargetGuard = pasteTargetGuard;
-    }
-
-    /**
-     * Default paste policy used when the application has not installed a custom
-     * evaluator.
-     * The policy rejects multiline text only in reject mode, sends any finding
-     * to review in confirm mode, and otherwise allows the paste.
-     */
-    private static TerminalPastePolicyDecision defaultPastePolicyDecision(TerminalPastePolicyContext context) {
-        List<String> findingCodes = context.inspectionResult()
-                                           .findings()
-                                           .stream()
-                                           .map(finding -> finding.code())
-                                           .distinct()
-                                           .toList();
-        if (context.hasFinding("paste.multiline") && context.policy() == TerminalPastePolicy.REJECT_MULTILINE) {
-            return TerminalPastePolicyDecision.deny("paste.multiline.rejected", findingCodes);
-        }
-        if (context.inspectionResult()
-                   .hasFindings() && context.policy() == TerminalPastePolicy.CONFIRM_MULTILINE) {
-            return TerminalPastePolicyDecision.review("paste.findings.review", findingCodes);
-        }
-        return TerminalPastePolicyDecision.allow("paste.allowed", findingCodes);
     }
 
     /**
@@ -707,7 +651,7 @@ public final class TerminalPanel extends JComponent {
         if (text.isEmpty() && frozenSelection == null && selectionAnchor == null) {
             text = visibleText();
         }
-        log.info("Terminal copy requested characters={} lines={}", text.length(), lineCount(text));
+        log.info("Terminal copy requested characters={} lines={}", text.length(), ReviewedPaste.lineCount(text));
         clipboard().setContents(new StringSelection(text), null);
     }
 
@@ -826,51 +770,11 @@ public final class TerminalPanel extends JComponent {
         if (localInputBlocked || text == null || text.isEmpty()) return false;
         BooleanSupplier currentTarget = pasteTargetGuard.get();
         BooleanSupplier isCurrent = () -> !localInputBlocked && currentTarget.getAsBoolean() && permitted.getAsBoolean();
-        if (!isCurrent.getAsBoolean()) return false;
-        var original = assessPaste(text);
-        if (!original.canSend()) {
-            emitPasteActivity(original.decision(), Optional.empty(), text, "", original.decision().findingCodes());
-            return false;
-        }
-        var candidate = original;
-        String textToPaste = text;
-        PasteInspectionAction action = PasteInspectionAction.PASTE_AS_IS;
-        if (original.decision().outcome() == TerminalPastePolicyOutcome.REVIEW) {
-            var draft = pasteReviewer.review(new TerminalPasteReviewRequest(text, original.inspection(), enter,
-                    edited -> assessPaste(applyPasteAction(edited.text(), edited.action()))));
-            if (!isCurrent.getAsBoolean()) return false;
-            action = draft.map(TerminalPasteReviewRequest.Draft::action).orElse(PasteInspectionAction.CANCEL);
-            textToPaste = draft.map(edited -> applyPasteAction(edited.text(), edited.action())).orElse("");
-            if (textToPaste.isEmpty()) {
-                emitPasteActivity(original.decision(), Optional.of(action), text, "", original.decision().findingCodes());
-                return false;
-            }
-            candidate = assessPaste(textToPaste);
-            if (!candidate.canSend()) {
-                emitPasteActivity(candidate.decision(), Optional.of(action), text, "", candidate.decision().findingCodes());
-                return false;
-            }
-        }
-        if (!isCurrent.getAsBoolean() || !allowedText.test(textToPaste)) return false;
-        var codes = java.util.stream.Stream.concat(original.decision().findingCodes().stream(),
-                candidate.decision().findingCodes().stream()).distinct().toList();
-        emitPasteActivity(original.decision(), Optional.of(action), text, textToPaste, codes);
-        log.info(
-                "Terminal paste requested characters={} lines={} bracketed={} findings={}",
-                textToPaste.length(),
-                lineCount(textToPaste),
-                screen.bracketedPaste(),
-                candidate.inspection().findings().size());
-        return sendComposedText(textToPaste, enter, bytes -> isCurrent.getAsBoolean() && writer.test(bytes));
-    }
-
-    private TerminalPasteReviewRequest.Candidate assessPaste(String text) {
-        var inspection = pasteInspector.inspect(text);
-        boolean bracketed = screen.bracketedPaste();
-        var context = new TerminalPastePolicyContext(preferences.pastePolicy(), inspection, text.length(), lineCount(text), bracketed);
-        var decision = Optional.ofNullable(pastePolicyEvaluator.decidePaste(context))
-                .orElseGet(() -> defaultPastePolicyDecision(context));
-        return new TerminalPasteReviewRequest.Candidate(inspection, decision, bracketed, !text.isEmpty());
+        var reviewedPaste = new ReviewedPaste(() -> pasteInspector, () -> preferences.pastePolicy(),
+                () -> pastePolicyEvaluator, () -> pasteReviewer, screen::bracketedPaste,
+                activity -> pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity)),
+                this::sendComposedText);
+        return reviewedPaste.submit(text, enter, isCurrent, allowedText, writer);
     }
 
     /** Sends text explicitly submitted from the local Command Editor. */
@@ -1935,33 +1839,6 @@ public final class TerminalPanel extends JComponent {
         return column < screen.size().columns() && row < screen.size().rows() ? new TerminalPoint(column, row) : null;
     }
 
-    private void emitPasteActivity(
-            TerminalPastePolicyDecision policyDecision,
-            Optional<PasteInspectionAction> selectedAction,
-            String originalText,
-            String emittedText,
-            List<String> findingCodes
-    ) {
-        TerminalPasteActivity activity = new TerminalPasteActivity(
-                policyDecision.outcome(),
-                selectedAction,
-                policyDecision.reason(),
-                originalText.length(),
-                emittedText.length(),
-                lineCount(originalText),
-                lineCount(emittedText),
-                screen.bracketedPaste(),
-                findingCodes);
-        log.debug("Terminal paste activity emitted outcome={} selectedAction={} originalCharacters={} emittedCharacters={} findingCount={}",
-                activity.outcome(),
-                activity.selectedAction()
-                        .orElse(null),
-                activity.originalCharacterCount(),
-                activity.emittedCharacterCount(),
-                findingCodes.size());
-        pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity));
-    }
-
     /**
      * Coordinates the input kind helper behavior for the surrounding workflow.
      */
@@ -1986,77 +1863,6 @@ public final class TerminalPanel extends JComponent {
             return "";
         }
         return Character.toString(character);
-    }
-
-    /**
-     * Coordinates the line count helper behavior for the surrounding workflow.
-     */
-    private int lineCount(String text) {
-        if (text.isEmpty()) {
-            return 0;
-        }
-        int lines = 1;
-        for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
-            if (character == '\r') {
-                lines++;
-                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
-                    index++;
-                }
-            } else if (character == '\n') {
-                lines++;
-            }
-        }
-        return lines;
-    }
-
-    /**
-     * Applies the action selected by paste policy or user review.
-     *
-     * @return transformed text to emit, or an empty string when the action cancels
-     * or diverts the paste
-     */
-    private String applyPasteAction(String text, PasteInspectionAction action) {
-        return switch (action) {
-            case CANCEL, OPEN_IN_COMMAND_EDITOR -> "";
-            case PASTE_AS_IS -> text;
-            case PASTE_LINE_BY_LINE -> pasteLineByLine(text);
-            case STRIP_FINAL_NEWLINE -> stripFinalLineBreak(text);
-        };
-    }
-
-    /**
-     * Coordinates the paste line by line helper behavior for the surrounding workflow.
-     */
-    private String pasteLineByLine(String text) {
-        StringBuilder result = new StringBuilder(text.length());
-        for (int index = 0; index < text.length(); index++) {
-            char character = text.charAt(index);
-            if (character == '\r') {
-                result.append('\r');
-                if (index + 1 < text.length() && text.charAt(index + 1) == '\n') {
-                    index++;
-                }
-            } else if (character == '\n') {
-                result.append('\r');
-            } else {
-                result.append(character);
-            }
-        }
-        return result.toString();
-    }
-
-    /**
-     * Coordinates the strip final line break helper behavior for the surrounding workflow.
-     */
-    private String stripFinalLineBreak(String text) {
-        if (text.endsWith("\r\n")) {
-            return text.substring(0, text.length() - 2);
-        }
-        if (text.endsWith("\n") || text.endsWith("\r")) {
-            return text.substring(0, text.length() - 1);
-        }
-        return text;
     }
 
     private SelectionPoint selectionPoint(MouseEvent event) {

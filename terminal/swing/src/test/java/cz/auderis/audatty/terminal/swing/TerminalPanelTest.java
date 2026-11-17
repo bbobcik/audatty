@@ -493,7 +493,8 @@ class TerminalPanelTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
         List<byte[]> emitted = new ArrayList<>();
         panel.addInputListener(emitted::add);
-        panel.setPasteConfirmation(text -> false);
+        panel.setEditablePasteReviewer(request -> java.util.Optional.of(
+                new TerminalPasteReviewRequest.Draft(PasteInspectionAction.CANCEL, request.text())));
 
         // When
         boolean pasted = panel.emitPasteText("a\nb");
@@ -513,9 +514,9 @@ class TerminalPanelTest {
         List<byte[]> emitted = new ArrayList<>();
         List<TerminalPasteReviewRequest> requests = new ArrayList<>();
         panel.addInputListener(emitted::add);
-        panel.setPasteReviewer(request -> {
+        panel.setEditablePasteReviewer(request -> {
             requests.add(request);
-            return java.util.Optional.of(PasteInspectionAction.CANCEL);
+            return java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.CANCEL, request.text()));
         });
 
         // When
@@ -540,7 +541,7 @@ class TerminalPanelTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
         List<byte[]> emitted = new ArrayList<>();
         panel.addInputListener(emitted::add);
-        panel.setPasteReviewer(request -> java.util.Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE));
+        panel.setEditablePasteReviewer(request -> java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.STRIP_FINAL_NEWLINE, request.text())));
 
         // When
         boolean pasted = panel.emitPasteText("danger\n");
@@ -561,7 +562,7 @@ class TerminalPanelTest {
         List<TerminalPasteActivity> activities = new ArrayList<>();
         panel.addInputListener(emitted::add);
         panel.addPasteActivityListener(activities::add);
-        panel.setPasteReviewer(request -> java.util.Optional.of(PasteInspectionAction.PASTE_LINE_BY_LINE));
+        panel.setEditablePasteReviewer(request -> java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_LINE_BY_LINE, request.text())));
 
         // When
         boolean pasted = panel.emitPasteText("first\r\nsecond\nthird\r");
@@ -586,7 +587,7 @@ class TerminalPanelTest {
         TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
         List<TerminalPasteActivity> activities = new ArrayList<>();
         panel.addPasteActivityListener(activities::add);
-        panel.setPasteReviewer(request -> java.util.Optional.of(PasteInspectionAction.STRIP_FINAL_NEWLINE));
+        panel.setEditablePasteReviewer(request -> java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.STRIP_FINAL_NEWLINE, request.text())));
 
         // When
         boolean pasted = panel.emitPasteText("secret\n");
@@ -620,6 +621,56 @@ class TerminalPanelTest {
         // Then
         assertThat(pasted).isTrue();
         assertThat(emitted).containsExactly("\u001B[200~abc\u001B[201~".getBytes(StandardCharsets.UTF_8));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"allowed", "denied", "lost", "late"})
+    void editedPasteIsReinspectedAndEnterFollowsTheClosingBracket(String scenario) {
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+        var current = new java.util.concurrent.atomic.AtomicBoolean(true);
+        List<byte[]> emitted = new ArrayList<>();
+        List<String> checked = new ArrayList<>();
+        List<Integer> inspectedLengths = new ArrayList<>();
+        List<TerminalPasteActivity> activities = new ArrayList<>();
+        panel.addPasteActivityListener(activity -> {
+            activities.add(activity);
+            if (scenario.equals("late")) current.set(false);
+        });
+        panel.acceptOutput("\u001B[?2004h".getBytes(StandardCharsets.UTF_8));
+        panel.setPastePolicyEvaluator(context -> {
+            inspectedLengths.add(context.characterCount());
+            return context.characterCount() == 2
+                    ? TerminalPastePolicyDecision.allow("edited", List.of())
+                    : TerminalPastePolicyDecision.review("original", List.of("review"));
+        });
+        panel.setEditablePasteReviewer(request -> {
+            if (scenario.equals("lost")) current.set(false);
+            return java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, "ok"));
+        });
+
+        boolean result = panel.emitPasteText("original", true, current::get, text -> {
+            checked.add(text);
+            return !scenario.equals("denied");
+        }, bytes -> { emitted.add(bytes.clone()); return true; });
+
+        assertThat(result).isEqualTo(scenario.equals("allowed"));
+        if (scenario.equals("allowed") || scenario.equals("late")) {
+            if (scenario.equals("allowed")) {
+                assertThat(emitted).containsExactly("\u001B[200~ok\u001B[201~\r".getBytes(StandardCharsets.UTF_8));
+            } else {
+                assertThat(emitted).isEmpty();
+            }
+            assertThat(activities).singleElement().satisfies(activity -> {
+                assertThat(activity.originalCharacterCount()).isEqualTo(8);
+                assertThat(activity.emittedCharacterCount()).isEqualTo(2);
+                assertThat(activity.findingCodes()).contains("review");
+            });
+        } else {
+            assertThat(emitted).isEmpty();
+            assertThat(activities).isEmpty();
+        }
+        assertThat(checked).containsExactlyElementsOf(scenario.equals("lost") ? List.of() : List.of("ok"));
+        assertThat(inspectedLengths).containsExactlyElementsOf(scenario.equals("lost") ? List.of(8) : List.of(8, 2));
     }
 
     /**

@@ -628,7 +628,7 @@ class TerminalSessionCoordinatorTest {
             AtomicBoolean pasted = new AtomicBoolean();
             var reviewFinished = new CountDownLatch(1);
             SwingUtilities.invokeLater(() -> {
-                panel.setPasteReviewer(request -> {
+                panel.setEditablePasteReviewer(request -> {
                     reviewed.set(true);
                     var loop = java.awt.Toolkit.getDefaultToolkit().getSystemEventQueue().createSecondaryLoop();
                     coordinator.setStatusConsumer(status -> {
@@ -642,7 +642,7 @@ class TerminalSessionCoordinatorTest {
                     deadline.start();
                     loop.enter();
                     deadline.stop();
-                    return java.util.Optional.of(PasteInspectionAction.PASTE_AS_IS);
+                    return java.util.Optional.of(new cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, request.text()));
                 });
                 pasted.set(panel.emitPasteText("old\npaste"));
                 reviewFinished.countDown();
@@ -1616,6 +1616,38 @@ class TerminalSessionCoordinatorTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"allowed", "denied", "lost"})
+    void reviewedMcpCommandChecksEditedTextAndAuthority(String scenario) throws Exception {
+        var connector = new FakeConnector();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            var current = new AtomicBoolean(true);
+            SwingUtilities.invokeAndWait(() -> {
+                panel.acceptOutput("\u001B[?2004h".getBytes(StandardCharsets.UTF_8));
+                panel.setPastePolicyEvaluator(_ -> cz.auderis.audatty.terminal.swing.TerminalPastePolicyDecision.review("test", List.of()));
+                panel.setEditablePasteReviewer(request -> {
+                    if (scenario.equals("lost")) current.set(false);
+                    String edited = scenario.equals("denied") ? "bad\ncommand" : "ok";
+                    return java.util.Optional.of(new cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, edited));
+                });
+            });
+            var receipts = new McpCommandReceiptStore(java.time.Clock.systemUTC());
+            var receipt = receipts.issue("operation-1", "session-1", client("agent-a"), current::get, () -> true);
+            coordinator.setCommandReceipts(receipts);
+            assertThat(coordinator.submitMcpCommand("original", "operation-1", current::get, receipt))
+                    .isEqualTo(scenario.equals("allowed"));
+            if (scenario.equals("allowed")) {
+                assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(2))).isTrue();
+                assertThat(connector.session.writes).containsExactly("\u001B[200~ok\u001B[201~\r".getBytes(StandardCharsets.UTF_8));
+            } else {
+                assertThat(connector.session.writes).isEmpty();
+            }
+        }
+    }
+
     @Test
     void shouldRecheckMcpPasteAuthorityAfterReview() throws Exception {
         FakeConnector connector = new FakeConnector();
@@ -1628,10 +1660,10 @@ class TerminalSessionCoordinatorTest {
             SwingUtilities.invokeAndWait(() -> {
                 panel.setPastePolicyEvaluator(_ -> new cz.auderis.audatty.terminal.swing.TerminalPastePolicyDecision(
                         cz.auderis.audatty.terminal.swing.TerminalPastePolicyOutcome.REVIEW, "test", java.util.List.of()));
-                panel.setPasteReviewer(_ -> {
+                panel.setEditablePasteReviewer(request -> {
                     reviewed.set(true);
                     current.set(false);
-                    return java.util.Optional.of(cz.auderis.audatty.terminal.core.paste.PasteInspectionAction.PASTE_AS_IS);
+                    return java.util.Optional.of(new cz.auderis.audatty.terminal.swing.TerminalPasteReviewRequest.Draft(cz.auderis.audatty.terminal.core.paste.PasteInspectionAction.PASTE_AS_IS, request.text()));
                 });
             });
             assertThat(coordinator.sendMcpPaste("line 1\nline 2", current::get)).isFalse();
