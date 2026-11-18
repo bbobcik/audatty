@@ -17,6 +17,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /** Coordinates configuration editor drafts and reviewed profile operations. */
 final class ConnectionConfigurationDesktop {
@@ -68,15 +69,17 @@ final class ConnectionConfigurationDesktop {
             }
 
             @Override
-            public DisplayAppearanceDialog.Context displayAppearanceContext(JFrame frame) {
+            public Function<InheritableTerminalPreferences, DisplayAppearanceDialog.Context> displayAppearanceContext(JFrame frame) {
                 var reference = desktop.referenceDisplay(frame);
                 var scope = appearanceScope(editorOwner);
                 if (reference == null || scope == null) return null;
-                return new DisplayAppearanceDialog.Context(reference, false, (display, rows) -> {
+                return regular -> new DisplayAppearanceDialog.Context(reference, false, (display, rows) -> {
                     var settings = desktop.settings();
                     var tree = settings.configurationTree().withDisplayAppearanceProfiles(scope, rows);
-                    return DisplayAppearanceResolver.resolve(settings.terminalPreferences(), tree,
-                            desktop.appearanceLayers(editorOwner), Optional.of(display));
+                    var layers = desktop.appearanceLayers(editorOwner).stream()
+                            .map(layer -> scope.equals(layer.scope()) ? new DisplayAppearanceResolver.Layer(scope, regular) : layer)
+                            .toList();
+                    return DisplayAppearanceResolver.resolve(settings.terminalPreferences(), tree, layers, Optional.of(display));
                 });
             }
 

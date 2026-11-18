@@ -68,7 +68,8 @@ final class TerminalVisualConfigurationTab {
             var controls = visualControls(frame, owner, current, ancestor.get(), false);
             var context = controller.displayAppearanceContext(frame);
             var button = context == null ? null : new DisplayAppearanceButton(
-                    new DisplayAppearanceDraft(controller.displayAppearanceProfiles()), context);
+                    new DisplayAppearanceDraft(controller.displayAppearanceProfiles()),
+                    () -> context.apply(controls.read().get().applyTo(current.get())));
             JComponent[] fields = controls.fields();
             if (button != null) {
                 controls.panel().add(button, "span, left, wrap");

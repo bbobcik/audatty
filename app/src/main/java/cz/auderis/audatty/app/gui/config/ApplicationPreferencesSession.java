@@ -3,6 +3,7 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.CommandHistorySettings;
 import cz.auderis.audatty.settings.McpSettings;
+import cz.auderis.audatty.settings.PastePolicy;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.UiLayoutSettings;
@@ -110,28 +111,36 @@ final class ApplicationPreferencesSession extends AbstractObservableCompositeFor
         return mcp;
     }
 
-    @Override
-    protected ApplicationSettings createResult() {
-        ApplicationVisualPreferencesEdit visualResult = visual.toResult();
-        ApplicationShellPreferencesEdit shellResult = shell.toResult();
-        ApplicationWorkspacePreferencesEdit workspaceResult = workspace.toResult();
-        ApplicationPresentationPreferencesEdit presentationResult = presentation.toResult();
-        ApplicationMcpPreferencesEdit mcpResult = mcp.toResult();
+    TerminalPreferences displayAppearanceBase() {
+        if (!visual.isCommittable()) throw new IllegalArgumentException("Appearance contains invalid fields.");
+        return terminalPreferences(original.terminalPreferences().pastePolicy());
+    }
+
+    private TerminalPreferences terminalPreferences(PastePolicy pastePolicy) {
+        var visualResult = visual.toResult();
         TerminalPreferences currentTerminal = original.terminalPreferences();
-        TerminalPreferences terminalPreferences = new TerminalPreferences(
+        return new TerminalPreferences(
                 trim(visualResult.terminalFontFamily()),
                 visualResult.terminalFontSize(),
                 visualResult.theme(),
                 visualResult.cursorStyle(),
                 visualResult.fontRenderingMode(),
                 visualResult.scrollbackSize(),
-                shellResult.pastePolicy(),
+                pastePolicy,
                 currentTerminal.borderColor(),
                 currentTerminal.borderSize(),
                 currentTerminal.tintColor(),
                 currentTerminal.tintStrength(),
                 currentTerminal.parserPluginId(), visualResult.terminalPadding(), blankToNull(visualResult.terminalFontFace()),
                 currentTerminal.shellTimeout());
+    }
+
+    @Override
+    protected ApplicationSettings createResult() {
+        var terminalPreferences = terminalPreferences(shell.toResult().pastePolicy());
+        var workspaceResult = workspace.toResult();
+        var presentationResult = presentation.toResult();
+        var mcpResult = mcp.toResult();
         PresentationSettings presentationSettings = new PresentationSettings(
                 trim(presentationResult.titleFontFamily()),
                 presentationResult.titleFontSize(),

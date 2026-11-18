@@ -5,11 +5,13 @@ import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.DisplayAppearanceProfile;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
+import cz.auderis.audatty.settings.InheritableTerminalPreferences;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
 
 import javax.swing.JFrame;
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Supplies main-window behavior needed by modular configuration tab components.
@@ -20,7 +22,9 @@ public interface MainWindowConfigurationController {
 
     default List<DisplayAppearanceProfile> displayAppearanceProfiles() { return List.of(); }
 
-    default DisplayAppearanceDialog.Context displayAppearanceContext(JFrame frame) { return null; }
+    default Function<InheritableTerminalPreferences, DisplayAppearanceDialog.Context> displayAppearanceContext(JFrame frame) {
+        return null;
+    }
 
     default ConfigurationEditorPanel.SequenceEditor inputSequences(JFrame frame) { return null; }
 

@@ -3,6 +3,8 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.settings.DisplayAppearanceProfile.Scope;
+import cz.auderis.audatty.settings.DisplayAppearanceResolver;
 import cz.auderis.corusco.core.key.ResourceKey;
 import cz.auderis.corusco.core.resource.Resources;
 import cz.auderis.corusco.swing.behavior.BehaviorScope;
@@ -18,6 +20,7 @@ import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Frame;
 import java.lang.reflect.InvocationTargetException;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
@@ -103,16 +106,9 @@ public final class PreferencesDialog {
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         ApplicationPreferencesView view = new ApplicationPreferencesView(RESOURCES);
         if (catalog != null) view.addSequenceEditor(catalog);
-        var scope = cz.auderis.audatty.settings.DisplayAppearanceProfile.Scope.application();
+        var scope = Scope.application();
         var originalProfiles = effective.configurationTree().displayAppearanceProfiles(scope);
         var displayDraft = new DisplayAppearanceDraft(originalProfiles);
-        if (referenceDisplay != null) {
-            var context = new DisplayAppearanceDialog.Context(referenceDisplay, true, (display, profiles) ->
-                    cz.auderis.audatty.settings.DisplayAppearanceResolver.resolve(effective.terminalPreferences(),
-                            effective.configurationTree().withDisplayAppearanceProfiles(scope, profiles),
-                            java.util.List.of(), Optional.of(display)));
-            view.addDisplayAppearance(new DisplayAppearanceButton(displayDraft, context));
-        }
         Optional<ApplicationSettings> accepted;
         try (var session = ApplicationPreferencesSession.from(effective);
              var controller = new FormDialog<>(session, view,
@@ -120,6 +116,14 @@ public final class PreferencesDialog {
                              || !originalProfiles.equals(displayDraft.profiles()), confirmDiscard(owner));
              var shell = FormDialogShell.create(owner, DIALOG_TITLE, controller);
              var lifecycle = FormDialogLifecycle.of(controller)) {
+            if (referenceDisplay != null) {
+                view.addDisplayAppearance(new DisplayAppearanceButton(displayDraft, () -> {
+                    var regular = session.displayAppearanceBase();
+                    return new DisplayAppearanceDialog.Context(referenceDisplay, true, (display, profiles) ->
+                            DisplayAppearanceResolver.resolve(regular, effective.configurationTree().withDisplayAppearanceProfiles(scope, profiles),
+                                    List.of(), Optional.of(display)));
+                }));
+            }
             BehaviorScope formScope = lifecycle.addBinding(new BehaviorScope());
             ApplicationVisualPreferencesEditBindings.install(view, session.visual(), formScope);
             ApplicationShellPreferencesEditBindings.install(view, session.shell(), formScope);

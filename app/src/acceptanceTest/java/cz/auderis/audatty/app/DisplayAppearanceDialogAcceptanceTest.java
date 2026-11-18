@@ -51,6 +51,7 @@ class DisplayAppearanceDialogAcceptanceTest {
             throw new AssertionError("Appearance editing must not open a connection.");
         }, () -> DisplaySetup.current().orElse(null), () -> List.of(currentDisplay()))) {
             Component parent = selectEditor(app, target);
+            edt(() -> fontSizeField(parent).setText("18"));
             var dialog = openDisplayEditor(parent);
             assertThat(edt(() -> children(dialog).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .map(JLabel::getText).filter(java.util.Objects::nonNull).anyMatch(text -> text.contains("Example display")))).isTrue();
@@ -66,9 +67,14 @@ class DisplayAppearanceDialogAcceptanceTest {
                 var table = children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast).findFirst().orElseThrow();
                 assertThat(table.getRowCount()).isEqualTo(1);
                 assertThat(table.getValueAt(0, 0)).isEqualTo("Current display");
-                var marker = (JLabel) table.prepareRenderer(table.getCellRenderer(0, 0), 0, 0);
+                assertThat(table.getValueAt(0, 3)).isEqualTo(18);
+                var renderer = table.getCellRenderer(0, 0);
+                var marker = (JLabel) table.prepareRenderer(renderer, 0, 0);
                 assertThat(marker.getIcon()).isNotNull();
                 assertThat(marker.getAccessibleContext().getAccessibleName()).isEqualTo("Current display");
+                assertThat(marker.getAccessibleContext().getAccessibleDescription()).isEqualTo("Current display");
+                var normal = (JLabel) renderer.getTableCellRendererComponent(table, "", false, false, 0, 0);
+                assertThat(normal.getAccessibleContext().getAccessibleDescription()).isNull();
                 buttons(dialog).filter(button -> "Close".equals(button.getText())).findFirst().orElseThrow().doClick(0);
             });
             edt(() -> buttons(parent).filter(button -> (target == Target.APPLICATION ? "Save" : "Save All").equals(button.getText()))
@@ -76,9 +82,14 @@ class DisplayAppearanceDialogAcceptanceTest {
             await(() -> hasPersistedRow(store, scope));
             assertThat(store.load().configurationTree().displayAppearanceProfiles(scope)).singleElement().satisfies(profile -> {
                 assertThat(profile.display()).isEqualTo(DISPLAY);
-                assertThat(profile.appearance().visual().fontSize()).isEqualTo(14);
+                assertThat(profile.appearance().visual().fontSize()).isEqualTo(18);
             });
         }
+    }
+
+    private static JTextField fontSizeField(Component editor) {
+        return (JTextField) children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                .filter(label -> label.isShowing() && "Font size".equals(label.getText())).findFirst().orElseThrow().getLabelFor();
     }
 
     @Test

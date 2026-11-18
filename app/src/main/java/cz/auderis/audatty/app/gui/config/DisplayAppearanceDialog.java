@@ -247,6 +247,7 @@ public final class DisplayAppearanceDialog {
                 boolean current = "Current display".equals(value);
                 setIcon(current ? WorkspaceIcon.READY : null);
                 getAccessibleContext().setAccessibleName(current ? "Current display" : "");
+                getAccessibleContext().setAccessibleDescription(current ? "Current display" : null);
                 return this;
             }
         });
