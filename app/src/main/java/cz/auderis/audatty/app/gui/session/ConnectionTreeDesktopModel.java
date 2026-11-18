@@ -11,6 +11,7 @@ import cz.auderis.audatty.app.gui.connection.OpenSshAliasTreeModel;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.settings.OrganizationSettings;
 import cz.auderis.audatty.settings.TagDefinition;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 
@@ -34,6 +35,7 @@ public final class ConnectionTreeDesktopModel {
     private OpenSshAliasTreeModel aliases;
     private ConnectionManagerModel manager;
     private JTree tree;
+    private Supplier<ConnectionTreeCellRenderer> rendererFactory;
     private final ConnectionTreeLookup lookup;
 
     public ConnectionTreeDesktopModel(Supplier<ApplicationSettings> settings,
@@ -63,10 +65,21 @@ public final class ConnectionTreeDesktopModel {
         tree = new JTree(manager.treeModel());
         tree.setRootVisible(true);
         tree.setShowsRootHandles(true);
-        tree.setCellRenderer(new ConnectionTreeCellRenderer(tags, environment, SessionTreePresentation::row));
+        rendererFactory = () -> new ConnectionTreeCellRenderer(tags, environment, SessionTreePresentation::row);
+        tree.setCellRenderer(rendererFactory.get());
         ToolTipManager.sharedInstance().registerComponent(tree);
         tree.addTreeSelectionListener(event -> selectionChanged.run());
         ConnectionTreeActions.install(tree, activate, menu);
+    }
+
+    public void refreshPresentation(OrganizationSettings previous) {
+        var current = settings.get().configurationTree().organization();
+        if (!previous.profileMemberships().equals(current.profileMemberships())
+                || !previous.groupMemberships().equals(current.groupMemberships())) {
+            // Swing caches row widths. Replacing the renderer invalidates the sizes while retaining the tree paths.
+            tree.setCellRenderer(rendererFactory.get());
+        }
+        tree.repaint();
     }
 
     public void restore(UiLayoutSettings layout) {

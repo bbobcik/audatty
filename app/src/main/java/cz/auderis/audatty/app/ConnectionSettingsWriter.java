@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConfigurationTree;
+import cz.auderis.audatty.settings.OrganizationSettings;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import org.slf4j.Logger;
 
@@ -28,7 +29,7 @@ final class ConnectionSettingsWriter {
         SensitiveTextVault vault();
         List<DefaultMutableTreeNode> localServers();
         void publishAuthority();
-        void repaintTree();
+        void refreshTreePresentation(OrganizationSettings previous);
         boolean recover(Component owner, ApplicationSettings committed, List<DefaultMutableTreeNode> servers);
         void refreshSequenceTarget();
         void problem(Component owner, String operation, String reason, String recovery);
@@ -78,7 +79,7 @@ final class ConnectionSettingsWriter {
             try {
                 publish.run();
                 desktop.publishAuthority();
-                desktop.repaintTree();
+                desktop.refreshTreePresentation(base.configurationTree().organization());
             } catch (RuntimeException publicationFailure) {
                 log.warn("Connection settings publication failed type={}", publicationFailure.getClass().getSimpleName());
                 recoveryFailed = true;

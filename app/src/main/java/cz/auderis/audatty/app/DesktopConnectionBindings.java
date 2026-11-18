@@ -32,6 +32,7 @@ import cz.auderis.audatty.settings.ConfigurationTree;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.GroupIdentity;
+import cz.auderis.audatty.settings.OrganizationSettings;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.ssh.SshClientFactory;
@@ -245,7 +246,7 @@ final class DesktopConnectionBindings {
                 @Override public SensitiveTextVault vault() { return desktop.vault(); }
                 @Override public List<DefaultMutableTreeNode> localServers() { return localServerNodes(); }
                 @Override public void publishAuthority() { publishMcpProfileAuthority(); }
-                @Override public void repaintTree() { desktop.tree().tree().repaint(); }
+                @Override public void refreshTreePresentation(OrganizationSettings previous) { desktop.tree().refreshPresentation(previous); }
                 @Override public boolean recover(Component owner, ApplicationSettings committed, List<DefaultMutableTreeNode> servers) {
                     return recoverConnectionPublication(owner, committed, servers);
                 }

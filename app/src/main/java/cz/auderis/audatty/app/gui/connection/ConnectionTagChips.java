@@ -10,6 +10,8 @@ import java.awt.Graphics;
 import java.util.List;
 
 public final class ConnectionTagChips {
+    static final Color SWATCH_OUTLINE = new Color(85, 89, 96);
+
     private ConnectionTagChips() {}
 
     public static Icon icon(List<TagDefinition> tags, FontMetrics metrics) {
@@ -56,7 +58,7 @@ public final class ConnectionTagChips {
                 try {
                     painter.setColor(fill);
                     painter.fillRoundRect(x + 1, y + 1, 10, 10, 4, 4);
-                    painter.setColor(new Color(85, 89, 96));
+                    painter.setColor(SWATCH_OUTLINE);
                     painter.drawRoundRect(x + 1, y + 1, 10, 10, 4, 4);
                 } finally {
                     painter.dispose();
@@ -65,7 +67,7 @@ public final class ConnectionTagChips {
         };
     }
 
-    private static Color background(String color) {
+    static Color background(String color) {
         return switch (color) {
             case "blue" -> new Color(190, 217, 252);
             case "teal" -> new Color(181, 230, 225);
