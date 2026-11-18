@@ -55,6 +55,8 @@ import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.gui.shell.WorkspacePanel;
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
+import cz.auderis.audatty.app.gui.shell.DisplayObservation;
+import cz.auderis.audatty.app.gui.shell.WindowsDisplayInventory;
 import cz.auderis.audatty.app.policy.TerminalFeaturePolicyService;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.mcp.api.McpAccessControl;
@@ -68,6 +70,8 @@ import cz.auderis.audatty.settings.ConfigurationTree;
 import cz.auderis.audatty.settings.GroupIdentity;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
+import cz.auderis.audatty.settings.DisplayAppearanceResolver;
+import cz.auderis.audatty.settings.DisplayAppearanceProfile.DisplayId;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
@@ -154,12 +158,17 @@ public final class MainWindowFactory {
     private DesktopConnectionNavigation navigation;
     private DesktopWindowLifecycle shutdown;
     private McpDesktopControls mcpDesktopControls;
+    private DesktopTerminalDisplayAppearance displayAppearance;
 
     public JFrame create() {
         return create(() -> DisplaySetup.current().orElse(null));
     }
 
-    JFrame create(java.util.function.Supplier<DisplaySetup> sampler) {
+    JFrame create(Supplier<DisplaySetup> sampler) {
+        return create(sampler, new WindowsDisplayInventory()::sample);
+    }
+
+    JFrame create(Supplier<DisplaySetup> sampler, Supplier<List<DisplayObservation>> displays) {
         java.util.Objects.requireNonNull(sampler);
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
@@ -231,7 +240,20 @@ public final class MainWindowFactory {
             @Override public boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus) { return MainWindowFactory.this.detachSession(session, placement, focus); }
             @Override public boolean requestCloseSession(Window owner, ActiveSessionNode session) { return MainWindowFactory.this.requestCloseSession(owner, session); }
             @Override public EffectiveConnectionSettings effectiveSettings(ServerNode server) { return connections.effectiveSettings(server); }
+            @Override public TerminalPreferences displayTerminalPreferences(ServerNode server, Optional<DisplayId> display) {
+                var settings = desktopSettings().settings();
+                return DisplayAppearanceResolver.resolve(settings.terminalPreferences(), settings.configurationTree(),
+                        connectionTreeDesktop.lookup().appearanceLayers(server), display).preferences();
+            }
+            @Override public Optional<DisplayId> currentDisplay(ActiveSessionNode session) {
+                return displayAppearance.currentIdentity(session);
+            }
         }, log);
+        displayAppearance = new DesktopTerminalDisplayAppearance(displays, controls::refreshDisplayAppearance);
+        var displayObserver = displayAppearance;
+        frame.addWindowListener(new java.awt.event.WindowAdapter() {
+            @Override public void windowClosed(java.awt.event.WindowEvent event) { displayObserver.close(); }
+        });
         transfers = new DesktopTransfers(new DesktopTransfers.Desktop() {
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
             @Override public void place(JDialog window) { workspaceLayouts.place(window, DialogPlacementPreferences.Type.SFTP); }
@@ -385,6 +407,7 @@ public final class MainWindowFactory {
         mcpSessionLifecycleService.install(sessionLifecycleDelegate(frame));
         chrome.apply(desktopSettings().settings().uiLayoutSettings().chromeVisibility());
         shutdown.showReady();
+        if (Platform.isWindows()) displayObserver.start();
         log.info("Main application window created");
         return frame;
     }
@@ -475,7 +498,11 @@ public final class MainWindowFactory {
             @Override public void status(ActiveSessionNode session) { controls.updateStatus(session); }
             @Override public void statusText(String text) { statusBarPanel.setStatusText(text); }
             @Override public void refreshActions() { refreshActionState(); }
-            @Override public void installTools(ActiveSessionNode session) { controls.installSessionTools(session); }
+            @Override public void installTools(ActiveSessionNode session) {
+                controls.installSessionTools(session);
+                if (Platform.isWindows()) displayAppearance.track(session);
+            }
+            @Override public void untrackDisplay(ActiveSessionNode session) { displayAppearance.untrack(session); }
             @Override public void installDetachedActions(DetachedSessionWindow window, ActiveSessionNode session) { commands.installDetachedActions(window, session); }
             @Override public Action workspaceAction(String name, Runnable operation) { return commands.workspaceAction(name, operation); }
             @Override public void capture(ActiveSessionNode session) { operatorTools.showTerminalCapture(session); }

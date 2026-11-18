@@ -29,6 +29,13 @@ public final class TerminalPreferenceMapper {
                 FixedWidthFonts.resolve(FontChoice.terminal(preferences)).font());
     }
 
+    public static TerminalPanelPreferences visuals(TerminalPreferences source, TerminalPanelPreferences current) {
+        var mapped = from(source);
+        return new TerminalPanelPreferences(mapped.fontFamily(), mapped.fontSize(), mapped.theme(), mapped.cursorStyle(),
+                mapped.fontRendering(), current.pastePolicy(), mapped.borderColor(), mapped.borderSize(), mapped.tintColor(),
+                mapped.tintStrength(), mapped.padding(), mapped.font());
+    }
+
     /**
      * Converts the current state into the to terminal cursor style representation.
      */

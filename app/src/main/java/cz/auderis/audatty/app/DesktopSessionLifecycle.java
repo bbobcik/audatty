@@ -69,6 +69,7 @@ final class DesktopSessionLifecycle {
         void statusText(String text);
         void refreshActions();
         void installTools(ActiveSessionNode session);
+        void untrackDisplay(ActiveSessionNode session);
         void installDetachedActions(DetachedSessionWindow window, ActiveSessionNode session);
         Action workspaceAction(String name, Runnable operation);
         void capture(ActiveSessionNode session);
@@ -253,7 +254,10 @@ final class DesktopSessionLifecycle {
     private SessionWorkspace.RetirementEffects retirementEffects() {
         return new SessionWorkspace.RetirementEffects() {
             @Override public void withdraw(ActiveSessionNode session) { registry.remove(session.id()); }
-            @Override public void beforeRetirement(ActiveSessionNode session) { interaction.fullScreen().exitFor(session.terminalPanel()); }
+            @Override public void beforeRetirement(ActiveSessionNode session) {
+                presentation.untrackDisplay(session);
+                interaction.fullScreen().exitFor(session.terminalPanel());
+            }
             @Override public CompletionStage<Void> close(ActiveSessionNode session) { return session.coordinator().closeAsync(); }
             @Override public void retirementStarted(ActiveSessionNode session) { DesktopSessionLifecycle.this.retirementStarted(session); }
             @Override public void retirementCompleted(ActiveSessionNode session, Throwable failure) { DesktopSessionLifecycle.this.retirementCompleted(session, failure); }

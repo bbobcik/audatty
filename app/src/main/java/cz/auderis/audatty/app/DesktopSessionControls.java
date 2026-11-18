@@ -25,6 +25,8 @@ import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
 import cz.auderis.audatty.terminal.swing.PresentationKeystrokeMode;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
+import cz.auderis.audatty.settings.DisplayAppearanceProfile.DisplayId;
+import cz.auderis.audatty.settings.TerminalPreferences;
 import java.awt.Window;
 import java.util.List;
 import java.util.Optional;
@@ -64,6 +66,8 @@ final class DesktopSessionControls {
         boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus);
         boolean requestCloseSession(Window owner, ActiveSessionNode session);
         EffectiveConnectionSettings effectiveSettings(ServerNode server);
+        TerminalPreferences displayTerminalPreferences(ServerNode server, Optional<DisplayId> display);
+        Optional<DisplayId> currentDisplay(ActiveSessionNode session);
     }
 
     private final Desktop desktop;
@@ -105,7 +109,7 @@ final class DesktopSessionControls {
             updatePresentationModeActions(initialMode);
             session.view().setPresentationControls(presentationKeystrokeControls);
             PresentationWindow.present(session.displayLabel(), session.presentationTitle(), desktop.settings().presentationSettings(),
-                    session.terminalPanel(), session.appearance(), () -> {
+                    session.terminalPanel(), session.appearance(), presentationPreferences(session), () -> {
                 if (!PresentationWindow.isPresenting()) stopPresentationControls();
             });
             desktop.refreshActionState();
@@ -389,20 +393,40 @@ final class DesktopSessionControls {
     void refreshOpenTerminalVisuals() {
         for (var session : desktop.sessions().sessions()) {
             session.coordinator().attentionWatch().settings(attentionSettings(session));
-            var row = desktop.findNode(session);
-            if (row == null || !(row.getParent() instanceof DefaultMutableTreeNode parent)
-                    || !(parent.getUserObject() instanceof ServerNode server)) continue;
-            var previous = session.terminalPanel().preferences();
+            var server = presentationServer(session);
+            if (server == null) continue;
             var policy = desktop.effectiveSettings(server).terminalPreferences();
             session.coordinator().setShellTimeoutSettings(policy.shellTimeout());
-            var effective = TerminalPreferenceMapper.from(policy);
-            var visuals = new TerminalPanelPreferences(effective.fontFamily(), effective.fontSize(), effective.theme(),
-                    effective.cursorStyle(), effective.fontRendering(), previous.pastePolicy(), effective.borderColor(),
-                    effective.borderSize(), effective.tintColor(), effective.tintStrength(), effective.padding(), effective.font());
-            if (!previous.equals(visuals)) {
-                session.terminalPanel().applyPreferences(visuals);
-                PresentationWindow.updateSourceAppearance(session.terminalPanel(), session.appearance());
+            var display = desktop.currentDisplay(session);
+            applyVisuals(session, display.isPresent() ? desktop.displayTerminalPreferences(server, display) : policy);
+            if (presentingSession == session) {
+                PresentationWindow.updateSourceAppearance(session.terminalPanel(), session.appearance(),
+                        TerminalPreferenceMapper.visuals(policy, session.terminalPanel().preferences()));
             }
         }
+    }
+
+    void refreshDisplayAppearance(ActiveSessionNode session, Optional<DisplayId> display) {
+        var server = presentationServer(session);
+        if (server != null) applyVisuals(session, desktop.displayTerminalPreferences(server, display));
+    }
+
+    private ServerNode presentationServer(ActiveSessionNode session) {
+        var row = desktop.findNode(session);
+        return row != null && row.getParent() instanceof DefaultMutableTreeNode parent
+                && parent.getUserObject() instanceof ServerNode server ? server : null;
+    }
+
+    private TerminalPanelPreferences presentationPreferences(ActiveSessionNode session) {
+        var current = session.terminalPanel().preferences();
+        var server = presentationServer(session);
+        return server == null ? current : TerminalPreferenceMapper.visuals(desktop.effectiveSettings(server).terminalPreferences(), current);
+    }
+
+    private static void applyVisuals(ActiveSessionNode session, TerminalPreferences preferences) {
+        var pane = session.terminalPanel();
+        var previous = pane.preferences();
+        var visuals = TerminalPreferenceMapper.visuals(preferences, previous);
+        if (!previous.equals(visuals)) pane.applyPreferences(visuals);
     }
 }

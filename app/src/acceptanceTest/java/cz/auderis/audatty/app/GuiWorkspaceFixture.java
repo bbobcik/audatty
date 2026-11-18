@@ -2,6 +2,8 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
+import cz.auderis.audatty.app.gui.shell.DisplayObservation;
+import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 
 import com.google.inject.AbstractModule;
 import com.google.inject.Guice;
@@ -27,10 +29,12 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +51,11 @@ final class GuiWorkspaceFixture implements AutoCloseable {
 
     GuiWorkspaceFixture(Path home, SshShellSessionConnector connector,
                         java.util.function.Supplier<cz.auderis.audatty.app.gui.shell.DisplaySetup> sampler) throws IOException {
+        this(home, connector, sampler, null);
+    }
+
+    GuiWorkspaceFixture(Path home, SshShellSessionConnector connector, Supplier<DisplaySetup> sampler,
+                        Supplier<List<DisplayObservation>> displays) throws IOException {
         previousHome = System.setProperty("user.home", home.toString());
         Path profile = Files.createDirectories(home.resolve(".audatty"));
         settingsFile = profile.resolve("settings.json");
@@ -66,7 +75,8 @@ final class GuiWorkspaceFixture implements AutoCloseable {
             factory = injector.getInstance(MainWindowFactory.class);
             frame = edt(() -> {
                 injector.getInstance(LookAndFeelInstaller.class).install();
-                JFrame window = sampler == null ? factory.create() : factory.create(sampler);
+                JFrame window = displays != null ? factory.create(sampler, displays)
+                        : sampler == null ? factory.create() : factory.create(sampler);
                 window.setVisible(true);
                 return window;
             });

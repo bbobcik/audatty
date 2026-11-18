@@ -6,6 +6,7 @@ import cz.auderis.audatty.app.gui.shell.SessionAppearance;
 import cz.auderis.audatty.settings.PresentationSettings;
 import cz.auderis.audatty.terminal.swing.TerminalMirrorPanel;
 import cz.auderis.audatty.terminal.swing.TerminalPanel;
+import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
 import lombok.extern.slf4j.Slf4j;
 
 import javax.swing.AbstractAction;
@@ -156,6 +157,7 @@ public final class PresentationWindow extends JFrame {
             PresentationSettings presentationSettings,
             TerminalPanel source,
             SessionAppearance appearance,
+            TerminalPanelPreferences preferences,
             Runnable closeListener
     ) {
         log.info("Presentation mode requested sessionTitle={} hasPresentationTitle={} showSpecialKeys={}",
@@ -169,7 +171,7 @@ public final class PresentationWindow extends JFrame {
             log.debug("Created shared presentation window");
         }
         window.closeListener = closeListener;
-        window.showPresentation(sessionTitle, presentationTitle, presentationSettings, source, appearance);
+        window.showPresentation(sessionTitle, presentationTitle, presentationSettings, source, appearance, preferences);
     }
 
     private void showPresentation(
@@ -177,7 +179,8 @@ public final class PresentationWindow extends JFrame {
             String presentationTitle,
             PresentationSettings presentationSettings,
             TerminalPanel source,
-            SessionAppearance appearance
+            SessionAppearance appearance,
+            TerminalPanelPreferences preferences
     ) {
         setTitle("Presentation - " + sessionTitle);
         PresentationSettings effectiveSettings = presentationSettings == null
@@ -187,20 +190,16 @@ public final class PresentationWindow extends JFrame {
         presentationTitleLabel.setText(title);
         presentationTitleLabel.setVisible(!title.isEmpty());
         presentationTitleLabel.setForeground(parseColor(effectiveSettings.titleForegroundColor())
-                .orElse(source.preferences()
-                              .theme()
-                              .foreground()));
+                .orElse(preferences.theme().foreground()));
         presentationTitleLabel.setBackground(parseColor(effectiveSettings.titleBackgroundColor())
-                .orElse(source.preferences()
-                              .theme()
-                              .background()));
+                .orElse(preferences.theme().background()));
         presentationTitleLabel.setFont(FontChoice.title(effectiveSettings).font(Font.BOLD));
         if (mirror != null) {
             mirrorLayer.remove(mirror);
         }
         detachSpecialKeyListener();
         this.source = source;
-        mirror = new TerminalMirrorPanel(source.screen(), source.preferences());
+        mirror = new TerminalMirrorPanel(source.screen(), preferences);
         var header = new JPanel(new BorderLayout());
         var badge = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 6, 3));
         badge.add(environment);
@@ -226,10 +225,17 @@ public final class PresentationWindow extends JFrame {
         if (sharedWindow != null && sharedWindow.source == source) sharedWindow.applyAppearance(appearance);
     }
 
+    public static void updateSourceAppearance(TerminalPanel source, SessionAppearance appearance,
+                                              TerminalPanelPreferences preferences) {
+        if (sharedWindow != null && sharedWindow.source == source) {
+            sharedWindow.applyAppearance(appearance);
+            sharedWindow.mirror.applyPreferences(preferences);
+        }
+    }
+
     private void applyAppearance(SessionAppearance appearance) {
         appearance.applyToBadge(environment);
         contentPanel.setBorder(appearance.perimeter());
-        mirror.applyPreferences(source.preferences());
     }
 
     /**

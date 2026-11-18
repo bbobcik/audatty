@@ -98,6 +98,34 @@ public final class ConnectionTreeLookup {
         return EffectiveConnectionSettings.resolve(desktop.settings(), ancestorGroups(serverNode), serverNode.profile(), identity(serverNode));
     }
 
+    public List<DisplayAppearanceResolver.Layer> appearanceLayers(ServerNode server) {
+        var layers = groupAppearanceLayers(findNode(server), server.sourceId());
+        layers.add(new DisplayAppearanceResolver.Layer(appearanceScope(server), server.profile().terminalPreferences()));
+        return List.copyOf(layers);
+    }
+
+    public List<DisplayAppearanceResolver.Layer> appearanceLayers(GroupNode group) {
+        return List.copyOf(groupAppearanceLayers(findNode(group), connectionNodeKey(group).sourceId()));
+    }
+
+    public static DisplayAppearanceProfile.Scope appearanceScope(ServerNode server) {
+        return server.importedHost() == null ? DisplayAppearanceProfile.Scope.connection(identity(server))
+                : DisplayAppearanceProfile.Scope.imported(server.sourceId(), server.importedHost().pattern());
+    }
+
+    private static List<DisplayAppearanceResolver.Layer> groupAppearanceLayers(DefaultMutableTreeNode row, String source) {
+        var layers = new ArrayList<DisplayAppearanceResolver.Layer>();
+        if (row != null) {
+            for (var part : row.getPath()) {
+                if (((DefaultMutableTreeNode) part).getUserObject() instanceof GroupNode group) {
+                    var scope = DisplayAppearanceProfile.Scope.group(new GroupIdentity(source, group.id()));
+                    layers.add(new DisplayAppearanceResolver.Layer(scope, group.terminalPreferences()));
+                }
+            }
+        }
+        return layers;
+    }
+
     public EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server) {
         List<ServerNode> candidates = configurationServers();
         return ConnectionTreeSnapshot.explainEffectiveSettings(desktop.settings(), findNode(server) == null ? List.of() : ancestorGroups(server),
