@@ -4,7 +4,6 @@ import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentit
 
 import java.util.ArrayList;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -111,7 +110,7 @@ public record ScopedInputSequences(List<Layer> layers) {
                 var scope = Scope.group(group);
                 contribute(winning, scope, entries(scope));
             }
-            for (String tag : rankedTags(profile, rootToParent, organization)) {
+            for (String tag : organization.rankedProfileTags(profile, rootToParent)) {
                 var scope = Scope.tag(tag);
                 contribute(winning, scope, entries(scope));
             }
@@ -122,28 +121,6 @@ public record ScopedInputSequences(List<Layer> layers) {
 
     private static void contribute(Map<String, Effective> winning, Scope scope, List<Entry> entries) {
         entries.forEach(entry -> winning.putIfAbsent(nameKey(entry.name()), new Effective(scope, entry)));
-    }
-
-    private record TagRank(boolean direct, int distance) {
-        private static final Comparator<TagRank> ORDER = Comparator.comparing(TagRank::direct).reversed()
-                .thenComparingInt(TagRank::distance);
-    }
-
-    private static List<String> rankedTags(ProfileIdentity profile, List<GroupIdentity> groups, OrganizationSettings organization) {
-        var candidates = new HashMap<String, TagRank>();
-        var parents = organization.views().tagParents();
-        for (var membership : organization.membershipIndex().effectiveProfileTags(profile, groups)) {
-            int distance = membership.explicit() ? 0
-                    : membership.inheritedFrom().stream().mapToInt(group -> groups.size() - groups.indexOf(group)).min().orElseThrow();
-            var visited = new HashSet<String>();
-            for (String tag = membership.tagId(); tag != null && visited.add(tag); tag = parents.get(tag)) {
-                var rank = new TagRank(membership.explicit() && distance == 0, distance++);
-                candidates.merge(tag, rank, (first, next) -> TagRank.ORDER.compare(first, next) <= 0 ? first : next);
-            }
-        }
-        return candidates.entrySet().stream()
-                .sorted(Map.Entry.<String, TagRank>comparingByValue(TagRank.ORDER).thenComparing(Map.Entry.comparingByKey()))
-                .map(Map.Entry::getKey).toList();
     }
 
     static List<Entry> migrate(List<InputSequence> normal, List<SensitiveTextEntry> sensitive) {

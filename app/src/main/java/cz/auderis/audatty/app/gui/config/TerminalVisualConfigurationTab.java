@@ -80,6 +80,7 @@ final class TerminalVisualConfigurationTab {
         fontField.putClientProperty("JTextField.placeholderText", "Inherited (" + ancestor.fontFamily() + ")");
         JTextField fontSizeField = new JTextField(preferences.fontSize() == null ? "" : preferences.fontSize()
                                                                                                    .toString(), 8);
+        fontSizeField.putClientProperty("JTextField.placeholderText", "Inherited: " + ancestor.fontSize());
         Supplier<FontChoice> currentFont = () -> {
             String family = blankToNull(fontField.getText());
             String face = InheritableTerminalPreferences.resolveFontFace(
@@ -104,16 +105,15 @@ final class TerminalVisualConfigurationTab {
         JComboBox<CursorStyle> cursorBox = inheritedCombo(CursorStyle.values(), preferences.cursorStyle(), ancestor.cursorStyle());
         JComboBox<FontRenderingMode> fontRenderingBox = inheritedCombo(
                 FontRenderingMode.values(), preferences.fontRenderingMode(), ancestor.fontRenderingMode());
-        JTextField scrollbackField = new JTextField(preferences.scrollbackSize() == null ? "" : preferences.scrollbackSize()
-                                                                                                           .toString(), 8);
         JTextField borderColorField = new JTextField(nullToEmpty(preferences.borderColor()), 8);
         JTextField borderSizeField = new JTextField(preferences.borderSize() == null ? "" : preferences.borderSize()
                                                                                                        .toString(), 8);
+        borderSizeField.putClientProperty("JTextField.placeholderText", ancestor.borderSize() == null
+                ? "None" : "Inherited: " + ancestor.borderSize());
         JTextField tintColorField = new JTextField(nullToEmpty(preferences.tintColor()), 8);
         JTextField tintStrengthField = new JTextField(preferences.tintStrength() == null ? "" : preferences.tintStrength()
                                                                                                            .toString(), 8);
         var fontSize = appearanceNumber(fontSizeField, 1, Integer.MAX_VALUE, "Font size must be a positive whole number.");
-        var scrollback = appearanceNumber(scrollbackField, 0, Integer.MAX_VALUE, "Scrollback must be zero or a positive whole number.");
         var borderSize = appearanceNumber(borderSizeField, 0, Integer.MAX_VALUE, "Border size must be zero or a positive whole number.");
         var tintStrength = appearanceNumber(tintStrengthField, 0, 100, "Tint strength must be a whole number from 0 to 100.");
         JSlider tintStrengthSlider = new JSlider(0, 100, preferences.tintStrength() == null ? 0 : preferences.tintStrength());
@@ -180,7 +180,9 @@ final class TerminalVisualConfigurationTab {
         addInheritedRow(panel, "Theme", themeBox, "Inherited value: " + SettingsLabels.choice(ancestor.theme()), () -> themeBox.setSelectedItem(null));
         addInheritedRow(panel, "Cursor", cursorBox, "Inherited value: " + SettingsLabels.choice(ancestor.cursorStyle()), () -> cursorBox.setSelectedItem(null));
         addInheritedRow(panel, "Font rendering", fontRenderingBox, "Inherited value: " + SettingsLabels.choice(ancestor.fontRenderingMode()), () -> fontRenderingBox.setSelectedItem(null));
-        addInheritedRow(panel, "Scrollback", scrollbackField, "Ancestor value: " + ancestor.scrollbackSize(), () -> scrollbackField.setText(""));
+        var frameHeading = new JLabel("Border and tint");
+        frameHeading.setFont(frameHeading.getFont().deriveFont(Font.BOLD));
+        panel.add(frameHeading, "span, gaptop 10, wrap");
         addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), borderColorField,
                 "Inherited value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
         addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
@@ -201,7 +203,6 @@ final class TerminalVisualConfigurationTab {
             themeBox.setSelectedItem(saved.theme());
             cursorBox.setSelectedItem(saved.cursorStyle());
             fontRenderingBox.setSelectedItem(saved.fontRenderingMode());
-            scrollbackField.setText(Objects.toString(saved.scrollbackSize(), ""));
             borderColorField.setText(nullToEmpty(saved.borderColor()));
             borderSizeField.setText(Objects.toString(saved.borderSize(), ""));
             tintColorField.setText(nullToEmpty(saved.tintColor()));
@@ -214,11 +215,11 @@ final class TerminalVisualConfigurationTab {
         model.registerDraft(tabId, () -> {
             var visual = new TerminalVisualPreferences(blankToNull(fontField.getText()), fontSize.get(),
                     selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
-                    scrollback.get(), blankToNull(borderColorField.getText()), borderSize.get(),
+                    blankToNull(borderColorField.getText()), borderSize.get(),
                     blankToNull(tintColorField.getText()), tintStrength.get(), blankToNull(fontFaceField.getText()));
             return draft -> draft.editTerminal(visual::applyTo);
         }, reload, fontField, fontFaceField, fontSizeField, themeBox, cursorBox, fontRenderingBox,
-                scrollbackField, borderColorField, borderSizeField, tintColorField, tintStrengthField);
+                borderColorField, borderSizeField, tintColorField, tintStrengthField);
         return panel;
     }
 

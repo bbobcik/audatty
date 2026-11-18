@@ -171,7 +171,7 @@ Ctrl+Shift+L shows and focuses the connection tree.
 Audatty remembers the normal bounds of the main window and Session Overview in logical display coordinates.
 It restores the main window's maximized state and fits both windows to the usable display area.
 If a remembered display is unavailable, Audatty centers the window in the primary work area.
-Use Terminal > Move Session to Separate Window to place an existing terminal on another display.
+Use **Session → Move Session to Separate Window** to place an existing terminal on another display.
 Closing the separate window returns the live terminal to the main window.
 Use **View → Workspaces → Save Workspace…** to name terminal roles and optionally save the windows, divider, and visible controls.
 Use **Manage Workspace Profiles…** to open, rename, or delete a workspace.
@@ -239,31 +239,37 @@ Use **View → Reset Window Positions** or Ctrl+Shift+F12 from a focused Audatty
 
 ### Session notifications
 
-Use **Audatty → Notification Defaults…** to set the default trigger, activity policy, silence threshold, acknowledgement interval, and alert effects.
+Use **Audatty → Settings → Notifications** to set the default trigger, activity policy, silence threshold, acknowledgement interval, and alert effects.
+Open **Notifications** in a saved connection or group editor, or select a tag in **Connections → Tags → Manage Connection Tags**.
+A connection policy takes precedence, followed by the nearest group override, the highest-ranked matching tag with an override, and the application defaults.
+Matching tags use the same ordering as input sequences, including inherited group tags and tag parents.
+Use **Use Inherited Policy** to remove an override.
 The defaults are either trigger, changed terminal content, a 30-second quiet interval, and 15 seconds of foreground acknowledgement.
-Windows taskbar flash and the Connections icon are enabled initially, and the distinct bundled sound is selectable.
-The **Terminal → Notification Settings…** override belongs to the live session.
+Windows taskbar flash and the Connections icon are enabled initially.
+**Choose Sound…** offers **None**, **Default**, and **Custom**, with a file chooser for WAV, AIFF, and AU and a Play button for audible choices.
+Use **Session → Session Settings → Notifications** to override the resolved policy for the live session.
 **Notify me** arms a single alert without changing focus.
 The icon becomes subdued when the terminal comes to the foreground and clears on accepted keyboard input or after an uninterrupted acknowledgement interval.
 Leaving early resets that interval, and rearming clears the marker immediately.
 
 ### Desktop sudo
 
-Use **Terminal → Set Up Desktop Sudo…** on a verified live connection running Bash or Zsh.
+On a verified live connection running Bash or Zsh, open **Session → Session Settings → Desktop Sudo** and choose **Set Up Desktop Sudo…**.
 The optional companion needs Python 3, a home directory that only the SSH account can modify, and an SSH server that allows a second session channel on the same transport.
 The companion creates a private directory under that home and removes the connection's helper when its channel closes.
 Review the shell activation before sending it.
-When sudo requests a password, select the marked session and choose **Terminal → Review Sudo Request…**.
+When sudo requests a password, open **Session Settings** for the marked session and choose **Review Sudo Request…** under **Desktop Sudo**.
 Check the displayed SSH account and endpoint, then enter a one-time password or deliberately choose a saved vault value.
 A request expires after 60 seconds and closes when its SSH connection ends.
 Use `command sudo` in Bash or Zsh for ordinary terminal sudo.
-**Terminal → Stop Desktop Sudo** closes the companion and restores terminal sudo for the installed wrapper, and `unalias sudo` removes the shell alias.
+**Stop Desktop Sudo** in that category closes the companion and restores terminal sudo for the installed wrapper, and `unalias sudo` removes the shell alias.
 
 ### Runtime tunnel management
 
 Open **Tools → Diagnostics → Tunnel Overview…** from any workspace.
 The table includes forwards owned by open terminal connections and independent Named Tunnels.
 The counts describe connected forwarding channels and payload transferred in each direction between the listening endpoint and destination.
+The summary above the table totals tunnels, connected clients, and payload in each direction across the listed forwards.
 Disable asks before disconnecting active clients, then stops that single forward.
 Enable on the same row reuses the owning SSH transport and retains the directional totals.
 These controls belong to the live connection and settings still govern startup on the next connection.
@@ -285,7 +291,7 @@ An independent named tunnel has its own connection.
 - An OpenSSH connection stores private entries in its Audatty overlay.
 - For a name shared by multiple scopes, the connection wins, then the closest group, the best matching tag, and the application.
 - Tags rank by direct membership, distance, and stable tag ID.
-- **Terminal > Input Sequences** shows each winning entry and its origin for the bound session.
+- **Session → Shell and Input → Input Sequences** shows each winning entry and its origin for the bound session.
 - Choose **Send** to insert a saved sequence or **Send + Enter** to insert it and submit it to the shell.
 - Normal sequence bodies are stored in settings and support unsaved replay edits and the existing paste review.
 - Normal sequence bodies and Command Editor use the same monospace editor with line numbers and undo.
@@ -323,7 +329,7 @@ An independent named tunnel has its own connection.
 - Create a PIN of 2 to 32 digits on first use, and enter it again on the first vault access after locking or restarting the application.
 - Windows vault files are also protected for the Windows user account that created them.
 - **Lock Vault** locks on demand, and Audatty also locks when it detects a Windows workstation lock or exits.
-- Choose the entry in **Terminal > Input Sequences** and press **Send** to use the saved value.
+- Choose the entry in **Session → Shell and Input → Input Sequences** and press **Send** to use the saved value.
 - Choose **Send One-Off Sensitive Text…** to send a value without saving it.
 - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
@@ -579,20 +585,21 @@ Private key paths and startup command contents are hidden in the explanation.
 - Inherited: No.
 - Validation: Null becomes empty string.
 - Current default: empty.
-- UI section: Saved server / Presentation.
+- UI section: Saved connection / Connection.
 - Notes:
     - When non-empty, shown prominently above the mirrored terminal in presentation mode.
     - The title is captured when an active session is opened.
     - Changing the saved-server value does not rename already-open active sessions.
 
-### Anti-Idle Settings
+### Legacy Shell Anti-Idle Settings
 
 - Appears in: Saved server.
 - Code field: `SavedServerProfile.antiIdleSettings`.
 - Inherited: No.
 - Validation: Null becomes disabled settings.
 - Current default: disabled, interval `300`, empty sequence.
-- UI section: Saved server / Terminal.
+- Existing JSON values are preserved for compatibility.
+- Use **Shell Timeout** for new configurations.
 - Notes:
     - Shell anti-idle sends configured text to the remote shell.
     - Shell anti-idle is distinct from SSH keepalive.
@@ -608,8 +615,8 @@ Private key paths and startup command contents are hidden in the explanation.
 - **Warn before expiry** defaults to 120 seconds.
 - The alarm and countdown appear in the session title and Connections row and refresh in five-second steps.
 - The optional sound plays when a warning first appears in a background session.
-- Audatty plays the bundled warning sound by default.
-- Place a Java Sound-compatible `timeout-warning.wav` in the local Audatty profile directory to override it.
+- **Background warning sound** uses the same **None**, **Default**, and **Custom** chooser as session notifications.
+- **Default** uses the existing profile-level `timeout-warning.wav` when present and otherwise plays the bundled warning.
 - If the custom file cannot be played, Audatty logs the failure and tries the bundled sound.
 - If the bundled sound cannot be played, Audatty logs the failure and uses the system beep.
 - **Automatic hold** defaults to **Off**.
@@ -619,10 +626,10 @@ Private key paths and startup command contents are hidden in the explanation.
 - The countdown alarm is green while an automatic hold is armed, red after keyboard acknowledgement, and amber when neither state applies.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
-- **Terminal > Hold Shell** explicitly requests a hold at the primary Bash prompt.
+- **Session → Shell and Input → Hold Shell** explicitly requests a hold at the primary Bash prompt.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
-- Choose **Set Up Shell Timeout** in **Terminal > Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
+- Choose **Set Up Shell Timeout** in **Session → Shell and Input → Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
 - The default hold waits for Enter for a maximum of 900 seconds.
 - In a direct Bash session, the built-in hold restores the draft and cursor when the hold ends.
@@ -646,7 +653,7 @@ Private key paths and startup command contents are hidden in the explanation.
 
 ### Target Server Snippets
 
-- Open **Terminal > Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
+- Open **Session → Shell and Input → Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
 - **Install SSH Public Key** accepts an OpenSSH `.pub` file and adds the key to the connected account's `authorized_keys`.
 - **Set Up ANSI Prompt** sets a color prompt for the current shell.
 - **Enable sudo Askpass** sets up ordinary `sudo` invocations in the current interactive shell.
@@ -767,34 +774,6 @@ After the listener is running, the client using the tunnel receives errors for i
 | Abort SSH connection | Closes any listeners already started for this attempt and ends the SSH connection before opening the shell. |
 
 Reused tunnels stay under the control of the session or named tunnel that opened them.
-
-### Anti-Idle Enabled
-
-- Appears in: Saved server.
-- Code field: `AntiIdleSettings.enabled`.
-- Inherited: No.
-- Validation: Boolean.
-- Current default: `false`.
-- UI section: Saved server / Network.
-
-### Anti-Idle Interval Seconds
-
-- Appears in: Saved server.
-- Code field: `AntiIdleSettings.intervalSeconds`.
-- Inherited: No.
-- Validation: Non-positive values become `300`.
-- Current default: `300`.
-- UI section: Saved server / Network.
-
-### Anti-Idle Sequence
-
-- Appears in: Saved server.
-- Code field: `AntiIdleSettings.sequence`.
-- Inherited: No.
-- Validation: Null becomes empty string.
-- Current default: empty string.
-- UI section: Saved server / Network.
-- Notes: The sequence is not logged, but it is persisted in settings JSON.
 
 ### MCP Access Preset
 
@@ -982,7 +961,7 @@ servers.
 - Inherited: Yes for group and saved-server values.
 - Validation: Non-negative integer.
 - Current application default: `1000`.
-- UI sections: Settings / Terminal, Group / Appearance, Saved server / Appearance.
+- UI section: **Terminal** in application, group, and saved connection settings.
 - Notes: `ApplicationSettings.scrollbackSize` is retained for compatibility and
   mirrors `terminalPreferences.scrollbackSize`.
   A new session uses the resolved value as its history limit.

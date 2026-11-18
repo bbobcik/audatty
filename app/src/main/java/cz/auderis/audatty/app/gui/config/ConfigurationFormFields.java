@@ -87,7 +87,8 @@ final class ConfigurationFormFields {
         var caption = new JLabel(label);
         caption.setLabelFor(input);
         panel.add(caption);
-        panel.add(component, "growx, wmin 0");
+        String width = component instanceof JTextField text && text.getColumns() <= 8 ? ", wmax 112" : "";
+        panel.add(component, "left, growx, wmin 0" + width);
         panel.add(inheritButton, "wrap");
     }
 

@@ -42,6 +42,8 @@ public final class PreferencesDialog {
             resource(ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, "Font rendering"),
             resource(ApplicationVisualPreferencesEditResources.SCROLLBACK_SIZE_LABEL, "Scrollback lines"),
             resource(ApplicationShellPreferencesEditResources.PASTE_POLICY_LABEL, "Paste policy"),
+            resource(NotificationPreferencesEditResources.SILENCE_SECONDS_LABEL, "Silence before alert"),
+            resource(NotificationPreferencesEditResources.ACKNOWLEDGEMENT_SECONDS_LABEL, "Badge duration"),
             resource(ApplicationSystemPreferencesEditResources.WAKE_POLICY_LABEL, "After system sleep"),
             resource(ApplicationSystemPreferencesEditResources.GESTURE_INTERVAL_MILLIS_LABEL, "Double-tap interval (ms)"),
             resource(ApplicationSystemPreferencesEditResources.FIRST_CODES_LABEL, "Category 1"),
@@ -106,6 +108,7 @@ public final class PreferencesDialog {
             ApplicationShellPreferencesEditBindings.install(view, session.shell(), formScope);
             ApplicationWorkspacePreferencesEditBindings.install(view, session.workspace(), formScope);
             ApplicationSystemPreferencesEditBindings.install(view, session.system(), formScope);
+            NotificationPreferencesEditBindings.install(view.notifications(), session.notifications(), formScope);
             ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
             ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 

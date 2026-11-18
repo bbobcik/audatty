@@ -756,7 +756,7 @@ When the queue fills, the SSH reader waits for space so terminal bytes stay in o
 
 ### Scrollback Viewing
 
-`Terminal > Find in Terminal` (`Ctrl+Shift+F`) searches literal, case-sensitive text in the live main screen and retained history.
+`Session > Find and Capture > Find in Terminal` (`Ctrl+Shift+F`) searches literal, case-sensitive text in the live main screen and retained history.
 Next and Previous wrap through the retained rows, and a match is selected in the terminal viewport.
 Search is local to the selected session and matches within individual rows and within the current viewport width.
 Search does not send input to the remote shell.
@@ -812,8 +812,8 @@ Audatty reads marks from the SSH terminal output as the shell redraws its prompt
 | `OSC 133 ; D ; <exit-code> ST` | Command output ends and the exit code is known. |
 
 Use `ESC ]` for `OSC` and either `BEL` or the byte pair `0x1b 0x5c` for `ST`.
-Run a short command that displays a line, then open **Terminal > Command History** to check that the range and exit code appear.
-Use **Terminal > Capture Terminal** for manual selection if the shell lacks marks, marks arrive out of sequence, or the range has been evicted.
+Run a short command that displays a line, then open **Session → Find and Capture → Command History** to check that the range and exit code appear.
+Use **Session → Find and Capture → Capture Terminal** for manual selection if the shell lacks marks, marks arrive out of sequence, or the range has been evicted.
 The marks and any working-directory reports come from terminal output and count as advisory context.
 SSH peer verification and credential release use their own checks.
 

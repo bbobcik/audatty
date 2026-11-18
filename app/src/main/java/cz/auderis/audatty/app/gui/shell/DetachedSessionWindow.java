@@ -29,6 +29,7 @@ public final class DetachedSessionWindow extends JFrame {
         setLocationRelativeTo(owner);
         placement = new WindowPlacementSupport(this);
         var menuBar = new JMenuBar();
+        sessionMenu.setMnemonic(java.awt.event.KeyEvent.VK_S);
         sessionMenu.add(new JMenuItem(returnToMain));
         sessionMenu.add(new JMenuItem(closeSession));
         menuBar.add(sessionMenu);
@@ -47,6 +48,25 @@ public final class DetachedSessionWindow extends JFrame {
     public void addSessionAction(Action action) {
         sessionMenu.add(new JMenuItem(action));
     }
+
+    public void addSessionGroup(String name, Action... actions) {
+        var group = new JMenu(name);
+        for (Action action : actions) group.add(new JMenuItem(action));
+        sessionMenu.add(group);
+    }
+
+    public void addSessionToggle(Action action, Runnable refresh) {
+        sessionMenu.add(new javax.swing.JCheckBoxMenuItem(action));
+        sessionMenu.addMenuListener(new javax.swing.event.MenuListener() {
+            @Override public void menuSelected(javax.swing.event.MenuEvent event) { refresh.run(); }
+            @Override public void menuDeselected(javax.swing.event.MenuEvent event) { }
+            @Override public void menuCanceled(javax.swing.event.MenuEvent event) { }
+        });
+    }
+
+    public void separateSessionActions() { sessionMenu.addSeparator(); }
+
+    public void finishSessionMenu() { MainMenuFactory.assignMnemonics(sessionMenu); }
 
     public void restore(WindowPlacement saved) {
         placement.restore(saved, initialSize);

@@ -22,7 +22,8 @@ class MainMenuFactoryTest {
     @CsvSource(textBlock = """
             0, Application log
             1, Live communication
-            2, Export Incident Evidence
+            2, Tunnel Overview
+            4, Export Incident Evidence
             """)
     void shouldExposeTasksUnderStableMenus(int menuIndex, String expectedText) {
         // Given
@@ -70,18 +71,22 @@ class MainMenuFactoryTest {
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
                         action("Status bar"), action("Compact Mode"),
                         action("Manage Workspace Profiles"), action("Save Workspace As"), action("Session Toolbar"), null,
-                        action("Reset Window Positions")));
+                        action("Reset Window Positions")),
+                new MainMenuFactory.SessionActions(action("Notify me"), action("Session Settings"), action("Tunnel Overview")));
 
         // Then
         assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
                 .mapToObj(index -> menuBar.getMenu(index).getText()))
-                .containsExactly("Audatty", "Connections", "Terminal", "View", "Tools", "Help");
+                .containsExactly("Audatty", "Connections", "Session", "View", "Tools", "Help");
+        assertThat(java.util.stream.IntStream.range(0, menuBar.getMenuCount())
+                .mapToObj(index -> menuBar.getMenu(index).getMnemonic()))
+                .containsExactly((int) 'A', (int) 'C', (int) 'S', (int) 'V', (int) 'T', (int) 'H');
         assertThat(menuBar.getMenu(0).getItem(0).getText()).isEqualTo("Omni-command");
         var terminal = menuBar.getMenu(2);
         assertThat(java.util.Arrays.stream(terminal.getMenuComponents()).filter(javax.swing.JMenuItem.class::isInstance)
                 .map(javax.swing.JMenuItem.class::cast).map(javax.swing.JMenuItem::getText))
-                .contains("Reconnect", "Copy", "Selection", "Target Server Snippets")
-                .doesNotContain("Prepare Temporary Sudo Askpass");
+                .contains("Reconnect", "Copy", "Selection", "Find and Capture", "Shell and Input", "Notify me", "Session Settings")
+                .noneMatch(text -> text.contains("Sudo") || text.contains("Notification Settings"));
         var connections = menuBar.getMenu(1);
         assertThat(connections.getItem(0).getText()).isEqualTo("Open Session");
         assertThat(connections.getItem(1).getText()).isEqualTo("New Connection");
@@ -94,6 +99,17 @@ class MainMenuFactoryTest {
         assertThat(((JMenu) tools.getItem(1)).getItem(1).getText()).isEqualTo("Canary Probes");
         assertThat(((JMenu) tools.getItem(2)).getItem(menuIndex).getText()).isEqualTo(expectedText);
         assertThat(((JMenu) tools.getItem(3)).getItem(0).getText()).isEqualTo("SSH Host Pins");
+        assertMnemonics(terminal);
+        assertMnemonics(tools);
+    }
+
+    private static void assertMnemonics(JMenu menu) {
+        var entries = java.util.Arrays.stream(menu.getMenuComponents()).filter(javax.swing.JMenuItem.class::isInstance)
+                .map(javax.swing.JMenuItem.class::cast).toList();
+        assertThat(entries).extracting(javax.swing.JMenuItem::getMnemonic).filteredOn(key -> key != 0).doesNotHaveDuplicates();
+        for (var entry : entries) {
+            if (entry instanceof JMenu submenu) assertMnemonics(submenu);
+        }
     }
 
     private static MainWindowActionSet actions() {

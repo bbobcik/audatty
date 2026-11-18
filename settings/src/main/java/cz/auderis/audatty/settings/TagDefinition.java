@@ -3,7 +3,10 @@ package cz.auderis.audatty.settings;
 import java.util.List;
 
 /** A personal inventory tag with a stable ID and an optional presentation color. */
-public record TagDefinition(String id, String label, String color) {
+public record TagDefinition(String id, String label, String color, SessionAttentionSettings notifications) {
+    public TagDefinition(String id, String label, String color) {
+        this(id, label, color, null);
+    }
     public static final List<String> COLORS = List.of("blue", "teal", "green", "yellow", "orange", "red", "purple", "gray");
 
     public TagDefinition {

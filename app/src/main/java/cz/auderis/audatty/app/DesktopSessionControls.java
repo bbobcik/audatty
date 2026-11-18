@@ -20,8 +20,8 @@ import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.session.ShellTimeout;
 import cz.auderis.audatty.settings.ApplicationSettings;
+import cz.auderis.audatty.app.gui.config.SessionSettingsDialog;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
-import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
 import cz.auderis.audatty.terminal.swing.PresentationKeystrokeMode;
 import cz.auderis.audatty.terminal.swing.TerminalPanelPreferences;
@@ -63,8 +63,6 @@ final class DesktopSessionControls {
         boolean reattachSession(ActiveSessionNode session, boolean focus);
         boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus);
         boolean requestCloseSession(Window owner, ActiveSessionNode session);
-        void savePreferences(JFrame frame, ApplicationSettings base, UiLayoutSettings layout, ApplicationSettings candidate);
-        UiLayoutSettings currentUiLayoutSettings(JFrame frame);
         EffectiveConnectionSettings effectiveSettings(ServerNode server);
     }
 
@@ -222,7 +220,14 @@ final class DesktopSessionControls {
 
     private cz.auderis.audatty.settings.SessionAttentionSettings attentionSettings(ActiveSessionNode session) {
         var override = session.notificationOverride();
-        return override == null ? desktop.settings().systemPreferences().sessionAttention() : override;
+        return override == null ? inheritedAttention(session) : override;
+    }
+
+    private cz.auderis.audatty.settings.SessionAttentionSettings inheritedAttention(ActiveSessionNode session) {
+        var row = desktop.findNode(session);
+        if (row != null && row.getParent() instanceof DefaultMutableTreeNode parent
+                && parent.getUserObject() instanceof ServerNode server) return desktop.effectiveSettings(server).notifications();
+        return desktop.settings().systemPreferences().sessionAttention();
     }
 
     void toggleSessionAttention(ActiveSessionNode session) {
@@ -233,18 +238,30 @@ final class DesktopSessionControls {
         watch.arm(!watch.armed());
     }
 
-    void editSessionAttention(ActiveSessionNode session) {
-        cz.auderis.audatty.app.gui.config.SessionAttentionSettingsDialog.show(desktop.windowFor(session), attentionSettings(session))
+    void showSessionSettings(ActiveSessionNode session) {
+        var current = attentionSettings(session);
+        var sudoActions = new SessionSettingsDialog.SudoActions(
+                () -> sudoState(session), () -> setUpDesktopSudo(session), () -> {
+                    session.coordinator().desktopSudo().ifPresent(cz.auderis.audatty.app.session.SessionSudoApproval::close);
+                    refreshSudoAttention(session);
+                }, () -> reviewDesktopSudo(session));
+        SessionSettingsDialog.show(
+                desktop.windowFor(session), session.displayLabel(), current, sudoActions)
+                .filter(value -> !current.equals(value) && desktop.sessions().contains(session) && !session.isRetiring())
                 .ifPresent(value -> {
-                    session.notificationOverride(value);
+                    var defaults = inheritedAttention(session);
+                    session.notificationOverride(defaults.equals(value) ? null : value);
                     session.coordinator().attentionWatch().settings(value);
                 });
     }
 
-    void editAttentionDefaults(JFrame frame) {
-        cz.auderis.audatty.app.gui.config.SessionAttentionSettingsDialog.show(frame, desktop.settings().systemPreferences().sessionAttention())
-                .ifPresent(value -> desktop.savePreferences(frame, desktop.settings(), desktop.currentUiLayoutSettings(frame),
-                        desktop.settings().withSystemPreferences(desktop.settings().systemPreferences().withSessionAttention(value))));
+    private SessionSettingsDialog.SudoState sudoState(ActiveSessionNode session) {
+        if (!canArmAttention(session) || session.coordinator().executionContext().binding().isEmpty()) {
+            return SessionSettingsDialog.SudoState.UNAVAILABLE;
+        }
+        return session.coordinator().desktopSudo().map(approval -> approval.pendingRequest().isPresent()
+                        ? SessionSettingsDialog.SudoState.PENDING : SessionSettingsDialog.SudoState.ACTIVE)
+                .orElse(SessionSettingsDialog.SudoState.INACTIVE);
     }
 
     private void showSessionAttention(ActiveSessionNode session,
@@ -258,7 +275,7 @@ final class DesktopSessionControls {
                         "SESSION_FLASH_UNAVAILABLE", "Windows taskbar flashing is unavailable. Look for the marked session in Connections."));
             }
         }
-        if (alert.settings().sound()) sessionAttentionSound.play(desktop.statusBar()::setStatusText);
+        sessionAttentionSound.play(alert.settings().soundCue(), desktop.statusBar()::setStatusText);
     }
 
     void setUpDesktopSudo(ActiveSessionNode session) {
@@ -292,7 +309,8 @@ final class DesktopSessionControls {
         if (row != null) desktop.rowChanged(row);
         desktop.refreshAttentionActions();
         if (session.coordinator().desktopSudo().flatMap(approval -> approval.pendingRequest()).isPresent()) {
-            desktop.statusBar().setStatusText("Sudo approval pending for " + session.displayLabel() + ". Select the session and choose Terminal → Review Sudo Request.");
+            desktop.statusBar().setStatusText("Sudo approval pending for " + session.displayLabel()
+                    + ". Open Session Settings for that session to review it.");
         }
     }
 
@@ -343,9 +361,8 @@ final class DesktopSessionControls {
             session.coordinator().attentionWatch().tick();
             var warning = session.isRetiring() ? null : session.coordinator().shellTimeoutWarning();
             boolean foreground = session.terminalPanel().isShowing() && session.terminalPanel().isFocusOwner();
-            if (warning != null && session.timeoutWarning() == null && !foreground && !displayAsleep
-                    && session.coordinator().shellTimeoutSettings().backgroundSound()) {
-                sound.play();
+            if (warning != null && session.timeoutWarning() == null && !foreground && !displayAsleep) {
+                sound.play(session.coordinator().shellTimeoutSettings().warningSound(), desktop.statusBar()::setStatusText);
             }
             boolean alarmWasShown = warning != null && session.timeoutWarning() != null;
             if (!session.isRetiring() && (alarmWasShown
@@ -371,6 +388,7 @@ final class DesktopSessionControls {
 
     void refreshOpenTerminalVisuals() {
         for (var session : desktop.sessions().sessions()) {
+            session.coordinator().attentionWatch().settings(attentionSettings(session));
             var row = desktop.findNode(session);
             if (row == null || !(row.getParent() instanceof DefaultMutableTreeNode parent)
                     || !(parent.getUserObject() instanceof ServerNode server)) continue;

@@ -7,7 +7,6 @@ public record TerminalVisualPreferences(
         TerminalThemeName theme,
         CursorStyle cursorStyle,
         FontRenderingMode fontRenderingMode,
-        Integer scrollbackSize,
         String borderColor,
         Integer borderSize,
         String tintColor,
@@ -16,7 +15,7 @@ public record TerminalVisualPreferences(
 ) {
     public InheritableTerminalPreferences applyTo(InheritableTerminalPreferences current) {
         return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
-                scrollbackSize, current.pastePolicy(), borderColor, borderSize, tintColor, tintStrength,
-                current.parserPluginId(), fontFace, current.shellTimeout());
+                current.scrollbackSize(), current.pastePolicy(), borderColor, borderSize, tintColor, tintStrength,
+                current.parserPluginId(), fontFace, current.shellTimeout(), current.notifications());
     }
 }

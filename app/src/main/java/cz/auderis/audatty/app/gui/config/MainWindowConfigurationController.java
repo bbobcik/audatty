@@ -23,6 +23,10 @@ public interface MainWindowConfigurationController {
      */
     TerminalPreferences ancestorTerminalPreferences(GroupConfigurationModel group);
 
+    default cz.auderis.audatty.settings.SessionAttentionSettings ancestorNotifications(GroupConfigurationModel group) {
+        return cz.auderis.audatty.settings.SessionAttentionSettings.DEFAULTS;
+    }
+
     /**
      * Returns inherited terminal defaults that apply before this server.
      */

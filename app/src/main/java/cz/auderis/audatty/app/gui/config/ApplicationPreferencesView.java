@@ -63,6 +63,7 @@ final class ApplicationPreferencesView extends JPanel
 
     private final transient Resources resources;
     private final SettingsTabs tabs = new SettingsTabs();
+    private final NotificationPreferencesPanel notifications = new NotificationPreferencesPanel();
     private final JLabel validationSummary = new JLabel();
     private final JTextField terminalFontFamily = new JTextField(18);
     private final JTextField terminalFontSize = new JTextField(6);
@@ -111,6 +112,7 @@ final class ApplicationPreferencesView extends JPanel
         titleFontFace.putClientProperty("JTextField.placeholderText", "Bold");
         tabs.addPage("Appearance", visualPanel(), true);
         tabs.addPage("Terminal", shellPanel(), true);
+        tabs.addPage("Notifications", notifications, true);
         tabs.addPage("Workspace", workspacePanel(), true);
         tabs.addPage("System", systemPanel(), true);
         tabs.addPage("Presentation", presentationPanel(), true);
@@ -126,6 +128,8 @@ final class ApplicationPreferencesView extends JPanel
     JTabbedPane tabbedPane() {
         return tabs;
     }
+
+    NotificationPreferencesPanel notifications() { return notifications; }
 
     JLabel validationSummary() {
         return validationSummary;
@@ -164,6 +168,8 @@ final class ApplicationPreferencesView extends JPanel
         targets.put(ApplicationVisualPreferencesEditFields.SCROLLBACK_SIZE.asFieldKey(), scrollbackSize);
         targets.put(ApplicationVisualPreferencesEditFields.TERMINAL_PADDING.asFieldKey(), terminalPadding);
         targets.put(ApplicationShellPreferencesEditFields.PASTE_POLICY, pastePolicy);
+        targets.put(NotificationPreferencesEditFields.SILENCE_SECONDS.asFieldKey(), notifications.silenceSecondsField());
+        targets.put(NotificationPreferencesEditFields.ACKNOWLEDGEMENT_SECONDS.asFieldKey(), notifications.acknowledgementSecondsField());
         targets.put(ApplicationSystemPreferencesEditFields.FIRST_CODES.asFieldKey(), firstCodes);
         targets.put(ApplicationSystemPreferencesEditFields.GESTURE_INTERVAL_MILLIS.asFieldKey(), gestureIntervalMillis);
         targets.put(ApplicationSystemPreferencesEditFields.FIRST_COLOR.asFieldKey(), firstColor);
@@ -406,7 +412,7 @@ final class ApplicationPreferencesView extends JPanel
     }
 
     private JPanel sectionPanel() {
-        var panel = new JPanel(GuiLayouts.settingsForm("[left]16[0,grow,fill]"));
+        var panel = new JPanel(GuiLayouts.settingsForm());
         panel.setOpaque(false);
         return panel;
     }

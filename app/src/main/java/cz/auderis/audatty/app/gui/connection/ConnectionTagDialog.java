@@ -89,7 +89,8 @@ public final class ConnectionTagDialog {
             return null;
         }
         return new TagDefinition(before == null ? UUID.randomUUID().toString() : before.id(),
-                label.getText(), color.getSelectedIndex() == 0 ? null : (String) color.getSelectedItem());
+                label.getText(), color.getSelectedIndex() == 0 ? null : (String) color.getSelectedItem(),
+                before == null ? null : before.notifications());
     }
 
     private record TagChoice(TagDefinition tag) {

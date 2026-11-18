@@ -95,7 +95,7 @@ public final class ConnectionTreeLookup {
     }
 
     public EffectiveConnectionSettings effectiveSettings(ServerNode serverNode) {
-        return EffectiveConnectionSettings.resolve(desktop.settings(), ancestorGroups(serverNode), serverNode.profile());
+        return EffectiveConnectionSettings.resolve(desktop.settings(), ancestorGroups(serverNode), serverNode.profile(), identity(serverNode));
     }
 
     public EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server) {
@@ -166,12 +166,17 @@ public final class ConnectionTreeLookup {
     }
 
     public EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode serverNode) {
-        return EffectiveConnectionSettings.resolveAncestors(desktop.settings(), ancestorGroups(serverNode));
+        return EffectiveConnectionSettings.resolve(desktop.settings(), ancestorGroups(serverNode), null, identity(serverNode));
+    }
+
+    private static EffectiveConnectionExplanation.ProfileIdentity identity(ServerNode node) {
+        return new EffectiveConnectionExplanation.ProfileIdentity(node.sourceId(), node.profile().id());
     }
 
     List<ConnectionGroup> ancestorGroups(ServerNode serverNode) {
         DefaultMutableTreeNode serverTreeNode = findNode(serverNode);
         List<ConnectionGroup> groups = new ArrayList<>();
+        if (serverTreeNode == null) return groups;
         TreePath path = new TreePath(serverTreeNode.getPath());
         for (Object component : path.getPath()) {
             DefaultMutableTreeNode treeNode = (DefaultMutableTreeNode) component;

@@ -140,6 +140,8 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
             case JComboBox<?> box -> box.addItemListener(event -> changed());
             case AbstractButton button -> button.addItemListener(event -> changed());
             case ForwardingRulesEditor rules -> rules.addChangeListener(this::changed);
+            case ScopedNotificationsPanel notifications -> notifications.addPropertyChangeListener(
+                    ScopedNotificationsPanel.POLICY, _ -> changed());
             case JSpinner.DefaultEditor editor -> {
                 editor.getTextField().setFocusLostBehavior(javax.swing.JFormattedTextField.PERSIST);
                 watch(editor.getTextField());
@@ -154,6 +156,7 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
             case JComboBox<?> box -> box.getSelectedItem();
             case AbstractButton button -> button.isSelected();
             case ForwardingRulesEditor rules -> rules.rules();
+            case ScopedNotificationsPanel notifications -> notifications.policy();
             case JSpinner.DefaultEditor editor -> value(editor.getTextField());
             default -> throw new IllegalArgumentException("Unsupported draft field " + field.getClass().getSimpleName());
         };

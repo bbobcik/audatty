@@ -53,6 +53,39 @@ public record OrganizationSettings(
         return new OrganizationSettings(tags, profileMemberships, groupMemberships, updated);
     }
 
+    private record TagRank(boolean direct, int distance) {
+        private static final Comparator<TagRank> ORDER = Comparator.comparing(TagRank::direct).reversed()
+                .thenComparingInt(TagRank::distance);
+    }
+
+    List<String> rankedProfileTags(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
+        var candidates = new HashMap<String, TagRank>();
+        var parents = views.tagParents();
+        for (var membership : membershipIndex().effectiveProfileTags(profile, rootToParent)) {
+            int distance = membership.explicit() ? 0 : membership.inheritedFrom().stream()
+                    .mapToInt(group -> rootToParent.size() - rootToParent.indexOf(group)).min().orElseThrow();
+            var visited = new HashSet<String>();
+            for (String tag = membership.tagId(); tag != null && visited.add(tag); tag = parents.get(tag)) {
+                var rank = new TagRank(membership.explicit() && distance == 0, distance++);
+                candidates.merge(tag, rank, (first, next) -> TagRank.ORDER.compare(first, next) <= 0 ? first : next);
+            }
+        }
+        return candidates.entrySet().stream()
+                .sorted(Map.Entry.<String, TagRank>comparingByValue(TagRank.ORDER).thenComparing(Map.Entry.comparingByKey()))
+                .map(Map.Entry::getKey).toList();
+    }
+
+    public SessionAttentionSettings inheritedTagNotifications(String id, SessionAttentionSettings fallback) {
+        var visited = new HashSet<String>();
+        for (String parentId = views.tagParents().get(id); parentId != null && visited.add(parentId);
+             parentId = views.tagParents().get(parentId)) {
+            for (var tag : tags) {
+                if (tag.id().equals(parentId) && tag.notifications() != null) return tag.notifications();
+            }
+        }
+        return fallback;
+    }
+
     private static <M> void validateMemberships(List<M> memberships, Function<M, String> tagId, Set<String> ids) {
         if (memberships.stream().anyMatch(membership -> !ids.contains(tagId.apply(membership)))) {
             throw new IllegalArgumentException("A membership references a missing tag.");

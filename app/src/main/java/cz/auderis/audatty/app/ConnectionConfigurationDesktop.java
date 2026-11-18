@@ -76,6 +76,19 @@ final class ConnectionConfigurationDesktop {
             }
 
             @Override
+            public SessionAttentionSettings ancestorNotifications(GroupConfigurationModel group) {
+                var row = desktop.findNode(group);
+                for (var parent = row == null ? null : row.getParent(); parent instanceof DefaultMutableTreeNode node;
+                     parent = node.getParent()) {
+                    if (node.getUserObject() instanceof GroupNode ancestor
+                            && ancestor.terminalPreferences().notifications() != null) {
+                        return ancestor.terminalPreferences().notifications();
+                    }
+                }
+                return desktop.settings().systemPreferences().sessionAttention();
+            }
+
+            @Override
             public TerminalPreferences ancestorTerminalPreferences(ServerConfigurationModel server) {
                 return desktop.ancestorTerminalPreferences((ServerNode) server);
             }

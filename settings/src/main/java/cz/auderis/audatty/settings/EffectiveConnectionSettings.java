@@ -3,6 +3,8 @@ package cz.auderis.audatty.settings;
 import java.util.List;
 import java.util.Map;
 import java.util.EnumMap;
+import java.util.Objects;
+import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 
 /**
  * Carries effective connection settings data across persisted settings boundaries.
@@ -11,7 +13,8 @@ import java.util.EnumMap;
 public record EffectiveConnectionSettings(
         TerminalPreferences terminalPreferences,
         SavedServerAuthentication authentication,
-        String privateKeyFile
+        String privateKeyFile,
+        SessionAttentionSettings notifications
 ) {
 
     public static EffectiveConnectionSettings resolve(
@@ -24,6 +27,33 @@ public record EffectiveConnectionSettings(
 
     public static EffectiveConnectionSettings resolveAncestors(ApplicationSettings settings, List<ConnectionGroup> ancestors) {
         return resolution(settings, ancestors, null).effective();
+    }
+
+    public static EffectiveConnectionSettings resolve(ApplicationSettings settings, List<ConnectionGroup> ancestors,
+                                                       SavedServerProfile profile, ProfileIdentity identity) {
+        var result = resolve(settings, ancestors, profile);
+        return new EffectiveConnectionSettings(result.terminalPreferences(), result.authentication(), result.privateKeyFile(),
+                resolveNotifications(settings, ancestors, profile, identity));
+    }
+
+    public static SessionAttentionSettings resolveNotifications(ApplicationSettings settings, List<ConnectionGroup> ancestors,
+                                                                SavedServerProfile profile, ProfileIdentity identity) {
+        if (profile != null && profile.terminalPreferences().notifications() != null) {
+            return profile.terminalPreferences().notifications();
+        }
+        for (var group : ancestors.reversed()) {
+            var policy = group.terminalPreferences().notifications();
+            if (policy != null) return policy;
+        }
+        if (identity != null) {
+            var organization = settings.configurationTree().organization();
+            var groupIds = ancestors.stream().map(group -> new GroupIdentity(identity.sourceId(), group.id())).toList();
+            var tags = organization.tags().stream().filter(tag -> tag.notifications() != null)
+                    .collect(java.util.stream.Collectors.toMap(TagDefinition::id, TagDefinition::notifications));
+            var match = organization.rankedProfileTags(identity, groupIds).stream().map(tags::get).filter(Objects::nonNull).findFirst();
+            if (match.isPresent()) return match.orElseThrow();
+        }
+        return settings.systemPreferences().sessionAttention();
     }
 
     static Resolution resolution(ApplicationSettings applicationSettings, List<ConnectionGroup> ancestorGroups,
@@ -48,7 +78,8 @@ public record EffectiveConnectionSettings(
         return new Resolution(new EffectiveConnectionSettings(
                 resolved,
                 authenticationSettings.authentication(),
-                authenticationSettings.privateKeyFile()), Map.copyOf(overrides));
+                authenticationSettings.privateKeyFile(), resolveNotifications(applicationSettings, ancestorGroups, savedServer, null)),
+                Map.copyOf(overrides));
     }
 
     record Resolution(EffectiveConnectionSettings effective, Map<ConnectionSettingField, Integer> overrides) { }

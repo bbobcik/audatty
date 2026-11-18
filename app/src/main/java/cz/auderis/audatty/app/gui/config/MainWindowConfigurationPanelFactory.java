@@ -8,7 +8,6 @@ import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
 import cz.auderis.audatty.app.gui.GuiLayouts;
 import cz.auderis.audatty.app.gui.SettingsLabels;
-import cz.auderis.audatty.settings.AntiIdleSettings;
 import cz.auderis.audatty.settings.ConfigurationEditCapability;
 import cz.auderis.audatty.settings.ConfigurationScope;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
@@ -72,6 +71,8 @@ public final class MainWindowConfigurationPanelFactory {
                 controller.ancestorTerminalPreferences(group), model, "group.shell"));
         model.registerTab("group.timeout", ignored -> ShellTimeoutConfigurationTab.build(group::terminalPreferences,
                 controller.ancestorTerminalPreferences(group), model, "group.timeout"));
+        registerNotifications(model, "group.notifications", group::terminalPreferences,
+                () -> controller.ancestorNotifications(group), controller.canEditTerminalVisual(group));
         var sequences = controller.inputSequences(frame);
         registerSequences(model, "group.sequences", sequences);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
@@ -105,7 +106,8 @@ public final class MainWindowConfigurationPanelFactory {
         model.registerTab("server.network", ignored -> serverNetworkPanel(frame, server, controller, model, "server.network"));
         model.registerTab("server.shell", ignored -> serverShellIntegrationPanel(server, controller, model, "server.shell"));
         registerServerTimeout(model, "server.timeout", server, controller);
-        model.registerTab("server.presentation", ignored -> serverPresentationPanel(server, model, "server.presentation"));
+        registerNotifications(model, "server.notifications", () -> server.profile().terminalPreferences(),
+                () -> controller.ancestorEffectiveSettings(server).notifications(), controller.canEditTerminalVisual(server));
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         var sequences = controller.inputSequences(frame);
         registerSequences(model, "server.sequences", sequences);
@@ -122,13 +124,23 @@ public final class MainWindowConfigurationPanelFactory {
     public JComponent virtualServerPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
         model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
-        model.registerReadOnlyTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId()));
         registerEffectiveSettings(model, server, controller);
         if (controller.canEditTerminalVisual(server)) {
-            model.registerTab("virtual-server.presentation", ignored -> serverPresentationPanel(server, model, "virtual-server.presentation"));
+            model.registerTab("virtual-server.main", ignored -> {
+                var panel = new JPanel(new java.awt.BorderLayout());
+                panel.add(new VirtualServerOverviewPanel(server.profile(), server.sourceId(), false), java.awt.BorderLayout.NORTH);
+                panel.add(serverPresentationPanel(server, model, "virtual-server.main"), java.awt.BorderLayout.CENTER);
+                return panel;
+            });
+            model.registerTab("virtual-server.shell", ignored -> terminalShellIntegrationPanel(
+                    () -> server.profile().terminalPreferences(), controller.ancestorTerminalPreferences(server),
+                    model, "virtual-server.shell"));
         } else {
-            model.registerReadOnlyTab("virtual-server.presentation", ignored -> new JLabel(server.profile().presentationTitle()));
+            model.registerReadOnlyTab("virtual-server.main", ignored -> new VirtualServerOverviewPanel(server.profile(), server.sourceId(), true));
+            model.registerReadOnlyTab("virtual-server.shell", ignored -> new JLabel("This source has no writable Audatty overlay."));
         }
+        registerNotifications(model, "virtual-server.notifications", () -> server.profile().terminalPreferences(),
+                () -> controller.ancestorEffectiveSettings(server).notifications(), controller.canEditTerminalVisual(server));
         registerServerTerminalVisual(model, "virtual-server.visual", frame, server, controller);
         if (controller.canEditTerminalVisual(server)) {
             registerServerTimeout(model, "virtual-server.timeout", server, controller);
@@ -147,6 +159,23 @@ public final class MainWindowConfigurationPanelFactory {
     private static void registerSequences(SwitchingConfigurationTabModel model, String id, ConfigurationEditorPanel.SequenceEditor catalog) {
         model.registerReadOnlyTab(id, ignored -> catalog != null ? catalog.view()
                 : new JLabel("This configuration has no writable input sequence catalog."));
+    }
+
+    private static void registerNotifications(SwitchingConfigurationTabModel model, String id,
+            Supplier<InheritableTerminalPreferences> current,
+            Supplier<cz.auderis.audatty.settings.SessionAttentionSettings> inherited, boolean editable) {
+        if (!editable) {
+            model.registerReadOnlyTab(id, ignored -> new JLabel("This configuration has no writable Audatty settings."));
+            return;
+        }
+        model.registerTab(id, ignored -> {
+            var panel = new ScopedNotificationsPanel(current.get().notifications(), inherited, value -> true);
+            model.registerDraft(id, () -> {
+                var policy = panel.policy();
+                return draft -> draft.editTerminal(prefs -> prefs.withNotifications(policy));
+            }, () -> panel.setPolicy(current.get().notifications()), panel);
+            return panel;
+        });
     }
 
     private ConfigurationTarget groupTarget(GroupConfigurationModel group) {
@@ -319,21 +348,24 @@ public final class MainWindowConfigurationPanelFactory {
         JTextField portField = new JTextField(initialPortText, 8);
         watchProblem(portField, () -> validatedPort(portField.getText()));
         JTextField userField = new JTextField(profile.username(), 24);
+        JTextField presentationTitle = new JTextField(profile.presentationTitle(), 24);
 
         JPanel panel = editorPanel("[left]16[0,grow,fill]");
         connectionField(panel, "Name", nameField, 340);
         connectionField(panel, "Host", hostField, 340);
         connectionField(panel, "Port", portField, 90);
         connectionField(panel, "Username", userField, 260);
+        connectionField(panel, "Presentation title", presentationTitle, 340);
         model.registerDraft(tabId, () -> {
             String name = nameField.getText().trim();
             String host = hostField.getText().trim();
             String user = userField.getText().trim();
+            String title = presentationTitle.getText().trim();
             if (name.isEmpty()) throw new IllegalArgumentException("Enter a saved server name.");
             if (host.isEmpty()) throw new IllegalArgumentException("Enter a host name.");
             int port = validatedPort(portField.getText());
             return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), name, host, port, user,
-                    old.authentication(), old.privateKeyFile(), old.startupCommand(), old.presentationTitle(), old.terminalPreferences(),
+                    old.authentication(), old.privateKeyFile(), old.startupCommand(), title, old.terminalPreferences(),
                     old.mcpAccessPreset(), old.antiIdleSettings(), old.keepaliveSettings(), old.portForwardingRules()));
         }, () -> {
             SavedServerProfile currentProfile = server.profile();
@@ -341,7 +373,8 @@ public final class MainWindowConfigurationPanelFactory {
             hostField.setText(currentProfile.host());
             portField.setText(Integer.toString(currentProfile.port()));
             userField.setText(currentProfile.username());
-        }, nameField, hostField, portField, userField);
+            presentationTitle.setText(currentProfile.presentationTitle());
+        }, nameField, hostField, portField, userField, presentationTitle);
         return panel;
     }
 
@@ -444,50 +477,33 @@ public final class MainWindowConfigurationPanelFactory {
             SwitchingConfigurationTabModel model,
             String tabId
     ) {
-        AntiIdleSettings antiIdle = server.profile()
-                                          .antiIdleSettings();
         TerminalPreferences ancestor = controller.ancestorTerminalPreferences(server);
         JComboBox<PastePolicy> pasteBox = inheritedCombo(PastePolicy.values(), server.profile().terminalPreferences().pastePolicy(),
                 ancestor.pastePolicy());
-        JCheckBox enabledBox = new JCheckBox();
-        enabledBox.setSelected(antiIdle.enabled());
-        JSpinner intervalSpinner = new JSpinner(new SpinnerNumberModel(antiIdle.intervalSeconds(), 1, 86_400, 30));
-        JTextField sequenceField = new JTextField(antiIdle.sequence(), 24);
+        var scrollback = scrollbackField(server.profile().terminalPreferences());
         JTextField startupField = new JTextField(server.profile().startupCommand(), 24);
 
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
         addInheritedRow(panel, "Paste policy", pasteBox, "Inherited value: " + SettingsLabels.choice(ancestor.pastePolicy()), () -> pasteBox.setSelectedItem(null));
+        addScrollbackRow(panel, scrollback, ancestor);
         var startup = new JLabel("Startup command");
         startup.setLabelFor(startupField);
         panel.add(startup);
         panel.add(startupField, "growx, wrap");
-        panel.add(new JLabel("Shell anti-idle"), "");
-        panel.add(enabledBox, "growx, wrap");
-        panel.add(new JLabel("Interval seconds"), "");
-        panel.add(intervalSpinner, "growx, wrap");
-        panel.add(new JLabel("Sequence"), "");
-        panel.add(sequenceField, "growx, wrap");
-        panel.add(new JLabel("Note"), "");
-        panel.add(new JLabel("Shell anti-idle sends text to the remote shell and is not SSH keepalive."), "growx, wrap");
         model.registerDraft(tabId, () -> {
             var pastePolicy = selectedNullable(pasteBox);
-            var antiIdleSettings = new AntiIdleSettings(enabledBox.isSelected(),
-                    spinnerValue(intervalSpinner, "Enter a shell anti-idle interval from 1 to 86400 seconds."),
-                    sequenceField.getText());
+            var lines = scrollbackLines(scrollback);
             return draft -> draft.editProfile(old -> new SavedServerProfile(old.id(), old.name(), old.host(), old.port(),
                     old.username(), old.authentication(), old.privateKeyFile(), startupField.getText().trim(), old.presentationTitle(),
-                    withPastePolicy(old.terminalPreferences(), pastePolicy), old.mcpAccessPreset(), antiIdleSettings,
+                    old.terminalPreferences().withTerminalInput(lines, pastePolicy), old.mcpAccessPreset(), old.antiIdleSettings(),
                     old.keepaliveSettings(), old.portForwardingRules()));
         }, () -> {
             SavedServerProfile currentProfile = server.profile();
-            AntiIdleSettings currentAntiIdle = currentProfile.antiIdleSettings();
             pasteBox.setSelectedItem(currentProfile.terminalPreferences()
                                                    .pastePolicy());
-            enabledBox.setSelected(currentAntiIdle.enabled());
-            intervalSpinner.setValue(currentAntiIdle.intervalSeconds());
-            sequenceField.setText(currentAntiIdle.sequence());
+            scrollback.setText(java.util.Objects.toString(currentProfile.terminalPreferences().scrollbackSize(), ""));
             startupField.setText(currentProfile.startupCommand());
-        }, pasteBox, enabledBox, (JSpinner.DefaultEditor) intervalSpinner.getEditor(), sequenceField, startupField);
+        }, pasteBox, scrollback, startupField);
         return panel;
     }
 
@@ -512,13 +528,39 @@ public final class MainWindowConfigurationPanelFactory {
             String tabId
     ) {
         JComboBox<PastePolicy> pasteBox = inheritedCombo(PastePolicy.values(), current.get().pastePolicy(), ancestor.pastePolicy());
+        var scrollback = scrollbackField(current.get());
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
         addInheritedRow(panel, "Paste policy", pasteBox, "Inherited value: " + SettingsLabels.choice(ancestor.pastePolicy()), () -> pasteBox.setSelectedItem(null));
+        addScrollbackRow(panel, scrollback, ancestor);
         model.registerDraft(tabId, () -> {
             var policy = selectedNullable(pasteBox);
-            return draft -> draft.editTerminal(terminal -> withPastePolicy(terminal, policy));
-        }, () -> pasteBox.setSelectedItem(current.get().pastePolicy()), pasteBox);
+            var lines = scrollbackLines(scrollback);
+            return draft -> draft.editTerminal(terminal -> terminal.withTerminalInput(lines, policy));
+        }, () -> {
+            pasteBox.setSelectedItem(current.get().pastePolicy());
+            scrollback.setText(java.util.Objects.toString(current.get().scrollbackSize(), ""));
+        }, pasteBox, scrollback);
         return panel;
+    }
+
+    private static JTextField scrollbackField(InheritableTerminalPreferences current) {
+        var field = new JTextField(java.util.Objects.toString(current.scrollbackSize(), ""), 8);
+        watchProblem(field, () -> scrollbackLines(field));
+        return field;
+    }
+
+    private static void addScrollbackRow(JPanel panel, JTextField field, TerminalPreferences inherited) {
+        addInheritedRow(panel, "Scrollback lines", field, "Inherited value: " + inherited.scrollbackSize(), () -> field.setText(""));
+    }
+
+    private static Integer scrollbackLines(JTextField field) {
+        var text = field.getText().strip();
+        if (text.isEmpty()) return null;
+        try {
+            int lines = Integer.parseInt(text);
+            if (lines >= 0) return lines;
+        } catch (NumberFormatException ignored) { }
+        throw new IllegalArgumentException("Scrollback lines must be zero or a positive whole number.");
     }
 
     private static int validatedPort(String text) {
@@ -529,12 +571,6 @@ public final class MainWindowConfigurationPanelFactory {
             // Both malformed numbers and out-of-range ports have the same recovery.
         }
         throw new IllegalArgumentException("Enter a port from 1 to 65535.");
-    }
-
-    private static InheritableTerminalPreferences withPastePolicy(InheritableTerminalPreferences p, PastePolicy policy) {
-        return new InheritableTerminalPreferences(p.fontFamily(), p.fontSize(), p.theme(), p.cursorStyle(),
-                p.fontRenderingMode(), p.scrollbackSize(), policy, p.borderColor(), p.borderSize(), p.tintColor(),
-                p.tintStrength(), p.parserPluginId(), p.fontFace(), p.shellTimeout());
     }
 
     private SavedServerAuthentication selectedAuthentication(JComboBox<SavedServerAuthentication> authenticationBox, EffectiveConnectionSettings effective) {

@@ -20,8 +20,16 @@ public record InheritableTerminalPreferences(
         Integer tintStrength,
         String parserPluginId,
         String fontFace,
-        ShellTimeoutSettings shellTimeout
+        ShellTimeoutSettings shellTimeout,
+        SessionAttentionSettings notifications
 ) {
+    public InheritableTerminalPreferences(String fontFamily, Integer fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
+                                          FontRenderingMode fontRenderingMode, Integer scrollbackSize, PastePolicy pastePolicy,
+                                          String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
+                                          String parserPluginId, String fontFace, ShellTimeoutSettings shellTimeout) {
+        this(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode, scrollbackSize, pastePolicy, borderColor, borderSize,
+                tintColor, tintStrength, parserPluginId, fontFace, shellTimeout, null);
+    }
     public InheritableTerminalPreferences(String fontFamily, Integer fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
                                           FontRenderingMode fontRenderingMode, Integer scrollbackSize, PastePolicy pastePolicy,
                                           String borderColor, Integer borderSize, String tintColor, Integer tintStrength,
@@ -153,7 +161,19 @@ public record InheritableTerminalPreferences(
     public InheritableTerminalPreferences withShellTimeout(ShellTimeoutSettings policy) {
         return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
                 scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId,
-                fontFace, policy);
+                fontFace, policy, notifications);
+    }
+
+    public InheritableTerminalPreferences withNotifications(SessionAttentionSettings policy) {
+        return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
+                scrollbackSize, pastePolicy, borderColor, borderSize, tintColor, tintStrength, parserPluginId,
+                fontFace, shellTimeout, policy);
+    }
+
+    public InheritableTerminalPreferences withTerminalInput(Integer lines, PastePolicy paste) {
+        return new InheritableTerminalPreferences(fontFamily, fontSize, theme, cursorStyle, fontRenderingMode,
+                lines, paste, borderColor, borderSize, tintColor, tintStrength, parserPluginId,
+                fontFace, shellTimeout, notifications);
     }
 
     public static String resolveFontFace(String familyOverride, String faceOverride, String inheritedFace) {

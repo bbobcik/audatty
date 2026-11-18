@@ -223,8 +223,6 @@ public final class MainWindowFactory {
             @Override public boolean reattachSession(ActiveSessionNode session, boolean focus) { return MainWindowFactory.this.reattachSession(session, focus); }
             @Override public boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus) { return MainWindowFactory.this.detachSession(session, placement, focus); }
             @Override public boolean requestCloseSession(Window owner, ActiveSessionNode session) { return MainWindowFactory.this.requestCloseSession(owner, session); }
-            @Override public void savePreferences(JFrame frame, ApplicationSettings base, UiLayoutSettings layout, ApplicationSettings candidate) { MainWindowFactory.this.savePreferences(frame, base, layout, candidate); }
-            @Override public UiLayoutSettings currentUiLayoutSettings(JFrame frame) { return MainWindowFactory.this.currentUiLayoutSettings(frame); }
             @Override public EffectiveConnectionSettings effectiveSettings(ServerNode server) { return connections.effectiveSettings(server); }
         }, log);
         transfers = new DesktopTransfers(new DesktopTransfers.Desktop() {
@@ -327,11 +325,7 @@ public final class MainWindowFactory {
             @Override public void resetMcpAccess(JFrame frame) { operatorTools.resetMcpAccess(frame); }
             @Override public void requestExit() { shutdown.requestExit(); }
             @Override public void toggleSessionAttention(ActiveSessionNode session) { controls.toggleSessionAttention(session); }
-            @Override public void editSessionAttention(ActiveSessionNode session) { controls.editSessionAttention(session); }
-            @Override public void editAttentionDefaults(JFrame frame) { controls.editAttentionDefaults(frame); }
-            @Override public void setUpDesktopSudo(ActiveSessionNode session) { controls.setUpDesktopSudo(session); }
-            @Override public void reviewDesktopSudo(ActiveSessionNode session) { controls.reviewDesktopSudo(session); }
-            @Override public void refreshSudoAttention(ActiveSessionNode session) { controls.refreshSudoAttention(session); }
+            @Override public void showSessionSettings(ActiveSessionNode session) { controls.showSessionSettings(session); }
             @Override public void showTunnelOverview(JFrame frame) { operatorTools.showTunnelOverview(frame); }
             @Override public void showConnectFlow(JFrame frame) { MainWindowFactory.this.showConnectFlow(frame); }
             @Override public Optional<Object> selectedUserObject() { return MainWindowFactory.this.selectedUserObject(); }
@@ -732,10 +726,6 @@ public final class MainWindowFactory {
     }
 
     private void showPreferencesDialog(JFrame frame) { desktopSettings().showPreferences(frame); }
-    private void savePreferences(JFrame frame, ApplicationSettings baseline, UiLayoutSettings openedLayout, ApplicationSettings updated) {
-        desktopSettings().savePreferences(frame, baseline, openedLayout, updated);
-    }
-
     private McpDesktopControls mcpDesktopControls() {
         if (mcpDesktopControls == null) {
             mcpDesktopControls = new McpDesktopControls(mcpRuntime, () -> desktopSettings().settings().mcpSettings(),

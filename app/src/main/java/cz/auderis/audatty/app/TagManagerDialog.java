@@ -48,7 +48,8 @@ final class TagManagerDialog {
 
     static void show(Component owner, Supplier<OrganizationSettings> current,
                      BiFunction<Component, TagDefinition, String> edit, BiConsumer<Component, TagDefinition> parent,
-                     BiConsumer<Component, TagDefinition> delete, Function<TagDefinition, InputSequenceCatalogEditor> sequences) {
+                     BiConsumer<Component, TagDefinition> delete, Function<TagDefinition, InputSequenceCatalogEditor> sequences,
+                     Function<TagDefinition, JComponent> notifications) {
         var root = new DefaultMutableTreeNode();
         var model = new DefaultTreeModel(root);
         var tree = new JTree(model);
@@ -70,7 +71,7 @@ final class TagManagerDialog {
         renderer.putClientProperty("html.disable", true);
         tree.setCellRenderer(renderer);
 
-        var details = new JPanel(new MigLayout("insets 12, fillx", "[][grow,fill]", ""));
+        var details = new JPanel(cz.auderis.audatty.app.gui.GuiLayouts.settingsForm());
         var name = valueLabel();
         var color = valueLabel();
         var parentLabel = valueLabel();
@@ -92,9 +93,13 @@ final class TagManagerDialog {
 
         var tabs = new JTabbedPane();
         var sequencePane = new JPanel(new BorderLayout());
-        tabs.addTab("Properties", details);
+        var notificationPane = new JPanel(new BorderLayout());
+        var properties = cz.auderis.audatty.app.gui.SettingsTabs.scrollForm(details);
+        tabs.addTab("Properties", properties);
         tabs.addTab("Input Sequences", sequencePane);
+        tabs.addTab("Notifications", notificationPane);
         tabs.setEnabledAt(1, false);
+        tabs.setEnabledAt(2, false);
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, new JScrollPane(tree), tabs);
         split.setDividerLocation(190);
         split.setResizeWeight(0.25);
@@ -123,16 +128,22 @@ final class TagManagerDialog {
             parentButton.setEnabled(tag != null);
             deleteButton.setEnabled(tag != null);
             sequencePane.removeAll();
+            notificationPane.removeAll();
             if (tag == null) {
                 catalog.set(null);
-                tabs.setSelectedComponent(details);
+                tabs.setSelectedComponent(properties);
             } else {
                 catalog.set(sequences.apply(tag));
                 sequencePane.add(catalog.get(), BorderLayout.CENTER);
+                var scroll = cz.auderis.audatty.app.gui.SettingsTabs.scrollForm(notifications.apply(tag));
+                notificationPane.add(scroll, BorderLayout.CENTER);
             }
             tabs.setEnabledAt(1, tag != null);
+            tabs.setEnabledAt(2, tag != null);
             sequencePane.revalidate();
             sequencePane.repaint();
+            notificationPane.revalidate();
+            notificationPane.repaint();
             name.setText(tag == null ? (root.getChildCount() == 0 ? "No tags" : "Select a tag") : tag.label());
             color.setText(tag == null ? "" : tag.color() == null ? "Default" : tag.color());
             var organization = current.get();

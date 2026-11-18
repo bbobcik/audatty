@@ -22,6 +22,7 @@ final class ApplicationPreferencesSession extends AbstractObservableCompositeFor
     private final ApplicationShellPreferencesEditFormModel shell;
     private final ApplicationWorkspacePreferencesEditFormModel workspace;
     private final ApplicationSystemPreferencesEditFormModel system;
+    private final NotificationPreferencesEditFormModel notifications;
     private final ApplicationPresentationPreferencesEditFormModel presentation;
     private final ApplicationMcpPreferencesEditFormModel mcp;
 
@@ -31,15 +32,17 @@ final class ApplicationPreferencesSession extends AbstractObservableCompositeFor
             ApplicationShellPreferencesEditFormModel shell,
             ApplicationWorkspacePreferencesEditFormModel workspace,
             ApplicationSystemPreferencesEditFormModel system,
+            NotificationPreferencesEditFormModel notifications,
             ApplicationPresentationPreferencesEditFormModel presentation,
             ApplicationMcpPreferencesEditFormModel mcp
     ) {
-        super(visual, shell, workspace, system, presentation, mcp);
+        super(visual, shell, workspace, system, notifications, presentation, mcp);
         this.original = original;
         this.visual = visual;
         this.shell = shell;
         this.workspace = workspace;
         this.system = system;
+        this.notifications = notifications;
         this.presentation = presentation;
         this.mcp = mcp;
     }
@@ -65,6 +68,7 @@ final class ApplicationPreferencesSession extends AbstractObservableCompositeFor
                         chrome.manager(), chrome.detailedStatus(),
                         layout.rememberConnectionTreeExpansion(), layout.showFirstOpenSshAliasOnly())),
                 new ApplicationSystemPreferencesEditFormModel(ApplicationSystemPreferencesEdit.from(settings.systemPreferences())),
+                new NotificationPreferencesEditFormModel(NotificationPreferencesEdit.from(settings.systemPreferences().sessionAttention())),
                 new ApplicationPresentationPreferencesEditFormModel(new ApplicationPresentationPreferencesEdit(
                         presentationSettings.titleFontFamily(),
                         presentationSettings.titleFontSize(),
@@ -87,6 +91,8 @@ final class ApplicationPreferencesSession extends AbstractObservableCompositeFor
     ApplicationSystemPreferencesEditFormModel system() {
         return system;
     }
+
+    NotificationPreferencesEditFormModel notifications() { return notifications; }
 
     ApplicationVisualPreferencesEditFormModel visual() {
         return visual;
@@ -153,7 +159,7 @@ final class ApplicationPreferencesSession extends AbstractObservableCompositeFor
                 original.sensitiveTextEntries())
                 .withUiLayoutSettings(workspaceLayout(original.uiLayoutSettings(), workspaceResult))
                 .withSystemPreferences(system.toResult().toPreferences()
-                        .withSessionAttention(original.systemPreferences().sessionAttention()));
+                        .withSessionAttention(notifications.toResult().toSettings()));
     }
 
     @Override

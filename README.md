@@ -13,13 +13,14 @@ work.
 
 ## Current Behavior
 
-- **Terminal → Notify me** and the session toolbar bell request one background alert.
+- **Session → Notify me** and the session toolbar bell request one background alert.
   The watch can respond to OSC 99 notifications or renewed output after a quiet interval.
-  **Audatty → Notification Defaults…** sets application defaults, and **Terminal → Notification Settings…** changes them for the selected live session.
+  **Notifications** in connection, group, and tag configuration overrides the defaults in **Audatty → Settings → Notifications**.
+  **Session → Session Settings → Notifications** changes the resolved policy for the selected live session.
 - **Tools → Diagnostics → Tunnel Overview…** lists live SSH forwards with connected clients and directional payload totals.
   Use the overview to enable or disable a forward or go to its owning session.
-- On a verified connection, **Terminal → Set Up Desktop Sudo…** stages the optional sudo companion for review.
-  **Review Sudo Request…** approves one request for that connection.
+- On a verified connection, **Session → Session Settings → Desktop Sudo** stages the optional sudo companion for review.
+  A pending request opens that category when you open Session Settings for its marked session.
 - The left-docked connection manager contains groups, saved servers, and active sessions.
 - Use `Connections > Find Saved Connections` or `Ctrl+Shift+P` to search profile names, accounts, hosts, groups, and source labels.
   Use Up or Down to choose a result and Enter to open it.
@@ -35,7 +36,7 @@ work.
 - Groups can be created, edited, duplicated, moved, and deleted.
 - Authentication and terminal visual settings can be inherited through the group hierarchy.
 - Password authentication uses transient sensitive-entry dialogs with a show toggle.
-- In `Terminal > Input Sequences`, choose `Send One-Off Sensitive Text…` to send a value for the current attempt.
+- In `Session > Shell and Input > Input Sequences`, choose `Send One-Off Sensitive Text…` to send a value for the current attempt.
   Choose a purpose and explicitly remember a value to recall it on that connection for up to 15 minutes.
   Choose `Send Remembered Value` to release it, `Forget` to remove it, or `Lock all` to clear the cache.
   Audatty saves only the entry labels, and the remote application can still echo a sent value.
@@ -74,13 +75,13 @@ work.
   If it takes more than 15 seconds, Retry keeps waiting for the same cleanup.
   Closing an SFTP dialog with pending jobs asks for confirmation and then cancels the remaining work and cleans up unfinished file stages.
 - Active session close asks for confirmation when the session can still disconnect.
-- `Terminal > Command Editor` opens a local modeless editor that shows its target session above the draft.
+- `Session > Shell and Input > Command Editor` opens a local modeless editor that shows its target session above the draft.
   Editor sends skip paste review because you submit the text explicitly from the editor.
   `Send + Enter` sends Enter after the text and any bracketed-paste closing marker.
-- `Terminal > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
+- `Session > Shell and Input > Input Sequences` manages persisted manual snippets and replays them to the target displayed in the dialog using the paste policy.
 - In the main workspace or a detached session window, tap **Esc** twice to focus the visible terminal, or tap **Shift** twice to open **Omni-command**.
 - With the terminal focused, tap **Esc** twice to clear its selection.
-- Use **Terminal → Selection → Clear** or **Select previous** to clear or restore the last selection in that terminal.
+- Use **Session → Selection → Clear** or **Select previous** to clear or restore the last selection in that terminal.
 - Right-click the terminal and choose **Use capture** to open Capture Terminal at the current selection.
 - Choose **Line** or **Block** in the capture dialog to sample the same endpoints in either mode.
 - Both gestures use **Settings → System → Double-tap interval (ms)**, which defaults to 250 ms.
@@ -89,15 +90,15 @@ work.
 - For a snippet, **Enter** sends the stored text and **Shift+Enter** also sends a terminal Enter.
   In either dialog, choose `Use Selected Session` after switching sessions or reconnecting to change the target.
 - Use `Alt` with mouse selection for a rectangle or `Ctrl+Shift` with the arrow keys to extend a keyboard selection.
-- `Terminal > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
-- `Terminal > Command History` can locate command and output ranges when the remote shell explicitly emits OSC 133 markers.
-- In `Terminal > Target Server Snippets…`, choose `Enable AudaTTY Shell Integration` to add the integration to the current Bash 5.1+, Zsh, or fish shell while keeping its prompt.
-- Review and send the snippet in Command Editor, then change directories or run a command to see the results in `Session Inspector` and `Terminal > Command History`.
+- `Session > Find and Capture > Capture Terminal` previews the selection, viewport or bounded scrollback before copying or exporting it as plain text or HTML.
+- `Session > Find and Capture > Command History` can locate command and output ranges when the remote shell explicitly emits OSC 133 markers.
+- In `Session > Shell and Input > Target Server Snippets…`, choose `Enable AudaTTY Shell Integration` to add the integration to the current Bash 5.1+, Zsh, or fish shell while keeping its prompt.
+- Review and send the snippet in Command Editor, then change directories or run a command to see the results in `Session Inspector` and `Command History`.
 - `Review Terminal Directory` in SFTP can use a fresh directory report whose hostname matches the SSH target.
   See [shell integration](doc/tty/terminal-emulation.md#shell-integration) for marker ordering and retained-history limits.
-  `Terminal > Find Across Sessions` searches recent retained lines and session names and opens the matching location.
+  `Session > Find and Capture > Find Across Sessions` searches recent retained lines and session names and opens the matching location.
   Missing markers or terminal changes can leave a range unavailable, in which case use manual selection.
-- `Terminal > Session Diagnostics` opens a live inspector showing the connection and shell observations with their source and time.
+- `Session > Session Inspector` opens a live inspector showing the connection and shell observations with their source and time.
   Review a recent shell-reported directory before opening SFTP there, or open SFTP with manual navigation.
 - `Connection > Connection Probes` runs explicit read-only checks on a reviewed profile over a separate SSH connection and compares checked facts with recent observations.
 - `Connection > Canary Probes` runs one fixed read-only probe on two to four explicitly selected saved profiles with pinned SSH host keys.
@@ -114,7 +115,7 @@ work.
 - Bracketed paste is honored when the remote application enables it.
 - Truecolor SGR and xterm SGR mouse reporting are supported for mouse-aware TUI applications.
 - Xterm-style modified function/editing keys and application keypad mode are supported.
-- `Terminal > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
+- `Session > Shell and Input > Send Special Keys To Server` toggles cursor, navigation, and function key routing.
 - Terminal semantic snapshots track advisory shell state, current directory, terminal modes, selected status, local
   actions, and redacted diagnostics.
 - OSC 52 clipboard requests require explicit local approval and are logged without clipboard payloads.

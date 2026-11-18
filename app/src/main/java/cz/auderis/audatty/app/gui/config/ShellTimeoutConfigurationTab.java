@@ -45,7 +45,8 @@ final class ShellTimeoutConfigurationTab {
         automatic.setRenderer(choiceRenderer(""));
         var duration = timeoutSeconds();
         var action = new JTextField(18);
-        var sound = new JCheckBox("Play a sound when a background session needs attention");
+        var sound = new NotificationSoundControl(new cz.auderis.audatty.app.gui.session.TimeoutWarningSound(
+                cz.auderis.audatty.app.ApplicationPaths.audattyHome())::play);
         var detached = new JCheckBox("Protect tmux while disconnected");
         detached.setToolTipText("Install the tmux Timeout Companion and attach with audatty_tmux.");
         var panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
@@ -57,7 +58,7 @@ final class ShellTimeoutConfigurationTab {
         addTimeoutField(panel, "Hold duration (seconds)", duration);
         addTimeoutField(panel, "Bash hold function", action);
         action.setToolTipText("Use default for the built-in hold, or enter the name of a reviewed Bash function.");
-        panel.add(sound, "span, wrap");
+        addTimeoutField(panel, "Background warning sound", sound);
         panel.add(detached, "span, wrap");
         panel.add(new JLabel("Install the Shell Timeout snippet on the server after changing the hold duration or function."),
                 "span, wmin 0, wrap");
@@ -70,7 +71,7 @@ final class ShellTimeoutConfigurationTab {
             automatic.setEnabled(edit);
             duration.setEnabled(edit);
             action.setEnabled(edit);
-            sound.setEnabled(edit);
+            sound.enableChoice(edit);
             detached.setEnabled(edit);
         };
         var reload = (Runnable) () -> {
@@ -83,7 +84,7 @@ final class ShellTimeoutConfigurationTab {
             automatic.setSelectedItem(value.hold());
             duration.setValue(value.holdSeconds());
             action.setText(value.action());
-            sound.setSelected(value.backgroundSound());
+            sound.setCue(value.warningSound());
             detached.setSelected(value.protectDetachedTmux());
             availability.run();
         };
@@ -97,12 +98,12 @@ final class ShellTimeoutConfigurationTab {
                 value = new ShellTimeoutSettings(mode,
                         mode == ShellTimeoutSettings.Source.FIXED ? timeoutValue(fixed) : 0, timeoutValue(warning),
                         (ShellTimeoutSettings.Hold) automatic.getSelectedItem(), timeoutValue(duration),
-                        action.getText().strip(), sound.isSelected(), detached.isSelected());
+                        action.getText().strip(), sound.cue(), detached.isSelected());
             }
             var override = value;
             return draft -> draft.editTerminal(terminal -> terminal.withShellTimeout(override));
         }, reload, inherit, source, (JSpinner.DefaultEditor) fixed.getEditor(), (JSpinner.DefaultEditor) warning.getEditor(),
-                automatic, (JSpinner.DefaultEditor) duration.getEditor(), action, sound, detached);
+                automatic, (JSpinner.DefaultEditor) duration.getEditor(), action, sound.selection(), detached);
         return panel;
     }
 
@@ -127,6 +128,6 @@ final class ShellTimeoutConfigurationTab {
         var label = new JLabel(name);
         label.setLabelFor(field);
         panel.add(label);
-        panel.add(field, "growx, wrap");
+        panel.add(field, field instanceof JSpinner ? "growx, wmax 112, left, wrap" : "growx, wrap");
     }
 }

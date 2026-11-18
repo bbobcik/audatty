@@ -207,7 +207,27 @@ final class ConnectionOrganizationDesktop {
                 (dialog, tag) -> editManagedTag(frame, dialog, tag),
                 (dialog, tag) -> moveManagedTag(frame, dialog, tag),
                 (dialog, tag) -> deleteManagedTag(frame, dialog, tag),
-                tag -> access.sequenceEditor(frame, tag.id()));
+                tag -> access.sequenceEditor(frame, tag.id()), tag -> new cz.auderis.audatty.app.gui.config.ScopedNotificationsPanel(
+                        tag.notifications(), () -> {
+                            var settings = access.settings();
+                            return settings.configurationTree().organization().inheritedTagNotifications(tag.id(),
+                                    settings.systemPreferences().sessionAttention());
+                        }, value -> saveTagNotifications(frame, owner, tag.id(), value)));
+    }
+
+    private boolean saveTagNotifications(JFrame frame, Component owner, String id,
+                                         cz.auderis.audatty.settings.SessionAttentionSettings policy) {
+        var base = access.settings();
+        var tree = base.configurationTree();
+        var organization = tree.organization();
+        var tag = organization.tags().stream().filter(candidate -> candidate.id().equals(id)).findFirst().orElse(null);
+        if (tag == null) {
+            access.problem(owner, "Edit notification policy", "TAG_UNAVAILABLE",
+                    "This tag is no longer available. Reopen Manage Connection Tags and select a current tag.");
+            return false;
+        }
+        var updated = new cz.auderis.audatty.settings.TagDefinition(id, tag.label(), tag.color(), policy);
+        return access.commit(frame, owner, base, tree.withOrganization(organization.withTag(updated)), () -> {});
     }
 
     private String editManagedTag(JFrame frame, Component owner, cz.auderis.audatty.settings.TagDefinition tag) {

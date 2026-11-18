@@ -5,11 +5,15 @@ import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
+import javax.swing.Scrollable;
+import javax.swing.SwingConstants;
 import javax.swing.JTabbedPane;
 import javax.swing.UIManager;
 import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
+import java.awt.Rectangle;
+import net.miginfocom.swing.MigLayout;
 import static com.formdev.flatlaf.FlatClientProperties.*;
 
 /** Category navigation shared by application, profile, and group settings. */
@@ -35,16 +39,37 @@ public final class SettingsTabs extends JTabbedPane {
         heading.setBorder(BorderFactory.createEmptyBorder(14, 17, 2, 12));
         page.add(heading, BorderLayout.NORTH);
         if (scroll) {
-            var pane = new JScrollPane(content);
-            pane.setBorder(null);
-            pane.setMinimumSize(new Dimension(0, 0));
+            var pane = scrollForm(content);
             pane.getViewport().setBackground(page.getBackground());
-            pane.getVerticalScrollBar().setUnitIncrement(16);
             page.add(pane, BorderLayout.CENTER);
         } else {
             page.add(content, BorderLayout.CENTER);
         }
         addTab(title, page);
+    }
+
+    public static JScrollPane scrollForm(JComponent content) {
+        var pane = new JScrollPane(content instanceof Scrollable ? content : new FormViewport(content));
+        pane.setBorder(null);
+        pane.setMinimumSize(new Dimension(0, 0));
+        return pane;
+    }
+
+    @SuppressWarnings("serial")
+    private static final class FormViewport extends JPanel implements Scrollable {
+        FormViewport(JComponent content) {
+            super(new MigLayout("insets 0, fillx, aligny top", "[0:pref:680,grow,fill]", ""));
+            setOpaque(false);
+            add(content, "growx, wmin 0");
+        }
+
+        @Override public Dimension getPreferredScrollableViewportSize() { return getPreferredSize(); }
+        @Override public int getScrollableUnitIncrement(Rectangle visible, int orientation, int direction) { return 16; }
+        @Override public int getScrollableBlockIncrement(Rectangle visible, int orientation, int direction) {
+            return orientation == SwingConstants.VERTICAL ? visible.height : visible.width;
+        }
+        @Override public boolean getScrollableTracksViewportWidth() { return true; }
+        @Override public boolean getScrollableTracksViewportHeight() { return false; }
     }
 
     public void reveal(JComponent field) {

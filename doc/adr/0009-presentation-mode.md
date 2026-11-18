@@ -32,7 +32,7 @@ Repeated special keys within the overlay timeout are appended to the visible ove
 While presentation mode is active, icon-only controls in the presenting session's toolbar set the runtime keystroke overlay mode.
 The controls follow the session when it moves between the workspace and a detached window.
 The supported modes are no keystrokes, special keystrokes only, and special keystrokes plus following printable keys typed within the overlay timeout.
-The main window's `View > Presentation Keystrokes` menu also works when the session toolbar is hidden.
+The main window's `View > Presentation > Keystrokes` menu also works when the session toolbar is hidden.
 
 ## Feature List
 

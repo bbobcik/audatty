@@ -14,6 +14,8 @@ import java.awt.BorderLayout;
 import java.awt.Dialog;
 import java.awt.Dimension;
 import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.GridLayout;
 import java.awt.Window;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
@@ -39,9 +41,13 @@ public final class TunnelOverviewDialog {
     private final Actions actions;
     private final TunnelOverviewTableModel model = new TunnelOverviewTableModel();
     private final JTable table = new JTable(model);
-    private final JButton toggle = new JButton("Enable / Disable");
+    private final JButton toggle = new JButton("Disable");
     private final JButton go = new JButton("Go to session");
     private final JLabel status = new JLabel(" ");
+    private final JLabel tunnelTotal = new JLabel();
+    private final JLabel clientTotal = new JLabel();
+    private final JLabel sentTotal = new JLabel();
+    private final JLabel receivedTotal = new JLabel();
     private boolean updating;
 
     private TunnelOverviewDialog(Window owner, Actions actions) {
@@ -76,6 +82,7 @@ public final class TunnelOverviewDialog {
         controls.add(close);
         footer.add(controls, BorderLayout.EAST);
         footer.add(status, BorderLayout.CENTER);
+        dialog.add(trafficSummary(), BorderLayout.NORTH);
         dialog.add(new JScrollPane(table), BorderLayout.CENTER);
         dialog.add(footer, BorderLayout.SOUTH);
         dialog.setPreferredSize(new Dimension(1010, 385));
@@ -105,7 +112,9 @@ public final class TunnelOverviewDialog {
         Snapshot selected = selected();
         updating = true;
         try {
-            model.refresh(actions.snapshot().get());
+            var snapshots = actions.snapshot().get();
+            model.refresh(snapshots);
+            updateTotals(snapshots);
             if (selected != null) {
                 int index = model.indexOf(selected.id());
                 if (index < 0) table.clearSelection();
@@ -123,13 +132,50 @@ public final class TunnelOverviewDialog {
     private void updateActions() {
         Snapshot entry = selected();
         boolean enable = entry != null && entry.state() == State.DISABLED;
-        toggle.setText(entry == null ? "Enable / Disable" : enable ? "Enable" : "Disable");
+        toggle.setText(enable ? "Enable" : "Disable");
         toggle.setEnabled(entry != null && (enable || entry.state() == State.ENABLED));
+        toggle.setToolTipText(entry == null ? "Select a tunnel" : null);
         boolean shell = entry != null && entry.ownerPurpose() == SshConnectionPurpose.SHELL;
         go.setEnabled(shell && actions.sessionPresent().test(entry));
         go.setToolTipText(entry == null || go.isEnabled() ? null
                 : shell ? "The owning session is unavailable" : "Independent named tunnel");
         go.getAccessibleContext().setAccessibleDescription(go.getToolTipText());
+    }
+
+    private JPanel trafficSummary() {
+        var summary = new JPanel(new GridLayout(1, 4, 18, 0));
+        summary.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
+        summary.add(summaryMetric("Tunnels", tunnelTotal));
+        summary.add(summaryMetric("Connected clients", clientTotal));
+        summary.add(summaryMetric("Source → target", sentTotal));
+        summary.add(summaryMetric("Target → source", receivedTotal));
+        return summary;
+    }
+
+    private static JPanel summaryMetric(String title, JLabel value) {
+        var metric = new JPanel(new BorderLayout(0, 3));
+        var caption = new JLabel(title);
+        caption.setLabelFor(value);
+        value.setFont(value.getFont().deriveFont(Font.BOLD, value.getFont().getSize2D() + 5));
+        value.setName(title);
+        metric.add(value, BorderLayout.CENTER);
+        metric.add(caption, BorderLayout.SOUTH);
+        return metric;
+    }
+
+    private void updateTotals(List<Snapshot> snapshots) {
+        long clients = 0;
+        long sent = 0;
+        long received = 0;
+        for (var entry : snapshots) {
+            clients += entry.metrics().connectedClients();
+            sent += entry.metrics().sourceToTargetBytes();
+            received += entry.metrics().targetToSourceBytes();
+        }
+        tunnelTotal.setText(Integer.toString(snapshots.size()));
+        clientTotal.setText(Long.toString(clients));
+        sentTotal.setText(volume(sent));
+        receivedTotal.setText(volume(received));
     }
 
     private void toggleSelected() {

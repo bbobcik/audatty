@@ -6,6 +6,8 @@ import javax.swing.JLabel;
 import javax.swing.JOptionPane;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
+import javax.swing.ScrollPaneConstants;
+import javax.swing.BorderFactory;
 import java.awt.Component;
 
 /** Reviews the local, verified identity before asking for a transient password. */
@@ -29,12 +31,26 @@ public final class SudoApprovalDialog {
         String[] choices = vaultAvailable
                 ? new String[]{"Enter Password", "Use Vault Entry", "Decline"}
                 : new String[]{"Enter Password", "Decline"};
-        var label = new JLabel("Sudo request from " + session + " · "
-                + binding.account() + "@" + binding.host() + ":" + binding.port());
-        label.putClientProperty("html.disable", true);
-        return ResizableOptionPane.showOptionDialog(owner, new Object[]{label,
-                        "Continue only if you expect a sudo request in that terminal."},
+        return ResizableOptionPane.showOptionDialog(owner, approvalMessage(session,
+                        binding.account() + "@" + binding.host() + ":" + binding.port()),
                 "Approve Desktop Sudo", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
                 null, choices, choices[choices.length - 1]);
+    }
+
+    static JScrollPane approvalMessage(String session, String endpoint) {
+        var message = new JTextArea("Session: " + session + "\nSSH account: " + endpoint
+                + "\n\nContinue only if you expect a sudo request in this session.", 6, 46);
+        message.setFont(new JLabel().getFont());
+        message.setEditable(false);
+        message.setLineWrap(true);
+        message.setWrapStyleWord(true);
+        message.setOpaque(false);
+        message.setCaretPosition(0);
+        var scroll = new JScrollPane(message, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroll.setBorder(BorderFactory.createEmptyBorder());
+        scroll.setOpaque(false);
+        scroll.getViewport().setOpaque(false);
+        return scroll;
     }
 }

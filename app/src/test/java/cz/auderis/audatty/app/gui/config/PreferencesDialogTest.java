@@ -38,12 +38,13 @@ class PreferencesDialogTest {
         var tabs = dialog.contentPanel();
 
         // Then
-        assertThat(tabs.getTabCount()).isEqualTo(6);
+        assertThat(tabs.getTabCount()).isEqualTo(7);
         assertThat(tabs.getTabPlacement()).isEqualTo(javax.swing.JTabbedPane.LEFT);
         assertThat(tabs.getSelectedIndex()).isZero();
         assertThat(tabTitles(tabs)).containsExactly(
                 "Appearance",
                 "Terminal",
+                "Notifications",
                 "Workspace",
                 "System",
                 "Presentation",
@@ -59,6 +60,17 @@ class PreferencesDialogTest {
             if (valid) {
                 assertThat(session.toResult().systemPreferences().commandHistory().first().codes()).isEqualTo(codes);
             }
+        }
+    }
+
+    @Test
+    void savesNotificationChangesInTheApplicationDraft() {
+        try (var session = ApplicationPreferencesSession.from(ApplicationSettings.defaults())) {
+            session.notifications().silenceSeconds.setRawText("0", StandardChangeOrigin.USER);
+            assertThat(session.isCommittable()).isFalse();
+            session.notifications().silenceSeconds.setRawText("75", StandardChangeOrigin.USER);
+            assertThat(session.isCommittable()).isTrue();
+            assertThat(session.toResult().systemPreferences().sessionAttention().silenceSeconds()).isEqualTo(75);
         }
     }
 

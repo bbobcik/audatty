@@ -74,11 +74,7 @@ final class DesktopMenuActions {
         void resetMcpAccess(JFrame frame);
         void requestExit();
         void toggleSessionAttention(ActiveSessionNode session);
-        void editSessionAttention(ActiveSessionNode session);
-        void editAttentionDefaults(JFrame frame);
-        void setUpDesktopSudo(ActiveSessionNode session);
-        void reviewDesktopSudo(ActiveSessionNode session);
-        void refreshSudoAttention(ActiveSessionNode session);
+        void showSessionSettings(ActiveSessionNode session);
         void showTunnelOverview(JFrame frame);
         void showConnectFlow(JFrame frame);
         Optional<Object> selectedUserObject();
@@ -142,10 +138,7 @@ final class DesktopMenuActions {
     private Action reconnectAction;
     private Action closeSessionAction;
     private Action sessionAttentionAction;
-    private Action sessionAttentionSettingsAction;
-    private Action desktopSudoSetup;
-    private Action desktopSudoReview;
-    private Action desktopSudoStop;
+    private Action sessionSettingsAction;
     private Action copyAction;
     private Action captureAction;
     private Action commandHistoryAction;
@@ -254,6 +247,9 @@ final class DesktopMenuActions {
         MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "workspace.compact", KeyEvent.VK_M, compactModeAction);
+        sessionAttentionAction = action("Notify me", () -> desktop.selectedSession().ifPresent(desktop::toggleSessionAttention));
+        sessionSettingsAction = action("Session Settings…",
+                () -> desktop.selectedSession().ifPresent(desktop::showSessionSettings));
         var menuBar = mainMenuFactory.create(
                 actionSet,
                 findProfilesAction,
@@ -289,7 +285,8 @@ final class DesktopMenuActions {
                 aboutAction,
                 exitAction,
                 workspaceAction("Keyboard Shortcuts…", () -> ResizableOptionPane.showMessageDialog(frame,
-                        "Ctrl+Shift+L   Focus the connection tree\nCtrl+Shift+P   Find saved connections\n"
+                        "Alt+S   Session menu\nAlt+T   Tools menu\nCtrl+,   Settings\n\n"
+                                + "Ctrl+Shift+L   Focus the connection tree\nCtrl+Shift+P   Find saved connections\n"
                                 + "Ctrl+Shift+O   Session overview\nCtrl+Shift+M   Compact mode\n"
                                 + "Ctrl+Shift+F   Find in terminal\nEnter   Open the focused tree row\n"
                                 + "Shift+F10   Show actions for the focused row\n"
@@ -300,20 +297,9 @@ final class DesktopMenuActions {
                 holdShellAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
                         detailedStatusVisibilityAction, compactModeAction, manageWorkspaceAction,
-                        saveWorkspaceAsAction, sessionToolbarVisibilityAction, terminalFullScreenAction, resetPositions));
-        sessionAttentionAction = action("Notify me", () -> desktop.selectedSession().ifPresent(desktop::toggleSessionAttention));
-        sessionAttentionSettingsAction = action("Notification Settings…",
-                () -> desktop.selectedSession().ifPresent(desktop::editSessionAttention));
-        mainMenuFactory.installNotificationActions(menuBar, sessionAttentionAction, sessionAttentionSettingsAction,
-                action("Notification Defaults…", () -> desktop.editAttentionDefaults(frame)));
-        desktopSudoSetup = action("Set Up Desktop Sudo…", () -> desktop.selectedSession().ifPresent(desktop::setUpDesktopSudo));
-        desktopSudoReview = action("Review Sudo Request…", () -> desktop.selectedSession().ifPresent(desktop::reviewDesktopSudo));
-        desktopSudoStop = action("Stop Desktop Sudo", () -> desktop.selectedSession().ifPresent(session -> {
-            session.coordinator().desktopSudo().ifPresent(cz.auderis.audatty.app.session.SessionSudoApproval::close);
-            desktop.refreshSudoAttention(session);
-        }));
-        mainMenuFactory.installDesktopSudoActions(menuBar, desktopSudoSetup, desktopSudoReview, desktopSudoStop);
-        mainMenuFactory.installTunnelOverview(menuBar, action("Tunnel Overview…", () -> desktop.showTunnelOverview(frame)));
+                        saveWorkspaceAsAction, sessionToolbarVisibilityAction, terminalFullScreenAction, resetPositions),
+                new MainMenuFactory.SessionActions(sessionAttentionAction, sessionSettingsAction,
+                        action("Tunnel Overview…", () -> desktop.showTunnelOverview(frame))));
         refreshAttentionActions();
         return menuBar;
     }
@@ -569,15 +555,7 @@ final class DesktopMenuActions {
         sessionAttentionAction.setEnabled(selected.filter(desktop::canArmAttention).isPresent());
         sessionAttentionAction.putValue(Action.SELECTED_KEY,
                 selected.map(session -> session.coordinator().attentionWatch().armed()).orElse(false));
-        sessionAttentionSettingsAction.setEnabled(selected.isPresent());
-        if (desktopSudoSetup != null) {
-            desktopSudoSetup.setEnabled(selected.filter(desktop::canArmAttention).filter(session ->
-                    session.coordinator().executionContext().binding().isPresent()
-                            && session.coordinator().desktopSudo().isEmpty()).isPresent());
-            desktopSudoReview.setEnabled(selected.flatMap(session -> session.coordinator().desktopSudo())
-                    .flatMap(approval -> approval.pendingRequest()).isPresent());
-            desktopSudoStop.setEnabled(selected.flatMap(session -> session.coordinator().desktopSudo()).isPresent());
-        }
+        sessionSettingsAction.setEnabled(selected.isPresent());
     }
 
     private JMenu terminalSelectionMenu(JFrame owner) {
@@ -604,34 +582,42 @@ final class DesktopMenuActions {
 
     void installDetachedActions(DetachedSessionWindow window, ActiveSessionNode session) {
         desktop.interaction().installWindowGestures(window, () -> session);
-        window.addSessionAction(workspaceAction("Terminal Full Screen", () -> desktop.interaction().toggleTerminalFullScreen(window, session)));
-        window.addSessionAction(workspaceAction("Omni-command…", () -> desktop.interaction().showOmniCommand(window, session)));
         addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
                 workspaceAction("Disconnect Session", session.coordinator()::disconnect));
         addDetachedShortcut(window, "session.reconnect", KeyEvent.VK_R,
                 workspaceAction("Reconnect Session", () -> desktop.reconnectSession(session, () -> true)));
+        window.separateSessionActions();
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel()::copyVisibleTextToClipboard));
         window.addSessionAction(workspaceAction("Paste", session.terminalPanel()::pasteClipboardText));
-        window.addSessionAction(workspaceAction("Find in Terminal", () -> desktop.interaction().showTerminalFindDialog(window, session)));
-        addDetachedShortcut(window, "session.editor", KeyEvent.VK_E,
-                workspaceAction("Command Editor", () -> desktop.interaction().showSessionCommandEditor(session)));
-        addDetachedShortcut(window, "session.inputSequences", KeyEvent.VK_U,
-                workspaceAction("Input Sequences", () -> desktop.inputSequences().showInputSequences(desktop.mainFrame(), session)));
-        window.addSessionAction(workspaceAction("Target Server Snippets…",
+        window.addSessionGroup("Find", workspaceAction("Find in Terminal", () -> desktop.interaction().showTerminalFindDialog(window, session)),
+                workspaceAction("Command History…",
+                        () -> CommandNavigationDialog.show(window, session, desktop.settings().systemPreferences().commandHistory(),
+                                desktop.fixedWidthFont(), mcpSessionRegistry)));
+        var editor = workspaceAction("Command Editor", () -> desktop.interaction().showSessionCommandEditor(session));
+        var sequences = workspaceAction("Input Sequences", () -> desktop.inputSequences().showInputSequences(desktop.mainFrame(), session));
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.editor", KeyEvent.VK_E, editor);
+        MainWindowKeyBindings.bindWorkspaceCommand(window, "session.inputSequences", KeyEvent.VK_U, sequences);
+        window.addSessionGroup("Shell and Input", editor, sequences, workspaceAction("Target Server Snippets…",
                 () -> desktop.showServerSnippet(window, session, ServerSnippets.Task.SHELL_INTEGRATION)));
+        window.separateSessionActions();
         addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,
                 workspaceAction("Session Inspector", () -> desktop.showSessionDiagnostics(window, session)));
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
                 workspaceAction("Open SFTP…", () -> desktop.openInspectorSftp(window, session, null)));
-        window.addSessionAction(workspaceAction("Command History…",
-                () -> CommandNavigationDialog.show(window, session, desktop.settings().systemPreferences().commandHistory(),
-                        desktop.fixedWidthFont(), mcpSessionRegistry)));
+        var notify = workspaceAction("Notify me", () -> desktop.toggleSessionAttention(session));
+        window.addSessionToggle(notify, () -> {
+            notify.setEnabled(desktop.canArmAttention(session));
+            notify.putValue(Action.SELECTED_KEY, session.coordinator().attentionWatch().armed());
+        });
+        window.addSessionAction(workspaceAction("Session Settings…", () -> desktop.showSessionSettings(session)));
         var overview = workspaceAction("Session Overview…", () -> desktop.interaction().showSessionOverview(desktop.mainFrame()));
         var focusTree = workspaceAction("Focus Connection Tree", () -> desktop.focusConnectionTree(desktop.mainFrame()));
         MainWindowKeyBindings.bindWorkspaceCommand(window, "session.overview", KeyEvent.VK_O, overview);
         MainWindowKeyBindings.bindWorkspaceCommand(window, "connection.focus-tree", KeyEvent.VK_L, focusTree);
-        window.addSessionAction(overview);
-        window.addSessionAction(focusTree);
+        window.addSessionGroup("View", workspaceAction("Terminal Full Screen", () -> desktop.interaction().toggleTerminalFullScreen(window, session)),
+                overview, focusTree);
+        window.addSessionAction(workspaceAction("Omni-command…", () -> desktop.interaction().showOmniCommand(window, session)));
+        window.finishSessionMenu();
     }
 
     private static void addDetachedShortcut(DetachedSessionWindow window, String id, int key, Action action) {

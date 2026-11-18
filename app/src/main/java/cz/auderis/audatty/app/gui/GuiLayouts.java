@@ -8,8 +8,8 @@ import net.miginfocom.swing.MigLayout;
 public final class GuiLayouts {
 
     public static final String FORM_INSETS = "insets 16 18 16 18, fillx";
-    public static final String FORM_COLUMNS = "[right]16[grow,fill]";
-    public static final String FORM_COLUMNS_WITH_TRAILING_ACTION = "[right]16[grow,fill]8[]";
+    public static final String FORM_COLUMNS = "[left]12[0:pref:390,grow,fill]";
+    public static final String FORM_COLUMNS_WITH_TRAILING_ACTION = FORM_COLUMNS + "8[]";
     public static final String INLINE_FIELD_INSETS = "insets 0, fillx";
     public static final String INLINE_FIELD_COLUMNS = "[grow][]";
 

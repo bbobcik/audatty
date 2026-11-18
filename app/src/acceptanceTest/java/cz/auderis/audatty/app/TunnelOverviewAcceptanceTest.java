@@ -70,8 +70,13 @@ class TunnelOverviewAcceptanceTest {
                 var table = edt(() -> children(dialog).filter(JTable.class::isInstance).map(JTable.class::cast)
                         .findFirst().orElseThrow());
                 var go = edt(() -> buttons(dialog).filter(b -> "Go to session".equals(b.getText())).findFirst().orElseThrow());
-                var replacement = row("Database", SshConnectionPurpose.SHELL, 0, 0);
+                var replacement = new Snapshot(UUID.randomUUID(), shell.ownerAttempt(), SshConnectionPurpose.SHELL,
+                        shell.rule(), shell.sourceHost(), shell.sourcePort(), 0, State.DISABLED,
+                        new SshForwardingMetrics.Snapshot(0, 0, 4096));
                 edt(() -> {
+                    assertThat(metric(dialog, "Tunnels")).isEqualTo("2");
+                    assertThat(metric(dialog, "Connected clients")).isEqualTo("0");
+                    assertThat(metric(dialog, "Source → target")).isEqualTo("2.0 KiB");
                     table.getRowSorter().toggleSortOrder(5);
                     table.getRowSorter().toggleSortOrder(5);
                     assertThat(table.getValueAt(0, 0)).isEqualTo("Database");
@@ -88,9 +93,12 @@ class TunnelOverviewAcceptanceTest {
                 assertThat(edt(() -> children(dialog).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                         .anyMatch(label -> label.getText().contains("The tunnel changed")))).isTrue();
                 edt(() -> {
+                    assertThat(metric(dialog, "Source → target")).isEqualTo("3 B");
+                    assertThat(metric(dialog, "Target → source")).isEqualTo("4.0 KiB");
                     assertThat(go.isEnabled()).isFalse();
                     assertThat(table.getValueAt(1, 0)).isEqualTo("Database");
                     table.setRowSelectionInterval(1, 1);
+                    assertThat(buttons(dialog).anyMatch(button -> "Enable".equals(button.getText()) && button.isEnabled())).isTrue();
                     go.doClick(0);
                 });
                 assertThat(activated.get()).isEqualTo(replacement);
@@ -99,6 +107,11 @@ class TunnelOverviewAcceptanceTest {
                 edt(dialog::dispose);
             }
         }
+    }
+
+    private static String metric(java.awt.Component dialog, String name) {
+        return children(dialog).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                .filter(label -> name.equals(label.getName())).findFirst().orElseThrow().getText();
     }
 
     private static Snapshot row(String name, SshConnectionPurpose purpose, long generation, long sent) {

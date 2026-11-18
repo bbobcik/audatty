@@ -17,6 +17,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SettingsJsonMapperTest {
     @Test
+    void migratesLegacyNotificationSoundAndRoundTripsACustomCue() throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+        var legacy = mapper.readValue("""
+                {"trigger":"EITHER","activity":"CONTENT","silenceSeconds":30,"acknowledgementSeconds":15,
+                 "flash":true,"icon":true,"sound":true}
+                """, SessionAttentionSettings.class);
+        assertThat(legacy.soundCue()).isEqualTo(SessionAttentionSettings.SoundCue.DEFAULT);
+        assertThat(mapper.readValue("{\"backgroundSound\":true}", ShellTimeoutSettings.class).warningSound())
+                .isEqualTo(SessionAttentionSettings.SoundCue.DEFAULT);
+        var custom = new SessionAttentionSettings(legacy.trigger(), legacy.activity(), 30, 15, true, true,
+                new SessionAttentionSettings.SoundCue(SessionAttentionSettings.SoundMode.CUSTOM, "C:/Sounds/alert.wav"));
+        var tag = new TagDefinition("production", "Production", null, custom);
+        var root = new ConnectionGroup("root", "Root", InheritableTerminalPreferences.empty().withNotifications(custom),
+                java.util.List.of(), java.util.List.of());
+        var tree = ConfigurationTree.fromLegacyRoot(root).withOrganization(OrganizationSettings.empty().withTag(tag));
+        assertThat(mapper.readValue(mapper.writeValueAsBytes(tree), ConfigurationTree.class)).isEqualTo(tree);
+    }
+
+    @Test
     void persistsNotificationDefaultsWithoutDiscardingOtherSystemPreferences() throws Exception {
         var mapper = new SettingsJsonMapper().objectMapper();
         var old = mapper.readValue("{\"gestureIntervalMillis\":350}", SystemPreferences.class);

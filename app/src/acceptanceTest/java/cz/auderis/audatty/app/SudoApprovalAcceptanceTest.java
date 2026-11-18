@@ -44,9 +44,11 @@ class SudoApprovalAcceptanceTest {
         try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> {
             throw new AssertionError("The test opens no SSH connection");
         })) {
-            assertThat(edt(() -> menuItem(app.frame, "Set Up Desktop Sudo…").isEnabled())).isFalse();
-            assertThat(edt(() -> menuItem(app.frame, "Review Sudo Request…").isEnabled())).isFalse();
-            assertThat(edt(() -> menuItem(app.frame, "Stop Desktop Sudo").isEnabled())).isFalse();
+            assertThat(edt(() -> menuItem(app.frame, "Session Settings…").isEnabled())).isFalse();
+            for (String title : java.util.List.of("Set Up Desktop Sudo…", "Review Sudo Request…", "Stop Desktop Sudo")) {
+                org.assertj.core.api.Assertions.assertThatIllegalArgumentException()
+                        .isThrownBy(() -> menuItem(app.frame, title));
+            }
         }
     }
 
@@ -79,27 +81,36 @@ class SudoApprovalAcceptanceTest {
             app.useFixturePublicKey("gateway");
             app.useFixturePublicKey("staging");
             app.open("gateway");
-            await(() -> menuItem(app.frame, "Set Up Desktop Sudo…").isEnabled());
+            await(() -> menuItem(app.frame, "Session Settings…").isEnabled());
+            await(() -> app.sessions().anyMatch(node -> node.coordinator().executionContext().binding().isPresent()));
             var original = edt(() -> app.sessions().findFirst().orElseThrow());
-            var review = reviewActivation(app);
+            var configuration = openConfiguration(app);
+            edt(() -> settingsTabs(configuration).setSelectedIndex(1));
+            var review = reviewActivation(app, configuration);
             var cancelled = companions.get();
             app.answer(review, "Cancel");
-            await(() -> cancelled.closed() && menuItem(app.frame, "Set Up Desktop Sudo…").isEnabled());
+            await(() -> cancelled.closed() && enabledButton(configuration, "Set Up Desktop Sudo…"));
             assertThat(writes).isEmpty();
 
-            review = reviewActivation(app);
+            review = reviewActivation(app, configuration);
             var active = companions.get();
             app.open("staging");
             await(() -> app.sessions().filter(node -> node.status().connectionState() == SshConnectionState.CONNECTED).count() == 2);
             app.answer(review, "Activate");
             await(() -> writes.stream().anyMatch(write -> write.contains("_audatty_desktop_sudo")));
             assertThat(writes).allMatch(write -> write.startsWith("gateway.example.test:"));
+            app.answer(configuration, "Cancel");
+            await(() -> !configuration.isShowing());
 
             active.request();
             edt(() -> app.factory.activateSession(original, true));
-            await(() -> menuItem(app.frame, "Review Sudo Request…").isEnabled());
-            clickMenu(app, "Review Sudo Request…");
+            await(() -> original.coordinator().desktopSudo().flatMap(value -> value.pendingRequest()).isPresent());
+            var pendingConfiguration = openConfiguration(app);
+            assertThat(edt(() -> settingsTabs(pendingConfiguration).getSelectedIndex())).isEqualTo(1);
+            app.answer(pendingConfiguration, "Review Sudo Request…");
             var approval = app.dialog("Approve Desktop Sudo");
+            assertThat(edt(() -> children(approval).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                    .anyMatch(area -> area.getLineWrap() && area.getText().contains("operator@gateway.example.test:22")))).isTrue();
             JDialog prompt;
             String submit;
             String input;
@@ -125,6 +136,8 @@ class SudoApprovalAcceptanceTest {
                     .findFirst().orElseThrow().setText(input));
             app.answer(prompt, submit);
             await(() -> !prompt.isShowing());
+            app.answer(pendingConfiguration, "Cancel");
+            await(() -> !pendingConfiguration.isShowing());
             assertThat(active.responseBytes()).isZero();
             assertThat(writes).noneMatch(write -> write.contains("fixture-after-disconnect") || write.contains("fixture-vault-value"));
         }
@@ -156,8 +169,22 @@ class SudoApprovalAcceptanceTest {
         }
     }
 
-    private static JDialog reviewActivation(GuiWorkspaceFixture app) throws InterruptedException {
-        clickMenu(app, "Set Up Desktop Sudo…");
+    private static JDialog openConfiguration(GuiWorkspaceFixture app) throws InterruptedException {
+        clickMenu(app, "Session Settings…");
+        return app.dialog("Session Settings");
+    }
+
+    private static javax.swing.JTabbedPane settingsTabs(JDialog configuration) {
+        return children(configuration).filter(javax.swing.JTabbedPane.class::isInstance)
+                .map(javax.swing.JTabbedPane.class::cast).findFirst().orElseThrow();
+    }
+
+    private static boolean enabledButton(JDialog configuration, String text) {
+        return buttons(configuration).anyMatch(button -> text.equals(button.getText()) && button.isEnabled());
+    }
+
+    private static JDialog reviewActivation(GuiWorkspaceFixture app, JDialog configuration) throws InterruptedException {
+        app.answer(configuration, "Set Up Desktop Sudo…");
         app.answer(app.dialog("Set Up Desktop Sudo"), "OK");
         var review = app.dialog("Review Desktop Sudo Activation");
         edt(() -> {

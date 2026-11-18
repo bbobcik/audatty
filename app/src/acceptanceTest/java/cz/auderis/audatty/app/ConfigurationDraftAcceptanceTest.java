@@ -185,13 +185,13 @@ class ConfigurationDraftAcceptanceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"Font size,0,14", "Scrollback,-1,0", "Border size,-5,2", "Tint strength,101,25"})
-    void shouldMarkInvalidAppearanceNumbersBeforeSaving(String label, String invalid, String valid) throws Exception {
+    @CsvSource({"Appearance,Font size,0,14", "Terminal,Scrollback lines,-1,0", "Appearance,Border size,-5,2", "Appearance,Tint strength,101,25"})
+    void shouldMarkInvalidConfigurationNumbersBeforeSaving(String page, String label, String invalid, String valid) throws Exception {
         try (var app = fixture()) {
             app.select(edt(() -> app.profile("gateway")));
             edt(() -> {
                 var tabs = tabs(app);
-                tabs.setSelectedIndex(tabs.indexOfTab("Appearance"));
+                tabs.setSelectedIndex(tabs.indexOfTab(page));
                 var field = appearanceField(tabs.getSelectedComponent(), label);
                 assertThat(field.getClientProperty("JComponent.outline")).isNull();
                 for (String input : new String[]{"not a number", "2147483648", invalid}) {
@@ -205,6 +205,122 @@ class ConfigurationDraftAcceptanceTest {
                 assertThat(field.getClientProperty("JComponent.outline")).isNull();
             });
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {1280, 3840})
+    void keepsScopedSettingsReadableAtDesktopWidths(int width) throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            edt(() -> {
+                app.frame.setBounds(0, 0, width - 24, 680);
+                var tabs = tabs(app);
+                assertThat(tabs.indexOfTab("Presentation")).isNegative();
+                tabs.setSelectedIndex(tabs.indexOfTab("Connection"));
+                assertThat(appearanceField(tabs.getSelectedComponent(), "Presentation title")).isNotNull();
+                tabs.setSelectedIndex(tabs.indexOfTab("Appearance"));
+                app.frame.validate();
+                var page = tabs.getSelectedComponent();
+                var size = appearanceField(page, "Font size");
+                var position = SwingUtilities.convertPoint(size, 0, 0, page);
+                assertThat(position.x).isBetween(1, 280);
+                assertThat(size.getWidth()).isBetween(30, 112);
+                assertThat(children(page).filter(JLabel.class::isInstance).map(JLabel.class::cast))
+                        .noneMatch(label -> label.getText().startsWith("Scrollback"));
+                tabs.setSelectedIndex(tabs.indexOfTab("Terminal"));
+                assertThat(appearanceField(tabs.getSelectedComponent(), "Scrollback lines")).isNotNull();
+                assertThat(children(tabs.getSelectedComponent()).filter(JLabel.class::isInstance).map(JLabel.class::cast))
+                        .noneMatch(label -> label.getText().contains("anti-idle"));
+                assertThat(tabs.indexOfTab("Notifications")).isNotNegative();
+            });
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void savesNotificationOverridesThroughTheScopedDraft(boolean group) throws Exception {
+        try (var app = fixture()) {
+            app.select(edt(() -> app.profile("gateway")));
+            edt(() -> {
+                if (group) app.factory.connectionTree.setSelectionPath(app.factory.connectionTree.getSelectionPath().getParentPath());
+                var tabs = tabs(app);
+                tabs.setSelectedIndex(tabs.indexOfTab("Notifications"));
+            });
+            app.clickLater("Edit Policy…");
+            var policy = app.dialog("Notification Policy");
+            app.answer(policy, "Choose Sound…");
+            var sound = childDialog(policy, "Notification Sound");
+            edt(() -> {
+                var preview = buttons(sound).filter(b -> "Play sound preview".equals(b.getAccessibleContext().getAccessibleName()))
+                        .findFirst().orElseThrow();
+                var browse = buttons(sound).filter(b -> "Browse…".equals(b.getText())).findFirst().orElseThrow();
+                assertThat(preview.isEnabled()).isFalse();
+                buttons(sound).filter(b -> "Custom".equals(b.getText())).findFirst().orElseThrow().doClick();
+                assertThat(browse.isEnabled()).isTrue();
+                assertThat(preview.isEnabled()).isTrue();
+                buttons(sound).filter(b -> "Default".equals(b.getText())).findFirst().orElseThrow().doClick();
+                assertThat(browse.isEnabled()).isFalse();
+                assertThat(preview.isEnabled()).isTrue();
+            });
+            app.answer(sound, "OK");
+            await(() -> !sound.isShowing());
+            app.answer(policy, "Apply");
+            await(() -> !policy.isShowing());
+            assertThat(Files.readString(app.settingsFile)).doesNotContain("soundCue");
+            app.clickLater("Save All");
+            var mapper = new cz.auderis.audatty.settings.SettingsJsonMapper().objectMapper();
+            await(() -> {
+                try {
+                    var saved = mapper.readValue(app.settingsFile.toFile(), cz.auderis.audatty.settings.ApplicationSettings.class);
+                    var terminal = group ? saved.rootGroup().terminalPreferences()
+                            : saved.rootGroup().servers().stream().filter(server -> server.id().equals("gateway"))
+                            .findFirst().orElseThrow().terminalPreferences();
+                    return terminal.notifications() != null && terminal.notifications().soundCue().mode()
+                            == cz.auderis.audatty.settings.SessionAttentionSettings.SoundMode.DEFAULT;
+                } catch (java.io.IOException pendingWrite) {
+                    return false;
+                }
+            });
+        }
+    }
+
+    @Test
+    void editsAndClearsATagNotificationPolicyInTheTagManager() throws Exception {
+        try (var app = fixture()) {
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Manage Connection Tags…").doClick(0));
+            var manager = app.dialog("Manage Connection Tags");
+            app.answer(manager, "New Tag…");
+            var create = childDialog(manager, "New Tag");
+            edt(() -> children(create).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                    .findFirst().orElseThrow().setText("Production"));
+            app.answer(create, "OK");
+            await(() -> !create.isShowing() && children(manager).filter(JTabbedPane.class::isInstance)
+                    .map(JTabbedPane.class::cast).anyMatch(pane -> pane.indexOfTab("Notifications") >= 0
+                            && pane.isEnabledAt(pane.indexOfTab("Notifications"))));
+            edt(() -> {
+                var tabs = children(manager).filter(JTabbedPane.class::isInstance).map(JTabbedPane.class::cast).findFirst().orElseThrow();
+                tabs.setSelectedIndex(tabs.indexOfTab("Notifications"));
+            });
+            app.answer(manager, "Edit Policy…");
+            var policy = childDialog(manager, "Notification Policy");
+            app.answer(policy, "Apply");
+            await(() -> !policy.isShowing() && buttons(manager)
+                    .anyMatch(button -> "Use Inherited Policy".equals(button.getText()) && button.isEnabled()));
+            assertThat(Files.readString(app.settingsFile)).contains("\"notifications\"");
+            app.answer(manager, "Use Inherited Policy");
+            await(() -> buttons(manager).anyMatch(button -> "Use Inherited Policy".equals(button.getText()) && !button.isEnabled()));
+            app.answer(manager, "Close");
+            await(() -> !manager.isShowing());
+        }
+    }
+
+    private static javax.swing.JDialog childDialog(java.awt.Window owner, String title) throws InterruptedException {
+        java.util.function.Supplier<java.util.Optional<javax.swing.JDialog>> match = () ->
+                java.util.Arrays.stream(owner.getOwnedWindows()).filter(javax.swing.JDialog.class::isInstance)
+                        .map(javax.swing.JDialog.class::cast).filter(dialog -> dialog.isShowing() && title.equals(dialog.getTitle()))
+                        .findFirst();
+        await(() -> match.get().isPresent());
+        return edt(() -> match.get().orElseThrow());
     }
 
     private static void chooseFont(GuiWorkspaceFixture app, String family, String face, boolean accept) throws InterruptedException {

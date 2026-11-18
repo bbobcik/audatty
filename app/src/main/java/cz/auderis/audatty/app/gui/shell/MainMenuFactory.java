@@ -10,6 +10,7 @@ import javax.swing.JMenuItem;
 import javax.swing.JRadioButtonMenuItem;
 import javax.swing.ButtonGroup;
 import java.util.List;
+import java.util.HashSet;
 import java.awt.event.KeyEvent;
 
 /**
@@ -20,42 +21,10 @@ public final class MainMenuFactory {
     public record WorkspaceActions(Action overview, Action connections, Action statusBar,
                                    Action compact, Action manageProfiles, Action saveAs, Action sessionToolbar,
                                    Action terminalFullScreen, Action resetPositions) { }
+    public record SessionActions(Action notifyMe, Action settings, Action tunnelOverview) { }
 
     @Inject
     public MainMenuFactory() {
-    }
-
-    public void installNotificationActions(JMenuBar menuBar, Action watch, Action sessionSettings, Action defaults) {
-        JMenu terminal = findMenu(menuBar, "Terminal");
-        terminal.add(new JCheckBoxMenuItem(watch));
-        terminal.add(new JMenuItem(sessionSettings));
-        findMenu(menuBar, "Audatty").insert(new JMenuItem(defaults), 2);
-    }
-
-    public void installDesktopSudoActions(JMenuBar menuBar, Action setup, Action review, Action stop) {
-        var terminal = findMenu(menuBar, "Terminal");
-        terminal.add(new JMenuItem(setup));
-        terminal.add(new JMenuItem(review));
-        terminal.add(new JMenuItem(stop));
-    }
-
-    public void installTunnelOverview(JMenuBar menuBar, Action overview) {
-        JMenu tools = findMenu(menuBar, "Tools");
-        for (int index = 0; index < tools.getItemCount(); index++) {
-            if (tools.getItem(index) instanceof JMenu item && "Diagnostics".equals(item.getText())) {
-                item.add(new JMenuItem(overview));
-                return;
-            }
-        }
-        throw new IllegalStateException("Missing Diagnostics menu");
-    }
-
-    private static JMenu findMenu(JMenuBar menuBar, String name) {
-        for (int index = 0; index < menuBar.getMenuCount(); index++) {
-            JMenu menu = menuBar.getMenu(index);
-            if (menu != null && menu.getText().equals(name)) return menu;
-        }
-        throw new IllegalStateException("Missing application menu " + name);
     }
 
     /**
@@ -99,30 +68,41 @@ public final class MainMenuFactory {
             List<Action> presentationModes,
             Action serverSnippets,
             Action holdShell,
-            WorkspaceActions workspace
+            WorkspaceActions workspace,
+            SessionActions sessionActions
     ) {
         var menuBar = new JMenuBar();
-        var audatty = menu("Audatty", omniCommandAction, preferencesAction, exitAction);
+        var audatty = menu("Audatty", omniCommandAction, preferencesAction);
         audatty.setMnemonic(KeyEvent.VK_A);
-        var connections = menu("Connections", actions.openProfile(), actions.connect(), findProfilesAction, actions.editProfile());
+        audatty.addSeparator();
+        addItems(audatty, exitAction);
+        var connections = menu("Connections", actions.openProfile(), actions.connect(), findProfilesAction);
         connections.setMnemonic(KeyEvent.VK_C);
         connections.addSeparator();
-        connections.add(menu("Profiles and Groups", actions.addServer(), actions.addGroup(), actions.duplicateNode(),
-                renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown(), removeGroupAction, actions.removeProfile()));
+        addItems(connections, actions.editProfile());
+        var organization = menu("Profiles and Groups", actions.addServer(), actions.addGroup(), actions.duplicateNode());
+        organization.addSeparator();
+        addItems(organization, renameGroupAction, moveGroupAction, actions.moveUp(), actions.moveDown());
+        organization.addSeparator();
+        addItems(organization, removeGroupAction, actions.removeProfile());
+        connections.add(organization);
         connections.add(menu("Tags", editTagsAction, manageTagsAction, tagRelationshipsAction, tagTimeoutAction));
+        connections.addSeparator();
         addItems(connections, environmentAction, fileInventoryAction);
 
-        var terminal = menu("Terminal", actions.reconnect(), actions.disconnect(), actions.closeSession(),
-                actions.sftp(), actions.detachSession());
-        terminal.setMnemonic(KeyEvent.VK_T);
-        terminal.addSeparator();
-        addItems(terminal, actions.copy(), actions.paste());
-        terminal.add(terminalSelectionMenu);
-        addItems(terminal, findAction, searchSessionsAction, commandHistoryAction, captureAction);
-        terminal.addSeparator();
-        addItems(terminal, actions.commandEditor(), actions.inputSequences(),
-                holdShell, serverSnippets, actions.sessionDiagnostics());
-        terminal.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
+        var session = menu("Session", actions.reconnect(), actions.disconnect(), actions.closeSession(), actions.detachSession());
+        session.setMnemonic(KeyEvent.VK_S);
+        session.addSeparator();
+        addItems(session, actions.copy(), actions.paste());
+        session.add(terminalSelectionMenu);
+        session.add(menu("Find and Capture", findAction, commandHistoryAction, captureAction, searchSessionsAction));
+        var input = menu("Shell and Input", actions.commandEditor(), actions.inputSequences(), holdShell, serverSnippets);
+        input.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
+        session.add(input);
+        session.addSeparator();
+        addItems(session, actions.sftp(), actions.sessionDiagnostics());
+        session.add(new JCheckBoxMenuItem(sessionActions.notifyMe()));
+        addItems(session, sessionActions.settings());
 
         var view = new JMenu("View");
         view.setMnemonic(KeyEvent.VK_V);
@@ -138,24 +118,32 @@ public final class MainMenuFactory {
         if (workspace.resetPositions() != null) view.add(new JMenuItem(workspace.resetPositions()));
         view.addSeparator();
 
-        view.add(new JCheckBoxMenuItem(actions.presentationMode()));
-        var keystrokes = new JMenu("Presentation Keystrokes");
+        var presentation = new JMenu("Presentation");
+        presentation.add(new JCheckBoxMenuItem(actions.presentationMode()));
+        var keystrokes = new JMenu("Keystrokes");
         var choices = new ButtonGroup();
         for (Action mode : presentationModes) {
             var item = new JRadioButtonMenuItem(mode);
             choices.add(item);
             keystrokes.add(item);
         }
-        view.add(keystrokes);
+        presentation.add(keystrokes);
+        view.add(presentation);
         var tools = menu("Tools", tunnelAction);
-        tools.setMnemonic(KeyEvent.VK_O);
+        tools.setMnemonic(KeyEvent.VK_T);
         tools.add(menu("Probes", probesAction, canaryProbesAction));
-        tools.add(menu("Diagnostics", diagnosticsAction, liveCommunicationAction, incidentEvidenceAction));
+        var diagnostics = menu("Diagnostics", diagnosticsAction, liveCommunicationAction, sessionActions.tunnelOverview());
+        diagnostics.addSeparator();
+        addItems(diagnostics, incidentEvidenceAction);
+        tools.add(diagnostics);
         tools.add(menu("SSH Trust and Credentials", hostPinsAction, credentialMigrationAction));
         tools.add(menu("AI Access", mcpStatusAction, resetMcpAccessAction));
         var help = menu("Help", shortcutHelpAction, aboutAction);
         help.setMnemonic(KeyEvent.VK_H);
-        for (JMenu group : new JMenu[]{audatty, connections, terminal, view, tools, help}) menuBar.add(group);
+        for (JMenu group : new JMenu[]{audatty, connections, session, view, tools, help}) {
+            assignMnemonics(group);
+            menuBar.add(group);
+        }
         return menuBar;
     }
 
@@ -167,5 +155,25 @@ public final class MainMenuFactory {
 
     private static void addItems(JMenu menu, Action... actions) {
         for (Action action : actions) menu.add(new JMenuItem(action));
+    }
+
+    static void assignMnemonics(JMenu menu) {
+        var items = java.util.Arrays.stream(menu.getMenuComponents()).filter(JMenuItem.class::isInstance)
+                .map(JMenuItem.class::cast).toList();
+        var used = new HashSet<Integer>();
+        for (var item : items) {
+            String text = item.getText();
+            if (text == null || text.isBlank()) continue;
+            int initial = Character.toUpperCase(text.charAt(0));
+            if (initial >= 'A' && initial <= 'Z' && used.add(initial)) item.setMnemonic(initial);
+        }
+        for (var item : items) {
+            String text = item.getText();
+            if (item.getMnemonic() == 0 && text != null) {
+                text.chars().map(Character::toUpperCase).filter(key -> key >= 'A' && key <= 'Z')
+                        .filter(used::add).findFirst().ifPresent(item::setMnemonic);
+            }
+            if (item instanceof JMenu submenu) assignMnemonics(submenu);
+        }
     }
 }
