@@ -76,8 +76,13 @@ public final class PreferencesDialog {
 
     public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings,
                                        ConfigurationEditorPanel.SequenceEditor catalog) {
+        return show(owner, settings, catalog, null);
+    }
+
+    public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings, ConfigurationEditorPanel.SequenceEditor catalog,
+                                              DisplayAppearanceDialog.ReferenceDisplay referenceDisplay) {
         AtomicReference<Optional<ApplicationSettings>> result = new AtomicReference<>(Optional.empty());
-        runOnEdt(() -> result.set(showOnEdt(owner, settings, catalog)));
+        runOnEdt(() -> result.set(showOnEdt(owner, settings, catalog, referenceDisplay)));
         return result.get();
     }
 
@@ -91,16 +96,28 @@ public final class PreferencesDialog {
     }
 
     private Optional<ApplicationSettings> showOnEdt(Frame owner, ApplicationSettings settings,
-                                                     ConfigurationEditorPanel.SequenceEditor catalog) {
+                                                     ConfigurationEditorPanel.SequenceEditor catalog,
+                                                     DisplayAppearanceDialog.ReferenceDisplay referenceDisplay) {
         SwingEdt.requireEdt();
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         ApplicationPreferencesView view = new ApplicationPreferencesView(RESOURCES);
         if (catalog != null) view.addSequenceEditor(catalog);
+        var scope = cz.auderis.audatty.settings.DisplayAppearanceProfile.Scope.application();
+        var originalProfiles = effective.configurationTree().displayAppearanceProfiles(scope);
+        var displayDraft = new DisplayAppearanceDraft(originalProfiles);
+        if (referenceDisplay != null) {
+            var context = new DisplayAppearanceDialog.Context(referenceDisplay, true, (display, profiles) ->
+                    cz.auderis.audatty.settings.DisplayAppearanceResolver.resolve(effective.terminalPreferences(),
+                            effective.configurationTree().withDisplayAppearanceProfiles(scope, profiles),
+                            java.util.List.of(), Optional.of(display)));
+            view.addDisplayAppearance(new DisplayAppearanceButton(displayDraft, context));
+        }
         Optional<ApplicationSettings> accepted;
         try (var session = ApplicationPreferencesSession.from(effective);
              var controller = new FormDialog<>(session, view,
-                     () -> session.state().value().dirty() || catalog != null && catalog.hasDraft(), confirmDiscard(owner));
+                     () -> session.state().value().dirty() || catalog != null && catalog.hasDraft()
+                             || !originalProfiles.equals(displayDraft.profiles()), confirmDiscard(owner));
              var shell = FormDialogShell.create(owner, DIALOG_TITLE, controller);
              var lifecycle = FormDialogLifecycle.of(controller)) {
             BehaviorScope formScope = lifecycle.addBinding(new BehaviorScope());
@@ -122,7 +139,8 @@ public final class PreferencesDialog {
                     FormDialogValidationBinding.install(controller, view.validationSummary(), view.problemFocusResolver()));
             view.installDialogBindings(shell, controller, validation, lifecycle, catalog);
             view.updateFontGuidance();
-            accepted = shell.showModal().acceptedValue();
+            accepted = shell.showModal().acceptedValue().map(updated -> updated.withConfigurationTree(
+                    updated.configurationTree().withDisplayAppearanceProfiles(scope, displayDraft.profiles())));
         } finally {
             if (catalog != null) catalog.discardDraft();
         }

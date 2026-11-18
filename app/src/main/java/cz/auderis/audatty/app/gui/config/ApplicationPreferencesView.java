@@ -98,6 +98,7 @@ final class ApplicationPreferencesView extends JPanel
     private final JTextField mcpAccessTokenHttpHeader = new JTextField(24);
     private final JButton saveButton;
     private final JButton cancelButton;
+    private final JPanel appearance;
 
     ApplicationPreferencesView(Resources resources) {
         super(new BorderLayout());
@@ -110,7 +111,8 @@ final class ApplicationPreferencesView extends JPanel
         titleFontFamily.setEditable(false);
         titleFontFace.setEditable(false);
         titleFontFace.putClientProperty("JTextField.placeholderText", "Bold");
-        tabs.addPage("Appearance", visualPanel(), true);
+        appearance = visualPanel();
+        tabs.addPage("Appearance", appearance, true);
         tabs.addPage("Terminal", shellPanel(), true);
         tabs.addPage("Notifications", notifications, true);
         tabs.addPage("Workspace", workspacePanel(), true);
@@ -123,6 +125,10 @@ final class ApplicationPreferencesView extends JPanel
 
     void addSequenceEditor(ConfigurationEditorPanel.SequenceEditor catalog) {
         tabs.addPage("Input Sequences", catalog.view(), false);
+    }
+
+    void addDisplayAppearance(DisplayAppearanceButton button) {
+        appearance.add(button, "span, left, wrap");
     }
 
     JTabbedPane tabbedPane() {

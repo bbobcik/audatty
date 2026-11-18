@@ -23,5 +23,11 @@ class DisplayAppearanceOverlayTest {
         var updated = ConnectionTreeSnapshot.withImportedProfileOverlay(tree, server, profile).overlay("ssh-config", "gateway").orElseThrow();
         assertThat(updated.sequenceEntries()).containsExactly(sequence);
         assertThat(updated.displayAppearances()).containsExactly(row);
+        var rebuilt = ConnectionTreeSnapshot.virtualServerOverlays(ApplicationSettings.defaults().withConfigurationTree(tree),
+                List.of(server));
+        assertThat(rebuilt).singleElement().satisfies(value -> {
+            assertThat(value.sequenceEntries()).containsExactly(sequence);
+            assertThat(value.displayAppearances()).containsExactly(row);
+        });
     }
 }

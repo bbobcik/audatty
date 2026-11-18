@@ -26,12 +26,14 @@ import javax.swing.JTextArea;
 import javax.swing.JTextField;
 import javax.swing.SwingUtilities;
 import java.awt.Color;
+import java.awt.Component;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.RenderingHints;
 import java.util.List;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,7 +55,7 @@ final class TerminalVisualConfigurationTab {
 
     static void register(SwitchingConfigurationTabModel model, String tabId, boolean editable, String owner,
                                         JFrame frame, Supplier<InheritableTerminalPreferences> current,
-                                        Supplier<TerminalPreferences> ancestor) {
+                                        Supplier<TerminalPreferences> ancestor, MainWindowConfigurationController controller) {
         if (!editable) {
             model.registerReadOnlyTab(tabId, ignored -> {
                 JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS);
@@ -62,16 +64,39 @@ final class TerminalVisualConfigurationTab {
             });
             return;
         }
-        model.registerTab(tabId, ignored -> terminalVisualPanel(frame, owner, current, ancestor.get(), model, tabId));
+        model.registerTab(tabId, ignored -> {
+            var controls = visualControls(frame, owner, current, ancestor.get(), false);
+            var context = controller.displayAppearanceContext(frame);
+            var button = context == null ? null : new DisplayAppearanceButton(
+                    new DisplayAppearanceDraft(controller.displayAppearanceProfiles()), context);
+            JComponent[] fields = controls.fields();
+            if (button != null) {
+                controls.panel().add(button, "span, left, wrap");
+                fields = Arrays.copyOf(fields, fields.length + 1);
+                fields[fields.length - 1] = button;
+            }
+            model.registerDraft(tabId, () -> {
+                var visual = controls.read().get();
+                return draft -> {
+                    var edited = draft.editTerminal(visual::applyTo);
+                    return button == null ? edited : edited.editDisplayAppearances(button.profiles());
+                };
+            }, () -> {
+                controls.reload().run();
+                if (button != null) button.reset(controller.displayAppearanceProfiles());
+            }, fields);
+            return controls.panel();
+        });
     }
 
-    private static JPanel terminalVisualPanel(
-            JFrame frame,
+    record VisualControls(JPanel panel, Supplier<TerminalVisualPreferences> read, Runnable reload, JComponent[] fields) {}
+
+    static VisualControls visualControls(
+            Component frame,
             String owner,
             Supplier<InheritableTerminalPreferences> current,
             TerminalPreferences ancestor,
-            SwitchingConfigurationTabModel model,
-            String tabId
+            boolean snapshot
     ) {
         InheritableTerminalPreferences preferences = current.get();
         var fontField = new JTextField(18);
@@ -120,7 +145,8 @@ final class TerminalVisualConfigurationTab {
         tintStrengthSlider.setMajorTickSpacing(50);
         tintStrengthSlider.setPaintTicks(true);
         tintStrengthSlider.setPaintLabels(true);
-        TerminalVisualPreview visualPreview = new TerminalVisualPreview(ancestor, themeBox, fontRenderingBox,
+        TerminalVisualPreview visualPreview = new TerminalVisualPreview(snapshot ? TerminalPreferences.defaults() : ancestor,
+                themeBox, fontRenderingBox,
                 borderColorField, borderSizeField, tintColorField, tintStrengthField);
         tintStrengthSlider.addChangeListener(event -> {
             int value = tintStrengthSlider.getValue();
@@ -172,23 +198,23 @@ final class TerminalVisualConfigurationTab {
         panel.add(new JLabel("Effective font"), "");
         panel.add(effectiveFont, "growx, wmin 0, wrap 2");
         panel.add(fontGuidance, "span, growx, wmin 0, hidemode 3, wrap");
-        addInheritedRow(panel, "Font family", fontRow, fontField, "Inherited value: " + ancestor.fontFamily(), () -> {
+        addVisualRow(snapshot, panel, "Font family", fontRow, fontField, "Inherited value: " + ancestor.fontFamily(), () -> {
             fontField.setText("");
             fontFaceField.setText("");
         });
-        addInheritedRow(panel, "Font size", fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
-        addInheritedRow(panel, "Theme", themeBox, "Inherited value: " + SettingsLabels.choice(ancestor.theme()), () -> themeBox.setSelectedItem(null));
-        addInheritedRow(panel, "Cursor", cursorBox, "Inherited value: " + SettingsLabels.choice(ancestor.cursorStyle()), () -> cursorBox.setSelectedItem(null));
-        addInheritedRow(panel, "Font rendering", fontRenderingBox, "Inherited value: " + SettingsLabels.choice(ancestor.fontRenderingMode()), () -> fontRenderingBox.setSelectedItem(null));
+        addVisualRow(snapshot, panel, "Font size", fontSizeField, fontSizeField, "Ancestor value: " + ancestor.fontSize(), () -> fontSizeField.setText(""));
+        addVisualRow(snapshot, panel, "Theme", themeBox, themeBox, "Inherited value: " + SettingsLabels.choice(ancestor.theme()), () -> themeBox.setSelectedItem(null));
+        addVisualRow(snapshot, panel, "Cursor", cursorBox, cursorBox, "Inherited value: " + SettingsLabels.choice(ancestor.cursorStyle()), () -> cursorBox.setSelectedItem(null));
+        addVisualRow(snapshot, panel, "Font rendering", fontRenderingBox, fontRenderingBox, "Inherited value: " + SettingsLabels.choice(ancestor.fontRenderingMode()), () -> fontRenderingBox.setSelectedItem(null));
         var frameHeading = new JLabel("Border and tint");
         frameHeading.setFont(frameHeading.getFont().deriveFont(Font.BOLD));
         panel.add(frameHeading, "span, gaptop 10, wrap");
-        addInheritedRow(panel, "Border color", colorFieldPanel(frame, borderColorField), borderColorField,
+        addVisualRow(snapshot, panel, "Border color", colorFieldPanel(frame, borderColorField), borderColorField,
                 "Inherited value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
-        addInheritedRow(panel, "Border size", borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
-        addInheritedRow(panel, "Tint color", colorFieldPanel(frame, tintColorField), tintColorField,
+        addVisualRow(snapshot, panel, "Border size", borderSizeField, borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
+        addVisualRow(snapshot, panel, "Tint color", colorFieldPanel(frame, tintColorField), tintColorField,
                 "Inherited value: " + colorLabel(ancestor.tintColor()), () -> tintColorField.setText(""));
-        addInheritedRow(panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), tintStrengthField,
+        addVisualRow(snapshot, panel, "Tint strength", tintStrengthPanel(tintStrengthField, tintStrengthSlider), tintStrengthField,
                 "Inherited value: " + valueLabel(ancestor.tintStrength()), () -> {
             tintStrengthSlider.setValue(0);
             tintStrengthField.setText("");
@@ -212,18 +238,27 @@ final class TerminalVisualConfigurationTab {
             status.setText(owner);
         };
         reload.run();
-        model.registerDraft(tabId, () -> {
-            var visual = new TerminalVisualPreferences(blankToNull(fontField.getText()), fontSize.get(),
-                    selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
-                    blankToNull(borderColorField.getText()), borderSize.get(),
-                    blankToNull(tintColorField.getText()), tintStrength.get(), blankToNull(fontFaceField.getText()));
-            return draft -> draft.editTerminal(visual::applyTo);
-        }, reload, fontField, fontFaceField, fontSizeField, themeBox, cursorBox, fontRenderingBox,
-                borderColorField, borderSizeField, tintColorField, tintStrengthField);
-        return panel;
+        Supplier<TerminalVisualPreferences> read = () -> new TerminalVisualPreferences(blankToNull(fontField.getText()), fontSize.get(),
+                selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
+                blankToNull(borderColorField.getText()), borderSize.get(),
+                blankToNull(tintColorField.getText()), tintStrength.get(), blankToNull(fontFaceField.getText()));
+        return new VisualControls(panel, read, reload, new JComponent[]{fontField, fontFaceField, fontSizeField, themeBox,
+                cursorBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField});
     }
 
-    private static JPanel colorFieldPanel(JFrame frame, JTextField field) {
+    private static void addVisualRow(boolean snapshot, JPanel panel, String label, JComponent component, JComponent input,
+                                     String inherited, Runnable restore) {
+        if (snapshot) {
+            var caption = new JLabel(label);
+            caption.setLabelFor(input);
+            panel.add(caption);
+            panel.add(component, "growx, wmin 0, span 2, wrap");
+        } else {
+            addInheritedRow(panel, label, component, input, inherited, restore);
+        }
+    }
+
+    private static JPanel colorFieldPanel(Component frame, JTextField field) {
         JPanel panel = new JPanel(GuiLayouts.inlineField());
         JButton chooseButton = new JButton("Choose");
         chooseButton.addActionListener(event -> {

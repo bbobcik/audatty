@@ -5,6 +5,7 @@ import cz.auderis.audatty.app.config.ConfigurationTarget;
 import cz.auderis.audatty.app.gui.config.*;
 import cz.auderis.audatty.app.gui.connection.*;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.gui.session.ConnectionTreeLookup;
 import cz.auderis.audatty.settings.*;
 import cz.auderis.audatty.ssh.*;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
@@ -13,6 +14,8 @@ import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
 import java.awt.Component;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Optional;
 import java.util.function.BooleanSupplier;
 
 /** Coordinates configuration editor drafts and reviewed profile operations. */
@@ -30,6 +33,8 @@ final class ConnectionConfigurationDesktop {
         EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode server);
         EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server);
         EffectiveConnectionSettings effectiveSettings(ServerNode server);
+        DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame frame);
+        List<DisplayAppearanceResolver.Layer> appearanceLayers(Object owner);
         DefaultMutableTreeNode findNode(Object owner);
         void open(JFrame frame, ServerNode server);
         void openSftpTransfer(JFrame frame, ServerNode server);
@@ -54,6 +59,25 @@ final class ConnectionConfigurationDesktop {
             @Override
             public boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate) {
                 return commitConfigurationDraft(frame, editorOwner, target, baseline, candidate);
+            }
+
+            @Override
+            public List<DisplayAppearanceProfile> displayAppearanceProfiles() {
+                var scope = appearanceScope(editorOwner);
+                return scope == null ? List.of() : desktop.settings().configurationTree().displayAppearanceProfiles(scope);
+            }
+
+            @Override
+            public DisplayAppearanceDialog.Context displayAppearanceContext(JFrame frame) {
+                var reference = desktop.referenceDisplay(frame);
+                var scope = appearanceScope(editorOwner);
+                if (reference == null || scope == null) return null;
+                return new DisplayAppearanceDialog.Context(reference, false, (display, rows) -> {
+                    var settings = desktop.settings();
+                    var tree = settings.configurationTree().withDisplayAppearanceProfiles(scope, rows);
+                    return DisplayAppearanceResolver.resolve(settings.terminalPreferences(), tree,
+                            desktop.appearanceLayers(editorOwner), Optional.of(display));
+                });
             }
 
             @Override
@@ -175,17 +199,19 @@ final class ConnectionConfigurationDesktop {
                                              ConfigurationDraft baseline, ConfigurationDraft candidate) {
         var base = desktop.settings();
         var node = desktop.findNode(editorOwner);
-        if (node != null) {
+        var scope = appearanceScope(editorOwner);
+        if (node != null && scope != null
+                && baseline.displayAppearances().equals(base.configurationTree().displayAppearanceProfiles(scope))) {
             try {
-                if (editorOwner instanceof ServerNode server && baseline instanceof ConfigurationDraft.Profile(var previous)
-                        && candidate instanceof ConfigurationDraft.Profile(var next)
+                if (editorOwner instanceof ServerNode server && baseline instanceof ConfigurationDraft.Profile(var previous, _)
+                        && candidate instanceof ConfigurationDraft.Profile(var next, var displayRows)
                         && target.sourceId().equals(server.sourceId()) && target.nodeId().equals(next.id())
                         && previous.equals(server.profile()) && desktop.isEditableVisualProfile(server)) {
                     var tree = server.persisted()
                             ? GroupEdits.replaceProfile(base.configurationTree(),
                                     new EffectiveConnectionExplanation.ProfileIdentity(target.sourceId(), target.nodeId()), previous, next)
                             : ConnectionTreeSnapshot.withImportedProfileOverlay(base.configurationTree(), server, next);
-                    return desktop.commit(frame, frame, base, tree, () -> {
+                    return desktop.commit(frame, frame, base, tree.withDisplayAppearanceProfiles(scope, displayRows), () -> {
                         server.profile(next);
                         desktop.nodeChanged(node);
                         desktop.refreshVisuals();
@@ -195,10 +221,11 @@ final class ConnectionConfigurationDesktop {
                 if (editorOwner instanceof GroupNode group && baseline instanceof ConfigurationDraft.Group previous
                         && candidate instanceof ConfigurationDraft.Group next && desktop.isUniqueLocalGroup(group)
                         && target.nodeId().equals(group.id())
-                        && previous.equals(new ConfigurationDraft.Group(group.name(), group.authenticationSettings(), group.terminalPreferences()))) {
+                        && previous.equals(new ConfigurationDraft.Group(group.name(), group.authenticationSettings(),
+                                group.terminalPreferences(), baseline.displayAppearances()))) {
                     var tree = GroupEdits.replaceGroupSettings(base.configurationTree(), desktop.groupIdentity(group),
                             next.name(), next.authentication(), next.terminal());
-                    return desktop.commit(frame, frame, base, tree, () -> {
+                    return desktop.commit(frame, frame, base, tree.withDisplayAppearanceProfiles(scope, next.displayAppearances()), () -> {
                         group.name(next.name());
                         group.authenticationSettings(next.authentication());
                         group.terminalPreferences(next.terminal());
@@ -214,5 +241,13 @@ final class ConnectionConfigurationDesktop {
         desktop.problem(frame, "Save configuration", "EDIT_STALE",
                 "This configuration target changed or is unavailable. Reopen its editor before saving.");
         return false;
+    }
+
+    private DisplayAppearanceProfile.Scope appearanceScope(Object owner) {
+        return switch (owner) {
+            case GroupNode group -> DisplayAppearanceProfile.Scope.group(desktop.groupIdentity(group));
+            case ServerNode server -> ConnectionTreeLookup.appearanceScope(server);
+            case null, default -> null;
+        };
     }
 }

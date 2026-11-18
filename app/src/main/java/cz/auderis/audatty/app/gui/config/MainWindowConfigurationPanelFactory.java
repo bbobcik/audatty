@@ -61,12 +61,13 @@ public final class MainWindowConfigurationPanelFactory {
      */
     public JComponent groupPanel(JFrame frame, GroupConfigurationModel group, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
-        model.beginDraft(new ConfigurationDraft.Group(group.name(), group.authenticationSettings(), group.terminalPreferences()), controller);
+        model.beginDraft(new ConfigurationDraft.Group(group.name(), group.authenticationSettings(), group.terminalPreferences(),
+                controller.displayAppearanceProfiles()), controller);
         model.registerTab("group.main", ignored -> groupMainPanel(group, model, "group.main"));
         model.registerTab("group.authentication", ignored -> groupAuthenticationPanel(frame, group, model, "group.authentication"));
         TerminalVisualConfigurationTab.register(model, "group.visual", controller.canEditTerminalVisual(group),
                 "Saved to this group in Audatty.", frame, group::terminalPreferences,
-                () -> controller.ancestorTerminalPreferences(group));
+                () -> controller.ancestorTerminalPreferences(group), controller);
         model.registerTab("group.shell", ignored -> terminalShellIntegrationPanel(group::terminalPreferences,
                 controller.ancestorTerminalPreferences(group), model, "group.shell"));
         model.registerTab("group.timeout", ignored -> ShellTimeoutConfigurationTab.build(group::terminalPreferences,
@@ -98,7 +99,7 @@ public final class MainWindowConfigurationPanelFactory {
      */
     public JComponent serverPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
-        model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
+        model.beginDraft(new ConfigurationDraft.Profile(server.profile(), controller.displayAppearanceProfiles()), controller);
         model.registerTab("server.access", ignored -> serverAccessPanel(server, model, "server.access"));
         registerEffectiveSettings(model, server, controller);
         model.registerTab("server.connection", ignored -> serverConnectionPanel(server, model, "server.connection"));
@@ -123,7 +124,7 @@ public final class MainWindowConfigurationPanelFactory {
      */
     public JComponent virtualServerPanel(JFrame frame, ServerConfigurationModel server, MainWindowConfigurationController controller) {
         SwitchingConfigurationTabModel model = new SwitchingConfigurationTabModel();
-        model.beginDraft(new ConfigurationDraft.Profile(server.profile()), controller);
+        model.beginDraft(new ConfigurationDraft.Profile(server.profile(), controller.displayAppearanceProfiles()), controller);
         registerEffectiveSettings(model, server, controller);
         if (controller.canEditTerminalVisual(server)) {
             model.registerTab("virtual-server.main", ignored -> {
@@ -229,7 +230,7 @@ public final class MainWindowConfigurationPanelFactory {
             }
             return draft -> {
                 var groupDraft = (ConfigurationDraft.Group) draft;
-                return new ConfigurationDraft.Group(name, groupDraft.authentication(), groupDraft.terminal());
+                return new ConfigurationDraft.Group(name, groupDraft.authentication(), groupDraft.terminal(), groupDraft.displayAppearances());
             };
         }, () -> nameField.setText(group.name()), nameField);
         return panel;
@@ -255,7 +256,7 @@ public final class MainWindowConfigurationPanelFactory {
             var authentication = new InheritableAuthenticationSettings(selectedNullable(authenticationBox), keyField.getText().trim());
             return draft -> {
                 var groupDraft = (ConfigurationDraft.Group) draft;
-                return new ConfigurationDraft.Group(groupDraft.name(), authentication, groupDraft.terminal());
+                return new ConfigurationDraft.Group(groupDraft.name(), authentication, groupDraft.terminal(), groupDraft.displayAppearances());
             };
         }, () -> {
             authenticationBox.setSelectedItem(group.authenticationSettings()
@@ -512,7 +513,7 @@ public final class MainWindowConfigurationPanelFactory {
         String owner = server.persisted() ? "Saved to this profile in Audatty."
                 : "Saved to this profile’s Audatty overlay. OpenSSH fields are read-only.";
         TerminalVisualConfigurationTab.register(model, tabId, controller.canEditTerminalVisual(server), owner,
-                frame, () -> server.profile().terminalPreferences(), () -> controller.ancestorTerminalPreferences(server));
+                frame, () -> server.profile().terminalPreferences(), () -> controller.ancestorTerminalPreferences(server), controller);
     }
 
     private void registerServerTimeout(SwitchingConfigurationTabModel model, String id,

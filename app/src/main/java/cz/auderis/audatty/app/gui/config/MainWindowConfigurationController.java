@@ -3,11 +3,13 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.app.config.ConfigurationEditorPanel;
 
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
+import cz.auderis.audatty.settings.DisplayAppearanceProfile;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.app.config.ConfigurationTarget;
 
 import javax.swing.JFrame;
+import java.util.List;
 
 /**
  * Supplies main-window behavior needed by modular configuration tab components.
@@ -15,6 +17,10 @@ import javax.swing.JFrame;
 public interface MainWindowConfigurationController {
 
     boolean commitDraft(JFrame frame, ConfigurationTarget target, ConfigurationDraft baseline, ConfigurationDraft candidate);
+
+    default List<DisplayAppearanceProfile> displayAppearanceProfiles() { return List.of(); }
+
+    default DisplayAppearanceDialog.Context displayAppearanceContext(JFrame frame) { return null; }
 
     default ConfigurationEditorPanel.SequenceEditor inputSequences(JFrame frame) { return null; }
 

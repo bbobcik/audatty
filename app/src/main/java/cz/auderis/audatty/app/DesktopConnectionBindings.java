@@ -59,6 +59,7 @@ import org.slf4j.Logger;
 final class DesktopConnectionBindings {
     interface Desktop {
         ConnectionTreeDesktopModel tree();
+        cz.auderis.audatty.app.gui.config.DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame frame);
         DesktopSettings settings();
         DesktopWorkspaceLayouts layouts();
         DesktopConnectionNavigation navigation();
@@ -119,6 +120,17 @@ final class DesktopConnectionBindings {
                 @Override public EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode server) { return DesktopConnectionBindings.this.ancestorEffectiveSettings(server); }
                 @Override public EffectiveConnectionExplanation explainEffectiveSettings(ServerNode server) { return DesktopConnectionBindings.this.explainEffectiveSettings(server); }
                 @Override public EffectiveConnectionSettings effectiveSettings(ServerNode server) { return DesktopConnectionBindings.this.effectiveSettings(server); }
+                @Override public cz.auderis.audatty.app.gui.config.DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame frame) {
+                    return desktop.referenceDisplay(frame);
+                }
+                @Override public List<cz.auderis.audatty.settings.DisplayAppearanceResolver.Layer> appearanceLayers(Object owner) {
+                    var lookup = connectionTreeLookup();
+                    return switch (owner) {
+                        case GroupNode group -> lookup.appearanceLayers(group);
+                        case ServerNode server -> lookup.appearanceLayers(server);
+                        default -> List.of();
+                    };
+                }
                 @Override public DefaultMutableTreeNode findNode(Object owner) { return DesktopConnectionBindings.this.findNode(owner); }
                 @Override public void open(JFrame frame, ServerNode server) { savedConnections().open(frame, new ConnectionOpenIntent(connectionNodeKey(server))); }
                 @Override public void openSftpTransfer(JFrame frame, ServerNode server) { desktop.transfers().openSftpTransfer(frame, server); }

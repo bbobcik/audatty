@@ -1,12 +1,14 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.config.PreferencesDialog;
+import cz.auderis.audatty.app.gui.config.DisplayAppearanceDialog;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.ConfigurationTree;
+import cz.auderis.audatty.settings.DisplayAppearanceProfile.Scope;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import org.slf4j.Logger;
 
@@ -25,6 +27,7 @@ final class DesktopSettings {
         UiLayoutSettings persistedLayout(JFrame frame);
         boolean hasActiveProfile();
         ConfigurationTree currentTree(ApplicationSettings settings);
+        DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame frame);
         InputSequenceDesktop inputSequences();
         SensitiveTextVault vault();
         void restoreChrome(UiLayoutSettings.ChromeVisibility visible, UiLayoutSettings.ChromeVisibility beforeCompact);
@@ -58,7 +61,7 @@ final class DesktopSettings {
                     desktop.inputSequences().sequenceAccess(frame, location, () -> settings == baseline.get(),
                             () -> baseline.set(settings)), desktop.vault());
             catalog.setFixedWidthFont(FixedWidthFonts.resolve(FontChoice.terminal(current.terminalPreferences())).font());
-            new PreferencesDialog().show(frame, current, catalog)
+            new PreferencesDialog().show(frame, current, catalog, desktop.referenceDisplay(frame))
                     .ifPresent(updated -> savePreferences(frame, baseline.get(), current.uiLayoutSettings(), updated));
         } catch (IOException failure) {
             desktop.problem(frame, "Open settings", "SETTINGS_READ_FAILED",
@@ -89,7 +92,10 @@ final class DesktopSettings {
         var layout = !desktop.hasActiveProfile() ? liveLayout : stored.withWorkspacePreferences(
                 preferences.rememberConnectionTreeExpansion(), preferences.showFirstOpenSshAliasOnly(),
                 stored.chromeVisibility(), stored.chromeBeforeCompact());
-        var candidate = updated.withConfigurationTree(desktop.currentTree(settings)).withUiLayoutSettings(layout);
+        var scope = Scope.application();
+        var tree = desktop.currentTree(settings).withDisplayAppearanceProfiles(scope,
+                updated.configurationTree().displayAppearanceProfiles(scope));
+        var candidate = updated.withConfigurationTree(tree).withUiLayoutSettings(layout);
         try {
             store.save(candidate);
         } catch (IOException failure) {

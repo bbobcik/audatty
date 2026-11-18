@@ -44,6 +44,7 @@ import com.google.inject.Provider;
 import com.sun.jna.Platform;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationController;
+import cz.auderis.audatty.app.gui.config.DisplayAppearanceDialog;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationPanelFactory;
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
 import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
@@ -195,6 +196,9 @@ public final class MainWindowFactory {
         desktopSettings().settings(loadSettings(frame));
         connections = new DesktopConnectionBindings(new DesktopConnectionBindings.Desktop() {
             @Override public ConnectionTreeDesktopModel tree() { return connectionTreeDesktop; }
+            @Override public DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame owner) {
+                return appearanceReference(owner);
+            }
             @Override public DesktopSettings settings() { return desktopSettings(); }
             @Override public DesktopWorkspaceLayouts layouts() { return workspaceLayouts; }
             @Override public DesktopConnectionNavigation navigation() { return navigation; }
@@ -738,6 +742,9 @@ public final class MainWindowFactory {
             desktopSettings = new DesktopSettings(settingsStore, new DesktopSettings.Desktop() {
                 @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
                 @Override public boolean writable(Component owner) { return connections.connectionSettingsWritable(owner); }
+                @Override public DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame owner) {
+                    return appearanceReference(owner);
+                }
                 @Override public UiLayoutSettings currentLayout(JFrame frame) { return currentUiLayoutSettings(frame); }
                 @Override public UiLayoutSettings persistedLayout(JFrame frame) { return workspaceLayouts.uiLayoutSettingsForPersistence(frame); }
                 @Override public boolean hasActiveProfile() { return workspaceLayouts.hasActiveProfile(); }
@@ -760,6 +767,18 @@ public final class MainWindowFactory {
     }
 
     private void showPreferencesDialog(JFrame frame) { desktopSettings().showPreferences(frame); }
+
+    private DisplayAppearanceDialog.ReferenceDisplay appearanceReference(JFrame owner) {
+        if (!Platform.isWindows()) return null;
+        return changed -> {
+            Component pane = sessionWorkspace.committedSession().<Component>map(ActiveSessionNode::terminalPanel)
+                    .filter(Component::isShowing).filter(candidate -> {
+                        var host = SwingUtilities.getWindowAncestor(candidate);
+                        return host == owner || host != null && host.getOwner() == owner;
+                    }).orElse(workspacePanel);
+            return displayAppearance.watchDisplay(pane, changed)::close;
+        };
+    }
     private McpDesktopControls mcpDesktopControls() {
         if (mcpDesktopControls == null) {
             mcpDesktopControls = new McpDesktopControls(mcpRuntime, () -> desktopSettings().settings().mcpSettings(),

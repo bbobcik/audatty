@@ -138,6 +138,7 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
             case JTextComponent text -> text.getDocument().addDocumentListener(
                     (ConfigurationFormFields.SimpleDocumentListener) this::changed);
             case JComboBox<?> box -> box.addItemListener(event -> changed());
+            case DisplayAppearanceButton button -> button.addPropertyChangeListener(DisplayAppearanceButton.PROFILES, _ -> changed());
             case AbstractButton button -> button.addItemListener(event -> changed());
             case ForwardingRulesEditor rules -> rules.addChangeListener(this::changed);
             case ScopedNotificationsPanel notifications -> notifications.addPropertyChangeListener(
@@ -154,6 +155,7 @@ public final class SwitchingConfigurationTabModel implements ConfigurationTabMod
         return switch (field) {
             case JTextComponent text -> text.getText();
             case JComboBox<?> box -> box.getSelectedItem();
+            case DisplayAppearanceButton button -> button.profiles();
             case AbstractButton button -> button.isSelected();
             case ForwardingRulesEditor rules -> rules.rules();
             case ScopedNotificationsPanel notifications -> notifications.policy();

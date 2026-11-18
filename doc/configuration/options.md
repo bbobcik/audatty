@@ -865,6 +865,19 @@ servers.
 - Values: 0 to 32 logical pixels on each side, with 4 pixels by default.
 - The gap is inside the terminal perimeter and applies to docked and detached sessions.
 
+### Display Appearance
+
+- On Windows, open **Display Appearance…** in application Settings or in an editable group, saved connection, or imported connection's **Appearance** section.
+- The display containing the largest part of the terminal pane is the current display.
+- The dialog describes that display and marks its saved row with a current-display icon.
+- **Save current** stages a complete snapshot at the scope being edited, including inherited visual values.
+- **Remove** stages removal of the selected row, including a row for a disconnected display.
+- Save the parent editor to commit changes or cancel or revert it to discard them.
+- A matching profile wins over ordinary Appearance at its own scope, then the usual scope order applies.
+- An explicit 16 pt connection font still wins over a 22 pt application display profile unless the connection has its own display profile.
+- For shared appearance that should follow later edits, save the display profile at the common ancestor.
+- If display identity is unavailable, reconnect the display or use ordinary Appearance settings.
+
 ### Font Family
 
 - Appears in: Application, Group, Saved server.
