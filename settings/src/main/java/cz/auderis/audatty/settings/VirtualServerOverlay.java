@@ -15,8 +15,18 @@ public record VirtualServerOverlay(
         AntiIdleSettings antiIdleSettings,
         SshKeepaliveSettings keepaliveSettings,
         List<PortForwardingRule> portForwardingRules,
-        List<ScopedInputSequences.Entry> sequenceEntries
+        List<ScopedInputSequences.Entry> sequenceEntries,
+        List<DisplayAppearanceProfile> displayAppearances
 ) {
+    public VirtualServerOverlay(String sourceId, String serverKey, String presentationTitle,
+                                InheritableTerminalPreferences terminalPreferences, boolean mcpAccessEnabled,
+                                McpAccessPreset mcpAccessPreset, AntiIdleSettings antiIdleSettings,
+                                SshKeepaliveSettings keepaliveSettings, List<PortForwardingRule> portForwardingRules,
+                                List<ScopedInputSequences.Entry> sequenceEntries) {
+        this(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled, mcpAccessPreset,
+                antiIdleSettings, keepaliveSettings, portForwardingRules, sequenceEntries, List.of());
+    }
+
     public VirtualServerOverlay(String sourceId, String serverKey, String presentationTitle,
                                 InheritableTerminalPreferences terminalPreferences, boolean mcpAccessEnabled,
                                 McpAccessPreset mcpAccessPreset, AntiIdleSettings antiIdleSettings,
@@ -50,11 +60,17 @@ public record VirtualServerOverlay(
         }
         portForwardingRules = portForwardingRules == null ? List.of() : List.copyOf(portForwardingRules);
         sequenceEntries = ScopedInputSequences.validateEntries(sequenceEntries);
+        displayAppearances = DisplayAppearanceProfile.validateProfiles(displayAppearances, false);
     }
 
     public VirtualServerOverlay withSequenceEntries(List<ScopedInputSequences.Entry> entries) {
         return new VirtualServerOverlay(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled,
-                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, entries);
+                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, entries, displayAppearances);
+    }
+
+    public VirtualServerOverlay withDisplayAppearances(List<DisplayAppearanceProfile> profiles) {
+        return new VirtualServerOverlay(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled,
+                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, sequenceEntries, profiles);
     }
 
     /**

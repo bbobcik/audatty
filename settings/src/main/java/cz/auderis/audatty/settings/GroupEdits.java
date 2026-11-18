@@ -90,7 +90,8 @@ public final class GroupEdits {
         var updated = rewrite(root, located.parent(), parent -> copy(parent, parent.name(), parent.groups(),
                 parent.servers().stream().filter(server -> server != located.profile()).toList()));
         return withRoot(tree, source, updated).withOrganization(tree.organization().withoutProfileMemberships(profile))
-                .withoutInputSequences(ScopedInputSequences.Scope.connection(profile));
+                .withoutInputSequences(ScopedInputSequences.Scope.connection(profile))
+                .withDisplayAppearanceProfiles(DisplayAppearanceProfile.Scope.connection(profile), List.of());
     }
 
     public static ConfigurationTree replaceProfile(ConfigurationTree tree, ProfileIdentity identity,
@@ -135,7 +136,8 @@ public final class GroupEdits {
             detached = rewrite(detached, newParent, current -> append(current, group.groups(), group.servers()));
         }
         return withRoot(tree, source, detached).withOrganization(tree.organization().withoutGroupMemberships(target))
-                .withoutInputSequences(ScopedInputSequences.Scope.group(target));
+                .withoutInputSequences(ScopedInputSequences.Scope.group(target))
+                .withDisplayAppearanceProfiles(DisplayAppearanceProfile.Scope.group(target), List.of());
     }
 
     private static ConnectionGroup reparentDestination(

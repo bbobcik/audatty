@@ -1,5 +1,7 @@
 package cz.auderis.audatty.settings;
 
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 
@@ -11,7 +13,8 @@ public record ConfigurationTree(
         List<ConfigurationSourceSettings> sources,
         List<VirtualServerOverlay> virtualServerOverlays,
         OrganizationSettings organization,
-        ScopedInputSequences inputSequenceCatalog
+        ScopedInputSequences inputSequenceCatalog,
+        List<DisplayAppearanceProfile.Scoped> displayAppearances
 ) {
 
     public static final int CURRENT_VERSION = 2;
@@ -27,6 +30,16 @@ public record ConfigurationTree(
         }
         virtualServerOverlays = virtualServerOverlays == null ? List.of() : List.copyOf(virtualServerOverlays);
         organization = organization == null ? OrganizationSettings.empty() : organization;
+        displayAppearances = displayAppearances == null ? List.of() : List.copyOf(displayAppearances);
+        var appearanceScopes = new HashSet<DisplayAppearanceProfile.Scope>();
+        for (var entry : displayAppearances) {
+            if (!appearanceScopes.add(entry.scope())) throw new IllegalArgumentException("A display appearance scope appears twice.");
+        }
+    }
+
+    public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays,
+                             OrganizationSettings organization, ScopedInputSequences inputSequenceCatalog) {
+        this(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, List.of());
     }
 
     public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays) {
@@ -101,19 +114,43 @@ public record ConfigurationTree(
      * Returns a tree with virtual server overlays replaced by the supplied list.
      */
     public ConfigurationTree withVirtualServerOverlays(List<VirtualServerOverlay> overlays) {
-        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog);
+        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog, displayAppearances);
     }
 
     public ConfigurationTree withOrganization(OrganizationSettings updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog, displayAppearances);
     }
 
     public ConfigurationTree withSources(List<ConfigurationSourceSettings> updated) {
-        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog);
+        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances);
     }
 
     public ConfigurationTree withInputSequenceCatalog(ScopedInputSequences updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated, displayAppearances);
+    }
+
+    public List<DisplayAppearanceProfile> displayAppearanceProfiles(DisplayAppearanceProfile.Scope scope) {
+        if (scope.kind() == DisplayAppearanceProfile.Kind.IMPORTED) {
+            return overlay(scope.sourceId(), scope.targetId()).map(VirtualServerOverlay::displayAppearances).orElse(List.of());
+        }
+        return displayAppearances.stream().filter(entry -> entry.scope().equals(scope)).findFirst()
+                .map(DisplayAppearanceProfile.Scoped::profiles).orElse(List.of());
+    }
+
+    public ConfigurationTree withDisplayAppearanceProfiles(DisplayAppearanceProfile.Scope scope, List<DisplayAppearanceProfile> profiles) {
+        if (scope.kind() == DisplayAppearanceProfile.Kind.IMPORTED) {
+            var existing = overlay(scope.sourceId(), scope.targetId());
+            if (existing.isEmpty() && profiles.isEmpty()) return this;
+            var updated = new ArrayList<>(virtualServerOverlays);
+            var replacement = existing.orElseGet(() -> VirtualServerOverlay.empty(scope.sourceId(), scope.targetId()))
+                    .withDisplayAppearances(profiles);
+            existing.ifPresentOrElse(value -> updated.set(updated.indexOf(value), replacement), () -> updated.add(replacement));
+            return withVirtualServerOverlays(updated);
+        }
+        var updated = new ArrayList<>(displayAppearances);
+        updated.removeIf(entry -> entry.scope().equals(scope));
+        if (!profiles.isEmpty()) updated.add(new DisplayAppearanceProfile.Scoped(scope, profiles));
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, updated);
     }
 
     public ConfigurationTree withoutInputSequences(ScopedInputSequences.Scope scope) {

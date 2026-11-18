@@ -121,9 +121,10 @@ public final class ConnectionTreeSnapshot {
 
     public static ConfigurationTree withImportedProfileOverlay(ConfigurationTree tree, ServerNode server, SavedServerProfile profile) {
         var address = new OverlayAddress(server.sourceId(), server.importedHost().pattern());
-        var sequences = tree.overlay(address.sourceId(), address.serverKey())
-                .map(VirtualServerOverlay::sequenceEntries).orElse(List.of());
-        var overlay = overlayFor(address, profile).withSequenceEntries(sequences);
+        var previous = tree.overlay(address.sourceId(), address.serverKey()).orElseGet(
+                () -> VirtualServerOverlay.empty(address.sourceId(), address.serverKey()));
+        var overlay = overlayFor(address, profile).withSequenceEntries(previous.sequenceEntries())
+                .withDisplayAppearances(previous.displayAppearances());
         var overlays = new ArrayList<>(tree.virtualServerOverlays());
         for (int index = 0; index < overlays.size(); index++) {
             if (overlayMatches(overlays.get(index), address.sourceId(), address.serverKey())) {
