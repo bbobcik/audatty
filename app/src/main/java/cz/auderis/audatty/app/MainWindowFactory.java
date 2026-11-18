@@ -38,8 +38,10 @@ import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
+import com.formdev.flatlaf.FlatClientProperties;
 import com.google.inject.Inject;
 import com.google.inject.Provider;
+import com.sun.jna.Platform;
 import cz.auderis.audatty.app.config.ConfigurationPanelAssembler;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationController;
 import cz.auderis.audatty.app.gui.config.MainWindowConfigurationPanelFactory;
@@ -161,6 +163,11 @@ public final class MainWindowFactory {
         java.util.Objects.requireNonNull(sampler);
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
+        if (Platform.isWindows()) {
+            // FlatLaf title bars can retain stale frame geometry after a Windows display scaling change.
+            frame.getRootPane().putClientProperty(FlatClientProperties.USE_WINDOW_DECORATIONS, Boolean.FALSE);
+            log.debug("Using Windows system frame for the main window reason=DISPLAY_SCALING_COMPATIBILITY");
+        }
         mainFrame = frame;
         mcpSessionRegistry.setStagePresenter((request, result) ->
                 SwingUtilities.invokeLater(() -> reviewAgentCommand(request, result)));

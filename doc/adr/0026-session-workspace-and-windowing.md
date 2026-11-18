@@ -26,7 +26,7 @@ The normal workspace has a compact left strip for workspace commands, opening or
 Tree actions stay in place and are disabled when the tree is hidden or the selection does not support them.
 Compact Mode hides the strip and optional panels while the menu and its shortcut provide a way to restore them.
 The terminal header retains the session identity and environment and the status bar uses a smaller type size for supplemental information.
-The title bar includes session-bound action buttons in both docked and detached windows.
+The session header includes session-bound action buttons in both docked and detached windows.
 The buttons hide when the header needs room for the session identity and keyboard input status.
 The keyboard status uses a fixed-width icon with an accessible state description, so changing focus leaves the toolbar in place.
 The View menu controls the persisted toolbar preference, and Compact Mode hides it until the normal layout is restored.
@@ -66,6 +66,7 @@ A monitor setup is identified by display positions, logical and physical dimensi
 The application samples public AWT screen information and retains the latest stable arrangement before applying a change.
 A loaded named workspace restores the destination's in-memory arrangement first, then its saved arrangement, and otherwise adapts the outgoing arrangement to the new screens.
 These placements operate on live windows and leave their SSH transports connected.
+On Windows, the main window uses the system title bar to keep its frame controls and content aligned through display scaling changes.
 An explicit save writes the current and cached arrangements together.
 Without a loaded named layout, the application automatically saves anonymous shell geometry per setup.
 
