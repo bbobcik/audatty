@@ -41,6 +41,27 @@ class DesktopTerminalDisplayAppearanceTest {
         });
     }
 
+    @Test
+    void reappliesOrdinaryAppearanceWhenThePaneReturnsWithoutAnIdentifiedDisplay() {
+        SwingTestSupport.runOnEdtAndWait(() -> {
+            var observations = List.of(display("left", 0));
+            try (var appearance = new DesktopTerminalDisplayAppearance(() -> observations, (_, _) -> {})) {
+                var pane = new Pane();
+                var applied = new ArrayList<String>();
+                appearance.watchDisplay(pane, result -> {
+                    if (pane.isShowing()) applied.add(result.map(DisplayObservation::screenKey).orElse("ordinary"));
+                });
+                appearance.acceptInventory(observations);
+                pane.showing = false;
+                appearance.refresh();
+                appearance.acceptInventory(List.of());
+                pane.showing = true;
+                appearance.refresh();
+                assertThat(applied).containsExactly("ordinary", "left", "ordinary");
+            }
+        });
+    }
+
     private static DisplayObservation display(String key, int x) {
         return new DisplayObservation(key, new Rectangle(x, 0, 100, 100), key, 100, 100, 1, 1,
                 Optional.empty(), Optional.of(new DisplayId(key)));

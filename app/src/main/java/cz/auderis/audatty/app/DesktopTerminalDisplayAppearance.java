@@ -131,6 +131,7 @@ final class DesktopTerminalDisplayAppearance implements AutoCloseable {
         private final Consumer<Optional<DisplayObservation>> changed;
         private Optional<DisplayObservation> current = Optional.empty();
         private boolean measured;
+        private boolean showing;
         private boolean stopped;
 
         Reference(Component pane, Consumer<Optional<DisplayObservation>> changed) {
@@ -143,11 +144,13 @@ final class DesktopTerminalDisplayAppearance implements AutoCloseable {
 
         void measure() {
             if (stopped) return;
+            boolean nowShowing = pane.isShowing();
             var previous = current.flatMap(this::screenKeyFor);
             var next = visiblePane(pane).flatMap(bounds -> DisplaySelection.select(bounds, inventory, previous));
-            if (!measured || !next.equals(current)) {
+            if (!measured || showing != nowShowing || !next.equals(current)) {
                 current = next;
                 measured = true;
+                showing = nowShowing;
                 changed.accept(next);
             }
         }
