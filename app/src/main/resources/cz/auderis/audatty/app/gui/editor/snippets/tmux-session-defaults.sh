@@ -3,6 +3,7 @@
 #~# name: tmux session defaults
 #~# description: Enable mouse, 1-based numbering, 20,000 history lines and Ctrl+arrow pane switching.
 #~# template-type: managed-config
+#~# install-type: installer
 @@MANAGED_CONFIG@@
 
 write_settings() {

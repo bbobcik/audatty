@@ -18,7 +18,7 @@ public record SnippetInstallSignal(String run, int revision, int sequence, int i
     private static final Set<String> REASONS = Set.of("target_changed", "conflict", "prerequisite", "invalid_report",
             "io", "limit", "interrupted", "unsupported", "unsafe_path");
 
-    public sealed interface Detail permits Ready, Effect, Result, Failure, Boundary {}
+    public sealed interface Detail permits Ready, Effect, EffectResult, Result, Failure, Boundary {}
     public record Ready(String account, String host, String home, String shell) implements Detail {
         @Override public String toString() { return "Installer ready"; }
     }
@@ -26,6 +26,7 @@ public record SnippetInstallSignal(String run, int revision, int sequence, int i
         @Override public String toString() { return "Installer effect (" + action + ")"; }
     }
     public record Result(String outcome) implements Detail {}
+    public record EffectResult(String id, String outcome) implements Detail {}
     public record Failure(String reason) implements Detail {}
     public enum Boundary implements Detail { INSPECTED, APPLYING, CANCELLED, END }
 
@@ -43,7 +44,9 @@ public record SnippetInstallSignal(String run, int revision, int sequence, int i
                 case "ready" -> f.length == 11 && item == 0 ? new Ready(text(f[7]), text(f[8]), text(f[9]), text(f[10])) : null;
                 case "effect" -> f.length == 11 && item > 0 && ID.matcher(f[7]).matches() && ACTIONS.contains(f[8])
                         ? new Effect(f[7], f[8], text(f[9]), text(f[10])) : null;
-                case "result" -> f.length == 8 && item > 0 && RESULTS.contains(f[7]) ? new Result(f[7]) : null;
+                case "result" -> f.length == 8 && item > 0 && (RESULTS.contains(f[7]) || "partial".equals(f[7])) ? new Result(f[7]) : null;
+                case "effect-result" -> f.length == 9 && item > 0 && ID.matcher(f[7]).matches() && RESULTS.contains(f[8])
+                        ? new EffectResult(f[7], f[8]) : null;
                 case "failure" -> f.length == 8 && REASONS.contains(f[7]) ? new Failure(f[7]) : null;
                 case "inspected" -> f.length == 7 && item == 0 ? Boundary.INSPECTED : null;
                 case "applying" -> f.length == 7 && item == 0 ? Boundary.APPLYING : null;

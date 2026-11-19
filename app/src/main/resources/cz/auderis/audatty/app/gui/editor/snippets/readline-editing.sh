@@ -3,6 +3,7 @@
 #~# name: Readline editing and completion
 #~# description: Set completion preferences and Emacs-mode history, line and word navigation.
 #~# template-type: managed-config
+#~# install-type: installer
 @@MANAGED_CONFIG@@
 
 write_settings() {

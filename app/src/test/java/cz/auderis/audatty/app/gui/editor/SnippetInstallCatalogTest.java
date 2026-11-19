@@ -30,6 +30,16 @@ class SnippetInstallCatalogTest {
 
     @ParameterizedTest
     @EnumSource(SnippetShell.class)
+    void bundledInstallersDeclareTheirContractForEveryVariant(SnippetShell shell) throws Exception {
+        var entries = new SnippetLibrary(profile).list(shell);
+        assertThat(entries).isNotEmpty().allSatisfy(entry -> {
+            assertThat(entry.issue()).isNull();
+            assertThat(entry.installSpec().kind()).isEqualTo(SnippetInstallSpec.Kind.INSTALLER);
+        });
+    }
+
+    @ParameterizedTest
+    @EnumSource(SnippetShell.class)
     void pinsRenderedFileForEveryCategory(SnippetShell shell) throws Exception {
         var path = source(shell, "report", "#~# install-type: file\n#~# install-path: ~/My reports/$name\n"
                 + "#~# template-type: variables\n", "# @@{title}@@\n");

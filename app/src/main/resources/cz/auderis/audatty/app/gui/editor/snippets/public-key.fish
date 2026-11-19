@@ -2,4 +2,5 @@
 #~# name: Install SSH Public Key
 #~# description: Add a reviewed OpenSSH public key to this account.
 #~# template-type: public-key
-command sh -c @@INSTALLER@@
+#~# install-type: installer
+command sh -c @@INSTALLER@@ audatty $argv

@@ -1,6 +1,11 @@
 # Shared by the Readline and tmux presets. All changes run inside the reviewed sh command.
 set -eu
 umask 077
+# Audatty managed-config install contract v1
+audatty_preset_phase=standalone
+if [ "${AUDATTY_INSTALL_PROTOCOL:-}" = 1 ] && [ "${1:-}" = "${AUDATTY_INSTALL_PHASE:-}" ]; then
+    case ${1:-} in inspect|apply) audatty_preset_phase=$1 ;; esac
+fi
 
 fail() { printf 'Audatty: %s\n' "$1" >&2; exit 1; }
 case ${HOME:-} in /*) ;; *) fail 'Set HOME to the absolute account home and retry.' ;; esac
@@ -9,6 +14,10 @@ install_block() {
     selected=$1
     id=$2
     preamble=$3
+    if [ "$audatty_preset_phase" != standalone ]; then
+        write_settings | audatty-install-preset block "$selected" "$id" "$preamble"
+        return
+    fi
     begin="# >>> Audatty $id >>>"
     end="# <<< Audatty $id <<<"
     dest=$selected

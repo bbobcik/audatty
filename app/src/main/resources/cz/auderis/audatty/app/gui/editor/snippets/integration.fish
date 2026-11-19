@@ -2,6 +2,11 @@
 #~# name: Enable AudaTTY Shell Integration
 #~# description: Report the command lifecycle, exit status, and current directory.
 #~# template-type: shell-integration
+#~# install-type: installer
+if test "$AUDATTY_INSTALL_PROTOCOL" = 1; and contains -- "$argv[1]" inspect apply
+    exec audatty-install-preset startup
+end
+# Audatty interactive body
 # AudaTTY integration for this interactive fish. Preserve the current prompt and hooks.
 if not status is-interactive
     printf '%s\n' 'Run AudaTTY integration from an interactive fish prompt.' >&2

@@ -130,6 +130,17 @@ public final class ServerSnippets {
         if (spec.kind() == SnippetInstallSpec.Kind.MANUAL_ONLY) {
             throw new SnippetFailure("SNIPPET_MANUAL_ONLY", template.sourcePath(), 0, "Open this snippet for manual review.");
         }
+        if (spec.kind() == SnippetInstallSpec.Kind.INSTALLER) {
+            String helper = switch (template.type()) {
+                case "managed-config" -> template.body().contains("@@MANAGED_CONFIG@@") ? "managed-config" : null;
+                case "public-key" -> template.body().contains("@@INSTALLER@@") ? "public-key" : null;
+                default -> null;
+            };
+            if (helper != null && !template.assets().get(helper + ".sh").contains("# Audatty " + helper + " install contract v1")) {
+                throw new SnippetFailure("SNIPPET_INSTALL_LEGACY_HELPER", template.assetPath(helper + ".sh"), 0,
+                        "Update the local helper for two-phase installation or use manual review.");
+            }
+        }
         if (spec.kind() == SnippetInstallSpec.Kind.FILE && destination.filter(SnippetInstallSpec::validFilePath).isEmpty()) {
             throw new SnippetFailure("SNIPPET_DESTINATION_REQUIRED", template.sourcePath(), 0, "Enter an absolute or ~/ file path before inspection.");
         }

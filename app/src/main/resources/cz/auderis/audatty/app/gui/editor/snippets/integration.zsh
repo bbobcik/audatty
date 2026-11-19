@@ -2,6 +2,11 @@
 #~# name: Enable AudaTTY Shell Integration
 #~# description: Report the command lifecycle, exit status, and current directory.
 #~# template-type: shell-integration
+#~# install-type: installer
+if [ "${AUDATTY_INSTALL_PROTOCOL:-}" = 1 ]; then
+    case ${1:-} in inspect|apply) exec audatty-install-preset startup ;; esac
+fi
+# Audatty interactive body
 # AudaTTY integration for this interactive Zsh. Preserve the current prompt and hooks.
 if [[ ! -o interactive ]]; then
     printf '%s\n' 'Run AudaTTY integration from an interactive Zsh prompt.' >&2

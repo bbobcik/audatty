@@ -2,6 +2,11 @@
 #~# name: Apply Color Prompt Preset
 #~# description: Set a truecolor preset for the interactive prompt.
 #~# template-type: none
+#~# install-type: installer
+if test "$AUDATTY_INSTALL_PROTOCOL" = 1; and contains -- "$argv[1]" inspect apply
+    exec audatty-install-preset startup
+end
+# Audatty interactive body
 # fish prompt for the current shell with truecolor and the last command's exit status.
 if status is-interactive
     function fish_prompt

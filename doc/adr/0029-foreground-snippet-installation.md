@@ -40,7 +40,8 @@ Only a matching run and ordered sequence on the originating SSH attempt can upda
 | effect | Item-local effect ID, action, path and summary as text |
 | inspected | None |
 | applying | None |
-| result | installed, current or skipped |
+| effect-result | Effect ID and installed, current or skipped |
+| result | installed, current, skipped or partial |
 | failure | Allowlisted recovery reason |
 | cancelled, end | None |
 

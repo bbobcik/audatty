@@ -1,5 +1,10 @@
 (
     umask 077
+    # Audatty public-key install contract v1
+    public_key=@@PUBLIC_KEY@@
+    if [ "${AUDATTY_INSTALL_PROTOCOL:-}" = 1 ] && [ "${1:-}" = "${AUDATTY_INSTALL_PHASE:-}" ]; then
+        case ${1:-} in inspect|apply) exec audatty-install-preset public-key "$public_key" ;; esac
+    fi
     ssh_dir=${HOME:?HOME is unset}/.ssh
     keys=$ssh_dir/authorized_keys
     if [ -L "$ssh_dir" ] || [ -L "$keys" ]; then
@@ -7,7 +12,6 @@
         exit 1
     fi
     mkdir -p "$ssh_dir" && chmod 700 "$ssh_dir" || exit 1
-    public_key=@@PUBLIC_KEY@@
     if [ -e "$keys" ]; then
         [ -f "$keys" ] && chmod 600 "$keys" || exit 1
         key_kind=${public_key%% *}
