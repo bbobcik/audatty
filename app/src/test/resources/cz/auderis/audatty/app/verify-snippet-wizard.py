@@ -12,6 +12,7 @@ import signal
 import subprocess
 import tempfile
 import time
+import concurrent.futures
 
 FRAME = re.compile(rb"\x1b\](8248;[^\x07\x1b]*)\x07")
 
@@ -65,6 +66,164 @@ def frames(data):
     return [match.group(1).decode().split(";") for match in FRAME.finditer(data)]
 
 
+def phase_done(data):
+    return any(f[8] in ("inspection-end", "failure", "end") for f in frames(data))
+
+
+def replace_runner(command, before, after):
+    return command.replace(base64.b64encode(before.encode()).decode(), base64.b64encode(after.encode()).decode()).replace(
+        hashlib.sha256(before.encode()).hexdigest(), hashlib.sha256(after.encode()).hexdigest())
+
+
+def custom(generated, shell, case):
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        with tempfile.TemporaryDirectory(dir="/dev/shm" if case == "noexec" else folder) as scratch:
+            tty = Shell(home, shell, scratch)
+            try:
+                discovery = tty.run((generated / "discovery.txt").read_text(), phase_done)
+                context = next(f for f in frames(discovery) if f[8] == "context")
+                fingerprint = bytes.fromhex(context[13]).decode()
+                before = (generated / "custom-runner.sh").read_text()
+                after = before.replace("b" * 64, fingerprint)
+                command = replace_runner((generated / "custom-inspect.txt").read_text(), before, after)
+                if case == "changed-context":
+                    command = command.replace('AUDATTY_CALLER_PID=$PPID;', 'AUDATTY_CALLER_PID=1;')
+                inspected = tty.run(command, phase_done)
+                if case in ("noexec", "changed-context"):
+                    expected = "prerequisite" if case == "noexec" else "target_changed"
+                    assert any(f[8:] == ["failure", expected] for f in frames(inspected)), frames(inspected)
+                    assert not (home / "custom-fixture").exists()
+                else:
+                    assert not any(f[8] == "failure" for f in frames(inspected)), frames(inspected)
+                    apply = replace_runner((generated / "custom-apply.txt").read_text(), before, after).replace("a" * 64, frames(inspected)[-1][-1])
+                    result = tty.run(apply, phase_done)
+                    assert not any(f[8] == "failure" for f in frames(result)), frames(result)
+                    assert (home / "custom-fixture").read_text() == "installed"
+                print("PASS", shell, "custom-" + case)
+            finally:
+                tty.close()
+
+
+def concurrency(generated, shell):
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder)
+        scratch = [home / "one", home / "two"]
+        for path in scratch:
+            path.mkdir()
+        terminals = [Shell(home, shell, path) for path in scratch]
+        try:
+            before = (generated / "pair-runner.sh").read_text()
+            after = before.replace("12345678123412341234123456789abc", "22345678123412341234123456789abc")
+            # Reverse the two add_item calls while preserving their complete literal bodies.
+            calls = re.search(r'pack_items\(\) \{\n(.*?)\n\}\n', after, re.S)
+            split = calls.group(1).index('    add_item', 4)
+            reversed_calls = calls.group(1)[split:] + '\n' + calls.group(1)[:split].rstrip()
+            after = after[:calls.start(1)] + reversed_calls + after[calls.end(1):]
+            inspect = (generated / "pair-inspect.txt").read_text()
+            second = replace_runner(inspect, before, after).replace("12345678123412341234123456789abc", "22345678123412341234123456789abc")
+            reviews = [terminals[0].run(inspect, phase_done), terminals[1].run(second, phase_done)]
+            assert all(not any(f[8] == "failure" for f in frames(r)) for r in reviews)
+            first_apply = (generated / "pair-apply.txt").read_text().replace("a" * 64, frames(reviews[0])[-1][-1])
+            second_apply = replace_runner((generated / "pair-apply.txt").read_text(), before, after).replace(
+                "12345678123412341234123456789abc", "22345678123412341234123456789abc").replace("a" * 64, frames(reviews[1])[-1][-1])
+            with concurrent.futures.ThreadPoolExecutor(2) as pool:
+                pending = [pool.submit(terminals[0].run, first_apply, phase_done), pool.submit(terminals[1].run, second_apply, phase_done)]
+                results = [frames(f.result()) for f in pending]
+            assert sum(any(f[8] == "end" for f in result) for result in results) == 1, results
+            assert sum(any(f[8:] == ["failure", "target_changed"] for f in result) for result in results) == 1, results
+            assert (home / "Report file").read_text() == "fixture café\n"
+            assert (home / "Second file").read_text() == "second fixture\n"
+            print("PASS", shell, "concurrency-opposite-order-distinct-scratch")
+        finally:
+            for terminal in terminals:
+                terminal.close()
+
+
+def lifecycle(generated, shell, case):
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder); scratch = home / "scratch"; scratch.mkdir()
+        tty = Shell(home, shell, scratch)
+        try:
+            script = (generated / "runner.sh").read_text()
+            inspect = (generated / "inspect.txt").read_text()
+            apply = (generated / "apply.txt").read_text()
+            if case == "expiry-lock":
+                revised = script.replace('expires + 600', 'expires + 2')
+                assert revised != script
+                inspect = replace_runner(inspect, script, revised)
+                apply = replace_runner(apply, script, revised)
+            reviewed = tty.run(inspect, phase_done)
+            assert not any(f[8] == "failure" for f in frames(reviewed)), frames(reviewed)
+            apply = apply.replace("a" * 64, frames(reviewed)[-1][-1])
+            stage = scratch / (".audatty-install-" + str(os.getuid())) / "12345678123412341234123456789abc-1"
+            if case == "helper":
+                (stage / "work/bin/audatty-install-report").write_text("changed helper")
+            if case == "scratch":
+                other = home / "other"; other.mkdir()
+                setter = "set -gx TMPDIR '%s'" if shell == "fish" else "export TMPDIR='%s'"
+                tty.run(setter % other + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
+            lock = None
+            if case == "expiry-lock":
+                gate = Path("/tmp/.audatty-install-control-" + str(os.getuid()))
+                gate.mkdir(exist_ok=True, mode=0o700)
+                lock = subprocess.Popen(["flock", str(gate / "publication"), "sleep", "4"])
+                time.sleep(.2)
+            try:
+                result = tty.run(apply + "; printf '\\036returned\\037'", lambda data: b"\x1ereturned\x1f" in data)
+            finally:
+                if lock:
+                    lock.wait(timeout=6)
+            if case == "duplicate":
+                assert (home / "Report file").is_file()
+                before = (home / "Report file").stat().st_mtime_ns
+                repeated = tty.run(apply + "; printf '\\036returned\\037'", lambda data: b"\x1ereturned\x1f" in data)
+                assert not any(f[8] == "end" for f in frames(repeated))
+                assert (home / "Report file").stat().st_mtime_ns == before
+            else:
+                assert not (home / "Report file").exists()
+                if case != "scratch":
+                    assert any(f[8:] == ["failure", "target_changed"] for f in frames(result)), frames(result)
+            print("PASS", shell, "lifecycle-" + case)
+        finally:
+            tty.close()
+
+
+def validation(generated, shell, case):
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder); scratch = home / "scratch"; scratch.mkdir()
+        rc = {"bash": home / ".bashrc", "zsh": home / ".zshrc", "fish": home / ".config/fish/config.fish"}[shell]
+        rc.parent.mkdir(parents=True, exist_ok=True)
+        if case == "invalid":
+            rc.write_text("if end\n" if shell == "fish" else "if then\n")
+        hook = home / "environment-hook"
+        hook.write_text("touch '%s'\n" % (home / "hook-ran"))
+        tty = Shell(home, shell, scratch)
+        try:
+            if case == "unavailable":
+                tools = home / "tools"; tools.mkdir()
+                wrapper = tools / shell; wrapper.write_text("#!/bin/sh\nexit 126\n"); wrapper.chmod(0o700)
+                setter = "set -gx PATH '%s' $PATH" if shell == "fish" else "export PATH='%s':$PATH"
+                tty.run(setter % tools + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
+            setter = "set -gx BASH_ENV '%s'; set -gx ENV '%s'" if shell == "fish" else "export BASH_ENV='%s' ENV='%s'"
+            tty.run(setter % (hook, hook) + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
+            inspected = tty.run((generated / ("builtin-" + shell + "-inspect.txt")).read_text(), phase_done)
+            assert not (home / "hook-ran").exists(), "Inspection executed an inherited startup hook"
+            reports = frames(inspected)
+            if case == "invalid" and shell != "zsh":
+                assert any(f[8] == "failure" for f in reports), reports
+            else:
+                assert not any(f[8] == "failure" for f in reports), reports
+                manifest = b"".join(bytes.fromhex(f[10]) for f in reports if f[8] == "manifest-chunk")
+                statuses = [fields["status"] for (kind, _), fields in manifest_records(manifest).items() if kind == "validation"]
+                assert statuses and all(s in ("PASSED", "NOT_CHECKED") for s in statuses), statuses
+                if case == "unavailable":
+                    assert "NOT_CHECKED" in statuses
+            print("PASS", shell, "validation-" + case)
+        finally:
+            tty.close()
+
+
 def manifest_records(data):
     records = {}
     for line in data.decode().splitlines()[1:]:
@@ -78,9 +237,9 @@ def migration(generated, shell, case):
         home = Path(folder)
         scratch = home / "scratch"
         scratch.mkdir()
-        source = home / ".bashrc.d/001-audatty-base"
-        source.parent.mkdir()
-        original = (generated / "legacy-bash.txt").read_text()
+        source = home / {"bash": ".bashrc.d/001-audatty-base", "zsh": ".zshrc.d/001-audatty-base", "fish": ".config/fish/conf.d/001-audatty-base.fish"}[shell]
+        source.parent.mkdir(parents=True)
+        original = (generated / ("legacy-" + shell + ".txt")).read_text()
         source.write_text(original)
         tty = Shell(home, shell, scratch)
         try:
@@ -89,9 +248,9 @@ def migration(generated, shell, case):
             candidates = [(identifier, fields) for (kind, identifier), fields in manifest_records(manifest).items() if kind == "migration"]
             assert len(candidates) == 1, candidates
             candidate, _ = candidates[0]
-            move = case in ("move", "combined")
-            rename = case in ("rename", "combined")
-            comment = case in ("comment", "combined")
+            move = case in ("move", "combined") or case.endswith("failure")
+            rename = case in ("rename", "combined") or case.endswith("failure")
+            comment = case in ("comment", "combined") or case.endswith("failure")
             script = (generated / "runner.sh").read_text()
             choice = "legacy_choose '%s' %s %s %s '%s' 'renamed.disabled'" % (candidate, str(move).lower(), str(rename).lower(), str(comment).lower(), home / ".disabled")
             revised = script.replace("revision=1\n", "revision=2\n", 1).replace("legacy_choices() {\n:\n}", "legacy_choices() {\n" + choice + "\n}", 1)
@@ -104,7 +263,27 @@ def migration(generated, shell, case):
             digest = frames(reviewed)[-1][-1]
             apply = (generated / "apply.txt").read_text().replace("revision=1;", "revision=2;", 1).replace("a" * 64, digest)
             apply = apply.replace(hashlib.sha256(script.encode()).hexdigest(), hashlib.sha256(revised.encode()).hexdigest())
+            if case.endswith("failure"):
+                wrappers = home / "wrappers"; wrappers.mkdir()
+                executable = "cp" if case == "backup-failure" else "mv"
+                wrapper = wrappers / executable
+                match = "*.audatty-snippet-backups*" if executable == "cp" else "*renamed.disabled*"
+                wrapper.write_text('#!/bin/sh\ncase "$*" in ' + match + ') exit 1 ;; esac\nexec /usr/bin/' + executable + ' "$@"\n')
+                wrapper.chmod(0o700)
+                setter = "set -gx PATH '%s' $PATH" if shell == "fish" else "export PATH='%s':$PATH"
+                tty.run(setter % wrappers + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
             applied = tty.run(apply, lambda data: any(f[8] in ("end", "failure") for f in frames(data)))
+            if case.endswith("failure"):
+                assert any(f[8:] == ["failure", "io"] for f in frames(applied)), frames(applied)
+                if case == "backup-failure":
+                    assert source.read_text() == original and not (home / "Report file").exists()
+                else:
+                    assert all(line.startswith("# ") for line in source.read_text().splitlines())
+                    assert (home / "Report file").is_file() and not (home / ".disabled/renamed.disabled").exists()
+                    assert any(f[8:] == ["effect-result", "comment-" + candidate, "installed"] for f in frames(applied))
+                    assert any(f[8:] == ["effect-result", "file", "installed"] for f in frames(applied))
+                print("PASS", shell, "migration-" + case)
+                return
             assert not any(f[8] == "failure" for f in frames(applied)), frames(applied)
             destination = (home / ".disabled" if move else source.parent) / ("renamed.disabled" if rename else source.name)
             assert destination.is_file(), destination
@@ -182,6 +361,14 @@ def main():
     assert shutil.which(args.shell), "Required interpreter unavailable: " + args.shell
     if args.group == "migration":
         migration(args.generated, args.shell, args.case)
+    elif args.group == "custom":
+        custom(args.generated, args.shell, args.case)
+    elif args.group == "concurrency":
+        concurrency(args.generated, args.shell)
+    elif args.group == "lifecycle":
+        lifecycle(args.generated, args.shell, args.case)
+    elif args.group == "validation":
+        validation(args.generated, args.shell, args.case)
     else:
         inspect(args.generated, args.shell, args.group in ("noexec", "presets"), args.group in ("apply", "presets"), args.case, args.group == "presets")
 

@@ -54,8 +54,8 @@ for shell in ("bash", "zsh", "fish", "generic"):
         files = {p.relative_to(home): (p.read_bytes(), p.stat().st_mode & 0o777)
                  for p in home.rglob("*") if p.is_file()}
         result = install(script, home)
-        assert files == {p.relative_to(home): (p.read_bytes(), p.stat().st_mode & 0o777)
-                         for p in home.rglob("*") if p.is_file()}
+        repeated = {p.relative_to(home): (p.read_bytes(), p.stat().st_mode & 0o777) for p in home.rglob("*") if p.is_file()}
+        assert files == repeated, (shell, [(str(p), files.get(p), repeated.get(p)) for p in files.keys() | repeated.keys() if files.get(p) != repeated.get(p)])
         assert b";result;installed" not in result, shell
         if shell == "generic":
             assert b"completion-ignore-case" in files[Path(".inputrc")][0]

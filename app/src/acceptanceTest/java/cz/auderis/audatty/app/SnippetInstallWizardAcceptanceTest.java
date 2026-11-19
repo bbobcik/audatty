@@ -11,6 +11,9 @@ import java.awt.event.MouseEvent;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.*;
+import java.time.Instant;
+import java.util.regex.Pattern;
 import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 import static org.assertj.core.api.Assertions.*;
 
@@ -56,6 +59,25 @@ class SnippetInstallWizardAcceptanceTest {
             app.answer(wizard, "Inspect");
             await(() -> sent.stream().anyMatch(s -> s.startsWith("gateway.example.test:") && s.contains("phase=inspect")));
             assertThat(sent).noneMatch(s -> s.contains("blocked-fixture"));
+            var matcher = Pattern.compile("run=([a-f0-9]{32}); revision=([0-9]+); phase=inspect").matcher(sent.getLast());
+            assertThat(matcher.find()).isTrue();
+            String review = review(matcher.group(1), matcher.group(2));
+            edt(() -> target.terminalPanel().acceptOutput(review.getBytes(StandardCharsets.UTF_8)));
+            await(() -> buttons(wizard).anyMatch(b -> "Apply reviewed plan".equals(b.getText()) && b.isEnabled()));
+            int writesBeforeApproval = sent.size();
+            if (!disconnect) {
+                edt(() -> {
+                    var table = children(wizard).filter(JTable.class::isInstance).map(JTable.class::cast)
+                            .filter(t -> "Legacy migration choices".equals(t.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+                    assertThat(table.getRowCount()).isEqualTo(1);
+                    table.setValueAt(true, 0, 6);
+                });
+                assertThat(edt(() -> buttons(wizard).filter(b -> "Apply reviewed plan".equals(b.getText())).findFirst().orElseThrow().isEnabled())).isFalse();
+                assertThat(sent).hasSize(writesBeforeApproval);
+            } else {
+                app.answer(wizard, "Apply reviewed plan");
+                await(() -> sent.stream().anyMatch(s -> s.startsWith("gateway.example.test:") && s.contains("phase=apply")));
+            }
             if (disconnect) {
                 edt(() -> target.coordinator().disconnect());
                 await(() -> !target.coordinator().snippetInstallationActive());
@@ -68,4 +90,22 @@ class SnippetInstallWizardAcceptanceTest {
             }
         }
     }
+
+    private static String review(String run, String revision) {
+        var fields = new TreeMap<>(Map.of("account", "foreground", "host", "nested.fixture", "home", "/fixture", "shell", "bash",
+                "fingerprint", "f".repeat(64), "cwd", "/fixture", "startup-root", "/fixture"));
+        long expires = Instant.now().getEpochSecond() + 600;
+        var manifest = new SnippetInstallPlan.Manifest(java.util.List.of(
+                new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.CONTEXT, "target", fields),
+                new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.EFFECT, "e1", new TreeMap<>(Map.of("item", "1", "id", "file", "action", "create", "path", "/fixture/.bashrc", "summary", "Fixture startup"))),
+                new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.MIGRATION, "legacy", new TreeMap<>(Map.of("path", "/fixture/.bashrc.d/001-audatty", "snippet", "shell-integration", "kind", "whole"))),
+                new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.DEADLINE, "window", new TreeMap<>(Map.of("expires", Long.toString(expires))))));
+        byte[] bytes = SnippetInstallManifest.canonicalBytes(manifest);
+        String prefix = "\033]8248;audatty-install;2;" + run + ";" + revision + ";inspect;";
+        return prefix + "1;0;context;" + hex("foreground") + ";" + hex("nested.fixture") + ";" + hex("/fixture") + ";" + hex("bash") + ";" + hex("f".repeat(64)) + ";" + hex("/fixture") + ";" + hex("/fixture") + "\007"
+                + prefix + "2;1;effect;file;create;" + hex("/fixture/.bashrc") + ";" + hex("Fixture startup") + "\007"
+                + prefix + "3;0;manifest-chunk;0;" + HexFormat.of().formatHex(bytes) + "\007"
+                + prefix + "4;0;inspection-end;3;1;" + bytes.length + ";" + expires + ";" + SnippetInstallManifest.sha256(manifest) + "\007";
+    }
+    private static String hex(String text) { return HexFormat.of().formatHex(text.getBytes(StandardCharsets.UTF_8)); }
 }

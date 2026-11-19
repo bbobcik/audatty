@@ -54,6 +54,7 @@ apply_verified_plan() {
         item=$((item + 1))
     done
     for d in "$work"/targets/*; do [ -d "$d" ] || continue; verify_file; done
+    legacy_verify_all
     [ "$(date +%s)" -lt "$expires" ] || fail target_changed
     mkdir "$stage/claimed" || fail target_changed
     printf 'applying' >"$stage/state"

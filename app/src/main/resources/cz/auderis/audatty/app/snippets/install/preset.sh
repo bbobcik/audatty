@@ -49,7 +49,10 @@ case $1 in
     block)
         target=$2; id=$3; preamble=$4
         case $id in readline-editing) note='Reopen the Readline application.' ;; *) note='Start a new tmux server.' ;; esac
-        cat >"$p/content" ;;
+        cat >"$p/content"
+        if [ "$id" = tmux-session-defaults ] && ! grep -q '^set -g allow-passthrough on$' "$p/content"; then
+            note='Start a new tmux server. Passthrough omitted: verify tmux support and enable allow-passthrough if available.'
+        fi ;;
     public-key)
         target=$HOME/.ssh/authorized_keys
         [ ! -L "$HOME/.ssh" ] && [ ! -L "$target" ] || reject unsafe_path

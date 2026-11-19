@@ -11,7 +11,9 @@ import static cz.auderis.audatty.app.snippets.SnippetInstallPlan.*;
 public final class StagedSnippetInstallReview {
     public enum State { WAITING, REVIEWED, FINISHED, FAILED, EXPIRED, INVALIDATED }
     public record Snapshot(State state, SnippetInstallPlan plan, Context context, List<SnippetInstallSignal.Effect> effects,
-                           List<String> outcomes, boolean warning, SnippetFailure issue) {}
+                           List<String> outcomes, boolean warning, SnippetFailure issue) {
+        @Override public String toString() { return "Snippet review " + state; }
+    }
     private final Key key;
     private final Phase phase;
     private final Clock clock;
@@ -36,6 +38,7 @@ public final class StagedSnippetInstallReview {
     public void tick(Instant now) {
         if (state == State.REVIEWED && !now.isBefore(plan.deadline())) {
             state = State.EXPIRED; plan = null; warning = false;
+            issue = new SnippetFailure("SNIPPET_INSTALL_EXPIRED", null, 0, "The review expired. Inspect again before applying changes.");
         } else if (state == State.WAITING) warning = Duration.between(lastReport, now).getSeconds() >= 60;
     }
 

@@ -14,8 +14,10 @@ context_capture() {
 context_hex() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'; }
 discovery_main() {
     context_capture || return 1
-    printf '\033]8248;audatty-install;2;%s;%s;discovery;1;0;context;%s;%s;%s;%s;%s;%s;%s\007' \
-        "$run" "$revision" "$(context_hex "$account")" "$(context_hex "$host")" "$(context_hex "$HOME")" \
-        "$(context_hex "$shell")" "$(context_hex "$fingerprint")" "$(context_hex "$cwd")" "$(context_hex "$startup_root")"
-    printf '\033]8248;audatty-install;2;%s;%s;discovery;2;0;end\007' "$run" "$revision"
+    discovery_emit "8248;audatty-install;2;$run;$revision;discovery;1;0;context;$(context_hex "$account");$(context_hex "$host");$(context_hex "$HOME");$(context_hex "$shell");$(context_hex "$fingerprint");$(context_hex "$cwd");$(context_hex "$startup_root")"
+    discovery_emit "8248;audatty-install;2;$run;$revision;discovery;2;0;end"
+}
+discovery_emit() {
+    if [ -n "${TMUX:-}" ]; then printf '\033Ptmux;\033\033]%s\007\033\\' "$1";
+    else printf '\033]%s\007' "$1"; fi
 }

@@ -1,7 +1,7 @@
 set -eu
 umask 077
 export LC_ALL=C
-for tool in flock sha256sum base64 stat; do command -v "$tool" >/dev/null || { printf 'Audatty: required installer tool is unavailable. Use the saved script.\n' >&2; exit 1; }; done
+for tool in flock sha256sum base64 stat timeout; do command -v "$tool" >/dev/null || { printf 'Audatty: required installer tool is unavailable. Use the saved script.\n' >&2; exit 1; }; done
 root=${TMPDIR:-/tmp}/.audatty-install-$(id -u)
 if [ ! -e "$root" ]; then mkdir -m 700 -- "$root" || exit 1; fi
 [ ! -L "$root" ] && [ -d "$root" ] && [ "$(stat -c '%u:%a' -- "$root")" = "$(id -u):700" ] || exit 1
@@ -41,5 +41,6 @@ cp -- "$stage/runner" "$pin"
 [ "$(sha256sum "$pin" | awk '{print $1}')" = "$runner_digest" ] || exit 1
 export AUDATTY_STAGE="$stage"
 result=0
-sh "$pin" "$phase" "$approved" || result=$?
+if [ "$phase" = inspect ]; then timeout -k 5 600 sh "$pin" "$phase" "$approved" || result=$?
+else sh "$pin" "$phase" "$approved" || result=$?; fi
 exit "$result"

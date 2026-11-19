@@ -141,7 +141,8 @@ public final class SnippetInstallWizard {
             for (var effect : review.effects()) text.append(effect.path()).append('\n').append("  ").append(effect.action()).append(" · ").append(effect.summary()).append('\n');
             if (review.plan() != null) {
                 for (var record : review.plan().manifest().records()) if (record.kind() == SnippetInstallPlan.RecordKind.VALIDATION) text.append("Validation · ")
-                        .append(record.fields().get("path")).append(" · ").append(record.fields().get("status")).append(" · ").append(record.fields().get("reason")).append('\n');
+                        .append(record.fields().get("path")).append(" · ").append("NOT_CHECKED".equals(record.fields().get("status")) ? "Not checked" : record.fields().get("status"))
+                        .append(" · ").append(record.fields().get("reason").replace('_', ' ')).append('\n');
                 text.append("Review expires at ").append(review.plan().deadline()).append('\n');
                 if (displayedPlan != review.plan()) { displayedPlan = review.plan(); loadMigrations(displayedPlan); migrationDirty = false; details.setSelectedIndex(1); }
             }

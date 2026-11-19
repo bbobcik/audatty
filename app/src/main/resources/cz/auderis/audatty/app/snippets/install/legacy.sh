@@ -1,6 +1,6 @@
 legacy_candidate() {
     source=$1
-    [ -f "$source" ] && [ ! -L "$source" ] && [ "$(stat -c %s -- "$source")" -le 1048576 ] || return 0
+    [ -f "$source" ] && [ ! -L "$source" ] && [ "$(stat -c %h -- "$source")" = 1 ] && [ "$(stat -c %s -- "$source")" -le 1048576 ] || return 0
     sum=$(sha256sum "$source" | awk '{print $1}')
     recognized=$(legacy_catalog | awk -F';' -v sum="$sum" '$3==sum {print $2; exit}')
     first=1; last=$(awk 'END {print NR}' "$source"); kind=whole
@@ -24,6 +24,7 @@ legacy_candidate() {
     printf '%s' "$last" >"$entry/last"
     printf '%s' "$kind" >"$entry/kind"
     fingerprint "$source" >"$entry/original-stat"
+    reserve_snapshot "$source"
     cp --preserve=all -- "$source" "$entry/original" || fail io
     printf '%s' false >"$entry/move"; printf '%s' false >"$entry/rename"; printf '%s' false >"$entry/comment"
     [ "$(find "$work/legacy" -mindepth 1 -maxdepth 1 -type d | wc -l)" -le 256 ] || fail limit
@@ -49,6 +50,7 @@ legacy_choose() {
     case $basename in ''|*/*|.|..) fail unsafe_path ;; esac
     plain "$basename" && plain "$directory" || fail unsafe_path
     destination=$directory/$basename
+    if [ "$move" = true ] || [ "$rename" = true ]; then [ "$destination" != "$source" ] || fail conflict; fi
     describe_target "$destination"
     [ "$(stat -c %d -- "$source")" = "$(stat -c %d -- "$physical")" ] || fail unsupported
     if [ "$destination" != "$source" ]; then [ ! -e "$destination" ] && [ ! -L "$destination" ] || fail target_changed; fi
@@ -117,6 +119,7 @@ legacy_private_parent() {
         [ ! -L "$cursor" ] || fail unsafe_path
         if [ ! -e "$cursor" ]; then mkdir -m 700 -- "$cursor" || fail io; fi
         [ -d "$cursor" ] || fail unsafe_path
+        [ "$(stat -c '%u:%a' -- "$cursor")" = "$(id -u):700" ] || fail unsafe_path
         if [ "$remainder" = "$part" ]; then break; fi
         remainder=${remainder#*/}
     done
@@ -132,17 +135,35 @@ legacy_backup_all() {
         emit effect-result "backup-${entry##*/}" installed
     done
 }
+legacy_verify_all() {
+    for entry in "$work"/legacy/*; do
+        [ -f "$entry/backup" ] || continue
+        source=$(cat "$entry/path"); destination=$(cat "$entry/destination")
+        [ ! -L "$source" ] && [ -f "$source" ] && [ "$(fingerprint "$source")" = "$(cat "$entry/original-stat")" ] && cmp -s "$source" "$entry/original" || fail target_changed
+        if [ "$destination" != "$source" ]; then
+            describe_target "$destination"
+            [ "$target" = "$destination" ] && [ ! -e "$destination" ] && [ ! -L "$destination" ] \
+                && [ "$(stat -Lc '%d:%i' -- "$(cat "$entry/base")")" = "$(cat "$entry/anchor")" ] \
+                && [ "$(stat -c %d -- "$source")" = "$(stat -c %d -- "$physical")" ] || fail target_changed
+        fi
+    done
+}
 legacy_apply() {
     item=1
     for entry in "$work"/legacy/*; do
         [ -f "$entry/backup" ] || continue
         source=$(cat "$entry/path"); destination=$(cat "$entry/destination"); candidate=${entry##*/}
+        if [ "$destination" != "$source" ]; then [ ! -e "$destination" ] && [ ! -L "$destination" ] || fail target_changed; fi
         if [ "$(cat "$entry/comment")" = true ] && [ ! -f "$entry/composed" ]; then
             [ "$(fingerprint "$source")" = "$(cat "$entry/original-stat")" ] || fail target_changed
             temp=$(mktemp "${source%/*}/.audatty-comment.XXXXXXXX") || fail io
             cp --preserve=all -- "$source" "$temp" && cat "$entry/commented" >"$temp" || fail io
             cp --attributes-only --preserve=all -- "$source" "$temp" || fail unsupported
             mv -fT -- "$temp" "$source" || fail io
+            emit effect-result "comment-$candidate" installed
+        elif [ "$(cat "$entry/comment")" = true ]; then
+            composed=$(cat "$entry/composed")
+            cmp -s "$source" "$composed/body" || fail target_changed
             emit effect-result "comment-$candidate" installed
         fi
         if [ "$destination" != "$source" ]; then

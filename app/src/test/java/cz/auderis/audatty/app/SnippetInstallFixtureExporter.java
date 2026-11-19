@@ -18,6 +18,29 @@ public final class SnippetInstallFixtureExporter {
         var plan = new SnippetInstallPlan(key, null, null, null, "a".repeat(64));
         Files.writeString(output.resolve("apply.txt"), bundle.applyCommand(plan));
         Files.writeString(output.resolve("runner.sh"), bundle.script());
+        var installer = new SnippetInstallSpec(SnippetInstallSpec.Kind.INSTALLER, Optional.empty());
+        var child = """
+                case "$1" in
+                  inspect) printf retained >"$AUDATTY_INSTALL_WORK/retained"; audatty-install-report effect fixture create "$HOME/custom-fixture" 'Custom v1 fixture' ;;
+                  apply) [ "$(cat "$AUDATTY_INSTALL_WORK/retained")" = retained ] && [ ! -e "$HOME/custom-fixture" ] || exit 1
+                         printf installed >"$HOME/custom-fixture"; audatty-install-report result fixture installed ;;
+                esac
+                """;
+        var customRequest = new SnippetInstallRequest(List.of(new RenderedInstallItem(new SnippetLibrary.Key(SnippetShell.GENERIC, "custom"),
+                installer, SnippetLibrary.Source.LOCAL, child, Optional.empty())));
+        var custom = SnippetInstallBundle.prepare(key, customRequest, Optional.of(new SnippetInstallPlan.Context("demo", "host", "/demo", "bash", "b".repeat(64), "/demo", "/demo")));
+        Files.writeString(output.resolve("custom-inspect.txt"), custom.inspectCommand());
+        Files.writeString(output.resolve("custom-apply.txt"), custom.applyCommand(plan));
+        Files.writeString(output.resolve("custom-runner.sh"), custom.script());
+        Files.writeString(output.resolve("custom-saved.sh"), SnippetInstallBundle.prepare(key.run(), customRequest.items()).script());
+        var pairItems = new ArrayList<>(request.items());
+        var secondSpec = new SnippetInstallSpec(SnippetInstallSpec.Kind.FILE, Optional.of("~/Second file"));
+        pairItems.add(new RenderedInstallItem(new SnippetLibrary.Key(SnippetShell.GENERIC, "second"), secondSpec,
+                SnippetLibrary.Source.LOCAL, "second fixture\n", secondSpec.suggestedPath()));
+        var pair = SnippetInstallBundle.prepare(key, new SnippetInstallRequest(pairItems), Optional.empty());
+        Files.writeString(output.resolve("pair-inspect.txt"), pair.inspectCommand());
+        Files.writeString(output.resolve("pair-apply.txt"), pair.applyCommand(plan));
+        Files.writeString(output.resolve("pair-runner.sh"), pair.script());
         for (var signature : SnippetLegacyCatalog.signatures()) {
             if (signature.id().equals("shell-integration")) Files.writeString(output.resolve("legacy-" + signature.shell().directory() + ".txt"), signature.body());
         }

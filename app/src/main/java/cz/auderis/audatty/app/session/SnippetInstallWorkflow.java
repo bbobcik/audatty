@@ -94,7 +94,7 @@ public final class SnippetInstallWorkflow implements AutoCloseable {
             state = State.FAILED; session.close();
         } else if (review != null) {
             review.tick(clock.instant());
-            if (review.snapshot().state() == StagedSnippetInstallReview.State.EXPIRED) state = State.EXPIRED;
+            if (review.snapshot().state() == StagedSnippetInstallReview.State.EXPIRED) { state = State.EXPIRED; issue = review.snapshot().issue(); }
         }
         publish();
     }

@@ -105,7 +105,7 @@ AUDATTY_REPORT
 run_child() {
     interpreter=$(cat "$d/shell")
     [ "$interpreter" != generic ] || interpreter=sh
-    command -v "$interpreter" >/dev/null || fail prerequisite
+    [ "$(cat "$d/trusted")" = true ] || command -v "$interpreter" >/dev/null || fail prerequisite
     export AUDATTY_INSTALL_WORK="$d" AUDATTY_INSTALL_PHASE="$1" AUDATTY_INSTALL_PROTOCOL=1
     export AUDATTY_INSTALL_RUN="$run" AUDATTY_INSTALL_REVISION=1 AUDATTY_INSTALL_ITEM="$item"
     export AUDATTY_REPORT_HELPER="$work/bin/audatty-install-report" AUDATTY_PRESET_HELPER="$work/bin/audatty-install-preset"
@@ -118,7 +118,18 @@ run_child() {
         "$AUDATTY_REPORT_HELPER" --audatty-probe >/dev/null 2>&1 || fail prerequisite
     fi
     child_ok=true
-    "$interpreter" "$child_body" "$1" </dev/null >/dev/null 2>&1 3>&- || child_ok=false
+    if [ "$(cat "$d/trusted")" = true ]; then
+        if grep -q '^# Audatty interactive body$' "$d/body"; then
+            sh "$AUDATTY_PRESET_HELPER" startup </dev/null >/dev/null 2>&1 3>&- || child_ok=false
+        elif [ "$interpreter" = fish ]; then
+            env -u BASH_ENV -u ENV fish --no-config "$child_body" "$1" </dev/null >/dev/null 2>&1 3>&- || child_ok=false
+        else
+            # Remaining Bash/Zsh/Generic bundled adapters have POSIX entry points.
+            env -u BASH_ENV -u ENV -u SHELLOPTS -u BASHOPTS sh "$child_body" "$1" </dev/null >/dev/null 2>&1 3>&- || child_ok=false
+        fi
+    else
+        "$interpreter" "$child_body" "$1" </dev/null >/dev/null 2>&1 3>&- || child_ok=false
+    fi
     child_error=
     if [ -f "$d/report-error" ]; then child_error=invalid_report
     elif [ -f "$d/failure" ]; then child_error=$(cat "$d/failure")

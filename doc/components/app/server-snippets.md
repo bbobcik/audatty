@@ -2,6 +2,7 @@
 
 Open **Session → Shell and Input → Target Server Snippets** from a connected session.
 Select Bash, Zsh, fish, or Generic and choose **Review Snippet** to see the draft in Command Editor.
+The picker previews the selected source template before substitutions; **Review Snippet** shows the rendered command.
 The draft stays bound to the same SSH connection attempt until it is sent.
 Send applies the session's paste inspection and paste policy.
 The Command Editor confirms ordinary line breaks for a server snippet, so the multiline confirmation does not open a second dialog.
@@ -9,29 +10,48 @@ The Command Editor confirms ordinary line breaks for a server snippet, so the mu
 ## Install into the foreground account
 
 Choose **Install…** and select one shell plus any Generic snippets.
-To identify the current shell, choose **Detect foreground shell…** and start the copied read-only command at the intended prompt.
+To identify the current shell and account, choose **Detect** at a ready foreground prompt.
+The wizard launches this read-only command automatically through the originating session's normal paste policy.
 This also works after switching to a service account.
 If the shell cannot be identified, choose it manually.
 Select each file or installer, edit file destinations, then choose **Prepare selection** to review the exact rendered contents.
 The connection variables still describe the original SSH login.
 The foreground account supplies the effective home directory for installation.
 
-**Copy launch command** puts one printable command on the clipboard.
-Paste it at the chosen shell prompt and start it yourself.
-Shell history and clipboard history can retain the entire selection, including expanded variable values.
-The command verifies the decoded script before starting it and requires `base64` and `sha256sum`.
-For a large selection or private variable values, choose **Save script file…**, deliver the file by your chosen method, run `sh /path/to/script` in the desired account and remove the saved copies when finished.
+The target session shows a lock while the wizard is open and rejects keyboard, mouse, and competing input writers.
+Other sessions remain usable and target output continues.
+Close or disconnect releases the lock without replaying blocked input.
+If prompt readiness is unknown, check the foreground prompt and select the acknowledgment before launching an action.
+A known running command or alternate-screen application blocks launch.
+For custom executable sources or overridden helpers, Detect and check the reported foreground identity before Inspect.
 
-The installer inspects all selected changes and prints the effective account, locations and proposed actions in the terminal.
-**Foreground review** shows the reports received by the originating connection.
-If tmux filters the reports, check the preview in the foreground pane.
-Type the displayed confirmation at that prompt to apply, or press Enter at the confirmation prompt to cancel.
-**Back** prepares a fresh selection after the earlier foreground process exits.
-Changed targets require fresh inspection.
-If the connection or an installer stops during application, check the per-item results and inspect the target again.
+**Inspect** stages the reviewed selection and returns to the shell without changing its target files.
+**Foreground review** groups proposed effects by target and displays the reported account, host, home, directory, startup root, parser status, and approval deadline.
+**Legacy migration** offers independent Move, Rename, and Comment out choices for recognized old snippets.
+Move changes the directory and Rename changes the basename; selecting both composes one destination.
+Renaming within a wildcard include directory may leave the file active.
+Comment out disables only recognized code and preserves unrelated startup logic.
+Relocation of a mixed file, collisions, links, and cross-filesystem moves are refused.
+The review shows recovery copies under `~/.audatty-snippet-backups/`, outside the supported startup include locations.
+Migration edits invalidate Apply immediately; Inspect again to approve their exact effects.
+**Apply reviewed plan** automatically launches a separate command for that finalized review.
+The review expires after ten minutes and is single-use.
+Changed targets or foreground context require fresh inspection.
+Native syntax validation shows **Not checked** when a safe parser invocation is unavailable, including Zsh with an unknown mandatory system startup hook.
+A confirmed syntax error blocks publication.
+If the connection or an installer stops during application, check confirmed effect results and inspect again; multi-file publication can be partial.
+Closing the wizard revokes pending local sends but cannot recall a command already handed to SSH.
+If tmux filters reports, use an intended foreground prompt with working passthrough or the saved-script fallback.
+
+Commands can remain in shell history with expanded variable values.
+Launch requires Linux foreground identity, `base64`, `sha256sum`, `flock`, and GNU-compatible publication utilities.
+Built-in installation supports `noexec` staging; custom v1 reporting helpers require executable scratch space.
+For a large selection or manual delivery, choose **Save script file…**, close the wizard to restore session input, deliver the file, run `sh /path/to/script` in the desired account, and remove saved copies when finished.
+The saved script retains manual inspection and terminal confirmation; wizard migration choices require wizard Apply.
 Managed settings take effect at the next applicable shell or application startup.
 To remove a managed block, delete its matching `# >>> Audatty … >>>` and `# <<< Audatty … <<<` lines and the contents between them.
-The runner uses private temporary files; a forced process kill can leave private scratch files on the target.
+The runner retains at most four private staged revisions per scratch root for ten minutes; later allocation reclaims expired inactive stages.
+A forced process kill can leave private scratch files until later reclamation.
 Before inspection the runner tests the local file utilities in its scratch directory, including permission preservation and no-clobber publication.
 The current publication implementation uses GNU-compatible `cp`, `stat` and `mv`.
 
