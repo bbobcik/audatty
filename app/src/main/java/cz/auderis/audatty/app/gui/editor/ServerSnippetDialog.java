@@ -65,7 +65,7 @@ public final class ServerSnippetDialog {
         snippets.setRenderer(renderer);
         var form = new JPanel(new MigLayout("insets 14, fillx, hidemode 3", "[][grow,fill][]", ""));
         form.add(plainLabel(target), "span, wrap");
-        form.add(label("Remote shell", shells));
+        form.add(label("Snippet category", shells));
         form.add(shells, "span, wrap");
         form.add(label("Snippet", snippets));
         form.add(snippets, "span, wrap");
@@ -118,7 +118,7 @@ public final class ServerSnippetDialog {
         snippets.removeAllItems();
         work("Reading snippets…", () -> library.list(shell), entries -> {
             showEntries(entries, previous);
-            status.setText(entries.isEmpty() ? "No snippets are available for this shell." : "");
+            status.setText(entries.isEmpty() ? "No snippets are available in this category." : "");
         });
     }
 

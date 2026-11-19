@@ -19,6 +19,27 @@ class ServerSnippetsTest {
     @TempDir Path profile;
 
     @ParameterizedTest
+    @ValueSource(strings = {"none", "variables"})
+    void preparesGenericScriptsForReview(String type) throws Exception {
+        var source = Files.createDirectories(profile.resolve("snippets/generic")).resolve("check.sh");
+        Files.writeString(source, """
+                #~# audatty-snippet: check
+                #~# name: Check interpreter
+                #~# description: Check generic scripts.
+                #~# template-type: %s
+                echo @@{audatty_shell}@@
+                """.formatted(type));
+        var library = new SnippetLibrary(profile);
+        var shell = SnippetShell.valueOf("GENERIC");
+        var entry = library.list(shell).stream().filter(candidate -> candidate.key().id().equals("check"))
+                .findFirst().orElseThrow();
+        var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), dotenv -> dotenv);
+        var draft = ServerSnippets.render(library, library.load(entry.key()), null, context);
+        assertThat(draft).startsWith("command sh -c ").doesNotContain("#~#")
+                .contains(type.equals("none") ? "@@{audatty_shell}@@" : "generic");
+    }
+
+    @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void stripsTheHeaderAndReportsTheOriginalFileLine(boolean variables) throws Exception {
         var source = Files.createDirectories(profile.resolve("snippets/bash")).resolve("check.sh");

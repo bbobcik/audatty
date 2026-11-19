@@ -101,6 +101,12 @@ public final class ServerSnippets {
 
     public static String render(SnippetLibrary library, SnippetLibrary.Template template, String publicKey, Context context)
             throws SnippetFailure {
+        String body = renderBody(library, template, publicKey, context);
+        return template.key().shell().prepareCommand(body);
+    }
+
+    private static String renderBody(SnippetLibrary library, SnippetLibrary.Template template, String publicKey, Context context)
+            throws SnippetFailure {
         if (template.type().equals("none")) return template.body();
         var shell = template.key().shell();
         var values = new HashMap<>(context.resolveVariables().apply(SnippetEnv.load(library.profileDirectory(), template.localFile())));
