@@ -1,5 +1,10 @@
 # Foreground snippet installation implementation plan
 
+The Task 1 PTY experiment failed the original ownership gate.
+The operator chose terminal confirmation and both launch methods in [ADR 0029](../../../doc/adr/0029-foreground-snippet-installation.md).
+Build the observer and operator-started runner in place of the framed GUI-to-PTY transport in Tasks 1, 4 and 7.
+Keep content pinning, target revalidation, private progress, per-item results and disposable acceptance coverage.
+
 > Use `superpowers:executing-plans` for native execution in the current checkout.
 > Track the steps below and review the evidence after each task.
 

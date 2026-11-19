@@ -1,6 +1,9 @@
 # Install server snippets in the foreground account
 
 Approved on 2026-11-19.
+The subsequent operator-confirmation and launch-method decisions in [ADR 0029](../../../doc/adr/0029-foreground-snippet-installation.md) supersede the original GUI Apply, retained Back and client-to-PTY frame design below.
+The wizard prepares a selection as a reviewed command or local script, the operator starts it at the intended prompt, and the foreground process requests approval after inspection.
+Back prepares a fresh run.
 The accepted walkthrough uses an SSH connection opened as `operator`, a foreground shell running as `svc-app`, an editable file destination, and one installer that updates a managed Readline block.
 
 ## Intent and scope

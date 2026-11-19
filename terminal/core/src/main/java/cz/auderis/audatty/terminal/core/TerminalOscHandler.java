@@ -68,6 +68,11 @@ final class TerminalOscHandler {
                 if (event != null) semanticEventListener.onTerminalSemanticEvent(event);
                 yield true;
             }
+            case SnippetInstallSignal.OSC -> {
+                var report = SnippetInstallSignal.parse(value, payloadBytes);
+                if (report != null) semanticEventListener.onSnippetInstallSignal(report);
+                yield true;
+            }
             default -> false;
         };
     }
