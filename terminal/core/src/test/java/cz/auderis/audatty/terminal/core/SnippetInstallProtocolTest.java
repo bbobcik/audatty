@@ -11,6 +11,15 @@ class SnippetInstallProtocolTest {
     private static final String PREFIX = "audatty-install;1;1234567890abcdef1234567890abcdef;1;1;";
 
     @ParameterizedTest
+    @ValueSource(strings = {"manifest-chunk;0;6162", "inspection-end;1;1;2;1234567890;aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"})
+    void acceptsStagedInspectionReports(String payload) {
+        var signal = SnippetInstallSignal.parse("audatty-install;2;1234567890abcdef1234567890abcdef;2;inspect;1;0;" + payload, 200);
+        assertThat(signal).isNotNull();
+        assertThat(signal.version()).isEqualTo(2);
+        assertThat(signal.phase()).isEqualTo("inspect");
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"\007", "\033\\"})
     void decodesFragmentedReportsOnlyOnPrivateListener(String end) {
         var reports = new ArrayList<SnippetInstallSignal>();
