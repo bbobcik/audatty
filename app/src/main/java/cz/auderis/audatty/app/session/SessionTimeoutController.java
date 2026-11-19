@@ -77,7 +77,8 @@ final class SessionTimeoutController {
     private boolean canRequestShellHold() {
         var protection = currentProtection();
         return !closed.getAsBoolean() && connected.getAsBoolean() && protection != null
-                && !protection.holding() && !clipboardRequests.approvalPending() && !commands.hasUnsettledCommand();
+                && !currentAttempt.get().input.operatorOnly() && !protection.holding()
+                && !clipboardRequests.approvalPending() && !commands.hasUnsettledCommand();
     }
 
     long armedTmuxPanes() {

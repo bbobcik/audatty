@@ -184,7 +184,9 @@ final class SessionInputDispatch {
         if (attempt == null || attempt.handle == null || attempt.terminalSignalled() || attempt.timeoutProtection.holding()) {
             return false;
         }
-        if (!attempt.input.writeWithDisposition(attempt.handle, bytes, permitted, entering, completed)) {
+        boolean operatorInput = packetKind == RawCommunicationPacketKind.OUTGOING_KEYBOARD
+                || packetKind == RawCommunicationPacketKind.OUTGOING_MOUSE;
+        if (!attempt.input.writeWithDisposition(attempt.handle, bytes, permitted, entering, completed, operatorInput)) {
             long now = monotonicNanos.getAsLong();
             if (!attempt.inputRejectionReported || now - attempt.inputRejectionReportedAt >= TimeUnit.SECONDS.toNanos(5)) {
                 attempt.inputRejectionReported = true;

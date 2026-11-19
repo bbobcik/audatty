@@ -177,6 +177,7 @@ final class ShellTimeoutProtection {
     }
 
     private void armTmuxPrompt(ShellTimeoutSignal signal) {
+        if (attempt.input.operatorOnly()) return;
         var policy = settings();
         if (!policy.protectDetachedTmux() || !ShellTimeout.matchesAction(signal, policy) || !shellTimeout.mayArm(signal)
                 || !signal.tmuxServer().matches("tmux-[0-9]{1,10}") || attempt.handle == null || attempt.verifiedBinding.isEmpty()) return;
@@ -184,7 +185,7 @@ final class ShellTimeoutProtection {
         if (fixed == 0 && signal.seconds() <= 0) return;
         var request = SshTmuxTimeout.arm(tmuxGeneration, tmuxPrompt(signal), fixed, policy.holdSeconds(), policy.action());
         tmuxControlUsed = true;
-        if (!tmuxTimeout.submit(attempt.handle, request, () -> desktop.current(attempt), reply -> {
+        if (!tmuxTimeout.submit(attempt.handle, request, () -> desktop.current(attempt) && !attempt.input.operatorOnly(), reply -> {
             if (!policy.equals(settings())) return;
             if (reply.status() == SshTmuxTimeout.Status.ARMED) {
                 shellTimeout.markArmed(signal);
@@ -196,6 +197,7 @@ final class ShellTimeoutProtection {
     }
 
     private void acknowledgeTmuxPane() {
+        if (attempt.input.operatorOnly()) return;
         long time = desktop.nanoTime();
         if (!settings().protectDetachedTmux() || attempt.handle == null || attempt.verifiedBinding.isEmpty()
                 || warning().isEmpty() || holding() || tmuxAcknowledgementPending
@@ -273,6 +275,26 @@ final class ShellTimeoutProtection {
             }
             continuations.forEach(Runnable::run);
         });
+    }
+
+    void suspendForInstallation(java.util.function.Consumer<Boolean> ready) {
+        if (cancellationContinuations != null) {
+            cancellationContinuations.add(() -> suspendForInstallation(ready));
+        } else if (!tmuxControlUsed) {
+            ready.accept(true);
+        } else {
+            var generation = tmuxGeneration;
+            tmuxTimeout.cancel(attempt.handle, generation, reply -> {
+                boolean confirmed = reply.status() == SshTmuxTimeout.Status.CANCELLED;
+                if (confirmed && generation.equals(tmuxGeneration)) {
+                    tmuxGeneration = newTmuxGeneration();
+                    tmuxControlUsed = false;
+                    tmuxAcknowledgementPending = false;
+                    shellTimeout.clearArmedPanes();
+                }
+                ready.accept(confirmed);
+            });
+        }
     }
 
     private int fixedTimeoutSeconds() {

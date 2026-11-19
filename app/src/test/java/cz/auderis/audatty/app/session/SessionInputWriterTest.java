@@ -15,6 +15,30 @@ import java.util.concurrent.atomic.AtomicReference;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionInputWriterTest {
+    @Test
+    void operatorLeaseRejectsOtherWritersAndCannotBeReleasedByAnEarlierOwner() throws Exception {
+        var session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) {}
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        try (var writer = new SessionInputWriter(4, (handle, failure) -> {})) {
+            var release = writer.restrictToOperator();
+            assertThat(release).isNotNull();
+            assertThat(writer.write(session, new byte[]{42})).isFalse();
+            var disposition = new java.util.concurrent.CompletableFuture<CommandReceipt.WriteDisposition>();
+            assertThat(writer.writeWithDisposition(session, new byte[]{42}, () -> true, () -> {}, disposition::complete, true)).isTrue();
+            assertThat(disposition.get(2, TimeUnit.SECONDS)).isEqualTo(CommandReceipt.WriteDisposition.SENT);
+            release.run();
+            var next = writer.restrictToOperator();
+            assertThat(next).isNotNull();
+            release.run();
+            assertThat(writer.write(session, new byte[]{42})).isFalse();
+            next.run();
+            assertThat(writer.write(session, new byte[]{42})).isTrue();
+        }
+    }
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void distinguishesSkippedInputFromAnIoFailure(boolean admitted) throws Exception {

@@ -43,6 +43,20 @@ final class SessionInputWriter implements AutoCloseable {
     private final AtomicBoolean closed = new AtomicBoolean();
     private int reservedBytes;
     private int reservedCount;
+    private volatile Object operatorLease;
+
+    boolean operatorOnly() { return operatorLease != null; }
+
+    synchronized Runnable restrictToOperator() {
+        if (closed.get() || reservedCount != 0 || operatorLease != null) return null;
+        Object key = new Object();
+        operatorLease = key;
+        return () -> releaseOperator(key);
+    }
+
+    private synchronized void releaseOperator(Object key) {
+        if (operatorLease == key) operatorLease = null;
+    }
 
     SessionInputWriter(int capacity, BiConsumer<SshShellSession, IOException> failureHandler) {
         this.failureHandler = failureHandler;
@@ -80,8 +94,16 @@ final class SessionInputWriter implements AutoCloseable {
 
     boolean writeWithDisposition(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
                                  Runnable entering, java.util.function.Consumer<WriteDisposition> completed) {
-        if (!reserve(bytes.length)) {
-            return false;
+        return writeWithDisposition(session, bytes, permitted, entering, completed, false);
+    }
+
+    boolean writeWithDisposition(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
+                                 Runnable entering, java.util.function.Consumer<WriteDisposition> completed,
+                                 boolean operatorInput) {
+        final Object lease;
+        synchronized (this) {
+            lease = operatorLease;
+            if ((lease != null && !operatorInput) || !reserve(bytes.length)) return false;
         }
         final byte[] copy;
         try {
@@ -94,7 +116,7 @@ final class SessionInputWriter implements AutoCloseable {
             WriteDisposition disposition = WriteDisposition.NOT_SENT;
             try {
                 if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED
-                        && permitted.getAsBoolean()) {
+                        && permitted.getAsBoolean() && operatorLease == lease) {
                     entering.run();
                     disposition = WriteDisposition.OUTCOME_UNKNOWN;
                     session.write(copy);

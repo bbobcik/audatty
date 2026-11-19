@@ -300,6 +300,27 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         communication.end();
     }
 
+    /** Pin the report listener and admit only operator input while the prepared selection is in use. */
+    public Runnable observeSnippetInstallation(BooleanSupplier current,
+            Consumer<cz.auderis.audatty.terminal.core.SnippetInstallSignal> listener, Consumer<Boolean> ready) {
+        var attempt = currentAttempt;
+        if (attempt == null || !current.getAsBoolean() || attempt.timeoutProtection.holding()
+                || commands.hasUnsettledCommand() || clipboardRequests.approvalPending()) return null;
+        var release = attempt.input.restrictToOperator();
+        if (release == null) return null;
+        communication.end();
+        communication.markSensitive(attempt);
+        evidenceTerminalSensitive = true;
+        var remove = terminalPanel.observeSnippetInstallation(signal -> {
+            if (current.getAsBoolean() && attempt == currentAttempt) listener.accept(signal);
+        });
+        var observing = new java.util.concurrent.atomic.AtomicBoolean(true);
+        attempt.timeoutProtection.suspendForInstallation(ok -> SwingUtilities.invokeLater(() -> {
+            if (observing.get()) ready.accept(ok && current.getAsBoolean());
+        }));
+        return () -> { observing.set(false); remove.run(); release.run(); };
+    }
+
     public boolean isRawCaptureActive() {
         return communication.active();
     }
