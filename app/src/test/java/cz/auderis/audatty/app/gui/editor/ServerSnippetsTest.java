@@ -63,7 +63,7 @@ class ServerSnippetsTest {
     void rendersTheCopiedFishPublicKeyWithItsSupportFile() throws Exception {
         var library = new SnippetLibrary(profile);
         var key = new SnippetLibrary.Key(SnippetShell.FISH, "public-key");
-        library.export(key);
+        assertThat(library.exportBuiltIns().failures()).isEmpty();
         var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), dotenv -> dotenv);
         var script = ServerSnippets.render(library, library.load(key), "ssh-ed25519 AAAAFixture apostrophe's", context);
         assertThat(script).startsWith("command sh -c '(").contains("authorized_keys", "AAAAFixture")

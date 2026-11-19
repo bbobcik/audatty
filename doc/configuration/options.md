@@ -657,7 +657,7 @@ Private key paths and startup command contents are hidden in the explanation.
 
 - Open **Session → Shell and Input → Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
 - Audatty first looks for a matching file in `$AUDATTY_DIR/snippets/bash` (`.sh`), `snippets/zsh` (`.zsh`), or `snippets/fish` (`.fish`), then uses the built-in version when the local file is absent.
-- **Copy Built-in to Local** copies the selected template and any helpers while preserving existing files.
+- **Copy Built-in to Local** copies every bundled template and helper for Bash, Zsh, and fish and skips existing destinations.
 - Edit the local source and choose **Refresh** to see the change.
 - The Command Editor keeps the reviewed snippet bound to the original SSH connection attempt.
 - **Install SSH Public Key** accepts an OpenSSH `.pub` file and adds the key to the connected account's `authorized_keys`.

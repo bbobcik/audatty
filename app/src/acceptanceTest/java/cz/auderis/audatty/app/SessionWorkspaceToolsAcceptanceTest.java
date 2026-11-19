@@ -501,6 +501,45 @@ class SessionWorkspaceToolsAcceptanceTest {
     }
 
     @Test
+    void copiesTheWholeBuiltInLibraryFromACustomSnippet() throws Exception {
+        var snippets = home.resolve(".audatty/snippets");
+        var bash = Files.createDirectories(snippets.resolve("bash"));
+        var zsh = Files.createDirectories(snippets.resolve("zsh"));
+        var original = Files.writeString(zsh.resolve("color-prompt.zsh"), "# existing user file\n");
+        Files.writeString(bash.resolve("local-check.sh"), """
+                #~# audatty-snippet: local-check
+                #~# name: Local check
+                #~# description: User-defined snippet.
+                printf 'local\n'
+                """);
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
+            var picker = dialog("Target Server Snippets");
+            var choices = selectSnippet(picker, "local-check");
+            var copy = button(picker, "Copy Built-in to Local");
+            assertThat(edt(copy::isEnabled)).isTrue();
+            click(picker, "Copy Built-in to Local");
+            await(() -> snippetStatusContains(picker, "Copied 22 · Skipped 1 existing files"));
+            assertThat(edt(choices::getSelectedItem)).hasToString("Local check");
+            assertThat(Files.readString(original)).isEqualTo("# existing user file\n");
+            assertThat(snippets.resolve("bash/timeout.sh")).isRegularFile();
+            assertThat(snippets.resolve("zsh/shell-integration.d/integration-cwd.sh")).isRegularFile();
+            assertThat(snippets.resolve("fish/public-key.d/public-key.sh")).isRegularFile();
+            click(picker, "Copy Built-in to Local");
+            await(() -> snippetStatusContains(picker, "Copied 0 · Skipped 23 existing files"));
+            assertThat(writes).isEmpty();
+            click(picker, "Cancel");
+        }
+    }
+
+    private static boolean snippetStatusContains(JDialog picker, String text) {
+        return children(picker).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                .anyMatch(area -> area.getText().contains(text));
+    }
+
+    @Test
     void showsAndLogsInvalidDotenvWithoutItsContent() throws Exception {
         var directory = Files.createDirectories(home.resolve(".audatty/snippets/bash"));
         Files.writeString(directory.resolve("local-check.sh"), """
@@ -685,7 +724,7 @@ class SessionWorkspaceToolsAcceptanceTest {
                 .filter(dialog -> dialog.isShowing() && title.equals(dialog.getTitle())).findFirst().orElse(null);
     }
 
-    private static void selectSnippet(JDialog picker, String id) throws InterruptedException {
+    private static JComboBox<?> selectSnippet(JDialog picker, String id) throws InterruptedException {
         var combo = edt(() -> children(picker).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
                 .filter(box -> box.getItemCount() == 0 || box.getItemAt(0) instanceof SnippetLibrary.Entry)
                 .findFirst().orElseThrow());
@@ -701,6 +740,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             throw new AssertionError("Snippet is missing: " + id);
         });
         await(() -> button(picker, "Review Snippet").isEnabled());
+        return combo;
     }
 
     private static <T> T field(Component root, Class<T> type) {

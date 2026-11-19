@@ -14,12 +14,14 @@ import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
+import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 import javax.swing.SwingWorker;
 import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutionException;
@@ -40,7 +42,7 @@ public final class ServerSnippetDialog {
     private final JComboBox<SnippetShell> shells = new JComboBox<>(SnippetShell.values());
     private final JTextArea description = textArea(3);
     private final JLabel source = plainLabel("");
-    private final JTextArea status = textArea(2);
+    private final JTextArea status = textArea(4);
     private final JButton review = new JButton("Review Snippet");
     private final JButton export = new JButton("Copy Built-in to Local");
     private final JButton refresh = new JButton("Refresh");
@@ -71,7 +73,8 @@ public final class ServerSnippetDialog {
         form.add(description, "span, wmin 480, wrap");
         form.add(keyLabel, "span 2, wmin 0");
         form.add(chooseKey, "wrap");
-        form.add(status, "span, wmin 0, wrap");
+        form.add(new JScrollPane(status, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER),
+                "span, wmin 0, wrap");
         var actions = new JPanel(new MigLayout("insets 0", "[][]push[][]", ""));
         var cancel = new JButton("Cancel");
         actions.add(refresh);
@@ -114,15 +117,20 @@ public final class ServerSnippetDialog {
         String previous = selectedId;
         snippets.removeAllItems();
         work("Reading snippets…", () -> library.list(shell), entries -> {
-            SnippetLibrary.Entry preferred = null;
-            for (var entry : entries) {
-                snippets.addItem(entry);
-                if (entry.issue() != null) report.accept(entry.issue());
-                if (entry.key() != null && entry.key().id().equals(previous)) preferred = entry;
-            }
-            if (preferred != null) snippets.setSelectedItem(preferred);
+            showEntries(entries, previous);
             status.setText(entries.isEmpty() ? "No snippets are available for this shell." : "");
         });
+    }
+
+    private void showEntries(List<SnippetLibrary.Entry> entries, String preferredId) {
+        snippets.removeAllItems();
+        SnippetLibrary.Entry preferred = null;
+        for (var entry : entries) {
+            snippets.addItem(entry);
+            if (entry.issue() != null) report.accept(entry.issue());
+            if (entry.key() != null && entry.key().id().equals(preferredId)) preferred = entry;
+        }
+        if (preferred != null) snippets.setSelectedItem(preferred);
     }
 
     private void update() {
@@ -140,7 +148,7 @@ public final class ServerSnippetDialog {
         shells.setEnabled(!busy);
         snippets.setEnabled(!busy);
         refresh.setEnabled(!busy);
-        export.setEnabled(!busy && entry != null && entry.hasBuiltIn());
+        export.setEnabled(!busy);
         chooseKey.setEnabled(!busy);
         review.setEnabled(!busy && valid && (!requiresKey || keyFile != null));
     }
@@ -156,26 +164,36 @@ public final class ServerSnippetDialog {
     }
 
     private void export() {
-        var entry = selected();
-        if (entry == null || !entry.hasBuiltIn()) return;
+        var shell = (SnippetShell) shells.getSelectedItem();
+        String previous = selectedId;
         work("Copying built-in files…", () -> {
-            var result = library.export(entry.key());
-            return new CopyResult(result, library.list(entry.key().shell()));
+            var result = library.exportBuiltIns();
+            try {
+                return new CopyResult(result, library.list(shell), null);
+            } catch (SnippetFailure failure) {
+                return new CopyResult(result, List.of(), failure);
+            }
         }, saved -> {
-            snippets.removeAllItems();
-            for (var item : saved.entries()) {
-                snippets.addItem(item);
-                if (item.issue() != null) report.accept(item.issue());
+            showEntries(saved.entries(), previous);
+            var result = saved.result();
+            var message = new StringBuilder("Local snippets: ").append(result.directory())
+                    .append("\nCopied ").append(result.copied().size())
+                    .append(" · Skipped ").append(result.skipped().size()).append(" existing files");
+            if (!result.failures().isEmpty()) {
+                result.failures().forEach(report);
+                message.append("\nCopy problems (").append(result.failures().size()).append(") · ")
+                        .append(result.failures().getFirst().getMessage());
             }
-            for (int i = 0; i < snippets.getItemCount(); i++) {
-                if (entry.key().equals(snippets.getItemAt(i).key())) snippets.setSelectedIndex(i);
+            if (saved.refreshFailure() != null) {
+                report.accept(saved.refreshFailure());
+                message.append("\n").append(saved.refreshFailure().getMessage());
             }
-            status.setText("Local source: " + saved.result().localFile() + "\nCopied " + saved.result().copied().size()
-                    + " · Preserved " + saved.result().skipped().size() + " existing files");
+            status.setText(message.toString());
+            status.setCaretPosition(0);
         });
     }
 
-    private record CopyResult(SnippetLibrary.ExportResult result, java.util.List<SnippetLibrary.Entry> entries) {}
+    private record CopyResult(SnippetLibrary.ExportResult result, List<SnippetLibrary.Entry> entries, SnippetFailure refreshFailure) {}
 
     private void review() {
         var entry = selected();

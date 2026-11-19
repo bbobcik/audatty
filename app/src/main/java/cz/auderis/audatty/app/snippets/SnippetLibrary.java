@@ -5,7 +5,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
+import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
+import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -33,7 +36,7 @@ public final class SnippetLibrary {
     }
 
     public record Entry(Key key, String name, String description, String type, Source source, Path localFile,
-                        boolean hasBuiltIn, SnippetFailure issue) {
+                        SnippetFailure issue) {
         @Override public String toString() { return name; }
     }
 
@@ -50,8 +53,12 @@ public final class SnippetLibrary {
         }
     }
 
-    public record ExportResult(Path localFile, List<Path> copied, List<Path> skipped) {
-        public ExportResult { copied = List.copyOf(copied); skipped = List.copyOf(skipped); }
+    public record ExportResult(Path directory, List<Path> copied, List<Path> skipped, List<SnippetFailure> failures) {
+        public ExportResult {
+            copied = List.copyOf(copied);
+            skipped = List.copyOf(skipped);
+            failures = List.copyOf(failures);
+        }
     }
 
     private record Packaged(String file, String type, List<String> assets) {}
@@ -81,7 +88,7 @@ public final class SnippetLibrary {
                         if (name.endsWith(shell.extension())) {
                             String id = name.substring(0, name.length() - shell.extension().length());
                             if (validId(id)) keys.add(new Key(shell, id));
-                            else invalidNames.add(new Entry(null, "Invalid local filename", "", "", Source.LOCAL, path, false,
+                            else invalidNames.add(new Entry(null, "Invalid local filename", "", "", Source.LOCAL, path,
                                     new SnippetFailure("INVALID_SNIPPET_FILENAME", path, 0, "Rename the file to a portable lowercase snippet ID.")));
                         }
                     });
@@ -99,9 +106,9 @@ public final class SnippetLibrary {
             try {
                 var template = load(key, packaged);
                 entries.add(new Entry(key, template.name(), template.description(), template.type(),
-                        template.localFile() == null ? Source.BUILT_IN : Source.LOCAL, template.localFile(), packaged != null, null));
+                        template.localFile() == null ? Source.BUILT_IN : Source.LOCAL, template.localFile(), null));
             } catch (SnippetFailure issue) {
-                entries.add(new Entry(key, key.id(), "", "", Source.LOCAL, local, packaged != null, issue));
+                entries.add(new Entry(key, key.id(), "", "", Source.LOCAL, local, issue));
             }
         }
         entries.addAll(invalidNames);
@@ -160,68 +167,106 @@ public final class SnippetLibrary {
                 metadata.preambleLines(), metadata.headerLines());
     }
 
-    public ExportResult export(Key key) throws SnippetFailure {
-        var packaged = requireBuiltIn(key);
-        Path file = localFile(key);
-        Path destination = file.getParent();
+    public ExportResult exportBuiltIns() throws SnippetFailure {
+        var index = packagedIndex();
+        ensureDirectory(profileDirectory, root);
         var copied = new ArrayList<Path>();
         var skipped = new ArrayList<Path>();
+        var failures = new ArrayList<SnippetFailure>();
+        for (var entry : index.entrySet()) {
+            var key = entry.getKey();
+            var packaged = entry.getValue();
+            var file = localFile(key);
+            try {
+                ensureDirectory(root, file.getParent());
+                int previousFailures = failures.size();
+                if (!packaged.assets().isEmpty()) {
+                    var assets = assetDirectory(key);
+                    ensureDirectory(root, assets);
+                    for (String asset : packaged.assets()) {
+                        try {
+                            copyNew(assets.resolve(asset), asset, copied, skipped);
+                        } catch (SnippetFailure failure) {
+                            failures.add(failure);
+                        }
+                    }
+                }
+                if (failures.size() == previousFailures) copyNew(file, packaged.file(), copied, skipped);
+            } catch (SnippetFailure failure) {
+                failures.add(failure);
+            }
+        }
+        return new ExportResult(root, copied, skipped, failures);
+    }
+
+    private static void ensureDirectory(Path parent, Path directory) throws SnippetFailure {
         try {
-            ensureDirectory(profileDirectory, root);
-            ensureDirectory(root, destination);
-            if (!packaged.assets().isEmpty()) ensureDirectory(root, assetDirectory(key));
-            for (String asset : packaged.assets()) {
-                copyNew(assetDirectory(key).resolve(asset), resource(asset), copied, skipped);
+            try {
+                Files.createDirectory(directory);
+            } catch (FileAlreadyExistsException existing) {
+                if (!Files.isDirectory(directory)) throw existing;
             }
-            copyNew(file, resource(packaged.file()), copied, skipped);
-            if (skipped.contains(file)) {
-                readTemplate(key, packaged, SnippetSourceFiles.read(root, file), file);
-            }
-        } catch (SnippetFailure failure) {
-            throw failure;
+            SnippetSourceFiles.within(parent, directory);
         } catch (IOException | SecurityException failure) {
-            throw new SnippetFailure("SNIPPET_EXPORT_FAILED", destination, 0,
-                    "Check the destination directory and permissions, then copy again to fill in missing files.");
+            throw new SnippetFailure("SNIPPET_EXPORT_FAILED", directory, 0,
+                    "Check that this is a writable directory inside the Audatty profile, then copy again.");
         }
-        return new ExportResult(file, copied, skipped);
     }
 
-    private static void ensureDirectory(Path parent, Path directory) throws IOException {
-        try {
-            Files.createDirectory(directory);
-        } catch (FileAlreadyExistsException existing) {
-            if (!Files.isDirectory(directory)) throw existing;
-        }
-        SnippetSourceFiles.within(parent, directory);
-    }
-
-    private void copyNew(Path target, String text, List<Path> copied, List<Path> skipped) throws SnippetFailure {
+    private void copyNew(Path target, String bundledFile, List<Path> copied, List<Path> skipped) throws SnippetFailure {
         try {
             var directory = SnippetSourceFiles.within(root, target.getParent());
             var output = directory.resolve(target.getFileName());
-            if (SnippetSourceFiles.present(output)) {
-                preserve(target, skipped);
-                return;
-            }
-            var staged = Files.createTempFile(directory, ".audatty-copy-", ".tmp");
-            try {
-                Files.writeString(staged, text, StandardCharsets.UTF_8);
-                Files.createLink(output, staged);
+            if (SnippetSourceFiles.present(output) || !writeNew(output, resource(bundledFile).getBytes(StandardCharsets.UTF_8))) {
+                skipped.add(target);
+            } else {
                 copied.add(target);
-            } catch (FileAlreadyExistsException existing) {
-                preserve(target, skipped);
-            } finally {
-                Files.deleteIfExists(staged);
             }
-        } catch (IOException | SecurityException | UnsupportedOperationException failure) {
+        } catch (SnippetFailure failure) {
+            throw failure;
+        } catch (IncompleteCopy failure) {
             throw new SnippetFailure("SNIPPET_EXPORT_FAILED", target, 0,
-                    "Check that the destination is writable, supports hard links, and has no unusable file. Then copy again.");
+                    "Check the destination for an incomplete copy and move it aside if present. Then copy again.");
+        } catch (IOException | SecurityException failure) {
+            throw new SnippetFailure("SNIPPET_EXPORT_FAILED", target, 0,
+                    "Check the destination path, permissions and free space, then copy again.");
         }
     }
 
-    private void preserve(Path target, List<Path> skipped) throws IOException {
-        SnippetSourceFiles.read(root, target);
-        skipped.add(target);
+    private static boolean writeNew(Path output, byte[] bytes) throws IOException {
+        java.io.OutputStream stream;
+        try {
+            stream = Files.newOutputStream(output, StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE);
+        } catch (FileAlreadyExistsException existing) {
+            return false;
+        }
+        Object created = fileKey(output);
+        try (stream) {
+            stream.write(bytes);
+        } catch (IOException | SecurityException interrupted) {
+            if (created != null && created.equals(fileKey(output))) {
+                try {
+                    Files.deleteIfExists(output);
+                } catch (IOException | SecurityException cleanupFailed) {
+                    throw new IncompleteCopy();
+                }
+                throw interrupted;
+            }
+            throw new IncompleteCopy();
+        }
+        return true;
+    }
+
+    private static Object fileKey(Path file) {
+        try {
+            return Files.readAttributes(file, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS).fileKey();
+        } catch (IOException | SecurityException | UnsupportedOperationException unavailable) {
+            return null;
+        }
+    }
+
+    private static final class IncompleteCopy extends IOException {
+        private static final long serialVersionUID = 1L;
     }
 
     private Path localFile(Key key) { return root.resolve(key.shell().directory()).resolve(key.id() + key.shell().extension()); }

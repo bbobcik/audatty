@@ -1,7 +1,9 @@
 package cz.auderis.audatty.app.snippets;
 
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -37,22 +39,60 @@ class SnippetLibraryTest {
     void exportsTemplateAndHelpersWithoutClobbering() throws Exception {
         var key = new SnippetLibrary.Key(SnippetShell.FISH, "public-key");
         var library = new SnippetLibrary(profile);
-        var file = library.export(key).localFile();
+        var result = library.exportBuiltIns();
+        var file = profile.resolve("snippets/fish/public-key.fish");
+        assertThat(result.copied()).hasSize(23).contains(file, profile.resolve("snippets/bash/timeout.sh"),
+                profile.resolve("snippets/zsh/shell-integration.d/integration-cwd.sh"),
+                profile.resolve("snippets/bash/tmux-timeout.d/tmux-timeout.py"));
+        assertThat(result.skipped()).isEmpty();
+        assertThat(result.failures()).isEmpty();
         assertThat(Files.readString(file)).contains("#~# audatty-snippet: public-key");
         var helper = file.resolveSibling("public-key.d/public-key.sh");
         assertThat(Files.readString(helper)).contains("@@PUBLIC_KEY@@");
         Files.writeString(helper, "# Local helper\n");
-        assertThat(library.export(key).skipped()).contains(helper, file);
+        var repeated = library.exportBuiltIns();
+        assertThat(repeated.skipped()).containsExactlyElementsOf(result.copied());
+        assertThat(repeated.copied()).isEmpty();
+        assertThat(repeated.failures()).isEmpty();
         assertThat(library.load(key).assets()).containsEntry("public-key.sh", "# Local helper\n");
     }
 
     @Test
-    void leavesMainAbsentWhenTheExistingHelperIsUnusable() throws Exception {
-        var library = new SnippetLibrary(profile);
-        var key = new SnippetLibrary.Key(SnippetShell.FISH, "public-key");
-        Files.createDirectories(profile.resolve("snippets/fish/public-key.d/public-key.sh"));
-        assertThatThrownBy(() -> library.export(key)).isInstanceOf(SnippetFailure.class).hasMessageContaining("public-key.sh");
-        assertThat(profile.resolve("snippets/fish/public-key.fish")).doesNotExist();
+    void skipsExistingDestinationsAndContinuesPastABlockedSubdirectory() throws Exception {
+        var fish = Files.createDirectories(profile.resolve("snippets/fish"));
+        var malformedOverride = fish.resolve("color-prompt.fish");
+        byte[] original = {(byte) 0xff, (byte) 0xfe, 0};
+        Files.write(malformedOverride, original);
+        var blockedDirectory = Files.writeString(fish.resolve("public-key.d"), "operator file");
+        var existingHelper = Files.createDirectories(fish.resolve("sudo-askpass.d/sudo-body.sh"));
+
+        var result = new SnippetLibrary(profile).exportBuiltIns();
+
+        assertThat(result.skipped()).contains(malformedOverride, existingHelper);
+        assertThat(result.failures()).singleElement().satisfies(issue ->
+                assertThat(issue.getMessage()).contains("public-key.d"));
+        assertThat(Files.readAllBytes(malformedOverride)).isEqualTo(original);
+        assertThat(Files.readString(blockedDirectory)).isEqualTo("operator file");
+        assertThat(existingHelper).isDirectory();
+        assertThat(fish.resolve("public-key.fish")).doesNotExist();
+        assertThat(fish.resolve("sudo-askpass.fish")).isRegularFile();
+        assertThat(profile.resolve("snippets/zsh/public-key.zsh")).isRegularFile();
+    }
+
+    @Test
+    void exportsOnAFileSystemWithoutHardLinks() throws Exception {
+        try (var archive = FileSystems.newFileSystem(profile.resolve("profile.zip"), Map.of("create", "true"))) {
+            var archiveProfile = Files.createDirectory(archive.getPath("/profile"));
+            var library = new SnippetLibrary(archiveProfile);
+            var result = library.exportBuiltIns();
+            assertThat(result.copied()).hasSize(23);
+            assertThat(result.failures()).isEmpty();
+            var timeout = archiveProfile.resolve("snippets/bash/timeout.sh");
+            assertThatThrownBy(() -> Files.createLink(archiveProfile.resolve("link"), timeout))
+                    .isInstanceOf(UnsupportedOperationException.class);
+            assertThat(Files.readString(timeout))
+                    .contains("#~# audatty-snippet: timeout", "@@HOLD_SECONDS@@");
+        }
     }
 
     @ParameterizedTest
@@ -84,11 +124,17 @@ class SnippetLibraryTest {
         var original = Files.readAllBytes(local);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var start = new CountDownLatch(1);
-            var first = pool.submit(() -> { start.await(); return library.export(key); });
-            var second = pool.submit(() -> { start.await(); return library.export(key); });
+            var first = pool.submit(() -> { start.await(); return library.exportBuiltIns(); });
+            var second = pool.submit(() -> { start.await(); return new SnippetLibrary(profile).exportBuiltIns(); });
             start.countDown();
-            assertThat(first.get(5, TimeUnit.SECONDS).skipped()).contains(local);
-            assertThat(second.get(5, TimeUnit.SECONDS).skipped()).contains(local);
+            var firstResult = first.get(5, TimeUnit.SECONDS);
+            var secondResult = second.get(5, TimeUnit.SECONDS);
+            assertThat(firstResult.skipped()).contains(local);
+            assertThat(secondResult.skipped()).contains(local);
+            assertThat(firstResult.failures()).isEmpty();
+            assertThat(secondResult.failures()).isEmpty();
+            assertThat(firstResult.copied()).doesNotContainAnyElementsOf(secondResult.copied());
+            assertThat(firstResult.copied().size() + secondResult.copied().size()).isEqualTo(22);
             assertThat(Files.readAllBytes(local)).isEqualTo(original);
             assertThat(library.load(key).assets().get("public-key.sh")).contains("@@PUBLIC_KEY@@");
         }

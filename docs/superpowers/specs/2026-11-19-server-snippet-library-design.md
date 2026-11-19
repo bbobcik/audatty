@@ -70,12 +70,13 @@ To use a different session or a reconnected session, open its snippet picker and
 
 In the existing connected-session picker, show the effective source as **Local** or **Built-in** and display the local path where applicable.
 Reopen the picker or use **Refresh** to see external edits.
-**Copy Built-in to Local** exports the selected shell's source template, including metadata and placeholders, plus any required supporting files.
+**Copy Built-in to Local** exports every bundled Bash, Zsh, and fish template, including metadata and placeholders, plus their supporting files.
 Write the editable UTF-8 source with LF line endings.
-Preserve each existing destination and report whether it was skipped or is unusable.
-Use exclusive creation or a tested no-overwrite publication operation, including when the destination appears during export.
-Publish a new main template after its required assets are usable so a partial export can be retried safely.
-After export, show the saved path and refresh the picker.
+Skip existing destinations without opening or replacing them.
+Use ordinary exclusive file creation so an existing destination is preserved even when it appears during export.
+Copy required assets before their main template and report a failure if a required asset cannot be copied.
+Continue copying files for the other variants after an individual copy failure.
+After export, show the library path and counts for copied and skipped files, report any problems, and refresh the picker.
 The user can edit the copied sources in any editor, including Audatty's existing Snippet Editor.
 
 Built-in renderers declare their required helper assets by fixed name.

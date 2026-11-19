@@ -13,10 +13,10 @@ Start the ID with a lowercase ASCII letter and use lowercase letters, digits, an
 Audatty loads a local source before the matching built-in source.
 The picker reports an invalid local source with its location so it can be repaired or moved.
 
-**Copy Built-in to Local** exports the selected source with its metadata and any helper files.
+**Copy Built-in to Local** exports every bundled Bash, Zsh, and fish template with its metadata and helper files.
 Helpers live in the sibling `<id>.d` directory and keep their fixed filenames.
-Copying preserves existing files.
-Audatty uses a hard link within the destination directory to publish each completed file without replacing an existing file.
+The copy skips existing files and reports how many files were copied or skipped.
+Run it again to fill in missing files.
 Choose **Refresh** to load external changes.
 
 ```bash
