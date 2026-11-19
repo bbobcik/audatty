@@ -16,6 +16,34 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionInputWriterTest {
     @Test
+    void snippetLeaseRejectsAllCompetingInputAndRevokesQueuedAction() throws Exception {
+        var writes = new java.util.concurrent.atomic.AtomicInteger();
+        var ready = new CountDownLatch(1);
+        var proceed = new CountDownLatch(1);
+        var session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) { writes.incrementAndGet(); }
+            public void resize(TerminalSize size) { ready.countDown(); try { proceed.await(); } catch (InterruptedException e) { Thread.currentThread().interrupt(); } }
+            public void close() {}
+        };
+        try (var writer = new SessionInputWriter(4, (s, e) -> {})) {
+            var lease = writer.beginSnippetLease();
+            assertThat(lease).isNotNull();
+            assertThat(writer.writeWithDisposition(session, new byte[]{1}, () -> true, () -> {}, ignored -> {}, true)).isFalse();
+            assertThat(writer.restrictToSudo()).isNull();
+            writer.resize(session, new TerminalSize(80, 24));
+            assertThat(ready.await(2, TimeUnit.SECONDS)).isTrue();
+            var done = new java.util.concurrent.CompletableFuture<cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition>();
+            assertThat(writer.writeSnippet(session, new byte[]{2}, lease, "action", () -> true, done::complete)).isTrue();
+            lease.invalidate();
+            proceed.countDown();
+            assertThat(done.get(2, TimeUnit.SECONDS)).isEqualTo(cz.auderis.audatty.app.session.CommandReceipt.WriteDisposition.NOT_SENT);
+            assertThat(writes).hasValue(0);
+            lease.close();
+            assertThat(writer.write(session, new byte[]{3})).isTrue();
+        } finally { proceed.countDown(); }
+    }
+    @Test
     void sudoGateRejectsOrdinaryInputButAllowsSudoResponse() throws Exception {
         var written = new java.util.concurrent.CompletableFuture<byte[]>();
         var session = new SshShellSession() {

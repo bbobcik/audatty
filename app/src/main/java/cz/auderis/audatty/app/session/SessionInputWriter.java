@@ -45,12 +45,61 @@ final class SessionInputWriter implements AutoCloseable {
     private int reservedCount;
     private volatile Object operatorLease;
     private volatile Object sudoLease;
+    private volatile SnippetLease snippetLease;
     private volatile long inputEpoch;
 
     boolean operatorOnly() { return operatorLease != null; }
+    boolean snippetOnly() { return snippetLease != null; }
+
+    synchronized SnippetLease beginSnippetLease() {
+        if (closed.get() || reservedCount != 0 || operatorLease != null || sudoLease != null || snippetLease != null) return null;
+        snippetLease = new SnippetLease();
+        inputEpoch++;
+        return snippetLease;
+    }
+
+    final class SnippetLease implements AutoCloseable {
+        private long generation;
+        private final java.util.Set<String> actions = new java.util.HashSet<>();
+        void invalidate() { synchronized (SessionInputWriter.this) { generation++; } }
+        @Override public void close() {
+            synchronized (SessionInputWriter.this) {
+                if (snippetLease == this) { generation++; snippetLease = null; inputEpoch++; }
+            }
+        }
+    }
+
+    boolean writeSnippet(SshShellSession session, byte[] bytes, SnippetLease owner, String action,
+                         BooleanSupplier permitted, java.util.function.Consumer<WriteDisposition> completed) {
+        final long generation;
+        synchronized (this) {
+            if (owner == null || snippetLease != owner || owner.actions.contains(action) || !reserve(bytes.length)) return false;
+            generation = owner.generation;
+            owner.actions.add(action);
+        }
+        var copy = bytes.clone();
+        boolean accepted = submit(() -> {
+            WriteDisposition disposition = WriteDisposition.NOT_SENT;
+            try {
+                boolean commit;
+                synchronized (this) {
+                    commit = !closed.get() && snippetLease == owner && owner.generation == generation
+                            && session.state() == SshConnectionState.CONNECTED && permitted.getAsBoolean();
+                }
+                if (commit) {
+                    disposition = WriteDisposition.OUTCOME_UNKNOWN;
+                    session.write(copy);
+                    disposition = WriteDisposition.SENT;
+                }
+            } catch (IOException failure) { fail(session, failure); }
+            finally { Arrays.fill(copy, (byte) 0); release(copy.length); completed.accept(disposition); }
+        });
+        if (!accepted) { Arrays.fill(copy, (byte) 0); release(copy.length); }
+        return accepted;
+    }
 
     synchronized Runnable restrictToSudo() {
-        if (closed.get() || sudoLease != null || operatorLease != null) return null;
+        if (closed.get() || sudoLease != null || operatorLease != null || snippetLease != null) return null;
         Object key = new Object();
         sudoLease = key;
         inputEpoch++;
@@ -75,7 +124,7 @@ final class SessionInputWriter implements AutoCloseable {
     }
 
     synchronized Runnable restrictToOperator() {
-        if (closed.get() || reservedCount != 0 || operatorLease != null || sudoLease != null) return null;
+        if (closed.get() || reservedCount != 0 || operatorLease != null || sudoLease != null || snippetLease != null) return null;
         Object key = new Object();
         operatorLease = key;
         return () -> releaseOperator(key);
@@ -138,7 +187,7 @@ final class SessionInputWriter implements AutoCloseable {
         synchronized (this) {
             lease = operatorLease;
             epoch = inputEpoch;
-            if ((!sudoInput && sudoLease != null) || (lease != null && !operatorInput) || !reserve(bytes.length)) return false;
+            if (snippetLease != null || (!sudoInput && sudoLease != null) || (lease != null && !operatorInput) || !reserve(bytes.length)) return false;
         }
         final byte[] copy;
         try {

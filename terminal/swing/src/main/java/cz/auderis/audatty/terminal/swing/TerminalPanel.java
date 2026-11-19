@@ -642,11 +642,22 @@ public final class TerminalPanel extends JComponent {
         return emitPasteText(text, enter, false, permitted, ignored -> true, writer);
     }
 
+    /** An operation owns the writer while local keyboard and mouse input stay blocked. */
+    public boolean emitSessionOperationText(String text, BooleanSupplier permitted, java.util.function.Predicate<byte[]> writer) {
+        return emitPasteText(text, true, false, permitted, ignored -> true, writer, true);
+    }
+
     private boolean emitPasteText(String text, boolean enter, boolean allowEditorHandoff, BooleanSupplier permitted,
                                   java.util.function.Predicate<String> allowedText, java.util.function.Predicate<byte[]> writer) {
-        if (localInputBlocked || text == null || text.isEmpty()) return false;
+        return emitPasteText(text, enter, allowEditorHandoff, permitted, allowedText, writer, false);
+    }
+
+    private boolean emitPasteText(String text, boolean enter, boolean allowEditorHandoff, BooleanSupplier permitted,
+                                  java.util.function.Predicate<String> allowedText, java.util.function.Predicate<byte[]> writer,
+                                  boolean operationOwner) {
+        if ((!operationOwner && localInputBlocked) || text == null || text.isEmpty()) return false;
         BooleanSupplier currentTarget = pasteTargetGuard.get();
-        BooleanSupplier isCurrent = () -> !localInputBlocked && currentTarget.getAsBoolean() && permitted.getAsBoolean();
+        BooleanSupplier isCurrent = () -> (operationOwner || !localInputBlocked) && currentTarget.getAsBoolean() && permitted.getAsBoolean();
         var reviewedPaste = new ReviewedPaste(() -> pasteInspector, () -> preferences.pastePolicy(),
                 () -> pastePolicyEvaluator, () -> pasteReviewer, screen::bracketedPaste,
                 activity -> pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity)),

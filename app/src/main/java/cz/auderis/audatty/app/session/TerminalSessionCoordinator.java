@@ -352,6 +352,32 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return communication.active();
     }
 
+    public java.util.Optional<SnippetInstallSession> beginSnippetInstallation(BooleanSupplier current,
+            Consumer<cz.auderis.audatty.terminal.core.SnippetInstallSignal> listener, Runnable changed) {
+        var attempt = currentAttempt;
+        if (attempt == null || !current.getAsBoolean() || attempt.timeoutProtection.holding()
+                || commands.hasUnsettledCommand() || clipboardRequests.approvalPending() || attempt.snippetInstallation != null)
+            return java.util.Optional.empty();
+        var lease = attempt.input.beginSnippetLease();
+        if (lease == null) return java.util.Optional.empty();
+        communication.end(); communication.markSensitive(attempt); evidenceTerminalSensitive = true;
+        terminalPanel.setLocalInputBlocked(true);
+        var controller = new SessionSnippetController(attempt, lease, terminalPanel,
+                () -> current.getAsBoolean() && attempt == currentAttempt, terminalPanel::alternateScreen,
+                () -> semanticModel.snapshot().shellState(), () -> stagedPromptRevision,
+                () -> { if (attempt == currentAttempt || currentAttempt == null) terminalPanel.setLocalInputBlocked(false); attempt.snippetInstallation = null; }, changed);
+        attempt.snippetInstallation = controller;
+        controller.listener(terminalPanel.observeSnippetInstallation(signal -> { if (controller.isCurrent()) listener.accept(signal); }));
+        attempt.timeoutProtection.suspendForInstallation(ok -> onEdt(() -> controller.ready(ok)));
+        changed.run();
+        return java.util.Optional.of(controller);
+    }
+
+    public boolean snippetInstallationActive() {
+        var attempt = currentAttempt;
+        return attempt != null && attempt.snippetInstallation != null && attempt.snippetInstallation.isCurrent();
+    }
+
     public static int maximumInputBytes() { return SessionInputWriter.MAX_PENDING_BYTES; }
 
     int outputHighWaterBytes() {

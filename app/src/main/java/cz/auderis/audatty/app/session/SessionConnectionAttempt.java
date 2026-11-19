@@ -58,6 +58,7 @@ final class SessionConnectionAttempt {
     final SessionSudoRequest sudoRequest = new SessionSudoRequest();
     Runnable sudoInputRelease;
     ShellTimeoutProtection timeoutProtection;
+    SessionSnippetController snippetInstallation;
     volatile java.util.Optional<cz.auderis.audatty.ssh.SshConnectionBinding> verifiedBinding = java.util.Optional.empty();
     boolean inputRejectionReported;
     long inputRejectionReportedAt;
@@ -132,6 +133,7 @@ final class SessionConnectionAttempt {
 
     void stop() {
         lifecycle.set(2);
+        if (snippetInstallation != null) snippetInstallation.close();
         sudoRequest.close();
         if (sudoInputRelease != null) sudoInputRelease.run();
         if (desktopSudo != null) desktopSudo.close();
