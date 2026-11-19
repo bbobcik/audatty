@@ -12,3 +12,5 @@ FISH public-key public-key.fish public-key public-key.sh
 BASH sudo-askpass sudo.sh sudo-askpass sudo-body.sh
 ZSH sudo-askpass sudo.sh sudo-askpass sudo-body.sh
 FISH sudo-askpass sudo.fish sudo-askpass sudo-body.sh
+GENERIC readline-editing readline-editing.sh managed-config managed-config.sh
+GENERIC tmux-session-defaults tmux-session-defaults.sh managed-config managed-config.sh

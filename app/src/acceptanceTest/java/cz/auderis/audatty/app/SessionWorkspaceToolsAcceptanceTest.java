@@ -9,6 +9,7 @@ import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.snippets.SnippetLibrary;
+import cz.auderis.audatty.app.snippets.SnippetShell;
 
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
@@ -521,16 +522,24 @@ class SessionWorkspaceToolsAcceptanceTest {
             var copy = button(picker, "Copy Built-in to Local");
             assertThat(edt(copy::isEnabled)).isTrue();
             click(picker, "Copy Built-in to Local");
-            await(() -> snippetStatusContains(picker, "Copied 22 · Skipped 1 existing files"));
+            await(() -> snippetStatusContains(picker, "Copied 26 · Skipped 1 existing files"));
             assertThat(edt(choices::getSelectedItem)).hasToString("Local check");
             assertThat(Files.readString(original)).isEqualTo("# existing user file\n");
             assertThat(snippets.resolve("bash/timeout.sh")).isRegularFile();
             assertThat(snippets.resolve("zsh/shell-integration.d/integration-cwd.sh")).isRegularFile();
             assertThat(snippets.resolve("fish/public-key.d/public-key.sh")).isRegularFile();
+            assertThat(snippets.resolve("generic/tmux-session-defaults.sh")).isRegularFile();
             click(picker, "Copy Built-in to Local");
-            await(() -> snippetStatusContains(picker, "Copied 0 · Skipped 23 existing files"));
+            await(() -> snippetStatusContains(picker, "Copied 0 · Skipped 27 existing files"));
+            edt(() -> children(picker).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                    .filter(box -> box.getSelectedItem() instanceof SnippetShell).findFirst().orElseThrow()
+                    .setSelectedItem(SnippetShell.GENERIC));
+            selectSnippet(picker, "tmux-session-defaults");
+            click(picker, "Review Snippet");
+            var editor = dialog("Command Editor");
+            assertThat(edt(() -> field(editor, JTextArea.class).getText())).startsWith("command sh -c ")
+                    .contains("bind-key -n C-Right select-pane -R").doesNotContain("#~#", "@@MANAGED_CONFIG@@");
             assertThat(writes).isEmpty();
-            click(picker, "Cancel");
         }
     }
 

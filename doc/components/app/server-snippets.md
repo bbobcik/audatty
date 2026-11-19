@@ -1,19 +1,21 @@
 # Server Snippets
 
 Open **Session → Shell and Input → Target Server Snippets** from a connected session.
-Select Bash, Zsh, or fish and choose **Review Snippet** to see the draft in Command Editor.
+Select Bash, Zsh, fish, or Generic and choose **Review Snippet** to see the draft in Command Editor.
 The draft stays bound to the same SSH connection attempt until it is sent.
 Send applies the session's paste inspection and paste policy.
 
 ## Local templates
 
 Place templates under the Audatty profile directory, normally `~/.audatty`.
-Use `snippets/bash/<id>.sh`, `snippets/zsh/<id>.zsh`, or `snippets/fish/<id>.fish`.
+Use `snippets/bash/<id>.sh`, `snippets/zsh/<id>.zsh`, `snippets/fish/<id>.fish`, or `snippets/generic/<id>.sh`.
+Write Generic snippets in POSIX sh.
+Command Editor shows the complete `command sh -c` invocation, quoted for pasting into any of the three login shells.
 Start the ID with a lowercase ASCII letter and use lowercase letters, digits, and single hyphens between segments.
 Audatty loads a local source before the matching built-in source.
 The picker reports an invalid local source with its location so it can be repaired or moved.
 
-**Copy Built-in to Local** exports every bundled Bash, Zsh, and fish template with its metadata and helper files.
+**Copy Built-in to Local** exports every bundled template with its metadata and helper files across all four categories.
 Helpers live in the sibling `<id>.d` directory and keep their fixed filenames.
 The copy skips existing files and reports how many files were copied or skipped.
 Run it again to fill in missing files.
@@ -56,6 +58,7 @@ The `audatty_` prefix is reserved.
 
 Place expressions as whole unquoted data operands.
 Audatty quotes their results for the selected shell.
+Generic snippets quote values for the inner sh interpreter and set `audatty_shell` to `generic`.
 
 | Expression | Result |
 | --- | --- |
@@ -74,3 +77,20 @@ Shell integration, the color prompt preset, public-key installation, and sudo As
 The timeout setup and tmux companion are available for Bash.
 The public-key installer takes a reviewed OpenSSH `.pub` file.
 The account setup snippets can change the remote shell or write files under its home directory when executed.
+
+### Generic account presets
+
+**Readline editing and completion** enables case-insensitive completion, treats hyphens and underscores alike during completion, marks directory symlinks and skips already-completed text after the cursor.
+In Emacs mode, Up/Down search history by prefix, Home/End move to the line boundaries and Ctrl+Left/Right move by words.
+The preset respects `INPUTRC` and includes a readable `/etc/inputrc` when creating the default `~/.inputrc`.
+Reopen the Readline application to use it.
+
+**tmux session defaults** enables mouse input, numbers panes and windows from 1, and keeps 20,000 lines of pane history.
+All four Ctrl+arrow keys select neighbouring panes without the tmux prefix.
+For Readline word movement inside tmux, use Alt+B and Alt+F in Emacs mode.
+The preset selects the first available terminfo entry from `tmux-256color` and `screen-256color`.
+It updates the existing user configuration under the home or XDG configuration directory and uses `~/.tmux.conf` for a fresh installation.
+Start a new tmux server or explicitly use `tmux source-file` with the reported path to reload a running server.
+
+Both installers print the target path and the markers of the block to remove to undo the change.
+They preserve surrounding text and file permissions, and report ambiguous paths and damaged markers before writing.

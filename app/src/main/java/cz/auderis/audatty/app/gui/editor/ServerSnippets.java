@@ -125,6 +125,7 @@ public final class ServerSnippets {
         var assets = template.assets();
         boolean fish = template.key().shell() == SnippetShell.FISH;
         return switch (template.type()) {
+            case "managed-config" -> Map.of("MANAGED_CONFIG", assets.get("managed-config.sh").stripTrailing());
             case "public-key" -> {
                 if (publicKey == null || publicKey.isBlank()) {
                     throw new SnippetFailure("SNIPPET_KEY_REQUIRED", null, 0, "Select a readable OpenSSH public-key file (.pub).");

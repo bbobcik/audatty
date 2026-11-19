@@ -15,17 +15,17 @@ Exercise fish's handling of literal backslashes, metacharacters introduced by va
 
 ## Task 1 · Generic catalog and transport
 
-- [ ] Add a rendering test to `ServerSnippetsTest` for a local Generic template with literal and variable data.
-- [ ] Extend `SnippetShell` with Generic, wrap its final script as one argument to `command sh -c`, and separate body rendering from command preparation in `ServerSnippets`.
-- [ ] Exercise both literal and variable templates, shell identity, fallback and the three existing shell variants.
+- [x] Add a rendering test to `ServerSnippetsTest` for a local Generic template with literal and variable data.
+- [x] Extend `SnippetShell` with Generic, wrap its final script as one argument to `command sh -c`, and separate body rendering from command preparation in `ServerSnippets`.
+- [x] Exercise both literal and variable templates, shell identity, fallback and the three existing shell variants.
 
 ## Task 2 · Installers and acceptance
 
-- [ ] Register `readline-editing.sh` and `tmux-session-defaults.sh` in `catalog.index` with a shared `managed-config.sh` asset.
-- [ ] Implement target selection and the tool-specific settings in their templates and one marked-block update in the helper.
-- [ ] Use the render path to exercise installation, repeat installation, existing configuration, path ambiguity and malformed markers.
-- [ ] Inspect effective Readline and tmux settings and exercise Ctrl+Right on a disposable local tmux server.
-- [ ] Update the snippet guide and option reference, run focused Gradle tests and verify the complete exported library.
+- [x] Register `readline-editing.sh` and `tmux-session-defaults.sh` in `catalog.index` with a shared `managed-config.sh` asset.
+- [x] Implement target selection and the tool-specific settings in their templates and one marked-block update in the helper.
+- [x] Use the render path to exercise installation, repeat installation, existing configuration, path ambiguity and malformed markers.
+- [x] Inspect effective Readline and tmux settings and exercise Ctrl+Right on a disposable local tmux server.
+- [x] Update the snippet guide and option reference, run focused Gradle tests and verify the complete exported library.
 
 Each task is independently revertible in Git.
 On a server, remove only the identified preset block to undo an installation.
