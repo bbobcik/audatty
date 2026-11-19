@@ -330,11 +330,23 @@ final class DesktopOperatorTools {
             desktop.problem(frame, "Review server snippet", "SESSION_NOT_CONNECTED", "Connect the target session and try again.");
             return;
         }
-        String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial, snippetLibrary,
-                () -> {
-                    if (!current.getAsBoolean()) throw DesktopSnippetVariables.staleTarget();
-                    return DesktopSnippetVariables.capture(desktop.settings(), session, desktop::uniqueProfileRow);
-                }, this::logSnippetFailure);
+        ServerSnippetDialog.ContextSource context = () -> {
+            if (!current.getAsBoolean()) throw DesktopSnippetVariables.staleTarget();
+            return DesktopSnippetVariables.capture(desktop.settings(), session, desktop::uniqueProfileRow);
+        };
+        String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial, snippetLibrary, context,
+                this::logSnippetFailure, selected -> {
+                    if (!current.getAsBoolean()) {
+                        var failure = DesktopSnippetVariables.staleTarget();
+                        desktop.problem(frame, "Install server snippets", failure.reason(), failure.getMessage());
+                        return;
+                    }
+                    var wizard = new cz.auderis.audatty.app.gui.editor.SnippetInstallWizard(frame, session.targetLabel(),
+                            selected, snippetLibrary, context, current,
+                            (listener, ready) -> session.coordinator().observeSnippetInstallation(current, listener, ready), this::logSnippetFailure);
+                    trackSessionDialog(session, wizard.dialog());
+                    wizard.open();
+                });
         if (script == null) return;
         if (!current.getAsBoolean()) {
             SnippetFailure failure = DesktopSnippetVariables.staleTarget();

@@ -38,12 +38,14 @@ public final class ServerSnippetDialog {
     private final SnippetLibrary library;
     private final ContextSource context;
     private final Consumer<SnippetFailure> report;
+    private final Consumer<SnippetLibrary.Key> installAction;
     private final JComboBox<SnippetLibrary.Entry> snippets = new JComboBox<>();
     private final JComboBox<SnippetShell> shells = new JComboBox<>(SnippetShell.values());
     private final JTextArea description = textArea(3);
     private final JLabel source = plainLabel("");
     private final JTextArea status = textArea(4);
     private final JButton review = new JButton("Review Snippet");
+    private final JButton install = new JButton("Install…");
     private final JButton export = new JButton("Copy Built-in to Local");
     private final JButton refresh = new JButton("Refresh");
     private final JButton chooseKey = new JButton("Choose .pub File…");
@@ -54,10 +56,11 @@ public final class ServerSnippetDialog {
     private boolean busy;
 
     private ServerSnippetDialog(JFrame owner, String target, ServerSnippets.Task initial, SnippetLibrary library,
-                                ContextSource context, Consumer<SnippetFailure> report) {
+                                ContextSource context, Consumer<SnippetFailure> report, Consumer<SnippetLibrary.Key> installAction) {
         this.library = library;
         this.context = context;
         this.report = report;
+        this.installAction = installAction;
         this.selectedId = initial.id();
         this.dialog = new JDialog(owner, "Target Server Snippets", true);
         var renderer = new javax.swing.DefaultListCellRenderer();
@@ -75,10 +78,11 @@ public final class ServerSnippetDialog {
         form.add(chooseKey, "wrap");
         form.add(new JScrollPane(status, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER),
                 "span, wmin 0, wrap");
-        var actions = new JPanel(new MigLayout("insets 0", "[][]push[][]", ""));
+        var actions = new JPanel(new MigLayout("insets 0", "[][]push[][][]", ""));
         var cancel = new JButton("Cancel");
         actions.add(refresh);
         actions.add(export);
+        actions.add(install);
         actions.add(review);
         actions.add(cancel);
         form.add(actions, "span");
@@ -94,6 +98,11 @@ public final class ServerSnippetDialog {
         refresh.addActionListener(event -> refresh());
         export.addActionListener(event -> export());
         review.addActionListener(event -> review());
+        install.addActionListener(event -> {
+            var entry = selected();
+            dialog.dispose();
+            javax.swing.SwingUtilities.invokeLater(() -> this.installAction.accept(entry == null ? null : entry.key()));
+        });
         chooseKey.addActionListener(event -> chooseKey());
         update();
         dialog.pack();
@@ -101,8 +110,8 @@ public final class ServerSnippetDialog {
     }
 
     public static String choose(JFrame owner, String target, ServerSnippets.Task initial, SnippetLibrary library,
-                                ContextSource context, Consumer<SnippetFailure> report) {
-        var picker = new ServerSnippetDialog(owner, target, initial, library, context, report);
+                                ContextSource context, Consumer<SnippetFailure> report, Consumer<SnippetLibrary.Key> installAction) {
+        var picker = new ServerSnippetDialog(owner, target, initial, library, context, report, installAction);
         try {
             picker.refresh();
             picker.dialog.setVisible(true);
@@ -150,7 +159,9 @@ public final class ServerSnippetDialog {
         refresh.setEnabled(!busy);
         export.setEnabled(!busy);
         chooseKey.setEnabled(!busy);
-        review.setEnabled(!busy && valid && (!requiresKey || keyFile != null));
+        boolean ready = !busy && valid && (!requiresKey || keyFile != null);
+        review.setEnabled(ready);
+        install.setEnabled(!busy);
     }
 
     private void chooseKey() {

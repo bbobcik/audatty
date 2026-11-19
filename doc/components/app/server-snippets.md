@@ -5,6 +5,58 @@ Select Bash, Zsh, fish, or Generic and choose **Review Snippet** to see the draf
 The draft stays bound to the same SSH connection attempt until it is sent.
 Send applies the session's paste inspection and paste policy.
 
+## Install into the foreground account
+
+Choose **Install…** and select one shell plus any Generic snippets.
+To identify the current shell, choose **Detect foreground shell…** and start the copied read-only command at the intended prompt.
+This also works after switching to a service account.
+If the shell cannot be identified, choose it manually.
+Select each file or installer, edit file destinations, then choose **Prepare selection** to review the exact rendered contents.
+The connection variables still describe the original SSH login.
+The foreground account supplies the effective home directory for installation.
+
+**Copy launch command** puts one printable command on the clipboard.
+Paste it at the chosen shell prompt and start it yourself.
+Shell history and clipboard history can retain the entire selection, including expanded variable values.
+The command verifies the decoded script before starting it and requires `base64` and `sha256sum`.
+For a large selection or private variable values, choose **Save script file…**, deliver the file by your chosen method, run `sh /path/to/script` in the desired account and remove the saved copies when finished.
+
+The installer inspects all selected changes and prints the effective account, locations and proposed actions in the terminal.
+**Foreground review** shows the reports received by the originating connection.
+If tmux filters the reports, check the preview in the foreground pane.
+Type the displayed confirmation at that prompt to apply, or press Enter at the confirmation prompt to cancel.
+**Back** prepares a fresh selection after the earlier foreground process exits.
+Changed targets require fresh inspection.
+If the connection or an installer stops during application, check the per-item results and inspect the target again.
+Managed settings take effect at the next applicable shell or application startup.
+To remove a managed block, delete its matching `# >>> Audatty … >>>` and `# <<< Audatty … <<<` lines and the contents between them.
+The runner uses private temporary files; a forced process kill can leave private scratch files on the target.
+Before inspection the runner tests the local file utilities in its scratch directory, including permission preservation and no-clobber publication.
+The current publication implementation uses GNU-compatible `cp`, `stat` and `mv`.
+
+### Writing an installer
+
+Declare `#~# install-type: installer` and implement `inspect` and `apply` under the snippet's interpreter.
+The operator reviews the rendered source before starting it.
+During installation Audatty sets `AUDATTY_INSTALL_PROTOCOL=1`, passes the phase as the first argument and sets `AUDATTY_INSTALL_WORK` to a private directory retained across both phases.
+Use the ordinary standalone behavior outside this invocation.
+During inspection, read the target and record reviewed state in the private directory.
+Target changes belong in the apply phase after revalidation.
+The helper is available on the child's `PATH` for all four snippet categories.
+
+```sh
+case "$1" in
+    inspect) audatty-install-report effect report current "$HOME/.inputrc" 'Readline configuration inspected' ;;
+    apply)   audatty-install-report result report current ;;
+esac
+```
+
+Give each effect a unique lowercase ID beginning with a letter.
+Report each effect's final result and exit successfully only when the phase completes.
+Use `audatty-install-report failure target_changed` if the reviewed target has changed.
+Installer output is private; the reporting helper carries structured observations to the GUI.
+The full report vocabulary is in [ADR 0029](../../adr/0029-foreground-snippet-installation.md).
+
 ## Local templates
 
 Place templates under the Audatty profile directory, normally `~/.audatty`.

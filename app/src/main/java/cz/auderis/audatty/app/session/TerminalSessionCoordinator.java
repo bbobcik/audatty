@@ -325,6 +325,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return communication.active();
     }
 
+    public static int maximumInputBytes() { return SessionInputWriter.MAX_PENDING_BYTES; }
+
     int outputHighWaterBytes() {
         return currentAttempt == null ? 0 : currentAttempt.output.highWaterBytes();
     }

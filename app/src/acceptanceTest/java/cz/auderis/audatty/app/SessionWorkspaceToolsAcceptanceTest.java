@@ -502,6 +502,69 @@ class SessionWorkspaceToolsAcceptanceTest {
     }
 
     @Test
+    void preparesAnEditableFileSnippetAndObservesTerminalConfirmation() throws Exception {
+        var directory = Files.createDirectories(home.resolve(".audatty/snippets/generic"));
+        Files.writeString(directory.resolve("local-check.sh"), """
+                #~# audatty-snippet: local-check
+                #~# name: Local check
+                #~# description: Report the selected shell.
+                #~# install-type: file
+                #~# install-path: ~/check
+                printf 'fixture'
+                """);
+        var writes = new LinkedBlockingQueue<String>();
+        try (var app = fixture(writes)) {
+            var session = connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
+            var picker = dialog("Target Server Snippets");
+            await(() -> button(picker, "Install…").isEnabled());
+            edt(() -> field(picker, JComboBox.class).setSelectedItem(SnippetShell.GENERIC));
+            selectSnippet(picker, "local-check");
+            click(picker, "Install…");
+            var wizard = dialog("Install server snippets");
+            await(() -> button(wizard, "Prepare selection").isEnabled());
+            var table = edt(() -> field(wizard, javax.swing.JTable.class));
+            edt(() -> {
+                for (int row = 0; row < table.getRowCount(); row++) {
+                    if ("Local check".equals(table.getValueAt(row, 2))) {
+                        assertThat(table.getValueAt(row, 0)).isEqualTo(true);
+                        table.setValueAt("~/edited", row, 4);
+                        return;
+                    }
+                }
+                throw new AssertionError("Local file missing");
+            });
+            click(wizard, "Prepare selection");
+            await(() -> button(wizard, "Copy launch command").isEnabled());
+            assertThat(edt(() -> field(wizard, JTextArea.class).getText())).contains("~/edited", "printf 'fixture'");
+            click(wizard, "Back");
+            await(() -> button(wizard, "Prepare selection").isEnabled());
+            click(wizard, "Prepare selection");
+            await(() -> button(wizard, "Copy launch command").isEnabled());
+            SwingUtilities.invokeLater(() -> button(wizard, "Save script file…").doClick(0));
+            var chooserWindow = dialog("Save installation script");
+            var saved = home.resolve("prepared-install.sh");
+            edt(() -> {
+                var chooser = field(chooserWindow, javax.swing.JFileChooser.class);
+                chooser.setSelectedFile(saved.toFile());
+                chooser.approveSelection();
+            });
+            await(() -> Files.isRegularFile(saved) && button(wizard, "Save script file…").isEnabled());
+            assertThat(edt(() -> session.coordinator().beginRawCapture())).isFalse();
+            String body = Files.readString(saved);
+            assertThat(body).contains("~/edited");
+            var token = java.util.regex.Pattern.compile("(?m)^run=([a-f0-9]{32})$").matcher(body);
+            assertThat(token.find()).isTrue();
+            String prefix = "\033]8248;audatty-install;1;" + token.group(1) + ";1;";
+            edt(() -> session.terminalPanel().acceptOutput((prefix + "1;0;ready;7376632d617070;626f78;2f737276;62617368\007"
+                    + prefix + "2;1;effect;file;create;2f7372762f636865636b;46696c65\007"
+                    + prefix + "3;0;inspected\007" + prefix + "4;0;cancelled\007").getBytes(java.nio.charset.StandardCharsets.US_ASCII)));
+            await(() -> snippetStatusContains(wizard, "Cancelled before changes"));
+            assertThat(writes).isEmpty();
+        }
+    }
+
+    @Test
     void copiesTheWholeBuiltInLibraryFromACustomSnippet() throws Exception {
         var snippets = home.resolve(".audatty/snippets");
         var bash = Files.createDirectories(snippets.resolve("bash"));

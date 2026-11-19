@@ -52,6 +52,71 @@ class ApacheMinaSftpTransferServiceTest {
     }
 
     @Test
+    void requiresFreshReviewForChangedFileTransferDestinations() throws Exception {
+        try (var fixture = new Fixture()) {
+            var service = fixture.service;
+            var remote = new SftpEndpoint.Remote(fixture.parameters, fixture.fingerprint);
+            byte[] contents = "#!/bin/sh\nprintf 'Příliš žluťoučký'\n".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+            var local = new SftpLocation(new SftpEndpoint.Local(), fixture.localDirectory.toRealPath().toString());
+            var to = new SftpLocation(remote, "/");
+            Files.write(fixture.localDirectory.resolve("snippet.sh"), contents);
+            Files.write(fixture.localDirectory.resolve("new.sh"), contents);
+            var entries = service.listDirectory(local).entries();
+            var selection = entries.stream().filter(entry -> entry.name().equals("snippet.sh")).toList();
+            var planned = service.prepareCopy(local, selection, to);
+            assertThat(planned.destinationDirectory().path()).isEqualTo("/");
+            var target = fixture.remoteDirectory.resolve("snippet.sh");
+            assertThat(target).doesNotExist();
+            var fresh = service.prepareCopy(local, entries.stream().filter(entry -> entry.name().equals("new.sh")).toList(), to);
+            var created = service.startCopy(fresh, java.util.Map.of(), () -> true, ignored -> {})
+                    .result().toCompletableFuture().get(10, SECONDS).items().getFirst();
+            assertThat(created.status()).isEqualTo(SftpCopyJob.Status.COPIED);
+            assertThat(Files.readAllBytes(fixture.remoteDirectory.resolve("new.sh"))).isEqualTo(contents);
+            Files.writeString(target, "appeared after review");
+
+            var stale = service.startCopy(planned, java.util.Map.of(), () -> true, ignored -> {})
+                    .result().toCompletableFuture().get(10, SECONDS).items().getFirst();
+            assertThat(stale.reason()).isEqualTo(SftpCopyPlan.Reason.DESTINATION_CHANGED);
+            assertThat(target).hasContent("appeared after review");
+
+            var replacement = service.prepareCopy(local, selection, to);
+            var item = replacement.items().getFirst();
+            assertThat(item.disposition()).isEqualTo(SftpCopyPlan.Disposition.CONFLICT);
+            var skipped = service.startCopy(replacement, java.util.Map.of(), () -> true, ignored -> {})
+                    .result().toCompletableFuture().get(10, SECONDS).items().getFirst();
+            assertThat(skipped.status()).isEqualTo(SftpCopyJob.Status.SKIPPED);
+            assertThat(target).hasContent("appeared after review");
+
+            var approval = new SftpCopyJob.Approval(SftpCopyJob.Decision.REPLACE, null);
+            var uploaded = service.startCopy(replacement, java.util.Map.of(item.id(), approval), () -> true, ignored -> {})
+                    .result().toCompletableFuture().get(10, SECONDS).items().getFirst();
+            if (Files.getFileStore(fixture.remoteDirectory).supportsFileAttributeView("posix")) {
+                assertThat(uploaded.status()).as("publication outcome %s", uploaded).isEqualTo(SftpCopyJob.Status.COPIED);
+                assertThat(Files.readAllBytes(target)).isEqualTo(contents);
+            } else {
+                assertThat(uploaded.reason()).isEqualTo(SftpCopyPlan.Reason.ACCESS_SETTINGS);
+                assertThat(target).hasContent("appeared after review");
+            }
+            try (var files = Files.list(fixture.remoteDirectory)) {
+                assertThat(files.map(Path::getFileName).map(Path::toString))
+                        .containsExactlyInAnyOrder(NAME, "new.sh", "snippet.sh");
+            }
+        }
+    }
+
+    @Test
+    void rejectsAFileTransferToADifferentPeerBeforeAuthentication() throws Exception {
+        try (var fixture = new Fixture()) {
+            var remote = new SftpEndpoint.Remote(fixture.parameters, "SHA256:not-the-terminal-key");
+            var local = new SftpLocation(new SftpEndpoint.Local(), fixture.localDirectory.toRealPath().toString());
+            assertThatThrownBy(() -> fixture.service.prepareCopy(local, List.of(), new SftpLocation(remote, "/")))
+                    .isInstanceOf(IOException.class);
+            assertThat(fixture.authenticationAttempts).hasValue(0);
+            assertThat(fixture.remoteDirectory.resolve("snippet.sh")).doesNotExist();
+        }
+    }
+
+    @Test
     void publishesWholeFilesInAllEndpointDirections() throws Exception {
         try (var alpha = new Fixture(); var beta = new Fixture(Files.createDirectory(tempDir.resolve("second")))) {
             var local = new SftpLocation(new SftpEndpoint.Local(), alpha.localDirectory.toRealPath().toString());
@@ -181,6 +246,7 @@ class ApacheMinaSftpTransferServiceTest {
                 new java.util.concurrent.atomic.AtomicInteger();
         private final ApacheMinaSftpTransferService service;
         private final SshConnectionParameters parameters;
+        private final String fingerprint;
 
         Fixture() throws Exception {
             this(tempDir);
@@ -209,7 +275,9 @@ class ApacheMinaSftpTransferServiceTest {
             server.start();
             try {
                 var pins = new FileKnownHostsStore(tempDir.resolve("known-hosts"));
-                pins.store(HostKeyIdentity.fromPublicKey(HOST, server.getPort(), key.getPublic()));
+                var identity = HostKeyIdentity.fromPublicKey(HOST, server.getPort(), key.getPublic());
+                pins.store(identity);
+                fingerprint = identity.keyDetails().fingerprint();
                 var clients = new SshClientFactory() {
                     @Override
                     protected HostConfigEntryResolver hostConfigResolver() {
