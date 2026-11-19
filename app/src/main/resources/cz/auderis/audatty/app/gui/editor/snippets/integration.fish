@@ -1,3 +1,7 @@
+#~# audatty-snippet: shell-integration
+#~# name: Enable AudaTTY Shell Integration
+#~# description: Report the command lifecycle, exit status, and current directory.
+#~# template-type: shell-integration
 # AudaTTY integration for this interactive fish. Preserve the current prompt and hooks.
 if not status is-interactive
     printf '%s\n' 'Run AudaTTY integration from an interactive fish prompt.' >&2

@@ -1,3 +1,7 @@
+#~# audatty-snippet: shell-integration
+#~# name: Enable AudaTTY Shell Integration
+#~# description: Report the command lifecycle, exit status, and current directory. Bash 5.1 or later is required.
+#~# template-type: shell-integration
 # AudaTTY integration for this interactive Bash (5.1+). Preserve the current prompt and hooks.
 if [[ $- != *i* || ${BASH_VERSINFO[0]} -lt 5 ||
       (${BASH_VERSINFO[0]} -eq 5 && ${BASH_VERSINFO[1]} -lt 1) ]] || ! shopt -q promptvars; then

@@ -1,3 +1,7 @@
+#~# audatty-snippet: color-prompt
+#~# name: Apply Color Prompt Preset
+#~# description: Set a truecolor preset for the interactive prompt.
+#~# template-type: none
 # fish prompt for the current shell with truecolor and the last command's exit status.
 function fish_prompt
     set -l result $status

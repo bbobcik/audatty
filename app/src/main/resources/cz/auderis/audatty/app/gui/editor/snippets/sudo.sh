@@ -1,3 +1,7 @@
+#~# audatty-snippet: sudo-askpass
+#~# name: Enable sudo Askpass
+#~# description: Enable askpass for sudo in this interactive shell.
+#~# template-type: sudo-askpass
 # Install for this interactive shell. Undo with: unalias sudo; unset -f _audatty_sudo
 if alias sudo >/dev/null 2>&1 || case "$(LC_ALL=C command -V sudo 2>/dev/null)" in *function*) true;; *) false;; esac; then
     printf '%s\n' 'sudo already has an alias or function. Review the existing setup before replacing it.' >&2

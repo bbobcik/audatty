@@ -1,3 +1,7 @@
+#~# audatty-snippet: tmux-timeout
+#~# name: Install tmux Timeout Companion
+#~# description: Install the optional Python 3 helper for managed tmux holds.
+#~# template-type: tmux-timeout
 # Install the reviewed AudaTTY helper for this account.
 (
     umask 077

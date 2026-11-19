@@ -1,3 +1,7 @@
+#~# audatty-snippet: timeout
+#~# name: Set Up Shell Timeout
+#~# description: Load after Bash prompt hooks to report and hold idle prompts.
+#~# template-type: shell-timeout
 # AudaTTY shell timeout integration for interactive Bash 5.1 or later.
 # Source this after your usual prompt setup. Review the selected function and hold duration.
 if [[ $- != *i* || ${BASH_VERSINFO[0]} -lt 5 ||

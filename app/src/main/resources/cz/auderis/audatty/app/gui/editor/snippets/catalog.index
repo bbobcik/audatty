@@ -1,0 +1,14 @@
+BASH shell-integration integration.bash shell-integration integration-cwd.sh
+ZSH shell-integration integration.zsh shell-integration integration-cwd.sh
+FISH shell-integration integration.fish shell-integration
+BASH timeout timeout.bash shell-timeout
+BASH tmux-timeout tmux-timeout.sh tmux-timeout tmux-timeout.py
+BASH color-prompt prompt.bash none
+ZSH color-prompt prompt.zsh none
+FISH color-prompt prompt.fish none
+BASH public-key public-key-posix.sh public-key public-key.sh
+ZSH public-key public-key-posix.sh public-key public-key.sh
+FISH public-key public-key.fish public-key public-key.sh
+BASH sudo-askpass sudo.sh sudo-askpass sudo-body.sh
+ZSH sudo-askpass sudo.sh sudo-askpass sudo-body.sh
+FISH sudo-askpass sudo.fish sudo-askpass sudo-body.sh
