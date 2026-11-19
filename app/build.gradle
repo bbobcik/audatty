@@ -108,3 +108,12 @@ dependencies {
 }
 
 tasks.named('test') { systemProperty 'audatty.test.classpath', sourceSets.test.runtimeClasspath.asPath }
+
+def snippetFixtureOutput = providers.gradleProperty('snippetFixtureDir').orElse(layout.buildDirectory.dir('snippet-fixtures').map { it.asFile.absolutePath })
+tasks.register('exportSnippetInstallFixtures', JavaExec) {
+    group = 'verification'
+    dependsOn tasks.named('testClasses')
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'cz.auderis.audatty.app.SnippetInstallFixtureExporter'
+    args = [snippetFixtureOutput.get()]
+}

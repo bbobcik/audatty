@@ -9,11 +9,13 @@ import java.util.HashSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.Optional;
 
 /** Both operator-started launch methods use exactly the same UTF-8 script. */
 public final class SnippetInstallBundle {
     private final String run;
     private final String script;
+    private SnippetInstallPlan.Key stagedKey;
 
     private SnippetInstallBundle(String run, String script) { this.run = run; this.script = script; }
     public String run() { return run; }
@@ -32,6 +34,23 @@ public final class SnippetInstallBundle {
     }
 
     public static SnippetInstallBundle prepare(UUID runId, List<RenderedInstallItem> items) throws SnippetFailure {
+        return compose(runId, items, List.of("common.sh", "files.sh", "preset.sh", "coordinator.sh"));
+    }
+
+    public static SnippetInstallBundle prepare(SnippetInstallPlan.Key key, SnippetInstallRequest request,
+                                               Optional<SnippetInstallPlan.Context> acknowledged) throws SnippetFailure {
+        boolean discoveryRequired = request.items().stream().anyMatch(RenderedInstallItem::requiresForegroundDiscovery);
+        if (discoveryRequired && acknowledged.isEmpty()) throw new SnippetFailure("SNIPPET_DISCOVERY_REQUIRED", null, 0,
+                "Detect and review the foreground account before inspecting a custom installer.");
+        String fingerprint = acknowledged.map(SnippetInstallPlan.Context::fingerprint).orElse("");
+        if (!fingerprint.isEmpty() && !fingerprint.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid context fingerprint");
+        var prepared = compose(key.run(), request.items(), List.of("common.sh", "files.sh", "preset.sh", "context.sh", "manifest.sh", "publication.sh", "staged.sh"));
+        var result = new SnippetInstallBundle(prepared.run, "#!/bin/sh\nrevision=" + key.revision() + "\nexpected_context='" + fingerprint + "'\n" + prepared.script.substring(10));
+        result.stagedKey = key;
+        return result;
+    }
+
+    private static SnippetInstallBundle compose(UUID runId, List<RenderedInstallItem> items, List<String> resources) throws SnippetFailure {
         var keys = new HashSet<SnippetLibrary.Key>();
         if (items.isEmpty() || items.size() > 256 || items.stream().anyMatch(item -> !keys.add(item.key()))) {
             throw new SnippetFailure("SNIPPET_INSTALL_SELECTION", null, 0, "Choose between 1 and 256 distinct snippets.");
@@ -49,7 +68,7 @@ public final class SnippetInstallBundle {
         }
         script.append("}\n");
         try {
-            for (var resource : List.of("common.sh", "files.sh", "preset.sh", "coordinator.sh")) {
+            for (var resource : resources) {
                 try (var stream = SnippetInstallBundle.class.getResourceAsStream("install/" + resource)) {
                     if (stream == null) throw new IOException();
                     script.append(SnippetSourceFiles.read(stream)).append('\n');
@@ -59,6 +78,37 @@ public final class SnippetInstallBundle {
             throw new SnippetFailure("SNIPPET_INSTALL_RESOURCE", null, 0, "Restore the bundled application files and try again.");
         }
         return new SnippetInstallBundle(token, script.toString());
+    }
+
+    public static String discoveryCommand(SnippetInstallPlan.Key key) throws SnippetFailure {
+        String code = "run=" + key.token() + "; revision=" + key.revision() + "; AUDATTY_CALLER_PID=$PPID; export AUDATTY_CALLER_PID;\n"
+                + resource("context.sh") + "\ndiscovery_main\n";
+        return SnippetShell.GENERIC.prepareCommand(code);
+    }
+
+    public String inspectCommand() throws SnippetFailure { return stagedCommand("inspect", ""); }
+
+    public String applyCommand(SnippetInstallPlan plan) throws SnippetFailure {
+        if (!plan.key().equals(stagedKey) || !plan.digest().matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Mismatched review");
+        return stagedCommand("apply", plan.digest());
+    }
+
+    private String stagedCommand(String phase, String digest) throws SnippetFailure {
+        if (stagedKey == null) throw new IllegalStateException("No staged selection");
+        String payload = phase.equals("inspect") ? Base64.getEncoder().encodeToString(script.getBytes(StandardCharsets.UTF_8)) : "";
+        String code = "run=" + run + "; revision=" + stagedKey.revision() + "; phase=" + phase + "; approved='" + digest
+                + "'; runner_digest=" + SnippetInstallManifest.digest(script.getBytes(StandardCharsets.UTF_8))
+                + "; payload='" + payload + "'; AUDATTY_CALLER_PID=$PPID; export AUDATTY_CALLER_PID;\n" + resource("launcher.sh");
+        return SnippetShell.GENERIC.prepareCommand(code);
+    }
+
+    private static String resource(String name) throws SnippetFailure {
+        try (var stream = SnippetInstallBundle.class.getResourceAsStream("install/" + name)) {
+            if (stream == null) throw new IOException();
+            return SnippetSourceFiles.read(stream);
+        } catch (IOException missing) {
+            throw new SnippetFailure("SNIPPET_INSTALL_RESOURCE", null, 0, "Restore the bundled application files and try again.");
+        }
     }
 
     /** A single printable line without a submit key. Verify all decoded bytes before starting the script. */

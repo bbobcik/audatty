@@ -13,6 +13,15 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SnippetInstallBundleTest {
+    @org.junit.jupiter.api.Test
+    void preparesIndependentForegroundCommandsForTheSameRevision() throws Exception {
+        var key = new SnippetInstallPlan.Key(java.util.UUID.fromString("12345678-1234-1234-1234-123456789abc"), 3);
+        var request = new SnippetInstallRequest(java.util.List.of(file("fixture")));
+        var bundle = SnippetInstallBundle.prepare(key, request, java.util.Optional.empty());
+        org.assertj.core.api.Assertions.assertThat(bundle.inspectCommand()).startsWith("command sh -c ");
+        org.assertj.core.api.Assertions.assertThat(bundle.inspectCommand()).doesNotContain("| command");
+        org.assertj.core.api.Assertions.assertThat(bundle.inspectCommand()).contains("12345678123412341234123456789abc");
+    }
     private static final UUID RUN = UUID.fromString("12345678-1234-1234-1234-123456789abc");
 
     @ParameterizedTest
