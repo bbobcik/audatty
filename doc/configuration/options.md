@@ -657,10 +657,10 @@ Private key paths and startup command contents are hidden in the explanation.
 ### Target Server Snippets
 
 - Open **Session → Shell and Input → Target Server Snippets** to choose Bash, Zsh, fish, or Generic and review the rendered command in Command Editor.
+- Under `$AUDATTY_DIR/snippets`, Audatty first checks `bash/<id>.sh`, `zsh/<id>.zsh`, `fish/<id>.fish`, or `generic/<id>.sh` for the selected category, then uses the built-in version when the local file is absent.
+- **Copy Built-in to Local** copies every bundled template and helper across all categories, with a choice to keep or replace existing files.
 - **Install…** prepares a reviewed launch command or a local script file for the foreground account.
 - The operator starts the selection and confirms the inspected changes at the terminal prompt.
-- Under `$AUDATTY_DIR/snippets`, Audatty first checks `bash/<id>.sh`, `zsh/<id>.zsh`, `fish/<id>.fish`, or `generic/<id>.sh` for the selected category, then uses the built-in version when the local file is absent.
-- **Copy Built-in to Local** copies every bundled template and helper across all categories and skips existing destinations.
 - **Generic** includes separate Readline and tmux presets that run from any supported login shell and update a marked block in the account's configuration.
 - Edit the local source and choose **Refresh** to see the change.
 - The Command Editor keeps the reviewed snippet bound to the original SSH connection attempt.

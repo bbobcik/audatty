@@ -585,6 +585,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             var copy = button(picker, "Copy Built-in to Local");
             assertThat(edt(copy::isEnabled)).isTrue();
             click(picker, "Copy Built-in to Local");
+            click(dialog("Copy Built-in Snippets"), "Keep Existing");
             await(() -> snippetStatusContains(picker, "Copied 26 · Skipped 1 existing files"));
             assertThat(edt(choices::getSelectedItem)).hasToString("Local check");
             assertThat(Files.readString(original)).isEqualTo("# existing user file\n");
@@ -593,7 +594,10 @@ class SessionWorkspaceToolsAcceptanceTest {
             assertThat(snippets.resolve("fish/public-key.d/public-key.sh")).isRegularFile();
             assertThat(snippets.resolve("generic/tmux-session-defaults.sh")).isRegularFile();
             click(picker, "Copy Built-in to Local");
-            await(() -> snippetStatusContains(picker, "Copied 0 · Skipped 27 existing files"));
+            click(dialog("Copy Built-in Snippets"), "Replace Existing");
+            await(() -> snippetStatusContains(picker, "Copied 0 · Replaced 27 · Skipped 0 existing files"));
+            assertThat(original).content().contains("#~# audatty-snippet: color-prompt");
+            assertThat(edt(choices::getSelectedItem)).hasToString("Local check");
             edt(() -> children(picker).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
                     .filter(box -> box.getSelectedItem() instanceof SnippetShell).findFirst().orElseThrow()
                     .setSelectedItem(SnippetShell.GENERIC));

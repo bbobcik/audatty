@@ -82,6 +82,28 @@ class SnippetLibraryTest {
     }
 
     @Test
+    void replacesBundledTemplatesAndHelpersWithoutTouchingOtherFiles() throws Exception {
+        var fish = Files.createDirectories(profile.resolve("snippets/fish/public-key.d"));
+        var template = Files.writeString(fish.resolveSibling("public-key.fish"), "# Local template\n");
+        var helper = Files.writeString(fish.resolve("public-key.sh"), "# Local helper\n");
+        var extra = Files.writeString(fish.resolve("my-helper.sh"), "# Extra helper\n");
+        var custom = Files.writeString(fish.resolveSibling("my-snippet.fish"), "# Custom snippet\n");
+        var directory = Files.createDirectory(fish.resolveSibling("color-prompt.fish"));
+
+        var result = new SnippetLibrary(profile).exportBuiltIns(SnippetLibrary.ExistingFiles.REPLACE);
+
+        assertThat(result.replaced()).containsExactlyInAnyOrder(template, helper);
+        assertThat(result.copied()).hasSize(24);
+        assertThat(result.failures()).singleElement().satisfies(failure ->
+                assertThat(failure.getMessage()).contains("color-prompt.fish"));
+        assertThat(template).content().contains("#~# audatty-snippet: public-key");
+        assertThat(helper).content().contains("@@PUBLIC_KEY@@");
+        assertThat(extra).hasContent("# Extra helper");
+        assertThat(custom).hasContent("# Custom snippet");
+        assertThat(directory).isDirectory();
+    }
+
+    @Test
     void exportsOnAFileSystemWithoutHardLinks() throws Exception {
         try (var archive = FileSystems.newFileSystem(profile.resolve("profile.zip"), Map.of("create", "true"))) {
             var archiveProfile = Files.createDirectory(archive.getPath("/profile"));
@@ -93,7 +115,12 @@ class SnippetLibraryTest {
             assertThatThrownBy(() -> Files.createLink(archiveProfile.resolve("link"), timeout))
                     .isInstanceOf(UnsupportedOperationException.class);
             assertThat(Files.readString(timeout))
-                    .contains("#~# audatty-snippet: timeout", "@@HOLD_SECONDS@@");
+                    .contains("#~# audatty-snippet: timeout", "audatty-timeout;2");
+            Files.writeString(timeout, "# Local timeout\n");
+            var replaced = library.exportBuiltIns(SnippetLibrary.ExistingFiles.REPLACE);
+            assertThat(replaced.failures()).isEmpty();
+            assertThat(replaced.replaced()).hasSize(27);
+            assertThat(Files.readString(timeout)).contains("audatty-timeout;2");
         }
     }
 

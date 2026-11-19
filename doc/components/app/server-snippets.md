@@ -69,8 +69,9 @@ The picker reports an invalid local source with its location so it can be repair
 
 **Copy Built-in to Local** exports every bundled template with its metadata and helper files across all four categories.
 Helpers live in the sibling `<id>.d` directory and keep their fixed filenames.
-The copy skips existing files and reports how many files were copied or skipped.
-Run it again to fill in missing files.
+Choose **Keep Existing** to fill in missing files.
+Choose **Replace Existing** to overwrite existing regular files at bundled template and helper paths.
+The copy reports how many files it copied, replaced, or skipped.
 Choose **Refresh** to load external changes.
 
 ```bash

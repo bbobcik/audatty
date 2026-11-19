@@ -3,10 +3,12 @@ package cz.auderis.audatty.app.snippets;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.ArrayList;
@@ -27,6 +29,7 @@ public final class SnippetLibrary {
     private static final Set<String> GENERIC_TYPES = Set.of("none", "variables");
 
     public enum Source { LOCAL, BUILT_IN }
+    public enum ExistingFiles { KEEP, REPLACE }
 
     public record Key(SnippetShell shell, String id) {
         public Key {
@@ -55,9 +58,11 @@ public final class SnippetLibrary {
         }
     }
 
-    public record ExportResult(Path directory, List<Path> copied, List<Path> skipped, List<SnippetFailure> failures) {
+    public record ExportResult(Path directory, List<Path> copied, List<Path> replaced, List<Path> skipped,
+                               List<SnippetFailure> failures) {
         public ExportResult {
             copied = List.copyOf(copied);
+            replaced = List.copyOf(replaced);
             skipped = List.copyOf(skipped);
             failures = List.copyOf(failures);
         }
@@ -170,9 +175,15 @@ public final class SnippetLibrary {
     }
 
     public ExportResult exportBuiltIns() throws SnippetFailure {
+        return exportBuiltIns(ExistingFiles.KEEP);
+    }
+
+    public ExportResult exportBuiltIns(ExistingFiles existingFiles) throws SnippetFailure {
+        Objects.requireNonNull(existingFiles);
         var index = packagedIndex();
         ensureDirectory(profileDirectory, root);
         var copied = new ArrayList<Path>();
+        var replaced = new ArrayList<Path>();
         var skipped = new ArrayList<Path>();
         var failures = new ArrayList<SnippetFailure>();
         for (var entry : index.entrySet()) {
@@ -187,18 +198,20 @@ public final class SnippetLibrary {
                     ensureDirectory(root, assets);
                     for (String asset : packaged.assets()) {
                         try {
-                            copyNew(assets.resolve(asset), asset, copied, skipped);
+                            copyBuiltIn(assets.resolve(asset), asset, existingFiles, copied, replaced, skipped);
                         } catch (SnippetFailure failure) {
                             failures.add(failure);
                         }
                     }
                 }
-                if (failures.size() == previousFailures) copyNew(file, packaged.file(), copied, skipped);
+                if (failures.size() == previousFailures) {
+                    copyBuiltIn(file, packaged.file(), existingFiles, copied, replaced, skipped);
+                }
             } catch (SnippetFailure failure) {
                 failures.add(failure);
             }
         }
-        return new ExportResult(root, copied, skipped, failures);
+        return new ExportResult(root, copied, replaced, skipped, failures);
     }
 
     private static void ensureDirectory(Path parent, Path directory) throws SnippetFailure {
@@ -215,14 +228,27 @@ public final class SnippetLibrary {
         }
     }
 
-    private void copyNew(Path target, String bundledFile, List<Path> copied, List<Path> skipped) throws SnippetFailure {
+    private void copyBuiltIn(Path target, String bundledFile, ExistingFiles existingFiles,
+                             List<Path> copied, List<Path> replaced, List<Path> skipped) throws SnippetFailure {
         try {
             var directory = SnippetSourceFiles.within(root, target.getParent());
             var output = directory.resolve(target.getFileName());
-            if (SnippetSourceFiles.present(output) || !writeNew(output, resource(bundledFile).getBytes(StandardCharsets.UTF_8))) {
+            if (existingFiles == ExistingFiles.REPLACE
+                    && !directory.equals(root.toRealPath().resolve(root.relativize(target.getParent())))) {
+                throw new IOException("Cannot replace through an aliased directory");
+            }
+            if (existingFiles == ExistingFiles.KEEP && SnippetSourceFiles.present(output)) {
                 skipped.add(target);
-            } else {
+                return;
+            }
+            byte[] bytes = resource(bundledFile).getBytes(StandardCharsets.UTF_8);
+            if (writeNew(output, bytes)) {
                 copied.add(target);
+            } else if (existingFiles == ExistingFiles.REPLACE) {
+                replaceRegular(output, bytes);
+                replaced.add(target);
+            } else {
+                skipped.add(target);
             }
         } catch (SnippetFailure failure) {
             throw failure;
@@ -232,6 +258,29 @@ public final class SnippetLibrary {
         } catch (IOException | SecurityException failure) {
             throw new SnippetFailure("SNIPPET_EXPORT_FAILED", target, 0,
                     "Check the destination path, permissions and free space, then copy again.");
+        }
+    }
+
+    private static void replaceRegular(Path output, byte[] bytes) throws IOException {
+        var expected = Files.readAttributes(output, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        if (!expected.isRegularFile()) throw new IOException("Cannot replace a link or special file");
+        var staged = Files.createTempFile(output.getParent(), ".audatty-snippet-", ".tmp");
+        try {
+            Files.write(staged, bytes);
+            var current = Files.readAttributes(output, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+            if (!current.isRegularFile() || !Objects.equals(expected.fileKey(), current.fileKey())
+                    || !expected.creationTime().equals(current.creationTime())
+                    || !expected.lastModifiedTime().equals(current.lastModifiedTime())
+                    || expected.size() != current.size() || !output.getParent().equals(output.getParent().toRealPath())) {
+                throw new IOException("Local snippet changed during replacement");
+            }
+            try {
+                Files.move(staged, output, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(staged, output, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(staged);
         }
     }
 

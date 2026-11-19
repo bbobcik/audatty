@@ -13,6 +13,7 @@ import javax.swing.JDialog;
 import javax.swing.JFileChooser;
 import javax.swing.JFrame;
 import javax.swing.JLabel;
+import javax.swing.JOptionPane;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -175,10 +176,19 @@ public final class ServerSnippetDialog {
     }
 
     private void export() {
+        String keep = "Keep Existing";
+        String replace = "Replace Existing";
+        int choice = JOptionPane.showOptionDialog(dialog,
+                "Copy all built-in templates and helpers to your local snippet library?\n"
+                        + "Replace Existing overwrites local edits at those bundled file paths.",
+                "Copy Built-in Snippets", JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE,
+                null, new String[]{keep, replace, "Cancel"}, keep);
+        if (choice != 0 && choice != 1) return;
+        var existingFiles = choice == 0 ? SnippetLibrary.ExistingFiles.KEEP : SnippetLibrary.ExistingFiles.REPLACE;
         var shell = (SnippetShell) shells.getSelectedItem();
         String previous = selectedId;
         work("Copying built-in files…", () -> {
-            var result = library.exportBuiltIns();
+            var result = library.exportBuiltIns(existingFiles);
             try {
                 return new CopyResult(result, library.list(shell), null);
             } catch (SnippetFailure failure) {
@@ -188,8 +198,11 @@ public final class ServerSnippetDialog {
             showEntries(saved.entries(), previous);
             var result = saved.result();
             var message = new StringBuilder("Local snippets: ").append(result.directory())
-                    .append("\nCopied ").append(result.copied().size())
-                    .append(" · Skipped ").append(result.skipped().size()).append(" existing files");
+                    .append("\nCopied ").append(result.copied().size());
+            if (existingFiles == SnippetLibrary.ExistingFiles.REPLACE) {
+                message.append(" · Replaced ").append(result.replaced().size());
+            }
+            message.append(" · Skipped ").append(result.skipped().size()).append(" existing files");
             if (!result.failures().isEmpty()) {
                 result.failures().forEach(report);
                 message.append("\nCopy problems (").append(result.failures().size()).append(") · ")
