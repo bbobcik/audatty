@@ -1,6 +1,6 @@
 # Install server snippets in the foreground account
 
-This design is ready for review.
+Approved on 2026-11-19.
 The accepted walkthrough uses an SSH connection opened as `operator`, a foreground shell running as `svc-app`, an editable file destination, and one installer that updates a managed Readline block.
 
 ## Intent and scope
