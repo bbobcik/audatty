@@ -28,8 +28,11 @@ target=''
 consider_config() {
     candidate=$1
     if [ -e "$candidate" ] || [ -L "$candidate" ]; then
-        if [ -n "$target" ] && [ "$candidate" != "$target" ] && ! [ "$candidate" -ef "$target" ]; then
-            fail "Found both $target and $candidate. Consolidate the tmux user configurations and retry."
+        if [ -n "$target" ] && [ "$candidate" != "$target" ]; then
+            # Replacing a directory entry updates symlink aliases but separates hard links.
+            first=$(realpath "$target") && other=$(realpath "$candidate") && [ "$first" = "$other" ] ||
+                fail "Found both $target and $candidate. Consolidate the tmux user configurations and retry."
+            return 0
         fi
         target=$candidate
     fi

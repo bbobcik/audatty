@@ -129,6 +129,17 @@ def verify_tmux(drafts, shell, env, home):
     before = conf.read_bytes()
     assert "Found both" in install(drafts, shell, preset, env, success=False)
     assert conf.read_bytes() == before and xdg.read_text() == "# custom\n"
+    xdg.unlink()
+    xdg.hardlink_to(conf)
+    assert "Found both" in install(drafts, shell, preset, env, success=False)
+    assert conf.samefile(xdg) and xdg.read_bytes() == before
+    xdg.unlink()
+    xdg.symlink_to(conf)
+    conf.write_text("# personal settings\n")
+    install(drafts, shell, preset, env)
+    assert xdg.is_symlink() and conf.read_text().startswith("# personal settings\n# >>> Audatty")
+    xdg.unlink()
+    xdg.write_text("# custom\n")
     conf.unlink()
     tools = home / "tools"
     tools.mkdir()
