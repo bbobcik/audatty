@@ -1,5 +1,7 @@
 """Use disposable homes, real controlling terminals and the two Java-generated launch forms."""
 import argparse
+import ctypes
+import ctypes.util
 import os
 from pathlib import Path
 import pty
@@ -16,6 +18,13 @@ def check(shell, method, case, generated):
         (home / "scratch").mkdir()
         target = home / "Test dir" / "Report's file"
         content = b"literal ' caf\xc3\xa9\\$\n"
+        if case == "default-acl":
+            target.parent.mkdir()
+            acl = ctypes.CDLL(ctypes.util.find_library("acl"), use_errno=True)
+            acl.acl_from_text.restype = ctypes.c_void_p
+            handle = ctypes.c_void_p(acl.acl_from_text(b"u::rwx,g::rwx,o::rwx"))
+            assert handle and acl.acl_set_file(os.fsencode(target.parent), 0x4000, handle) == 0
+            acl.acl_free(handle)
         if case in ("replace", "changed", "current", "link"):
             target.parent.mkdir()
             if case == "link":
@@ -71,7 +80,7 @@ def check(shell, method, case, generated):
                     else:
                         wait_for(b";0;end")
                         assert target.read_bytes() == content
-                        assert target.stat().st_mode & 0o777 == (0o600 if case == "create" else 0o640)
+                        assert target.stat().st_mode & 0o777 == (0o600 if case in ("create", "default-acl") else 0o640)
             _, status = os.waitpid(pid, 0)
             if case == "loss":
                 assert not target.parent.exists()
@@ -95,5 +104,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     for binary in args.shells:
         for form in ("file", "command"):
-            for scenario in ("create", "replace", "current", "cancel", "changed", "link", "loss"):
+            for scenario in ("create", "replace", "current", "cancel", "changed", "link", "loss", "default-acl"):
                 check(binary, form, scenario, args.generated)

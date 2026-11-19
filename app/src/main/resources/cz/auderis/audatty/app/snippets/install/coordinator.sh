@@ -15,19 +15,6 @@ trap cleanup 0
 trap 'fail interrupted' HUP INT TERM
 mkdir "$work/bin" "$work/targets" "$work/created"
 : >"$work/claims"
-# Verify publication semantics in private scratch space before asking to change a target.
-(
-    cd "$work" &&
-    printf 'first' >probe-a &&
-    cp --preserve=all -- probe-a probe-b &&
-    stat -Lc '%d:%i' -- probe-b >/dev/null &&
-    printf 'second' >probe-b &&
-    { mv -nT -- probe-a probe-b || :; } && [ -f probe-a ] && [ "$(cat probe-b)" = second ] &&
-    mv -nT -- probe-a probe-new && [ -f probe-new ] && [ ! -e probe-a ] &&
-    mv -- probe-new probe-a &&
-    cp --attributes-only --preserve=all -- probe-b probe-a &&
-    mv -fT -- probe-a probe-b && [ ! -e probe-a ]
-) >/dev/null 2>&1 || fail unsupported
 pack_items
 install_report_helper
 write_preset_helper

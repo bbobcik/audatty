@@ -114,6 +114,7 @@ compose_block() {
     mv -- "$t/next" "$t/body"
 }
 collect_preset() {
+    require_publication_tools
     p=$d/preset
     selected=$(cat "$p/path")
     name=$(cat "$d/name")

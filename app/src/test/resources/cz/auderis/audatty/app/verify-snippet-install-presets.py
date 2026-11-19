@@ -74,6 +74,9 @@ for shell in ("bash", "zsh", "fish", "generic"):
                 command = '. "$HOME/' + startup + '"; ' + command
             check = subprocess.run([shell, "-c", command], env=env, capture_output=True, check=True)
             assert check.stdout == b"fixture" and check.stderr == b"", (shell, check.stdout, check.stderr)
+            command = {"bash": "declare -F __audatty_bash_prompt", "zsh": "typeset -f __audatty_zsh_preexec",
+                       "fish": "functions -q __audatty_fish_directory"}[shell]
+            subprocess.run([shell, "-ic", command], env=env, capture_output=True, check=True)
         print(shell, "installed and repeated", flush=True)
 
 with tempfile.TemporaryDirectory() as tmp:
@@ -88,3 +91,6 @@ with tempfile.TemporaryDirectory() as tmp:
     install(generated / "bash-public-key.sh", home, lambda: directory.chmod(0o770), b"target_changed")
     assert not (directory / "authorized_keys").exists()
     print("incremental startup order and changed SSH directory permissions passed", flush=True)
+    result = install(generated / "partial.sh", home)
+    assert b";1;effect-result;second;skipped" in result and b";1;result;partial" in result
+    print("partial custom result retained both effect outcomes", flush=True)

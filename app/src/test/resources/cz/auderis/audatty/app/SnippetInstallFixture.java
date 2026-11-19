@@ -23,6 +23,20 @@ class SnippetInstallFixture {
         var bundle = SnippetInstallBundle.prepare(UUID.fromString("12345678-1234-1234-1234-123456789abc"), items);
         Files.writeString(output.resolve("bundle.sh"), bundle.script());
         Files.writeString(output.resolve("launch.txt"), bundle.command());
+        String partial = """
+                case "$1" in
+                  inspect)
+                    audatty-install-report effect first current "$HOME/first" 'First fixture'
+                    audatty-install-report effect second current "$HOME/second" 'Second fixture' ;;
+                  apply)
+                    audatty-install-report result first installed
+                    audatty-install-report result second skipped ;;
+                esac
+                """;
+        var custom = new RenderedInstallItem(new SnippetLibrary.Key(SnippetShell.GENERIC, "partial"), installer,
+                SnippetLibrary.Source.LOCAL, partial, Optional.empty());
+        Files.writeString(output.resolve("partial.sh"), SnippetInstallBundle.prepare(
+                UUID.fromString("12345678-1234-1234-1234-123456789abc"), List.of(custom)).script());
         var library = new SnippetLibrary(output.resolve("empty-profile"));
         var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), vars -> vars);
         for (var shell : SnippetShell.values()) {
