@@ -39,7 +39,7 @@ final class ReviewedPaste {
         this.composer = composer;
     }
 
-    boolean submit(String text, boolean enter, BooleanSupplier isCurrent, Predicate<String> allowedText,
+    boolean submit(String text, boolean enter, boolean allowEditorHandoff, BooleanSupplier isCurrent, Predicate<String> allowedText,
                    Predicate<byte[]> writer) {
         if (text == null || text.isEmpty() || !isCurrent.getAsBoolean()) return false;
         var original = assess(text);
@@ -51,7 +51,7 @@ final class ReviewedPaste {
         String textToPaste = text;
         PasteInspectionAction action = PasteInspectionAction.PASTE_AS_IS;
         if (original.decision().outcome() == TerminalPastePolicyOutcome.REVIEW) {
-            var draft = reviewer.get().review(new TerminalPasteReviewRequest(text, original.inspection(), enter,
+            var draft = reviewer.get().review(new TerminalPasteReviewRequest(text, original.inspection(), enter, allowEditorHandoff,
                     edited -> assess(applyAction(edited.text(), edited.action()))));
             if (!isCurrent.getAsBoolean()) return false;
             action = draft.map(TerminalPasteReviewRequest.Draft::action).orElse(PasteInspectionAction.CANCEL);

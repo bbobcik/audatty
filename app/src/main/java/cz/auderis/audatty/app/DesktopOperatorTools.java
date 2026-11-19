@@ -22,7 +22,10 @@ import cz.auderis.audatty.app.gui.session.SessionInspector;
 import cz.auderis.audatty.app.gui.session.SessionWorkspace;
 import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
+import cz.auderis.audatty.app.snippets.SnippetFailure;
+import cz.auderis.audatty.app.snippets.SnippetLibrary;
 import cz.auderis.audatty.mcp.api.McpAccessControl;
+import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -51,6 +54,8 @@ final class DesktopOperatorTools {
     interface Desktop {
         boolean acceptsSessions();
         SessionWorkspace sessions();
+        ApplicationSettings settings();
+        Optional<DefaultMutableTreeNode> uniqueProfileRow(ConnectionNodeKey key);
         Optional<ActiveSessionNode> selectedSession();
         Optional<Object> selectedUserObject();
         Optional<ServerNode> profileFor(Object target);
@@ -75,13 +80,14 @@ final class DesktopOperatorTools {
     private final KnownHostsStore knownHosts;
     private final McpAccessControl mcpAccessControl;
     private final AppMcpSessionRegistry mcpSessionRegistry;
+    private final SnippetLibrary snippetLibrary;
     private final Logger log;
     private final HumanProbeDialog.History probeHistory = new HumanProbeDialog.History();
     private JDialog tunnelOverview;
 
     DesktopOperatorTools(Desktop desktop, NamedForwarding namedForwarding, SshForwardingRegistry forwardingRegistry,
                          SshProbeExecutor probeExecutor, KnownHostsStore knownHosts, McpAccessControl mcpAccessControl,
-                         AppMcpSessionRegistry mcpSessionRegistry, Logger log) {
+                         AppMcpSessionRegistry mcpSessionRegistry, SnippetLibrary snippetLibrary, Logger log) {
         this.desktop = desktop;
         this.namedForwarding = namedForwarding;
         this.forwardingRegistry = forwardingRegistry;
@@ -89,6 +95,7 @@ final class DesktopOperatorTools {
         this.knownHosts = knownHosts;
         this.mcpAccessControl = mcpAccessControl;
         this.mcpSessionRegistry = mcpSessionRegistry;
+        this.snippetLibrary = snippetLibrary;
         this.log = log;
     }
 
@@ -317,24 +324,28 @@ final class DesktopOperatorTools {
         }
     }
 
-    /**
-     * Coordinates the send sensitive text helper behavior for the surrounding workflow.
-     */
     void showServerSnippet(JFrame frame, ActiveSessionNode session, ServerSnippets.Task initial) {
         var current = session.coordinator().captureInputTarget();
         if (!current.getAsBoolean()) {
             desktop.problem(frame, "Review server snippet", "SESSION_NOT_CONNECTED", "Connect the target session and try again.");
             return;
         }
-        try {
-            String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial,
-                    session.coordinator().shellTimeoutSettings());
-            if (script != null) desktop.interaction().showCommandEditor(frame, session, current, script);
-        } catch (IOException failure) {
-            String message = failure.getClass() == IOException.class ? failure.getMessage()
-                    : "Check that the .pub file is readable, then try again.";
-            desktop.problem(frame, "Review server snippet", "SNIPPET_UNAVAILABLE", message);
+        String script = ServerSnippetDialog.choose(frame, session.targetLabel(), initial, snippetLibrary,
+                () -> {
+                    if (!current.getAsBoolean()) throw DesktopSnippetVariables.staleTarget();
+                    return DesktopSnippetVariables.capture(desktop.settings(), session, desktop::uniqueProfileRow);
+                }, this::logSnippetFailure);
+        if (script == null) return;
+        if (!current.getAsBoolean()) {
+            SnippetFailure failure = DesktopSnippetVariables.staleTarget();
+            desktop.problem(frame, "Review server snippet", failure.reason(), failure.getMessage());
+            return;
         }
+        desktop.interaction().showSnippetCommandEditor(frame, session, current, script);
+    }
+
+    private void logSnippetFailure(SnippetFailure failure) {
+        log.warn("Review server snippet reason={} recovery={}", failure.reason(), failure.getMessage());
     }
 
     void showTerminalCapture(ActiveSessionNode session) {

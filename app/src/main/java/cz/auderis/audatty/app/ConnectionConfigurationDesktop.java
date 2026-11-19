@@ -29,6 +29,7 @@ final class ConnectionConfigurationDesktop {
         boolean isEditableVisualProfile(ServerNode server);
         GroupIdentity groupIdentity(GroupNode group);
         InputSequenceDesktop inputSequences();
+        JComponent snippetVariables(JFrame frame, Object owner);
         TerminalPreferences ancestorTerminalPreferences(GroupNode group);
         TerminalPreferences ancestorTerminalPreferences(ServerNode server);
         EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode server);
@@ -95,6 +96,11 @@ final class ConnectionConfigurationDesktop {
                             desktop.inputSequences().connectionSequenceLocation(server));
                 }
                 return null;
+            }
+
+            @Override
+            public JComponent snippetVariables(JFrame frame) {
+                return desktop.snippetVariables(frame, editorOwner);
             }
 
             @Override

@@ -44,6 +44,11 @@ import java.nio.file.Path;
 public final class AudattyModule extends AbstractModule {
     private final Path profile;
 
+    @Provides
+    cz.auderis.audatty.app.snippets.SnippetLibrary snippetLibrary() {
+        return new cz.auderis.audatty.app.snippets.SnippetLibrary(profile);
+    }
+
     public AudattyModule() {
         this(ApplicationPaths.audattyHome());
     }

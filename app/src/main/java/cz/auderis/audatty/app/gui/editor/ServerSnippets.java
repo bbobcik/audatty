@@ -1,11 +1,18 @@
 package cz.auderis.audatty.app.gui.editor;
 
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
+import cz.auderis.audatty.app.snippets.SnippetEnv;
+import cz.auderis.audatty.app.snippets.SnippetExpressions;
+import cz.auderis.audatty.app.snippets.SnippetFailure;
+import cz.auderis.audatty.app.snippets.SnippetLibrary;
+import cz.auderis.audatty.app.snippets.SnippetShell;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.util.Locale;
+import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
 
 /** Bundled templates for an explicitly selected interactive server shell. */
 public final class ServerSnippets {
@@ -17,21 +24,25 @@ public final class ServerSnippets {
     }
 
     public enum Task {
-        SHELL_INTEGRATION("Enable AudaTTY Shell Integration"),
-        SHELL_TIMEOUT("Set Up Shell Timeout"),
-        TMUX_TIMEOUT("Install tmux Timeout Companion"),
-        ANSI_PROMPT("Apply Color Prompt Preset"),
-        PUBLIC_KEY("Install SSH Public Key"),
-        SUDO_ASKPASS("Enable sudo Askpass");
-        private final String label;
-        Task(String label) { this.label = label; }
-        @Override public String toString() { return label; }
+        SHELL_INTEGRATION("shell-integration"), SHELL_TIMEOUT("timeout"), TMUX_TIMEOUT("tmux-timeout"),
+        ANSI_PROMPT("color-prompt"), PUBLIC_KEY("public-key"), SUDO_ASKPASS("sudo-askpass");
+        private final String id;
+        Task(String id) { this.id = id; }
+        public String id() { return id; }
+    }
+
+    private static final Set<String> BUILT_INS = Set.of("audatty_app_name", "audatty_version", "audatty_shell",
+            "audatty_connection_name", "audatty_host", "audatty_port", "audatty_username", "audatty_environment");
+
+    public record Context(ShellTimeoutSettings timeout, Map<String, String> builtIns,
+                          Function<Map<String, String>, Map<String, String>> resolveVariables) {
+        public Context { builtIns = Map.copyOf(builtIns); }
     }
 
     private ServerSnippets() {}
 
     public static String desktopSudoActivation(cz.auderis.audatty.ssh.SshSudoCompanion.Activation activation) {
-        String helper = quotePosix(activation.askpassPath());
+        String helper = SnippetShell.BASH.quote(activation.askpassPath());
         return """
                 case "$(alias sudo 2>/dev/null)" in
                     "alias sudo='_audatty_desktop_sudo'"|"sudo=_audatty_desktop_sudo"|"sudo='_audatty_desktop_sudo'")
@@ -83,50 +94,47 @@ public final class ServerSnippets {
     }
 
     static String render(Task task, Shell shell, String publicKey, ShellTimeoutSettings timeout) throws IOException {
-        String extension = shell.name().toLowerCase(Locale.ROOT);
-        return switch (task) {
-            case PUBLIC_KEY -> {
-                if (publicKey == null || publicKey.isBlank()) throw new IOException("Select an OpenSSH .pub file.");
-                String body = expand(load("public-key.sh"), Map.of("PUBLIC_KEY", quotePosix(publicKey)));
-                yield shell == Shell.FISH ? "command sh -c " + quoteFish(body) + "\n" : body;
-            }
-            case SHELL_INTEGRATION -> {
-                String template = load("integration." + extension);
-                yield shell == Shell.FISH ? template
-                        : expand(template, Map.of("DIRECTORY_HOOK", load("integration-cwd.sh").indent(4).stripTrailing()));
-            }
-            case SHELL_TIMEOUT -> {
-                if (shell != Shell.BASH) throw new IOException("Choose Bash for the Shell Timeout snippet.");
-                yield expand(load("timeout.bash"), Map.of("ACTION", quotePosix(timeout.action()),
-                        "HOLD_SECONDS", Integer.toString(timeout.holdSeconds())));
-            }
-            case TMUX_TIMEOUT -> {
-                if (shell != Shell.BASH) throw new IOException("Choose Bash for the tmux Timeout Companion.");
-                yield expand(load("tmux-timeout.sh"), Map.of("COMPANION", load("tmux-timeout.py").stripTrailing()));
-            }
-            case ANSI_PROMPT -> load("prompt." + extension);
-            case SUDO_ASKPASS -> {
-                String body = load("sudo-body.sh");
-                yield shell == Shell.FISH
-                        ? expand(load("sudo.fish"), Map.of("SUDO_BODY", quoteFish(body)))
-                        : expand(load("sudo.sh"), Map.of("SUDO_BODY", body.stripTrailing()));
-            }
-        };
+        var library = new SnippetLibrary(Path.of("."));
+        var template = library.loadBuiltIn(new SnippetLibrary.Key(SnippetShell.valueOf(shell.name()), task.id()));
+        return render(library, template, publicKey, new Context(timeout, Map.of(), dotenv -> dotenv));
     }
 
-    private static String expand(String template, Map<String, String> values) {
-        var marker = java.util.regex.Pattern.compile("@@([A-Z_]+)@@").matcher(template);
-        return marker.replaceAll(match -> java.util.regex.Matcher.quoteReplacement(
-                java.util.Objects.requireNonNull(values.get(match.group(1)), "Missing snippet template variable")));
-    }
-
-    private static String load(String name) throws IOException {
-        try (var stream = ServerSnippets.class.getResourceAsStream("snippets/" + name)) {
-            if (stream == null) throw new IOException("A bundled snippet is missing. Reinstall Audatty and try again.");
-            return new String(stream.readAllBytes(), StandardCharsets.UTF_8).replace("\r\n", "\n");
+    public static String render(SnippetLibrary library, SnippetLibrary.Template template, String publicKey, Context context)
+            throws SnippetFailure {
+        if (template.type().equals("none")) return template.body();
+        var shell = template.key().shell();
+        var values = new HashMap<>(context.resolveVariables().apply(SnippetEnv.load(library.profileDirectory(), template.localFile())));
+        values.putAll(context.builtIns());
+        values.put("audatty_shell", shell.directory());
+        var fields = privateFields(template, publicKey, context.timeout());
+        try {
+            return SnippetExpressions.render(template.body(), template.sourcePath(), shell, values, BUILT_INS, fields);
+        } catch (SnippetFailure failure) {
+            throw template.withOriginalLine(failure);
         }
     }
 
-    private static String quotePosix(String value) { return "'" + value.replace("'", "'\"'\"'") + "'"; }
-    private static String quoteFish(String value) { return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"; }
+    private static Map<String, String> privateFields(SnippetLibrary.Template template, String publicKey,
+                                                     ShellTimeoutSettings timeout) throws SnippetFailure {
+        var assets = template.assets();
+        boolean fish = template.key().shell() == SnippetShell.FISH;
+        return switch (template.type()) {
+            case "public-key" -> {
+                if (publicKey == null || publicKey.isBlank()) {
+                    throw new SnippetFailure("SNIPPET_KEY_REQUIRED", null, 0, "Select a readable OpenSSH public-key file (.pub).");
+                }
+                String body = SnippetExpressions.renderPrivate(assets.get("public-key.sh"), template.assetPath("public-key.sh"),
+                        Map.of("PUBLIC_KEY", SnippetShell.BASH.quote(publicKey)));
+                yield Map.of("INSTALLER", fish ? SnippetShell.FISH.quote(body) : body.stripTrailing());
+            }
+            case "shell-integration" -> fish ? Map.of()
+                    : Map.of("DIRECTORY_HOOK", assets.get("integration-cwd.sh").indent(4).stripTrailing());
+            case "shell-timeout" -> Map.of("ACTION", SnippetShell.BASH.quote(timeout.action()),
+                    "HOLD_SECONDS", Integer.toString(timeout.holdSeconds()));
+            case "tmux-timeout" -> Map.of("COMPANION", assets.get("tmux-timeout.py").stripTrailing());
+            case "sudo-askpass" -> Map.of("SUDO_BODY", fish ? SnippetShell.FISH.quote(assets.get("sudo-body.sh"))
+                    : assets.get("sudo-body.sh").stripTrailing());
+            default -> Map.of();
+        };
+    }
 }

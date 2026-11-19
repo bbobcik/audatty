@@ -477,6 +477,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return withCurrentAttempt(() -> current.getAsBoolean() && terminalPanel.sendEditorText(text, enter));
     }
 
+    public boolean submitSnippetText(String text, boolean enter, BooleanSupplier current) {
+        return withCurrentAttempt(() -> inputDispatch.submitSnippetTextOnEdt(text, enter, current));
+    }
+
     public void recordSftpTransferActivity(SftpTransferActivity activity) {
         semanticEvents.recordSftpTransferActivity(activity);
     }

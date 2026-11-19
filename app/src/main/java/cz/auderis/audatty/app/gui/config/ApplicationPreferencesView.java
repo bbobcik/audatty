@@ -127,6 +127,10 @@ final class ApplicationPreferencesView extends JPanel
         tabs.addPage("Input Sequences", catalog.view(), false);
     }
 
+    void addSnippetVariables(javax.swing.JComponent variables) {
+        tabs.addPage("Snippet Variables", variables, false);
+    }
+
     void addDisplayAppearance(DisplayAppearanceButton button) {
         appearance.add(button, "span, left, wrap");
     }

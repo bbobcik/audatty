@@ -116,6 +116,9 @@ final class DesktopConnectionBindings {
                 @Override public boolean isEditableVisualProfile(ServerNode server) { return DesktopConnectionBindings.this.isEditableVisualProfile(server); }
                 @Override public GroupIdentity groupIdentity(GroupNode group) { return DesktopConnectionBindings.this.groupIdentity(group); }
                 @Override public InputSequenceDesktop inputSequences() { return DesktopConnectionBindings.this.inputSequences(); }
+                @Override public javax.swing.JComponent snippetVariables(JFrame frame, Object owner) {
+                    return connectionSnippetVariables(frame, owner);
+                }
                 @Override public TerminalPreferences ancestorTerminalPreferences(GroupNode group) { return DesktopConnectionBindings.this.ancestorTerminalPreferences(group); }
                 @Override public TerminalPreferences ancestorTerminalPreferences(ServerNode server) { return DesktopConnectionBindings.this.ancestorTerminalPreferences(server); }
                 @Override public EffectiveConnectionSettings ancestorEffectiveSettings(ServerNode server) { return DesktopConnectionBindings.this.ancestorEffectiveSettings(server); }
@@ -380,6 +383,36 @@ final class DesktopConnectionBindings {
         return connectionSettingsWriter().commit(frame, owner, base, tree, publish);
     }
 
+    javax.swing.JComponent applicationSnippetVariables(JFrame frame, Runnable saved) {
+        return variableScope(frame, cz.auderis.audatty.settings.ScopedInputSequences.Scope.application(),
+                "Application", () -> true, saved);
+    }
+
+    private javax.swing.JComponent variableScope(JFrame frame, cz.auderis.audatty.settings.ScopedInputSequences.Scope scope,
+                                                   String label, BooleanSupplier current, Runnable saved) {
+        return SnippetVariablesDesktopEditor.view(() -> desktop.settings().settings(), scope, label, null, current, true,
+                (owner, base, tree) -> commitConnectionEdit(frame, owner, base, tree, saved), this::configurationProblem);
+    }
+
+    private javax.swing.JComponent connectionSnippetVariables(JFrame frame, Object owner) {
+        if (owner instanceof GroupNode group && isUniqueLocalGroup(group)) {
+            return variableScope(frame, cz.auderis.audatty.settings.ScopedInputSequences.Scope.group(groupIdentity(group)),
+                    "Group · " + group.name(), () -> isUniqueLocalGroup(group), () -> {});
+        }
+        if (owner instanceof ServerNode server) {
+            var key = connectionNodeKey(server);
+            if (key == null) return null;
+            var scope = cz.auderis.audatty.settings.ScopedInputSequences.Scope.connection(
+                    new cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity(key.sourceId(), key.nodeId()));
+            return SnippetVariablesDesktopEditor.view(() -> desktop.settings().settings(), scope, server.profile().name(),
+                    () -> uniqueProfileRow(key).map(row -> new DesktopSnippetVariables.Profile(key, row)).orElse(null),
+                    () -> isEditableVisualProfile(server) && uniqueProfileRow(key).isPresent(), isEditableVisualProfile(server),
+                    (component, base, tree) -> commitConnectionEdit(frame, component, base, tree, () -> {}),
+                    this::configurationProblem);
+        }
+        return null;
+    }
+
     InputSequenceDesktop inputSequences() {
         if (inputSequences == null) {
             inputSequences = new InputSequenceDesktop(new InputSequenceDesktop.Access() {
@@ -432,6 +465,11 @@ final class DesktopConnectionBindings {
                 @Override public Optional<String> openBlocker(String source) { return fileInventory().openBlocker(source); }
                 @Override public InputSequenceCatalogEditor sequenceEditor(JFrame frame, String tagId) {
                     return inputSequences().createSequenceEditor(frame, inputSequences().tagSequenceLocation(tagId));
+                }
+                @Override public javax.swing.JComponent snippetVariables(JFrame frame, cz.auderis.audatty.settings.TagDefinition tag) {
+                    return variableScope(frame, cz.auderis.audatty.settings.ScopedInputSequences.Scope.tag(tag.id()),
+                            "Tag · " + tag.label(), () -> desktop.settings().settings().configurationTree().organization()
+                                    .tags().stream().anyMatch(current -> current.id().equals(tag.id())), () -> {});
                 }
                 @Override public boolean commit(JFrame frame, Component owner, ApplicationSettings base, ConfigurationTree tree, Runnable publish) {
                     return commitConnectionEdit(frame, owner, base, tree, publish);

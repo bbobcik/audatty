@@ -119,6 +119,7 @@ public final class MainWindowFactory {
     private final cz.auderis.audatty.ssh.SshForwardingRegistry forwardingRegistry;
     private final cz.auderis.audatty.ssh.probe.SshProbeExecutor probeExecutor;
     private final ApplicationSettingsStore settingsStore;
+    private final cz.auderis.audatty.app.snippets.SnippetLibrary snippetLibrary;
     final AppMcpSessionRegistry mcpSessionRegistry;
     final DevJobService devJobs;
     final IncidentHandoffService handoffs;
@@ -274,6 +275,8 @@ public final class MainWindowFactory {
             }
         }, sftpTransferService, mcpSessionRegistry, log);
         operatorTools = new DesktopOperatorTools(new DesktopOperatorTools.Desktop() {
+            @Override public ApplicationSettings settings() { return desktopSettings().settings(); }
+            @Override public Optional<DefaultMutableTreeNode> uniqueProfileRow(ConnectionNodeKey key) { return connections.uniqueProfileRow(key); }
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public Optional<ActiveSessionNode> selectedSession() { return MainWindowFactory.this.selectedSession(); }
@@ -295,7 +298,7 @@ public final class MainWindowFactory {
             @Override public void problem(Component owner, String operation, String reason, String recovery) {
                 configurationProblem(owner, operation, reason, recovery);
             }
-        }, namedForwarding, forwardingRegistry, probeExecutor, knownHosts, mcpAccessControl, mcpSessionRegistry, log);
+        }, namedForwarding, forwardingRegistry, probeExecutor, knownHosts, mcpAccessControl, mcpSessionRegistry, snippetLibrary, log);
         interaction = new DesktopSessionInteraction(new DesktopSessionInteraction.Desktop() {
             @Override public JFrame mainFrame() { return mainFrame; }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
@@ -755,6 +758,9 @@ public final class MainWindowFactory {
                             .withVirtualServerOverlays(ConnectionTreeSnapshot.virtualServerOverlays(current, connections.configurationServers()));
                 }
                 @Override public InputSequenceDesktop inputSequences() { return connections.inputSequences(); }
+                @Override public javax.swing.JComponent snippetVariables(JFrame frame, Runnable saved) {
+                    return connections.applicationSnippetVariables(frame, saved);
+                }
                 @Override public SensitiveTextVault vault() { return sensitiveTextVault; }
                 @Override public void restoreChrome(UiLayoutSettings.ChromeVisibility visible, UiLayoutSettings.ChromeVisibility beforeCompact) { chrome.restore(visible, beforeCompact); }
                 @Override public void applyAliases(boolean firstOnly) { applyOpenSshAliasDisplay(firstOnly); }

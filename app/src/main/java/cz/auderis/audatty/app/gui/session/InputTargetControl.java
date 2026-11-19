@@ -46,6 +46,13 @@ public final class InputTargetControl extends JPanel {
         if (retarget) bind(selection.get());
     }
 
+    public static InputTargetControl pinned(ActiveSessionNode session, BooleanSupplier current) {
+        var target = new InputTargetControl(Optional::empty, false);
+        target.binding = new Binding(session, current);
+        target.refresh();
+        return target;
+    }
+
     public void bind(Optional<ActiveSessionNode> session) {
         binding = session.map(value -> new Binding(value, value.coordinator().captureInputTarget())).orElse(null);
         refresh();

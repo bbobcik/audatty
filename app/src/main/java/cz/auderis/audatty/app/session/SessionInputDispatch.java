@@ -78,6 +78,11 @@ final class SessionInputDispatch {
         return emitted;
     }
 
+    boolean submitSnippetTextOnEdt(String text, boolean enter, BooleanSupplier current) {
+        return terminalPanel.emitInspectedEditorText(text, enter, current,
+                bytes -> writeUserInput(TerminalInputSource.OTHER, bytes, current));
+    }
+
     /**
      * Coordinates the line count helper behavior for the surrounding workflow.
      */
@@ -348,12 +353,16 @@ final class SessionInputDispatch {
     }
 
     boolean writeUserInput(TerminalInputSource source, byte[] bytes) {
+        return writeUserInput(source, bytes, () -> true);
+    }
+
+    private boolean writeUserInput(TerminalInputSource source, byte[] bytes, BooleanSupplier permitted) {
         return withCurrentAttempt(() -> {
-            if (holdActive.getAsBoolean()) return false;
+            if (holdActive.getAsBoolean() || !permitted.getAsBoolean()) return false;
             if (source != TerminalInputSource.TERMINAL_REPLY) {
                 invalidateMcpCommand();
             }
-            boolean accepted = writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source));
+            boolean accepted = writeInput(bytes, source != TerminalInputSource.TERMINAL_REPLY, packetKind(source), permitted);
             if (accepted && source == TerminalInputSource.KEYBOARD) {
                 acknowledgeShellTimeout.run();
                 attentionWatch.keyboardInput();

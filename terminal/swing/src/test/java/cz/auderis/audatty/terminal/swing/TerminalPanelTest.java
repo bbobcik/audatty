@@ -6,6 +6,7 @@ import cz.auderis.audatty.terminal.core.paste.PasteInspectionAction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.awt.Color;
 import java.awt.Dimension;
@@ -64,6 +65,26 @@ class TerminalPanelTest {
         String payload = bracketed ? "\u001B[200~" + text + "\u001B[201~" : text;
         assertThat(panel.sendEditorText(text, enter)).isTrue();
         assertThat(writes).containsExactly(payload + (enter ? "\r" : ""));
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void sendsInspectedEditorTextOnlyWhileTheReviewedTargetIsCurrent(boolean remainsCurrent) {
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));
+        var current = new java.util.concurrent.atomic.AtomicBoolean(true);
+        List<String> writes = new ArrayList<>();
+        panel.setEditablePasteReviewer(request -> {
+            assertThat(request.allowEditorHandoff()).isFalse();
+            assertThat(request.enter()).isTrue();
+            current.set(remainsCurrent);
+            return java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, request.text()));
+        });
+
+        String draft = "echo one\necho two";
+        boolean sent = panel.emitInspectedEditorText(draft, true, current::get,
+                bytes -> writes.add(new String(bytes, StandardCharsets.UTF_8)));
+        assertThat(sent).isEqualTo(remainsCurrent);
+        assertThat(writes).containsExactlyElementsOf(remainsCurrent ? List.of(draft + "\r") : List.of());
     }
 
     @Test

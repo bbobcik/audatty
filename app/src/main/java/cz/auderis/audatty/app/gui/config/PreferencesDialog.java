@@ -84,8 +84,13 @@ public final class PreferencesDialog {
 
     public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings, ConfigurationEditorPanel.SequenceEditor catalog,
                                               DisplayAppearanceDialog.ReferenceDisplay referenceDisplay) {
+        return show(owner, settings, catalog, referenceDisplay, null);
+    }
+
+    public Optional<ApplicationSettings> show(Frame owner, ApplicationSettings settings, ConfigurationEditorPanel.SequenceEditor catalog,
+                                              DisplayAppearanceDialog.ReferenceDisplay referenceDisplay, javax.swing.JComponent snippetVariables) {
         AtomicReference<Optional<ApplicationSettings>> result = new AtomicReference<>(Optional.empty());
-        runOnEdt(() -> result.set(showOnEdt(owner, settings, catalog, referenceDisplay)));
+        runOnEdt(() -> result.set(showOnEdt(owner, settings, catalog, referenceDisplay, snippetVariables)));
         return result.get();
     }
 
@@ -100,12 +105,14 @@ public final class PreferencesDialog {
 
     private Optional<ApplicationSettings> showOnEdt(Frame owner, ApplicationSettings settings,
                                                      ConfigurationEditorPanel.SequenceEditor catalog,
-                                                     DisplayAppearanceDialog.ReferenceDisplay referenceDisplay) {
+                                                     DisplayAppearanceDialog.ReferenceDisplay referenceDisplay,
+                                                     javax.swing.JComponent snippetVariables) {
         SwingEdt.requireEdt();
         log.trace("Showing application preferences dialog");
         ApplicationSettings effective = settings == null ? ApplicationSettings.defaults() : settings;
         ApplicationPreferencesView view = new ApplicationPreferencesView(RESOURCES);
         if (catalog != null) view.addSequenceEditor(catalog);
+        if (snippetVariables != null) view.addSnippetVariables(snippetVariables);
         var scope = Scope.application();
         var originalProfiles = effective.configurationTree().displayAppearanceProfiles(scope);
         var displayDraft = new DisplayAppearanceDraft(originalProfiles);

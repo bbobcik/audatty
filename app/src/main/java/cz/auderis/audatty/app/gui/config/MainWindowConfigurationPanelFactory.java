@@ -76,6 +76,7 @@ public final class MainWindowConfigurationPanelFactory {
                 () -> controller.ancestorNotifications(group), controller.canEditTerminalVisual(group));
         var sequences = controller.inputSequences(frame);
         registerSequences(model, "group.sequences", sequences);
+        registerVariables(model, "group.variables", frame, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, groupTarget(group), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
         editor.setSequenceEditor(sequences);
@@ -112,6 +113,7 @@ public final class MainWindowConfigurationPanelFactory {
         registerServerTerminalVisual(model, "server.visual", frame, server, controller);
         var sequences = controller.inputSequences(frame);
         registerSequences(model, "server.sequences", sequences);
+        registerVariables(model, "server.variables", frame, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
         editor.addHeader(profileHeader(frame, server, controller, model));
@@ -150,6 +152,7 @@ public final class MainWindowConfigurationPanelFactory {
         }
         var sequences = controller.inputSequences(frame);
         registerSequences(model, "virtual-server.sequences", sequences);
+        registerVariables(model, "server.variables", frame, controller);
         ConfigurationEditorContext context = new ConfigurationEditorContext(frame, serverTarget(server), model);
         var editor = configurationPanelAssembler.assembleEditor(context);
         editor.addHeader(profileHeader(frame, server, controller, model));
@@ -160,6 +163,14 @@ public final class MainWindowConfigurationPanelFactory {
     private static void registerSequences(SwitchingConfigurationTabModel model, String id, ConfigurationEditorPanel.SequenceEditor catalog) {
         model.registerReadOnlyTab(id, ignored -> catalog != null ? catalog.view()
                 : new JLabel("This configuration has no writable input sequence catalog."));
+    }
+
+    private static void registerVariables(SwitchingConfigurationTabModel model, String id, JFrame frame,
+                                          MainWindowConfigurationController controller) {
+        model.registerReadOnlyTab(id, ignored -> {
+            var panel = controller.snippetVariables(frame);
+            return panel == null ? new JLabel("The saved scope is unavailable.") : panel;
+        });
     }
 
     private static void registerNotifications(SwitchingConfigurationTabModel model, String id,

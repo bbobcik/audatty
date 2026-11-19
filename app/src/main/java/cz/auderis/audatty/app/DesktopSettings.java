@@ -29,6 +29,7 @@ final class DesktopSettings {
         ConfigurationTree currentTree(ApplicationSettings settings);
         DisplayAppearanceDialog.ReferenceDisplay referenceDisplay(JFrame frame);
         InputSequenceDesktop inputSequences();
+        javax.swing.JComponent snippetVariables(JFrame frame, Runnable saved);
         SensitiveTextVault vault();
         void restoreChrome(UiLayoutSettings.ChromeVisibility visible, UiLayoutSettings.ChromeVisibility beforeCompact);
         void applyAliases(boolean firstOnly);
@@ -61,7 +62,8 @@ final class DesktopSettings {
                     desktop.inputSequences().sequenceAccess(frame, location, () -> settings == baseline.get(),
                             () -> baseline.set(settings)), desktop.vault());
             catalog.setFixedWidthFont(FixedWidthFonts.resolve(FontChoice.terminal(current.terminalPreferences())).font());
-            new PreferencesDialog().show(frame, current, catalog, desktop.referenceDisplay(frame))
+            new PreferencesDialog().show(frame, current, catalog, desktop.referenceDisplay(frame),
+                            desktop.snippetVariables(frame, () -> baseline.set(settings)))
                     .ifPresent(updated -> savePreferences(frame, baseline.get(), current.uiLayoutSettings(), updated));
         } catch (IOException failure) {
             desktop.problem(frame, "Open settings", "SETTINGS_READ_FAILED",

@@ -11,8 +11,13 @@ import java.util.function.Function;
  * Carries terminal paste review request data across Swing terminal boundaries.
  */
 
-public record TerminalPasteReviewRequest(String text, PasteInspectionResult inspectionResult, boolean enter,
+public record TerminalPasteReviewRequest(String text, PasteInspectionResult inspectionResult, boolean enter, boolean allowEditorHandoff,
                                          Function<Draft, Candidate> evaluate) {
+
+    public TerminalPasteReviewRequest(String text, PasteInspectionResult inspectionResult, boolean enter,
+                                      Function<Draft, Candidate> evaluate) {
+        this(text, inspectionResult, enter, true, evaluate);
+    }
 
     public TerminalPasteReviewRequest {
         Objects.requireNonNull(text);

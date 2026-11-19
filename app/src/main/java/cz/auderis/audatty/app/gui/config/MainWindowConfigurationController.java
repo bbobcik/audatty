@@ -28,6 +28,8 @@ public interface MainWindowConfigurationController {
 
     default ConfigurationEditorPanel.SequenceEditor inputSequences(JFrame frame) { return null; }
 
+    default javax.swing.JComponent snippetVariables(JFrame frame) { return null; }
+
     /**
      * Returns inherited terminal defaults that apply before this group.
      */

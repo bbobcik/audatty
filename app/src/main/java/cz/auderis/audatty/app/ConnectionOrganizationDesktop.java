@@ -42,6 +42,7 @@ final class ConnectionOrganizationDesktop {
         boolean showEditor(JFrame frame, DefaultMutableTreeNode node);
         Optional<String> openBlocker(String source);
         InputSequenceCatalogEditor sequenceEditor(JFrame frame, String tagId);
+        javax.swing.JComponent snippetVariables(JFrame frame, cz.auderis.audatty.settings.TagDefinition tag);
         boolean commit(JFrame frame, Component owner, ApplicationSettings base, ConfigurationTree tree, Runnable publish);
         void problem(Component owner, String operation, String reason, String recovery);
         ConnectionInventory readWithProgress(Component owner, Callable<ConnectionInventory> work) throws InterruptedException, ExecutionException;
@@ -212,7 +213,8 @@ final class ConnectionOrganizationDesktop {
                             var settings = access.settings();
                             return settings.configurationTree().organization().inheritedTagNotifications(tag.id(),
                                     settings.systemPreferences().sessionAttention());
-                        }, value -> saveTagNotifications(frame, owner, tag.id(), value)));
+                        }, value -> saveTagNotifications(frame, owner, tag.id(), value)),
+                tag -> access.snippetVariables(frame, tag));
     }
 
     private boolean saveTagNotifications(JFrame frame, Component owner, String id,
@@ -280,7 +282,7 @@ final class ConnectionOrganizationDesktop {
             var repaired = TagRelationshipsDialog.repairRemoval(owner, organization, organization.views(), TagReference.Kind.TAG, tag.id());
             if (repaired != null) access.commit(frame, owner, base,
                     base.configurationTree().withOrganization(organization.withViews(repaired).withoutTag(tag.id()))
-                            .withoutInputSequences(scope), () -> {});
+                            .withoutInputSequences(scope).withoutSnippetVariables(scope), () -> {});
         } catch (IllegalArgumentException failure) {
             access.problem(owner, "Delete tag", "TAG_REFERENCES_UNRESOLVED", "Review and repair the references to this tag before deleting it.");
         }

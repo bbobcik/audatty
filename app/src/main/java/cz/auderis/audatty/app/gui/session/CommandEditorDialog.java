@@ -12,6 +12,7 @@ import java.awt.BorderLayout;
 import java.awt.Font;
 import java.awt.Window;
 import java.util.concurrent.CompletionStage;
+import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
 
@@ -30,19 +31,31 @@ public final class CommandEditorDialog extends JDialog {
 
     private final transient Function<String, McpStagedCommand.Result> submitProposal;
     private final transient Supplier<CompletionStage<McpStagedCommand.Result>> delivery;
+    private final transient BooleanSupplier snippetAttempt;
     private boolean proposalConsumed;
     private final javax.swing.JLabel feedback = new javax.swing.JLabel();
 
     public CommandEditorDialog(Window owner, InputTargetControl target) {
-        this(owner, target, null, null);
+        this(owner, target, null, null, null);
+    }
+
+    public CommandEditorDialog(Window owner, InputTargetControl target, BooleanSupplier snippetAttempt) {
+        this(owner, target, null, null, snippetAttempt);
     }
 
     public CommandEditorDialog(Window owner, InputTargetControl target,
                         Function<String, McpStagedCommand.Result> submitProposal,
                         Supplier<CompletionStage<McpStagedCommand.Result>> delivery) {
+        this(owner, target, submitProposal, delivery, null);
+    }
+
+    private CommandEditorDialog(Window owner, InputTargetControl target,
+                        Function<String, McpStagedCommand.Result> submitProposal,
+                        Supplier<CompletionStage<McpStagedCommand.Result>> delivery, BooleanSupplier snippetAttempt) {
         super(owner, submitProposal == null ? "Command Editor" : "Review Agent Command");
         this.submitProposal = submitProposal;
         this.delivery = delivery;
+        this.snippetAttempt = snippetAttempt;
         this.target = target;
         this.editor = new SnippetEditor("Command text", 12, 72, true);
         this.sendButton = new JButton("Send");
@@ -94,7 +107,9 @@ public final class CommandEditorDialog extends JDialog {
         if (!CommandEditorModel.canSend(text)) {
             return;
         }
-        if (submitProposal == null) {
+        if (snippetAttempt != null) {
+            target.submit(coordinator -> coordinator.submitSnippetText(text, enter, snippetAttempt));
+        } else if (submitProposal == null) {
             target.submit(coordinator -> coordinator.submitEditorText(text, enter));
         } else {
             var result = submitProposal.apply(text);

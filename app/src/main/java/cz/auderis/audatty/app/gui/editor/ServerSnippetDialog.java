@@ -1,104 +1,266 @@
 package cz.auderis.audatty.app.gui.editor;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
-import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
-import cz.auderis.audatty.settings.ShellTimeoutSettings;
+import cz.auderis.audatty.app.snippets.SnippetFailure;
+import cz.auderis.audatty.app.snippets.SnippetLibrary;
+import cz.auderis.audatty.app.snippets.SnippetShell;
 import cz.auderis.audatty.ssh.SshEnrollmentKey;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
 import javax.swing.JComboBox;
+import javax.swing.JDialog;
 import javax.swing.JFileChooser;
+import javax.swing.JFrame;
 import javax.swing.JLabel;
-import javax.swing.JOptionPane;
 import javax.swing.JPanel;
-import javax.swing.JTextField;
+import javax.swing.JTextArea;
+import javax.swing.SwingWorker;
+import javax.swing.WindowConstants;
 import javax.swing.filechooser.FileNameExtensionFilter;
-import java.awt.Component;
 import java.io.IOException;
 import java.nio.file.Path;
-import java.util.concurrent.atomic.AtomicReference;
+import java.util.Objects;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutionException;
+import java.util.function.Consumer;
 
-/** Selects a template and its shell before handing it to the session-bound command editor. */
+/** Picker for the profile-local server snippet library. */
 public final class ServerSnippetDialog {
-    private ServerSnippetDialog() {}
-
-    public static String choose(Component owner, String target, ServerSnippets.Task initial, ShellTimeoutSettings timeout) throws IOException {
-        var task = new JComboBox<>(ServerSnippets.Task.values());
-        task.setSelectedItem(initial);
-        var shell = new JComboBox<>(ServerSnippets.Shell.values());
-        var keyFile = new AtomicReference<Path>();
-        var keyDisplay = new JTextField(28);
-        keyDisplay.setEditable(false);
-        var browse = new JButton("Choose .pub File…");
-        browse.addActionListener(event -> {
-            var chooser = new ResizableFileChooser();
-            chooser.setFileFilter(new FileNameExtensionFilter("OpenSSH public keys (*.pub)", "pub"));
-            chooser.setAcceptAllFileFilterUsed(false);
-            if (chooser.showOpenDialog(owner) == JFileChooser.APPROVE_OPTION) {
-                Path path = chooser.getSelectedFile().toPath();
-                keyFile.set(path);
-                keyDisplay.setText(path.toString());
-            }
-        });
-        var form = new JPanel(new MigLayout("insets 0, fillx, hidemode 3", "[][grow,fill][]", ""));
-        var destination = new JLabel(target);
-        destination.putClientProperty("html.disable", true);
-        form.add(destination, "span, wmin 0, wrap");
-        form.add(label("Snippet", task));
-        form.add(task, "span 2, wrap");
-        form.add(label("Remote shell", shell));
-        form.add(shell, "span 2, wrap");
-        var keyLabel = label("Public key", keyDisplay);
-        form.add(keyLabel);
-        form.add(keyDisplay);
-        form.add(browse, "wrap");
-        var hint = new JLabel();
-        form.add(hint, "span, wrap");
-        Runnable update = () -> {
-            var selected = (ServerSnippets.Task) task.getSelectedItem();
-            shell.setEnabled(selected != ServerSnippets.Task.SHELL_TIMEOUT && selected != ServerSnippets.Task.TMUX_TIMEOUT);
-            boolean needsKey = selected == ServerSnippets.Task.PUBLIC_KEY;
-            keyLabel.setVisible(needsKey);
-            keyDisplay.setVisible(needsKey);
-            browse.setVisible(needsKey);
-            hint.setText(switch (selected) {
-                case SHELL_INTEGRATION -> """
-                        <html>Feeds command history, exit codes and the current directory to AudaTTY.<br>
-                        Keeps your prompt and applies to this shell only. Bash requires 5.1+.</html>
-                        """;
-                case PUBLIC_KEY -> "Adds this key to the connected account's authorized_keys.";
-                case SHELL_TIMEOUT -> "<html>Copy to your interactive Bash setup (.bashrc) after your prompt hooks.<br>"
-                        + "Hold function " + timeout.action() + " · " + timeout.holdSeconds() + " seconds.</html>";
-                case TMUX_TIMEOUT -> """
-                        <html>Installs the optional Python 3 companion in your account’s .local/bin.<br>
-                        Install the Shell Timeout snippet, restart Bash and attach with audatty_tmux SESSION.</html>
-                        """;
-                case ANSI_PROMPT -> "Replaces the current prompt with a truecolor preset.";
-                case SUDO_ASKPASS -> "Enables askpass for sudo in the current interactive shell.";
-            });
-            form.revalidate();
-        };
-        task.addActionListener(event -> update.run());
-        update.run();
-        Object[] choices = {"Review Snippet", "Cancel"};
-        if (ResizableOptionPane.showOptionDialog(owner, form, "Target Server Snippets", JOptionPane.DEFAULT_OPTION,
-                JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]) != 0) return null;
-        var selected = (ServerSnippets.Task) task.getSelectedItem();
-        String key = null;
-        if (selected == ServerSnippets.Task.PUBLIC_KEY) {
-            Path path = keyFile.get();
-            if (path == null) throw new IOException("Choose a public-key file before reviewing.");
-            key = SshEnrollmentKey.readPublicLine(path);
-        }
-        var selectedShell = selected == ServerSnippets.Task.SHELL_TIMEOUT || selected == ServerSnippets.Task.TMUX_TIMEOUT
-                ? ServerSnippets.Shell.BASH : (ServerSnippets.Shell) shell.getSelectedItem();
-        return ServerSnippets.render(selected, selectedShell, key, timeout);
+    @FunctionalInterface
+    public interface ContextSource {
+        ServerSnippets.Context capture() throws SnippetFailure;
     }
 
-    private static JLabel label(String text, Component field) {
-        var label = new JLabel(text);
+    private final JDialog dialog;
+    private final SnippetLibrary library;
+    private final ContextSource context;
+    private final Consumer<SnippetFailure> report;
+    private final JComboBox<SnippetLibrary.Entry> snippets = new JComboBox<>();
+    private final JComboBox<SnippetShell> shells = new JComboBox<>(SnippetShell.values());
+    private final JTextArea description = textArea(3);
+    private final JLabel source = plainLabel("");
+    private final JTextArea status = textArea(2);
+    private final JButton review = new JButton("Review Snippet");
+    private final JButton export = new JButton("Copy Built-in to Local");
+    private final JButton refresh = new JButton("Refresh");
+    private final JButton chooseKey = new JButton("Choose .pub File…");
+    private final JLabel keyLabel = plainLabel("");
+    private Path keyFile;
+    private String selectedId;
+    private String result;
+    private boolean busy;
+
+    private ServerSnippetDialog(JFrame owner, String target, ServerSnippets.Task initial, SnippetLibrary library,
+                                ContextSource context, Consumer<SnippetFailure> report) {
+        this.library = library;
+        this.context = context;
+        this.report = report;
+        this.selectedId = initial.id();
+        this.dialog = new JDialog(owner, "Target Server Snippets", true);
+        var renderer = new javax.swing.DefaultListCellRenderer();
+        renderer.putClientProperty("html.disable", true);
+        snippets.setRenderer(renderer);
+        var form = new JPanel(new MigLayout("insets 14, fillx, hidemode 3", "[][grow,fill][]", ""));
+        form.add(plainLabel(target), "span, wrap");
+        form.add(label("Remote shell", shells));
+        form.add(shells, "span, wrap");
+        form.add(label("Snippet", snippets));
+        form.add(snippets, "span, wrap");
+        form.add(source, "span, wmin 0, wrap");
+        form.add(description, "span, wmin 480, wrap");
+        form.add(keyLabel, "span 2, wmin 0");
+        form.add(chooseKey, "wrap");
+        form.add(status, "span, wmin 0, wrap");
+        var actions = new JPanel(new MigLayout("insets 0", "[][]push[][]", ""));
+        var cancel = new JButton("Cancel");
+        actions.add(refresh);
+        actions.add(export);
+        actions.add(review);
+        actions.add(cancel);
+        form.add(actions, "span");
+        dialog.setContentPane(form);
+        dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
+        dialog.setResizable(true);
+        dialog.getRootPane().setDefaultButton(review);
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                javax.swing.KeyStroke.getKeyStroke("ESCAPE"), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        cancel.addActionListener(event -> dialog.dispose());
+        shells.addActionListener(event -> refresh());
+        snippets.addActionListener(event -> update());
+        refresh.addActionListener(event -> refresh());
+        export.addActionListener(event -> export());
+        review.addActionListener(event -> review());
+        chooseKey.addActionListener(event -> chooseKey());
+        update();
+        dialog.pack();
+        dialog.setLocationRelativeTo(owner);
+    }
+
+    public static String choose(JFrame owner, String target, ServerSnippets.Task initial, SnippetLibrary library,
+                                ContextSource context, Consumer<SnippetFailure> report) {
+        var picker = new ServerSnippetDialog(owner, target, initial, library, context, report);
+        try {
+            picker.refresh();
+            picker.dialog.setVisible(true);
+            return picker.result;
+        } finally {
+            picker.dialog.dispose();
+        }
+    }
+
+    private void refresh() {
+        var shell = (SnippetShell) shells.getSelectedItem();
+        String previous = selectedId;
+        snippets.removeAllItems();
+        work("Reading snippets…", () -> library.list(shell), entries -> {
+            SnippetLibrary.Entry preferred = null;
+            for (var entry : entries) {
+                snippets.addItem(entry);
+                if (entry.issue() != null) report.accept(entry.issue());
+                if (entry.key() != null && entry.key().id().equals(previous)) preferred = entry;
+            }
+            if (preferred != null) snippets.setSelectedItem(preferred);
+            status.setText(entries.isEmpty() ? "No snippets are available for this shell." : "");
+        });
+    }
+
+    private void update() {
+        var entry = selected();
+        boolean valid = entry != null && entry.issue() == null;
+        if (entry != null && entry.key() != null) selectedId = entry.key().id();
+        boolean requiresKey = valid && "public-key".equals(entry.type());
+        chooseKey.setVisible(requiresKey);
+        keyLabel.setVisible(requiresKey);
+        keyLabel.setText(keyFile == null ? "Public key" : keyFile.getFileName().toString());
+        source.setText(entry == null ? "" : entry.source() == SnippetLibrary.Source.BUILT_IN
+                ? "Built-in" : "Local · " + entry.localFile());
+        description.setText(entry == null ? "" : valid ? entry.description() : entry.issue().getMessage());
+        description.setCaretPosition(0);
+        shells.setEnabled(!busy);
+        snippets.setEnabled(!busy);
+        refresh.setEnabled(!busy);
+        export.setEnabled(!busy && entry != null && entry.hasBuiltIn());
+        chooseKey.setEnabled(!busy);
+        review.setEnabled(!busy && valid && (!requiresKey || keyFile != null));
+    }
+
+    private void chooseKey() {
+        var chooser = new ResizableFileChooser();
+        chooser.setFileFilter(new FileNameExtensionFilter("OpenSSH public keys (*.pub)", "pub"));
+        chooser.setAcceptAllFileFilterUsed(false);
+        if (chooser.showOpenDialog(dialog) == JFileChooser.APPROVE_OPTION) {
+            keyFile = chooser.getSelectedFile().toPath();
+            update();
+        }
+    }
+
+    private void export() {
+        var entry = selected();
+        if (entry == null || !entry.hasBuiltIn()) return;
+        work("Copying built-in files…", () -> {
+            var result = library.export(entry.key());
+            return new CopyResult(result, library.list(entry.key().shell()));
+        }, saved -> {
+            snippets.removeAllItems();
+            for (var item : saved.entries()) {
+                snippets.addItem(item);
+                if (item.issue() != null) report.accept(item.issue());
+            }
+            for (int i = 0; i < snippets.getItemCount(); i++) {
+                if (entry.key().equals(snippets.getItemAt(i).key())) snippets.setSelectedIndex(i);
+            }
+            status.setText("Local source: " + saved.result().localFile() + "\nCopied " + saved.result().copied().size()
+                    + " · Preserved " + saved.result().skipped().size() + " existing files");
+        });
+    }
+
+    private record CopyResult(SnippetLibrary.ExportResult result, java.util.List<SnippetLibrary.Entry> entries) {}
+
+    private void review() {
+        var entry = selected();
+        if (entry == null || entry.issue() != null) return;
+        final ServerSnippets.Context captured;
+        try {
+            captured = context.capture();
+        } catch (SnippetFailure failure) {
+            showFailure(failure);
+            return;
+        }
+        Path publicKey = keyFile;
+        work("Preparing snippet for review…", () -> {
+            var template = library.load(entry.key());
+            if (!template.type().equals(entry.type()) || !Objects.equals(template.localFile(), entry.localFile())
+                    || !template.name().equals(entry.name()) || !template.description().equals(entry.description())) {
+                throw new SnippetFailure("SNIPPET_CHANGED", template.localFile(), 0, "Refresh to review the latest snippet metadata.");
+            }
+            String key = null;
+            if ("public-key".equals(template.type())) {
+                if (publicKey == null) throw new SnippetFailure("SNIPPET_KEY_REQUIRED", null, 0, "Choose an OpenSSH public-key file.");
+                try {
+                    key = SshEnrollmentKey.readPublicLine(publicKey);
+                } catch (IOException failure) {
+                    throw new SnippetFailure("SNIPPET_KEY_UNAVAILABLE", publicKey, 0, "Choose a readable OpenSSH public-key file.");
+                }
+            }
+            return ServerSnippets.render(library, template, key, captured);
+        }, rendered -> {
+            result = rendered;
+            dialog.dispose();
+        });
+    }
+
+    private <T> void work(String message, Callable<T> operation, Consumer<T> completed) {
+        if (busy) return;
+        busy = true;
+        status.setText(message);
+        update();
+        new SwingWorker<T, Void>() {
+            @Override protected T doInBackground() throws Exception { return operation.call(); }
+
+            @Override protected void done() {
+                busy = false;
+                if (!dialog.isDisplayable()) return;
+                try {
+                    completed.accept(get());
+                } catch (ExecutionException failure) {
+                    showFailure(failure.getCause() instanceof SnippetFailure snippet ? snippet
+                            : new SnippetFailure("SNIPPET_UNAVAILABLE", null, 0, "Refresh the library and try again."));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    showFailure(new SnippetFailure("SNIPPET_INTERRUPTED", null, 0, "Refresh the library and try again."));
+                }
+                update();
+            }
+        }.execute();
+    }
+
+    private void showFailure(SnippetFailure failure) {
+        status.setText(failure.getMessage());
+        report.accept(failure);
+    }
+
+    private SnippetLibrary.Entry selected() { return (SnippetLibrary.Entry) snippets.getSelectedItem(); }
+
+    private static JTextArea textArea(int rows) {
+        var value = new JTextArea(rows, 45);
+        value.setLineWrap(true);
+        value.setWrapStyleWord(true);
+        value.setOpaque(false);
+        value.setEditable(false);
+        value.setFocusable(false);
+        return value;
+    }
+
+    private static JLabel label(String text, java.awt.Component field) {
+        var label = plainLabel(text);
         label.setLabelFor(field);
+        return label;
+    }
+
+    private static JLabel plainLabel(String text) {
+        var label = new JLabel(text);
+        label.putClientProperty("html.disable", true);
         return label;
     }
 }

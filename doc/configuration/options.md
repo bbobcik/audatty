@@ -656,10 +656,23 @@ Private key paths and startup command contents are hidden in the explanation.
 ### Target Server Snippets
 
 - Open **Session → Shell and Input → Target Server Snippets** to choose Bash, Zsh, or fish and review the rendered snippet in Command Editor.
+- Audatty first looks for a matching file in `$AUDATTY_DIR/snippets/bash` (`.sh`), `snippets/zsh` (`.zsh`), or `snippets/fish` (`.fish`), then uses the built-in version when the local file is absent.
+- **Copy Built-in to Local** copies the selected template and any helpers while preserving existing files.
+- Edit the local source and choose **Refresh** to see the change.
+- The Command Editor keeps the reviewed snippet bound to the original SSH connection attempt.
 - **Install SSH Public Key** accepts an OpenSSH `.pub` file and adds the key to the connected account's `authorized_keys`.
-- **Set Up ANSI Prompt** sets a color prompt for the current shell.
+- **Apply Color Prompt Preset** sets a color prompt in interactive shells.
 - **Enable sudo Askpass** sets up ordinary `sudo` invocations in the current interactive shell.
 - The sudo helper uses an interactive TTY and an executable directory in the remote account's home.
+
+### Snippet Variables
+
+- Open **Snippet Variables** in Settings, a group or connection editor, or Manage Connection Tags.
+- Each variable resolves from the saved connection, nearest ancestor group, ranked matching tags, the selected snippet's `.env` file, then application settings.
+- An empty value overrides a lower-priority definition.
+- The connection editor shows the winning saved scope for each configured key.
+- Audatty reserves the `audatty_` prefix for built-in context, including the selected shell and verified connection information.
+- See [Server Snippets](../components/app/server-snippets.md) for metadata, `.env` lookup, and expression syntax.
 
 ### SSH Keepalive Settings
 

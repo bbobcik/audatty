@@ -1,10 +1,14 @@
 package cz.auderis.audatty.app;
 
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 import cz.auderis.audatty.app.gui.editor.ServerSnippets;
+import cz.auderis.audatty.app.snippets.SnippetLibrary;
 
 import com.sun.jna.Native;
 import com.sun.jna.NativeLibrary;
@@ -22,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.slf4j.LoggerFactory;
 
 import javax.swing.*;
 import javax.swing.tree.DefaultMutableTreeNode;
@@ -376,7 +381,7 @@ class SessionWorkspaceToolsAcceptanceTest {
             var session = connected(app);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
             var snippets = dialog("Target Server Snippets");
-            edt(() -> field(snippets, javax.swing.JComboBox.class).setSelectedItem(ServerSnippets.Task.SUDO_ASKPASS));
+            selectSnippet(snippets, ServerSnippets.Task.SUDO_ASKPASS.id());
             click(snippets, "Review Snippet");
             var editor = dialog("Command Editor");
             assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("alias sudo=", "SUDO_ASKPASS");
@@ -441,13 +446,131 @@ class SessionWorkspaceToolsAcceptanceTest {
         try (var app = fixture(writes)) {
             var session = connected(app);
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
-            click(dialog("Target Server Snippets"), "Review Snippet");
+            var picker = dialog("Target Server Snippets");
+            await(() -> button(picker, "Review Snippet").isEnabled());
+            click(picker, "Review Snippet");
             var editor = dialog("Command Editor");
             assertThat(edt(() -> field(editor, SnippetEditor.class).isShowing())).isTrue();
             assertThat(edt(() -> field(editor, JTextArea.class).getText())).contains("133;C", "133;D;", "7;file://");
             assertThat(edt(() -> children(editor).filter(JLabel.class::isInstance).map(JLabel.class::cast)
                     .anyMatch(label -> ("Target: " + session.targetLabel()).equals(label.getText())))).isTrue();
             assertThat(writes).isEmpty();
+        }
+    }
+
+    @Test
+    void localServerSnippetReviewKeepsItsOriginalAttempt() throws Exception {
+        var directory = Files.createDirectories(home.resolve(".audatty/snippets/bash"));
+        Files.writeString(directory.resolve("local-check.sh"), """
+                #!/usr/bin/env bash
+                #~# audatty-snippet: local-check
+                #~# name: Local check
+                #~# description: Reports the chosen connection.
+                #~# template-type: variables
+                printf '%s\\n' @@{audatty_connection_name}@@ @@{fixture_word}@@
+                """);
+        Files.writeString(directory.resolve(".env"), "fixture_word=two words\n");
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            app.useFixturePublicKey("gateway");
+            var session = connected(app);
+            var attempt = edt(() -> session.coordinator().captureInputTarget());
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
+            var picker = dialog("Target Server Snippets");
+            selectSnippet(picker, "local-check");
+            click(picker, "Review Snippet");
+            var editor = dialog("Command Editor");
+            assertThat(edt(() -> field(editor, JTextArea.class).getText()))
+                    .contains("#!/usr/bin/env bash", "'Gateway' 'two words'").doesNotContain("#~#", "@@{");
+            assertThat(edt(() -> buttons(editor).anyMatch(button -> "Use Selected Session".equals(button.getText())))).isFalse();
+            click(editor, "Send");
+            var review = dialog("Review Paste");
+            edt(() -> {
+                var options = button(review, "Paste Options").getComponentPopupMenu();
+                assertThat(buttons(options).noneMatch(button -> "Open in Command Editor".equals(button.getText()))).isTrue();
+                assertThat(writes).isEmpty();
+            });
+            click(review, "Cancel");
+            await(() -> !review.isShowing());
+            edt(() -> session.coordinator().reconnect());
+            await(() -> !attempt.getAsBoolean() && session.coordinator().captureInputTarget().getAsBoolean());
+            click(editor, "Send");
+            edt(() -> assertThat(button(editor, "Send").isEnabled()).isFalse());
+            assertThat(writes).isEmpty();
+        }
+    }
+
+    @Test
+    void showsAndLogsInvalidDotenvWithoutItsContent() throws Exception {
+        var directory = Files.createDirectories(home.resolve(".audatty/snippets/bash"));
+        Files.writeString(directory.resolve("local-check.sh"), """
+                #~# audatty-snippet: local-check
+                #~# name: Local check
+                #~# description: Reports a configured value.
+                #~# template-type: variables
+                printf '%s' @@{value}@@
+                """);
+        Files.writeString(directory.resolve(".env"), "value=valid\nprivate invalid input\n");
+        var logger = (Logger) LoggerFactory.getLogger(MainWindowFactory.class);
+        var messages = new ListAppender<ILoggingEvent>();
+        messages.start();
+        logger.addAppender(messages);
+        BlockingQueue<String> writes = new LinkedBlockingQueue<>();
+        try (var app = fixture(writes)) {
+            connected(app);
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Target Server Snippets…").doClick(0));
+            var picker = dialog("Target Server Snippets");
+            selectSnippet(picker, "local-check");
+            click(picker, "Review Snippet");
+            await(() -> children(picker).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                    .anyMatch(area -> area.getText().contains(".env:2")));
+            edt(() -> {
+                var diagnostic = children(picker).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                        .map(JTextArea::getText).filter(text -> text.contains(".env:2")).findFirst().orElseThrow();
+                assertThat(diagnostic).doesNotContain("private invalid input");
+                assertThat(messages.list).extracting(ILoggingEvent::getFormattedMessage)
+                        .anyMatch(text -> text.contains("INVALID_SNIPPET_ENV") && text.contains(diagnostic));
+                assertThat(findDialog("Command Editor")).isNull();
+            });
+            assertThat(writes).isEmpty();
+            click(picker, "Cancel");
+        } finally {
+            logger.detachAppender(messages);
+            messages.stop();
+        }
+    }
+
+    @Test
+    void savesConnectionVariablesAndShowsTheWinningScope() throws Exception {
+        try (var app = fixture(new LinkedBlockingQueue<>())) {
+            app.select(app.profile("gateway"));
+            var variables = edt(() -> {
+                var tabs = field(app.frame, JTabbedPane.class);
+                int index = tabs.indexOfTab("Snippet Variables");
+                assertThat(index).isNotNegative();
+                tabs.setSelectedIndex(index);
+                return tabs.getSelectedComponent();
+            });
+            click(variables, "Edit Local Variables…");
+            var edit = dialog("Snippet Variables");
+            edt(() -> {
+                button(edit, "Add").doClick(0);
+                var table = field(edit, JTable.class);
+                table.getCellEditor().cancelCellEditing();
+                table.setValueAt("region", 0, 0);
+                table.setValueAt("east", 0, 1);
+            });
+            click(edit, "Save");
+            await(() -> !edit.isShowing() && field(variables, JTable.class).getRowCount() == 1);
+            edt(() -> {
+                var table = field(variables, JTable.class);
+                assertThat(table.getValueAt(0, 0)).isEqualTo("region");
+                assertThat(table.getValueAt(0, 1)).isEqualTo("east");
+                assertThat(table.getValueAt(0, 2)).isEqualTo("Connection · Gateway");
+            });
+            var store = new ApplicationSettingsStore(app.settingsFile, new SettingsJsonMapper());
+            assertThat(store.load().configurationTree().snippetVariables()
+                    .values(Scope.connection(new ProfileIdentity("internal", "gateway")))).containsEntry("region", "east");
         }
     }
 
@@ -560,6 +683,24 @@ class SessionWorkspaceToolsAcceptanceTest {
     private static JDialog findDialog(String title) {
         return Arrays.stream(Window.getWindows()).filter(JDialog.class::isInstance).map(JDialog.class::cast)
                 .filter(dialog -> dialog.isShowing() && title.equals(dialog.getTitle())).findFirst().orElse(null);
+    }
+
+    private static void selectSnippet(JDialog picker, String id) throws InterruptedException {
+        var combo = edt(() -> children(picker).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                .filter(box -> box.getItemCount() == 0 || box.getItemAt(0) instanceof SnippetLibrary.Entry)
+                .findFirst().orElseThrow());
+        await(() -> combo.isEnabled() && combo.getItemCount() > 0);
+        edt(() -> {
+            for (int index = 0; index < combo.getItemCount(); index++) {
+                if (combo.getItemAt(index) instanceof SnippetLibrary.Entry entry && entry.key() != null
+                        && entry.key().id().equals(id)) {
+                    combo.setSelectedIndex(index);
+                    return;
+                }
+            }
+            throw new AssertionError("Snippet is missing: " + id);
+        });
+        await(() -> button(picker, "Review Snippet").isEnabled());
     }
 
     private static <T> T field(Component root, Class<T> type) {

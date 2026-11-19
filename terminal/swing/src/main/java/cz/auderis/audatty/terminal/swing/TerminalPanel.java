@@ -616,6 +616,17 @@ public final class TerminalPanel extends JComponent {
     public boolean emitPasteText(String text, boolean enter, BooleanSupplier permitted,
                                  java.util.function.Predicate<String> allowedText,
                                  java.util.function.Predicate<byte[]> writer) {
+        return emitPasteText(text, enter, true, permitted, allowedText, writer);
+    }
+
+    /** Inspects a draft already in an editor and keeps any paste review within that workflow. */
+    public boolean emitInspectedEditorText(String text, boolean enter, BooleanSupplier permitted,
+                                           java.util.function.Predicate<byte[]> writer) {
+        return emitPasteText(text, enter, false, permitted, ignored -> true, writer);
+    }
+
+    private boolean emitPasteText(String text, boolean enter, boolean allowEditorHandoff, BooleanSupplier permitted,
+                                  java.util.function.Predicate<String> allowedText, java.util.function.Predicate<byte[]> writer) {
         if (localInputBlocked || text == null || text.isEmpty()) return false;
         BooleanSupplier currentTarget = pasteTargetGuard.get();
         BooleanSupplier isCurrent = () -> !localInputBlocked && currentTarget.getAsBoolean() && permitted.getAsBoolean();
@@ -623,7 +634,7 @@ public final class TerminalPanel extends JComponent {
                 () -> pastePolicyEvaluator, () -> pasteReviewer, screen::bracketedPaste,
                 activity -> pasteActivityListeners.forEach(listener -> listener.onTerminalPasteActivity(activity)),
                 this::sendComposedText);
-        return reviewedPaste.submit(text, enter, isCurrent, allowedText, writer);
+        return reviewedPaste.submit(text, enter, allowEditorHandoff, isCurrent, allowedText, writer);
     }
 
     /** Sends text explicitly submitted from the local Command Editor. */

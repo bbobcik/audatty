@@ -280,13 +280,19 @@ final class DesktopSessionInteraction {
      * Shows the show command editor UI or diagnostic view.
      */
     void showCommandEditor(Window frame, ActiveSessionNode session, BooleanSupplier isCurrent, String text) {
-        log.info("Command editor requested with initial text lineCount={} characterCount={}", lineCount(text), text == null ? 0 : text.length());
-        if (!isCurrent.getAsBoolean()) {
-            return;
-        }
+        if (!isCurrent.getAsBoolean()) return;
         InputTargetControl target = new InputTargetControl(desktop::selectedSession);
         target.bind(Optional.of(session));
-        CommandEditorDialog editor = new CommandEditorDialog(frame, target);
+        openCommandEditor(session, new CommandEditorDialog(frame, target), text);
+    }
+
+    void showSnippetCommandEditor(Window frame, ActiveSessionNode session, BooleanSupplier current, String text) {
+        if (current.getAsBoolean()) openCommandEditor(session,
+                new CommandEditorDialog(frame, InputTargetControl.pinned(session, current), current), text);
+    }
+
+    private void openCommandEditor(ActiveSessionNode session, CommandEditorDialog editor, String text) {
+        log.info("Command editor requested with initial text lineCount={} characterCount={}", lineCount(text), text == null ? 0 : text.length());
         desktop.trackSessionDialog(session, editor);
         editor.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         editor.setFixedWidthFont(desktop.fixedWidthFont());
@@ -313,7 +319,7 @@ final class DesktopSessionInteraction {
             return Optional.empty();
         }
         var draft = dialog.result();
-        draft.filter(edited -> edited.action() == PasteInspectionAction.OPEN_IN_COMMAND_EDITOR)
+        draft.filter(edited -> request.allowEditorHandoff() && edited.action() == PasteInspectionAction.OPEN_IN_COMMAND_EDITOR)
                 .ifPresent(edited -> showCommandEditor(frame, session, isCurrent, edited.text()));
         log.info("Paste inspection review completed action={}",
                 draft.map(TerminalPasteReviewRequest.Draft::action).orElse(PasteInspectionAction.CANCEL));

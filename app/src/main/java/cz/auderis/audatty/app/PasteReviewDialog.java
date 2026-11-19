@@ -84,10 +84,12 @@ final class PasteReviewDialog extends JDialog {
         addMode(menu, group, "Paste As Is", PASTE_AS_IS);
         addMode(menu, group, "Strip Final Newline", STRIP_FINAL_NEWLINE);
         addMode(menu, group, "Paste Line by Line", PASTE_LINE_BY_LINE);
-        menu.addSeparator();
-        var openEditor = new JMenuItem("Open in Command Editor");
-        openEditor.addActionListener(event -> accept(OPEN_IN_COMMAND_EDITOR));
-        menu.add(openEditor);
+        if (request.allowEditorHandoff()) {
+            menu.addSeparator();
+            var openEditor = new JMenuItem("Open in Command Editor");
+            openEditor.addActionListener(event -> accept(OPEN_IN_COMMAND_EDITOR));
+            menu.add(openEditor);
+        }
         options.setComponentPopupMenu(menu);
         options.addActionListener(event -> menu.show(options, 0, options.getHeight()));
         editor.setFixedWidthFont(font);
