@@ -191,9 +191,13 @@ These expressions expand in Audatty before review.
 | `@@{name@U}@@` | Uppercase the full value. |
 | `@@{name@u}@@` | Uppercase the first character and preserve the rest. |
 | `@@{name@L}@@` | Lowercase the full value. |
+| `@@{name@Q}@@` | Produce a shell-literal representation of the value for the selected shell. |
 
-The case operators follow Bash's string transformations and use locale-independent Unicode casing before shell quoting. [Bash parameter expansion](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html)
-An unset value with a case operator expands to the empty string.
+The case operators use locale-independent Unicode casing before shell quoting. [Bash parameter expansion](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html)
+`@Q` makes the selected shell's literal representation the new value, which Audatty then inserts as one data operand using the usual quoting step.
+For example, with `label` set to `two words`, `printf '%s\n' @@{label}@@` prints `two words` and `printf '%s\n' @@{label@Q}@@` prints `'two words'`.
+An unset value with `@U`, `@u`, `@L`, or `@Q` expands to the empty string.
+An explicitly empty value with `@Q` produces the selected shell's quoted representation of an empty string.
 One operator is allowed per expression.
 
 Default text is literal and may be empty, and its whitespace is preserved.
@@ -227,6 +231,7 @@ Application logs record the failure reason and the affected key or source locati
   Verify whole-file rejection and check that diagnostic output contains a path and available line number while omitting the input record.
 - Check `none` with literal markers and exercise quoted configuration values and defaults in Bash, Zsh, and fish using a local shell fixture.
   Cover unset, empty, required, malformed, and unsupported expressions, the three case operators, and literal escaped placeholders with operators, adjacent backslashes, and a following ordinary expansion.
+  Verify that `@Q` produces a reusable literal for spaces, quotes, backslashes, and dollar signs in each selected shell, and distinguish its result for unset and explicitly empty values.
   Verify substitutions happen once even when a value contains a placeholder.
 - Verify export with existing overrides, existing assets, an interrupted copy, a destination created concurrently, and a refresh after export.
   Cover invalid file kinds or escaping links at export destinations, and open an exported typed template again after editing it, including fish public-key and a shared helper.
