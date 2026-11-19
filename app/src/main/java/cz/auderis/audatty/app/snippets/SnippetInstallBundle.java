@@ -44,8 +44,19 @@ public final class SnippetInstallBundle {
                 "Detect and review the foreground account before inspecting a custom installer.");
         String fingerprint = acknowledged.map(SnippetInstallPlan.Context::fingerprint).orElse("");
         if (!fingerprint.isEmpty() && !fingerprint.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid context fingerprint");
-        var prepared = compose(key.run(), request.items(), List.of("common.sh", "files.sh", "preset.sh", "context.sh", "manifest.sh", "publication.sh", "staged.sh"));
-        var result = new SnippetInstallBundle(prepared.run, "#!/bin/sh\nrevision=" + key.revision() + "\nexpected_context='" + fingerprint + "'\n" + prepared.script.substring(10));
+        var prepared = compose(key.run(), request.items(), List.of("common.sh", "files.sh", "preset.sh", "context.sh", "manifest.sh", "publication.sh", "legacy.sh", "staged.sh"));
+        var configuration = new StringBuilder("#!/bin/sh\nrevision=").append(key.revision())
+                .append("\nexpected_context='").append(fingerprint).append("'\nlegacy_catalog() {\n");
+        for (var signature : SnippetLegacyCatalog.signatures()) configuration.append("printf '%s\\n' '")
+                .append(signature.shell().directory()).append(';').append(signature.id()).append(';').append(signature.digest()).append("'\n");
+        configuration.append("}\nlegacy_choices() {\n:");
+        for (var choice : request.migrations()) configuration.append("\nlegacy_choose ")
+                .append(SnippetShell.BASH.quote(choice.candidateId())).append(' ').append(choice.move()).append(' ')
+                .append(choice.rename()).append(' ').append(choice.commentOut()).append(' ')
+                .append(SnippetShell.BASH.quote(choice.directory().orElse(""))).append(' ')
+                .append(SnippetShell.BASH.quote(choice.basename().orElse("")));
+        configuration.append("\n}\n");
+        var result = new SnippetInstallBundle(prepared.run, configuration + prepared.script.substring(10));
         result.stagedKey = key;
         return result;
     }

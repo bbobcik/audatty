@@ -56,10 +56,13 @@ apply_verified_plan() {
     [ "$(date +%s)" -lt "$expires" ] || fail target_changed
     mkdir "$stage/claimed" || fail target_changed
     printf 'applying' >"$stage/state"
+    item=1
+    legacy_backup_all
     defer_results=true
     item=1
     while [ "$item" -le "$count" ]; do
         d=$work/$item
+        outcome=current
         if [ "$(cat "$d/kind")" = file ]; then publish_file
         elif [ -d "$d/preset" ]; then publish_preset_target
         else
@@ -72,9 +75,14 @@ apply_verified_plan() {
             done <"$d/order"
             outcome=installed
         fi
-        defer_results=false
-        emit result "$outcome"
-        defer_results=true
+        printf '%s' "$outcome" >"$work/$item/outcome"
+        item=$((item + 1))
+    done
+    legacy_apply
+    defer_results=false
+    item=1
+    while [ "$item" -le "$count" ]; do
+        emit result "$(cat "$work/$item/outcome")"
         item=$((item + 1))
     done
     item=0

@@ -24,13 +24,13 @@ effect() {
     effects=$((effects + 1))
     metadata_bytes=$((metadata_bytes + ${#3} + ${#4}))
     [ "$effects" -le 256 ] && [ "$metadata_bytes" -le 1048576 ] || fail limit
-    entry=$work/review-effects/$effects
-    mkdir "$entry"
-    printf '%s' "$1" >"$entry/id"
-    printf '%s' "$item" >"$entry/item"
-    printf '%s' "$2" >"$entry/action"
-    printf '%s' "$3" >"$entry/path"
-    printf '%s' "$4" >"$entry/summary"
+    effect_entry=$work/review-effects/$effects
+    mkdir "$effect_entry"
+    printf '%s' "$1" >"$effect_entry/id"
+    printf '%s' "$item" >"$effect_entry/item"
+    printf '%s' "$2" >"$effect_entry/action"
+    printf '%s' "$3" >"$effect_entry/path"
+    printf '%s' "$4" >"$effect_entry/summary"
     emit effect "$1" "$2" "$(text_field "$3")" "$(text_field "$4")"
 }
 context_report() {
@@ -73,6 +73,9 @@ inspect_staged() {
         item=$((item + 1))
     done
     prepare_preset_targets
+    legacy_discover
+    item=1
+    legacy_choices
     item=0
     manifest_build
     printf 'reviewed' >"$stage/state"
