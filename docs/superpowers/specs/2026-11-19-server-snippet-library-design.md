@@ -3,7 +3,7 @@
 ## Intent
 
 Users can customize the scripts offered by **Target Server Snippets**, copy out the bundled sources, and add scripts of their own for Bash, Zsh, and fish.
-They can supply input values before reviewing the resulting script in the session-bound Command Editor.
+Snippets can use Audatty's built-in variables and scoped configuration values before the resulting script opens in the session-bound Command Editor.
 This design covers the picker, its file library and renderers, and the handoff to the Command Editor.
 The existing command review, target continuity, and paste inspection govern submission.
 Desktop Sudo companion activation remains part of its SSH-attempt-bound approval workflow. [Desktop Sudo workflow](../../../doc/adr/0024-transient-credentials-and-settings-migration.md#sudo-companion-evaluation)
@@ -12,7 +12,7 @@ Desktop Sudo companion activation remains part of its SSH-attempt-bound approval
 
 - **Comment headers, selected.** Each shell variant carries its own ID, name, description, and template type.
   A self-contained variant can be added or shared as one file.
-  Variants of the same snippet may have shell-specific descriptions and variable declarations.
+  Variants of the same snippet may have shell-specific descriptions and bodies.
 - **One sidecar per ID.** A separate file gives all shell variants a shared description and renderer declaration.
   A user must keep the sidecar with the scripts when copying a snippet elsewhere.
 - **One library manifest.** A shared catalog is easy to scan in one file.
@@ -32,27 +32,28 @@ Package an explicit built-in resource index keyed by ID and shell so discovery w
 The index locates sources and the headers supply display metadata.
 
 The bundled library and local library use the same versioned header syntax.
-Read one contiguous block of `#~# ` metadata comments at the top of each UTF-8 source file, following an optional shebang.
+Read one contiguous block of `#~# ` metadata comments in the leading preamble of each UTF-8 source file.
+The block can follow a first-line shebang, blank lines, and ordinary shell comments, and it precedes the first executable line.
 The first metadata line, `#~# audatty-snippet: <id>`, identifies the snippet.
-The first line without the `#~# ` prefix starts the script body.
+After that first metadata line, the first line without the `#~# ` prefix ends the block.
 The picker displays the name and description as plain text.
 
 ```bash
+#!/usr/bin/env bash
+# This snippet works with the account's existing prompt.
 #~# audatty-snippet: shell-setup
 #~# name: Set session label
-#~# description: Print the label you enter for this shell.
+#~# description: Print the configured session label.
 #~# template-type: variables
-#~# variable LABEL: Session label
-printf 'Session label: %s\n' @@LABEL@@
+printf 'Session label: %s\n' @@{session_label:-Unlabeled}@@
 ```
 
-Require one nonblank ID in the first line and one nonblank `name` and `description` each.
+Require one nonblank ID in the first metadata line and one nonblank `name` and `description` each.
 `version` defaults to `1` and `template-type` defaults to `none`.
-Only the `variables` type accepts repeated `variable` declarations with distinct names.
 An unknown header version, unknown field, or repeated single-value field gives a metadata error.
-Normalize line endings for parsing and rendering while preserving the script body, its ordinary comments, and any shebang.
-Strip the leading metadata block before displaying or sending the rendered script through the Command Editor.
-Raw source copies retain the header for editing, and any `#~# ` lines inside the script body are preserved.
+Normalize line endings while preserving the script, including ordinary comments, blank lines, and any shebang before the metadata block.
+Strip the metadata block before displaying or sending the rendered script through the Command Editor.
+Raw source copies retain the header for editing, and incidental `#~# ` lines outside the metadata block are part of the script.
 
 ## Lookup, diagnostics, and export
 
@@ -63,7 +64,9 @@ Keep the unusable entry visible with its error so the user can repair or remove 
 Report the candidate's safe path and reason in the UI and application log, without script text, rendered values, or arbitrary exception payloads.
 Enumerate the three shell directories shallowly, read regular files within a size limit, and reject paths that leave the local snippets directory through links.
 Load or refresh the library off the Swing event dispatch thread.
-Review and rendering use one snapshot of a variant, including its input declarations and required assets.
+Review and rendering use one snapshot of the variant, its required assets, the applicable saved configuration, and the captured connection attempt.
+The snippet's Command Editor stays pinned to that exact attempt through Send.
+To use a different session or a reconnected session, open its snippet picker and create a fresh review.
 
 In the existing connected-session picker, show the effective source as **Local** or **Built-in** and display the local path where applicable.
 Reopen the picker or use **Refresh** to see external edits.
@@ -82,20 +85,51 @@ A present but unusable helper gives a diagnostic and blocks review of that varia
 A bundled variant uses its bundled helper so its source label describes the whole script.
 Asset files are supporting inputs to their owning renderer and are excluded from picker discovery.
 
+## Configuration variables
+
+Store key-value variable definitions in Audatty configuration at application, group, tag, and saved-connection scope.
+Use the existing source-qualified scope identities and profile tag ranking used by Input Sequences.
+For imported profiles with an editable Audatty overlay, save connection-scoped variables in that overlay using its existing stable profile key.
+Profiles from sources without writable overlays can inherit variables through their applicable scopes.
+Older settings without variable definitions load as empty maps.
+Edit each scope's local keys in its existing configuration surface and show the winning scope alongside each effective key in connection settings.
+
+Resolve each key independently from the saved connection, then ancestor groups from nearest to farthest, then matching tags in the existing ranked order, then application defaults.
+The first definition wins, including an explicitly empty string.
+Removing a definition reveals the next applicable value.
+A temporary connection without a saved identity uses application variables and built-in session values.
+Resolve variables from the latest saved settings when creating a review, using the original connection attempt and its source-qualified profile identity.
+If the saved identity is unavailable, report the stale context so the user can reopen the picker for a current connection.
+
+Keys are case-sensitive and match `[A-Za-z_][A-Za-z0-9_]*`.
+The `audatty_` prefix belongs to read-only built-in variables and is rejected for user-defined keys at every scope.
+Values are single-line text for scripts, and credentials belong to the app's existing credential workflows.
+Reject line breaks and control characters before rendering.
+
+### Built-in variables
+
+| Name | Value |
+| --- | --- |
+| `audatty_app_name` | Application name. |
+| `audatty_version` | Audatty build version. |
+| `audatty_shell` | Selected snippet shell as `bash`, `zsh`, or `fish`. |
+| `audatty_connection_name` | The original saved profile's name, when available. |
+| `audatty_host` | Host in the verified SSH binding. |
+| `audatty_port` | Port in the verified SSH binding. |
+| `audatty_username` | Account in the verified SSH binding. |
+| `audatty_environment` | The session's assigned environment as `development`, `test`, or `production`, when assigned. |
+
+Context-dependent built-ins are unset when their source has no value.
+An unrecognized name in the reserved namespace gives an unknown-built-in diagnostic so typos can be repaired.
+
 ## Template rendering
 
-- **`none`** returns the body unchanged apart from line-ending normalization.
-  It allows literal `@@NAME@@` text.
-- **`variables`** prompts for named, single-line text values declared in the header before opening the Command Editor.
-  Names match `[A-Z][A-Z0-9_]*` in both declarations and placeholders.
-  Require each `@@NAME@@` to have a matching declaration and each declaration to be used.
-  The template author places each token as a whole unquoted data operand, such as a `printf` value argument with a fixed format string.
-  Substitute each value once as a literal for the selected shell, so spaces, quotes, and shell metacharacters in a value reach the reviewed script as data in those positions.
-  Reject line breaks and control characters in values before rendering.
-  Keep values in the current review only and allow an intentionally empty value.
+- **`none`** returns the script after metadata removal and line-ending normalization, with placeholder syntax treated as literal text.
+- **`variables`** resolves references from configuration and built-in context and opens the rendered script directly in the Command Editor.
 - **Specialized built-in types** use the renderer names below and keep the current shell restrictions, inputs, and transformations.
   Those types are recognized only for their corresponding built-in IDs and supported variants.
   A local override for a specialized variant declares the matching type so the app supplies the same inputs, including the shell timeout policy and reviewed `.pub` file.
+  The top-level source of a specialized variant can also use configuration and built-in variable references for its selected shell.
   The color-prompt variants can use either `none` or `variables`.
 
 | Built-in ID | Shells | Bundled template type | Inputs and supporting files |
@@ -108,12 +142,34 @@ Asset files are supporting inputs to their owning renderer and are excluded from
 | `sudo-askpass` | Bash, Zsh, fish | `sudo-askpass` | The wrapper body `sudo-body.sh`. |
 
 Select renderers from a fixed app registry and treat unknown types as metadata errors.
-Use the existing `@@NAME@@` convention and shell quoting helpers where they preserve the renderer's contract.
-For built-in types, the renderer owns the meaning and placement of built-in placeholders and any helper transformations.
+Specialized renderers own the existing `@@NAME@@` fields and helper transformations specific to their inputs.
 The fish public-key template invokes the rendered POSIX installer as a fish-quoted `sh -c` argument.
 Rendering builds text locally for explicit review.
 Treat script text, substitutions, and display metadata as data.
 Derive source paths from the validated shell and ID, and derive helper paths from the renderer's fixed asset names.
+
+### Variable expressions
+
+Use the same syntax in Bash, Zsh, and fish templates.
+These expressions expand in Audatty before review.
+
+| Form | Result |
+| --- | --- |
+| `@@{name}@@` | The resolved value, or an empty string when unset. |
+| `@@{name-default}@@` | The default when unset. |
+| `@@{name:-default}@@` | The default when unset or empty. |
+| `@@{name?}@@` | Reject review when unset and identify the missing key. |
+| `@@{name:?}@@` | Reject review when unset or empty and identify the missing or empty key. |
+
+Default text is literal and may be empty, and its whitespace is preserved.
+Apply the same single-line and control-character rules to defaults as to configured values.
+The first `}@@` closes the expression, and a nested `@@{` is a template error.
+Treat malformed or unsupported expressions as template errors with the path and line number.
+Use a standard error and recovery message for required values.
+Template authors place each expression as a whole unquoted data operand, such as a `printf` value argument with a fixed format string.
+Use the selected shell's literal quoting for resolved values and defaults so shell metacharacters and spaces remain data in those positions.
+Render tokens from the source once and treat the resulting substitutions as final text.
+Application logs record the failure reason and the affected key or source location without resolved values or script text.
 
 ## Verification and rollback
 
@@ -121,15 +177,18 @@ Derive source paths from the validated shell and ID, and derive helper paths fro
   Check public-key quoting, the timeout policy values, helper expansion, and the Bash-only timeout choices.
 - Verify discovery and metadata errors, a local override and deletion back to built-in, isolation across shell variants, and malformed override diagnostics.
   Cover Unicode text, Windows line endings, links outside the profile root, duplicate fields, and invalid or unknown values.
-  Verify the leading `#~# ` block is absent when showing the script in the Command Editor and retained in a raw export.
-  Check that an optional shebang, ordinary comments, and lookalike lines in the body survive rendering.
-- Check `none` with literal markers and exercise quoted `variables` values in Bash, Zsh, and fish using a local shell fixture.
-  Include characters that would otherwise change shell syntax and values that resemble another placeholder.
+  Verify the `#~# ` block is absent when showing the script in the Command Editor and retained in a raw export.
+  Check that an optional shebang, preamble comments or blank lines, and lookalike lines in the body survive rendering.
+- Verify persisted variable round trips, empty legacy defaults, reserved keys, the existing tag order, and per-key resolution across all four scopes.
+  Include a virtual overlay and a temporary connection, and verify that endpoint built-ins use the captured verified binding.
+- Check `none` with literal markers and exercise quoted configuration values and defaults in Bash, Zsh, and fish using a local shell fixture.
+  Cover unset, empty, required, malformed, and unsupported expressions, and verify substitutions happen once even when a value contains a placeholder.
 - Verify export with existing overrides, existing assets, an interrupted copy, a destination created concurrently, and a refresh after export.
   Cover invalid file kinds or escaping links at export destinations, and open an exported typed template again after editing it, including fish public-key and a shared helper.
   Verify that no test writes to the user's live profile.
-- Check the picker, source labels, required input controls, and Command Editor handoff using an isolated Swing display.
-  Verify zero SSH writes before Send for an added snippet and verify that no text from an obsolete attempt reaches a replacement connection after disconnect or reconnect during loading or rendering.
+- Check variable editing, effective-value provenance, the snippet picker and its source labels, and Command Editor handoff using an isolated Swing display.
+  Verify zero SSH writes before Send for an added snippet.
+  Exercise switching the selected session and reconnecting both during rendering and after the Command Editor opens, and verify that only the original live attempt can receive the reviewed script.
   Verify that an error reaches both the user and the log.
 - A missing `snippets` directory is the normal first-run path and requires no migration.
   To restore the bundled version of one variant, move its local source out of the shell directory and refresh the picker.
