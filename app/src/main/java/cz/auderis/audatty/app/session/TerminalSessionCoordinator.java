@@ -62,6 +62,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final DefaultSessionSemanticModel semanticModel;
     private final SessionCommandTracking commands;
     private final SessionInputDispatch inputDispatch;
+    private final SessionSudoController sudoController;
     private final SessionSemanticEvents semanticEvents;
     private final SessionTimeoutController timeoutController;
     private final TmuxTimeoutControl tmuxTimeout;
@@ -88,6 +89,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     };
     private volatile Consumer<UserDiagnostic> diagnosticConsumer = ignored -> {
     };
+    public record SudoEvent(java.util.UUID requestId, cz.auderis.audatty.terminal.core.SudoAskpassSignal signal) {}
     private final SessionClipboardRequests clipboardRequests;
     private volatile SshConnectionState currentState = SshConnectionState.DISCONNECTED;
     private volatile boolean lastAlternateScreen;
@@ -132,6 +134,9 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                     evidenceTerminalSensitive = true;
                     endRawCapture();
                 }, this::reportDiagnostic);
+        this.sudoController = new SessionSudoController(() -> currentAttempt, communication,
+                () -> evidenceTerminalSensitive = true, this::reportDiagnostic);
+        terminalPanel.observeSudoAskpass(sudoController::onSignal);
         this.terminalFeaturePolicyService = terminalFeaturePolicyService == null
                 ? new DefaultTerminalFeaturePolicyService()
                 : terminalFeaturePolicyService;
@@ -288,6 +293,17 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         } : diagnosticConsumer;
     }
 
+    public void setSudoRequestHandler(Consumer<SudoEvent> handler) { sudoController.handler(handler); }
+
+    public void sudoDialogEnded(String token, java.util.UUID requestId) { sudoController.dialogEnded(token, requestId); }
+
+    public boolean isSudoRequestCurrent(String token, java.util.UUID requestId) { return sudoController.isCurrent(token, requestId); }
+
+    public void cancelSudoRequest(String token, java.util.UUID requestId) { sudoController.cancel(token, requestId); }
+
+    public boolean sendSudoResponse(String token, java.util.UUID requestId, char[] value) {
+        return sudoController.send(token, requestId, value);
+    }
     public void setClipboardRequestHandler(TerminalClipboardRequestHandler handler) {
         clipboardRequests.setHandler(handler);
     }
@@ -565,6 +581,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt == null) {
             return CompletableFuture.completedFuture(false);
         }
+        sudoController.retire(attempt);
         timeoutController.retireTimeoutProtection(attempt, false);
         currentAttempt = null;
         communication.reset();
@@ -618,6 +635,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             closed = true;
             communication.reset();
             var lastAttempt = currentAttempt;
+            if (lastAttempt != null) sudoController.retire(lastAttempt);
             if (lastAttempt != null) lastAttempt.timeoutProtection.shutdown();
             currentAttempt = null;
             reconnectParameters = null;
@@ -852,6 +870,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         commands.disconnected();
         timeoutController.retireTimeoutProtection(attempt, true);
+        sudoController.retire(attempt);
         currentAttempt = null;
         attempt.timeoutProtection.forgetTmux();
         communication.reset();

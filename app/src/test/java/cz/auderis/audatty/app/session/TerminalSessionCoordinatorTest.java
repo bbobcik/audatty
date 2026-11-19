@@ -56,6 +56,68 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class TerminalSessionCoordinatorTest {
 
+    @Test
+    void sudoChallengeBlocksInputAndDeliversOnlyToItsCurrentAttempt() throws Exception {
+        var listeners = new LinkedBlockingQueue<SshShellSessionListener>();
+        var ready = new LinkedBlockingQueue<TerminalSessionCoordinator.SudoEvent>();
+        var diagnostics = new LinkedBlockingQueue<UserDiagnostic>();
+        var publicKey = java.security.KeyPairGenerator.getInstance("Ed25519").generateKeyPair().getPublic();
+        FakeSession session = new FakeSession() {
+            @Override public java.util.Optional<cz.auderis.audatty.ssh.SshConnectionBinding> connectionBinding() {
+                var host = cz.auderis.audatty.ssh.hostkey.HostKeyIdentity.fromPublicKey("host", 22, publicKey);
+                var verified = cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult.accepted(host,
+                        cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus.KNOWN_MATCH);
+                return java.util.Optional.of(new cz.auderis.audatty.ssh.SshConnectionBinding(java.util.UUID.randomUUID(),
+                        cz.auderis.audatty.ssh.SshConnectionPurpose.SHELL, "host", 22, "user",
+                        java.net.InetSocketAddress.createUnresolved("host", 22), verified));
+            }
+        };
+        SshShellSessionConnector connector = (parameters, size, listener) -> { listeners.add(listener); return session; };
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        String token = "0123456789abcdef0123456789abcdef";
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setSudoRequestHandler(ready::add);
+            coordinator.setDiagnosticConsumer(diagnostics::add);
+            coordinator.connect(parameters());
+            var listener = listeners.poll(5, TimeUnit.SECONDS);
+            assertThat(listener).isNotNull();
+            awaitCondition(coordinator::canDisconnect);
+            listener.onEvent(SshShellSessionEvent.output(("\033]8249;audatty-sudo;1;challenge;" + token + "\007").getBytes(StandardCharsets.US_ASCII)));
+            awaitCondition(() -> !session.writes.isEmpty());
+            assertThat(new String(session.writes.getFirst(), StandardCharsets.US_ASCII)).isEqualTo(token + "\n");
+            SwingUtilities.invokeAndWait(() -> assertThat(coordinator.replayInputSequence("other")).isFalse());
+            listener.onEvent(SshShellSessionEvent.output(("\033]8249;audatty-sudo;1;ready;" + token + ";75736572;686f7374;6964\007").getBytes(StandardCharsets.US_ASCII)));
+            var request = ready.poll(5, TimeUnit.SECONDS);
+            assertThat(request).isNotNull();
+            var requestId = request.requestId();
+            SwingUtilities.invokeAndWait(() -> {
+                assertThat(coordinator.sendSudoResponse(token, requestId, "synthetic".toCharArray())).isTrue();
+                coordinator.sudoDialogEnded(token, requestId);
+            });
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(5))).isTrue();
+            assertThat(new String(session.writes.get(1), StandardCharsets.US_ASCII)).isEqualTo(token + ":c3ludGhldGlj\n");
+            listener.onEvent(SshShellSessionEvent.output(("\033]8249;audatty-sudo;1;finished;" + token + "\007").getBytes(StandardCharsets.US_ASCII)));
+            awaitCondition(() -> !coordinator.isSudoRequestCurrent(token, requestId));
+            assertThat(coordinator.sendSudoResponse(token, requestId, "synthetic".toCharArray())).isFalse();
+            awaitCondition(() -> diagnostics.stream().anyMatch(item -> item.message().contains("delivery is uncertain")));
+            var warning = diagnostics.stream().filter(item -> item.message().contains("delivery is uncertain")).findFirst().orElseThrow();
+            assertThat(warning.message()).contains("delivery is uncertain").doesNotContain("synthetic");
+            assertThat(warning.safeLogMessage()).isEqualTo(warning.message());
+            assertThat(ready.poll(5, TimeUnit.SECONDS).requestId()).isEqualTo(requestId);
+            listener.onEvent(SshShellSessionEvent.output(("\033]8249;audatty-sudo;1;challenge;" + token + "\007").getBytes(StandardCharsets.US_ASCII)));
+            awaitCondition(() -> session.writes.size() >= 3);
+            listener.onEvent(SshShellSessionEvent.output(("\033]8249;audatty-sudo;1;ready;" + token + ";75736572;686f7374;6964\007").getBytes(StandardCharsets.US_ASCII)));
+            var second = ready.poll(5, TimeUnit.SECONDS);
+            assertThat(second).isNotNull();
+            assertThat(second.requestId()).isNotEqualTo(requestId);
+            coordinator.disconnect();
+            var closed = ready.poll(5, TimeUnit.SECONDS);
+            assertThat(closed).isNotNull();
+            assertThat(closed.requestId()).isEqualTo(second.requestId());
+            assertThat(closed.signal().kind()).isEqualTo(cz.auderis.audatty.terminal.core.SudoAskpassSignal.Kind.FINISHED);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void interruptedHoldDiagnosticSurvivesDisconnectUntilReplacement(boolean explicitDisconnect) throws Exception {

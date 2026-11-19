@@ -135,6 +135,12 @@ The timeout setup and tmux companion are available for Bash.
 The public-key installer takes a reviewed OpenSSH `.pub` file.
 The account setup snippets can change the remote shell or write files under its home directory when executed.
 
+The sudo Askpass snippet opens an Audatty credential dialog when sudo needs authentication in a supported direct SSH session.
+The helper uses an invisible terminal challenge and falls back to ordinary terminal sudo if the desktop client is unavailable.
+The dialog shows the verified SSH endpoint separately from the user, host, and command reported by the server.
+It offers one-off input and the session's sensitive sequences, with the last selection suggested for the reported user and host.
+Reinstall the snippet after upgrading an earlier installation, and replace an older local copy of the sudo template and helper when necessary.
+
 ### Generic account presets
 
 **Readline editing and completion** enables case-insensitive completion, treats hyphens and underscores alike during completion, marks directory symlinks and skips already-completed text after the cursor.

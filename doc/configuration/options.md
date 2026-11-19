@@ -675,8 +675,12 @@ Private key paths and startup command contents are hidden in the explanation.
 - Keep editor and pager defaults, history settings, and aliases in the account's own setup.
 - Load your prompt theme or the color preset before **Enable AudaTTY Shell Integration** so it can add terminal markers to that prompt.
 - In Bash, load the optional Shell Timeout snippet after the other prompt hooks and leave `TMOUT` under the server's existing policy.
-- **Enable sudo Askpass** sets up ordinary `sudo` invocations in the current interactive shell.
-- The sudo helper uses an interactive TTY and an executable directory in the remote account's home.
+- **Enable sudo Askpass** sets up desktop approval for `sudo` and `sudo -A` in the current interactive shell.
+- The desktop dialog shows the verified SSH destination alongside the server-reported user, host, and available command.
+- Choose a session-sensitive sequence or enter a one-off value; Audatty remembers the last selected sequence for the reported user and host.
+- The helper needs Python 3, an interactive TTY, and an executable directory in the remote account's home.
+- When the desktop challenge is unavailable, the wrapper falls back to normal terminal sudo.
+- Reinstall the snippet to replace an earlier installed version, and refresh any local template copies when needed.
 
 ### Snippet Variables
 

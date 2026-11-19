@@ -76,6 +76,9 @@ final class DesktopSessionControls {
     private boolean displayAsleep;
     private PresentationKeystrokeControls presentationKeystrokeControls;
     private ActiveSessionNode presentingSession;
+    private final SudoSequenceMemory sudoSelections = new SudoSequenceMemory(ApplicationPaths.audattyHome());
+    private final java.util.Map<ActiveSessionNode, SudoDialogBinding> sudoDialogs = new java.util.HashMap<>();
+    private record SudoDialogBinding(java.util.UUID requestId, SudoRequestDialog dialog) {}
 
     DesktopSessionControls(Desktop desktop, Logger log) {
         this.desktop = desktop;
@@ -177,6 +180,7 @@ final class DesktopSessionControls {
 
 
     void installSessionTools(ActiveSessionNode session) {
+        session.coordinator().setSudoRequestHandler(signal -> handleTerminalSudo(session, signal));
         var view = session.view();
         var watch = session.coordinator().attentionWatch();
         watch.onChanged(() -> {
@@ -216,6 +220,67 @@ final class DesktopSessionControls {
                 new SessionTerminalView.Tool("Close Session", "Ctrl+Shift+W", WorkspaceIcon.CLOSE, available,
                         () -> desktop.requestCloseSession(desktop.windowFor(session), session))));
         view.setToolsVisible(desktop.shellPanel().chromeVisibility().sessionToolbar());
+    }
+
+    private void handleTerminalSudo(ActiveSessionNode session, cz.auderis.audatty.app.session.TerminalSessionCoordinator.SudoEvent event) {
+        var signal = event.signal();
+        var requestId = event.requestId();
+        if (signal.kind() != cz.auderis.audatty.terminal.core.SudoAskpassSignal.Kind.READY) {
+            var active = sudoDialogs.get(session);
+            if (active != null && active.requestId().equals(requestId)) active.dialog().requestFinished();
+            return;
+        }
+        if (!desktop.acceptsSessions() || !desktop.sessions().contains(session) || session.isRetiring()) {
+            session.coordinator().cancelSudoRequest(signal.token(), requestId);
+            session.coordinator().sudoDialogEnded(signal.token(), requestId);
+            return;
+        }
+        var entries = desktop.inputSequences().effectiveSequences(session).stream().filter(choice -> choice.entry().sensitive()).toList();
+        Optional<String> preferred;
+        try { preferred = sudoSelections.find(signal.user(), signal.host()); }
+        catch (java.io.IOException | IllegalArgumentException failure) {
+            preferred = Optional.empty();
+            desktop.statusBar().setStatusText(OperationDiagnostics.report(log, "Desktop sudo", "SUDO_SELECTION_READ_FAILED",
+                    "The last sudo selection could not be read. Choose a sensitive sequence again."));
+        }
+        String destination = session.coordinator().executionContext().binding()
+                .map(binding -> binding.account() + "@" + binding.host() + ":" + binding.port()).orElse("Unavailable");
+        var dialog = new SudoRequestDialog(desktop.windowFor(session), destination, signal, entries, preferred,
+                submission -> submitTerminalSudo(session, signal, requestId, submission),
+                () -> session.coordinator().cancelSudoRequest(signal.token(), requestId),
+                () -> {
+                    session.coordinator().sudoDialogEnded(signal.token(), requestId);
+                    var current = sudoDialogs.get(session);
+                    if (current != null && current.requestId().equals(requestId)) sudoDialogs.remove(session);
+                });
+        sudoDialogs.put(session, new SudoDialogBinding(requestId, dialog));
+        dialog.setVisible(true);
+    }
+
+    private boolean submitTerminalSudo(ActiveSessionNode session, cz.auderis.audatty.terminal.core.SudoAskpassSignal signal,
+                                       java.util.UUID requestId, SudoRequestDialog.Submission submission) {
+        if (!session.coordinator().isSudoRequestCurrent(signal.token(), requestId)) return false;
+        var choice = submission.typed().length == 0 ? submission.selected() : null;
+        if (choice != null) {
+            var failure = SavedSensitiveSequenceSend.send(desktop.windowFor(session), desktop.vault(), choice,
+                    () -> session.coordinator().isSudoRequestCurrent(signal.token(), requestId)
+                            && choice.remainsIn(desktop.inputSequences().effectiveSequences(session)),
+                    value -> session.coordinator().sendSudoResponse(signal.token(), requestId, value));
+            if (failure != null) {
+                desktop.statusBar().setStatusText(failure.guidance());
+                return false;
+            }
+            try { sudoSelections.remember(signal.user(), signal.host(), choice.entry().id()); }
+            catch (java.io.IOException | IllegalArgumentException selectionFailure) {
+                desktop.statusBar().setStatusText(OperationDiagnostics.report(log, "Desktop sudo", "SUDO_SELECTION_SAVE_FAILED",
+                        "The sudo selection could not be remembered. Choose it again next time."));
+            }
+            return true;
+        }
+        if (session.coordinator().sendSudoResponse(signal.token(), requestId, submission.typed())) return true;
+        desktop.statusBar().setStatusText(OperationDiagnostics.report(log, "Desktop sudo", "SUDO_RESPONSE_REJECTED",
+                "The sudo response was not sent. Check the request and try again."));
+        return false;
     }
 
     boolean canArmAttention(ActiveSessionNode session) {

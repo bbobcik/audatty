@@ -9,8 +9,8 @@ FISH color-prompt prompt.fish none
 BASH public-key public-key-posix.sh public-key public-key.sh
 ZSH public-key public-key-posix.sh public-key public-key.sh
 FISH public-key public-key.fish public-key public-key.sh
-BASH sudo-askpass sudo.sh sudo-askpass sudo-body.sh
-ZSH sudo-askpass sudo.sh sudo-askpass sudo-body.sh
-FISH sudo-askpass sudo.fish sudo-askpass sudo-body.sh
+BASH sudo-askpass sudo.sh sudo-askpass sudo-body.sh sudo-askpass.py
+ZSH sudo-askpass sudo.sh sudo-askpass sudo-body.sh sudo-askpass.py
+FISH sudo-askpass sudo.fish sudo-askpass sudo-body.sh sudo-askpass.py
 GENERIC readline-editing readline-editing.sh managed-config managed-config.sh
 GENERIC tmux-session-defaults tmux-session-defaults.sh managed-config managed-config.sh

@@ -52,12 +52,16 @@ Remote echo may appear on the interactive terminal, but no subsequent bytes from
 ## Sudo companion evaluation
 
 Choose **Enable sudo Askpass** in **Terminal > Target Server Snippets** to select a shell template and open it for review in the Command Editor.
-After sending the reviewed snippet to the connected interactive shell, use `sudo COMMAND`.
+After sending the reviewed snippet to the connected interactive shell, use `sudo COMMAND` or `sudo -A COMMAND`.
 The Bash and Zsh variants install a session-only alias, and fish uses a session-only function.
-The snippet leaves an existing sudo alias or function in place and preserves explicit sudo authentication flags.
-Each wrapped invocation creates a private executable helper and cleans up its temporary directory when the invocation ends.
-The helper reads the password from the controlling terminal with echo disabled and returns it to sudo on standard output.
-It needs an interactive TTY and an executable temporary directory in the remote account's home.
+The snippet leaves an existing sudo alias or function in place and preserves explicit stdin and non-interactive authentication modes.
+Each wrapped invocation creates a private executable Python 3 helper and cleans up its temporary directory when the invocation ends.
+When sudo requests a password, the helper uses an invisible terminal challenge to request an Audatty dialog and reads the response with terminal echo disabled.
+The dialog distinguishes Audatty's verified SSH destination from the server-reported host, user, and command, and requires the operator to confirm before sending.
+Remembered selections contain only a sensitive sequence identifier and the reported user and host; the value remains in the existing vault.
+The terminal response cannot be recalled once handed to SSH, and the end signal is best effort if the process or connection ends unexpectedly.
+If the desktop challenge is unavailable before a request starts, the wrapper falls back to normal terminal sudo.
+The helper needs Python 3, an interactive TTY, and an executable temporary directory in the remote account's home.
 Use `command sudo` for the shell's ordinary sudo behavior, or remove the wrapper using the undo command in the snippet.
 
 Keep the companion optional and separate from the credential cache.

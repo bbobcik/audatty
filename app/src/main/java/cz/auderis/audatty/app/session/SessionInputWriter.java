@@ -44,11 +44,38 @@ final class SessionInputWriter implements AutoCloseable {
     private int reservedBytes;
     private int reservedCount;
     private volatile Object operatorLease;
+    private volatile Object sudoLease;
+    private volatile long inputEpoch;
 
     boolean operatorOnly() { return operatorLease != null; }
 
+    synchronized Runnable restrictToSudo() {
+        if (closed.get() || sudoLease != null || operatorLease != null) return null;
+        Object key = new Object();
+        sudoLease = key;
+        inputEpoch++;
+        return () -> releaseSudo(key);
+    }
+
+    private synchronized void releaseSudo(Object key) {
+        if (sudoLease == key) {
+            sudoLease = null;
+            inputEpoch++;
+        }
+    }
+
+    boolean writeSudo(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
+                      java.util.function.Consumer<WriteDisposition> completed) {
+        return writeSudo(session, bytes, permitted, () -> {}, completed);
+    }
+
+    boolean writeSudo(SshShellSession session, byte[] bytes, BooleanSupplier permitted, Runnable entering,
+                      java.util.function.Consumer<WriteDisposition> completed) {
+        return writeWithDisposition(session, bytes, permitted, entering, completed, false, true);
+    }
+
     synchronized Runnable restrictToOperator() {
-        if (closed.get() || reservedCount != 0 || operatorLease != null) return null;
+        if (closed.get() || reservedCount != 0 || operatorLease != null || sudoLease != null) return null;
         Object key = new Object();
         operatorLease = key;
         return () -> releaseOperator(key);
@@ -100,10 +127,18 @@ final class SessionInputWriter implements AutoCloseable {
     boolean writeWithDisposition(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
                                  Runnable entering, java.util.function.Consumer<WriteDisposition> completed,
                                  boolean operatorInput) {
+        return writeWithDisposition(session, bytes, permitted, entering, completed, operatorInput, false);
+    }
+
+    private boolean writeWithDisposition(SshShellSession session, byte[] bytes, BooleanSupplier permitted,
+                                 Runnable entering, java.util.function.Consumer<WriteDisposition> completed,
+                                 boolean operatorInput, boolean sudoInput) {
         final Object lease;
+        final long epoch;
         synchronized (this) {
             lease = operatorLease;
-            if ((lease != null && !operatorInput) || !reserve(bytes.length)) return false;
+            epoch = inputEpoch;
+            if ((!sudoInput && sudoLease != null) || (lease != null && !operatorInput) || !reserve(bytes.length)) return false;
         }
         final byte[] copy;
         try {
@@ -116,7 +151,7 @@ final class SessionInputWriter implements AutoCloseable {
             WriteDisposition disposition = WriteDisposition.NOT_SENT;
             try {
                 if (!closed.get() && !executor.isShutdown() && session.state() == SshConnectionState.CONNECTED
-                        && permitted.getAsBoolean() && operatorLease == lease) {
+                        && permitted.getAsBoolean() && operatorLease == lease && (sudoInput || inputEpoch == epoch)) {
                     entering.run();
                     disposition = WriteDisposition.OUTCOME_UNKNOWN;
                     session.write(copy);

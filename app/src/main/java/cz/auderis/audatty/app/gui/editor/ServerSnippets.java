@@ -170,8 +170,10 @@ public final class ServerSnippets {
             case "shell-timeout" -> Map.of("ACTION", SnippetShell.BASH.quote(timeout.action()),
                     "HOLD_SECONDS", Long.toString(timeout.holdSeconds()));
             case "tmux-timeout" -> Map.of("COMPANION", assets.get("tmux-timeout.py").stripTrailing());
-            case "sudo-askpass" -> Map.of("SUDO_BODY", fish ? SnippetShell.FISH.quote(assets.get("sudo-body.sh"))
-                    : assets.get("sudo-body.sh").stripTrailing());
+            case "sudo-askpass" -> {
+                String body = assets.get("sudo-body.sh").replace("@@SUDO_HELPER@@", assets.get("sudo-askpass.py").stripTrailing());
+                yield Map.of("SUDO_BODY", fish ? SnippetShell.FISH.quote(body) : body.stripTrailing());
+            }
             default -> Map.of();
         };
     }

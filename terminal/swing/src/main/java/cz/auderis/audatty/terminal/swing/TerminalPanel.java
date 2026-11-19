@@ -85,6 +85,7 @@ public final class TerminalPanel extends JComponent {
     private final transient List<TerminalSizeListener> sizeListeners;
     private final transient List<TerminalSemanticEventListener> semanticEventListeners;
     private transient java.util.function.Consumer<SnippetInstallSignal> installListener = ignored -> {};
+    private transient java.util.function.Consumer<cz.auderis.audatty.terminal.core.SudoAskpassSignal> sudoListener = ignored -> {};
     private final transient List<TerminalPasteActivityListener> pasteActivityListeners;
     private final transient List<Consumer<Boolean>> focusStateListeners;
     private final transient TerminalParserPlugin parserPlugin;
@@ -193,6 +194,7 @@ public final class TerminalPanel extends JComponent {
                 new TerminalSemanticEventListener() {
                     @Override public void onTerminalSemanticEvent(TerminalSemanticEvent event) { emitTerminalSemanticEvent(event); }
                     @Override public void onSnippetInstallSignal(SnippetInstallSignal signal) { installListener.accept(signal); }
+                    @Override public void onSudoAskpassSignal(cz.auderis.audatty.terminal.core.SudoAskpassSignal signal) { sudoListener.accept(signal); }
                 },
                 this::observeTerminalOperation,
                 new PanelHostResponder());
@@ -208,6 +210,11 @@ public final class TerminalPanel extends JComponent {
     public Runnable observeSnippetInstallation(java.util.function.Consumer<SnippetInstallSignal> observer) {
         installListener = observer;
         return () -> { if (installListener == observer) installListener = ignored -> {}; };
+    }
+
+    public Runnable observeSudoAskpass(java.util.function.Consumer<cz.auderis.audatty.terminal.core.SudoAskpassSignal> observer) {
+        sudoListener = observer;
+        return () -> { if (sudoListener == observer) sudoListener = ignored -> {}; };
     }
 
     /**

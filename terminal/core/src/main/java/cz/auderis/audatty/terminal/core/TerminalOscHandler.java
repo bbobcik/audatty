@@ -73,6 +73,11 @@ final class TerminalOscHandler {
                 if (report != null) semanticEventListener.onSnippetInstallSignal(report);
                 yield true;
             }
+            case SudoAskpassSignal.OSC -> {
+                var signal = SudoAskpassSignal.parse(value, payloadBytes);
+                if (signal != null) semanticEventListener.onSudoAskpassSignal(signal);
+                yield true;
+            }
             default -> false;
         };
     }

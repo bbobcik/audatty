@@ -1,6 +1,6 @@
 #~# audatty-snippet: sudo-askpass
 #~# name: Enable sudo Askpass
-#~# description: Enable askpass for sudo in this interactive shell.
+#~# description: Enable desktop sudo with terminal fallback in this shell.
 #~# template-type: sudo-askpass
 #~# install-type: installer
 if test "$AUDATTY_INSTALL_PROTOCOL" = 1; and contains -- "$argv[1]" inspect apply
@@ -14,5 +14,5 @@ else
     function sudo
         command sh -c @@SUDO_BODY@@ audatty-sudo $argv
     end
-    printf '%s\n' 'Askpass enabled for sudo in this shell.'
+    printf '%s\n' 'Audatty desktop sudo enabled for this shell; terminal sudo is used when unavailable.'
 end

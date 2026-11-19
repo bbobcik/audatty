@@ -14,5 +14,6 @@ public interface TerminalSemanticEventListener {
 
     /** Delivered separately so private installation paths and summaries never enter ordinary semantic history. */
     default void onSnippetInstallSignal(SnippetInstallSignal signal) {}
+    default void onSudoAskpassSignal(SudoAskpassSignal signal) {}
 
 }

@@ -16,6 +16,25 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SessionInputWriterTest {
     @Test
+    void sudoGateRejectsOrdinaryInputButAllowsSudoResponse() throws Exception {
+        var written = new java.util.concurrent.CompletableFuture<byte[]>();
+        var session = new SshShellSession() {
+            public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            public void write(byte[] bytes) { written.complete(bytes.clone()); }
+            public void resize(TerminalSize size) {}
+            public void close() {}
+        };
+        try (var writer = new SessionInputWriter(4, (handle, failure) -> {})) {
+            var release = writer.restrictToSudo();
+            assertThat(release).isNotNull();
+            assertThat(writer.writeWithDisposition(session, new byte[]{1}, () -> true, () -> {}, ignored -> {}, true)).isFalse();
+            assertThat(writer.writeSudo(session, new byte[]{2}, () -> true, ignored -> {})).isTrue();
+            assertThat(written.get(2, TimeUnit.SECONDS)).containsExactly(2);
+            release.run();
+            assertThat(writer.write(session, new byte[]{3})).isTrue();
+        }
+    }
+    @Test
     void operatorLeaseRejectsOtherWritersAndCannotBeReleasedByAnEarlierOwner() throws Exception {
         var session = new SshShellSession() {
             public SshConnectionState state() { return SshConnectionState.CONNECTED; }
