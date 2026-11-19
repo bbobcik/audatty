@@ -186,6 +186,7 @@ elif [[ ! -v __audatty_timeout_prompt_id ]]; then
             return 1
         fi
         __audatty_timeout_reply started
+        builtin printf 'Shell hold started at %(%Y-%m-%d %H:%M:%S %z)T\n' -1
         if [[ $__audatty_timeout_action == default ]]; then
             IFS= read -r -t "$__audatty_timeout_duration" -p 'Shell held. Press Enter to resume. ' _ || :
         elif [[ $(type -t "$__audatty_timeout_action") == function ]]; then

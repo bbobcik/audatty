@@ -629,6 +629,7 @@ Private key paths and startup command contents are hidden in the explanation.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
 - **Session → Shell and Input → Hold Shell** explicitly requests a hold at the primary Bash prompt.
+- When a hold starts, the Bash snippet prints the server's local date and time with its UTC offset.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
 - Choose **Set Up Shell Timeout** in **Session → Shell and Input → Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
@@ -663,6 +664,10 @@ Private key paths and startup command contents are hidden in the explanation.
 - The Command Editor keeps the reviewed snippet bound to the original SSH connection attempt.
 - **Install SSH Public Key** accepts an OpenSSH `.pub` file and adds the key to the connected account's `authorized_keys`.
 - **Apply Color Prompt Preset** sets a color prompt in interactive shells.
+- To load snippets at startup, use the interactive setup in `~/.bashrc` for Bash, `~/.zshrc` for Zsh, or `~/.config/fish/config.fish` for fish.
+- Keep editor and pager defaults, history settings, and aliases in the account's own setup.
+- Load your prompt theme or the color preset before **Enable AudaTTY Shell Integration** so it can add terminal markers to that prompt.
+- In Bash, load the optional Shell Timeout snippet after the other prompt hooks and leave `TMOUT` under the server's existing policy.
 - **Enable sudo Askpass** sets up ordinary `sudo` invocations in the current interactive shell.
 - The sudo helper uses an interactive TTY and an executable directory in the remote account's home.
 

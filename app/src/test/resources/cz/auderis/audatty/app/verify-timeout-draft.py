@@ -1,6 +1,7 @@
 """Run with Python 3 and interactive Bash on a Unix PTY, passing timeout.bash."""
 
 import contextlib
+from datetime import datetime, timedelta
 import os
 import pathlib
 import pty
@@ -33,12 +34,20 @@ class BashPrompt:
         before, self.buffer = self.buffer.split(marker, 1)
         return before
 
-    def request(self):
+    def request(self, *, built_in=True):
         self.send(self.probe)
         self.wait_for(b";ready;")
+        dispatched_at = int(time.time())
         self.send(self.dispatch)
         self.wait_for(b";started;")
-        self.wait_for(b"Shell held. Press Enter to resume. ")
+        self.wait_for(b"Shell hold started at ")
+        timestamp = self.wait_for(b"\r\n").decode("ascii")
+        observed_at = int(time.time())
+        started_at = datetime.strptime(timestamp, "%Y-%m-%d %H:%M:%S %z")
+        assert started_at.utcoffset() == timedelta(hours=2), timestamp
+        assert dispatched_at <= started_at.timestamp() <= observed_at, timestamp
+        if built_in:
+            self.wait_for(b"Shell held. Press Enter to resume. ")
 
 
 @contextlib.contextmanager
@@ -54,6 +63,7 @@ def start_bash(source, action="default"):
         pid, fd = pty.fork()
         if pid == 0:
             os.environ["TERM"] = "xterm-256color"
+            os.environ["TZ"] = "UTC-2"
             os.environ.pop("TMUX", None)
             os.environ.pop("TMUX_PANE", None)
             os.execvp("bash", ["bash", "--noprofile", "--rcfile", str(rc), "-i"])
@@ -99,6 +109,8 @@ def verifies_custom_hold_keeps_its_empty_prompt_guard(source):
         shell.wait_for(b";rejected;")
         shell.send(b"\n")
         shell.wait_for(b"DRAFT:X")
+        shell.wait_for(shell.prompt)
+        shell.request(built_in=False)
 
 
 def verifies_continuation_and_unrelated_readline_are_refused(source):
@@ -124,4 +136,4 @@ if __name__ == "__main__":
     verifies_concurrent_edits_are_untouched(template)
     verifies_custom_hold_keeps_its_empty_prompt_guard(template)
     verifies_continuation_and_unrelated_readline_are_refused(template)
-    print("Bash PTY verified draft and cursor restoration and refusals at unsafe prompts")
+    print("Bash PTY verified hold timestamps, draft and cursor restoration, and unsafe-prompt refusals")
