@@ -122,7 +122,8 @@ public final class ConnectionTreeSnapshot {
                                                                  SavedServerProfile profile) {
         var updated = overlayFor(address, profile);
         return tree.overlay(address.sourceId(), address.serverKey()).map(previous ->
-                updated.withSequenceEntries(previous.sequenceEntries()).withDisplayAppearances(previous.displayAppearances()))
+                updated.withSequenceEntries(previous.sequenceEntries()).withDisplayAppearances(previous.displayAppearances())
+                        .withSnippetVariables(previous.snippetVariables()))
                 .orElse(updated);
     }
 

@@ -91,6 +91,7 @@ public final class GroupEdits {
                 parent.servers().stream().filter(server -> server != located.profile()).toList()));
         return withRoot(tree, source, updated).withOrganization(tree.organization().withoutProfileMemberships(profile))
                 .withoutInputSequences(ScopedInputSequences.Scope.connection(profile))
+                .withoutSnippetVariables(ScopedInputSequences.Scope.connection(profile))
                 .withDisplayAppearanceProfiles(DisplayAppearanceProfile.Scope.connection(profile), List.of());
     }
 
@@ -137,6 +138,7 @@ public final class GroupEdits {
         }
         return withRoot(tree, source, detached).withOrganization(tree.organization().withoutGroupMemberships(target))
                 .withoutInputSequences(ScopedInputSequences.Scope.group(target))
+                .withoutSnippetVariables(ScopedInputSequences.Scope.group(target))
                 .withDisplayAppearanceProfiles(DisplayAppearanceProfile.Scope.group(target), List.of());
     }
 

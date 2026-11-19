@@ -103,20 +103,21 @@ public record ScopedInputSequences(List<Layer> layers) {
     public List<Effective> resolve(ProfileIdentity profile, List<GroupIdentity> rootToParent,
                                    OrganizationSettings organization, List<Entry> virtualPrivate) {
         Map<String, Effective> winning = new LinkedHashMap<>();
-        if (profile != null) {
-            var connection = Scope.connection(profile);
-            contribute(winning, connection, virtualPrivate == null ? entries(connection) : virtualPrivate);
-            for (var group : rootToParent.reversed()) {
-                var scope = Scope.group(group);
-                contribute(winning, scope, entries(scope));
-            }
-            for (String tag : organization.rankedProfileTags(profile, rootToParent)) {
-                var scope = Scope.tag(tag);
-                contribute(winning, scope, entries(scope));
-            }
+        for (var scope : rankedScopes(profile, rootToParent, organization)) {
+            contribute(winning, scope, scope.kind() == Kind.CONNECTION && virtualPrivate != null ? virtualPrivate : entries(scope));
         }
-        contribute(winning, Scope.application(), entries(Scope.application()));
         return winning.values().stream().sorted(Comparator.comparing(value -> nameKey(value.entry().name()))).toList();
+    }
+
+    static List<Scope> rankedScopes(ProfileIdentity profile, List<GroupIdentity> rootToParent, OrganizationSettings organization) {
+        var result = new ArrayList<Scope>();
+        if (profile != null) {
+            result.add(Scope.connection(profile));
+            rootToParent.reversed().forEach(group -> result.add(Scope.group(group)));
+            organization.rankedProfileTags(profile, rootToParent).forEach(tag -> result.add(Scope.tag(tag)));
+        }
+        result.add(Scope.application());
+        return List.copyOf(result);
     }
 
     private static void contribute(Map<String, Effective> winning, Scope scope, List<Entry> entries) {

@@ -1,6 +1,7 @@
 package cz.auderis.audatty.settings;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * Stores Audatty-owned settings for a server whose connection fields are owned externally.
@@ -16,8 +17,18 @@ public record VirtualServerOverlay(
         SshKeepaliveSettings keepaliveSettings,
         List<PortForwardingRule> portForwardingRules,
         List<ScopedInputSequences.Entry> sequenceEntries,
-        List<DisplayAppearanceProfile> displayAppearances
+        List<DisplayAppearanceProfile> displayAppearances,
+        Map<String, String> snippetVariables
 ) {
+    public VirtualServerOverlay(String sourceId, String serverKey, String presentationTitle,
+                                InheritableTerminalPreferences terminalPreferences, boolean mcpAccessEnabled,
+                                McpAccessPreset mcpAccessPreset, AntiIdleSettings antiIdleSettings,
+                                SshKeepaliveSettings keepaliveSettings, List<PortForwardingRule> portForwardingRules,
+                                List<ScopedInputSequences.Entry> sequenceEntries, List<DisplayAppearanceProfile> displayAppearances) {
+        this(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled, mcpAccessPreset,
+                antiIdleSettings, keepaliveSettings, portForwardingRules, sequenceEntries, displayAppearances, null);
+    }
+
     public VirtualServerOverlay(String sourceId, String serverKey, String presentationTitle,
                                 InheritableTerminalPreferences terminalPreferences, boolean mcpAccessEnabled,
                                 McpAccessPreset mcpAccessPreset, AntiIdleSettings antiIdleSettings,
@@ -61,16 +72,22 @@ public record VirtualServerOverlay(
         portForwardingRules = portForwardingRules == null ? List.of() : List.copyOf(portForwardingRules);
         sequenceEntries = ScopedInputSequences.validateEntries(sequenceEntries);
         displayAppearances = DisplayAppearanceProfile.validateProfiles(displayAppearances, false);
+        snippetVariables = ScopedSnippetVariables.validate(snippetVariables);
     }
 
     public VirtualServerOverlay withSequenceEntries(List<ScopedInputSequences.Entry> entries) {
         return new VirtualServerOverlay(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled,
-                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, entries, displayAppearances);
+                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, entries, displayAppearances, snippetVariables);
     }
 
     public VirtualServerOverlay withDisplayAppearances(List<DisplayAppearanceProfile> profiles) {
         return new VirtualServerOverlay(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled,
-                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, sequenceEntries, profiles);
+                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, sequenceEntries, profiles, snippetVariables);
+    }
+
+    public VirtualServerOverlay withSnippetVariables(Map<String, String> values) {
+        return new VirtualServerOverlay(sourceId, serverKey, presentationTitle, terminalPreferences, mcpAccessEnabled,
+                mcpAccessPreset, antiIdleSettings, keepaliveSettings, portForwardingRules, sequenceEntries, displayAppearances, values);
     }
 
     /**

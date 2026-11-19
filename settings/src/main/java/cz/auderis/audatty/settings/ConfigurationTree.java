@@ -14,7 +14,8 @@ public record ConfigurationTree(
         List<VirtualServerOverlay> virtualServerOverlays,
         OrganizationSettings organization,
         ScopedInputSequences inputSequenceCatalog,
-        List<DisplayAppearanceProfile.Scoped> displayAppearances
+        List<DisplayAppearanceProfile.Scoped> displayAppearances,
+        ScopedSnippetVariables snippetVariables
 ) {
 
     public static final int CURRENT_VERSION = 2;
@@ -31,10 +32,17 @@ public record ConfigurationTree(
         virtualServerOverlays = virtualServerOverlays == null ? List.of() : List.copyOf(virtualServerOverlays);
         organization = organization == null ? OrganizationSettings.empty() : organization;
         displayAppearances = displayAppearances == null ? List.of() : List.copyOf(displayAppearances);
+        snippetVariables = snippetVariables == null ? ScopedSnippetVariables.empty() : snippetVariables;
         var appearanceScopes = new HashSet<DisplayAppearanceProfile.Scope>();
         for (var entry : displayAppearances) {
             if (!appearanceScopes.add(entry.scope())) throw new IllegalArgumentException("A display appearance scope appears twice.");
         }
+    }
+
+    public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays,
+                             OrganizationSettings organization, ScopedInputSequences inputSequenceCatalog,
+                             List<DisplayAppearanceProfile.Scoped> displayAppearances) {
+        this(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, null);
     }
 
     public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays,
@@ -114,19 +122,27 @@ public record ConfigurationTree(
      * Returns a tree with virtual server overlays replaced by the supplied list.
      */
     public ConfigurationTree withVirtualServerOverlays(List<VirtualServerOverlay> overlays) {
-        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog, displayAppearances);
+        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables);
     }
 
     public ConfigurationTree withOrganization(OrganizationSettings updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog, displayAppearances);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog, displayAppearances, snippetVariables);
     }
 
     public ConfigurationTree withSources(List<ConfigurationSourceSettings> updated) {
-        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances);
+        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables);
     }
 
     public ConfigurationTree withInputSequenceCatalog(ScopedInputSequences updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated, displayAppearances);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated, displayAppearances, snippetVariables);
+    }
+
+    public ConfigurationTree withSnippetVariables(ScopedSnippetVariables updated) {
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, updated);
+    }
+
+    public ConfigurationTree withoutSnippetVariables(ScopedInputSequences.Scope scope) {
+        return withSnippetVariables(snippetVariables.with(scope, java.util.Map.of()));
     }
 
     public List<DisplayAppearanceProfile> displayAppearanceProfiles(DisplayAppearanceProfile.Scope scope) {
@@ -150,7 +166,7 @@ public record ConfigurationTree(
         var updated = new ArrayList<>(displayAppearances);
         updated.removeIf(entry -> entry.scope().equals(scope));
         if (!profiles.isEmpty()) updated.add(new DisplayAppearanceProfile.Scoped(scope, profiles));
-        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, updated);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, updated, snippetVariables);
     }
 
     public ConfigurationTree withoutInputSequences(ScopedInputSequences.Scope scope) {
