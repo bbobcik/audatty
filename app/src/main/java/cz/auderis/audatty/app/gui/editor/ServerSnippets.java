@@ -6,11 +6,14 @@ import cz.auderis.audatty.app.snippets.SnippetExpressions;
 import cz.auderis.audatty.app.snippets.SnippetFailure;
 import cz.auderis.audatty.app.snippets.SnippetLibrary;
 import cz.auderis.audatty.app.snippets.SnippetShell;
+import cz.auderis.audatty.app.snippets.RenderedInstallItem;
+import cz.auderis.audatty.app.snippets.SnippetInstallSpec;
 
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -101,11 +104,11 @@ public final class ServerSnippets {
 
     public static String render(SnippetLibrary library, SnippetLibrary.Template template, String publicKey, Context context)
             throws SnippetFailure {
-        String body = renderBody(library, template, publicKey, context);
+        String body = renderFile(library, template, publicKey, context);
         return template.key().shell().prepareCommand(body);
     }
 
-    private static String renderBody(SnippetLibrary library, SnippetLibrary.Template template, String publicKey, Context context)
+    static String renderFile(SnippetLibrary library, SnippetLibrary.Template template, String publicKey, Context context)
             throws SnippetFailure {
         if (template.type().equals("none")) return template.body();
         var shell = template.key().shell();
@@ -118,6 +121,23 @@ public final class ServerSnippets {
         } catch (SnippetFailure failure) {
             throw template.withOriginalLine(failure);
         }
+    }
+
+    public static RenderedInstallItem renderForInstall(SnippetLibrary library, SnippetLibrary.Template template,
+                                                       String publicKey, Context context, Optional<String> destination)
+            throws SnippetFailure {
+        var spec = template.installSpec();
+        if (spec.kind() == SnippetInstallSpec.Kind.MANUAL_ONLY) {
+            throw new SnippetFailure("SNIPPET_MANUAL_ONLY", template.sourcePath(), 0, "Open this snippet for manual review.");
+        }
+        if (spec.kind() == SnippetInstallSpec.Kind.FILE && destination.filter(SnippetInstallSpec::validFilePath).isEmpty()) {
+            throw new SnippetFailure("SNIPPET_DESTINATION_REQUIRED", template.sourcePath(), 0, "Enter an absolute or ~/ file path before inspection.");
+        }
+        if (spec.kind() == SnippetInstallSpec.Kind.INSTALLER && destination.isPresent()) {
+            throw new SnippetFailure("SNIPPET_UNEXPECTED_DESTINATION", template.sourcePath(), 0, "Clear the file destination for this installer.");
+        }
+        var source = template.localFile() == null ? SnippetLibrary.Source.BUILT_IN : SnippetLibrary.Source.LOCAL;
+        return new RenderedInstallItem(template.key(), spec, source, renderFile(library, template, publicKey, context), destination);
     }
 
     private static Map<String, String> privateFields(SnippetLibrary.Template template, String publicKey,

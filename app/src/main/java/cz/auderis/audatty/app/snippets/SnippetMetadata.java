@@ -2,11 +2,14 @@ package cz.auderis.audatty.app.snippets;
 
 import java.nio.file.Path;
 import java.util.HashMap;
+import java.util.Optional;
 import java.util.Set;
 
-record SnippetMetadata(String name, String description, String type, String body, int preambleLines, int headerLines) {
+record SnippetMetadata(String name, String description, String type, SnippetInstallSpec installSpec,
+                       String body, int preambleLines, int headerLines) {
     private static final String PREFIX = "#~# ";
-    private static final Set<String> FIELDS = Set.of("audatty-snippet", "name", "description", "version", "template-type");
+    private static final Set<String> FIELDS = Set.of("audatty-snippet", "name", "description", "version",
+            "template-type", "install-type", "install-path");
 
     static SnippetMetadata parse(String source, String id, Path path) throws SnippetFailure {
         String[] lines = source.split("\n", -1);
@@ -18,6 +21,7 @@ record SnippetMetadata(String name, String description, String type, String body
         }
 
         var fields = new HashMap<String, String>();
+        var fieldLines = new HashMap<String, Integer>();
         int end = first;
         while (end < lines.length && lines[end].startsWith(PREFIX)) {
             String line = lines[end].substring(PREFIX.length());
@@ -29,6 +33,7 @@ record SnippetMetadata(String name, String description, String type, String body
                     || value.codePoints().anyMatch(Character::isISOControl)) {
                 throw invalid(path, end + 1, "Use a known metadata field with one nonblank text value.");
             }
+            fieldLines.put(key, end + 1);
             end++;
         }
         if (!id.equals(fields.get("audatty-snippet"))) {
@@ -44,7 +49,18 @@ record SnippetMetadata(String name, String description, String type, String body
                 if (i + 1 < lines.length) body.append('\n');
             }
         }
+        var kind = switch (fields.get("install-type")) {
+            case null -> SnippetInstallSpec.Kind.MANUAL_ONLY;
+            case "file" -> SnippetInstallSpec.Kind.FILE;
+            case "installer" -> SnippetInstallSpec.Kind.INSTALLER;
+            default -> throw invalid(path, fieldLines.get("install-type"), "Set install-type to file or installer, or omit it for manual review.");
+        };
+        var destination = Optional.ofNullable(fields.get("install-path"));
+        if (destination.isPresent() && (kind != SnippetInstallSpec.Kind.FILE || !SnippetInstallSpec.validFilePath(destination.get()))) {
+            throw invalid(path, fieldLines.get("install-path"), "Use install-path only on a file snippet and specify an absolute or ~/ file path.");
+        }
         return new SnippetMetadata(fields.get("name"), fields.get("description"), fields.getOrDefault("template-type", "none"),
+                new SnippetInstallSpec(kind, destination),
                 body.toString(), first, end - first);
     }
 

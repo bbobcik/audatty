@@ -208,7 +208,8 @@ public final class ServerSnippetDialog {
         Path publicKey = keyFile;
         work("Preparing snippet for review…", () -> {
             var template = library.load(entry.key());
-            if (!template.type().equals(entry.type()) || !Objects.equals(template.localFile(), entry.localFile())
+            if (!template.type().equals(entry.type()) || !template.installSpec().equals(entry.installSpec())
+                    || !Objects.equals(template.localFile(), entry.localFile())
                     || !template.name().equals(entry.name()) || !template.description().equals(entry.description())) {
                 throw new SnippetFailure("SNIPPET_CHANGED", template.localFile(), 0, "Refresh to review the latest snippet metadata.");
             }

@@ -35,14 +35,16 @@ public final class SnippetLibrary {
         }
     }
 
-    public record Entry(Key key, String name, String description, String type, Source source, Path localFile,
+    public record Entry(Key key, String name, String description, String type, SnippetInstallSpec installSpec, Source source, Path localFile,
                         SnippetFailure issue) {
         @Override public String toString() { return name; }
     }
 
-    public record Template(Key key, String name, String description, String type, String body,
+    public record Template(Key key, String name, String description, String type, SnippetInstallSpec installSpec, String body,
                            Map<String, String> assets, Path localFile, Path sourcePath, int preambleLines, int headerLines) {
         public Template { assets = Map.copyOf(assets); }
+
+        @Override public String toString() { return name; }
 
         public SnippetFailure withOriginalLine(SnippetFailure failure) {
             return failure.sourceLine(sourcePath, line -> line <= preambleLines ? line : line + headerLines);
@@ -88,7 +90,7 @@ public final class SnippetLibrary {
                         if (name.endsWith(shell.extension())) {
                             String id = name.substring(0, name.length() - shell.extension().length());
                             if (validId(id)) keys.add(new Key(shell, id));
-                            else invalidNames.add(new Entry(null, "Invalid local filename", "", "", Source.LOCAL, path,
+                            else invalidNames.add(new Entry(null, "Invalid local filename", "", "", SnippetInstallSpec.MANUAL_ONLY, Source.LOCAL, path,
                                     new SnippetFailure("INVALID_SNIPPET_FILENAME", path, 0, "Rename the file to a portable lowercase snippet ID.")));
                         }
                     });
@@ -105,10 +107,10 @@ public final class SnippetLibrary {
             Path local = localFile(key);
             try {
                 var template = load(key, packaged);
-                entries.add(new Entry(key, template.name(), template.description(), template.type(),
+                entries.add(new Entry(key, template.name(), template.description(), template.type(), template.installSpec(),
                         template.localFile() == null ? Source.BUILT_IN : Source.LOCAL, template.localFile(), null));
             } catch (SnippetFailure issue) {
-                entries.add(new Entry(key, key.id(), "", "", Source.LOCAL, local, issue));
+                entries.add(new Entry(key, key.id(), "", "", SnippetInstallSpec.MANUAL_ONLY, Source.LOCAL, local, issue));
             }
         }
         entries.addAll(invalidNames);
@@ -163,7 +165,7 @@ public final class SnippetLibrary {
                 }
             }
         }
-        return new Template(key, metadata.name(), metadata.description(), metadata.type(), metadata.body(), assets, local, path,
+        return new Template(key, metadata.name(), metadata.description(), metadata.type(), metadata.installSpec(), metadata.body(), assets, local, path,
                 metadata.preambleLines(), metadata.headerLines());
     }
 

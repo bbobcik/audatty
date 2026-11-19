@@ -34,6 +34,9 @@ Place the contiguous `#~# ` block before the first command.
 A shebang, ordinary comments, and blank lines can precede it.
 The ID must match the filename stem.
 `version` defaults to `1` and `template-type` defaults to `none`.
+The optional `install-type` declares a rendered file (`file`) or a two-phase executable snippet (`installer`).
+A local source without that field is manual-only, including an older copy of a bundled snippet.
+Only a file can declare `install-path`, a literal absolute or `~/` destination suggestion.
 Audatty strips the metadata block from the preview.
 Use `variables` to enable expansion.
 Copies of built-in installers retain their specialized template type and inputs.
