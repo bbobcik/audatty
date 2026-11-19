@@ -17,6 +17,19 @@ bind-key -n C-Right select-pane -R
 bind-key -n C-Up select-pane -U
 bind-key -n C-Down select-pane -D
 TMUX_SETTINGS
+    # Probe a private server; never change the operator's running server.
+    if command -v tmux >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+        passthrough=$( (
+            probe=$(mktemp -d) || exit 1
+            cleanup_probe() { tmux -S "$probe/socket" kill-server >/dev/null 2>&1 || :; rm -f "$probe/socket"; rmdir "$probe"; }
+            trap cleanup_probe 0
+            trap 'exit 1' HUP INT TERM
+            timeout 5 tmux -S "$probe/socket" -f /dev/null new-session -d -s audatty-probe >/dev/null 2>&1 || exit 1
+            timeout 5 tmux -S "$probe/socket" show-options -g allow-passthrough >/dev/null 2>&1 || exit 1
+            printf supported
+        ) ) || passthrough=unavailable
+        [ "$passthrough" != supported ] || printf 'set -g allow-passthrough on\n'
+    fi
     for entry in tmux-256color screen-256color; do
         if infocmp "$entry" >/dev/null 2>&1; then
             printf 'set -g default-terminal "%s"\n' "$entry"

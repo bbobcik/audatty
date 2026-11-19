@@ -77,6 +77,7 @@ inspect_staged() {
     item=1
     legacy_choices
     item=0
+    validate_staged
     manifest_build
     printf 'reviewed' >"$stage/state"
     printf '\nAudatty inspection complete. Review and apply in the wizard.\n' >&3

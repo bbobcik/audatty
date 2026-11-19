@@ -117,7 +117,12 @@ public final class ServerSnippets {
         values.put("audatty_shell", shell.directory());
         var fields = privateFields(template, publicKey, context.timeout());
         try {
-            return SnippetExpressions.render(template.body(), template.sourcePath(), shell, values, BUILT_INS, fields);
+            String body = SnippetExpressions.render(template.body(), template.sourcePath(), shell, values, BUILT_INS, fields);
+            if (!Set.of("none", "variables").contains(template.type()) && java.util.regex.Pattern.compile("@@[A-Z_]+@@").matcher(body).find()) {
+                throw new SnippetFailure("SNIPPET_UNRESOLVED_MARKER", template.sourcePath(), 0,
+                        "Restore the snippet helpers or correct the unresolved private marker, then prepare again.");
+            }
+            return body;
         } catch (SnippetFailure failure) {
             throw template.withOriginalLine(failure);
         }

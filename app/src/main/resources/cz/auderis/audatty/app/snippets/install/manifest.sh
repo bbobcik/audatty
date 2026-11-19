@@ -29,6 +29,7 @@ manifest_build() {
         idx=$((idx + 1))
     done
     legacy_manifest
+    validation_manifest
     # The private work tree holds the original baselines and prepared contents.
     [ -z "$(find "$work" -type l -print -quit)" ] || fail unsafe_path
     (cd "$work" && find . -type f | LC_ALL=C sort) >"$stage/state-paths"

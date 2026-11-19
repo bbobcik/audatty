@@ -76,6 +76,14 @@ for phase in inspect apply; do
             exit 0
         fi
         emit applying
+        publication_gate
+        item=1
+        while [ "$item" -le "$count" ]; do
+            d=$work/$item
+            if [ "$(cat "$d/kind")" = file ]; then verify_file; fi
+            item=$((item + 1))
+        done
+        for d in "$work"/targets/*; do [ -d "$d" ] || continue; verify_file; done
     fi
 done
 emit end

@@ -7,6 +7,7 @@ manifest_value() {
     decode_hex "$value"
 }
 publication_gate() {
+    command -v flock >/dev/null 2>&1 || fail prerequisite
     gate=/tmp/.audatty-install-control-$(id -u)
     if [ ! -e "$gate" ]; then mkdir -m 700 -- "$gate" || [ -d "$gate" ] || fail prerequisite; fi
     [ ! -L "$gate" ] && [ -d "$gate" ] && [ "$(stat -c '%u:%a' -- "$gate")" = "$(id -u):700" ] || fail unsafe_path
@@ -58,6 +59,7 @@ apply_verified_plan() {
     printf 'applying' >"$stage/state"
     item=1
     legacy_backup_all
+    mkdir "$work/reported-effects"
     defer_results=true
     item=1
     while [ "$item" -le "$count" ]; do
@@ -75,10 +77,12 @@ apply_verified_plan() {
             done <"$d/order"
             outcome=installed
         fi
-        printf '%s' "$outcome" >"$work/$item/outcome"
+        if [ ! -d "$d/preset" ]; then printf '%s' "$outcome" >"$work/$item/outcome"; fi
+        report_runner_effects
         item=$((item + 1))
     done
     legacy_apply
+    report_runner_effects
     defer_results=false
     item=1
     while [ "$item" -le "$count" ]; do
@@ -89,4 +93,21 @@ apply_verified_plan() {
     defer_results=false
     emit end
     printf '\nAudatty installation complete. Start the applicable shell or application to activate its settings.\n' >&3
+}
+report_runner_effects() {
+    saved_item=$item
+    idx=1
+    while [ "$idx" -le "$(find "$work/review-effects" -mindepth 1 -maxdepth 1 -type d | wc -l)" ]; do
+        entry=$work/review-effects/$idx
+        item=$(cat "$entry/item"); id=$(cat "$entry/id")
+        # Custom and migration effects already report at the point of mutation.
+        case $id in backup-*|comment-*|relocate-*|backupdir-*|movedir-*) ;; *)
+            if [ ! -e "$work/reported-effects/$idx" ] && [ -f "$work/$item/outcome" ] && { [ "$(cat "$work/$item/kind")" = file ] || [ -d "$work/$item/preset" ]; }; then
+                emit effect-result "$id" "$(cat "$work/$item/outcome")"
+                : >"$work/reported-effects/$idx"
+            fi ;;
+        esac
+        idx=$((idx + 1))
+    done
+    item=$saved_item
 }

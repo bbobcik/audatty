@@ -61,6 +61,12 @@ add_item() {
     printf '%s' "$3" >"$d/kind"
     printf '%s' "$4" >"$d/path"
     printf '%s' "$5" >"$d/body"
+    printf '%s' "${6:-false}" >"$d/trusted"
+}
+reserve_snapshot() {
+    snapshot_size=$(stat -c %s -- "$1") || fail unsupported
+    retained_size=$(du -sb "$work" | awk '{print $1}') || fail unsupported
+    [ "$snapshot_size" -le 16777216 ] && [ "$((retained_size + snapshot_size * 4))" -le 67108864 ] || fail limit
 }
 install_report_helper() {
     cat >"$work/bin/audatty-install-report" <<'AUDATTY_REPORT'
@@ -68,6 +74,7 @@ install_report_helper() {
 set -eu
 umask 077
 bad() { : >"$AUDATTY_INSTALL_WORK/report-error"; exit 1; }
+[ "${1:-}" != --audatty-probe ] || exit 0
 case $1 in
     effect)
         [ "$#" = 5 ] && [ "$AUDATTY_INSTALL_PHASE" = inspect ] || bad
@@ -101,8 +108,17 @@ run_child() {
     command -v "$interpreter" >/dev/null || fail prerequisite
     export AUDATTY_INSTALL_WORK="$d" AUDATTY_INSTALL_PHASE="$1" AUDATTY_INSTALL_PROTOCOL=1
     export AUDATTY_INSTALL_RUN="$run" AUDATTY_INSTALL_REVISION=1 AUDATTY_INSTALL_ITEM="$item"
+    export AUDATTY_REPORT_HELPER="$work/bin/audatty-install-report" AUDATTY_PRESET_HELPER="$work/bin/audatty-install-preset"
+    child_body="$d/body"
+    if [ "$(cat "$d/trusted")" = true ]; then
+        # Only bundled adapters use this private interpreter entry point. Custom v1 stays executable-on-PATH.
+        sed 's/audatty-install-preset/sh "$AUDATTY_PRESET_HELPER"/g' "$d/body" >"$d/prepared-body"
+        child_body="$d/prepared-body"
+    else
+        "$AUDATTY_REPORT_HELPER" --audatty-probe >/dev/null 2>&1 || fail prerequisite
+    fi
     child_ok=true
-    "$interpreter" "$d/body" "$1" </dev/null >/dev/null 2>&1 3>&- || child_ok=false
+    "$interpreter" "$child_body" "$1" </dev/null >/dev/null 2>&1 3>&- || child_ok=false
     child_error=
     if [ -f "$d/report-error" ]; then child_error=invalid_report
     elif [ -f "$d/failure" ]; then child_error=$(cat "$d/failure")

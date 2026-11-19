@@ -156,6 +156,15 @@ def inspect(generated, shell, noexec=False, apply=False, case="normal", builtins
                             rc = {"bash": home / ".bashrc", "zsh": home / ".zshrc", "fish": home / ".config/fish/config.fish"}[shell]
                             assert rc.is_file() and "@@DIRECTORY_HOOK@@" not in rc.read_text()
                             assert "allow-passthrough" in (home / ".tmux.conf").read_text()
+                            env = dict(os.environ, HOME=str(home), TERM="xterm")
+                            for variable in ("BASH_ENV", "ENV", "ZDOTDIR", "XDG_CONFIG_HOME", "AUDATTY_INSTALL_PROTOCOL"):
+                                env.pop(variable, None)
+                            check = {"bash": ["bash", "--noprofile", "--rcfile", str(rc), "-ic", "declare -F __audatty_report_directory >/dev/null"],
+                                     "zsh": ["zsh", "-ic", "typeset -f __audatty_report_directory >/dev/null"],
+                                     "fish": ["fish", "--private", "--interactive", "--command", "functions -q __audatty_fish_directory"]}[shell]
+                            startup = subprocess.run(check, env=env, cwd=home, capture_output=True, timeout=10)
+                            assert startup.returncode == 0, startup.stderr[-1200:]
+                            assert b"command not found" not in startup.stderr and b"@@DIRECTORY_HOOK@@" not in startup.stderr
                         else:
                             assert (home / "Report file").read_text() == "fixture café\n"
                 print("PASS", shell, "apply-" + case if apply else "noexec" if noexec else "stage")

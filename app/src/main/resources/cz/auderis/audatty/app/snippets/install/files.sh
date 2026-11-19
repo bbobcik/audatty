@@ -64,6 +64,7 @@ inspect_file() {
     if [ -e "$target" ]; then
         [ -f "$target" ] && [ -r "$target" ] && [ -w "$target" ] || fail unsafe_path
         [ "$(stat -c %h -- "$target")" = 1 ] || fail unsafe_path
+        reserve_snapshot "$target"
         fingerprint "$target" >"$d/original-stat" || fail unsupported
         cp --preserve=all -- "$target" "$d/original" || fail unsupported
         action=replace

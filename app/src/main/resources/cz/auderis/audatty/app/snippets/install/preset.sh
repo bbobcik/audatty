@@ -7,7 +7,7 @@ set -eu
 d=$AUDATTY_INSTALL_WORK
 mkdir "$d/preset"
 p=$d/preset
-reject() { audatty-install-report failure "$1"; exit 1; }
+reject() { sh "$AUDATTY_REPORT_HELPER" failure "$1"; exit 1; }
 mode=preserve
 kind=block
 preamble=
@@ -139,6 +139,7 @@ collect_preset() {
         cp "$p/mode" "$t/mode"
         if [ -e "$checked_path" ]; then
             [ -f "$checked_path" ] && [ ! -L "$checked_path" ] || fail unsafe_path
+            reserve_snapshot "$checked_path"
             fingerprint "$checked_path" >"$t/seed-stat"
             cp -- "$checked_path" "$t/seed" || fail io
             cp "$t/seed" "$t/body"
@@ -193,6 +194,7 @@ publish_preset_target() {
     while IFS= read -r item; do
         result=$outcome
         [ "$(cat "$work/$item/preset/action")" != current ] || result=current
+        printf '%s' "$result" >"$work/$item/outcome"
         emit result "$result"; printf '  %s: %s\n' "$(cat "$work/$item/name")" "$result" >&3
     done <"$t/owners"
     item=$for_item; d=$work/$item

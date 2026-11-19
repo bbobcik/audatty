@@ -34,7 +34,7 @@ public final class SnippetInstallBundle {
     }
 
     public static SnippetInstallBundle prepare(UUID runId, List<RenderedInstallItem> items) throws SnippetFailure {
-        return compose(runId, items, List.of("common.sh", "files.sh", "preset.sh", "coordinator.sh"));
+        return compose(runId, items, List.of("common.sh", "files.sh", "preset.sh", "publication.sh", "coordinator.sh"));
     }
 
     public static SnippetInstallBundle prepare(SnippetInstallPlan.Key key, SnippetInstallRequest request,
@@ -44,7 +44,7 @@ public final class SnippetInstallBundle {
                 "Detect and review the foreground account before inspecting a custom installer.");
         String fingerprint = acknowledged.map(SnippetInstallPlan.Context::fingerprint).orElse("");
         if (!fingerprint.isEmpty() && !fingerprint.matches("[0-9a-f]{64}")) throw new IllegalArgumentException("Invalid context fingerprint");
-        var prepared = compose(key.run(), request.items(), List.of("common.sh", "files.sh", "preset.sh", "context.sh", "manifest.sh", "publication.sh", "legacy.sh", "staged.sh"));
+        var prepared = compose(key.run(), request.items(), List.of("common.sh", "files.sh", "preset.sh", "context.sh", "manifest.sh", "publication.sh", "legacy.sh", "validate.sh", "staged.sh"));
         var configuration = new StringBuilder("#!/bin/sh\nrevision=").append(key.revision())
                 .append("\nexpected_context='").append(fingerprint).append("'\nlegacy_catalog() {\n");
         for (var signature : SnippetLegacyCatalog.signatures()) configuration.append("printf '%s\\n' '")
@@ -75,7 +75,8 @@ public final class SnippetInstallBundle {
             script.append("    add_item ").append(item.key().shell().directory()).append(' ').append(item.key().id())
                     .append(item.spec().kind() == SnippetInstallSpec.Kind.FILE ? " file " : " installer ")
                     .append(SnippetShell.BASH.quote(item.destination().orElse(""))).append(' ')
-                    .append(SnippetShell.BASH.quote(item.body())).append('\n');
+                    .append(SnippetShell.BASH.quote(item.body())).append(' ')
+                    .append(item.source() == SnippetLibrary.Source.BUILT_IN && !item.requiresForegroundDiscovery()).append('\n');
         }
         script.append("}\n");
         try {
@@ -94,7 +95,7 @@ public final class SnippetInstallBundle {
     public static String discoveryCommand(SnippetInstallPlan.Key key) throws SnippetFailure {
         String code = "run=" + key.token() + "; revision=" + key.revision() + "; AUDATTY_CALLER_PID=$PPID; export AUDATTY_CALLER_PID;\n"
                 + resource("context.sh") + "\ndiscovery_main\n";
-        return SnippetShell.GENERIC.prepareCommand(code);
+        return foregroundCommand(code);
     }
 
     public String inspectCommand() throws SnippetFailure { return stagedCommand("inspect", ""); }
@@ -110,7 +111,14 @@ public final class SnippetInstallBundle {
         String code = "run=" + run + "; revision=" + stagedKey.revision() + "; phase=" + phase + "; approved='" + digest
                 + "'; runner_digest=" + SnippetInstallManifest.digest(script.getBytes(StandardCharsets.UTF_8))
                 + "; payload='" + payload + "'; AUDATTY_CALLER_PID=$PPID; export AUDATTY_CALLER_PID;\n" + resource("launcher.sh");
-        return SnippetShell.GENERIC.prepareCommand(code);
+        return foregroundCommand(code);
+    }
+
+    private static String foregroundCommand(String code) {
+        // Quoted argument expansion works in Bash, Zsh and fish and captures non-exported ZDOTDIR.
+        String envelope = "if [ -n \"${1:-}\" ]; then ZDOTDIR=$1; export ZDOTDIR; fi; "
+                + "if [ -n \"${2:-}\" ]; then XDG_CONFIG_HOME=$2; export XDG_CONFIG_HOME; fi;\n" + code;
+        return SnippetShell.GENERIC.prepareCommand(envelope) + " audatty \"$ZDOTDIR\" \"$XDG_CONFIG_HOME\"";
     }
 
     private static String resource(String name) throws SnippetFailure {
