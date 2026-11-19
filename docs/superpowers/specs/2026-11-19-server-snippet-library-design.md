@@ -3,7 +3,7 @@
 ## Intent
 
 Users can customize the scripts offered by **Target Server Snippets**, copy out the bundled sources, and add scripts of their own for Bash, Zsh, and fish.
-Snippets can use Audatty's built-in variables and scoped configuration values before the resulting script opens in the session-bound Command Editor.
+Snippets can use Audatty's built-in variables, scoped configuration values, and a nearby `.env` file before the resulting script opens in the session-bound Command Editor.
 This design covers the picker, its file library and renderers, and the handoff to the Command Editor.
 The existing command review, target continuity, and paste inspection govern submission.
 Desktop Sudo companion activation remains part of its SSH-attempt-bound approval workflow. [Desktop Sudo workflow](../../../doc/adr/0024-transient-credentials-and-settings-migration.md#sudo-companion-evaluation)
@@ -64,7 +64,7 @@ Keep the unusable entry visible with its error so the user can repair or remove 
 Report the candidate's safe path and reason in the UI and application log, without script text, rendered values, or arbitrary exception payloads.
 Enumerate the three shell directories shallowly, read regular files within a size limit, and reject paths that leave the local snippets directory through links.
 Load or refresh the library off the Swing event dispatch thread.
-Review and rendering use one snapshot of the variant, its required assets, the applicable saved configuration, and the captured connection attempt.
+Review and rendering use one snapshot of the variant, its required assets, the applicable saved configuration, the selected `.env` file, and the captured connection attempt.
 The snippet's Command Editor stays pinned to that exact attempt through Send.
 To use a different session or a reconnected session, open its snippet picker and create a fresh review.
 
@@ -92,17 +92,17 @@ Use the existing source-qualified scope identities and profile tag ranking used 
 For imported profiles with an editable Audatty overlay, save connection-scoped variables in that overlay using its existing stable profile key.
 Profiles from sources without writable overlays can inherit variables through their applicable scopes.
 Older settings without variable definitions load as empty maps.
-Edit each scope's local keys in its existing configuration surface and show the winning scope alongside each effective key in connection settings.
+Edit each scope's local keys in its existing configuration surface and show the winning saved scope alongside each effective configuration key in connection settings.
 
-Resolve each key independently from the saved connection, then ancestor groups from nearest to farthest, then matching tags in the existing ranked order, then application defaults.
+Resolve each key independently from the saved connection, then ancestor groups from nearest to farthest, then matching tags in the existing ranked order, then the selected `.env` file, then application defaults.
 The first definition wins, including an explicitly empty string.
 Removing a definition reveals the next applicable value.
-A temporary connection without a saved identity uses application variables and built-in session values.
+A temporary connection without a saved identity uses the selected `.env` file, application variables, and built-in session values.
 Resolve variables from the latest saved settings when creating a review, using the original connection attempt and its source-qualified profile identity.
 If the saved identity is unavailable, report the stale context so the user can reopen the picker for a current connection.
 
 Keys are case-sensitive and match `[A-Za-z_][A-Za-z0-9_]*`.
-The `audatty_` prefix belongs to read-only built-in variables and is rejected for user-defined keys at every scope.
+The `audatty_` prefix belongs to read-only built-in variables and is rejected for user-defined keys at every scope and in `.env` files.
 Values are single-line text for scripts, and credentials belong to the app's existing credential workflows.
 Reject line breaks and control characters before rendering.
 
@@ -122,14 +122,42 @@ Reject line breaks and control characters before rendering.
 Context-dependent built-ins are unset when their source has no value.
 An unrecognized name in the reserved namespace gives an unknown-built-in diagnostic so typos can be repaired.
 
+### Snippet `.env` files
+
+Resolve `.env` while reviewing a local snippet with a renderer that expands variables.
+Use the directory containing the selected local script as the starting point, including for a local override of a built-in.
+Packaged variants have no local starting directory and use built-in context and scoped configuration.
+
+1. Look for `.env` in the current directory.
+2. If it is present, read and validate that file as a whole and stop searching.
+3. If the current directory is Audatty's profile root (`$AUDATTY_DIR`) or five parent moves have already been made, end the search with no file.
+4. Move to the parent directory and repeat.
+
+Check for `.env` at the initial directory, at the profile root if reached, and at the fifth parent if reached.
+Keep all candidate paths within the resolved profile directory, including through links, and apply the local template reader's bounds to file reads.
+The first present file is the only `.env` source, even if it is empty or contains only comments.
+Treat an unreadable, non-regular, or invalid candidate as a review error and discard all of its entries.
+Continue looking upward only after confirming the current `.env` path is absent.
+Show and log the safe file location, the line number when available, and a recovery message that identifies the invalid record type without including its text or value.
+
+Read UTF-8 with LF or CRLF line endings.
+Skip blank lines and lines whose first non-whitespace character is `#`.
+Every other line must contain a valid variable name and `=`, followed by a possibly empty value.
+The first `=` separates the key and value.
+Trim surrounding spaces and tabs from the key and the raw value.
+If the resulting value starts with a single or double quote, require a separate matching quote at the end and retain only the text between them.
+Treat the value as literal text, including any `#` after the assignment starts, additional `=`, and backslashes.
+Reject malformed assignments, unmatched outer quotes, duplicate keys, reserved keys, and invalid value characters with the same file-level rejection.
+Read the file as key-value data for the current review.
+
 ## Template rendering
 
 - **`none`** returns the script after metadata removal and line-ending normalization, with placeholder syntax treated as literal text.
-- **`variables`** resolves references from configuration and built-in context and opens the rendered script directly in the Command Editor.
+- **`variables`** resolves references from configuration, the selected `.env` file, and built-in context, then opens the rendered script directly in the Command Editor.
 - **Specialized built-in types** use the renderer names below and keep the current shell restrictions, inputs, and transformations.
   Those types are recognized only for their corresponding built-in IDs and supported variants.
   A local override for a specialized variant declares the matching type so the app supplies the same inputs, including the shell timeout policy and reviewed `.pub` file.
-  The top-level source of a specialized variant can also use configuration and built-in variable references for its selected shell.
+  The top-level source of a specialized variant can also use the same variable references for its selected shell.
   The color-prompt variants can use either `none` or `variables`.
 
 | Built-in ID | Shells | Bundled template type | Inputs and supporting files |
@@ -160,10 +188,22 @@ These expressions expand in Audatty before review.
 | `@@{name:-default}@@` | The default when unset or empty. |
 | `@@{name?}@@` | Reject review when unset and identify the missing key. |
 | `@@{name:?}@@` | Reject review when unset or empty and identify the missing or empty key. |
+| `@@{name@U}@@` | Uppercase the full value. |
+| `@@{name@u}@@` | Uppercase the first character and preserve the rest. |
+| `@@{name@L}@@` | Lowercase the full value. |
+
+The case operators follow Bash's string transformations and use locale-independent Unicode casing before shell quoting. [Bash parameter expansion](https://www.gnu.org/software/bash/manual/html_node/Shell-Parameter-Expansion.html)
+An unset value with a case operator expands to the empty string.
+One operator is allowed per expression.
 
 Default text is literal and may be empty, and its whitespace is preserved.
 Apply the same single-line and control-character rules to defaults as to configured values.
-The first `}@@` closes the expression, and a nested `@@{` is a template error.
+The first `}@@` closes the expression, and a nested `@@{` in an unescaped expression is a template error.
+In expansion mode, a backslash directly before `@@{` escapes the complete expression through its closing `}@@`.
+Remove that one backslash and copy the expression verbatim without lookup, transformation, or shell quoting.
+Preserve earlier adjacent backslashes and continue scanning after the escaped token.
+For example, `\@@{name}@@` renders as `@@{name}@@`.
+An escaped opener without a closing delimiter also gives a template error in expansion mode.
 Treat malformed or unsupported expressions as template errors with the path and line number.
 Use a standard error and recovery message for required values.
 Template authors place each expression as a whole unquoted data operand, such as a `printf` value argument with a fixed format string.
@@ -181,8 +221,13 @@ Application logs record the failure reason and the affected key or source locati
   Check that an optional shebang, preamble comments or blank lines, and lookalike lines in the body survive rendering.
 - Verify persisted variable round trips, empty legacy defaults, reserved keys, the existing tag order, and per-key resolution across all four scopes.
   Include a virtual overlay and a temporary connection, and verify that endpoint built-ins use the captured verified binding.
+- Verify `.env` discovery at the script directory, an ancestor, the profile root, and the fifth parent, including the root and depth stop conditions.
+  Cover an empty nearest file, a farther file shadowed by the nearest one, a sixth-parent file outside the search, unreadable candidates, escaping links, and precedence against scoped and global values.
+  Check quotes, comments, duplicate keys, reserved keys, and mixed valid and invalid lines.
+  Verify whole-file rejection and check that diagnostic output contains a path and available line number while omitting the input record.
 - Check `none` with literal markers and exercise quoted configuration values and defaults in Bash, Zsh, and fish using a local shell fixture.
-  Cover unset, empty, required, malformed, and unsupported expressions, and verify substitutions happen once even when a value contains a placeholder.
+  Cover unset, empty, required, malformed, and unsupported expressions, the three case operators, and literal escaped placeholders with operators, adjacent backslashes, and a following ordinary expansion.
+  Verify substitutions happen once even when a value contains a placeholder.
 - Verify export with existing overrides, existing assets, an interrupted copy, a destination created concurrently, and a refresh after export.
   Cover invalid file kinds or escaping links at export destinations, and open an exported typed template again after editing it, including fish public-key and a shared helper.
   Verify that no test writes to the user's live profile.
