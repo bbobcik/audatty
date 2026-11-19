@@ -25,6 +25,7 @@ The originating SSH attempt grants the wizard a revocable input capability for i
 It blocks target keyboard, mouse, operator, sudo, anti-idle, and MCP writes while permitting explicit capability-owned commands through normal paste inspection.
 Other sessions remain usable and the target row displays a lock alongside its connection and attention indicators.
 A known busy prompt blocks launch; an unknown prompt requires operator acknowledgment.
+An acknowledgment is consumed by one dispatch and must be checked again for another unknown prompt.
 Local cancellation can revoke an uncommitted write but cannot recall a command after SSH accepts it.
 No report or timeout automatically submits another command.
 
@@ -45,14 +46,21 @@ Record order is retained and fields within each record are sorted lexically.
 It binds context, rendered input digests, ordered effects, every retained work file's path and SHA-256, validation, migration choices, and the host-clock deadline.
 Retained files include original snapshots, baseline metadata, parent identities, aliases, executable helpers, custom inspection state, and final file bodies.
 The Java receiver validates canonical bytes, context, effects, ordering, counts, and digest before enabling Apply.
+It also validates each record schema, matches input digests and item coverage against the locally prepared selection, and counts logical manifest records within the cumulative phase budget.
+Apply retains this approved effect set and accepts completion only with every expected effect and item result.
+Interrupted or missing results show their approved paths as unconfirmed alongside confirmed outcomes.
 
 The private stage lives at `${TMPDIR:-/tmp}/.audatty-install-UID/RUN-REVISION`, owned by the effective UID with mode 700.
 At most four revisions are retained in each registry, with a ten-minute approval window and a 64 MiB staged work limit.
 Registry allocation, stage liveness, and publication use descriptor-held `flock` ownership.
 Reclamation takes the registry and an inactive stage lock before removing an expired stage.
+Only stages with the expected run/revision name, private ownership, explicit versioned identity, known entries, and an existing regular liveness file can be reclaimed.
+Unverified scratch entries are preserved.
+An identified incomplete stage without a deadline expires from its identity timestamp.
 Apply pins the runner, manifest, and work bytes and verifies their identities before use.
 The Linux context fingerprint includes boot identity, invoking shell PID and start identity, effective UID, home, physical cwd, effective startup root, TTY and tmux pane data.
 A shell argument envelope captures non-exported Zsh `ZDOTDIR` without sourcing startup scripts.
+The fingerprint independently binds the actual shell executable identity, Zsh root, and fish configuration root.
 Changed scratch location or foreground identity requires new inspection.
 
 All cooperating wizard and saved-script publishers use one account-wide host-local gate at `/tmp/.audatty-install-control-UID`, independent of scratch roots.
@@ -61,6 +69,7 @@ Under this gate Apply revalidates runner-managed targets, checks the approval de
 An admitted publication may finish after expiry while retaining live ownership.
 Publication remains atomic per file, so failures can leave confirmed partial results.
 Custom v1 installers retain their original helper contract and revalidation responsibility while running under the common gate.
+The coordinator resolves custom and migration claims into the same destination namespace as built-in files and rechecks declared parent identities at publication admission.
 Every custom write must be declared using the supported effect vocabulary; standalone removal is unsupported.
 
 Known legacy metadata, markers, and exact source fingerprints are discovered only in common Bash, Zsh and fish startup locations.
@@ -70,6 +79,9 @@ Combined comment and relocation actions report the successful comment separately
 Built-in adapters load helpers through their interpreter, allowing noexec staging.
 Custom helpers retain executable-on-PATH behavior and receive a preflight failure when scratch cannot execute them.
 Final staged shell startup files are parsed without sourcing real user startup files, with sanitized native parser profiles or an explicit Not checked result.
+Saved scripts run the same final-content validation before manual approval.
+The tmux capability probe uses a private home, a fixed noninteractive shell, and an inert command.
+The foreground launcher refuses a carrier exceeding a 120 KiB shell argument before sending it, with saved-file recovery.
 
 ## Saved-script OSC observations v1
 

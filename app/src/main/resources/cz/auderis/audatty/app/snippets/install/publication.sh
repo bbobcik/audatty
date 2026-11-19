@@ -46,6 +46,8 @@ apply_verified_plan() {
     count=$(cat "$work/count")
     PATH="$work/bin:$PATH"; export PATH
     publication_gate
+    item=0
+    verify_custom_claims
     # Validate every runner-owned target before beginning the batch.
     item=1
     while [ "$item" -le "$count" ]; do
@@ -53,7 +55,8 @@ apply_verified_plan() {
         if [ "$(cat "$d/kind")" = file ]; then verify_file; fi
         item=$((item + 1))
     done
-    for d in "$work"/targets/*; do [ -d "$d" ] || continue; verify_file; done
+    for d in "$work"/targets/*; do [ -d "$d" ] || continue; item=$(cat "$d/last"); verify_file; done
+    item=1
     legacy_verify_all
     [ "$(date +%s)" -lt "$expires" ] || fail target_changed
     mkdir "$stage/claimed" || fail target_changed
@@ -70,13 +73,19 @@ apply_verified_plan() {
         elif [ -d "$d/preset" ]; then publish_preset_target
         else
             run_child apply
-            [ -z "$child_error" ] || fail "$child_error"
+            any_installed=false; any_skipped=false
             while IFS= read -r id; do
                 entry=$d/effects/$id
-                [ -f "$entry/result" ] || fail invalid_report
-                emit effect-result "$id" "$(cat "$entry/result")"
+                if [ ! -f "$entry/result" ]; then child_error=${child_error:-invalid_report}; continue; fi
+                result=$(cat "$entry/result")
+                emit effect-result "$id" "$result"
+                case $result in installed) any_installed=true ;; skipped) any_skipped=true ;; esac
             done <"$d/order"
-            outcome=installed
+            [ -z "$child_error" ] || fail "$child_error"
+            if "$any_installed" && "$any_skipped"; then outcome=partial
+            elif "$any_installed"; then outcome=installed
+            elif "$any_skipped"; then outcome=skipped
+            else outcome=current; fi
         fi
         if [ ! -d "$d/preset" ]; then printf '%s' "$outcome" >"$work/$item/outcome"; fi
         report_runner_effects
@@ -102,7 +111,7 @@ report_runner_effects() {
         entry=$work/review-effects/$idx
         item=$(cat "$entry/item"); id=$(cat "$entry/id")
         # Custom and migration effects already report at the point of mutation.
-        case $id in backup-*|comment-*|relocate-*|backupdir-*|movedir-*) ;; *)
+        case $id in backup-*|comment-*|relocate-*|destination-*) ;; *)
             if [ ! -e "$work/reported-effects/$idx" ] && [ -f "$work/$item/outcome" ] && { [ "$(cat "$work/$item/kind")" = file ] || [ -d "$work/$item/preset" ]; }; then
                 emit effect-result "$id" "$(cat "$work/$item/outcome")"
                 : >"$work/reported-effects/$idx"

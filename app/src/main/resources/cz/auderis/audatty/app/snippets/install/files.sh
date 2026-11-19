@@ -37,17 +37,43 @@ describe_target() {
 fingerprint() { stat -c '%d:%i:%h:%u:%g:%a:%s:%y:%z' -- "$1"; }
 claim() {
     plain "$1" || fail unsafe_path
+    claim_path=$( (describe_target "$1"; printf '%s' "$target") ) || fail unsafe_path
     claim_kind=${2:-file}
     while IFS= read -r prior && IFS= read -r owner && IFS= read -r prior_kind; do
         conflict=false
-        case "$1" in "$prior") conflict=true ;; "$prior"/*) [ "$prior_kind" = mkdir ] || conflict=true ;; esac
-        case "$prior" in "$1"/*) [ "$claim_kind" = mkdir ] || conflict=true ;; esac
+        case "$claim_path" in "$prior") conflict=true ;; "$prior"/*) [ "$prior_kind" = mkdir ] || conflict=true ;; esac
+        case "$prior" in "$claim_path"/*) [ "$claim_kind" = mkdir ] || conflict=true ;; esac
         if "$conflict"; then
             printf '  Conflicting snippets: %s and %s at %s\n' "$(cat "$work/$owner/name")" "$(cat "$work/$item/name")" "$1" >&3
             fail conflict
         fi
     done <"$work/claims"
-    printf '%s\n' "$1" "$item" "$claim_kind" >>"$work/claims"
+    printf '%s\n' "$claim_path" "$item" "$claim_kind" >>"$work/claims"
+}
+custom_claim() {
+    describe_target "$(cat "$entry/path")"
+    [ ! -L "$target" ] || fail unsafe_path
+    if [ -f "$target" ]; then [ "$(stat -c %h -- "$target")" = 1 ] || fail unsafe_path; fi
+    printf '%s' "$target" >"$entry/resolved"
+    printf '%s' "$physical" >"$entry/base"
+    printf '%s' "$anchor" >"$entry/anchor"
+    claim "$target" "$(cat "$entry/action")"
+}
+verify_custom_claims() {
+    custom_index=1
+    while [ "$custom_index" -le "$count" ]; do
+        custom_d=$work/$custom_index
+        if [ -f "$custom_d/order" ] && [ ! -d "$custom_d/preset" ]; then
+            while IFS= read -r custom_id; do
+                custom_entry=$custom_d/effects/$custom_id
+                describe_target "$(cat "$custom_entry/path")"
+                [ ! -L "$target" ] && [ "$target" = "$(cat "$custom_entry/resolved")" ] \
+                    && [ "$(stat -Lc '%d:%i' -- "$(cat "$custom_entry/base")")" = "$(cat "$custom_entry/anchor")" ] || fail target_changed
+                if [ -f "$target" ]; then [ "$(stat -c %h -- "$target")" = 1 ] || fail target_changed; fi
+            done <"$custom_d/order"
+        fi
+        custom_index=$((custom_index + 1))
+    done
 }
 inspect_file() {
     require_publication_tools

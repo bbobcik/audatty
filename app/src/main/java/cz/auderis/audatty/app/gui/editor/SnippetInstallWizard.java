@@ -78,8 +78,8 @@ public final class SnippetInstallWizard {
             });
             if (initial != null) shell.setSelectedItem(initial.shell());
             shell.addActionListener(e -> refresh()); key.addActionListener(e -> chooseKey()); prepare.addActionListener(e -> prepare());
-            detect.addActionListener(e -> { account.setSelected(false); action(() -> workflow.detect(prompt.isSelected())); }); inspect.addActionListener(e -> inspect());
-            apply.addActionListener(e -> action(() -> workflow.apply(prompt.isSelected())));
+            detect.addActionListener(e -> { account.setSelected(false); dispatch(ack -> workflow.detect(ack)); }); inspect.addActionListener(e -> inspect());
+            apply.addActionListener(e -> dispatch(ack -> workflow.apply(ack)));
             edit.addActionListener(e -> { operation++; workflow.edit(); displayedPlan = null; loadMigrations(null); changes.setText(""); source.setText(""); });
             save.addActionListener(e -> save()); close.addActionListener(e -> close());
             prompt.addActionListener(e -> controls(workflow.snapshot())); account.addActionListener(e -> controls(workflow.snapshot()));
@@ -128,7 +128,7 @@ public final class SnippetInstallWizard {
         boolean custom = snapshot.request().items().stream().anyMatch(RenderedInstallItem::requiresForegroundDiscovery);
         if (custom && (!account.isSelected() || snapshot.discovered() == null)) { status.setText("Detect and check the foreground identity before executing custom inspection code."); return; }
         if (migrationDirty) workflow.prepare(new SnippetInstallRequest(snapshot.request().items(), migrations.choices()));
-        action(() -> workflow.inspect(prompt.isSelected()));
+        dispatch(ack -> workflow.inspect(ack));
     }
     private void display(SnippetInstallWorkflow.Snapshot snapshot) {
         if (closed) return;
@@ -188,6 +188,10 @@ public final class SnippetInstallWizard {
     }
     private void loadMigrations(SnippetInstallPlan plan) { loadingMigrations = true; try { migrations.load(plan); } finally { loadingMigrations = false; } }
     private void action(Action action) { try { action.run(); } catch (SnippetFailure failure) { show(failure); } }
+    private void dispatch(Dispatch action) {
+        boolean acknowledged = prompt.isSelected(); prompt.setSelected(false);
+        action(() -> action.run(acknowledged)); controls(workflow.snapshot());
+    }
     private void show(SnippetFailure failure) { if (lastIssue == null || !lastIssue.reason().equals(failure.reason())) { report.accept(failure); lastIssue = failure; } status.setText(failure.getMessage()); }
     private <T> void work(Callable<T> operation, Consumer<T> done) {
         long generation = ++this.operation; busy = true; controls(workflow.snapshot());
@@ -216,6 +220,7 @@ public final class SnippetInstallWizard {
         });
     }
     @FunctionalInterface private interface Action { void run() throws SnippetFailure; }
+    @FunctionalInterface private interface Dispatch { void run(boolean acknowledged) throws SnippetFailure; }
     private static final class Row {
         final SnippetLibrary.Entry entry; boolean selected; String path;
         Row(SnippetLibrary.Entry entry, SnippetLibrary.Key initial) { this.entry = entry; selected = entry.key().equals(initial); path = entry.installSpec().suggestedPath().orElse(""); }

@@ -9,7 +9,7 @@ import sys
 import tempfile
 import time
 
-def install(script, home, before_apply=None, failure=None):
+def install(script, home, before_apply=None, failure=None, failure_before_approval=False):
     pid, fd = pty.fork()
     if pid == 0:
         os.chdir(home)
@@ -37,7 +37,7 @@ def install(script, home, before_apply=None, failure=None):
             os.kill(pid, signal.SIGKILL)
         _, status = os.waitpid(pid, 0)
         if failure:
-            assert approved and os.waitstatus_to_exitcode(status) == 1 and b";failure;" + failure in pending, pending[-1500:]
+            assert (approved or failure_before_approval) and os.waitstatus_to_exitcode(status) == 1 and b";failure;" + failure in pending, pending[-1500:]
         else:
             assert approved and os.waitstatus_to_exitcode(status) == 0 and b";0;end" in pending, pending[-1500:]
         return pending
@@ -94,3 +94,10 @@ with tempfile.TemporaryDirectory() as tmp:
     result = install(generated / "partial.sh", home)
     assert b";1;effect-result;second;skipped" in result and b";1;result;partial" in result
     print("partial custom result retained both effect outcomes", flush=True)
+
+with tempfile.TemporaryDirectory() as tmp:
+    home = Path(tmp); (home / "scratch").mkdir()
+    original = b"if then\n"; (home / ".bashrc").write_bytes(original)
+    install(generated / "bash-shell-integration.sh", home, failure=b"invalid_report", failure_before_approval=True)
+    assert (home / ".bashrc").read_bytes() == original
+    print("saved script rejected invalid staged startup before approval", flush=True)

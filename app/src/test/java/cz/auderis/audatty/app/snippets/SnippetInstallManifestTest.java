@@ -12,11 +12,18 @@ import static org.assertj.core.api.Assertions.*;
 
 class SnippetInstallManifestTest {
     @Test
+    void rejectsLogicalRecordOverflowInsideOneChunkAndUnknownSchema() {
+        var raw = new StringBuilder("audatty-plan;2\n");
+        for (int i = 0; i < 2049; i++) raw.append("baseline;b").append(i).append(";type;66696c65\n");
+        assertThatThrownBy(() -> SnippetInstallManifest.parse(raw.toString().getBytes(StandardCharsets.UTF_8))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> SnippetInstallManifest.parse("audatty-plan;2\ninput;i1;unknown;61\n".getBytes(StandardCharsets.UTF_8))).isInstanceOf(IllegalArgumentException.class);
+    }
+    @Test
     void canonicalReviewHasStableBytesAndRoundTrips() {
-        var manifest = new Manifest(List.of(new ManifestRecord(RecordKind.CONTEXT, "target",
-                new TreeMap<>(Map.of("home", "/home/café", "account", "demo")))));
+        var manifest = new Manifest(List.of(new ManifestRecord(RecordKind.BASELINE, "target",
+                new TreeMap<>(Map.of("path", "/home/café", "type", "file")))));
         assertThat(new String(SnippetInstallManifest.canonicalBytes(manifest), StandardCharsets.UTF_8)).isEqualTo(
-                "audatty-plan;2\ncontext;target;account;64656d6f\ncontext;target;home;2f686f6d652f636166c3a9\n");
+                "audatty-plan;2\nbaseline;target;path;2f686f6d652f636166c3a9\nbaseline;target;type;66696c65\n");
         assertThat(SnippetInstallManifest.parse(SnippetInstallManifest.canonicalBytes(manifest))).isEqualTo(manifest);
         assertThat(manifest.toString()).doesNotContain("café", "demo");
     }

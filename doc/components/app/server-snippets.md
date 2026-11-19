@@ -22,6 +22,7 @@ The target session shows a lock while the wizard is open and rejects keyboard, m
 Other sessions remain usable and target output continues.
 Close or disconnect releases the lock without replaying blocked input.
 If prompt readiness is unknown, check the foreground prompt and select the acknowledgment before launching an action.
+Each launch consumes that acknowledgment.
 A known running command or alternate-screen application blocks launch.
 For custom executable sources or overridden helpers, Detect and check the reported foreground identity before Inspect.
 
@@ -40,6 +41,7 @@ Changed targets or foreground context require fresh inspection.
 Native syntax validation shows **Not checked** when a safe parser invocation is unavailable, including Zsh with an unknown mandatory system startup hook.
 A confirmed syntax error blocks publication.
 If the connection or an installer stops during application, check confirmed effect results and inspect again; multi-file publication can be partial.
+The review retains approved paths and marks missing outcomes as unconfirmed, including a pending relocation after a successful comment.
 Closing the wizard revokes pending local sends but cannot recall a command already handed to SSH.
 If tmux filters reports, use an intended foreground prompt with working passthrough or the saved-script fallback.
 
@@ -52,6 +54,7 @@ Managed settings take effect at the next applicable shell or application startup
 To remove a managed block, delete its matching `# >>> Audatty … >>>` and `# <<< Audatty … <<<` lines and the contents between them.
 The runner retains at most four private staged revisions per scratch root for ten minutes; later allocation reclaims expired inactive stages.
 A forced process kill can leave private scratch files until later reclamation.
+Cleanup preserves scratch entries that cannot be verified as Audatty stages.
 Before inspection the runner tests the local file utilities in its scratch directory, including permission preservation and no-clobber publication.
 The current publication implementation uses GNU-compatible `cp`, `stat` and `mv`.
 

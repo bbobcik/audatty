@@ -55,6 +55,14 @@ legacy_choose() {
     [ "$(stat -c %d -- "$source")" = "$(stat -c %d -- "$physical")" ] || fail unsupported
     if [ "$destination" != "$source" ]; then [ ! -e "$destination" ] && [ ! -L "$destination" ] || fail target_changed; fi
     backup="$HOME/.audatty-snippet-backups/$run-$revision/$candidate"
+    composed_target=false
+    for target_entry in "$work"/targets/*; do
+        [ -f "$target_entry/path" ] || continue
+        if [ "$(cat "$target_entry/path")" = "$source" ]; then composed_target=true; fi
+    done
+    if ! "$composed_target"; then claim "$source" replace; fi
+    claim "$backup" create
+    if [ "$destination" != "$source" ]; then claim "$destination" create; fi
     printf '%s' "$move" >"$entry/move"; printf '%s' "$rename" >"$entry/rename"; printf '%s' "$comment" >"$entry/comment"
     printf '%s' "$target" >"$entry/destination"
     printf '%s' "$physical" >"$entry/base"
@@ -132,7 +140,18 @@ legacy_backup_all() {
         legacy_private_parent "${backup%/*}"
         [ ! -e "$backup" ] && [ ! -L "$backup" ] || fail target_changed
         cp -n --preserve=all -- "$entry/original" "$backup" && cmp -s "$backup" "$entry/original" || fail io
+        legacy_directory_results "backup-${entry##*/}"
         emit effect-result "backup-${entry##*/}" installed
+    done
+}
+legacy_directory_results() {
+    migration_prefix=$1
+    for migration_effect in "$work"/review-effects/*; do
+        [ -f "$migration_effect/id" ] || continue
+        migration_id=$(cat "$migration_effect/id")
+        case $migration_id in "$migration_prefix"-*)
+            if [ "$(cat "$migration_effect/action")" = mkdir ] && [ -d "$(cat "$migration_effect/path")" ]; then emit effect-result "$migration_id" installed; fi ;;
+        esac
     done
 }
 legacy_verify_all() {
@@ -177,6 +196,7 @@ legacy_apply() {
                 if [ "$rest" = "$component" ]; then break; fi
                 rest=${rest#*/}
             done
+            legacy_directory_results "destination-$candidate"
             mv -nT -- "$source" "$destination" && [ ! -e "$source" ] || fail io
             emit effect-result "relocate-$candidate" installed
         fi

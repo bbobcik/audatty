@@ -9,11 +9,13 @@ import static cz.auderis.audatty.app.snippets.SnippetInstallPlan.*;
 /** Canonical LF/UTF-8 records shared with the POSIX installer. */
 public final class SnippetInstallManifest {
     public static final int MAX_BYTES = 1_048_576;
+    public static final int MAX_RECORDS = 2048;
     private static final String HEADER = "audatty-plan;2\n";
     private SnippetInstallManifest() {}
 
     public static byte[] canonicalBytes(Manifest manifest) {
         var text = new StringBuilder(HEADER);
+        if (manifest.records().size() > MAX_RECORDS) throw new IllegalArgumentException("Manifest exceeds record limit");
         for (var record : manifest.records()) {
             for (var field : record.fields().entrySet()) {
                 text.append(record.kind().name().toLowerCase(Locale.ROOT)).append(';').append(record.id()).append(';')
@@ -40,6 +42,7 @@ public final class SnippetInstallManifest {
             var nextKind = RecordKind.valueOf(parts[0].toUpperCase(Locale.ROOT));
             if (kind != nextKind || !Objects.equals(id, parts[1])) {
                 if (kind != null) records.add(new ManifestRecord(kind, id, fields));
+                if (records.size() >= MAX_RECORDS) throw new IllegalArgumentException("Manifest exceeds record limit");
                 kind = nextKind; id = parts[1]; fields = new TreeMap<>();
                 if (!seen.add(kind + "/" + id)) throw new IllegalArgumentException("Duplicate manifest record");
             }
@@ -47,6 +50,7 @@ public final class SnippetInstallManifest {
                 throw new IllegalArgumentException("Duplicate manifest field");
         }
         if (kind != null) records.add(new ManifestRecord(kind, id, fields));
+        records.forEach(SnippetManifestSchema::validate);
         var manifest = new Manifest(records);
         if (!Arrays.equals(canonical, canonicalBytes(manifest))) throw new IllegalArgumentException("Noncanonical manifest");
         return manifest;

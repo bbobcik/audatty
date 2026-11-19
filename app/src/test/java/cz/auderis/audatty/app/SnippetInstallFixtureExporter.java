@@ -33,6 +33,12 @@ public final class SnippetInstallFixtureExporter {
         Files.writeString(output.resolve("custom-apply.txt"), custom.applyCommand(plan));
         Files.writeString(output.resolve("custom-runner.sh"), custom.script());
         Files.writeString(output.resolve("custom-saved.sh"), SnippetInstallBundle.prepare(key.run(), customRequest.items()).script());
+        var aliasItems = new ArrayList<>(request.items());
+        aliasItems.add(new RenderedInstallItem(new SnippetLibrary.Key(SnippetShell.GENERIC, "custom"), installer, SnippetLibrary.Source.LOCAL,
+                child.replace("$HOME/custom-fixture", "$HOME/alias/Report file"), Optional.empty()));
+        var alias = SnippetInstallBundle.prepare(key, new SnippetInstallRequest(aliasItems), Optional.of(new SnippetInstallPlan.Context("demo", "host", "/demo", "bash", "b".repeat(64), "/demo", "/demo")));
+        Files.writeString(output.resolve("alias-inspect.txt"), alias.inspectCommand());
+        Files.writeString(output.resolve("alias-runner.sh"), alias.script());
         var pairItems = new ArrayList<>(request.items());
         var secondSpec = new SnippetInstallSpec(SnippetInstallSpec.Kind.FILE, Optional.of("~/Second file"));
         pairItems.add(new RenderedInstallItem(new SnippetLibrary.Key(SnippetShell.GENERIC, "second"), secondSpec,

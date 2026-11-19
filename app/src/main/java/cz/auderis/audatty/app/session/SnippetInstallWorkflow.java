@@ -51,18 +51,20 @@ public final class SnippetInstallWorkflow implements AutoCloseable {
     public synchronized void detect(boolean promptAcknowledged) throws SnippetFailure {
         if (running() || state == State.CLOSED) return;
         revoke();
-        var key = key(); review = new StagedSnippetInstallReview(key, SnippetInstallPlan.Phase.DISCOVERY, clock);
+        var key = key(); var command = SnippetInstallBundle.discoveryCommand(key);
+        review = new StagedSnippetInstallReview(key, SnippetInstallPlan.Phase.DISCOVERY, clock);
         state = State.DISCOVERING;
-        dispatch(key, SnippetInstallPlan.Phase.DISCOVERY, SnippetInstallBundle.discoveryCommand(key), promptAcknowledged);
+        dispatch(key, SnippetInstallPlan.Phase.DISCOVERY, command, promptAcknowledged);
     }
     public synchronized void inspect(boolean promptAcknowledged) throws SnippetFailure {
         if (!snapshot().canInspect()) return;
         revoke();
         var key = key();
         bundle = SnippetInstallBundle.prepare(key, request, Optional.ofNullable(discovered));
-        review = new StagedSnippetInstallReview(key, SnippetInstallPlan.Phase.INSPECT, clock);
+        var command = bundle.inspectCommand();
+        review = new StagedSnippetInstallReview(key, clock, request);
         state = State.INSPECTING;
-        dispatch(key, SnippetInstallPlan.Phase.INSPECT, bundle.inspectCommand(), promptAcknowledged);
+        dispatch(key, SnippetInstallPlan.Phase.INSPECT, command, promptAcknowledged);
     }
     public synchronized void apply(boolean promptAcknowledged) throws SnippetFailure {
         tick();
@@ -70,7 +72,7 @@ public final class SnippetInstallWorkflow implements AutoCloseable {
         var plan = review.snapshot().plan();
         var command = bundle.applyCommand(plan);
         session.invalidate();
-        review = new StagedSnippetInstallReview(plan.key(), SnippetInstallPlan.Phase.APPLY, clock);
+        review = new StagedSnippetInstallReview(plan.key(), SnippetInstallPlan.Phase.APPLY, clock, plan);
         state = State.APPLYING;
         dispatch(plan.key(), SnippetInstallPlan.Phase.APPLY, command, promptAcknowledged);
     }

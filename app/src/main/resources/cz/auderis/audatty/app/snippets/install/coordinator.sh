@@ -45,7 +45,7 @@ for phase in inspect apply; do
                     path=$(cat "$entry/path")
                     case $path in /*) ;; *) fail invalid_report ;; esac
                     action=$(cat "$entry/action")
-                    claim "$path" "$action"
+                    custom_claim
                     effect "$id" "$action" "$path" "$(cat "$entry/summary")"
                     case $action in blocked|link) fail unsafe_path ;; esac
                 else
@@ -66,6 +66,7 @@ for phase in inspect apply; do
     item=0
     if [ "$phase" = inspect ]; then
         prepare_preset_targets
+        validate_staged
         item=0
         emit inspected
         approval="apply $(printf '%.8s' "$run")"
@@ -77,13 +78,15 @@ for phase in inspect apply; do
         fi
         emit applying
         publication_gate
+        item=0
+        verify_custom_claims
         item=1
         while [ "$item" -le "$count" ]; do
             d=$work/$item
             if [ "$(cat "$d/kind")" = file ]; then verify_file; fi
             item=$((item + 1))
         done
-        for d in "$work"/targets/*; do [ -d "$d" ] || continue; verify_file; done
+        for d in "$work"/targets/*; do [ -d "$d" ] || continue; item=$(cat "$d/last"); verify_file; done
     fi
 done
 emit end

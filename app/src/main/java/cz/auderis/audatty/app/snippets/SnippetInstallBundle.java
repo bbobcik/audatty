@@ -34,7 +34,7 @@ public final class SnippetInstallBundle {
     }
 
     public static SnippetInstallBundle prepare(UUID runId, List<RenderedInstallItem> items) throws SnippetFailure {
-        return compose(runId, items, List.of("common.sh", "files.sh", "preset.sh", "publication.sh", "coordinator.sh"));
+        return compose(runId, items, List.of("common.sh", "files.sh", "preset.sh", "publication.sh", "validate.sh", "coordinator.sh"));
     }
 
     public static SnippetInstallBundle prepare(SnippetInstallPlan.Key key, SnippetInstallRequest request,
@@ -114,10 +114,12 @@ public final class SnippetInstallBundle {
         return foregroundCommand(code);
     }
 
-    private static String foregroundCommand(String code) {
+    private static String foregroundCommand(String code) throws SnippetFailure {
         // Quoted argument expansion works in Bash, Zsh and fish and captures non-exported ZDOTDIR.
         String envelope = "if [ -n \"${1:-}\" ]; then ZDOTDIR=$1; export ZDOTDIR; fi; "
                 + "if [ -n \"${2:-}\" ]; then XDG_CONFIG_HOME=$2; export XDG_CONFIG_HOME; fi;\n" + code;
+        if (envelope.getBytes(StandardCharsets.UTF_8).length > 120 * 1024) throw new SnippetFailure("SNIPPET_INSTALL_TOO_LARGE", null, 0,
+                "This selection exceeds the safe foreground command size. Use Save script file for manual delivery.");
         return SnippetShell.GENERIC.prepareCommand(envelope) + " audatty \"$ZDOTDIR\" \"$XDG_CONFIG_HOME\"";
     }
 

@@ -392,3 +392,28 @@ Do not mark acceptance complete while a required shell, `noexec` case, concurren
   After integration, rollback means reverting the affected logical commits and retaining legacy saved-script compatibility, with the user's existing remote files handled through reviewed recovery copies.
 - This plan's acceptance writes use disposable homes and fixtures.
   Production-host installation is a separate user-requested acceptance action after the implementation evidence is ready.
+
+## Execution Record
+
+Implemented natively in the authorized current `main` checkout, starting at `02615f79`.
+The checklists above retain the original requested cases; the evidence below records the checks actually run.
+
+| Task | Commit | Evidence |
+| --- | --- | --- |
+| Preparation extraction | `2d421d03` | Focused preparation, bundle, and review tests; acceptance compilation. |
+| Provenance and manifest | `a475bf43` | Source/helper provenance, canonical bytes, metadata, and rendering tests. |
+| Staged observations | `f22b199e` | v1/v2 protocol, ordered reports, budget, digest, and expiry tests. |
+| Session ownership | `e87cf7e4` | Writer lease, prompt guards, controller and coordinator tests. |
+| Inspect/Apply carrier | `21c78516` | Real Bash/Zsh/fish staging, noexec, changed target and staged-data rejection. |
+| Migration | `01807ff8` | Native startup layouts, independent and combined choices, backup and relocation fault injection. |
+| Native validation and portability | `a4890d7a` | Native parser modes, noexec built-ins, fresh shell startup and tmux capability checks. |
+| Session-modal UI | `50d8f1a4` | Normal menu path, target lock and icon, other-session input, automatic launch, close and disconnect on an isolated display. |
+| Documentation and compatibility | `b87e494c` | Saved-script publication, three interactive shell launchers, switched account and tmux, all four catalog categories installed and repeated. |
+
+The single fresh whole-change review identified one critical and seven important findings.
+Its fix pass adds verified cleanup identity, normalized custom and migration claims, complete approved-result coverage, local input matching and record schemas, independent foreground root and executable identity, per-action prompt acknowledgment, saved-script validation, and a bounded foreground carrier.
+A further startup-hook regression proved that the tmux probe needed a private home and inert command; that check is included in the final evidence.
+Final evidence is retained locally at `.machine_env/snippet-wizard-final-evidence.md` with native logs and AudEnv attempt/run identifiers.
+
+Deferred minor: group repeated target paths and show their contributing snippet names in the review.
+The existing review shows every effect and its target, and installation behavior is covered independently.

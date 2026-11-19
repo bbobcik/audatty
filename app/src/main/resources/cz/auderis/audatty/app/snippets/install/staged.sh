@@ -64,7 +64,7 @@ inspect_staged() {
                     path=$(cat "$entry/path")
                     case $path in /*) ;; *) fail invalid_report ;; esac
                     action=$(cat "$entry/action")
-                    claim "$path" "$action"
+                    custom_claim
                     effect "$id" "$action" "$path" "$(cat "$entry/summary")"
                     case $action in blocked|link) fail unsafe_path ;; esac
                 done <"$d/order"

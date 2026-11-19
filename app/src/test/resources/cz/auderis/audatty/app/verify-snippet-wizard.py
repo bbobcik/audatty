@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import time
 import concurrent.futures
+import fcntl
 
 FRAME = re.compile(rb"\x1b\](8248;[^\x07\x1b]*)\x07")
 
@@ -70,6 +71,13 @@ def phase_done(data):
     return any(f[8] in ("inspection-end", "failure", "end") for f in frames(data))
 
 
+def complete_results(reviewed, applied):
+    expected = {(f[7], f[9]) for f in frames(reviewed) if f[8] == "effect"}
+    actual = [(f[7], f[9]) for f in frames(applied) if f[8] == "effect-result"]
+    assert len(actual) == len(set(actual)) and set(actual) == expected, (expected, actual)
+    assert any(f[8] == "end" for f in frames(applied))
+
+
 def replace_runner(command, before, after):
     return command.replace(base64.b64encode(before.encode()).decode(), base64.b64encode(after.encode()).decode()).replace(
         hashlib.sha256(before.encode()).hexdigest(), hashlib.sha256(after.encode()).hexdigest())
@@ -84,22 +92,43 @@ def custom(generated, shell, case):
                 discovery = tty.run((generated / "discovery.txt").read_text(), phase_done)
                 context = next(f for f in frames(discovery) if f[8] == "context")
                 fingerprint = bytes.fromhex(context[13]).decode()
-                before = (generated / "custom-runner.sh").read_text()
+                prefix = "alias-" if case == "alias" else "custom-"
+                if case == "alias":
+                    (home / "alias").symlink_to(home, target_is_directory=True)
+                before = (generated / (prefix + "runner.sh")).read_text()
                 after = before.replace("b" * 64, fingerprint)
-                command = replace_runner((generated / "custom-inspect.txt").read_text(), before, after)
+                if case == "hardlink":
+                    (home / "custom-fixture").write_text("original")
+                    os.link(home / "custom-fixture", home / "other-name")
+                    after = after.replace("effect fixture create", "effect fixture replace")
+                if case in ("current", "skipped"):
+                    after = after.replace('printf installed >"$HOME/custom-fixture"', ':').replace('result fixture installed', 'result fixture ' + case)
+                if case == "partial":
+                    after = after.replace('inspect) printf retained', 'inspect) audatty-install-report effect second create "$HOME/second" "Second effect"; printf retained')
+                    after = after.replace('result fixture installed', 'result fixture installed; exit 1')
+                command = replace_runner((generated / (prefix + "inspect.txt")).read_text(), before, after)
                 if case == "changed-context":
                     command = command.replace('AUDATTY_CALLER_PID=$PPID;', 'AUDATTY_CALLER_PID=1;')
                 inspected = tty.run(command, phase_done)
-                if case in ("noexec", "changed-context"):
-                    expected = "prerequisite" if case == "noexec" else "target_changed"
+                if case in ("noexec", "changed-context", "alias", "hardlink"):
+                    expected = {"noexec": "prerequisite", "changed-context": "target_changed", "alias": "conflict", "hardlink": "unsafe_path"}[case]
                     assert any(f[8:] == ["failure", expected] for f in frames(inspected)), frames(inspected)
-                    assert not (home / "custom-fixture").exists()
+                    if case == "hardlink": assert (home / "custom-fixture").read_text() == "original"
+                    else: assert not (home / "custom-fixture").exists()
                 else:
                     assert not any(f[8] == "failure" for f in frames(inspected)), frames(inspected)
                     apply = replace_runner((generated / "custom-apply.txt").read_text(), before, after).replace("a" * 64, frames(inspected)[-1][-1])
                     result = tty.run(apply, phase_done)
-                    assert not any(f[8] == "failure" for f in frames(result)), frames(result)
-                    assert (home / "custom-fixture").read_text() == "installed"
+                    if case == "partial":
+                        assert any(f[8:] == ["effect-result", "fixture", "installed"] for f in frames(result))
+                        assert any(f[8] == "failure" for f in frames(result))
+                    else:
+                        assert not any(f[8] == "failure" for f in frames(result)), frames(result)
+                        complete_results(inspected, result)
+                        if case in ("current", "skipped"):
+                            assert any(f[8:] == ["result", case] for f in frames(result)), frames(result)
+                        else:
+                            assert (home / "custom-fixture").read_text() == "installed"
                 print("PASS", shell, "custom-" + case)
             finally:
                 tty.close()
@@ -196,6 +225,9 @@ def validation(generated, shell, case):
         rc.parent.mkdir(parents=True, exist_ok=True)
         if case == "invalid":
             rc.write_text("if end\n" if shell == "fish" else "if then\n")
+        if case == "startup-hook":
+            (home / ".bashrc").write_text("touch '%s'\n" % (home / "startup-ran"))
+            (home / ".bash_profile").write_text('. "$HOME/.bashrc"\n')
         hook = home / "environment-hook"
         hook.write_text("touch '%s'\n" % (home / "hook-ran"))
         tty = Shell(home, shell, scratch)
@@ -209,6 +241,7 @@ def validation(generated, shell, case):
             tty.run(setter % (hook, hook) + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
             inspected = tty.run((generated / ("builtin-" + shell + "-inspect.txt")).read_text(), phase_done)
             assert not (home / "hook-ran").exists(), "Inspection executed an inherited startup hook"
+            assert not (home / "startup-ran").exists(), "Inspection executed account startup during the tmux probe"
             reports = frames(inspected)
             if case == "invalid" and shell != "zsh":
                 assert any(f[8] == "failure" for f in reports), reports
@@ -220,6 +253,77 @@ def validation(generated, shell, case):
                 if case == "unavailable":
                     assert "NOT_CHECKED" in statuses
             print("PASS", shell, "validation-" + case)
+        finally:
+            tty.close()
+
+
+def allocation(generated, shell):
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder); scratch = home / "scratch"; scratch.mkdir()
+        tty = Shell(home, shell, scratch)
+        root = scratch / (".audatty-install-" + str(os.getuid()))
+        original = (generated / "runner.sh").read_text()
+        launch = (generated / "inspect.txt").read_text()
+        token = "12345678123412341234123456789abc"
+        def command(number):
+            revised = original.replace(token, "%032x" % number)
+            return replace_runner(launch, original, revised).replace(token, "%032x" % number) + "; printf '\\036returned\\037'"
+        def run(number):
+            return tty.run(command(number), lambda data: b"\x1ereturned\x1f" in data)
+        try:
+            assert any(f[8] == "inspection-end" for f in frames(run(1)))
+            unrelated = root / "unrelated-private-data"
+            unrelated.mkdir(mode=0o700)
+            (unrelated / "deadline").write_text("1"); (unrelated / "live").write_text("preserve")
+            assert any(f[8] == "inspection-end" for f in frames(run(2)))
+            assert unrelated.is_dir() and (unrelated / "live").read_text() == "preserve", "Reclamation changed unrelated data"
+            assert any(f[8] == "inspection-end" for f in frames(run(3)))
+            # Simulate a killed allocation between mkdir and writing its deadline.
+            incomplete = root / (("%032x" % 9) + "-1")
+            incomplete.mkdir(mode=0o700)
+            (incomplete / "identity").write_text("audatty-stage;2;" + incomplete.name)
+            (incomplete / "identity").chmod(0o600); (incomplete / "live").touch(mode=0o600)
+            os.utime(incomplete / "identity", (1, 1)); os.utime(incomplete, (1, 1))
+            fourth = run(4)
+            assert any(f[8] == "inspection-end" for f in frames(fourth)), "Expired incomplete stage blocked allocation"
+            assert not incomplete.exists()
+            assert not any(f[8] == "inspection-end" for f in frames(run(5))), "Fifth retained stage was admitted"
+            first = root / (("%032x" % 1) + "-1")
+            with (first / "live").open("r+") as live:
+                fcntl.flock(live, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                (first / "deadline").write_text("1")
+                assert not any(f[8] == "inspection-end" for f in frames(run(5)))
+                assert first.is_dir(), "Active expired stage was reclaimed"
+            assert any(f[8] == "inspection-end" for f in frames(run(5)))
+            assert not first.exists()
+            assert len([p for p in root.iterdir() if p.is_dir() and p != unrelated]) == 4
+            print("PASS", shell, "allocation-cap-incomplete-expiry-active-preservation")
+        finally:
+            tty.close()
+
+
+def context_change(generated, shell, case):
+    with tempfile.TemporaryDirectory() as folder:
+        home = Path(folder); scratch = home / "scratch"; scratch.mkdir()
+        tty = Shell(home, shell, scratch)
+        try:
+            if case == "roots":
+                setter = "set -g ZDOTDIR '%s'; set -g XDG_CONFIG_HOME '%s'" if shell == "fish" else "ZDOTDIR='%s'; XDG_CONFIG_HOME='%s'"
+                tty.run(setter % (home / "zroot", home / "fish-one") + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
+            reviewed = tty.run((generated / "inspect.txt").read_text(), phase_done)
+            assert any(f[8] == "inspection-end" for f in frames(reviewed))
+            if case == "roots":
+                setter = "set -g XDG_CONFIG_HOME '%s'" if shell == "fish" else "XDG_CONFIG_HOME='%s'"
+                tty.run(setter % (home / "fish-two") + "; printf '\\036ready\\037'", lambda data: b"\x1eready\x1f" in data)
+            else:
+                assert shell == "bash"
+                (home / ".zshrc").write_text("printf '\\036replaced\\037'\n")
+                tty.run("exec zsh -i", lambda data: b"\x1ereplaced\x1f" in data)
+            command = (generated / "apply.txt").read_text().replace("a" * 64, frames(reviewed)[-1][-1])
+            applied = tty.run(command, phase_done)
+            assert any(f[8:] == ["failure", "target_changed"] for f in frames(applied)), frames(applied)
+            assert not (home / "Report file").exists()
+            print("PASS", shell, "context-" + case)
         finally:
             tty.close()
 
@@ -241,24 +345,34 @@ def migration(generated, shell, case):
         source.parent.mkdir(parents=True)
         original = (generated / ("legacy-" + shell + ".txt")).read_text()
         source.write_text(original)
+        if case == "collision":
+            twin = home / ".bashrc.d/second-legacy"
+            twin.parent.mkdir(parents=True, exist_ok=True); twin.write_text(original)
         tty = Shell(home, shell, scratch)
         try:
             observed = tty.run((generated / "inspect.txt").read_text(), lambda data: any(f[8] == "inspection-end" for f in frames(data)))
             manifest = b"".join(bytes.fromhex(f[10]) for f in frames(observed) if f[8] == "manifest-chunk")
             candidates = [(identifier, fields) for (kind, identifier), fields in manifest_records(manifest).items() if kind == "migration"]
-            assert len(candidates) == 1, candidates
+            assert len(candidates) == (2 if case == "collision" else 1), candidates
             candidate, _ = candidates[0]
             move = case in ("move", "combined") or case.endswith("failure")
             rename = case in ("rename", "combined") or case.endswith("failure")
             comment = case in ("comment", "combined") or case.endswith("failure")
             script = (generated / "runner.sh").read_text()
             choice = "legacy_choose '%s' %s %s %s '%s' 'renamed.disabled'" % (candidate, str(move).lower(), str(rename).lower(), str(comment).lower(), home / ".disabled")
+            if case == "collision":
+                choice = "\n".join("legacy_choose '%s' true true false '%s' 'renamed.disabled'" % (identifier, home / ".disabled") for identifier, _ in candidates)
             revised = script.replace("revision=1\n", "revision=2\n", 1).replace("legacy_choices() {\n:\n}", "legacy_choices() {\n" + choice + "\n}", 1)
             assert revised != script and choice in revised
             launch = (generated / "inspect.txt").read_text().replace("revision=1;", "revision=2;", 1)
             launch = launch.replace(base64.b64encode(script.encode()).decode(), base64.b64encode(revised.encode()).decode())
             launch = launch.replace(hashlib.sha256(script.encode()).hexdigest(), hashlib.sha256(revised.encode()).hexdigest())
             reviewed = tty.run(launch, lambda data: any(f[8] in ("inspection-end", "failure") for f in frames(data)))
+            if case == "collision":
+                assert any(f[8:] == ["failure", "conflict"] for f in frames(reviewed)), frames(reviewed)
+                assert source.read_text() == original and twin.read_text() == original
+                assert not (home / ".disabled").exists() and not (home / "Report file").exists()
+                print("PASS", shell, "migration-collision"); return
             assert not any(f[8] == "failure" for f in frames(reviewed)), frames(reviewed)
             digest = frames(reviewed)[-1][-1]
             apply = (generated / "apply.txt").read_text().replace("revision=1;", "revision=2;", 1).replace("a" * 64, digest)
@@ -285,6 +399,7 @@ def migration(generated, shell, case):
                 print("PASS", shell, "migration-" + case)
                 return
             assert not any(f[8] == "failure" for f in frames(applied)), frames(applied)
+            complete_results(reviewed, applied)
             destination = (home / ".disabled" if move else source.parent) / ("renamed.disabled" if rename else source.name)
             assert destination.is_file(), destination
             assert source.exists() == (destination == source)
@@ -331,6 +446,7 @@ def inspect(generated, shell, noexec=False, apply=False, case="normal", builtins
                         assert not (home / "Report file").exists() if case == "tamper" else (home / "Report file").read_text() == "external change"
                     else:
                         assert not any(f[8] == "failure" for f in frames(applied)), frames(applied)
+                        complete_results(result, applied)
                         if builtins:
                             rc = {"bash": home / ".bashrc", "zsh": home / ".zshrc", "fish": home / ".config/fish/config.fish"}[shell]
                             assert rc.is_file() and "@@DIRECTORY_HOOK@@" not in rc.read_text()
@@ -369,6 +485,10 @@ def main():
         lifecycle(args.generated, args.shell, args.case)
     elif args.group == "validation":
         validation(args.generated, args.shell, args.case)
+    elif args.group == "allocation":
+        allocation(args.generated, args.shell)
+    elif args.group == "context":
+        context_change(args.generated, args.shell, args.case)
     else:
         inspect(args.generated, args.shell, args.group in ("noexec", "presets"), args.group in ("apply", "presets"), args.case, args.group == "presets")
 

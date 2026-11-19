@@ -23,6 +23,12 @@ class SnippetInstallBundleTest {
         org.assertj.core.api.Assertions.assertThat(bundle.inspectCommand()).contains("12345678123412341234123456789abc");
     }
     private static final UUID RUN = UUID.fromString("12345678-1234-1234-1234-123456789abc");
+    @Test
+    void routesOversizedExecArgumentsToTheSavedScriptBeforeSending() throws Exception {
+        var bundle = SnippetInstallBundle.prepare(new SnippetInstallPlan.Key(RUN, 1),
+                new SnippetInstallRequest(List.of(file("x".repeat(100_000)))), Optional.empty());
+        assertThatThrownBy(bundle::inspectCommand).isInstanceOf(SnippetFailure.class).hasMessageContaining("Save script");
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"# René's café\n", "# no final newline", "# @@{literal}@@\n"})

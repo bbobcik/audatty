@@ -1,4 +1,8 @@
 manifest_field() {
+    if [ "${manifest_previous:-}" != "$1/$2" ]; then
+        manifest_records=$((${manifest_records:-0} + 1)); manifest_previous=$1/$2
+        [ "$manifest_records" -le 2048 ] || fail limit
+    fi
     printf '%s;%s;%s;%s\n' "$1" "$2" "$3" "$(text_field "$4")" >>"$stage/manifest"
 }
 manifest_context() {
@@ -45,6 +49,7 @@ manifest_build() {
     printf '%s' "$expires" >"$stage/deadline"
     manifest_field deadline window expires "$expires"
     [ "$(wc -c <"$stage/manifest")" -le 1048576 ] || fail limit
+    [ "$((manifest_records + sequence + ($(wc -c <"$stage/manifest") + 2047) / 2048 + 1))" -le 2048 ] || fail limit
     [ "$(du -sb "$work" | awk '{print $1}')" -le 67108864 ] || fail limit
     digest=$(sha256sum "$stage/manifest" | awk '{print $1}')
     offset=0

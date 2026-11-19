@@ -38,11 +38,14 @@ class SnippetInstallWorkflowTest {
     private static void finishInspection(SnippetInstallWorkflow workflow, SnippetInstallPlan.Key key, long expires) {
         var fields = new TreeMap<>(Map.of("account", "demo", "host", "host", "home", "/demo", "cwd", "/demo", "shell", "bash", "fingerprint", "f".repeat(64), "startup-root", "/demo"));
         var manifest = new SnippetInstallPlan.Manifest(List.of(new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.CONTEXT, "target", fields),
+                new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.INPUT, "i1", new TreeMap<>(Map.of("source", SnippetInstallManifest.digest("fixture\n".getBytes(java.nio.charset.StandardCharsets.UTF_8))))),
+                new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.EFFECT, "e1", new TreeMap<>(Map.of("item", "1", "id", "file", "path", "/demo/file", "action", "create", "summary", "Fixture"))),
                 new SnippetInstallPlan.ManifestRecord(SnippetInstallPlan.RecordKind.DEADLINE, "window", new TreeMap<>(Map.of("expires", Long.toString(expires))))));
         var bytes = SnippetInstallManifest.canonicalBytes(manifest);
         workflow.accept(new SnippetInstallSignal(key.token(), key.revision(), 1, 0, new SnippetInstallSignal.Context("demo", "host", "/demo", "bash", "f".repeat(64), "/demo", "/demo"), 2, "inspect"));
-        workflow.accept(new SnippetInstallSignal(key.token(), key.revision(), 2, 0, new SnippetInstallSignal.ManifestChunk(0, HexFormat.of().formatHex(bytes)), 2, "inspect"));
-        workflow.accept(new SnippetInstallSignal(key.token(), key.revision(), 3, 0, new SnippetInstallSignal.InspectionEnd(2, 0, bytes.length, expires, SnippetInstallManifest.sha256(manifest)), 2, "inspect"));
+        workflow.accept(new SnippetInstallSignal(key.token(), key.revision(), 2, 1, new SnippetInstallSignal.Effect("file", "create", "/demo/file", "Fixture"), 2, "inspect"));
+        workflow.accept(new SnippetInstallSignal(key.token(), key.revision(), 3, 0, new SnippetInstallSignal.ManifestChunk(0, HexFormat.of().formatHex(bytes)), 2, "inspect"));
+        workflow.accept(new SnippetInstallSignal(key.token(), key.revision(), 4, 0, new SnippetInstallSignal.InspectionEnd(3, 1, bytes.length, expires, SnippetInstallManifest.sha256(manifest)), 2, "inspect"));
     }
     @ParameterizedTest @ValueSource(booleans = {false, true})
     void preparationNeverSendsAndCloseRevokesLateCompletion(boolean lateCompletion) throws Exception {

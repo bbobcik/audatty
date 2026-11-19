@@ -6,10 +6,15 @@ context_capture() {
     shell=$(ps -p "$caller" -o comm= | awk '{print $1}')
     shell=${shell##*/}; shell=${shell#-}
     case $shell in bash|zsh|fish) ;; *) shell=unknown ;; esac
-    startup_root=${AUDATTY_STARTUP_ROOT:-${ZDOTDIR:-${XDG_CONFIG_HOME:-$HOME}}}
+    zsh_root=${ZDOTDIR:-$HOME}
+    fish_root=${XDG_CONFIG_HOME:-$HOME/.config}/fish
+    case $shell in zsh) startup_root=$zsh_root ;; fish) startup_root=$fish_root ;; *) startup_root=$HOME ;; esac
+    startup_root=${AUDATTY_STARTUP_ROOT:-$startup_root}
+    shell_image=$(readlink "/proc/$caller/exe") || return 1
+    shell_inode=$(stat -Lc '%d:%i' "/proc/$caller/exe") || return 1
     start=$(sed 's/.*) //' "/proc/$caller/stat" | awk '{print $20}')
     boot=$(cat /proc/sys/kernel/random/boot_id)
-    fingerprint=$(printf '%s\n' "$boot" "$(id -u)" "$caller" "$start" "$HOME" "$cwd" "$startup_root" "$(tty)" "${TMUX:-}" "${TMUX_PANE:-}" | sha256sum | awk '{print $1}')
+    fingerprint=$(printf '%s\n' "$boot" "$(id -u)" "$caller" "$start" "$shell" "$shell_image" "$shell_inode" "$HOME" "$cwd" "$startup_root" "$zsh_root" "$fish_root" "$(tty)" "${TMUX:-}" "${TMUX_PANE:-}" | sha256sum | awk '{print $1}')
 }
 context_hex() { printf '%s' "$1" | od -An -v -tx1 | tr -d ' \n'; }
 discovery_main() {

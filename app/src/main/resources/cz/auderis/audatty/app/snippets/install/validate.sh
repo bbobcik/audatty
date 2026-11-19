@@ -40,6 +40,7 @@ validate_staged() {
             fi
         fi
         printf '%s' "$validation_status" >"$v/status"; printf '%s' "$validation_reason" >"$v/reason"
+        printf '  Syntax check: %s — %s (%s)\n' "$(cat "$v/path")" "$validation_status" "$validation_reason" >&3
         if [ "$validation_status" = FAILED ]; then
             item=$owner
             effect syntax blocked "$(cat "$v/path")" 'Staged startup syntax is invalid. Correct this file and inspect again.'
