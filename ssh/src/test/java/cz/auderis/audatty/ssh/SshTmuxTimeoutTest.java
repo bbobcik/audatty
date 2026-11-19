@@ -9,6 +9,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class SshTmuxTimeoutTest {
     @ParameterizedTest
+    @ValueSource(longs = {900, 999_999_999, Long.MAX_VALUE})
+    void sendsTheFullHoldDuration(long seconds) {
+        assertThat(SshTmuxTimeout.holdActive(seconds, "default").command())
+                .endsWith("prepare_active " + seconds + " default");
+    }
+
+    @ParameterizedTest
     @CsvSource(delimiter = '|', value = {
             "audatty-timeout-1 ready 0123456789abcdefabcdef12|READY",
             "audatty-timeout-1 ready 01234567;other|UNAVAILABLE",

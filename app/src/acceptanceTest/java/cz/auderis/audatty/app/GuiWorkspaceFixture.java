@@ -11,6 +11,7 @@ import com.google.inject.util.Modules;
 import cz.auderis.audatty.settings.SavedServerAuthentication;
 import cz.auderis.audatty.settings.SavedServerProfile;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
+import cz.auderis.audatty.ssh.SftpTransferService;
 
 import javax.swing.AbstractButton;
 import javax.swing.JDialog;
@@ -56,6 +57,11 @@ final class GuiWorkspaceFixture implements AutoCloseable {
 
     GuiWorkspaceFixture(Path home, SshShellSessionConnector connector, Supplier<DisplaySetup> sampler,
                         Supplier<List<DisplayObservation>> displays) throws IOException {
+        this(home, connector, sampler, displays, null);
+    }
+
+    GuiWorkspaceFixture(Path home, SshShellSessionConnector connector, Supplier<DisplaySetup> sampler,
+                        Supplier<List<DisplayObservation>> displays, SftpTransferService transfers) throws IOException {
         previousHome = System.setProperty("user.home", home.toString());
         Path profile = Files.createDirectories(home.resolve(".audatty"));
         settingsFile = profile.resolve("settings.json");
@@ -70,7 +76,10 @@ final class GuiWorkspaceFixture implements AutoCloseable {
                 """);
         try {
             var injector = Guice.createInjector(Modules.override(new AudattyModule(profile)).with(new AbstractModule() {
-                @Override protected void configure() { bind(SshShellSessionConnector.class).toInstance(connector); }
+                @Override protected void configure() {
+                    bind(SshShellSessionConnector.class).toInstance(connector);
+                    if (transfers != null) bind(SftpTransferService.class).toInstance(transfers);
+                }
             }));
             factory = injector.getInstance(MainWindowFactory.class);
             frame = edt(() -> {

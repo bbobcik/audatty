@@ -50,14 +50,14 @@ class SessionFocusAcceptanceTest {
                 app.frame.toFront();
                 app.factory.connectionTree.requestFocusInWindow();
                 session.coordinator().setShellTimeoutSettings(new ShellTimeoutSettings(
-                        ShellTimeoutSettings.Source.FROM_SHELL, 0, 9,
+                        ShellTimeoutSettings.Source.FROM_SHELL, 0, 14,
                         ShellTimeoutSettings.Hold.WHEN_UNATTENDED, 900, "default", false, false));
             });
             await(() -> focusOwner() == app.factory.connectionTree);
-            edt(() -> reportShellTimeout(session, "prompt;-;-;bash;1;10;900;default"));
+            edt(() -> reportShellTimeout(session, "prompt;-;-;bash;1;15;900;default"));
             await(() -> session.timeoutWarning() != null);
             edt(() -> assertTimeoutIndicator(app, session, cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ARMED,
-                    "Automatic hold armed"));
+                    "Automatic hold pending"));
             if (returned == ReturnToTerminal.EXPLICIT_ACTIVATION) {
                 edt(() -> app.factory.activateSession(session, true));
             } else {
@@ -78,7 +78,7 @@ class SessionFocusAcceptanceTest {
                 await(() -> timeoutLabel(session).getIcon() == cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ACKNOWLEDGED);
                 edt(() -> assertTimeoutIndicator(app, session, cz.auderis.audatty.app.gui.WorkspaceIcon.ALARM_ACKNOWLEDGED,
                         "Warning acknowledged by keyboard input"));
-                await(() -> session.timeoutWarning() != null && "00:05".equals(session.timeoutWarning().text()));
+                await(() -> session.timeoutWarning() != null && "00:10".equals(session.timeoutWarning().text()));
                 assertThat(edt(session.coordinator()::canHoldShell)).isTrue();
                 assertThat(writes).doesNotContain("1:\u001b[983~");
             } else {

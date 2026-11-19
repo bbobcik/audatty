@@ -108,9 +108,9 @@ public final class SftpTransferDialog {
         queueViewRef.set(queueView);
 
         var leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
-                left.terminalDirectory, left.status, download);
+                left.terminalDirectory, left.status, download, left.protocol);
         var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
-                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop);
+                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop, right.protocol);
 
         left.pane.setAppearance(appearance);
         right.pane.setAppearance(defaultAppearance.local());

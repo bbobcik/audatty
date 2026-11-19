@@ -4,6 +4,7 @@ Open **Session → Shell and Input → Target Server Snippets** from a connected
 Select Bash, Zsh, fish, or Generic and choose **Review Snippet** to see the draft in Command Editor.
 The draft stays bound to the same SSH connection attempt until it is sent.
 Send applies the session's paste inspection and paste policy.
+The Command Editor confirms ordinary line breaks for a server snippet, so the multiline confirmation does not open a second dialog.
 
 ## Install into the foreground account
 

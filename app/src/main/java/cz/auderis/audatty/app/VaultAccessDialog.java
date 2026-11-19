@@ -28,10 +28,9 @@ final class VaultAccessDialog {
         if (create) addField(panel, "Confirm PIN", confirm);
         String title = create ? "Create Sensitive Text Vault" : "Unlock Sensitive Text Vault";
         Object[] options = {create ? "Create Vault" : "Unlock Vault", "Cancel"};
-        javax.swing.SwingUtilities.invokeLater(pin::requestFocusInWindow);
         try {
             if (ResizableOptionPane.showOptionDialog(owner, panel, title, JOptionPane.DEFAULT_OPTION,
-                    JOptionPane.PLAIN_MESSAGE, null, options, options[0]) != 0) return false;
+                    JOptionPane.PLAIN_MESSAGE, null, options, options[0], pin) != 0) return false;
             char[] entered = pin.getPassword();
             char[] confirmed = confirm.getPassword();
             try {

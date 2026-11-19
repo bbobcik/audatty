@@ -303,7 +303,7 @@ class SftpPaneAcceptanceTest {
         throw new AssertionError("Directory request did not receive a result");
     }
 
-    private static class RecordingSftp implements SftpTransferService {
+    static class RecordingSftp implements SftpTransferService {
         final List<String> requests = new CopyOnWriteArrayList<>();
         final List<String> uploaded = new CopyOnWriteArrayList<>();
 

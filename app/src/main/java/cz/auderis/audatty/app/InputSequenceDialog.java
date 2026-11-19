@@ -63,6 +63,7 @@ final class InputSequenceDialog extends JDialog {
     private transient ActiveSessionNode draftSession;
     private boolean loading;
     private boolean reviewing;
+    private boolean sendingSensitive;
 
     InputSequenceDialog(JFrame owner, InputTargetControl target, Function<ActiveSessionNode, List<Choice>> resolve,
                         SensitiveTextVault vault, ReplaceValue setValue) {
@@ -170,7 +171,7 @@ final class InputSequenceDialog extends JDialog {
         var selected = rows.getSelectedValue();
         boolean secret = selected != null && selected.entry().sensitive();
         boolean missing = secret && (!vault.exists() || vault.isUnlocked() && !vault.contains(selected.entry().vaultId()));
-        boolean enabled = target.isCurrent() && !reviewing;
+        boolean enabled = target.isCurrent() && !reviewing && !sendingSensitive;
         boolean canSend = enabled && selected != null && (secret ? !missing : !text.text().isEmpty());
         send.setEnabled(canSend);
         sendAndEnter.setEnabled(canSend);
@@ -186,7 +187,7 @@ final class InputSequenceDialog extends JDialog {
     private void review(boolean singleUse, boolean enter) {
         var selected = rows.getSelectedValue();
         var session = target.boundSession().orElse(null);
-        if (reviewing || session == null || !singleUse && selected == null) return;
+        if (reviewing || sendingSensitive || session == null || !singleUse && selected == null) return;
         String template = text.text();
         reviewing = true;
         refreshActions();
@@ -201,10 +202,8 @@ final class InputSequenceDialog extends JDialog {
                     typed.ifPresent(value -> sendSensitive(session, value, false, current));
                 } else if (selected.entry().sensitive()) {
                     var failure = SavedSensitiveSequenceSend.send(this, vault, selected, current,
-                            value -> session.coordinator().sendSensitiveText(value, enter, current));
-                    if (failure == null) {
-                        session.disposeCommunicationDialog();
-                    } else if (failure != null && failure != SavedSensitiveSequenceSend.Failure.VAULT_NOT_UNLOCKED) {
+                            value -> queueSensitive(session, value, enter, current));
+                    if (failure != null && failure != SavedSensitiveSequenceSend.Failure.VAULT_NOT_UNLOCKED) {
                         ResizableOptionPane.showMessageDialog(this, failure.guidance(), "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                     }
                 } else {
@@ -223,17 +222,32 @@ final class InputSequenceDialog extends JDialog {
                 ResizableOptionPane.showMessageDialog(this, "Enter a value to send.", "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                 return;
             }
-            if (!session.coordinator().sendSensitiveText(value, enter, current)) {
+            if (!queueSensitive(session, value, enter, current)) {
                 String message = OperationDiagnostics.report(org.slf4j.LoggerFactory.getLogger(InputSequenceDialog.class),
                         "Send sensitive input sequence", "INPUT_TARGET_CHANGED",
                         "Sensitive text was not sent. Check the session and selected sequence, then try again.");
                 ResizableOptionPane.showMessageDialog(this, message, "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
-            } else {
-                session.disposeCommunicationDialog();
             }
         } finally {
             Arrays.fill(value, '\0');
         }
+    }
+
+    private boolean queueSensitive(ActiveSessionNode session, char[] value, boolean enter, BooleanSupplier current) {
+        sendingSensitive = session.coordinator().sendSensitiveText(value, enter, current, () -> true,
+                written -> SwingUtilities.invokeLater(() -> {
+                    sendingSensitive = false;
+                    if (written) {
+                        setVisible(false);
+                    } else {
+                        var failure = SavedSensitiveSequenceSend.Failure.WRITE_NOT_COMPLETED.report();
+                        if (isShowing()) ResizableOptionPane.showMessageDialog(
+                                this, failure.guidance(), "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
+                    }
+                    refreshActions();
+                }));
+        if (sendingSensitive) session.disposeCommunicationDialog();
+        return sendingSensitive;
     }
 
     private void reviewNormal(TerminalSessionCoordinator coordinator, String destination, String template,

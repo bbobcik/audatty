@@ -29,7 +29,7 @@ final class ShellTimeoutProtection {
     private static final byte[] HOLD_PROBE = "\u001b[983~".getBytes(StandardCharsets.US_ASCII);
     private static final byte[] HOLD_DISPATCH = "\u001b[984~".getBytes(StandardCharsets.US_ASCII);
     private static final long HOLD_GUARD_NANOS = TimeUnit.SECONDS.toNanos(2);
-    private record HoldRequest(ShellTimeoutSignal prompt, long startedAt) {}
+    private record HoldRequest(ShellTimeoutSignal prompt, long startedAt, long duration, String action) {}
 
     private final SessionConnectionAttempt attempt;
     private final TmuxTimeoutControl tmuxTimeout;
@@ -45,6 +45,7 @@ final class ShellTimeoutProtection {
     private long tmuxAcknowledgementAt;
     private List<Runnable> cancellationContinuations;
     private String diagnostic = "";
+    private String reportedMismatch = "";
 
     ShellTimeoutProtection(SessionConnectionAttempt attempt, TmuxTimeoutControl tmuxTimeout, Desktop desktop) {
         this.attempt = attempt;
@@ -54,7 +55,13 @@ final class ShellTimeoutProtection {
     }
 
     void onSignal(ShellTimeoutSignal signal) {
-        boolean newPrompt = shellTimeout.receive(signal, now(), settings());
+        var policy = settings();
+        boolean newPrompt = shellTimeout.receive(signal, now(), policy);
+        if (newPrompt && signal.direct() && policy.hold() != ShellTimeoutSettings.Hold.OFF) {
+            log.debug("Shell timeout prompt sessionId={} prompt={} reportedSeconds={} policySource={} holdMode={} holdMatchesSnippet={}",
+                    desktop.sessionId(), signal.prompt(), signal.seconds(), policy.source(), policy.hold(),
+                    ShellTimeout.matchesAction(signal, policy));
+        }
         if (signal.direct()) observeHold(signal);
         else if (newPrompt) armTmuxPrompt(signal);
     }
@@ -66,7 +73,14 @@ final class ShellTimeoutProtection {
     boolean held() { return shellTimeout.held(now()); }
     boolean holding() { return holdRequest != null; }
     long armedPanes() { return shellTimeout.armedPanes(now(), settings()); }
-    String diagnostic() { return diagnostic; }
+    String diagnostic() {
+        String mismatch = desktop.alternateScreen() ? "" : shellTimeout.directHoldMismatch(settings());
+        if (!mismatch.isBlank() && !mismatch.equals(reportedMismatch)) {
+            reportedMismatch = mismatch;
+            log.warn("Shell timeout reason=HOLD_SETTINGS_MISMATCH sessionId={}. {}", desktop.sessionId(), mismatch);
+        }
+        return mismatch.isBlank() ? diagnostic : mismatch;
+    }
     boolean cancelling() { return cancellationContinuations != null; }
 
     void settingsChanged() {
@@ -74,7 +88,8 @@ final class ShellTimeoutProtection {
         if (tmuxControlUsed) cancel(() -> {});
     }
 
-    void connectionClosed() {
+    void connectionClosed(boolean unexpected) {
+        if (unexpected) reportMissedHold(true);
         shellTimeout.clear();
         tmuxAcknowledgementPending = false;
         if (holding()) endHold("The connection closed during the shell hold. Reconnect and check the shell state.");
@@ -106,6 +121,14 @@ final class ShellTimeoutProtection {
         else if (!tmuxAcknowledgementPending) requestTmuxHold(shellTimeout.tmuxCandidate(now(), settings(), displaySleep, true), true);
     }
 
+    void reportMissedHold(boolean closing) {
+        if (desktop.alternateScreen() || !shellTimeout.takeMissedDirectHold(now(), settings(), closing)) return;
+        diagnostic = closing
+                ? "The session closed near the reported Bash timeout before an automatic hold was requested. Reconnect and check the shell timeout settings."
+                : "The reported Bash timeout elapsed before an automatic hold was requested. Check the shell and reconnect if needed.";
+        log.warn("Shell timeout reason=AUTOMATIC_HOLD_NOT_REQUESTED sessionId={}. {}", desktop.sessionId(), diagnostic);
+    }
+
     boolean canHold() {
         return desktop.alternateScreen() ? shellTimeout.tmuxCandidate(now(), settings(), false, false) != null
                 : shellTimeout.manualCandidate(now(), settings()) != null;
@@ -127,7 +150,8 @@ final class ShellTimeoutProtection {
 
     private HoldRequest beginHold(ShellTimeoutSignal candidate) {
         diagnostic = "";
-        var request = new HoldRequest(candidate, desktop.nanoTime());
+        var policy = settings();
+        var request = new HoldRequest(candidate, desktop.nanoTime(), policy.holdSeconds(), policy.action());
         holdRequest = request;
         holdDispatched = false;
         desktop.inputBlocked(this, true);
@@ -152,13 +176,15 @@ final class ShellTimeoutProtection {
             case READY -> {
                 if (!holdDispatched) {
                     holdDispatched = true;
-                    if (!writeHoldKey(request, HOLD_DISPATCH)) endHold("The session could not dispatch the hold. Try again at the next Bash prompt.");
+                    if (!writeHoldKey(request, dispatchKeys(request))) endHold("The session could not dispatch the hold. Try again at the next Bash prompt.");
                 }
             }
-            case REJECTED -> endHold("Bash declined the hold. Finish or clear the draft before trying again.");
+            case REJECTED -> endHold(request.prompt().acceptsHoldParameters()
+                    ? "Bash declined the hold. Check that the configured hold function is available and clear the draft if needed."
+                    : "Bash declined the hold. Finish or clear the draft before trying again.");
             case STARTED -> {
-                if (holdDispatched) {
-                    shellTimeout.markHeld(signal, now());
+                if (holdDispatched && (!request.prompt().acceptsHoldParameters() || signal.holdSeconds() == request.duration())) {
+                    shellTimeout.markHeld(signal, now(), request.duration());
                     endHold("");
                     log.info("Shell timeout hold started sessionId={}", desktop.sessionId());
                 }
@@ -166,6 +192,18 @@ final class ShellTimeoutProtection {
             case LEAVE -> { if (!holdDispatched) endHold("Bash left the prompt before the hold. Try again at the next prompt."); }
             case PROMPT -> { }
         }
+    }
+
+    private static byte[] dispatchKeys(HoldRequest request) {
+        if (!request.prompt().acceptsHoldParameters()) return HOLD_DISPATCH;
+        // Every nibble uses a private Readline binding. No command text or Enter is sent.
+        var dispatch = new StringBuilder();
+        byte[] arguments = (request.duration() + ":" + request.action()).getBytes(StandardCharsets.US_ASCII);
+        for (byte value : arguments) {
+            dispatch.append("\u001b[").append(9900 + (value >>> 4)).append('~');
+            dispatch.append("\u001b[").append(9900 + (value & 15)).append('~');
+        }
+        return dispatch.append("\u001b[984~").toString().getBytes(StandardCharsets.US_ASCII);
     }
 
     private void endHold(String message) {
@@ -220,8 +258,8 @@ final class ShellTimeoutProtection {
         if (automatic) shellTimeout.markAttempted(signal);
         var hold = beginHold(signal);
         tmuxControlUsed = true;
-        var command = automatic ? SshTmuxTimeout.hold(tmuxPrompt(signal), settings().holdSeconds(), settings().action())
-                : SshTmuxTimeout.holdActive(settings().holdSeconds(), settings().action());
+        var command = automatic ? SshTmuxTimeout.hold(tmuxPrompt(signal), hold.duration(), hold.action())
+                : SshTmuxTimeout.holdActive(hold.duration(), hold.action());
         BooleanSupplier current = () -> desktop.current(attempt) && !attempt.terminalSignalled() && holdRequest == hold
                 && desktop.nanoTime() - hold.startedAt() < HOLD_GUARD_NANOS;
         BooleanSupplier promptStillReady = () -> current.getAsBoolean()
@@ -238,9 +276,9 @@ final class ShellTimeoutProtection {
     private void finishTmuxHold(SshTmuxTimeout.Response reply, HoldRequest hold, boolean automatic) {
         switch (reply.status()) {
             case STARTED -> {
-                if (automatic) shellTimeout.markHeld(hold.prompt(), now());
+                if (automatic) shellTimeout.markHeld(hold.prompt(), now(), hold.duration());
                 else shellTimeout.markUnidentifiedTmuxHold(TimeUnit.NANOSECONDS.toSeconds(hold.startedAt() - desktop.clockOrigin()),
-                        settings().holdSeconds(), now());
+                        hold.duration(), now());
                 endHold("");
                 log.info("Tmux shell timeout hold started sessionId={}", desktop.sessionId());
             }

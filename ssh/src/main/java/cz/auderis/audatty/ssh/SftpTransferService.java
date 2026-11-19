@@ -19,7 +19,19 @@ public interface SftpTransferService {
 
     List<SftpFileEntry> list(SshConnectionParameters parameters, String remoteDirectory) throws IOException;
 
-    record DirectoryListing(SftpLocation directory, List<SftpFileEntry> entries) {
+    record ProtocolDetails(int version, List<String> advertisedExtensions) {
+        public ProtocolDetails {
+            advertisedExtensions = advertisedExtensions.stream().filter(SshProtocolDetails::isProtocolToken)
+                    .distinct().sorted().limit(64).toList();
+        }
+    }
+
+    record DirectoryListing(SftpLocation directory, List<SftpFileEntry> entries,
+                            java.util.Optional<ProtocolDetails> protocolDetails) {
+        public DirectoryListing(SftpLocation directory, List<SftpFileEntry> entries) {
+            this(directory, entries, java.util.Optional.empty());
+        }
+
         public DirectoryListing {
             entries = List.copyOf(entries);
         }

@@ -8,6 +8,7 @@ import javax.swing.DefaultListCellRenderer;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
+import javax.swing.JFormattedTextField;
 import javax.swing.JLabel;
 import javax.swing.JList;
 import javax.swing.JPanel;
@@ -15,6 +16,7 @@ import javax.swing.JSpinner;
 import javax.swing.JTextField;
 import javax.swing.SpinnerNumberModel;
 import java.awt.Component;
+import java.util.Locale;
 import java.util.function.Supplier;
 
 import static cz.auderis.audatty.app.gui.config.ConfigurationFormFields.choiceRenderer;
@@ -43,7 +45,21 @@ final class ShellTimeoutConfigurationTab {
         var warning = timeoutSeconds();
         var automatic = new JComboBox<>(ShellTimeoutSettings.Hold.values());
         automatic.setRenderer(choiceRenderer(""));
-        var duration = timeoutSeconds();
+        var duration = new JSpinner(new SpinnerNumberModel(Long.valueOf(1), Long.valueOf(1),
+                Long.valueOf(Long.MAX_VALUE), Long.valueOf(1)));
+        var durationEditor = new JSpinner.NumberEditor(duration, "0");
+        duration.setEditor(durationEditor);
+        var durationField = durationEditor.getTextField();
+        var durationHint = new JLabel();
+        watchProblem(durationField, () -> holdValue(durationField));
+        Runnable showDuration = () -> {
+            try {
+                durationHint.setText(formatHoldDuration(holdValue(durationField)));
+            } catch (IllegalArgumentException invalid) {
+                durationHint.setText(" ");
+            }
+        };
+        durationField.getDocument().addDocumentListener((ConfigurationFormFields.SimpleDocumentListener) showDuration::run);
         var action = new JTextField(18);
         var sound = new NotificationSoundControl(new cz.auderis.audatty.app.gui.session.TimeoutWarningSound(
                 cz.auderis.audatty.app.ApplicationPaths.audattyHome())::play);
@@ -55,12 +71,16 @@ final class ShellTimeoutConfigurationTab {
         addTimeoutField(panel, "Fixed timeout (seconds)", fixed);
         addTimeoutField(panel, "Warn before expiry (seconds)", warning);
         addTimeoutField(panel, "Automatic hold", automatic);
-        addTimeoutField(panel, "Hold duration (seconds)", duration);
+        var durationLabel = new JLabel("Hold duration (seconds)");
+        durationLabel.setLabelFor(durationField);
+        panel.add(durationLabel);
+        panel.add(duration, "split 2, growx, wmin 155, wmax 185");
+        panel.add(durationHint, "wrap");
         addTimeoutField(panel, "Bash hold function", action);
         action.setToolTipText("Use default for the built-in hold, or enter the name of a reviewed Bash function.");
         addTimeoutField(panel, "Background warning sound", sound);
         panel.add(detached, "span, wrap");
-        panel.add(new JLabel("Install the Shell Timeout snippet on the server after changing the hold duration or function."),
+        panel.add(new JLabel("Install the current Shell Timeout snippet once. Each hold uses the settings from this profile."),
                 "span, wmin 0, wrap");
 
         Runnable availability = () -> {
@@ -83,6 +103,7 @@ final class ShellTimeoutConfigurationTab {
             warning.setValue(value.warningSeconds());
             automatic.setSelectedItem(value.hold());
             duration.setValue(value.holdSeconds());
+            showDuration.run();
             action.setText(value.action());
             sound.setCue(value.warningSound());
             detached.setSelected(value.protectDetachedTmux());
@@ -97,13 +118,13 @@ final class ShellTimeoutConfigurationTab {
                 var mode = (ShellTimeoutSettings.Source) source.getSelectedItem();
                 value = new ShellTimeoutSettings(mode,
                         mode == ShellTimeoutSettings.Source.FIXED ? timeoutValue(fixed) : 0, timeoutValue(warning),
-                        (ShellTimeoutSettings.Hold) automatic.getSelectedItem(), timeoutValue(duration),
+                        (ShellTimeoutSettings.Hold) automatic.getSelectedItem(), holdValue(durationField),
                         action.getText().strip(), sound.cue(), detached.isSelected());
             }
             var override = value;
             return draft -> draft.editTerminal(terminal -> terminal.withShellTimeout(override));
         }, reload, inherit, source, (JSpinner.DefaultEditor) fixed.getEditor(), (JSpinner.DefaultEditor) warning.getEditor(),
-                automatic, (JSpinner.DefaultEditor) duration.getEditor(), action, sound.selection(), detached);
+                automatic, durationEditor, action, sound.selection(), detached);
         return panel;
     }
 
@@ -122,6 +143,21 @@ final class ShellTimeoutConfigurationTab {
 
     private static int timeoutValue(JSpinner spinner) {
         return spinnerValue(spinner, "Enter a duration from 1 to 86400 seconds.");
+    }
+
+    private static String formatHoldDuration(long seconds) {
+        return String.format(Locale.ROOT, "%dD %02d:%02d:%02d",
+                seconds / 86_400, seconds / 3_600 % 24, seconds / 60 % 60, seconds % 60);
+    }
+
+    private static long holdValue(JFormattedTextField field) {
+        try {
+            long seconds = Long.parseLong(field.getText().strip());
+            if (seconds > 0) return seconds;
+        } catch (NumberFormatException invalid) {
+            // The same recovery applies to malformed and out-of-range values.
+        }
+        throw new IllegalArgumentException("Enter a positive hold duration in whole seconds.");
     }
 
     private static void addTimeoutField(JPanel panel, String name, JComponent field) {

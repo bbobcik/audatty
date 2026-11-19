@@ -42,6 +42,17 @@ class ApacheMinaSftpTransferServiceTest {
 
 
     @Test
+    void reportsProtocolDetailsFromTheListingChannel() throws Exception {
+        try (var fixture = new Fixture()) {
+            var remote = new SftpEndpoint.Remote(fixture.parameters);
+            var listing = fixture.service.listDirectory(new SftpLocation(remote, "/"));
+            var protocol = listing.protocolDetails().orElseThrow();
+            assertThat(protocol.version()).isBetween(3, 6);
+            assertThat(protocol.advertisedExtensions()).contains("versions");
+        }
+    }
+
+    @Test
     void rejectsADifferentPeerBeforeSftpAuthentication() throws Exception {
         try (var fixture = new Fixture()) {
             var target = new SftpEndpoint.Remote(fixture.parameters, "SHA256:not-the-terminal-key");

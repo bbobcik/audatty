@@ -20,8 +20,13 @@ import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentit
 import cz.auderis.audatty.settings.GroupIdentity;
 import cz.auderis.audatty.settings.ScopedInputSequences.Scope;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
+import cz.auderis.audatty.ssh.SshConnectionBinding;
+import cz.auderis.audatty.ssh.SshConnectionPurpose;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
+import cz.auderis.audatty.ssh.hostkey.HostKeyIdentity;
+import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationResult;
+import cz.auderis.audatty.ssh.hostkey.HostKeyVerificationStatus;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -38,10 +43,14 @@ import java.awt.event.ActionEvent;
 import java.awt.event.InputEvent;
 import java.awt.event.KeyEvent;
 import java.awt.event.MouseEvent;
+import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -362,15 +371,20 @@ class SessionWorkspaceToolsAcceptanceTest {
             edt(() -> button(recalled, enter ? "Send + Enter" : "Send"));
             click(recalled, enter ? "Send + Enter" : "Send");
             var unlock = dialog("Unlock Sensitive Text Vault");
+            await(() -> field(unlock, JPasswordField.class).isFocusOwner());
             edt(() -> field(unlock, JPasswordField.class).setText("07"));
             click(unlock, "Unlock Vault");
             assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo(enter ? "fixture-replacement\r" : "fixture-replacement");
             assertThat(session.coordinator().terminalEvidenceAvailable()).isFalse();
+            await(() -> !recalled.isShowing());
+            edt(() -> menuItem(app.frame, "Input Sequences").doClick(0));
+            await(recalled::isShowing);
             click(recalled, "Send One-Off Sensitive Text…");
             var oneOff = dialog("Send One-Off Sensitive Text");
             edt(() -> field(oneOff, JPasswordField.class).setText("one-off-value"));
             click(oneOff, "OK");
             assertThat(writes.poll(5, TimeUnit.SECONDS)).isEqualTo("one-off-value");
+            await(() -> !recalled.isShowing());
             assertThat(Files.readString(app.settingsFile)).doesNotContain("fixture-secret", "fixture-replacement", "one-off-value");
         }
     }
@@ -485,14 +499,8 @@ class SessionWorkspaceToolsAcceptanceTest {
                     .contains("#!/usr/bin/env bash", "'Gateway' 'two words'").doesNotContain("#~#", "@@{");
             assertThat(edt(() -> buttons(editor).anyMatch(button -> "Use Selected Session".equals(button.getText())))).isFalse();
             click(editor, "Send");
-            var review = dialog("Review Paste");
-            edt(() -> {
-                var options = button(review, "Paste Options").getComponentPopupMenu();
-                assertThat(buttons(options).noneMatch(button -> "Open in Command Editor".equals(button.getText()))).isTrue();
-                assertThat(writes).isEmpty();
-            });
-            click(review, "Cancel");
-            await(() -> !review.isShowing());
+            assertThat(writes.poll(5, TimeUnit.SECONDS)).contains("'Gateway' 'two words'");
+            assertThat(edt(() -> findDialog("Review Paste"))).isNull();
             edt(() -> session.coordinator().reconnect());
             await(() -> !attempt.getAsBoolean() && session.coordinator().captureInputTarget().getAsBoolean());
             click(editor, "Send");

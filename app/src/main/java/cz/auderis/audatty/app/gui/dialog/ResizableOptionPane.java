@@ -6,6 +6,8 @@ import javax.swing.JDialog;
 import javax.swing.JOptionPane;
 import java.awt.Component;
 import java.awt.Color;
+import java.awt.event.WindowAdapter;
+import java.awt.event.WindowEvent;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -50,8 +52,13 @@ public final class ResizableOptionPane {
 
     public static int showOptionDialog(Component owner, Object message, String title, int optionType, int messageType,
                                        Icon icon, Object[] options, Object initialValue) {
+        return showOptionDialog(owner, message, title, optionType, messageType, icon, options, initialValue, null);
+    }
+
+    public static int showOptionDialog(Component owner, Object message, String title, int optionType, int messageType,
+                                       Icon icon, Object[] options, Object initialValue, Component initialFocus) {
         var pane = new JOptionPane(message, messageType, optionType, icon, options, initialValue);
-        show(pane, owner, title);
+        show(pane, owner, title, initialFocus);
         Object value = pane.getValue();
         if (options == null && value instanceof Integer choice) {
             return choice;
@@ -76,16 +83,24 @@ public final class ResizableOptionPane {
         pane.setWantsInput(true);
         pane.setSelectionValues(selectionValues);
         pane.setInitialSelectionValue(initialValue);
-        show(pane, owner, title);
+        show(pane, owner, title, null);
         Object input = pane.getInputValue();
         return input == JOptionPane.UNINITIALIZED_VALUE ? null : input;
     }
 
-    private static void show(JOptionPane pane, Component owner, String title) {
+    private static void show(JOptionPane pane, Component owner, String title, Component initialFocus) {
         if (owner != null) {
             pane.setComponentOrientation(owner.getComponentOrientation());
         }
         JDialog dialog = createDialog(pane, owner, title);
+        if (initialFocus != null) {
+            dialog.addWindowFocusListener(new WindowAdapter() {
+                @Override public void windowGainedFocus(WindowEvent event) {
+                    dialog.removeWindowFocusListener(this);
+                    javax.swing.SwingUtilities.invokeLater(initialFocus::requestFocusInWindow);
+                }
+            });
+        }
         try {
             pane.selectInitialValue();
             dialog.setVisible(true);

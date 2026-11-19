@@ -34,9 +34,12 @@ class ServerSnippetsTest {
         var entry = library.list(shell).stream().filter(candidate -> candidate.key().id().equals("check"))
                 .findFirst().orElseThrow();
         var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), dotenv -> dotenv);
-        var draft = ServerSnippets.render(library, library.load(entry.key()), null, context);
+        var template = library.load(entry.key());
+        var draft = ServerSnippets.render(library, template, null, context);
         assertThat(draft).startsWith("command sh -c ").doesNotContain("#~#")
                 .contains(type.equals("none") ? "@@{audatty_shell}@@" : "generic");
+        assertThat(ServerSnippets.renderFile(library, template, null, context))
+                .isEqualTo(type.equals("none") ? "echo @@{audatty_shell}@@\n" : "echo 'generic'\n");
     }
 
     @ParameterizedTest
@@ -72,12 +75,12 @@ class ServerSnippetsTest {
     }
 
     @ParameterizedTest
-    @org.junit.jupiter.params.provider.CsvSource({"default, 900", "reviewed_hold, 60"})
-    void pinsTheHoldFunctionAndDurationInTheReviewedSnippet(String action, int seconds) throws Exception {
+    @org.junit.jupiter.params.provider.CsvSource({"default, 900", "reviewed_hold, 999999999"})
+    void keepsTheSameSetupSnippetForDifferentHoldSettings(String action, long seconds) throws Exception {
         var policy = new cz.auderis.audatty.settings.ShellTimeoutSettings(null, 0, 120, null, seconds, action, false, false);
         var snippet = ServerSnippets.render(ServerSnippets.Task.SHELL_TIMEOUT, ServerSnippets.Shell.BASH, null, policy);
-        assertThat(snippet).contains("__audatty_timeout_action='" + action + "'", "__audatty_timeout_duration=" + seconds)
-                .doesNotContain("@@", "\r");
+        assertThat(snippet).isEqualTo(ServerSnippets.render(ServerSnippets.Task.SHELL_TIMEOUT, ServerSnippets.Shell.BASH, null))
+                .contains("audatty-timeout;2").doesNotContain("@@", "\r");
     }
 
     @org.junit.jupiter.api.Test

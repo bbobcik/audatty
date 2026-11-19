@@ -15,7 +15,7 @@ import java.util.Set;
 /** EDT-owned prompt state for one SSH connection attempt. */
 public final class ShellTimeout {
     private static final int MAX_PANES = 128;
-    private static final int HOLD_LEAD_SECONDS = 5;
+    private static final int HOLD_LEAD_SECONDS = 10;
     private final Map<Pane, Prompt> prompts = new LinkedHashMap<>();
     private final Set<Pane> tmuxAutomaticConsumed = new HashSet<>();
     private boolean automaticConsumed;
@@ -34,6 +34,7 @@ public final class ShellTimeout {
         private boolean acknowledged;
         private boolean attempted;
         private boolean armed;
+        private boolean expiredReported;
         private long holdStartedAt;
         private long heldUntil;
 
@@ -72,7 +73,10 @@ public final class ShellTimeout {
             return false;
         }
         if (!signal.direct() && signal.kind() == ShellTimeoutSignal.Kind.STARTED) {
-            if (markHeld(signal, now)) unidentifiedTmuxHoldUntil = 0;
+            if (previous != null) {
+                long duration = signal.version() == 2 ? signal.holdSeconds() : previous.signal.holdSeconds();
+                if (markHeld(signal, now, duration)) unidentifiedTmuxHoldUntil = 0;
+            }
             return false;
         }
         if (signal.kind() != ShellTimeoutSignal.Kind.PROMPT) return false;
@@ -88,22 +92,26 @@ public final class ShellTimeout {
         return true;
     }
 
-    boolean markHeld(ShellTimeoutSignal signal, long now) {
+    boolean markHeld(ShellTimeoutSignal signal, long now, long duration) {
         var prompt = prompts.get(Pane.of(signal));
         if (prompt == null || !matches(prompt.signal, signal)
-                || prompt.signal.holdSeconds() <= 0 || prompt.heldUntil > 0) return false;
+                || duration <= 0 || prompt.heldUntil > 0) return false;
         prompt.left = true;
         prompt.holdStartedAt = now;
-        prompt.heldUntil = now + prompt.signal.holdSeconds();
+        prompt.heldUntil = heldUntil(now, duration);
         return true;
     }
 
-    void markUnidentifiedTmuxHold(long requestedAt, int duration, long now) {
+    void markUnidentifiedTmuxHold(long requestedAt, long duration, long now) {
         boolean paneReported = prompts.values().stream().anyMatch(prompt -> !prompt.signal.direct()
                 && prompt.heldUntil > now && prompt.holdStartedAt >= requestedAt);
         if (!paneReported) {
-            unidentifiedTmuxHoldUntil = now + duration;
+            unidentifiedTmuxHoldUntil = heldUntil(now, duration);
         }
+    }
+
+    private static long heldUntil(long now, long duration) {
+        return now > Long.MAX_VALUE - duration ? Long.MAX_VALUE : now + duration;
     }
 
     boolean held(long now) {
@@ -128,7 +136,7 @@ public final class ShellTimeout {
         return warning.panes().stream()
                 .map(pane -> ("-".equals(pane.pane()) ? "Shell timeout" : "Pane " + pane.pane()) + " in " + pane.text()
                         + switch (pane.protection()) {
-                            case ARMED -> " · Automatic hold armed";
+                            case ARMED -> " · Automatic hold pending";
                             case ACKNOWLEDGED -> " · Warning acknowledged by keyboard input";
                             case NONE -> "";
                         })
@@ -176,11 +184,36 @@ public final class ShellTimeout {
 
     ShellTimeoutSignal manualCandidate(long now, ShellTimeoutSettings policy) {
         var prompt = directPrompt();
-        if (prompt == null || prompt.left || prompt.signal.holdSeconds() != policy.holdSeconds()
-                || !prompt.signal.action().equals(policy.action())) return null;
+        if (prompt == null || prompt.left || !matchesAction(prompt.signal, policy)) return null;
         if ((policy.source() == ShellTimeoutSettings.Source.FIXED || prompt.signal.seconds() > 0)
                 && prompt.remaining(now, policy) == 0) return null;
         return prompt.signal;
+    }
+
+    String directHoldMismatch(ShellTimeoutSettings policy) {
+        var prompt = directPrompt();
+        if (prompt == null || prompt.left || matchesAction(prompt.signal, policy)) return "";
+        var signal = prompt.signal;
+        if (signal.version() == 2 || signal.holdSeconds() == 0) {
+            return "Bash is not accepting hold requests. Use an interactive Bash prompt with Emacs key bindings and the Shell Timeout snippet.";
+        }
+        String duration = signal.holdSeconds() == policy.holdSeconds() ? ""
+                : " Bash reports a " + signal.holdSeconds() + "-second hold and this profile expects "
+                        + policy.holdSeconds() + " seconds.";
+        return "Shell Timeout snippet differs from this profile." + duration
+                + (signal.action().equals(policy.action()) ? "" : " The hold action differs.")
+                + " Review Set Up Shell Timeout, replace the old block in Bash startup, and reconnect.";
+    }
+
+    boolean takeMissedDirectHold(long now, ShellTimeoutSettings policy, boolean closing) {
+        var prompt = directPrompt();
+        if (prompt == null || prompt.left || prompt.expiredReported || prompt.attempted || prompt.acknowledged
+                || automaticConsumed || policy.hold() != ShellTimeoutSettings.Hold.WHEN_UNATTENDED
+                || !matchesAction(prompt.signal, policy)) return false;
+        if (policy.source() == ShellTimeoutSettings.Source.FROM_SHELL && prompt.signal.seconds() <= 0) return false;
+        if (prompt.remaining(now, policy) > (closing ? holdLead(policy) : 0)) return false;
+        prompt.expiredReported = true;
+        return true;
     }
 
     void markAttempted(ShellTimeoutSignal signal) {
@@ -231,7 +264,8 @@ public final class ShellTimeout {
     }
 
     static boolean matchesAction(ShellTimeoutSignal signal, ShellTimeoutSettings policy) {
-        return signal.holdSeconds() == policy.holdSeconds() && signal.action().equals(policy.action());
+        return signal.version() == 2 ? signal.acceptsHoldParameters()
+                : signal.holdSeconds() == policy.holdSeconds() && signal.action().equals(policy.action());
     }
 
     private static int holdLead(ShellTimeoutSettings policy) {
@@ -250,7 +284,8 @@ public final class ShellTimeout {
     }
 
     static boolean matches(ShellTimeoutSignal a, ShellTimeoutSignal b) {
-        return Pane.of(a).equals(Pane.of(b)) && a.shell().equals(b.shell()) && a.prompt() == b.prompt();
+        return a.version() == b.version() && Pane.of(a).equals(Pane.of(b))
+                && a.shell().equals(b.shell()) && a.prompt() == b.prompt();
     }
 
     private static boolean isWarning(Prompt prompt, long now, ShellTimeoutSettings policy) {

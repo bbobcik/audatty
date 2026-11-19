@@ -20,10 +20,11 @@ class MainMenuFactoryTest {
      */
     @ParameterizedTest
     @CsvSource(textBlock = """
-            0, Application log
-            1, Live communication
-            2, Tunnel Overview
-            4, Export Incident Evidence
+            0, Session Inspector
+            1, Application log
+            2, Live communication
+            3, Tunnel Overview
+            5, Export Incident Evidence
             """)
     void shouldExposeTasksUnderStableMenus(int menuIndex, String expectedText) {
         // Given
@@ -86,6 +87,7 @@ class MainMenuFactoryTest {
         assertThat(java.util.Arrays.stream(terminal.getMenuComponents()).filter(javax.swing.JMenuItem.class::isInstance)
                 .map(javax.swing.JMenuItem.class::cast).map(javax.swing.JMenuItem::getText))
                 .contains("Reconnect", "Copy", "Selection", "Find and Capture", "Shell and Input", "Notify me", "Session Settings")
+                .doesNotContain("Session Inspector")
                 .noneMatch(text -> text.contains("Sudo") || text.contains("Notification Settings"));
         var connections = menuBar.getMenu(1);
         assertThat(connections.getItem(0).getText()).isEqualTo("Open Session");
@@ -123,7 +125,7 @@ class MainMenuFactoryTest {
                 action,
                 action,
                 action,
-                action,
+                action("Session Inspector"),
                 action,
                 action,
                 action,

@@ -14,6 +14,8 @@ import java.util.function.Supplier;
 /** The inspected and reviewed paste workflow, independent of terminal presentation. */
 @Slf4j
 final class ReviewedPaste {
+    private static final java.util.Set<String> EDITOR_REVIEWED_FINDINGS = java.util.Set.of(
+            "paste.multiline", "paste.trailing-newline");
     @FunctionalInterface
     interface Composer {
         boolean send(String text, boolean enter, Predicate<byte[]> writer);
@@ -50,7 +52,8 @@ final class ReviewedPaste {
         var candidate = original;
         String textToPaste = text;
         PasteInspectionAction action = PasteInspectionAction.PASTE_AS_IS;
-        if (original.decision().outcome() == TerminalPastePolicyOutcome.REVIEW) {
+        if (original.decision().outcome() == TerminalPastePolicyOutcome.REVIEW
+                && (allowEditorHandoff || !confirmedInEditor(original))) {
             var draft = reviewer.get().review(new TerminalPasteReviewRequest(text, original.inspection(), enter, allowEditorHandoff,
                     edited -> assess(applyAction(edited.text(), edited.action()))));
             if (!isCurrent.getAsBoolean()) return false;
@@ -73,6 +76,13 @@ final class ReviewedPaste {
         log.info("Terminal paste requested characters={} lines={} bracketed={} findings={}",
                 textToPaste.length(), lineCount(textToPaste), bracketed.getAsBoolean(), candidate.inspection().findings().size());
         return composer.send(textToPaste, enter, bytes -> isCurrent.getAsBoolean() && writer.test(bytes));
+    }
+
+    private static boolean confirmedInEditor(TerminalPasteReviewRequest.Candidate candidate) {
+        var findings = candidate.inspection().findings();
+        return candidate.decision().reason().equals("paste.findings.review") && !findings.isEmpty()
+                && findings.stream().allMatch(finding -> EDITOR_REVIEWED_FINDINGS.contains(finding.code()))
+                && EDITOR_REVIEWED_FINDINGS.containsAll(candidate.decision().findingCodes());
     }
 
     private TerminalPasteReviewRequest.Candidate assess(String text) {

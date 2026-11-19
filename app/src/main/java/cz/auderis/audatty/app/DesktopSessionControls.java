@@ -204,7 +204,8 @@ final class DesktopSessionControls {
                 new SessionTerminalView.Tool("Session Inspector", "Ctrl+Shift+I", WorkspaceIcon.INSPECT, available,
                         () -> desktop.showSessionDiagnostics(desktop.windowFor(session), session)),
                 new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
-                        () -> available.getAsBoolean() && session.coordinator().canHoldShell(), session.coordinator()::holdShell),
+                        () -> available.getAsBoolean() && session.coordinator().canHoldShell(), session.coordinator()::holdShell,
+                        null, session::shellTimeoutDiagnostic),
                 new SessionTerminalView.Tool("Notify me", "", WorkspaceIcon.NOTIFICATION,
                         () -> available.getAsBoolean() && canArmAttention(session), () -> toggleSessionAttention(session), watch::armed),
                 new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
@@ -363,17 +364,13 @@ final class DesktopSessionControls {
         if (!desktop.acceptsSessions()) return;
         for (var session : desktop.sessions().sessions()) {
             session.coordinator().attentionWatch().tick();
-            var warning = session.isRetiring() ? null : session.coordinator().shellTimeoutWarning();
+            var coordinator = session.coordinator();
+            var warning = session.isRetiring() ? null : coordinator.shellTimeoutWarning();
             boolean foreground = session.terminalPanel().isShowing() && session.terminalPanel().isFocusOwner();
             if (warning != null && session.timeoutWarning() == null && !foreground && !displayAsleep) {
                 sound.play(session.coordinator().shellTimeoutSettings().warningSound(), desktop.statusBar()::setStatusText);
             }
-            boolean alarmWasShown = warning != null && session.timeoutWarning() != null;
-            if (!session.isRetiring() && (alarmWasShown
-                    || session.coordinator().shellTimeoutSettings().hold()
-                    == cz.auderis.audatty.settings.ShellTimeoutSettings.Hold.ON_DISPLAY_SLEEP)) {
-                session.coordinator().runAutomaticShellHold(displayAsleep);
-            }
+            if (!session.isRetiring()) coordinator.runAutomaticShellHold(displayAsleep);
             boolean available = !session.isRetiring() && session.coordinator().canHoldShell();
             session.updateHoldAvailability(available);
             String message = session.coordinator().shellTimeoutDiagnostic();

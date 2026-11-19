@@ -3,11 +3,44 @@ package cz.auderis.audatty.app.session;
 import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.terminal.core.ShellTimeoutSignal;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import static cz.auderis.audatty.terminal.core.ShellTimeoutSignal.Kind.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ShellTimeoutTest {
+    @ParameterizedTest
+    @CsvSource({
+            "900, default, Bash reports a 900-second hold",
+            "86400, custom, The hold action differs"
+    })
+    void explainsWhyAnIncompatibleSnippetCannotHold(int seconds, String action, String reason) {
+        var state = new ShellTimeout();
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
+                86400, "default", false, false);
+        state.receive(new ShellTimeoutSignal(PROMPT, "-", "-", "bash", 1, 900, seconds, action), 0, policy);
+        assertThat(state.manualCandidate(1, policy)).isNull();
+        assertThat(state.candidate(895, policy, false)).isNull();
+        assertThat(state.directHoldMismatch(policy)).contains(reason, "replace the old block");
+        state.receive(new ShellTimeoutSignal(PROMPT, "-", "-", "bash", 2, 900, 86400, "default"), 901, policy);
+        assertThat(state.manualCandidate(902, policy)).isNotNull();
+        assertThat(state.directHoldMismatch(policy)).isEmpty();
+    }
+
+    @Test
+    void holdsInTheLastTenSecondsAndReportsAnUnrequestedHoldOnlyOnce() {
+        var state = new ShellTimeout();
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
+                900, "default", false, false);
+        state.receive(direct(PROMPT, 1), 0, policy);
+        assertThat(state.candidate(289, policy, false)).isNull();
+        assertThat(state.candidate(290, policy, false)).isNotNull();
+        assertThat(state.takeMissedDirectHold(299, policy, false)).isFalse();
+        assertThat(state.takeMissedDirectHold(300, policy, false)).isTrue();
+        assertThat(state.takeMissedDirectHold(301, policy, true)).isFalse();
+    }
+
     @Test
     void automaticHoldForAShortWarningWaitsForTheWarningWindow() {
         var state = new ShellTimeout();

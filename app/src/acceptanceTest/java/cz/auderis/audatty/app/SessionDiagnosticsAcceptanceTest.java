@@ -8,6 +8,7 @@ import cz.auderis.audatty.app.semantic.DefaultSessionSemanticModel;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionIdentity;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshProtocolDetails;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import cz.auderis.audatty.terminal.core.TerminalSemanticEvent;
@@ -19,6 +20,8 @@ import java.awt.KeyboardFocusManager;
 import java.net.UnknownHostException;
 import java.nio.file.Path;
 import java.util.Optional;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 
@@ -38,7 +41,8 @@ class SessionDiagnosticsAcceptanceTest {
             source.acceptTerminalEvent(TerminalSemanticEvent.currentDirectory(43,
                     "file://server.internal/home/operator", "server.internal", "/home/operator"));
             var chosen = new AtomicReference<SessionCurrentDirectory>();
-            var inspector = SessionInspector.create(null, "Gateway", source, Optional::empty, () -> {}, chosen::set,
+            var ssh = new SshProtocolDetails("SSH-2.0-OpenSSH", Map.of("Key exchange", "curve25519-sha256"), List.of("ext-info-s"));
+            var inspector = SessionInspector.create(null, "Gateway", source, () -> Optional.of(ssh), Optional::empty, () -> {}, chosen::set,
                     FixedWidthFonts.defaultFont(14));
             try {
                 var text = children(inspector).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
@@ -46,7 +50,8 @@ class SessionDiagnosticsAcceptanceTest {
                 assertThat(text).anySatisfy(summary -> assertThat(summary).contains("Shell observations", "/home/operator")
                         .doesNotContain("host mismatch", "unavailable for SFTP"));
                 assertThat(text).anySatisfy(diagnostic -> assertThat(diagnostic).contains("Announced host: server.internal",
-                        "SSH destination: 192.0.2.1", "Announced host differs from SSH destination: true"));
+                        "SSH destination: 192.0.2.1", "Announced host differs from SSH destination: true",
+                        "SSH-2.0-OpenSSH", "curve25519-sha256", "ext-info-s"));
                 var review = buttons(inspector).filter(button -> "Review SFTP Directory".equals(button.getText()))
                         .findFirst().orElseThrow();
                 assertThat(review.isEnabled()).isTrue();

@@ -13,7 +13,13 @@ class ShellTimeoutProtocolTest {
     @CsvSource(delimiter = '|', value = {
             "audatty-timeout;1;prompt;42;%7;shell-1;1;300;900;default|true",
             "audatty-timeout;1;ready;-;-;shell-1;1|true",
-            "audatty-timeout;2;ready;-;-;shell-1;1|false",
+            "audatty-timeout;2;prompt;-;-;shell-1;1;300;hold|true",
+            "audatty-timeout;2;prompt;-;-;shell-1;1;300;-|true",
+            "audatty-timeout;2;ready;-;-;shell-1;1|true",
+            "audatty-timeout;2;started;-;-;shell-1;1;999999999|true",
+            "audatty-timeout;2;started;-;-;shell-1;1;9223372036854775807|true",
+            "audatty-timeout;2;started;-;-;shell-1;1;9223372036854775808|false",
+            "audatty-timeout;2;started;-;-;shell-1;1;0|false",
             "audatty-timeout;1;ready;42;-;shell-1;1|false",
             "audatty-timeout;1;prompt;-;-;shell-1;1;-3;900;default|false",
             "audatty-timeout;1;prompt;-;-;shell-1;1;300;900;invalid name|false"

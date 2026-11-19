@@ -158,6 +158,8 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 ### UI Layout Settings
 
 Use View > Session Overview or Ctrl+Shift+O to preview open sessions.
+Use Tools > Diagnostics > Session Inspector for the active SSH server identification, negotiated algorithms, and advertised negotiation markers.
+In an SFTP remote pane, **Protocol…** shows the SFTP version and extension names reported by the last successful directory listing.
 Choose a session with the arrow keys and activate it with Enter.
 Escape closes the preview and returns to the previous workspace.
 The left toolbar includes the workspace, connection, and tree-editing commands.
@@ -623,30 +625,33 @@ Private key paths and startup command contents are hidden in the explanation.
 - If the bundled sound cannot be played, Audatty logs the failure and uses the system beep.
 - **Automatic hold** defaults to **Off**.
 - **On Display Sleep** requests a hold when the desktop reports the display is off and the shell has a known deadline.
-- **When Unattended** requests a hold in the final five seconds before expiry, unless the foreground terminal has accepted keyboard input since the warning began.
+- **When Unattended** requests a hold in the final ten seconds before expiry, within the configured warning window, unless the foreground terminal has accepted keyboard input since the warning began.
 - Changing focus or using the mouse leaves automatic protection armed.
-- The countdown alarm is green while an automatic hold is armed, red after keyboard acknowledgement, and amber when neither state applies.
+- The countdown alarm is green while an automatic hold is pending, red after keyboard acknowledgement, and amber when neither state applies.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
 - **Session → Shell and Input → Hold Shell** explicitly requests a hold at the primary Bash prompt.
+- To upgrade a legacy pinned snippet, review **Set Up Shell Timeout**, replace the old snippet in Bash startup, and reconnect.
 - When a hold starts, the Bash snippet prints the server's local date and time with its UTC offset.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.
 - Choose **Set Up Shell Timeout** in **Session → Shell and Input → Target Server Snippets**, then copy the reviewed snippet to your interactive Bash setup after your existing prompt hooks.
 - The snippet supports Bash 5.1 and later with prompt expansion enabled and uses Emacs Readline bindings for holds.
-- The default hold waits for Enter for a maximum of 900 seconds.
+- The built-in hold waits for Enter for the configured duration, which defaults to 900 seconds.
+- **Hold duration** accepts positive whole seconds up to the signed 64-bit range and shows the equivalent as `xD hh:mm:ss`.
 - In a direct Bash session, the built-in hold restores the draft and cursor when the hold ends.
 - Press Enter again if you want to run the restored draft.
 - Custom hold functions and tmux holds require an empty primary prompt.
-- Reinstall the **Set Up Shell Timeout** snippet and start a fresh Bash shell to enable draft restoration.
 - To use a custom response, define and review a named Bash function that accepts the configured duration in seconds.
-- Generate and install a fresh snippet after changing the function or hold duration, then start a new shell.
+- The current snippet uses the configured duration and function from each request.
+- Changing either setting applies to the next hold request.
+- A legacy local override at `$AUDATTY_DIR/snippets/bash/timeout.sh` must be updated or moved aside to use the current built-in snippet.
 - With tmux passthrough enabled, AudaTTY can show observed pane deadlines and displays the earliest by the alarm.
-- Reinstall the Shell Timeout snippet for the pause icon to follow individual held tmux panes.
 - To bulk-copy effective settings from a selected profile or group, use **Connections > Tags > Copy Shell Timeout to Tagged Profiles**.
 - **Protect tmux while disconnected** defaults to off.
 - Install **tmux Timeout Companion** from the same snippets menu, then use `audatty_tmux SESSION` from an SSH Bash session to attach to an existing tmux session.
 - The companion requires Python 3 and tmux 3.4 or later, and the target panes need the Bash Shell Timeout snippet.
+- Install the current tmux companion alongside the current Bash snippet when upgrading an older tmux setup.
 - Enable `allow-passthrough` in tmux for prompt reporting.
 - Each pane becomes eligible when AudaTTY observes its next prompt and the companion confirms the arm.
 - The companion can make one guarded hold near expiry after detach, computer sleep, or transport loss.

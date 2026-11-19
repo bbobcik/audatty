@@ -18,7 +18,9 @@ STATE = Path.home() / ".audatty-tmux-timeout"
 PANE = re.compile(r"%[0-9]{1,10}")
 SESSION = re.compile(r"\$[0-9]+")
 PROMPT = re.compile(r"([a-zA-Z0-9_-]{1,64}):([0-9]{1,10}):(-|[0-9]{1,10}):"
-                    r"([0-9]{1,5}):([a-zA-Z_][a-zA-Z0-9_]{0,63}):([0-9]{10,12})")
+                    r"([0-9]{1,5}|v2):([a-zA-Z_][a-zA-Z0-9_]{0,63}):([0-9]{10,12})")
+DURATION = re.compile(r"[1-9][0-9]{0,18}")
+ACTION = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,63}")
 LEASE_NAME = re.compile(r"[0-9a-f]{32}\.lease")
 GENERATION = re.compile(r"[0-9a-f]{32}")
 PROBE = "1b 5b 39 38 33 7e"
@@ -147,11 +149,13 @@ def lease_current(lease, token):
         return False
 
 
-def handshake(owner, pane, value, detached, lease=None, token=None):
+def handshake(owner, pane, value, detached, lease=None, token=None, parameters=None):
     _, fields = pane_state(owner, pane)
+    duration, action = parameters or fields[3:5]
+    check_policy(fields, duration, action)
     nonce = secrets.token_hex(12)
     limit = int((time.time() + 1.4) * 1_000_000)
-    request = request_marker(owner, fields, nonce, "detached", limit)
+    request = request_marker(owner, fields, nonce, "detached", limit, duration, action)
     mark = lambda word: nonce + ":" + word
     with guard():
         if not lease_current(lease, token):
@@ -184,18 +188,21 @@ def handshake(owner, pane, value, detached, lease=None, token=None):
     return "unavailable"
 
 
-def request_marker(owner, fields, nonce, mode, expires):
-    return ":".join([fields[0], fields[1], nonce, mode, str(owner["pid"]), str(expires)])
+def request_marker(owner, fields, nonce, mode, expires, duration, action):
+    marker = [fields[0], fields[1], nonce, mode, str(owner["pid"]), str(expires)]
+    if fields[3] == "v2":
+        marker.extend((duration, action))
+    return ":".join(marker)
 
 
 def ready_path():
     return STATE / (connection_key() + ".ready")
 
 
-def prepare(owner, pane, value, fields):
+def prepare(owner, pane, value, fields, duration, action):
     nonce = secrets.token_hex(12)
     expires = time.time() + 0.5
-    request = request_marker(owner, fields, nonce, "client", int(expires * 1_000_000))
+    request = request_marker(owner, fields, nonce, "client", int(expires * 1_000_000), duration, action)
     if not conditional_keys(owner, pane, value, request, PROBE, False):
         return "client_present"
     while time.time() < expires:
@@ -240,7 +247,12 @@ def lease_path(owner, pane, value):
 
 
 def check_policy(fields, duration, action):
-    if fields[3:5] != (duration, action):
+    if not DURATION.fullmatch(duration) or int(duration) > 9_223_372_036_854_775_807 or not ACTION.fullmatch(action):
+        raise Declined("unavailable")
+    if fields[3] == "v2":
+        if fields[4] != "hold":
+            raise Declined("prompt_changed")
+    elif fields[3:5] != (duration, action):
         raise Declined("prompt_changed")
 
 
@@ -281,7 +293,7 @@ def arm(owner, generation, server, pane, shell, serial, estimate, duration, acti
         if live >= 32:
             raise Declined("unavailable")
         store(lease, {"connection": key, "owner": owner, "pane": pane, "value": value, "deadline": deadline,
-                      "token": token, "session": session, "generation": generation})
+                      "token": token, "session": session, "generation": generation, "parameters": [duration, action]})
         try:
             subprocess.Popen([sys.executable, __file__, "expire", lease.name, token], start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -307,7 +319,8 @@ def expire(name, token):
             with guard(".handshake"):
                 if not lease_current(path, token):
                     return
-                status = handshake(lease["owner"], lease["pane"], lease["value"], True, path, token)
+                status = handshake(lease["owner"], lease["pane"], lease["value"], True, path, token,
+                                   lease.get("parameters"))
             if status != "client_present":
                 break
             time.sleep(0.15)
@@ -364,11 +377,11 @@ def rpc(operation, *arguments):
         if fields[:2] != (shell, serial):
             raise Declined("prompt_changed")
         check_policy(fields, duration, action)
-        return prepare(dict(owner, session=session), candidate, value, fields)
+        return prepare(dict(owner, session=session), candidate, value, fields, duration, action)
     if operation == "prepare_active":
         value, fields = pane_state(owner, pane)
         check_policy(fields, *arguments)
-        return prepare(dict(owner, session=session, active=pane), pane, value, fields)
+        return prepare(dict(owner, session=session, active=pane), pane, value, fields, *arguments)
     raise Declined("unavailable")
 
 

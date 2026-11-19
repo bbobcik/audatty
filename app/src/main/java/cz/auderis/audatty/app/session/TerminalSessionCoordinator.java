@@ -19,6 +19,7 @@ import cz.auderis.audatty.ssh.SshAntiIdlePolicy;
 import cz.auderis.audatty.ssh.SshAuthentication;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import cz.auderis.audatty.ssh.SshConnectionState;
+import cz.auderis.audatty.ssh.SshProtocolDetails;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.ssh.SshShellSessionConnector;
 import cz.auderis.audatty.ssh.SshShellSessionEvent;
@@ -33,6 +34,7 @@ import javax.swing.SwingUtilities;
 import java.io.IOException;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionStage;
@@ -205,6 +207,15 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     public void holdShell() { timeoutController.holdShell(); }
     public String shellTimeoutDiagnostic() { return timeoutController.shellTimeoutDiagnostic(); }
     public long armedTmuxPanes() { return timeoutController.armedTmuxPanes(); }
+
+    public Optional<SshProtocolDetails> sshProtocolDetails() {
+        var attempt = currentAttempt;
+        if (attempt == null || attempt.terminalSignalled() || currentState != SshConnectionState.CONNECTED) {
+            return Optional.empty();
+        }
+        var handle = attempt.handle;
+        return handle == null ? Optional.empty() : handle.protocolDetails();
+    }
 
     private String timeoutSessionId() {
         return semanticModel.snapshot().identity().map(SessionIdentity::sessionId).orElse("");
@@ -554,7 +565,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt == null) {
             return CompletableFuture.completedFuture(false);
         }
-        timeoutController.retireTimeoutProtection(attempt);
+        timeoutController.retireTimeoutProtection(attempt, false);
         currentAttempt = null;
         communication.reset();
         stopAntiIdle();
@@ -840,7 +851,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             return;
         }
         commands.disconnected();
-        timeoutController.retireTimeoutProtection(attempt);
+        timeoutController.retireTimeoutProtection(attempt, true);
         currentAttempt = null;
         attempt.timeoutProtection.forgetTmux();
         communication.reset();

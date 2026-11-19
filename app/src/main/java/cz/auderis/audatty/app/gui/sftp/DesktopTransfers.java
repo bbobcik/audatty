@@ -151,16 +151,16 @@ public final class DesktopTransfers {
                                 && binding.account().equals(parameters.username())).isPresent())
                 .ifPresent(parameters -> {
                     var latest = reviewableSftpDirectory(session, parameters, permitted);
-                    var target = sftpTarget(frame, session).orElseThrow();
+                    var target = sftpTarget(session).orElseThrow();
                     sftpDialog(session.coordinator()::recordSftpTransferActivity)
                             .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
                                     () -> reviewableSftpDirectory(session, parameters, permitted), target,
                                     () -> desktop.sessions().sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
-                                            .flatMap(candidate -> sftpTarget(frame, candidate).stream()).toList());
+                                            .flatMap(candidate -> sftpTarget(candidate).stream()).toList());
                 });
     }
 
-    private Optional<SftpSessionTarget> sftpTarget(Window frame, ActiveSessionNode session) {
+    private Optional<SftpSessionTarget> sftpTarget(ActiveSessionNode session) {
         if (sessionSftpBlocker(session).isPresent()) return Optional.empty();
         var server = desktop.serverFor(session).orElseThrow();
         var profile = server.profile();
@@ -171,7 +171,7 @@ public final class DesktopTransfers {
         BooleanSupplier current = () -> attempt.getAsBoolean() && desktop.acceptsSessions() && server.profile() == profile
                 && sessionSftpBlocker(session).isEmpty();
         return Optional.of(new SftpSessionTarget(session.id(), session.targetLabel(), current, owner ->
-                desktop.parameters(frame, server, current)
+                desktop.parameters(owner, server, current)
                         .filter(parameters -> current.getAsBoolean()
                                 && session.coordinator().executionContext().binding().filter(binding ->
                                         binding.host().equalsIgnoreCase(parameters.host()) && binding.port() == parameters.port()

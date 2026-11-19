@@ -7,7 +7,7 @@ import cz.auderis.audatty.settings.SessionAttentionSettings.SoundMode;
 
 /** Profile policy for the shell's primary-prompt timeout. */
 public record ShellTimeoutSettings(Source source, int fixedSeconds, int warningSeconds, Hold hold,
-                                   int holdSeconds, String action, SoundCue warningSound,
+                                   long holdSeconds, String action, SoundCue warningSound,
                                    boolean protectDetachedTmux) {
     public enum Source { FROM_SHELL, FIXED }
 
@@ -27,16 +27,17 @@ public record ShellTimeoutSettings(Source source, int fixedSeconds, int warningS
         if (fixedSeconds < 0 || fixedSeconds > MAX_SECONDS || source == Source.FIXED && fixedSeconds == 0) {
             throw new IllegalArgumentException("Enter a fixed timeout from 1 to 86400 seconds.");
         }
-        if (warningSeconds < 1 || warningSeconds > MAX_SECONDS || holdSeconds < 1 || holdSeconds > MAX_SECONDS) {
-            throw new IllegalArgumentException("Enter warning and hold durations from 1 to 86400 seconds.");
+        if (warningSeconds < 1 || warningSeconds > MAX_SECONDS) {
+            throw new IllegalArgumentException("Enter a warning duration from 1 to 86400 seconds.");
         }
+        if (holdSeconds < 1) throw new IllegalArgumentException("Enter a positive hold duration in whole seconds.");
         if (!action.matches("[a-zA-Z_][a-zA-Z0-9_]{0,63}")) {
             throw new IllegalArgumentException("Enter a shell function name containing letters, digits or underscores.");
         }
     }
 
     public ShellTimeoutSettings(Source source, int fixedSeconds, int warningSeconds, Hold hold,
-                                 int holdSeconds, String action, boolean backgroundSound, boolean protectDetachedTmux) {
+                                 long holdSeconds, String action, boolean backgroundSound, boolean protectDetachedTmux) {
         this(source, fixedSeconds, warningSeconds, hold, holdSeconds, action,
                 backgroundSound ? SoundCue.DEFAULT : SoundCue.NONE, protectDetachedTmux);
     }
@@ -44,7 +45,7 @@ public record ShellTimeoutSettings(Source source, int fixedSeconds, int warningS
     @JsonCreator
     private static ShellTimeoutSettings read(@JsonProperty("source") Source source, @JsonProperty("fixedSeconds") int fixedSeconds,
             @JsonProperty("warningSeconds") int warningSeconds, @JsonProperty("hold") Hold hold,
-            @JsonProperty("holdSeconds") int holdSeconds, @JsonProperty("action") String action,
+            @JsonProperty("holdSeconds") long holdSeconds, @JsonProperty("action") String action,
             @JsonProperty("warningSound") SoundCue warningSound, @JsonProperty("backgroundSound") boolean legacySound,
             @JsonProperty("protectDetachedTmux") boolean protectDetachedTmux) {
         return new ShellTimeoutSettings(source, fixedSeconds, warningSeconds, hold, holdSeconds, action,

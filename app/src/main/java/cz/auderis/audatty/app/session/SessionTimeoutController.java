@@ -58,7 +58,9 @@ final class SessionTimeoutController {
     }
 
     void runAutomaticShellHold(boolean displaySleep) {
-        if (canRequestShellHold()) currentProtection().automaticHold(displaySleep);
+        var protection = currentProtection();
+        if (protection != null) protection.reportMissedHold(false);
+        if (canRequestShellHold()) protection.automaticHold(displaySleep);
     }
 
     boolean canHoldShell() {
@@ -111,8 +113,8 @@ final class SessionTimeoutController {
         }
     }
 
-    void retireTimeoutProtection(SessionConnectionAttempt attempt) {
-        attempt.timeoutProtection.connectionClosed();
+    void retireTimeoutProtection(SessionConnectionAttempt attempt, boolean unexpected) {
+        attempt.timeoutProtection.connectionClosed(unexpected);
         retiredTimeoutDiagnostic = attempt.timeoutProtection.diagnostic();
     }
 

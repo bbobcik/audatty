@@ -168,7 +168,7 @@ public final class ServerSnippets {
             case "shell-integration" -> fish ? Map.of()
                     : Map.of("DIRECTORY_HOOK", assets.get("integration-cwd.sh").indent(4).stripTrailing());
             case "shell-timeout" -> Map.of("ACTION", SnippetShell.BASH.quote(timeout.action()),
-                    "HOLD_SECONDS", Integer.toString(timeout.holdSeconds()));
+                    "HOLD_SECONDS", Long.toString(timeout.holdSeconds()));
             case "tmux-timeout" -> Map.of("COMPANION", assets.get("tmux-timeout.py").stripTrailing());
             case "sudo-askpass" -> Map.of("SUDO_BODY", fish ? SnippetShell.FISH.quote(assets.get("sudo-body.sh"))
                     : assets.get("sudo-body.sh").stripTrailing());

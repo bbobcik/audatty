@@ -629,7 +629,7 @@ public final class TerminalPanel extends JComponent {
         return emitPasteText(text, enter, true, permitted, allowedText, writer);
     }
 
-    /** Inspects a draft already in an editor and keeps any paste review within that workflow. */
+    /** Inspects a submitted snippet. The editor confirms ordinary line breaks, while other findings follow paste policy. */
     public boolean emitInspectedEditorText(String text, boolean enter, BooleanSupplier permitted,
                                            java.util.function.Predicate<byte[]> writer) {
         return emitPasteText(text, enter, false, permitted, ignored -> true, writer);

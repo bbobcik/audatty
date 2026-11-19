@@ -80,11 +80,27 @@ class TerminalPanelTest {
             return java.util.Optional.of(new TerminalPasteReviewRequest.Draft(PasteInspectionAction.PASTE_AS_IS, request.text()));
         });
 
-        String draft = "echo one\necho two";
+        String draft = "echo one\necho \u001b[31mtwo";
         boolean sent = panel.emitInspectedEditorText(draft, true, current::get,
                 bytes -> writes.add(new String(bytes, StandardCharsets.UTF_8)));
         assertThat(sent).isEqualTo(remainsCurrent);
         assertThat(writes).containsExactlyElementsOf(remainsCurrent ? List.of(draft + "\r") : List.of());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void reviewedSnippetUsesTheEditorAsConfirmationForLineBreaks(boolean allowMultiline) {
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 4), 10));
+        if (!allowMultiline) {
+            panel.setPastePolicyEvaluator(context ->
+                    TerminalPastePolicyDecision.deny("paste.multiline.rejected", List.of("paste.multiline")));
+        }
+        panel.setEditablePasteReviewer(request -> { throw new AssertionError("Repeated paste review"); });
+        var writes = new ArrayList<String>();
+        String text = "echo one\necho two\n";
+        assertThat(panel.emitInspectedEditorText(text, false, () -> true,
+                bytes -> writes.add(new String(bytes, StandardCharsets.UTF_8)))).isEqualTo(allowMultiline);
+        assertThat(writes).containsExactlyElementsOf(allowMultiline ? List.of(text) : List.of());
     }
 
     @Test

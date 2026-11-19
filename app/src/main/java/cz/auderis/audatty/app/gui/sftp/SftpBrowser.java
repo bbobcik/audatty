@@ -29,6 +29,8 @@ final class SftpBrowser {
     final JButton up = new JButton("Up");
     final JButton open = new JButton("Open directory");
     final JButton terminalDirectory = new JButton("Review Terminal Directory");
+    final JButton protocol = new JButton("Protocol…");
+    private Optional<SftpTransferService.ProtocolDetails> protocolDetails = Optional.empty();
     private final JDialog owner;
     private String identity;
     private SftpEndpoint endpoint;
@@ -58,6 +60,7 @@ final class SftpBrowser {
         this.guard = guard;
         this.directory = directory;
         this.path.setText(path);
+        protocol.addActionListener(ignored -> showProtocolDetails());
         invalidateOnEdit(this.path, () -> {
             pane.invalidate();
             status.setText("Press Enter or Refresh to load this directory.");
@@ -96,6 +99,7 @@ final class SftpBrowser {
                   Supplier<Consumer<SftpTransferActivity>> journal) {
         identity = label;
         endpoint = next;
+        protocolDetails = Optional.empty();
         guard = live;
         directory = observed;
         this.activity = activity;
@@ -140,6 +144,8 @@ final class SftpBrowser {
         open.setEnabled(current().isPresent() && selection.size() == 1 && selection.getFirst().directory());
         terminalDirectory.setVisible(endpoint instanceof SftpEndpoint.Remote);
         terminalDirectory.setEnabled(available && directory.get().isPresent());
+        protocol.setVisible(endpoint instanceof SftpEndpoint.Remote);
+        protocol.setEnabled(available && protocolDetails.isPresent());
     }
 
     void navigate(String destination) {
@@ -150,6 +156,7 @@ final class SftpBrowser {
     void load() {
         if (!isAvailable()) return;
         long generation = pane.invalidate();
+        protocolDetails = Optional.empty();
         var requested = new SftpLocation(endpoint, path.getText());
         status.setText("Loading directory…");
         updateActions.run();
@@ -159,6 +166,7 @@ final class SftpBrowser {
                 var listing = transferService.listDirectory(requested);
                 SwingUtilities.invokeLater(() -> {
                     if (isAvailable() && pane.complete(generation, listing.directory(), listing.entries())) {
+                        protocolDetails = listing.protocolDetails();
                         status.setText("Loaded " + listing.entries().size() + " entries");
                         updateActions.run();
                     }
@@ -171,6 +179,19 @@ final class SftpBrowser {
                     }
                 });
             }
+        });
+    }
+
+    private void showProtocolDetails() {
+        if (!isAvailable()) return;
+        protocolDetails.ifPresent(details -> {
+            var extensions = details.advertisedExtensions();
+            var text = new JTextArea("SFTP version " + details.version() + "\n\n"
+                    + (extensions.isEmpty() ? "No extensions advertised."
+                    : "Advertised extensions\n" + String.join("\n", extensions)), 12, 48);
+            text.setEditable(false);
+            ResizableOptionPane.showMessageDialog(owner, new JScrollPane(text),
+                    "SFTP Protocol", JOptionPane.INFORMATION_MESSAGE);
         });
     }
 

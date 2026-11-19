@@ -298,6 +298,11 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         }
 
         @Override
+        public Optional<SshProtocolDetails> protocolDetails() {
+            return closed.get() ? Optional.empty() : Optional.of(SshProtocolDetails.from(transport.session()));
+        }
+
+        @Override
         public SshTmuxTimeout.Response tmuxTimeout(SshTmuxTimeout.Request request) throws IOException {
             if (closed.get() || transport.binding() == null) return SshTmuxTimeout.Response.unavailable();
             var exec = transport.session().createExecChannel(request.command());

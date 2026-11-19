@@ -20,6 +20,7 @@ import java.awt.FlowLayout;
 import java.util.List;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Keeps the session identity and input status adjacent to its terminal. */
 public final class SessionTerminalView extends JPanel {
@@ -48,9 +49,18 @@ public final class SessionTerminalView extends JPanel {
     private boolean showTools = true;
 
     public record Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke,
-                       BooleanSupplier selected) {
+                       BooleanSupplier selected, Supplier<String> disabledHint) {
         public Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke) {
-            this(name, shortcut, icon, enabled, invoke, null);
+            this(name, shortcut, icon, enabled, invoke, null, null);
+        }
+
+        public Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke,
+                    BooleanSupplier selected) {
+            this(name, shortcut, icon, enabled, invoke, selected, null);
+        }
+
+        String hint() {
+            return shortcut.isEmpty() ? name : name + " (" + shortcut + ")";
         }
     }
 
@@ -100,8 +110,7 @@ public final class SessionTerminalView extends JPanel {
         for (var command : commands) {
             AbstractButton button = command.selected() == null ? new JButton(command.icon())
                     : new javax.swing.JToggleButton(command.icon());
-            String hint = command.shortcut().isEmpty() ? command.name() : command.name() + " (" + command.shortcut() + ")";
-            configureToolbarButton(button, command.name(), hint);
+            configureToolbarButton(button, command.name(), command.hint());
             button.addActionListener(event -> {
                 if (command.enabled().getAsBoolean()) {
                     terminal.requestFocusInWindow();
@@ -121,6 +130,10 @@ public final class SessionTerminalView extends JPanel {
             AbstractButton button = (AbstractButton) tools.getComponent(index);
             button.setEnabled(command.enabled().getAsBoolean());
             if (command.selected() != null) button.setSelected(command.selected().getAsBoolean());
+            if (command.disabledHint() != null) {
+                String reason = button.isEnabled() ? "" : command.disabledHint().get();
+                button.setToolTipText(reason.isBlank() ? command.hint() : reason);
+            }
         }
     }
 

@@ -205,6 +205,7 @@ final class DesktopOperatorTools {
     void showSessionDiagnostics(Window frame, ActiveSessionNode session) {
         showSessionDialog(session,
                 SessionInspector.create(frame, session.targetLabel(), session.coordinator().semanticStateSource(),
+                        session.coordinator()::sshProtocolDetails,
                         () -> desktop.transfers().sessionSftpBlocker(session),
                         () -> desktop.transfers().openInspectorSftp(frame, session, null),
                         directory -> desktop.transfers().openInspectorSftp(frame, session, directory), desktop.fixedWidthFont()));

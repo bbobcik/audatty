@@ -138,7 +138,9 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
                 entries.add(MinaSftpFileEntry.from(name, childPath(directory, name), entry.getAttributes(), connected.binding().account()));
             }
             entries.sort(SftpFileEntry.DIRECTORY_ORDER);
-            return new DirectoryListing(new SftpLocation(requested.endpoint(), directory), entries);
+            var details = new ProtocolDetails(connected.channel().getVersion(),
+                    new ArrayList<>(connected.channel().getServerExtensions().keySet()));
+            return new DirectoryListing(new SftpLocation(requested.endpoint(), directory), entries, java.util.Optional.of(details));
         }
     }
 

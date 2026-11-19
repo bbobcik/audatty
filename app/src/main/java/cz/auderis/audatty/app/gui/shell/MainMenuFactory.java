@@ -100,7 +100,7 @@ public final class MainMenuFactory {
         input.add(new JCheckBoxMenuItem(actions.specialKeyMode()));
         session.add(input);
         session.addSeparator();
-        addItems(session, actions.sftp(), actions.sessionDiagnostics());
+        addItems(session, actions.sftp());
         session.add(new JCheckBoxMenuItem(sessionActions.notifyMe()));
         addItems(session, sessionActions.settings());
 
@@ -132,7 +132,8 @@ public final class MainMenuFactory {
         var tools = menu("Tools", tunnelAction);
         tools.setMnemonic(KeyEvent.VK_T);
         tools.add(menu("Probes", probesAction, canaryProbesAction));
-        var diagnostics = menu("Diagnostics", diagnosticsAction, liveCommunicationAction, sessionActions.tunnelOverview());
+        var diagnostics = menu("Diagnostics", actions.sessionDiagnostics(), diagnosticsAction, liveCommunicationAction,
+                sessionActions.tunnelOverview());
         diagnostics.addSeparator();
         addItems(diagnostics, incidentEvidenceAction);
         tools.add(diagnostics);

@@ -46,7 +46,7 @@ public final class SshTmuxTimeout {
         }
     }
 
-    public static Request arm(String generation, Prompt prompt, int fixedSeconds, int holdSeconds, String action) {
+    public static Request arm(String generation, Prompt prompt, int fixedSeconds, long holdSeconds, String action) {
         if (fixedSeconds < 0 || fixedSeconds > 86_400) throw new IllegalArgumentException("Invalid timeout");
         return new Request("arm " + generation(generation) + " " + prompt.server() + " " + prompt.pane() + " " + prompt.shell() + " "
                 + prompt.serial() + " " + fixedSeconds + " " + actionArguments(holdSeconds, action));
@@ -68,12 +68,12 @@ public final class SshTmuxTimeout {
         return value;
     }
 
-    public static Request hold(Prompt prompt, int seconds, String action) {
+    public static Request hold(Prompt prompt, long seconds, String action) {
         return new Request("prepare " + prompt.server() + " " + prompt.pane() + " " + prompt.shell() + " "
                 + prompt.serial() + " " + actionArguments(seconds, action));
     }
 
-    public static Request holdActive(int seconds, String action) {
+    public static Request holdActive(long seconds, String action) {
         return new Request("prepare_active " + actionArguments(seconds, action));
     }
 
@@ -82,8 +82,8 @@ public final class SshTmuxTimeout {
         return new Request("commit " + nonce);
     }
 
-    private static String actionArguments(int seconds, String action) {
-        if (seconds < 1 || seconds > 86_400 || !ACTION.matcher(action).matches()) {
+    private static String actionArguments(long seconds, String action) {
+        if (seconds < 1 || !ACTION.matcher(action).matches()) {
             throw new IllegalArgumentException("Invalid tmux hold settings");
         }
         return seconds + " " + action;

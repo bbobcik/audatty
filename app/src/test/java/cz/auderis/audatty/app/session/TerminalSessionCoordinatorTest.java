@@ -223,7 +223,7 @@ class TerminalSessionCoordinatorTest {
             assertThat(barrier.await(5, TimeUnit.SECONDS)).isTrue();
             assertThat(calls).hasValue(2);
         } finally {
-            SwingUtilities.invokeAndWait(owner::connectionClosed);
+            SwingUtilities.invokeAndWait(() -> owner.connectionClosed(false));
             attempt.stop();
             control.close();
         }
@@ -440,7 +440,53 @@ class TerminalSessionCoordinatorTest {
     }
 
     private static void timeoutReport(TerminalPanel panel, String payload) {
-        panel.acceptOutput(("\u001b]8247;audatty-timeout;1;" + payload + "\u0007").getBytes(StandardCharsets.US_ASCII));
+        timeoutReport(panel, 1, payload);
+    }
+
+    private static void timeoutReport(TerminalPanel panel, int version, String payload) {
+        panel.acceptOutput(("\u001b]8247;audatty-timeout;" + version + ";" + payload + "\u0007").getBytes(StandardCharsets.US_ASCII));
+    }
+
+    @ParameterizedTest
+    @ValueSource(longs = {999_999_999, Long.MAX_VALUE})
+    void sendsTheCurrentHoldParametersAfterAVersionTwoReady(long duration) throws Exception {
+        var connector = new FakeConnector();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> {
+                timeoutReport(panel, 2, "prompt;-;-;bash;1;900;hold");
+                coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(null, 0, 120, null,
+                        duration, "site_hold", false, false));
+                assertThat(coordinator.canHoldShell()).isTrue();
+                coordinator.holdShell();
+                timeoutReport(panel, 1, "ready;-;-;bash;1");
+                timeoutReport(panel, 2, "ready;-;-;bash;1");
+            });
+            assertThat(coordinator.awaitInputWritten(Duration.ofSeconds(1))).isTrue();
+            var writes = connector.session.writes.stream().map(bytes -> new String(bytes, StandardCharsets.US_ASCII)).toList();
+            assertThat(writes).hasSize(2);
+            assertThat(writes.getFirst()).isEqualTo("\u001b[983~");
+            String dispatch = writes.getLast();
+            var parts = java.util.regex.Pattern.compile("\u001b\\[(99[01][0-9])~").matcher(dispatch);
+            var hex = new StringBuilder();
+            int frameEnd = 0;
+            while (parts.find()) {
+                assertThat(parts.start()).isEqualTo(frameEnd);
+                hex.append(Character.forDigit(Integer.parseInt(parts.group(1)) - 9900, 16));
+                frameEnd = parts.end();
+            }
+            assertThat(dispatch.substring(frameEnd)).isEqualTo("\u001b[984~");
+            assertThat(new String(java.util.HexFormat.of().parseHex(hex), StandardCharsets.US_ASCII))
+                    .isEqualTo(duration + ":site_hold");
+            SwingUtilities.invokeAndWait(() -> {
+                timeoutReport(panel, 2, "started;-;-;bash;1;6");
+                assertThat(coordinator.shellHeld()).isFalse();
+                timeoutReport(panel, 2, "started;-;-;bash;1;" + duration);
+                assertThat(coordinator.shellHeld()).isTrue();
+            });
+        }
     }
 
     @Test

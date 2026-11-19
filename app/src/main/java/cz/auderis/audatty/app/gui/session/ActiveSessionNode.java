@@ -184,7 +184,10 @@ public final class ActiveSessionNode {
                     warning == null ? null : ShellTimeoutIndicator.icon(warning));
         }
         boolean diagnosticChanged = !message.equals(shellTimeoutDiagnostic);
-        if (changed || holdChanged || diagnosticChanged) shellTimeoutDiagnostic = message;
+        if (diagnosticChanged) {
+            shellTimeoutDiagnostic = message;
+            view.refreshTools();
+        }
         return new TimeoutChanges(changed, holdChanged, protectionChanged, diagnosticChanged);
     }
 }

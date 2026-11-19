@@ -10,6 +10,7 @@ import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.semantic.SessionSemanticSnapshot;
 import cz.auderis.audatty.app.semantic.SessionSemanticStateSource;
+import cz.auderis.audatty.ssh.SshProtocolDetails;
 import net.miginfocom.swing.MigLayout;
 
 import cz.auderis.corusco.swing.command.SwingActionAdapter;
@@ -34,7 +35,7 @@ public final class SessionInspector {
     private SessionInspector() {}
 
     public static JDialog create(Window owner, String target, SessionSemanticStateSource source,
-                          Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
+                          Supplier<Optional<SshProtocolDetails>> sshProtocol, Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
                           Consumer<SessionCurrentDirectory> openSuggested, Font font) {
         var dialog = new JDialog(owner, "Session Inspector");
         var summary = new JTextArea(8, 60);
@@ -67,7 +68,8 @@ public final class SessionInspector {
                     + (connected ? "" : "  (last target)") + "\n\nShell observations\n  Working directory  "
                     + cwd + "\n  Last exit status   " + outcome + outcomeSource;
             replaceIfChanged(summary, text, sized);
-            replaceIfChanged(diagnostics, new SessionSemanticDiagnosticsFormatter().format(snapshot), sized);
+            String protocol = sshProtocol.get().map(SessionInspector::protocolText).orElse("");
+            replaceIfChanged(diagnostics, protocol + new SessionSemanticDiagnosticsFormatter().format(snapshot), sized);
             var blocker = sftpBlocker.get();
             manualCommand.setEnabled(blocker.isEmpty());
             reviewCommand.setEnabled(blocker.isEmpty() && SftpInitialDirectory.suggested(snapshot, Clock.systemUTC().instant()).isPresent());
@@ -88,6 +90,18 @@ public final class SessionInspector {
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
         return dialog;
+    }
+
+    private static String protocolText(SshProtocolDetails details) {
+        var text = new StringBuilder("SSH protocol\n");
+        if (!details.serverIdentification().isEmpty()) {
+            text.append("  Server  ").append(details.serverIdentification()).append('\n');
+        }
+        details.algorithms().forEach((label, value) -> text.append("  ").append(label).append("  ").append(value).append('\n'));
+        if (!details.advertisedMarkers().isEmpty()) {
+            text.append("  Advertised negotiation markers  ").append(String.join(", ", details.advertisedMarkers())).append('\n');
+        }
+        return text.append('\n').toString();
     }
 
     private static String safe(String text) {

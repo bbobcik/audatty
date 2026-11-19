@@ -120,7 +120,7 @@ final class SftpCopyWorkflow {
         if (request.destinationAvailable().getAsBoolean()) destinationJournal.accept(destination);
     }
 
-    private static boolean onEdt(BooleanSupplier condition) {
+    static boolean onEdt(BooleanSupplier condition) {
         if (SwingUtilities.isEventDispatchThread()) return condition.getAsBoolean();
         var allowed = new AtomicBoolean();
         try { SwingUtilities.invokeAndWait(() -> allowed.set(condition.getAsBoolean())); }
