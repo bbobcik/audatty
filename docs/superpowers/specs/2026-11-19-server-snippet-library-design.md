@@ -32,26 +32,27 @@ Package an explicit built-in resource index keyed by ID and shell so discovery w
 The index locates sources and the headers supply display metadata.
 
 The bundled library and local library use the same versioned header syntax.
-Read one header at the top of each UTF-8 source file, following an optional shebang.
-The two marker lines bound the header so ordinary script comments retain their meaning.
+Read one contiguous block of `#~# ` metadata comments at the top of each UTF-8 source file, following an optional shebang.
+The first metadata line, `#~# audatty-snippet: <id>`, identifies the snippet.
+The first line without the `#~# ` prefix starts the script body.
 The picker displays the name and description as plain text.
 
 ```bash
-# audatty-snippet: 1
-# id: shell-setup
-# name: Set session label
-# description: Print the label you enter for this shell.
-# template-type: variables
-# variable LABEL: Session label
-# end-audatty-snippet
+#~# audatty-snippet: shell-setup
+#~# name: Set session label
+#~# description: Print the label you enter for this shell.
+#~# template-type: variables
+#~# variable LABEL: Session label
 printf 'Session label: %s\n' @@LABEL@@
 ```
 
-`id`, `name`, and `description` are required once each with nonblank values, and `template-type` defaults to `none` when omitted.
+Require one nonblank ID in the first line and one nonblank `name` and `description` each.
+`version` defaults to `1` and `template-type` defaults to `none`.
 Only the `variables` type accepts repeated `variable` declarations with distinct names.
 An unknown header version, unknown field, or repeated single-value field gives a metadata error.
 Normalize line endings for parsing and rendering while preserving the script body, its ordinary comments, and any shebang.
-The metadata comment block is for the picker and is omitted from the rendered body.
+Strip the leading metadata block before displaying or sending the rendered script through the Command Editor.
+Raw source copies retain the header for editing, and any `#~# ` lines inside the script body are preserved.
 
 ## Lookup, diagnostics, and export
 
@@ -120,6 +121,8 @@ Derive source paths from the validated shell and ID, and derive helper paths fro
   Check public-key quoting, the timeout policy values, helper expansion, and the Bash-only timeout choices.
 - Verify discovery and metadata errors, a local override and deletion back to built-in, isolation across shell variants, and malformed override diagnostics.
   Cover Unicode text, Windows line endings, links outside the profile root, duplicate fields, and invalid or unknown values.
+  Verify the leading `#~# ` block is absent when showing the script in the Command Editor and retained in a raw export.
+  Check that an optional shebang, ordinary comments, and lookalike lines in the body survive rendering.
 - Check `none` with literal markers and exercise quoted `variables` values in Bash, Zsh, and fish using a local shell fixture.
   Include characters that would otherwise change shell syntax and values that resemble another placeholder.
 - Verify export with existing overrides, existing assets, an interrupted copy, a destination created concurrently, and a refresh after export.
