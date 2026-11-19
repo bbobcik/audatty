@@ -2,7 +2,6 @@ package cz.auderis.audatty.app.gui.editor;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableFileChooser;
 import cz.auderis.audatty.app.snippets.*;
-import cz.auderis.audatty.ssh.SshEnrollmentKey;
 import cz.auderis.audatty.terminal.core.SnippetInstallSignal;
 import javax.swing.*;
 import javax.swing.table.AbstractTableModel;
@@ -206,23 +205,9 @@ public final class SnippetInstallWizard {
         try { captured = context.capture(); } catch (SnippetFailure failure) { show(failure); return; }
         var pub = keyFile;
         work(() -> {
-            var items = new ArrayList<RenderedInstallItem>();
-            for (var row : selected) {
-                var template = library.load(row.entry.key());
-                if (!template.installSpec().equals(row.entry.installSpec()) || !Objects.equals(template.localFile(), row.entry.localFile())
-                        || !template.type().equals(row.entry.type()) || !template.name().equals(row.entry.name())
-                        || !template.description().equals(row.entry.description())) {
-                    throw new SnippetFailure("SNIPPET_CHANGED", template.sourcePath(), 0, "Reopen the wizard and review the updated snippet.");
-                }
-                String publicKey = null;
-                if ("public-key".equals(template.type())) {
-                    if (pub == null) throw new SnippetFailure("SNIPPET_KEY_REQUIRED", null, 0, "Choose an OpenSSH public-key file.");
-                    try { publicKey = SshEnrollmentKey.readPublicLine(pub); }
-                    catch (IOException invalid) { throw new SnippetFailure("SNIPPET_KEY_UNAVAILABLE", pub, 0, "Choose a readable OpenSSH public-key file."); }
-                }
-                items.add(ServerSnippets.renderForInstall(library, template, publicKey, captured,
-                        Optional.of(row.path).filter(path -> !path.isEmpty())));
-            }
+            var selections = selected.stream().map(row -> new SnippetInstallPreparation.Selection(row.entry,
+                    Optional.of(row.path).filter(path -> !path.isEmpty()))).toList();
+            var items = SnippetInstallPreparation.capture(library, selections, pub, captured).items();
             var prepared = SnippetInstallBundle.prepare(UUID.randomUUID(), items);
             int limit = cz.auderis.audatty.app.session.TerminalSessionCoordinator.maximumInputBytes();
             String command = prepared.script().length() > limit ? null : prepared.command();
