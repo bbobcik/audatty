@@ -45,6 +45,9 @@ public final class ServerSnippetDialog {
     private final JTextArea description = textArea(3);
     private final JLabel source = plainLabel("");
     private final JTextArea status = textArea(4);
+    private final JScrollPane statusPane = new JScrollPane(status, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED,
+            JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
+    private final JTextArea preview = new JTextArea(12, 60);
     private final JButton review = new JButton("Review Snippet");
     private final JButton install = new JButton("Install…");
     private final JButton export = new JButton("Copy Built-in to Local");
@@ -55,6 +58,7 @@ public final class ServerSnippetDialog {
     private String selectedId;
     private String result;
     private boolean busy;
+    private long previewGeneration;
 
     private ServerSnippetDialog(JFrame owner, String target, ServerSnippets.Task initial, SnippetLibrary library,
                                 ContextSource context, Consumer<SnippetFailure> report, Consumer<SnippetLibrary.Key> installAction) {
@@ -67,18 +71,23 @@ public final class ServerSnippetDialog {
         var renderer = new javax.swing.DefaultListCellRenderer();
         renderer.putClientProperty("html.disable", true);
         snippets.setRenderer(renderer);
-        var form = new JPanel(new MigLayout("insets 14, fillx, hidemode 3", "[][grow,fill][]", ""));
+        var form = new JPanel(new MigLayout("insets 14, fill, hidemode 3", "[][grow,fill][]", ""));
         form.add(plainLabel(target), "span, wrap");
         form.add(label("Snippet category", shells));
         form.add(shells, "span, wrap");
         form.add(label("Snippet", snippets));
         form.add(snippets, "span, wrap");
         form.add(source, "span, wmin 0, wrap");
-        form.add(description, "span, wmin 480, wrap");
+        form.add(description, "span, growx, wmin 0, wrap");
         form.add(keyLabel, "span 2, wmin 0");
         form.add(chooseKey, "wrap");
-        form.add(new JScrollPane(status, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER),
-                "span, wmin 0, wrap");
+        preview.setEditable(false);
+        preview.setFont(new java.awt.Font(java.awt.Font.MONOSPACED, java.awt.Font.PLAIN, preview.getFont().getSize()));
+        preview.getAccessibleContext().setAccessibleName("Snippet template");
+        form.add(label("Template preview (before substitutions)", preview), "span, wrap");
+        form.add(new JScrollPane(preview), "span, grow, push, wmin 0, hmin 0, wrap");
+        statusPane.setVisible(false);
+        form.add(statusPane, "span, growx, wmin 0, wrap");
         var actions = new JPanel(new MigLayout("insets 0", "[][]push[][][]", ""));
         var cancel = new JButton("Cancel");
         actions.add(refresh);
@@ -86,7 +95,7 @@ public final class ServerSnippetDialog {
         actions.add(install);
         actions.add(review);
         actions.add(cancel);
-        form.add(actions, "span");
+        form.add(actions, "span, growx");
         dialog.setContentPane(form);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         dialog.setResizable(true);
@@ -95,7 +104,7 @@ public final class ServerSnippetDialog {
                 javax.swing.KeyStroke.getKeyStroke("ESCAPE"), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
         cancel.addActionListener(event -> dialog.dispose());
         shells.addActionListener(event -> refresh());
-        snippets.addActionListener(event -> update());
+        snippets.addActionListener(event -> { update(); updatePreview(); });
         refresh.addActionListener(event -> refresh());
         export.addActionListener(event -> export());
         review.addActionListener(event -> review());
@@ -128,7 +137,7 @@ public final class ServerSnippetDialog {
         snippets.removeAllItems();
         work("Reading snippets…", () -> library.list(shell), entries -> {
             showEntries(entries, previous);
-            status.setText(entries.isEmpty() ? "No snippets are available in this category." : "");
+            setStatus(entries.isEmpty() ? "No snippets are available in this category." : "");
         });
     }
 
@@ -212,7 +221,7 @@ public final class ServerSnippetDialog {
                 report.accept(saved.refreshFailure());
                 message.append("\n").append(saved.refreshFailure().getMessage());
             }
-            status.setText(message.toString());
+            setStatus(message.toString());
             status.setCaretPosition(0);
         });
     }
@@ -256,7 +265,7 @@ public final class ServerSnippetDialog {
     private <T> void work(String message, Callable<T> operation, Consumer<T> completed) {
         if (busy) return;
         busy = true;
-        status.setText(message);
+        setStatus(message);
         update();
         new SwingWorker<T, Void>() {
             @Override protected T doInBackground() throws Exception { return operation.call(); }
@@ -279,8 +288,40 @@ public final class ServerSnippetDialog {
     }
 
     private void showFailure(SnippetFailure failure) {
-        status.setText(failure.getMessage());
+        setStatus(failure.getMessage());
         report.accept(failure);
+    }
+
+    private void setStatus(String message) {
+        status.setText(message);
+        statusPane.setVisible(!message.isEmpty());
+        dialog.getContentPane().revalidate();
+    }
+
+    private void updatePreview() {
+        long generation = ++previewGeneration;
+        var entry = selected();
+        preview.setText("");
+        if (entry == null || entry.key() == null || entry.issue() != null) return;
+        new SwingWorker<SnippetLibrary.Template, Void>() {
+            @Override protected SnippetLibrary.Template doInBackground() throws SnippetFailure {
+                return library.load(entry.key());
+            }
+
+            @Override protected void done() {
+                if (generation != previewGeneration || !dialog.isDisplayable()) return;
+                try {
+                    preview.setText(get().body());
+                    preview.setCaretPosition(0);
+                } catch (ExecutionException failure) {
+                    showFailure(failure.getCause() instanceof SnippetFailure snippet ? snippet
+                            : new SnippetFailure("SNIPPET_UNAVAILABLE", null, 0, "Refresh the library and try again."));
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    showFailure(new SnippetFailure("SNIPPET_INTERRUPTED", null, 0, "Refresh the library and try again."));
+                }
+            }
+        }.execute();
     }
 
     private SnippetLibrary.Entry selected() { return (SnippetLibrary.Entry) snippets.getSelectedItem(); }

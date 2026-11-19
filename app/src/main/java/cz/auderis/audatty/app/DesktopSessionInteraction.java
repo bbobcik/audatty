@@ -211,6 +211,7 @@ final class DesktopSessionInteraction {
     }
 
     void updateKeyboardCue(ActiveSessionNode session) {
+        session.view().setSnippetLocked(session.coordinator().snippetInstallationActive());
         var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         boolean owner = focus.getFocusOwner() == session.terminalPanel()
                 && focus.getFocusedWindow() == SwingUtilities.getWindowAncestor(session.terminalPanel())

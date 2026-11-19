@@ -18,6 +18,8 @@ public final class SessionTreePresentation {
         if (!(value instanceof ActiveSessionNode session)) return null;
         var warning = session.timeoutWarning();
         String state = session.stateLabel();
+        boolean locked = session.coordinator().snippetInstallationActive();
+        if (locked) state += " · Input blocked by the snippet wizard";
         if (session.shellHeld()) state += " · Shell held";
         if (warning != null) state += " · " + ShellTimeout.describe(warning);
         if (!session.shellTimeoutDiagnostic().isBlank()) state += " · " + session.shellTimeoutDiagnostic();
@@ -45,7 +47,17 @@ public final class SessionTreePresentation {
                 (warning == null ? "" : warning.text() + "  ") + session.displayLabel(),
                 session.displayLabel() + " · " + state,
                 session.targetLabel() + " · " + state + (session.remoteTitle().isBlank() ? "" : " · " + session.remoteTitle()),
-                icon(session), attention == null && warning != null ? ShellTimeoutIndicator.icon(warning) : attention);
+                locked ? beside(icon(session), WorkspaceIcon.SNIPPET_LOCK) : icon(session), attention == null && warning != null ? ShellTimeoutIndicator.icon(warning) : attention);
+    }
+
+    private static Icon beside(Icon connection, Icon lock) {
+        return new Icon() {
+            public int getIconWidth() { return connection.getIconWidth() + 3 + lock.getIconWidth(); }
+            public int getIconHeight() { return Math.max(connection.getIconHeight(), lock.getIconHeight()); }
+            public void paintIcon(java.awt.Component owner, java.awt.Graphics graphics, int x, int y) {
+                connection.paintIcon(owner, graphics, x, y); lock.paintIcon(owner, graphics, x + connection.getIconWidth() + 3, y);
+            }
+        };
     }
 
     private static Icon icon(ActiveSessionNode session) {

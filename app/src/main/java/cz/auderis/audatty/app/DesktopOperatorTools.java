@@ -342,11 +342,21 @@ final class DesktopOperatorTools {
                         desktop.problem(frame, "Install server snippets", failure.reason(), failure.getMessage());
                         return;
                     }
-                    var wizard = new cz.auderis.audatty.app.gui.editor.SnippetInstallWizard(frame, session.targetLabel(),
-                            selected, snippetLibrary, context, current,
-                            (listener, ready) -> session.coordinator().observeSnippetInstallation(current, listener, ready), this::logSnippetFailure);
-                    trackSessionDialog(session, wizard.dialog());
-                    wizard.open();
+                    try {
+                        var wizard = new cz.auderis.audatty.app.gui.editor.SnippetInstallWizard(frame, session.targetLabel(),
+                                selected, snippetLibrary, context,
+                                listener -> session.coordinator().beginSnippetInstallation(current, listener, () -> {
+                                    desktop.interaction().updateKeyboardCue(session);
+                                    var window = desktop.windowFor(session); if (window != null) window.repaint();
+                                }), this::logSnippetFailure);
+                        trackSessionDialog(session, wizard.dialog());
+                        wizard.open();
+                    } catch (IllegalStateException unavailable) {
+                        var failure = new SnippetFailure("SNIPPET_INSTALL_BUSY", null, 0,
+                                "Wait for pending input, approvals, or shell holds to finish, then reopen the wizard.");
+                        logSnippetFailure(failure);
+                        desktop.problem(frame, "Install server snippets", failure.reason(), failure.getMessage());
+                    }
                 });
         if (script == null) return;
         if (!current.getAsBoolean()) {

@@ -18,7 +18,7 @@ public enum WorkspaceIcon implements Icon {
     ALARM(0x927020), ALARM_ARMED(0x218051), ALARM_ACKNOWLEDGED(0xB3342C),
     NOTIFICATION(0x555F6F), NOTIFICATION_PENDING(0xA85414), NOTIFICATION_ACKNOWLEDGED(0x687789),
     KEYBOARD_ACTIVE(0x218051), KEYBOARD_IDLE(0x687789), KEYBOARD_OFF(0x687789),
-    INPUT_KEYBOARD_DISABLED(0xAD6817), INPUT_MOUSE_DISABLED(0xAD6817), INPUT_ALL_DISABLED(0xB3342C),
+    INPUT_KEYBOARD_DISABLED(0xAD6817), INPUT_MOUSE_DISABLED(0xAD6817), INPUT_ALL_DISABLED(0xB3342C), SNIPPET_LOCK(0x927020),
     READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
 
     private final Color color;
@@ -74,7 +74,7 @@ public enum WorkspaceIcon implements Icon {
                     g.drawLine(8, 2, 8, 6);
                     g.drawLine(3, 13, 13, 3);
                 }
-                case INPUT_ALL_DISABLED -> {
+                case INPUT_ALL_DISABLED, SNIPPET_LOCK -> {
                     g.drawRoundRect(3, 7, 10, 7, 2, 2);
                     g.drawArc(5, 1, 6, 10, 0, 180);
                     g.fillOval(7, 9, 2, 2);

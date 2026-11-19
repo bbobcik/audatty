@@ -42,6 +42,7 @@ public final class SessionTerminalView extends JPanel {
     private TerminalInputMode inputMode = TerminalInputMode.ENABLE_ALL;
     private transient Consumer<TerminalInputMode> onInputMode = ignored -> {};
     private boolean keyboardOwner;
+    private boolean snippetLocked;
     private boolean connected;
     private String connectionState;
     private transient List<Tool> commands = List.of();
@@ -225,6 +226,8 @@ public final class SessionTerminalView extends JPanel {
         refreshInputCue();
     }
 
+    public void setSnippetLocked(boolean locked) { snippetLocked = locked; input.setEnabled(!locked); refreshInputCue(); }
+
     public void onInputModeChanged(Consumer<TerminalInputMode> callback) {
         onInputMode = callback;
     }
@@ -250,6 +253,13 @@ public final class SessionTerminalView extends JPanel {
     }
 
     private void refreshInputCue() {
+        if (snippetLocked) {
+            String description = "Input blocked by the snippet wizard";
+            input.setIcon(WorkspaceIcon.SNIPPET_LOCK); input.setToolTipText(description);
+            input.getAccessibleContext().setAccessibleName(description); input.getAccessibleContext().setAccessibleDescription(description);
+            return;
+        }
+        input.getAccessibleContext().setAccessibleName("Session input mode");
         String focus = connected ? keyboardOwner ? "Keyboard input" : "Keyboard input elsewhere" : connectionState;
         String description = inputAction(inputMode) + " · " + focus;
         var icon = switch (inputMode) {
