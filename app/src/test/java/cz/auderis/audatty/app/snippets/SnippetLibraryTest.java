@@ -114,13 +114,13 @@ class SnippetLibraryTest {
             var timeout = archiveProfile.resolve("snippets/bash/timeout.sh");
             assertThatThrownBy(() -> Files.createLink(archiveProfile.resolve("link"), timeout))
                     .isInstanceOf(UnsupportedOperationException.class);
-            assertThat(Files.readString(timeout))
-                    .contains("#~# audatty-snippet: timeout", "audatty-timeout;2");
+            var bundledTimeout = Files.readString(timeout);
+            assertThat(bundledTimeout).contains("#~# audatty-snippet: timeout");
             Files.writeString(timeout, "# Local timeout\n");
             var replaced = library.exportBuiltIns(SnippetLibrary.ExistingFiles.REPLACE);
             assertThat(replaced.failures()).isEmpty();
             assertThat(replaced.replaced()).hasSize(27);
-            assertThat(Files.readString(timeout)).contains("audatty-timeout;2");
+            assertThat(Files.readString(timeout)).isEqualTo(bundledTimeout);
         }
     }
 
