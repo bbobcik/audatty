@@ -44,8 +44,9 @@ public final class SnippetLibrary {
     }
 
     public record Template(Key key, String name, String description, String type, SnippetInstallSpec installSpec, String body,
-                           Map<String, String> assets, Path localFile, Path sourcePath, int preambleLines, int headerLines) {
-        public Template { assets = Map.copyOf(assets); }
+                           Map<String, String> assets, Path localFile, Path sourcePath, int preambleLines, int headerLines,
+                           Map<String, Source> assetSources) {
+        public Template { assets = Map.copyOf(assets); assetSources = Map.copyOf(assetSources); }
 
         @Override public String toString() { return name; }
 
@@ -156,12 +157,15 @@ public final class SnippetLibrary {
                 "Use a supported template type for this snippet and shell. Check a built-in copy for the required type.");
 
         var assets = new LinkedHashMap<String, String>();
+        var assetSources = new LinkedHashMap<String, Source>();
         if (packaged != null) {
             for (String asset : packaged.assets()) {
                 Path file = local == null ? null : assetDirectory(key).resolve(asset);
                 try {
-                    var body = file != null && SnippetSourceFiles.present(file) ? SnippetSourceFiles.read(root, file) : resource(asset);
+                    boolean overridden = file != null && SnippetSourceFiles.present(file);
+                    var body = overridden ? SnippetSourceFiles.read(root, file) : resource(asset);
                     assets.put(asset, body);
+                    assetSources.put(asset, overridden ? Source.LOCAL : Source.BUILT_IN);
                 } catch (SnippetFailure failure) {
                     throw failure;
                 } catch (IOException | SecurityException failure) {
@@ -171,7 +175,7 @@ public final class SnippetLibrary {
             }
         }
         return new Template(key, metadata.name(), metadata.description(), metadata.type(), metadata.installSpec(), metadata.body(), assets, local, path,
-                metadata.preambleLines(), metadata.headerLines());
+                metadata.preambleLines(), metadata.headerLines(), assetSources);
     }
 
     public ExportResult exportBuiltIns() throws SnippetFailure {

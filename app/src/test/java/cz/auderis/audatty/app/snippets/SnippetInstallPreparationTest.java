@@ -65,4 +65,15 @@ class SnippetInstallPreparationTest {
                 + "\n#~# description: " + description + "\n#~# install-type: file\n" + body);
         return file;
     }
+
+    @Test
+    void requiresDiscoveryForALocalInstallerEvenWithBundledMetadata() throws Exception {
+        var library = new SnippetLibrary(profile);
+        library.exportBuiltIns();
+        var entry = library.list(SnippetShell.BASH).stream().filter(e -> e.key().id().equals("shell-integration")).findFirst().orElseThrow();
+        var request = SnippetInstallPreparation.capture(library,
+                List.of(new SnippetInstallPreparation.Selection(entry, Optional.empty())), null, context);
+        assertThat(request.items().getFirst().requiresForegroundDiscovery()).isTrue();
+        assertThat(request.items().getFirst().inputDigests()).containsKey("source");
+    }
 }

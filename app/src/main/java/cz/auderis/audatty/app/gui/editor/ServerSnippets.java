@@ -148,7 +148,14 @@ public final class ServerSnippets {
             throw new SnippetFailure("SNIPPET_UNEXPECTED_DESTINATION", template.sourcePath(), 0, "Clear the file destination for this installer.");
         }
         var source = template.localFile() == null ? SnippetLibrary.Source.BUILT_IN : SnippetLibrary.Source.LOCAL;
-        return new RenderedInstallItem(template.key(), spec, source, renderFile(library, template, publicKey, context), destination);
+        var provenance = new HashMap<>(template.assetSources());
+        provenance.put("source", source);
+        var digests = new HashMap<String, String>();
+        template.assets().forEach((name, bytes) -> digests.put(name, cz.auderis.audatty.app.snippets.SnippetInstallManifest.digest(
+                bytes.getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        String body = renderFile(library, template, publicKey, context);
+        digests.put("source", cz.auderis.audatty.app.snippets.SnippetInstallManifest.digest(body.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        return new RenderedInstallItem(template.key(), spec, source, body, destination, provenance, digests);
     }
 
     private static Map<String, String> privateFields(SnippetLibrary.Template template, String publicKey,
