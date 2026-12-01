@@ -42,4 +42,12 @@ public record SftpFileEntry(String name, String path, Kind kind, long size, Inst
     public boolean directory() {
         return kind == Kind.DIRECTORY;
     }
+
+    boolean matches(SftpCopyPlan.Version version) {
+        return version != null && kind == version.kind()
+                && (size < 0 || version.size() < 0 || size == version.size())
+                && (modifiedTime == null || version.modified() == null || modifiedTime.equals(version.modified()))
+                && (permissions == null || version.access() == null || version.access().mode() == null
+                || permissions.equals(version.access().mode()));
+    }
 }

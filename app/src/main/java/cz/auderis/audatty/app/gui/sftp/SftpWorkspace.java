@@ -42,6 +42,7 @@ final class SftpWorkspace {
     private final Opening opening;
     private final SftpNavigation navigation;
     private final SftpFileActions fileActions;
+    private final SftpFileViewer fileViewer;
     private final JLabel fileOperationStatus = SftpBrowser.statusLabel();
     private final JButton fileOperationDetails = new JButton("Result details");
     private String lastFileOperationDetails;
@@ -71,7 +72,8 @@ final class SftpWorkspace {
         right = new SftpBrowser(this::owner, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, SftpBrowser.localStart(),
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
         navigation = new SftpNavigation((side, path, cause) -> browser(side).navigate(path, cause));
-        fileActions = new SftpFileActions(this, transferService, worker, log);
+        fileViewer = new SftpFileViewer(this, transferService, worker, log);
+        fileActions = new SftpFileActions(this, transferService, worker, log, fileViewer);
         left.fileActions.addActionListener(ignored -> fileActions.showMenu(left));
         right.fileActions.addActionListener(ignored -> fileActions.showMenu(right));
         right.setEndpointKey(EndpointKey.local());
@@ -143,7 +145,8 @@ final class SftpWorkspace {
         var close = new JButton("Close SFTP");
         close.addActionListener(ignored -> requestClose());
         linkBrowsing.addActionListener(ignored -> linkBrowsing.setSelected(navigation.setLinked(linkBrowsing.isSelected())));
-        content.add(status, "split 3, growx, wmin 0");
+        content.add(status, "split 4, growx, wmin 0");
+        content.add(fileViewer.cancelButton);
         content.add(linkBrowsing);
         content.add(close, "alignx right");
         content.setPreferredSize(new Dimension(1050, 650));
@@ -165,6 +168,7 @@ final class SftpWorkspace {
             picker.refresh();
             queue.cancelUnavailable();
             queueView.refresh();
+            fileViewer.refresh();
             updateActions.run();
         });
         timestampTimer = new Timer(30_000, ignored -> {
@@ -182,6 +186,8 @@ final class SftpWorkspace {
         if (!java.awt.GraphicsEnvironment.isHeadless()) left.pane.files().setDragEnabled(true);
         setPaneKeys(left, right, begin);
         setPaneKeys(right, left, begin);
+        bind(left.pane.files(), KeyEvent.VK_F3, 0, "view-remote-file", () -> fileViewer.view(left));
+        bind(right.pane.files(), KeyEvent.VK_F3, 0, "view-remote-file", () -> fileViewer.view(right));
         content.registerKeyboardAction(ignored -> requestClose(), KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0),
                 JComponent.WHEN_ANCESTOR_OF_FOCUSED_COMPONENT);
         updateActions.run();
@@ -320,6 +326,7 @@ final class SftpWorkspace {
         closed = true;
         sessionTimer.stop();
         timestampTimer.stop();
+        fileViewer.close();
         worker.shutdownNow();
         var copyCleanup = queue.closeAsync().toCompletableFuture();
         if (worker.isTerminated()) closeCompletion = copyCleanup;

@@ -1,9 +1,7 @@
 package cz.auderis.audatty.ssh;
 
 import java.io.IOException;
-import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
-import java.nio.charset.StandardCharsets;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -144,24 +142,14 @@ final class SftpCopyPlanner {
                     || !Objects.equals(item.destinationVersion(), to.stat(item.destination()))) {
                 return Comparison.unavailable(Reason.DESTINATION_CHANGED);
             }
-            String a = text(source);
-            String b = text(target);
+            String a = decodeText(source);
+            String b = decodeText(target);
             return new Comparison(a, b, new Proof(sha256(source), sha256(target)), null);
         } catch (CharacterCodingException binary) {
             return Comparison.unavailable(Reason.BINARY_FILE);
         } catch (IOException unavailable) {
             return Comparison.unavailable(Reason.UNAVAILABLE);
         }
-    }
-
-    private static String text(byte[] bytes) throws CharacterCodingException {
-        for (byte value : bytes) {
-            if (value >= 0 && value < 32 && value != '\n' && value != '\r' && value != '\t') {
-                throw new CharacterCodingException();
-            }
-        }
-        String text = StandardCharsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(bytes)).toString();
-        return text.startsWith("\uFEFF") ? text.substring(1) : text;
     }
 
     private static void checkInterrupted() throws IOException {

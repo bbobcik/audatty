@@ -23,13 +23,15 @@ final class SftpFileActions {
     private final SftpTransferService service;
     private final ExecutorService worker;
     private final Logger log;
+    private final SftpFileViewer viewer;
     private boolean busy;
 
-    SftpFileActions(SftpWorkspace workspace, SftpTransferService service, ExecutorService worker, Logger log) {
+    SftpFileActions(SftpWorkspace workspace, SftpTransferService service, ExecutorService worker, Logger log, SftpFileViewer viewer) {
         this.workspace = workspace;
         this.service = service;
         this.worker = worker;
         this.log = log;
+        this.viewer = viewer;
     }
 
     boolean busy() { return busy; }
@@ -45,6 +47,10 @@ final class SftpFileActions {
 
     void showMenu(SftpBrowser browser) {
         var popup = new JPopupMenu();
+        var view = new JMenuItem("View");
+        view.setEnabled(viewer.canView(browser));
+        view.addActionListener(ignored -> viewer.view(browser));
+        popup.add(view);
         int selected = browser.pane.selection().size();
         for (var kind : SftpFileOperation.Kind.values()) {
             var item = new JMenuItem(label(kind) + "…");

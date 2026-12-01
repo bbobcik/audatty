@@ -57,6 +57,10 @@ public interface SftpTransferService {
         throw new UnsupportedOperationException();
     }
 
+    default SftpTextPreview.Result previewText(SftpLocation file, SftpFileEntry expected, BooleanSupplier current) throws IOException {
+        throw new UnsupportedOperationException();
+    }
+
     default SftpCopyPlan.Comparison compareCopyItem(SftpCopyPlan plan, int itemId) throws IOException {
         throw new IOException("Copy comparison is unavailable");
     }

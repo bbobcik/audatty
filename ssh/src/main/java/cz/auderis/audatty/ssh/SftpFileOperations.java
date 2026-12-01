@@ -122,14 +122,6 @@ final class SftpFileOperations {
         }
     }
 
-    static boolean matches(SftpFileEntry entry, SftpCopyPlan.Version version) {
-        return version != null && entry.kind() == version.kind()
-                && (entry.size() < 0 || version.size() < 0 || entry.size() == version.size())
-                && (entry.modifiedTime() == null || version.modified() == null || entry.modifiedTime().equals(version.modified()))
-                && (entry.permissions() == null || version.access() == null || version.access().mode() == null
-                || entry.permissions().equals(version.access().mode()));
-    }
-
     private static void checkCurrent(BooleanSupplier current) throws Failure {
         if (!current.getAsBoolean() || Thread.currentThread().isInterrupted()) throw new Failure(STALE);
     }
@@ -192,7 +184,7 @@ final class SftpFileOperations {
                 String source = checkedChild(filesystem, directory, selected.name());
                 if (!source.equals(selected.path()) || !seen.add(source)) throw new Failure(INVALID_SELECTION);
                 var version = capture(source);
-                if (!matches(selected, version)) throw new Failure(STALE);
+                if (!selected.matches(version)) throw new Failure(STALE);
                 if (request.kind() == Kind.DELETE) {
                     planDelete(source, version.kind(), request.recursive());
                 } else {

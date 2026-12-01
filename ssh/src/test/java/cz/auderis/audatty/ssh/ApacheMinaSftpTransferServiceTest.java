@@ -85,6 +85,19 @@ class ApacheMinaSftpTransferServiceTest {
     }
 
     @Test
+    void shouldViewOneSelectedRemoteFileOverTheVerifiedTransport() throws Exception {
+        try (var fixture = new Fixture()) {
+            var remote = new SftpEndpoint.Remote(fixture.parameters, fixture.fingerprint);
+            var listing = fixture.service.listDirectory(new SftpLocation(remote, "/"));
+            var selected = listing.entries().getFirst();
+            var file = new SftpLocation(remote, selected.path());
+            assertThat(fixture.service.previewText(file, selected, () -> true).text()).isEqualTo(PAYLOAD);
+            Files.writeString(fixture.remoteDirectory.resolve(NAME), "Changed after listing");
+            assertThat(fixture.service.previewText(file, selected, () -> true).reason()).isEqualTo(SftpCopyPlan.Reason.SOURCE_CHANGED);
+        }
+    }
+
+    @Test
     void requiresFreshReviewForChangedFileTransferDestinations() throws Exception {
         try (var fixture = new Fixture()) {
             var service = fixture.service;
