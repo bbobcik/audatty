@@ -160,6 +160,10 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 Use View > Session Overview or Ctrl+Shift+O to preview open sessions.
 Use Tools > Diagnostics > Session Inspector for the active SSH server identification, negotiated algorithms, and advertised negotiation markers.
 In an SFTP remote pane, **Protocol…** shows the SFTP version and extension names reported by the last successful directory listing.
+**Back** and **Forward** follow each pane's successful directory visits.
+Use **Bookmarks** to save a single folder or both loaded folders, and **Link browsing** to follow the same relative path in the other pane.
+Audatty remembers the last successfully loaded directory for Local and for each saved-profile endpoint.
+A paired bookmark uses the two currently selected endpoints and shows up when both match.
 Choose a session with the arrow keys and activate it with Enter.
 Escape closes the preview and returns to the previous workspace.
 The left toolbar includes the workspace, connection, and tree-editing commands.

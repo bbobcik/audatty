@@ -7,6 +7,7 @@ import cz.auderis.audatty.app.gui.dialog.FontChoice;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
+import cz.auderis.audatty.settings.SftpNavigationPreferences;
 import cz.auderis.audatty.settings.ConfigurationTree;
 import cz.auderis.audatty.settings.DisplayAppearanceProfile.Scope;
 import cz.auderis.audatty.settings.UiLayoutSettings;
@@ -52,6 +53,32 @@ final class DesktopSettings {
     ApplicationSettings settings() { return settings; }
     void settings(ApplicationSettings value) { settings = value; }
 
+    boolean updateSftpNavigation(JFrame frame, java.util.function.UnaryOperator<SftpNavigationPreferences> change, boolean persistNow) {
+        if (!desktop.acceptsSessions() || persistNow && !desktop.writable(frame)) return false;
+        var system = settings.systemPreferences();
+        var updated = change.apply(system.sftpNavigation());
+        if (system.sftpNavigation().equals(updated)) return true;
+        var candidate = settings.withSystemPreferences(system.withSftpNavigation(updated));
+        if (persistNow) {
+            try {
+                store.save(candidate);
+            } catch (IOException failure) {
+                desktop.problem(frame, "Save SFTP bookmark", "SFTP_BOOKMARK_SAVE_FAILED",
+                        "The bookmark could not be saved. Check access to the Audatty settings directory and try again.");
+                return false;
+            }
+        }
+        settings = candidate;
+        return true;
+    }
+
+    static boolean preferencesCurrent(ApplicationSettings live, ApplicationSettings baseline) {
+        if (live == baseline) return true;
+        if (live == null || baseline == null) return false;
+        var oldNavigation = baseline.systemPreferences().sftpNavigation();
+        return live.withSystemPreferences(live.systemPreferences().withSftpNavigation(oldNavigation)).equals(baseline);
+    }
+
     void showPreferences(JFrame frame) {
         log.info("Application settings requested");
         try {
@@ -73,7 +100,7 @@ final class DesktopSettings {
 
     void savePreferences(JFrame frame, ApplicationSettings baseline, UiLayoutSettings openedLayout, ApplicationSettings updated) {
         if (!desktop.acceptsSessions() || !desktop.writable(frame)) return;
-        if (settings != baseline) {
+        if (!preferencesCurrent(settings, baseline)) {
             desktop.problem(frame, "Save settings", "EDIT_STALE",
                     "The configuration changed while Settings was open. Reopen Settings and try again.");
             return;
@@ -97,7 +124,8 @@ final class DesktopSettings {
         var scope = Scope.application();
         var tree = desktop.currentTree(settings).withDisplayAppearanceProfiles(scope,
                 updated.configurationTree().displayAppearanceProfiles(scope));
-        var candidate = updated.withConfigurationTree(tree).withUiLayoutSettings(layout);
+        var system = updated.systemPreferences().withSftpNavigation(settings.systemPreferences().sftpNavigation());
+        var candidate = updated.withConfigurationTree(tree).withUiLayoutSettings(layout).withSystemPreferences(system);
         try {
             store.save(candidate);
         } catch (IOException failure) {

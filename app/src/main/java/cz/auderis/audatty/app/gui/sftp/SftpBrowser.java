@@ -4,6 +4,7 @@ import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+import cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey;
 import cz.auderis.audatty.ssh.SftpEndpoint;
 import cz.auderis.audatty.ssh.SftpFileEntry;
 import cz.auderis.audatty.ssh.SftpLocation;
@@ -18,8 +19,11 @@ import java.util.Optional;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 import java.util.function.BooleanSupplier;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
+
+import static cz.auderis.audatty.app.gui.sftp.SftpNavigation.NavigationCause.*;
 
 /** Owns one pane's navigation, endpoint availability and asynchronous listing. */
 final class SftpBrowser {
@@ -31,6 +35,9 @@ final class SftpBrowser {
     final JButton open = new JButton("Open directory");
     final JButton terminalDirectory = new JButton("Review Terminal Directory");
     final JButton protocol = new JButton("Protocol…");
+    final JButton back = new JButton("Back");
+    final JButton forward = new JButton("Forward");
+    final JButton bookmarks = new JButton("Bookmarks");
     private Optional<SftpTransferService.ProtocolDetails> protocolDetails = Optional.empty();
     private final Supplier<Window> owner;
     private String identity;
@@ -41,6 +48,12 @@ final class SftpBrowser {
     private Consumer<SftpTransferActivity> activity = ignored -> {};
     private Supplier<Consumer<SftpTransferActivity>> journal = () -> ignored -> {};
     private boolean wasAvailable = true;
+    private EndpointKey endpointKey;
+    private SftpPaneState.Listing<SftpLocation, SftpFileEntry> lastGood;
+    private BiConsumer<SftpLocation, SftpNavigation.NavigationCause> listed = (location, cause) -> {};
+    private Consumer<SftpNavigation.NavigationCause> listingFailed = ignored -> {};
+    private Runnable endpointChanged = () -> {};
+    private Supplier<Optional<String>> remembered = Optional::empty;
     private final SftpTransferService transferService;
     private final ExecutorService worker;
     private final BooleanSupplier closed;
@@ -97,7 +110,7 @@ final class SftpBrowser {
 
     void switchTo(String label, SftpEndpoint next, BooleanSupplier live,
                   Supplier<Optional<SessionCurrentDirectory>> observed, Consumer<SftpTransferActivity> activity,
-                  Supplier<Consumer<SftpTransferActivity>> journal) {
+                  Supplier<Consumer<SftpTransferActivity>> journal, EndpointKey key) {
         identity = label;
         endpoint = next;
         protocolDetails = Optional.empty();
@@ -105,9 +118,12 @@ final class SftpBrowser {
         directory = observed;
         this.activity = activity;
         this.journal = journal;
+        endpointKey = key;
+        lastGood = null;
+        endpointChanged.run();
         wasAvailable = true;
         path.setText(next instanceof SftpEndpoint.Local ? localStart() : ".");
-        if (isAvailable()) load();
+        if (isAvailable()) startListing(Optional.empty());
         else refreshAvailability();
     }
 
@@ -116,6 +132,17 @@ final class SftpBrowser {
     Window owner() { return owner.get(); }
     String identity() { return identity; }
     SftpEndpoint endpoint() { return endpoint; }
+    EndpointKey endpointKey() { return isAvailable() ? endpointKey : null; }
+    void setEndpointKey(EndpointKey key) { endpointKey = key; }
+
+    void observeNavigation(BiConsumer<SftpLocation, SftpNavigation.NavigationCause> listed,
+                           Consumer<SftpNavigation.NavigationCause> listingFailed,
+                           Runnable endpointChanged, Supplier<Optional<String>> remembered) {
+        this.listed = listed;
+        this.listingFailed = listingFailed;
+        this.endpointChanged = endpointChanged;
+        this.remembered = remembered;
+    }
     BooleanSupplier guard() { return guard; }
     Consumer<SftpTransferActivity> activity() { return activity; }
     Supplier<Consumer<SftpTransferActivity>> journal() { return journal; }
@@ -150,11 +177,31 @@ final class SftpBrowser {
     }
 
     void navigate(String destination) {
+        navigate(destination, DIRECT);
+    }
+
+    void navigate(String destination, SftpNavigation.NavigationCause cause) {
         path.setText(destination);
-        load();
+        load(cause, false);
     }
 
     void load() {
+        load(REFRESH, false);
+    }
+
+    void startListing(Optional<String> reviewedDirectory) {
+        if (reviewedDirectory.isPresent()) {
+            navigate(reviewedDirectory.get(), INITIAL);
+            return;
+        }
+        var previous = remembered.get();
+        if (previous.isPresent()) navigate(previous.get(), REMEMBERED);
+        else navigate(defaultPath(), INITIAL);
+    }
+
+    private String defaultPath() { return endpoint instanceof SftpEndpoint.Local ? localStart() : "."; }
+
+    private void load(SftpNavigation.NavigationCause cause, boolean afterFallback) {
         if (!isAvailable()) return;
         long generation = pane.invalidate();
         protocolDetails = Optional.empty();
@@ -168,15 +215,36 @@ final class SftpBrowser {
                 SwingUtilities.invokeLater(() -> {
                     if (isAvailable() && pane.complete(generation, listing.directory(), listing.entries())) {
                         protocolDetails = listing.protocolDetails();
-                        status.setText("Loaded " + listing.entries().size() + " entries");
+                        lastGood = pane.current().orElseThrow();
+                        status.setText(afterFallback ? "Remembered folder unavailable. Showing the starting directory."
+                                : "Loaded " + listing.entries().size() + " entries");
+                        listed.accept(listing.directory(), cause);
                         updateActions.run();
                     }
                 });
             } catch (Exception failure) {
                 SwingUtilities.invokeLater(() -> {
                     if (isAvailable() && pane.isCurrent(generation)) {
-                        status.setText(OperationDiagnostics.forFailure(log, "List SFTP directory", failure,
-                                "The directory could not be listed. Check the path and permissions, then retry."));
+                        listingFailed.accept(cause);
+                        if (cause == REMEMBERED && !requested.path().equals(defaultPath())) {
+                            OperationDiagnostics.report(log, "Restore SFTP directory", "SFTP_LAST_DIRECTORY_UNAVAILABLE",
+                                    "Remembered folder unavailable. Showing the starting directory.");
+                            path.setText(defaultPath());
+                            load(INITIAL, true);
+                        } else if (cause == LINKED || cause == HISTORY) {
+                            if (lastGood != null) {
+                                path.setText(lastGood.path().path());
+                                long restored = pane.invalidate();
+                                pane.complete(restored, lastGood.path(), lastGood.entries());
+                            }
+                            String recovery = cause == LINKED ? "Linked folder unavailable. Browsing is unlinked."
+                                    : "The history folder is unavailable. Check the path and permissions.";
+                            status.setText(OperationDiagnostics.report(log, "Navigate SFTP directory", "SFTP_DIRECTORY_UNAVAILABLE", recovery));
+                            updateActions.run();
+                        } else {
+                            status.setText(OperationDiagnostics.forFailure(log, "List SFTP directory", failure,
+                                    "The directory could not be listed. Check the path and permissions, then retry."));
+                        }
                     }
                 });
             }

@@ -27,6 +27,8 @@ public final class SftpTransferDialog {
     private Runnable onClosed = () -> {};
     private SftpWorkspace workspace;
     private JDialog window;
+    private SftpNavigation.Catalog catalog = SftpNavigation.Catalog.transientCatalog();
+    private cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey endpointKey;
 
     public SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activities,
                               SftpPaneAppearance defaultAppearance) {
@@ -41,6 +43,11 @@ public final class SftpTransferDialog {
 
     public void placeWith(Consumer<JDialog> place) { placement = place; }
 
+    void navigateWith(SftpNavigation.Catalog catalog, cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey key) {
+        this.catalog = catalog;
+        endpointKey = key;
+    }
+
     public void showProfile(JFrame owner, SshConnectionParameters parameters, String profile, SftpPaneAppearance appearance) {
         show(SftpWorkspace.Opening.profile(owner, parameters, profile, appearance, defaultAppearance, activities));
     }
@@ -54,6 +61,7 @@ public final class SftpTransferDialog {
 
     private void show(SftpWorkspace.Opening opening) {
         var owned = new SftpWorkspace(opening, transferService);
+        owned.configureNavigation(catalog, endpointKey);
         owned.onClosing(this::detach);
         owned.onClosed(() -> onClosed.run());
         attach(owned);

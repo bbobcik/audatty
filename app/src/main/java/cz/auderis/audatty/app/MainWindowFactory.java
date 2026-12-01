@@ -263,6 +263,13 @@ public final class MainWindowFactory {
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
             @Override public JFrame mainFrame() { return mainFrame; }
             @Override public void refreshActions() { MainWindowFactory.this.refreshActionState(); }
+            @Override public cz.auderis.audatty.settings.SftpNavigationPreferences sftpNavigation() {
+                return desktopSettings().settings().systemPreferences().sftpNavigation();
+            }
+            @Override public boolean updateSftpNavigation(
+                    java.util.function.UnaryOperator<cz.auderis.audatty.settings.SftpNavigationPreferences> change, boolean persistNow) {
+                return desktopSettings().updateSftpNavigation(frame, change, persistNow);
+            }
             @Override public void place(JDialog window) { workspaceLayouts.place(window, DialogPlacementPreferences.Type.SFTP); }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public Optional<ServerNode> serverFor(Object target) { return connections.serverFor(target); }

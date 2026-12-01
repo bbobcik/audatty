@@ -5,6 +5,8 @@ import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey;
+import cz.auderis.audatty.settings.SftpNavigationPreferences.Location;
 import cz.auderis.audatty.ssh.*;
 import lombok.extern.slf4j.Slf4j;
 import net.miginfocom.swing.MigLayout;
@@ -21,6 +23,8 @@ import java.util.*;
 import java.util.concurrent.*;
 import java.util.function.*;
 
+import static cz.auderis.audatty.app.gui.sftp.SftpNavigation.Side.*;
+
 @Slf4j
 final class SftpWorkspace {
     private static final String LOCAL = "Local";
@@ -36,6 +40,9 @@ final class SftpWorkspace {
     private final Timer sessionTimer;
     private final Timer timestampTimer;
     private final Opening opening;
+    private final SftpNavigation navigation;
+    private final JToggleButton linkBrowsing = new JToggleButton("Link browsing");
+    private SftpNavigation.Catalog navigationCatalog = SftpNavigation.Catalog.transientCatalog();
     private Runnable onClosed = () -> {};
     private Runnable onClosing = () -> {};
     private Runnable updateActions = () -> {};
@@ -59,6 +66,10 @@ final class SftpWorkspace {
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
         right = new SftpBrowser(this::owner, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, SftpBrowser.localStart(),
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
+        navigation = new SftpNavigation((side, path, cause) -> browser(side).navigate(path, cause));
+        right.setEndpointKey(EndpointKey.local());
+        installNavigation(left, LEFT);
+        installNavigation(right, RIGHT);
         var rightPicker = new JComboBox<RightChoice>();
         rightPicker.setPrototypeDisplayValue(new RightChoice("sample", "Example profile #10 · user@host", null));
 
@@ -90,9 +101,10 @@ final class SftpWorkspace {
         queueViewRef.set(queueView);
 
         leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
-                left.terminalDirectory, left.status, download, left.protocol);
+                left.terminalDirectory, left.status, download, left.protocol, left.back, left.forward, left.bookmarks);
         rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
-                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop, right.protocol);
+                right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status,
+                upload, drop, right.protocol, right.back, right.forward, right.bookmarks);
 
         left.pane.setAppearance(appearance);
         right.pane.setAppearance(defaultAppearance.local());
@@ -114,7 +126,9 @@ final class SftpWorkspace {
         content.add(queueView.panel, "growx, wrap");
         var close = new JButton("Close SFTP");
         close.addActionListener(ignored -> requestClose());
-        content.add(status, "split 2, growx, wmin 0");
+        linkBrowsing.addActionListener(ignored -> linkBrowsing.setSelected(navigation.setLinked(linkBrowsing.isSelected())));
+        content.add(status, "split 3, growx, wmin 0");
+        content.add(linkBrowsing);
         content.add(close, "alignx right");
         content.setPreferredSize(new Dimension(1050, 650));
 
@@ -124,6 +138,7 @@ final class SftpWorkspace {
             download.setEnabled(copyRequest(left, right).isPresent());
             upload.setEnabled(copyRequest(right, left).isPresent());
             drop.setVisible(right.endpoint() instanceof SftpEndpoint.Local);
+            updateNavigationActions();
         };
         left.pane.files().getSelectionModel().addListSelectionListener(ignored -> updateActions.run());
         right.pane.files().getSelectionModel().addListSelectionListener(ignored -> updateActions.run());
@@ -180,15 +195,52 @@ final class SftpWorkspace {
     void start() {
         if (started || closed) return;
         started = true;
-        var initial = opening.initial();
-        if (initial.isPresent() && opening.directory().get().filter(initial.get()::equals).isEmpty()) left.path.setText(".");
-        left.load();
-        right.load();
+        var reviewed = opening.initial().filter(initial -> opening.directory().get().filter(initial::equals).isPresent());
+        left.startListing(reviewed.map(SessionCurrentDirectory::path));
+        right.startListing(Optional.empty());
         sessionTimer.start();
         timestampTimer.start();
     }
 
     void focusFiles() { left.pane.files().requestFocusInWindow(); }
+
+    void configureNavigation(SftpNavigation.Catalog catalog, EndpointKey key) {
+        navigationCatalog = catalog;
+        left.setEndpointKey(key);
+        updateNavigationActions();
+    }
+
+    private SftpBrowser browser(SftpNavigation.Side side) { return side == LEFT ? left : right; }
+
+    private void installNavigation(SftpBrowser browser, SftpNavigation.Side side) {
+        browser.observeNavigation((location, cause) -> {
+            boolean linked = navigation.linked();
+            navigation.committed(side, location, cause);
+            if (linked && !navigation.linked()) browser.status.setText("The folder is outside the linked directories. Browsing is unlinked.");
+            var key = browser.endpointKey();
+            if (key != null) navigationCatalog.update().apply(value -> value.remember(new Location(key, location.path())), false);
+        }, cause -> {
+            navigation.failed(side, cause);
+            updateNavigationActions();
+        }, () -> {
+            navigation.endpointChanged(side);
+            updateNavigationActions();
+        }, () -> Optional.ofNullable(browser.endpointKey()).flatMap(key -> navigationCatalog.read().get().last(key)).map(Location::path));
+        browser.back.addActionListener(ignored -> navigation.back(side));
+        browser.forward.addActionListener(ignored -> navigation.forward(side));
+        browser.bookmarks.addActionListener(ignored -> new SftpBookmarkMenu(this, navigationCatalog, navigation, left, right).show(side));
+    }
+
+    private void updateNavigationActions() {
+        for (var side : SftpNavigation.Side.values()) {
+            var browser = browser(side);
+            browser.back.setEnabled(browser.isAvailable() && navigation.canBack(side));
+            browser.forward.setEnabled(browser.isAvailable() && navigation.canForward(side));
+            browser.bookmarks.setEnabled(browser.endpointKey() != null);
+        }
+        linkBrowsing.setSelected(navigation.linked());
+        linkBrowsing.setEnabled(navigation.linked() || left.current().isPresent() && right.current().isPresent());
+    }
 
     <T> T interact(Supplier<T> action) {
         interactions++;
@@ -358,12 +410,13 @@ final class SftpWorkspace {
             selected = choice;
             browser.pane.setAppearance(choice.target() == null ? defaultAppearance.local() : choice.target().appearance());
             if (target == null) {
-                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {}, () -> ignored -> {});
+                browser.switchTo(LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, ignored -> {}, () -> ignored -> {},
+                        EndpointKey.local());
                 return;
             }
             if (!target.current().getAsBoolean()) return;
             // Invalidate the previous rows before the authentication prompt starts its event loop.
-            browser.switchTo(target.label(), null, () -> false, Optional::empty, ignored -> {}, () -> ignored -> {});
+            browser.switchTo(target.label(), null, () -> false, Optional::empty, ignored -> {}, () -> ignored -> {}, null);
             var endpoint = interact(() -> target.resolve().apply(browser.owner()));
             if (selected != choice || !target.current().getAsBoolean()) return;
             var remote = endpoint.orElse(null);
@@ -371,7 +424,8 @@ final class SftpWorkspace {
                 picker.setSelectedIndex(0);
                 return;
             }
-            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote), target.activity(), target.journal());
+            browser.switchTo(target.label(), remote, target.current(), () -> target.directory().apply(remote), target.activity(), target.journal(),
+                    target.endpointKey());
         }
     }
 

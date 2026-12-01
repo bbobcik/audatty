@@ -9,6 +9,8 @@ import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.app.sftp.SftpInitialDirectory;
 import cz.auderis.audatty.app.sftp.SftpTransferActivity;
+import cz.auderis.audatty.settings.SftpNavigationPreferences;
+import cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey;
 import cz.auderis.audatty.ssh.SftpEndpoint;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
@@ -35,6 +37,8 @@ public final class DesktopTransfers {
         boolean acceptsSessions();
         JFrame mainFrame();
         void refreshActions();
+        SftpNavigationPreferences sftpNavigation();
+        boolean updateSftpNavigation(java.util.function.UnaryOperator<SftpNavigationPreferences> change, boolean persistNow);
         void place(JDialog window);
         SessionWorkspace sessions();
         Optional<ServerNode> serverFor(Object target);
@@ -81,9 +85,16 @@ public final class DesktopTransfers {
             return;
         }
         log.info("Open SFTP transfer requested serverId={} name={} host={}", serverNode.profile().id(), serverNode.profile().name(), serverNode.profile().host());
-        desktop.parameters(frame, serverNode, () -> true).filter(_ -> desktop.acceptsSessions())
-                .ifPresent(parameters -> sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity))
-                        .showProfile(frame, parameters, serverNode.profile().name(), sftpAppearance(serverNode)));
+        desktop.parameters(frame, serverNode, () -> true).filter(_ -> desktop.acceptsSessions()).ifPresent(parameters -> {
+            var dialog = sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity));
+            dialog.navigateWith(navigationCatalog(), new EndpointKey(serverNode.profile().id(),
+                    parameters.host(), parameters.port(), parameters.username()));
+            dialog.showProfile(frame, parameters, serverNode.profile().name(), sftpAppearance(serverNode));
+        });
+    }
+
+    private SftpNavigation.Catalog navigationCatalog() {
+        return new SftpNavigation.Catalog(desktop::sftpNavigation, desktop::updateSftpNavigation);
     }
 
     private SftpTransferDialog sftpDialog(java.util.function.Consumer<SftpTransferActivity> activities) {
@@ -243,6 +254,7 @@ public final class DesktopTransfers {
 
     private void mountSessionWorkspace(ActiveSessionNode session, SftpSessionTarget target, SftpWorkspace.Opening opening) {
         var workspace = new SftpWorkspace(opening, sftpTransferService);
+        workspace.configureNavigation(navigationCatalog(), target.endpointKey());
         var dialog = new SftpTransferDialog(sftpTransferService, opening.activity(), opening.defaultAppearance());
         dialog.placeWith(desktop::place);
         var presentation = new SessionSftpPresentation(new SessionSftpPresentation.Hosts() {
@@ -289,8 +301,9 @@ public final class DesktopTransfers {
         var server = desktop.serverFor(session).orElseThrow();
         var profile = server.profile();
         var attempt = session.coordinator().captureInputTarget();
-        var fingerprint = session.coordinator().executionContext().binding().orElseThrow()
-                .verifiedPath().getLast().hostKeyFingerprint();
+        var openingBinding = session.coordinator().executionContext().binding().orElseThrow();
+        var fingerprint = openingBinding.verifiedPath().getLast().hostKeyFingerprint();
+        var key = new EndpointKey(profile.id(), openingBinding.host(), openingBinding.port(), openingBinding.account());
         var activityAttempt = session.coordinator().verifiedSftpAttempt();
         BooleanSupplier current = () -> attempt.getAsBoolean() && desktop.acceptsSessions() && server.profile() == profile
                 && sessionSftpBlocker(session).isEmpty();
@@ -303,7 +316,7 @@ public final class DesktopTransfers {
                         .map(parameters -> new SftpEndpoint.Remote(parameters, fingerprint)),
                 remote -> reviewableSftpDirectory(session, remote.parameters(), current),
                 session.coordinator()::recordSftpTransferActivity, sftpAppearance(server), fingerprint,
-                () -> mcpSessionRegistry.captureSftpActivity(session.id(), session.coordinator(), activityAttempt)));
+                () -> mcpSessionRegistry.captureSftpActivity(session.id(), session.coordinator(), activityAttempt), key));
     }
 
     private SftpPaneAppearance sftpAppearance(ServerNode server) {
