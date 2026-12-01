@@ -12,6 +12,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Optional;
+import java.util.function.Consumer;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 
@@ -45,11 +46,13 @@ final class SftpNavigation {
     }
 
     private final Navigate navigate;
+    private final Consumer<Side> cancelFollow;
     private final EnumMap<Side, History> histories = new EnumMap<>(Side.class);
     private final EnumMap<Side, SftpLocation> roots = new EnumMap<>(Side.class);
 
-    SftpNavigation(Navigate navigate) {
+    SftpNavigation(Navigate navigate, Consumer<Side> cancelFollow) {
         this.navigate = navigate;
+        this.cancelFollow = cancelFollow;
         for (var side : Side.values()) histories.put(side, new History());
     }
 
@@ -77,7 +80,7 @@ final class SftpNavigation {
     }
 
     boolean setLinked(boolean enabled) {
-        roots.clear();
+        clearLinked();
         if (!enabled) return false;
         for (var side : Side.values()) current(side).ifPresent(path -> roots.put(side, path));
         if (roots.size() != Side.values().length) roots.clear();
@@ -85,7 +88,7 @@ final class SftpNavigation {
     }
 
     void endpointChanged(Side side) {
-        roots.clear();
+        clearLinked();
         histories.put(side, new History());
     }
 
@@ -97,15 +100,17 @@ final class SftpNavigation {
         var relative = relative(roots.get(side), location);
         var other = side.other();
         var target = relative.flatMap(parts -> resolve(roots.get(other), parts));
-        if (target.isEmpty()) roots.clear();
+        if (target.isEmpty()) clearLinked();
         else if (current(other).map(SftpLocation::path).filter(target.get()::equals).isEmpty()) {
             navigate.to(other, target.get(), NavigationCause.LINKED);
+        } else {
+            cancelFollow.accept(other);
         }
     }
 
     void failed(Side side, NavigationCause cause) {
         histories.get(side).pending = -1;
-        if (cause == NavigationCause.LINKED) roots.clear();
+        if (cause == NavigationCause.LINKED) clearLinked();
     }
 
     boolean openBookmark(Bookmark bookmark, Side side, EndpointKey left, EndpointKey right) {
@@ -117,10 +122,16 @@ final class SftpNavigation {
             return true;
         }
         if (!first.endpoint().equals(left) || !second.endpoint().equals(right)) return false;
-        roots.clear();
+        clearLinked();
         navigate.to(Side.LEFT, first.path(), NavigationCause.BOOKMARK);
         navigate.to(Side.RIGHT, second.path(), NavigationCause.BOOKMARK);
         return true;
+    }
+
+    private void clearLinked() {
+        if (!linked()) return;
+        roots.clear();
+        for (var side : Side.values()) cancelFollow.accept(side);
     }
 
     private static Optional<List<String>> relative(SftpLocation root, SftpLocation child) {

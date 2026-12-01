@@ -38,7 +38,8 @@ final class SftpCompletionNotice {
         this.deliver = deliver;
     }
 
-    Ticket started(Operation operation) { return new Ticket(operation, monotonicNanos.getAsLong()); }
+    long time() { return monotonicNanos.getAsLong(); }
+    Ticket started(Operation operation) { return new Ticket(operation, time()); }
 
     static void backgroundCue(boolean background, boolean flash, Runnable pulse) {
         if (background && flash) pulse.run();
@@ -61,8 +62,12 @@ final class SftpCompletionNotice {
         }
 
         void finish(Outcome outcome, int completed, int remaining) {
+            finishAt(time(), outcome, completed, remaining);
+        }
+
+        void finishAt(long finishedAt, Outcome outcome, int completed, int remaining) {
             if (!finished.compareAndSet(false, true) || outcome == Outcome.CANCELLED
-                    || monotonicNanos.getAsLong() - started < THRESHOLD_NANOS) return;
+                    || finishedAt - started < THRESHOLD_NANOS) return;
             var event = new Event(operation, outcome, completed, remaining);
             SwingUtilities.invokeLater(() -> deliver.accept(event));
         }

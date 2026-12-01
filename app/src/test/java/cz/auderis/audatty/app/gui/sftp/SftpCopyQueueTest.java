@@ -73,6 +73,23 @@ class SftpCopyQueueTest {
         SwingUtilities.invokeAndWait(() -> assertThat(events).isEmpty());
     }
 
+    @Test
+    void shouldExcludeEdtWorkBeforeTheStartedJobRefreshes() throws Exception {
+        var service = new Transfers();
+        var clock = new AtomicLong();
+        var events = new ArrayList<SftpCompletionNotice.Event>();
+        var notices = new SftpCompletionNotice(clock::get, events::add);
+        var queue = new SftpCopyQueue(service, Runnable::run, () -> {}, notices);
+        var target = new SftpCopyQueue.Target("source", "destination", () -> true, ignored -> {
+            service.active.complete(new SftpCopyJob.Result(List.of()));
+            clock.set(Duration.ofSeconds(30).toNanos());
+        }, ignored -> {});
+
+        SwingUtilities.invokeAndWait(() -> assertThat(queue.enqueue(plan("/short"), Map.of(), target)).isPositive());
+
+        SwingUtilities.invokeAndWait(() -> assertThat(events).isEmpty());
+    }
+
     private static SftpCopyPlan plan(String path) {
         var source = new SftpLocation(new SftpEndpoint.Local(), "/source");
         var destination = new SftpLocation(new SftpEndpoint.Local(), path);

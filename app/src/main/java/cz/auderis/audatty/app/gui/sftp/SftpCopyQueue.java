@@ -131,9 +131,9 @@ final class SftpCopyQueue {
                 continue;
             }
             active = entry;
-            entry.target.started().accept(entry);
-            changed.run();
             entry.job.result().whenComplete((result, failure) -> {
+                long finishedAt = notices.time();
+                boolean operatorCancelled = entry.operatorCancelled;
                 var finished = failure == null ? result : cancelled(entry.plan, Reason.COPY_FAILED);
                 SwingUtilities.invokeLater(() -> {
                     active = null;
@@ -145,12 +145,14 @@ final class SftpCopyQueue {
                 int remaining = (int) finished.items().stream()
                         .filter(item -> item.status() == Status.FAILED || item.status() == Status.CANCELLED
                                 || item.status() == Status.REVIEW_REQUIRED).count();
-                var outcome = SftpCompletionNotice.outcome(complete, remaining, entry.operatorCancelled);
+                var outcome = SftpCompletionNotice.outcome(complete, remaining, operatorCancelled);
                 if (outcome == SftpCompletionNotice.Outcome.SUCCEEDED && complete == 0 && finished.warning() != null) {
                     outcome = SftpCompletionNotice.Outcome.FAILED;
                 }
-                ticket.finish(outcome, complete, remaining);
+                ticket.finishAt(finishedAt, outcome, complete, remaining);
             });
+            entry.target.started().accept(entry);
+            changed.run();
         }
     }
 

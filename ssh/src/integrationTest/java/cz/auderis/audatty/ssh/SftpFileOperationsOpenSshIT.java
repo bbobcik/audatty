@@ -40,14 +40,23 @@ class SftpFileOperationsOpenSshIT {
     void shouldRenamePopulatedDirectoryWithSftpV3() throws Exception {
         try (var fixture = new Fixture(tempDir)) {
             fixture.create(fixture.home, "before");
-            fixture.create(new SftpLocation(fixture.remote, HOME + "/before"), "child");
+            var beforeLocation = new SftpLocation(fixture.remote, HOME + "/before");
+            fixture.create(beforeLocation, "child");
+            SERVER.copyFileToContainer(Transferable.of("report fixture", 0644), HOME + "/before/report:2026.txt");
+            var ownership = SERVER.execInContainer("chown", "audatty_bash:audatty_bash", HOME + "/before/report:2026.txt");
+            assertThat(ownership.getExitCode()).isZero();
+            var report = fixture.service.listDirectory(beforeLocation).entries().stream()
+                    .filter(entry -> entry.name().equals("report:2026.txt")).findFirst().orElseThrow();
+            var reviewedReport = fixture.service.prepareFileOperation(new SftpFileOperation.Request(RENAME, beforeLocation,
+                    List.of(report), "report-2026.txt", false), () -> true);
+            assertThat(fixture.service.performFileOperation(reviewedReport, () -> true).completed()).isEqualTo(1);
             var before = fixture.entry("before");
             var plan = fixture.service.prepareFileOperation(new SftpFileOperation.Request(RENAME, fixture.home,
                     List.of(before), "after", false), () -> true);
 
             assertThat(fixture.service.performFileOperation(plan, () -> true).completed()).isEqualTo(1);
             assertThat(fixture.service.listDirectory(new SftpLocation(fixture.remote, HOME + "/after")).entries())
-                    .extracting(SftpFileEntry::name).containsExactly("child");
+                    .extracting(SftpFileEntry::name).containsExactly("child", "report-2026.txt");
             assertThat(fixture.service.listDirectory(fixture.home).entries()).extracting(SftpFileEntry::name)
                     .contains("after").doesNotContain("before");
         }
@@ -67,6 +76,10 @@ class SftpFileOperationsOpenSshIT {
 
             assertThat(fixture.entry("source-file")).isEqualTo(source);
             assertThat(fixture.entry("occupied-file")).isEqualTo(destination);
+            assertThat(fixture.service.previewText(new SftpLocation(fixture.remote, source.path()), source, () -> true).text())
+                    .isEqualTo("source fixture");
+            assertThat(fixture.service.previewText(new SftpLocation(fixture.remote, destination.path()), destination, () -> true).text())
+                    .isEqualTo("destination fixture");
         }
     }
 

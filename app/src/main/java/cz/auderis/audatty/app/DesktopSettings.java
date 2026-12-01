@@ -43,6 +43,7 @@ final class DesktopSettings {
     private final Desktop desktop;
     private final Logger log;
     private volatile ApplicationSettings settings;
+    private volatile java.util.concurrent.CompletableFuture<Void> sftpWrites = java.util.concurrent.CompletableFuture.completedFuture(null);
 
     DesktopSettings(ApplicationSettingsStore store, Desktop desktop, Logger log) {
         this.store = store;
@@ -51,25 +52,36 @@ final class DesktopSettings {
     }
 
     ApplicationSettings settings() { return settings; }
-    void settings(ApplicationSettings value) { settings = value; }
+    void settings(ApplicationSettings value) {
+        var current = settings;
+        if (current == null || current.systemPreferences().sftpNavigation().equals(value.systemPreferences().sftpNavigation())) {
+            settings = value;
+        } else {
+            var system = value.systemPreferences().withSftpNavigation(current.systemPreferences().sftpNavigation());
+            settings = value.withSystemPreferences(system);
+        }
+    }
 
     boolean updateSftpNavigation(JFrame frame, java.util.function.UnaryOperator<SftpNavigationPreferences> change, boolean persistNow) {
         if (!desktop.acceptsSessions() || persistNow && !desktop.writable(frame)) return false;
         var system = settings.systemPreferences();
         var updated = change.apply(system.sftpNavigation());
         if (system.sftpNavigation().equals(updated)) return true;
-        var candidate = settings.withSystemPreferences(system.withSftpNavigation(updated));
-        if (persistNow) {
-            try {
-                store.save(candidate);
-            } catch (IOException failure) {
-                desktop.problem(frame, "Save SFTP bookmark", "SFTP_BOOKMARK_SAVE_FAILED",
-                        "The bookmark could not be saved. Check access to the Audatty settings directory and try again.");
-                return false;
-            }
-        }
-        settings = candidate;
+        settings = settings.withSystemPreferences(system.withSftpNavigation(updated));
+        if (persistNow) sftpWrites = sftpWrites.thenRunAsync(() -> persistSftpNavigation(frame));
         return true;
+    }
+
+    private void persistSftpNavigation(JFrame frame) {
+        try {
+            store.saveSftpNavigation(() -> settings.systemPreferences().sftpNavigation());
+        } catch (IOException failure) {
+            String recovery = "The bookmark change could not be saved. Check access to the Audatty settings directory.";
+            javax.swing.SwingUtilities.invokeLater(() -> {
+                if (desktop.acceptsSessions()) desktop.problem(frame, "Save SFTP bookmark", "SFTP_BOOKMARK_SAVE_FAILED", recovery);
+                else cz.auderis.audatty.app.diagnostics.OperationDiagnostics.report(log, "Save SFTP bookmark", "SFTP_BOOKMARK_SAVE_FAILED", recovery);
+            });
+        }
     }
 
     static boolean preferencesCurrent(ApplicationSettings live, ApplicationSettings baseline) {
@@ -86,7 +98,7 @@ final class DesktopSettings {
             var current = store.load().withUiLayoutSettings(desktop.currentLayout(frame));
             var location = InputSequenceDesktop.applicationSequenceLocation();
             var catalog = new InputSequenceCatalogEditor(location.label(),
-                    desktop.inputSequences().sequenceAccess(frame, location, () -> settings == baseline.get(),
+                    desktop.inputSequences().sequenceAccess(frame, location, () -> preferencesCurrent(settings, baseline.get()),
                             () -> baseline.set(settings)), desktop.vault());
             catalog.setFixedWidthFont(FixedWidthFonts.resolve(FontChoice.terminal(current.terminalPreferences())).font());
             new PreferencesDialog().show(frame, current, catalog, desktop.referenceDisplay(frame),
@@ -167,6 +179,7 @@ final class DesktopSettings {
     }
 
     void persistMainWindowLayout(ApplicationSettings finalSettings) {
+        sftpWrites.join();
         try {
             store.save(finalSettings);
             log.info("Main window layout saved width={} height={} dividerLocation={}",

@@ -15,7 +15,9 @@ class SftpNavigationTest {
     private static final SftpEndpoint REMOTE = new SftpEndpoint.Remote(
             new SshConnectionParameters("fixture.test", 22, "user", new SshAuthentication.Password(new char[0])));
     private final List<String> requests = new ArrayList<>();
-    private final SftpNavigation navigation = new SftpNavigation((side, path, cause) -> requests.add(side + ":" + path + ":" + cause));
+    private final List<SftpNavigation.Side> invalidated = new ArrayList<>();
+    private final SftpNavigation navigation = new SftpNavigation(
+            (side, path, cause) -> requests.add(side + ":" + path + ":" + cause), invalidated::add);
 
     @Test
     void shouldIgnoreFailedAndSupersededListings() {
@@ -44,6 +46,19 @@ class SftpNavigationTest {
         assertThat(requests).containsExactly("RIGHT:/srv/service:LINKED");
         assertThat(navigation.current(RIGHT)).contains(remote("/srv"));
         assertThat(navigation.linked()).isFalse();
+    }
+
+    @Test
+    void shouldInvalidatePendingFollowWhenReturningToCommittedOppositePath() {
+        navigation.committed(LEFT, remote("/etc"), INITIAL);
+        navigation.committed(RIGHT, remote("/srv"), INITIAL);
+        navigation.setLinked(true);
+        navigation.committed(LEFT, remote("/etc/service"), DIRECT);
+        navigation.committed(LEFT, remote("/etc"), DIRECT);
+
+        assertThat(requests).containsExactly("RIGHT:/srv/service:LINKED");
+        assertThat(invalidated).containsExactly(RIGHT);
+        assertThat(navigation.current(RIGHT)).contains(remote("/srv"));
     }
 
     @Test

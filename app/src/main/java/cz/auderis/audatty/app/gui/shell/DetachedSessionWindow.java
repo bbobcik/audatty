@@ -49,6 +49,11 @@ public final class DetachedSessionWindow extends JFrame {
         sessionMenu.add(new JMenuItem(action));
     }
 
+    public void addSessionAction(Action action, Runnable refresh) {
+        addSessionAction(action);
+        refreshOnMenuOpen(refresh);
+    }
+
     public void addSessionGroup(String name, Action... actions) {
         var group = new JMenu(name);
         for (Action action : actions) group.add(new JMenuItem(action));
@@ -57,6 +62,10 @@ public final class DetachedSessionWindow extends JFrame {
 
     public void addSessionToggle(Action action, Runnable refresh) {
         sessionMenu.add(new javax.swing.JCheckBoxMenuItem(action));
+        refreshOnMenuOpen(refresh);
+    }
+
+    private void refreshOnMenuOpen(Runnable refresh) {
         sessionMenu.addMenuListener(new javax.swing.event.MenuListener() {
             @Override public void menuSelected(javax.swing.event.MenuEvent event) { refresh.run(); }
             @Override public void menuDeselected(javax.swing.event.MenuEvent event) { }

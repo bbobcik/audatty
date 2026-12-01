@@ -331,8 +331,7 @@ final class DesktopMenuActions {
         commandHistoryAction = action("Command History…", () -> desktop.selectedSession().ifPresent(session ->
                 CommandNavigationDialog.show(frame, session, desktop.settings().systemPreferences().commandHistory(),
                         desktop.fixedWidthFont(), mcpSessionRegistry)));
-        pasteAction = action("Paste", () -> desktop.selectedSession().filter(session -> !session.view().sftpOverlayMounted())
-                .ifPresent(session -> session.terminalPanel().pasteClipboardText()));
+        pasteAction = action("Paste", () -> desktop.selectedSession().ifPresent(DesktopMenuActions::paste));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
             public void actionPerformed(ActionEvent event) {
@@ -489,8 +488,7 @@ final class DesktopMenuActions {
         copyAction.setEnabled(hasSelectedSession);
         captureAction.setEnabled(hasSelectedSession);
         commandHistoryAction.setEnabled(hasSelectedSession);
-        pasteAction.setEnabled(selectedSession.filter(session -> !session.view().sftpOverlayMounted())
-                .map(session -> session.coordinator().captureInputTarget().getAsBoolean()).orElse(false));
+        pasteAction.setEnabled(selectedSession.map(DesktopMenuActions::canPaste).orElse(false));
         findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
@@ -593,7 +591,8 @@ final class DesktopMenuActions {
                 workspaceAction("Reconnect Session", () -> desktop.reconnectSession(session, () -> true)));
         window.separateSessionActions();
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel()::copyVisibleTextToClipboard));
-        window.addSessionAction(workspaceAction("Paste", session.terminalPanel()::pasteClipboardText));
+        var paste = workspaceAction("Paste", () -> paste(session));
+        window.addSessionAction(paste, () -> paste.setEnabled(canPaste(session)));
         window.addSessionGroup("Find", workspaceAction("Find in Terminal", () -> desktop.interaction().showTerminalFindDialog(window, session)),
                 workspaceAction("Command History…",
                         () -> CommandNavigationDialog.show(window, session, desktop.settings().systemPreferences().commandHistory(),
@@ -628,5 +627,13 @@ final class DesktopMenuActions {
     private static void addDetachedShortcut(DetachedSessionWindow window, String id, int key, Action action) {
         MainWindowKeyBindings.bindWorkspaceCommand(window, id, key, action);
         window.addSessionAction(action);
+    }
+
+    private static boolean canPaste(ActiveSessionNode session) {
+        return !session.view().sftpOverlayMounted() && session.coordinator().captureInputTarget().getAsBoolean();
+    }
+
+    private static void paste(ActiveSessionNode session) {
+        if (canPaste(session)) session.terminalPanel().pasteClipboardText();
     }
 }

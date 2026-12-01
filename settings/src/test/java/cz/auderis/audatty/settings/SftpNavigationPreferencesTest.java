@@ -10,6 +10,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class SftpNavigationPreferencesTest {
     @Test
+    void shouldSaveNavigationWithoutRevertingTheLatestUnrelatedSettings(@TempDir Path home) throws Exception {
+        var store = new ApplicationSettingsStore(home.resolve("settings.json"), new SettingsJsonMapper());
+        var baseline = store.load();
+        store.save(baseline.withUiLayoutSettings(baseline.uiLayoutSettings().withShowFirstOpenSshAliasOnly(true)));
+        var location = new SftpNavigationPreferences.Location(SftpNavigationPreferences.EndpointKey.local(), "/var/tmp");
+        var latest = SftpNavigationPreferences.empty().remember(location);
+
+        store.saveSftpNavigation(() -> latest);
+
+        var reloaded = store.load();
+        assertThat(reloaded.uiLayoutSettings().showFirstOpenSshAliasOnly()).isTrue();
+        assertThat(reloaded.systemPreferences().sftpNavigation()).isEqualTo(latest);
+    }
+
+    @Test
     void shouldPreserveNavigationAcrossSettingsSaves(@TempDir Path home) throws Exception {
         var store = new ApplicationSettingsStore(home.resolve("settings.json"), new SettingsJsonMapper());
         var baseline = store.load();

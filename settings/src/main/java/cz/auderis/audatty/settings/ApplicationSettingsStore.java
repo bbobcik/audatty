@@ -14,6 +14,7 @@ import java.nio.file.StandardOpenOption;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.util.Arrays;
 import java.util.Optional;
+import java.util.function.Supplier;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 
@@ -86,6 +87,18 @@ public final class ApplicationSettingsStore {
             write(data, document != null && document.migrated());
         }
         log.info("Application settings saved path={}", path);
+    }
+
+    /** Updates only the current SFTP preferences under the same lock as other settings writes. */
+    public void saveSftpNavigation(Supplier<SftpNavigationPreferences> latest) throws IOException {
+        synchronized (WRITES) {
+            var stored = load();
+            var system = stored.systemPreferences();
+            var updated = latest.get();
+            if (!system.sftpNavigation().equals(updated)) {
+                save(stored.withSystemPreferences(system.withSftpNavigation(updated)));
+            }
+        }
     }
 
     public Optional<LegacyCredentialReport> inspectLegacyCredentials() throws IOException {

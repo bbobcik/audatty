@@ -74,7 +74,8 @@ final class SftpWorkspace {
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
         right = new SftpBrowser(this::owner, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, SftpBrowser.localStart(),
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
-        navigation = new SftpNavigation((side, path, cause) -> browser(side).navigate(path, cause));
+        navigation = new SftpNavigation((side, path, cause) -> browser(side).navigate(path, cause),
+                side -> browser(side).cancelLinkedNavigation());
         fileViewer = new SftpFileViewer(this, transferService, worker, log);
         var notices = new SftpCompletionNotice(System::nanoTime, this::operationCompleted);
         fileActions = new SftpFileActions(this, transferService, worker, log, fileViewer, notices);

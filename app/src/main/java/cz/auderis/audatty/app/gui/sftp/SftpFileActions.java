@@ -70,8 +70,7 @@ final class SftpFileActions {
         var listing = browser.current().orElse(null);
         var selection = browser.pane.selection();
         if (listing == null || !available(listing.path().endpoint() instanceof SftpEndpoint.Remote, selection.size(), kind)) return;
-        var endpointGuard = browser.guard();
-        BooleanSupplier available = () -> !workspace.isClosed() && endpointGuard.getAsBoolean();
+        var available = browser.operationGuard();
         BooleanSupplier reviewCurrent = () -> available.getAsBoolean()
                 && browser.current().filter(current -> current.generation() == listing.generation()).isPresent()
                 && browser.pane.selection().equals(selection);
@@ -117,13 +116,16 @@ final class SftpFileActions {
         var ticket = notices.started(SftpCompletionNotice.Operation.valueOf(plan.kind().name()));
         try {
             var result = service.performFileOperation(plan, available);
+            long finishedAt = notices.time();
             SwingUtilities.invokeLater(() -> showResult(browser, result, directory));
             int complete = result.completed();
             int remaining = result.items().size() - complete;
-            ticket.finish(SftpCompletionNotice.outcome(complete, remaining, workspace.isClosed()), complete, remaining);
+            ticket.finishAt(finishedAt, SftpCompletionNotice.outcome(complete, remaining, workspace.isClosed()), complete, remaining);
         } catch (IOException | RuntimeException failure) {
+            long finishedAt = notices.time();
             failed(browser, "Apply SFTP file operation", failure);
-            ticket.finish(SftpCompletionNotice.outcome(0, plan.items().size(), workspace.isClosed()), 0, plan.items().size());
+            int remaining = plan.items().size();
+            ticket.finishAt(finishedAt, SftpCompletionNotice.outcome(0, remaining, workspace.isClosed()), 0, remaining);
         }
     }
 

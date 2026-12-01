@@ -91,6 +91,14 @@ class SftpStageOneAcceptanceTest {
 
             edt(() -> app.factory.detachSession(session, null, true));
             await(() -> SwingUtilities.getWindowAncestor(table) == app.factory.windowFor(session));
+            edt(() -> {
+                var detached = (JFrame) app.factory.windowFor(session);
+                var paste = menuItem(detached, "Paste");
+                var sessionMenu = (JMenu) ((JPopupMenu) paste.getParent()).getInvoker();
+                for (var listener : sessionMenu.getMenuListeners()) listener.menuSelected(new javax.swing.event.MenuEvent(sessionMenu));
+                assertThat(paste.isEnabled()).isFalse();
+                paste.getAction().actionPerformed(new ActionEvent(paste, 0, "paste"));
+            });
             edt(() -> app.factory.reattachSession(session, false));
             await(() -> SwingUtilities.getWindowAncestor(table) == app.frame);
             edt(() -> menuItem(app.frame, "Terminal Full Screen").doClick(0));
@@ -112,6 +120,7 @@ class SftpStageOneAcceptanceTest {
             });
             edt(() -> button(dialog("SFTP Transfer"), "File transfer completed · 1 complete").doClick(0));
             assertThat(transfers.started).hasSize(1);
+            assertThat(writes).isEmpty();
         } finally {
             transfers.copyResult.complete(new SftpCopyJob.Result(List.of()));
         }

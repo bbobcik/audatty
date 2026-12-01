@@ -33,7 +33,7 @@ final class SftpFileOperations {
             planning.capture(directory);
             if (request.kind() == Kind.CREATE_DIRECTORY) {
                 if (!request.selection().isEmpty()) throw new Failure(INVALID_SELECTION);
-                String destination = checkedChild(filesystem, directory, request.argument());
+                String destination = checkedChild(directory, request.argument());
                 requireAbsent(filesystem, destination);
                 planning.items.add(new Item(null, destination, DIRECTORY));
             } else {
@@ -51,12 +51,14 @@ final class SftpFileOperations {
             if (plan.issuer != this) throw new Failure(STALE);
             try (var filesystem = filesystems.open(plan.endpoint())) {
                 preflight(filesystem, plan, current);
+                var expected = new LinkedHashMap<>(plan.versions);
                 for (var item : plan.items()) {
-                    validateBeforeRequest(filesystem, plan, item);
+                    validateBeforeRequest(filesystem, plan, item, expected);
                     checkCurrent(current);
                     var result = mutate(filesystem, plan.kind(), item);
                     results.add(result);
                     if (result.status() != COMPLETED) break;
+                    if (plan.kind() == Kind.DELETE) rememberOwnDirectoryChange(filesystem, plan, item, expected);
                 }
             }
         } catch (IOException failure) {
@@ -86,20 +88,38 @@ final class SftpFileOperations {
         }
     }
 
-    private static void validateBeforeRequest(SftpFileSystem fs, Plan plan, Item item) throws IOException {
+    private static void validateBeforeRequest(SftpFileSystem fs, Plan plan, Item item,
+                                              Map<String, SftpCopyPlan.Version> expected) throws IOException {
         if (item.source() != null) {
-            fs.checkDirectory(fs.parent(item.source()));
+            String parent = fs.parent(item.source());
+            fs.checkDirectory(parent);
+            if (plan.kind() == Kind.DELETE && plan.children.containsKey(parent)) requireVersion(fs, parent, expected);
+            requireVersion(fs, item.source(), expected);
             if (plan.kind() == Kind.DELETE && item.entryKind() == DIRECTORY) {
                 fs.checkDirectory(item.source());
                 if (!fs.list(item.source()).isEmpty()) throw new Failure(DIRECTORY_CHANGED);
-            } else if (!Objects.equals(plan.versions.get(item.source()), fs.stat(item.source()))) {
-                throw new Failure(STALE);
             }
         }
         if (item.destination() != null) {
             fs.checkDirectory(fs.parent(item.destination()));
             requireAbsent(fs, item.destination());
         }
+    }
+
+    private static void requireVersion(SftpFileSystem fs, String path, Map<String, SftpCopyPlan.Version> expected)
+            throws IOException {
+        if (!Objects.equals(expected.get(path), fs.stat(path))) throw new Failure(STALE);
+    }
+
+    private static void rememberOwnDirectoryChange(SftpFileSystem fs, Plan plan, Item item,
+                                                    Map<String, SftpCopyPlan.Version> expected) throws IOException {
+        String parent = fs.parent(item.source());
+        if (!plan.children.containsKey(parent)) return;
+        var before = expected.get(parent);
+        var after = fs.stat(parent);
+        if (after == null || before.kind() != after.kind() || !Objects.equals(before.identity(), after.identity())
+                || !Objects.equals(before.access(), after.access())) throw new Failure(DIRECTORY_CHANGED);
+        expected.put(parent, after);
     }
 
     private static ItemResult mutate(SftpFileSystem fs, Kind kind, Item item) {
@@ -132,19 +152,18 @@ final class SftpFileOperations {
         if (fs.stat(destination) != null) throw new Failure(DESTINATION_EXISTS);
     }
 
-    private static String checkedChild(SftpFileSystem fs, String parent, String name) throws IOException {
-        if (name == null) throw new Failure(INVALID_DESTINATION);
-        try {
-            return fs.child(parent, name);
-        } catch (IOException | IllegalArgumentException invalid) {
+    private static String checkedChild(String parent, String name) throws Failure {
+        if (name == null || name.isEmpty() || name.equals(".") || name.equals("..")
+                || name.indexOf('/') >= 0 || name.indexOf('\\') >= 0 || name.indexOf(0) >= 0) {
             throw new Failure(INVALID_DESTINATION);
         }
+        return (parent.endsWith("/") ? parent : parent + "/") + name;
     }
 
     private static List<String> childPaths(SftpFileSystem fs, String directory) throws IOException {
         var paths = new ArrayList<String>();
         for (var entry : fs.list(directory)) {
-            String child = checkedChild(fs, directory, entry.name());
+            String child = checkedChild(directory, entry.name());
             if (!child.equals(entry.path())) throw new Failure(INVALID_SELECTION);
             paths.add(child);
         }
@@ -181,7 +200,7 @@ final class SftpFileOperations {
             String destinationDirectory = request.kind() == Kind.MOVE ? moveDestination(request.argument(), directory) : directory;
             var seen = new java.util.HashSet<String>();
             for (var selected : request.selection()) {
-                String source = checkedChild(filesystem, directory, selected.name());
+                String source = checkedChild(directory, selected.name());
                 if (!source.equals(selected.path()) || !seen.add(source)) throw new Failure(INVALID_SELECTION);
                 var version = capture(source);
                 if (!selected.matches(version)) throw new Failure(STALE);
@@ -189,7 +208,7 @@ final class SftpFileOperations {
                     planDelete(source, version.kind(), request.recursive());
                 } else {
                     String leaf = request.kind() == Kind.RENAME ? request.argument() : selected.name();
-                    String destination = checkedChild(filesystem, destinationDirectory, leaf);
+                    String destination = checkedChild(destinationDirectory, leaf);
                     if (version.kind() == DIRECTORY && filesystem.inside(source, destination)) throw new Failure(INVALID_DESTINATION);
                     requireAbsent(filesystem, destination);
                     items.add(new Item(source, destination, version.kind()));

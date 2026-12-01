@@ -56,8 +56,7 @@ final class SftpFileViewer {
         close();
         var listing = browser.current().orElseThrow();
         var entry = browser.pane.selection().getFirst();
-        var allowEndpoint = browser.guard();
-        BooleanSupplier available = () -> !workspace.isClosed() && allowEndpoint.getAsBoolean();
+        var available = browser.operationGuard();
         BooleanSupplier current = () -> available.getAsBoolean()
                 && browser.current().filter(now -> now.generation() == listing.generation()).isPresent();
         var selection = new Request(browser, new SftpLocation(listing.path().endpoint(), entry.path()), entry, available, current);

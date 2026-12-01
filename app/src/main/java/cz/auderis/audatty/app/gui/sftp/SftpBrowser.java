@@ -51,6 +51,8 @@ final class SftpBrowser {
     private boolean wasAvailable = true;
     private EndpointKey endpointKey;
     private SftpPaneState.Listing<SftpLocation, SftpFileEntry> lastGood;
+    private Optional<SftpTransferService.ProtocolDetails> lastGoodProtocol = Optional.empty();
+    private SftpNavigation.NavigationCause loadingCause;
     private BiConsumer<SftpLocation, SftpNavigation.NavigationCause> listed = (location, cause) -> {};
     private Consumer<SftpNavigation.NavigationCause> listingFailed = ignored -> {};
     private Runnable endpointChanged = () -> {};
@@ -77,6 +79,8 @@ final class SftpBrowser {
         this.path.setText(path);
         protocol.addActionListener(ignored -> showProtocolDetails());
         invalidateOnEdit(this.path, () -> {
+            loadingCause = null;
+            if (loading != null) loading.cancel(true);
             pane.invalidate();
             status.setText("Press Enter or Refresh to load this directory.");
             updateActions.run();
@@ -121,6 +125,7 @@ final class SftpBrowser {
         this.journal = journal;
         endpointKey = key;
         lastGood = null;
+        lastGoodProtocol = Optional.empty();
         endpointChanged.run();
         wasAvailable = true;
         path.setText(next instanceof SftpEndpoint.Local ? localStart() : ".");
@@ -145,6 +150,29 @@ final class SftpBrowser {
         this.remembered = remembered;
     }
     BooleanSupplier guard() { return guard; }
+    BooleanSupplier operationGuard() {
+        var target = guard;
+        return () -> SftpCopyWorkflow.onEdt(() -> !closed.getAsBoolean() && target.getAsBoolean());
+    }
+
+    void cancelLinkedNavigation() {
+        if (loadingCause != LINKED) return;
+        loadingCause = null;
+        if (loading != null) loading.cancel(true);
+        restoreLastGood();
+        status.setText("Showing the last loaded folder.");
+        updateActions.run();
+    }
+
+    private void restoreLastGood() {
+        var snapshot = lastGood;
+        if (snapshot != null) path.setText(snapshot.path().path());
+        long restored = pane.invalidate();
+        if (snapshot != null) {
+            pane.complete(restored, snapshot.path(), snapshot.entries());
+            protocolDetails = lastGoodProtocol;
+        }
+    }
     Consumer<SftpTransferActivity> activity() { return activity; }
     Supplier<Consumer<SftpTransferActivity>> journal() { return journal; }
     void setActivity(Consumer<SftpTransferActivity> activity) { this.activity = activity; }
@@ -158,6 +186,8 @@ final class SftpBrowser {
         if (wasAvailable && !isAvailable() && !closed.getAsBoolean()) {
             wasAvailable = false;
             if (loading != null) loading.cancel(true);
+            loadingCause = null;
+            endpointChanged.run();
             pane.invalidate();
             status.setText(OperationDiagnostics.report(log, "SFTP endpoint", "SFTP_TARGET_UNAVAILABLE",
                     "The SFTP session is unavailable. Reopen this dialog or select a connected session."));
@@ -210,6 +240,7 @@ final class SftpBrowser {
         protocolDetails = Optional.empty();
         var requested = new SftpLocation(endpoint, path.getText());
         status.setText("Loading directory…");
+        loadingCause = cause;
         updateActions.run();
         if (loading != null) loading.cancel(true);
         loading = worker.submit(() -> {
@@ -217,7 +248,9 @@ final class SftpBrowser {
                 var listing = transferService.listDirectory(requested);
                 SwingUtilities.invokeLater(() -> {
                     if (isAvailable() && pane.complete(generation, listing.directory(), listing.entries())) {
+                        loadingCause = null;
                         protocolDetails = listing.protocolDetails();
+                        lastGoodProtocol = protocolDetails;
                         lastGood = pane.current().orElseThrow();
                         status.setText(afterFallback ? "Remembered folder unavailable. Showing the starting directory."
                                 : "Loaded " + listing.entries().size() + " entries");
@@ -228,6 +261,7 @@ final class SftpBrowser {
             } catch (Exception failure) {
                 SwingUtilities.invokeLater(() -> {
                     if (isAvailable() && pane.isCurrent(generation)) {
+                        loadingCause = null;
                         listingFailed.accept(cause);
                         if (cause == REMEMBERED && !requested.path().equals(defaultPath())) {
                             OperationDiagnostics.report(log, "Restore SFTP directory", "SFTP_LAST_DIRECTORY_UNAVAILABLE",
@@ -235,11 +269,7 @@ final class SftpBrowser {
                             path.setText(defaultPath());
                             load(INITIAL, true);
                         } else if (cause == LINKED || cause == HISTORY) {
-                            if (lastGood != null) {
-                                path.setText(lastGood.path().path());
-                                long restored = pane.invalidate();
-                                pane.complete(restored, lastGood.path(), lastGood.entries());
-                            }
+                            restoreLastGood();
                             String recovery = cause == LINKED ? "Linked folder unavailable. Browsing is unlinked."
                                     : "The history folder is unavailable. Check the path and permissions.";
                             status.setText(OperationDiagnostics.report(log, "Navigate SFTP directory", "SFTP_DIRECTORY_UNAVAILABLE", recovery));
