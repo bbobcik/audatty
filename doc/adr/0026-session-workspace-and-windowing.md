@@ -71,6 +71,10 @@ An explicit save writes the current and cached arrangements together.
 Without a loaded named layout, the application automatically saves anonymous shell geometry per setup.
 
 SFTP and Terminal Capture remember their bounds separately for each monitor setup.
+Session SFTP can instead mount over the session viewport while leaving its header and terminal dimensions in place.
+The session SFTP action moves the same workspace and queue between the two hosts.
+Moving the terminal preserves its mounted SFTP overlay.
+Entering terminal full screen places an open SFTP overlay in its separate window without taking terminal focus.
 The View menu recovers inaccessible windows through **Reset Window Positions**.
 The same command is available with Ctrl+Shift+F12 while an Audatty window owns focus.
 

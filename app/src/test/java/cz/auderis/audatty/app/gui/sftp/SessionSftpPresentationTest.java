@@ -2,9 +2,13 @@ package cz.auderis.audatty.app.gui.sftp;
 
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.*;
 import java.awt.Rectangle;
+import java.awt.Color;
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 
 import static cz.auderis.audatty.app.gui.sftp.SessionSftpPresentation.Mode.*;
@@ -70,6 +74,39 @@ class SessionSftpPresentationTest {
             assertThat(fixture.presentation.separateForFullScreen()).isTrue();
             assertThat(fixture.presentation.state()).isEqualTo(SessionSftpPresentation.State.WINDOW);
             assertThat(fixture.events).containsExactly("attach OVERLAY true", "detach OVERLAY", "attach WINDOW false");
+        });
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {0xFFFFFF, 0x141414})
+    void shouldPaintTranslucentSftpInLightAndDarkThemes(int background) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var old = UIManager.get("Panel.background");
+            try {
+                UIManager.put("Panel.background", new Color(background));
+                var terminal = new JPanel();
+                terminal.setBackground(Color.RED);
+                var overlay = new JPanel();
+                overlay.setOpaque(false);
+                var view = new SessionTerminalView("Fixture", terminal);
+                view.setSize(300, 240);
+                view.doLayout();
+                view.mountSftpOverlay(overlay);
+                terminal.getParent().doLayout();
+                overlay.getParent().doLayout();
+                var image = new BufferedImage(300, 240, BufferedImage.TYPE_INT_RGB);
+                var graphics = image.createGraphics();
+                try {
+                    view.printAll(graphics);
+                } finally {
+                    graphics.dispose();
+                }
+                var pixel = new Color(image.getRGB(150, 200));
+                assertThat(pixel).isNotEqualTo(Color.RED).isNotEqualTo(new Color(background));
+                assertThat(pixel.getRed()).isGreaterThan(pixel.getBlue());
+            } finally {
+                UIManager.put("Panel.background", old);
+            }
         });
     }
 

@@ -52,6 +52,9 @@ work.
 - Select a ready local tunnel to review an HTTP or HTTPS endpoint before opening it in the browser.
 - `Tools > SSH Trust and Credentials > SSH Host Pins` shows the endpoints and fingerprints saved in the active profile.
 - Open SFTP from a connected session to browse its files on the left and either the local computer or another connected session on the right.
+  The session's SFTP button shows when the workspace is active and switches it between a translucent terminal overlay and the separate window.
+  Use the session menu or Ctrl+Shift+S when the toolbar is hidden.
+  Both modes retain the selected endpoints, folders, and transfer queue.
   Each pane has a toolbar, a filename filter, and sortable file details.
   File icons indicate type, and recent timestamps show a circle for the first hour or a half-circle for the remainder of the first 24 hours.
   The Permissions column highlights files that appear inaccessible to the current account when the listing provides enough information.
@@ -62,6 +65,13 @@ work.
   The review shows the source and destination and offers Skip, Replace, and Keep both for conflicts, plus a text comparison for small UTF-8 files.
   The dialog queues copies and reports progress, cancellation, and retryable items.
   SFTP opened from a saved profile uses the local computer on the right.
+  Each pane supports directory history and bookmarks, and linked browsing follows the same relative path on both sides.
+  Local and saved-profile endpoints remember their last successfully loaded directory.
+  Use **Actions** on a remote pane to review a new folder, rename, move, or delete.
+  A move or rename checks for an existing destination before issuing the server request.
+  SFTP servers can still race with a concurrent filesystem change during path-based operations.
+  Use **View** or F3 to read up to 256 KiB of remote UTF-8 text without downloading a local file.
+  Transfers and confirmed file operations show a completion notice after at least 10 seconds of execution time.
   Drag a single remote file row onto the local download drop zone to copy it to the listed local directory without overwriting an existing file.
   SFTP opened from the Session Inspector can review a recent directory from that live SSH session before navigating there.
   Downloads stage complete bytes inside the selected local directory and publish them under one platform-safe name.
