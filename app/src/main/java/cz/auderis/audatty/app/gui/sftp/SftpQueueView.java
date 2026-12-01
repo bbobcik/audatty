@@ -7,6 +7,7 @@ import java.awt.Component;
 import java.awt.Window;
 import java.util.HashMap;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 final class SftpQueueView {
     final JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[grow,fill][][][]", "[]"));
@@ -17,7 +18,7 @@ final class SftpQueueView {
     private final JButton details = new JButton("Details");
     private final SftpCopyQueue queue;
 
-    SftpQueueView(Window owner, SftpCopyQueue queue, Consumer<SftpCopyQueue.Entry> retryJob) {
+    SftpQueueView(Supplier<Window> owner, SftpCopyQueue queue, Consumer<SftpCopyQueue.Entry> retryJob) {
         this.queue = queue;
         jobs.getAccessibleContext().setAccessibleName("SFTP transfer queue");
         jobs.setVisibleRowCount(3);
@@ -42,7 +43,7 @@ final class SftpQueueView {
         });
         details.addActionListener(event -> {
             var entry = jobs.getSelectedValue();
-            if (entry != null) details(owner, entry);
+            if (entry != null) details(owner.get(), entry);
         });
         panel.add(new JScrollPane(jobs), "growx, wmin 0");
         panel.add(cancel);

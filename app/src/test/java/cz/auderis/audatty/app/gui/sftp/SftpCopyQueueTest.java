@@ -56,7 +56,7 @@ class SftpCopyQueueTest {
         return new SftpCopyPlan(source, destination, List.of(), SftpCopyPlan.AccessPolicy.VOLUME, null, null);
     }
 
-    private static final class Transfers implements SftpTransferService {
+    static final class Transfers implements SftpTransferService {
         final List<SftpCopyPlan> started = new ArrayList<>();
         final AtomicBoolean cancelled = new AtomicBoolean();
         CompletableFuture<SftpCopyJob.Result> active;

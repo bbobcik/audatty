@@ -11,6 +11,7 @@ import cz.auderis.audatty.ssh.SftpTransferService;
 
 import javax.swing.*;
 import java.awt.Component;
+import java.awt.Window;
 import java.awt.event.*;
 import java.nio.file.Path;
 import java.util.Optional;
@@ -31,7 +32,7 @@ final class SftpBrowser {
     final JButton terminalDirectory = new JButton("Review Terminal Directory");
     final JButton protocol = new JButton("Protocol…");
     private Optional<SftpTransferService.ProtocolDetails> protocolDetails = Optional.empty();
-    private final JDialog owner;
+    private final Supplier<Window> owner;
     private String identity;
     private SftpEndpoint endpoint;
     private BooleanSupplier guard;
@@ -46,7 +47,7 @@ final class SftpBrowser {
     private final Runnable updateActions;
     private final org.slf4j.Logger log;
 
-    SftpBrowser(JDialog owner, String identity, SftpEndpoint endpoint, BooleanSupplier guard,
+    SftpBrowser(Supplier<Window> owner, String identity, SftpEndpoint endpoint, BooleanSupplier guard,
             Supplier<Optional<SessionCurrentDirectory>> directory, String path, SftpTransferService transferService,
             ExecutorService worker, BooleanSupplier closed, Runnable updateActions, org.slf4j.Logger log) {
         this.transferService = transferService;
@@ -89,7 +90,7 @@ final class SftpBrowser {
         });
         terminalDirectory.addActionListener(ignored -> {
             var observed = this.directory.get();
-            if (observed.isPresent() && confirmDirectory(owner, this.identity, observed.get())
+            if (observed.isPresent() && confirmDirectory(owner(), this.identity, observed.get())
                     && isAvailable() && this.directory.get().equals(observed)) navigate(observed.get().path());
         });
     }
@@ -112,7 +113,7 @@ final class SftpBrowser {
 
     boolean isAvailable() { return !closed.getAsBoolean() && endpoint != null && guard.getAsBoolean(); }
 
-    JDialog owner() { return owner; }
+    Window owner() { return owner.get(); }
     String identity() { return identity; }
     SftpEndpoint endpoint() { return endpoint; }
     BooleanSupplier guard() { return guard; }
@@ -190,7 +191,7 @@ final class SftpBrowser {
                     + (extensions.isEmpty() ? "No extensions advertised."
                     : "Advertised extensions\n" + String.join("\n", extensions)), 12, 48);
             text.setEditable(false);
-            ResizableOptionPane.showMessageDialog(owner, new JScrollPane(text),
+            ResizableOptionPane.showMessageDialog(owner(), new JScrollPane(text),
                     "SFTP Protocol", JOptionPane.INFORMATION_MESSAGE);
         });
     }
