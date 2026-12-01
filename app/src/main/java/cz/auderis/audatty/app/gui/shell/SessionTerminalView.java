@@ -39,6 +39,7 @@ public final class SessionTerminalView extends JPanel {
     private final JPanel tools = new JPanel(new FlowLayout(FlowLayout.LEADING, 0, 0));
     private final JPanel header;
     private final JComponent terminal;
+    private final TerminalLayers terminalLayers;
     private TerminalInputMode inputMode = TerminalInputMode.ENABLE_ALL;
     private transient Consumer<TerminalInputMode> onInputMode = ignored -> {};
     private boolean keyboardOwner;
@@ -50,18 +51,28 @@ public final class SessionTerminalView extends JPanel {
     private boolean showTools = true;
 
     public record Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke,
-                       BooleanSupplier selected, Supplier<String> disabledHint) {
+                       BooleanSupplier selected, Supplier<String> disabledHint, Supplier<String> currentName) {
         public Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke) {
-            this(name, shortcut, icon, enabled, invoke, null, null);
+            this(name, shortcut, icon, enabled, invoke, null, null, null);
         }
 
         public Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke,
                     BooleanSupplier selected) {
-            this(name, shortcut, icon, enabled, invoke, selected, null);
+            this(name, shortcut, icon, enabled, invoke, selected, null, null);
+        }
+
+        public Tool(String name, String shortcut, Icon icon, BooleanSupplier enabled, Runnable invoke,
+                    BooleanSupplier selected, Supplier<String> disabledHint) {
+            this(name, shortcut, icon, enabled, invoke, selected, disabledHint, null);
+        }
+
+        String displayName() {
+            return currentName == null ? name : currentName.get();
         }
 
         String hint() {
-            return shortcut.isEmpty() ? name : name + " (" + shortcut + ")";
+            String label = displayName();
+            return shortcut.isEmpty() ? label : label + " (" + shortcut + ")";
         }
     }
 
@@ -101,7 +112,8 @@ public final class SessionTerminalView extends JPanel {
         header.add(tools);
         header.add(input);
         add(header, BorderLayout.NORTH);
-        add(terminal, BorderLayout.CENTER);
+        terminalLayers = new TerminalLayers(terminal);
+        add(terminalLayers, BorderLayout.CENTER);
         setSessionLabel(name);
     }
 
@@ -114,7 +126,7 @@ public final class SessionTerminalView extends JPanel {
             configureToolbarButton(button, command.name(), command.hint());
             button.addActionListener(event -> {
                 if (command.enabled().getAsBoolean()) {
-                    terminal.requestFocusInWindow();
+                    if (command.currentName() == null) terminal.requestFocusInWindow();
                     command.invoke().run();
                 }
             });
@@ -131,11 +143,70 @@ public final class SessionTerminalView extends JPanel {
             AbstractButton button = (AbstractButton) tools.getComponent(index);
             button.setEnabled(command.enabled().getAsBoolean());
             if (command.selected() != null) button.setSelected(command.selected().getAsBoolean());
-            if (command.disabledHint() != null) {
-                String reason = button.isEnabled() ? "" : command.disabledHint().get();
+            if (command.currentName() != null) button.getAccessibleContext().setAccessibleName(command.displayName());
+            if (command.disabledHint() != null || command.currentName() != null) {
+                String reason = button.isEnabled() || command.disabledHint() == null ? "" : command.disabledHint().get();
                 button.setToolTipText(reason.isBlank() ? command.hint() : reason);
             }
         }
+    }
+
+    public void mountSftpOverlay(JComponent content) {
+        terminalLayers.mount(content);
+    }
+
+    public void unmountSftpOverlay(JComponent content) {
+        terminalLayers.unmount(content);
+    }
+
+    public boolean sftpOverlayMounted() { return terminalLayers.overlayHolder.getParent() == terminalLayers; }
+
+    private static final class TerminalLayers extends javax.swing.JLayeredPane {
+        private final JComponent terminal;
+        private boolean restoreFocusable;
+        private final JPanel terminalHolder = new JPanel(new BorderLayout());
+        private final JPanel overlayHolder = new JPanel(new BorderLayout()) {
+            @Override protected void paintComponent(java.awt.Graphics graphics) {
+                var base = javax.swing.UIManager.getColor("Panel.background");
+                if (base == null) base = getBackground();
+                graphics.setColor(new java.awt.Color(base.getRed(), base.getGreen(), base.getBlue(), 222));
+                graphics.fillRect(0, 0, getWidth(), getHeight());
+            }
+        };
+
+        TerminalLayers(JComponent terminal) {
+            this.terminal = terminal;
+            terminalHolder.add(terminal, BorderLayout.CENTER);
+            add(terminalHolder, DEFAULT_LAYER);
+            overlayHolder.setOpaque(false);
+        }
+
+        void mount(JComponent content) {
+            restoreFocusable = terminal.isFocusable();
+            terminal.setFocusable(false);
+            overlayHolder.add(content, BorderLayout.CENTER);
+            add(overlayHolder, PALETTE_LAYER);
+            doLayout();
+            revalidate();
+            repaint();
+        }
+
+        void unmount(JComponent content) {
+            overlayHolder.remove(content);
+            remove(overlayHolder);
+            terminal.setFocusable(restoreFocusable);
+            revalidate();
+            repaint();
+        }
+
+        @Override public boolean isOptimizedDrawingEnabled() { return false; }
+
+        @Override public void doLayout() {
+            for (var layer : getComponents()) layer.setBounds(0, 0, getWidth(), getHeight());
+        }
+
+        @Override public Dimension getPreferredSize() { return terminalHolder.getPreferredSize(); }
+        @Override public Dimension getMinimumSize() { return terminalHolder.getMinimumSize(); }
     }
 
     public void setToolsVisible(boolean visible) {

@@ -78,6 +78,7 @@ final class DesktopSessionLifecycle {
         void prompt(ActiveSessionNode session, JDialog dialog);
         void specialKeyMode(boolean sentToServer);
         void stopPresentation(ActiveSessionNode session);
+        CompletionStage<Void> closeSessionSftp(ActiveSessionNode session);
     }
 
     private final JFrame frame;
@@ -258,7 +259,11 @@ final class DesktopSessionLifecycle {
                 presentation.untrackDisplay(session);
                 interaction.fullScreen().exitFor(session.terminalPanel());
             }
-            @Override public CompletionStage<Void> close(ActiveSessionNode session) { return session.coordinator().closeAsync(); }
+            @Override public CompletionStage<Void> close(ActiveSessionNode session) {
+                var sftp = presentation.closeSessionSftp(session);
+                var shell = session.coordinator().closeAsync();
+                return java.util.concurrent.CompletableFuture.allOf(sftp.toCompletableFuture(), shell.toCompletableFuture());
+            }
             @Override public void retirementStarted(ActiveSessionNode session) { DesktopSessionLifecycle.this.retirementStarted(session); }
             @Override public void retirementCompleted(ActiveSessionNode session, Throwable failure) { DesktopSessionLifecycle.this.retirementCompleted(session, failure); }
         };

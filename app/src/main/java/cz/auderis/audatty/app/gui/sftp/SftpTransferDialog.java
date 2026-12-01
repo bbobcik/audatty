@@ -92,6 +92,12 @@ public final class SftpTransferDialog {
         dialog.dispose();
     }
 
+    void reveal() {
+        if (window == null) return;
+        window.toFront();
+        workspace.focusFiles();
+    }
+
     public void onClosed(Runnable action) { onClosed = action; }
     public boolean hasPendingWork() { return workspace != null && workspace.hasPendingWork(); }
     public CompletionStage<Void> closeAsync() {

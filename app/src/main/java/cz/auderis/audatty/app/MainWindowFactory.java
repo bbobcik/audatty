@@ -236,7 +236,7 @@ public final class MainWindowFactory {
             @Override public Optional<ActiveSessionNode> selectedSession() { return MainWindowFactory.this.selectedSession(); }
             @Override public void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted) { MainWindowFactory.this.reconnectSession(session, permitted); }
             @Override public Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session) { return MainWindowFactory.this.sessionSftpBlocker(session); }
-            @Override public void openInspectorSftp(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory) { MainWindowFactory.this.openInspectorSftp(frame, session, directory); }
+            @Override public DesktopTransfers transfers() { return transfers; }
             @Override public Window windowFor(ActiveSessionNode session) { return MainWindowFactory.this.windowFor(session); }
             @Override public InputSequenceDesktop inputSequences() { return connections.inputSequences(); }
             @Override public void showSessionDiagnostics(Window owner, ActiveSessionNode session) { MainWindowFactory.this.showSessionDiagnostics(owner, session); }
@@ -261,6 +261,8 @@ public final class MainWindowFactory {
         });
         transfers = new DesktopTransfers(new DesktopTransfers.Desktop() {
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
+            @Override public JFrame mainFrame() { return mainFrame; }
+            @Override public void refreshActions() { MainWindowFactory.this.refreshActionState(); }
             @Override public void place(JDialog window) { workspaceLayouts.place(window, DialogPlacementPreferences.Type.SFTP); }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public Optional<ServerNode> serverFor(Object target) { return connections.serverFor(target); }
@@ -303,6 +305,7 @@ public final class MainWindowFactory {
             @Override public JFrame mainFrame() { return mainFrame; }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
+            @Override public boolean separateSftpForFullScreen(ActiveSessionNode session) { return transfers.separateForFullScreen(session); }
             @Override public ApplicationSettings settings() { return desktopSettings().settings(); }
             @Override public Optional<ActiveSessionNode> selectedSession() { return MainWindowFactory.this.selectedSession(); }
             @Override public JFrame sessionWindow(ActiveSessionNode session) { return sessionLifecycle.sessionWindow(session); }
@@ -371,7 +374,7 @@ public final class MainWindowFactory {
             @Override public Optional<DefaultMutableTreeNode> selectedTreeNode() { return connections.selectedTreeNode(); }
             @Override public void removeProfile(JFrame frame, DefaultMutableTreeNode row, ServerNode server) { MainWindowFactory.this.removeProfile(frame, row, server); }
             @Override public Optional<ActiveSessionNode> selectedSession() { return MainWindowFactory.this.selectedSession(); }
-            @Override public void openInspectorSftp(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory) { MainWindowFactory.this.openInspectorSftp(frame, session, directory); }
+            @Override public DesktopTransfers transfers() { return transfers; }
             @Override public boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus) { return MainWindowFactory.this.detachSession(session, placement, focus); }
             @Override public void disconnectSelectedSession() { MainWindowFactory.this.disconnectSelectedSession(); }
             @Override public void reconnectSelectedSession() { MainWindowFactory.this.reconnectSelectedSession(); }
@@ -518,6 +521,9 @@ public final class MainWindowFactory {
             @Override public void prompt(ActiveSessionNode session, JDialog dialog) { DesktopOperatorTools.showSessionPrompt(session, dialog); }
             @Override public void specialKeyMode(boolean sent) { commands.specialKeyModeAction().putValue(Action.SELECTED_KEY, sent); }
             @Override public void stopPresentation(ActiveSessionNode session) { controls.stopPresentationFor(session); }
+            @Override public java.util.concurrent.CompletionStage<Void> closeSessionSftp(ActiveSessionNode session) {
+                return transfers.closeSessionSftp(session);
+            }
         }, sessionTerminals, connector, terminalFeaturePolicyService, log);
     }
 

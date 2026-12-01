@@ -22,7 +22,7 @@ import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
 import cz.auderis.audatty.app.gui.workspace.DesktopWorkspaceLayouts;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 import cz.auderis.audatty.app.mcp.AppMcpSessionRegistry;
-import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.gui.sftp.DesktopTransfers;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.settings.ApplicationSettingsStore;
 import cz.auderis.audatty.settings.UiLayoutSettings;
@@ -84,7 +84,7 @@ final class DesktopMenuActions {
         Optional<DefaultMutableTreeNode> selectedTreeNode();
         void removeProfile(JFrame frame, DefaultMutableTreeNode row, ServerNode server);
         Optional<ActiveSessionNode> selectedSession();
-        void openInspectorSftp(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory);
+        DesktopTransfers transfers();
         boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus);
         void disconnectSelectedSession();
         void reconnectSelectedSession();
@@ -316,7 +316,8 @@ final class DesktopMenuActions {
         removeProfileAction = action("Remove Profile…", () -> desktop.selectedTreeNode().ifPresent(row -> {
             if (row.getUserObject() instanceof ServerNode server && server.persisted()) desktop.removeProfile(frame, row, server);
         }));
-        sftpAction = action("Open SFTP…", () -> desktop.selectedSession().ifPresent(session -> desktop.openInspectorSftp(frame, session, null)));
+        sftpAction = action("Open SFTP…", () -> desktop.selectedSession()
+                .ifPresent(session -> desktop.transfers().toggleSessionSftp(frame, session)));
         connectAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.NEW_CONNECTION);
         openProfileAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.CONNECT);
         sftpAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.FILES);
@@ -330,7 +331,8 @@ final class DesktopMenuActions {
         commandHistoryAction = action("Command History…", () -> desktop.selectedSession().ifPresent(session ->
                 CommandNavigationDialog.show(frame, session, desktop.settings().systemPreferences().commandHistory(),
                         desktop.fixedWidthFont(), mcpSessionRegistry)));
-        pasteAction = action("Paste", () -> desktop.selectedSession().ifPresent(session -> session.terminalPanel().pasteClipboardText()));
+        pasteAction = action("Paste", () -> desktop.selectedSession().filter(session -> !session.view().sftpOverlayMounted())
+                .ifPresent(session -> session.terminalPanel().pasteClipboardText()));
         findAction = new AbstractAction("Find in Terminal") {
             @Override
             public void actionPerformed(ActionEvent event) {
@@ -475,6 +477,8 @@ final class DesktopMenuActions {
         removeProfileAction.setEnabled(savedProfile && desktop.selectedUserObject().orElse(null) instanceof ServerNode server && server.persisted());
         var sftpBlocker = desktop.sessionSftpBlocker(selectedSession.orElse(null));
         sftpAction.setEnabled(sftpBlocker.isEmpty());
+        sftpAction.putValue(Action.NAME, selectedSession.map(session -> desktop.transfers().sftpState(session).action())
+                .orElse("Open SFTP") + "…");
         sftpAction.putValue(Action.SHORT_DESCRIPTION, sftpBlocker.map(UserDiagnostic::message).orElse("Transfer files for this session."));
         boolean hasSelectedSession = selectedSession.isPresent();
         disconnectAction.setEnabled(selectedSession.map(session -> session.coordinator().canDisconnect())
@@ -485,7 +489,8 @@ final class DesktopMenuActions {
         copyAction.setEnabled(hasSelectedSession);
         captureAction.setEnabled(hasSelectedSession);
         commandHistoryAction.setEnabled(hasSelectedSession);
-        pasteAction.setEnabled(selectedSession.map(session -> session.coordinator().captureInputTarget().getAsBoolean()).orElse(false));
+        pasteAction.setEnabled(selectedSession.filter(session -> !session.view().sftpOverlayMounted())
+                .map(session -> session.coordinator().captureInputTarget().getAsBoolean()).orElse(false));
         findAction.setEnabled(hasSelectedSession);
         commandEditorAction.setEnabled(hasSelectedSession);
         inputSequencesAction.setEnabled(hasSelectedSession);
@@ -603,7 +608,7 @@ final class DesktopMenuActions {
         addDetachedShortcut(window, "session.inspector", KeyEvent.VK_I,
                 workspaceAction("Session Inspector", () -> desktop.showSessionDiagnostics(window, session)));
         addDetachedShortcut(window, "session.sftp", KeyEvent.VK_S,
-                workspaceAction("Open SFTP…", () -> desktop.openInspectorSftp(window, session, null)));
+                workspaceAction("Open or switch SFTP…", () -> desktop.transfers().toggleSessionSftp(window, session)));
         var notify = workspaceAction("Notify me", () -> desktop.toggleSessionAttention(session));
         window.addSessionToggle(notify, () -> {
             notify.setEnabled(desktop.canArmAttention(session));

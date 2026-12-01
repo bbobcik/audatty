@@ -29,6 +29,8 @@ final class SftpWorkspace {
             .name("audatty-sftp-ui-", 0).factory());
     private final SftpCopyQueue queue;
     private final JPanel content;
+    private final JPanel leftPanel;
+    private final JPanel rightPanel;
     private final SftpBrowser left;
     private final SftpBrowser right;
     private final Timer sessionTimer;
@@ -39,6 +41,7 @@ final class SftpWorkspace {
     private Runnable updateActions = () -> {};
     private boolean started;
     private boolean closed;
+    private boolean restoreFocusOnClose;
     private CompletableFuture<Void> closeCompletion;
     private int interactions;
 
@@ -86,9 +89,9 @@ final class SftpWorkspace {
                 })));
         queueViewRef.set(queueView);
 
-        var leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
+        leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
                 left.terminalDirectory, left.status, download, left.protocol);
-        var rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
+        rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
                 right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status, upload, drop, right.protocol);
 
         left.pane.setAppearance(appearance);
@@ -105,10 +108,14 @@ final class SftpWorkspace {
         });
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
         split.setResizeWeight(0.5);
+        split.setOpaque(false);
         content = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[grow,fill]", "[grow,fill][][]"));
         content.add(split, "wrap");
         content.add(queueView.panel, "growx, wrap");
-        content.add(status, "growx, wmin 0");
+        var close = new JButton("Close SFTP");
+        close.addActionListener(ignored -> requestClose());
+        content.add(status, "split 2, growx, wmin 0");
+        content.add(close, "alignx right");
         content.setPreferredSize(new Dimension(1050, 650));
 
         updateActions = () -> {
@@ -152,6 +159,18 @@ final class SftpWorkspace {
     JComponent component() { return content; }
     SftpCopyQueue queue() { return queue; }
     boolean interactionOpen() { return interactions > 0; }
+    boolean isClosed() { return closed; }
+    boolean shouldRestoreFocusOnClose() { return restoreFocusOnClose; }
+
+    void setOverlay(boolean overlay) {
+        content.setOpaque(!overlay);
+        leftPanel.setOpaque(!overlay);
+        rightPanel.setOpaque(!overlay);
+    }
+
+    void applyReviewedDirectory(SessionCurrentDirectory directory) {
+        if (opening.directory().get().filter(directory::equals).isPresent()) left.navigate(directory.path());
+    }
 
     Window owner() {
         var mounted = SwingUtilities.getWindowAncestor(content);
@@ -243,6 +262,7 @@ final class SftpWorkspace {
                 return;
             }
         }
+        restoreFocusOnClose = true;
         closeAsync();
     }
 

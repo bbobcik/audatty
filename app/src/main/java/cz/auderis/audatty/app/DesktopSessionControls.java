@@ -17,7 +17,8 @@ import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
 import cz.auderis.audatty.app.gui.shell.PresentationKeystrokeControls;
 import cz.auderis.audatty.app.gui.shell.SessionTerminalView;
 import cz.auderis.audatty.app.gui.shell.StatusBarPanel;
-import cz.auderis.audatty.app.semantic.SessionCurrentDirectory;
+import cz.auderis.audatty.app.gui.sftp.DesktopTransfers;
+import cz.auderis.audatty.app.gui.sftp.SessionSftpPresentation;
 import cz.auderis.audatty.app.session.ShellTimeout;
 import cz.auderis.audatty.settings.ApplicationSettings;
 import cz.auderis.audatty.app.gui.config.SessionSettingsDialog;
@@ -57,7 +58,7 @@ final class DesktopSessionControls {
         Optional<ActiveSessionNode> selectedSession();
         void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted);
         Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session);
-        void openInspectorSftp(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory);
+        DesktopTransfers transfers();
         Window windowFor(ActiveSessionNode session);
         InputSequenceDesktop inputSequences();
         void showSessionDiagnostics(Window owner, ActiveSessionNode session);
@@ -199,7 +200,10 @@ final class DesktopSessionControls {
                         () -> available.getAsBoolean() && session.coordinator().canDisconnect(), session.coordinator()::disconnect),
                 new SessionTerminalView.Tool("Open SFTP", "Ctrl+Shift+S", WorkspaceIcon.FILES,
                         () -> available.getAsBoolean() && desktop.sessionSftpBlocker(session).isEmpty(),
-                        () -> desktop.openInspectorSftp(desktop.windowFor(session), session, null)),
+                        () -> desktop.transfers().toggleSessionSftp(desktop.windowFor(session), session),
+                        () -> desktop.transfers().sftpState(session) != SessionSftpPresentation.State.CLOSED,
+                        () -> desktop.sessionSftpBlocker(session).map(UserDiagnostic::message).orElse(""),
+                        () -> desktop.transfers().sftpState(session).action()),
                 new SessionTerminalView.Tool("Command Editor", "Ctrl+Shift+E", WorkspaceIcon.EDIT, available,
                         () -> desktop.interaction().showSessionCommandEditor(session)),
                 new SessionTerminalView.Tool("Input Sequences", "Ctrl+Shift+U", WorkspaceIcon.KEY,

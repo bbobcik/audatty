@@ -37,6 +37,7 @@ final class DesktopSessionInteraction {
         JFrame mainFrame();
         SessionWorkspace sessions();
         boolean acceptsSessions();
+        boolean separateSftpForFullScreen(ActiveSessionNode session);
         ApplicationSettings settings();
         Optional<ActiveSessionNode> selectedSession();
         JFrame sessionWindow(ActiveSessionNode session);
@@ -109,7 +110,9 @@ final class DesktopSessionInteraction {
     }
 
     void toggleTerminalFullScreen(JFrame owner, ActiveSessionNode target) {
-        if (canToggleTerminalFullScreen(owner, target)) terminalFullScreen.toggle(owner, target.terminalPanel());
+        if (canToggleTerminalFullScreen(owner, target) && desktop.separateSftpForFullScreen(target)) {
+            terminalFullScreen.toggle(owner, target.terminalPanel());
+        }
     }
 
     boolean canToggleTerminalFullScreen(JFrame owner, ActiveSessionNode target) {
@@ -131,7 +134,7 @@ final class DesktopSessionInteraction {
     }
 
     private boolean terminalVisibleIn(JFrame owner, ActiveSessionNode session) {
-        return isLiveSession(session) && terminalShowingIn(owner, session);
+        return isLiveSession(session) && !session.view().sftpOverlayMounted() && terminalShowingIn(owner, session);
     }
 
     private boolean isLiveSession(ActiveSessionNode session) {

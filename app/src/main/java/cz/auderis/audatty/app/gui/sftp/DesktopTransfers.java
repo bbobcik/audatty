@@ -16,7 +16,9 @@ import java.awt.Component;
 import java.awt.Window;
 import java.time.Instant;
 import java.util.HashSet;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
@@ -31,6 +33,8 @@ import org.slf4j.Logger;
 public final class DesktopTransfers {
     public interface Desktop {
         boolean acceptsSessions();
+        JFrame mainFrame();
+        void refreshActions();
         void place(JDialog window);
         SessionWorkspace sessions();
         Optional<ServerNode> serverFor(Object target);
@@ -46,6 +50,12 @@ public final class DesktopTransfers {
     private final AppMcpSessionRegistry mcpSessionRegistry;
     private final Logger log;
     private final Set<SftpTransferDialog> sftpDialogs = new HashSet<>();
+    private final Map<String, SessionTransfer> sessionTransfers = new HashMap<>();
+    private final Map<String, SessionSftpPresentation.Mode> preferredModes = new HashMap<>();
+    private final Set<String> openingSessions = new HashSet<>();
+
+    private record SessionTransfer(SftpSessionTarget target, SftpWorkspace workspace,
+                                   SessionSftpPresentation presentation, SftpTransferDialog dialog) {}
 
     public DesktopTransfers(Desktop desktop, SftpTransferService sftpTransferService, AppMcpSessionRegistry registry, Logger log) {
         this.desktop = desktop;
@@ -54,11 +64,15 @@ public final class DesktopTransfers {
         this.log = log;
     }
 
-    public boolean hasPendingWork() { return sftpDialogs.stream().anyMatch(SftpTransferDialog::hasPendingWork); }
+    public boolean hasPendingWork() {
+        return sftpDialogs.stream().anyMatch(SftpTransferDialog::hasPendingWork)
+                || sessionTransfers.values().stream().anyMatch(transfer -> transfer.workspace().hasPendingWork());
+    }
 
     public CompletableFuture<Void> closeDialogs() {
-        return CompletableFuture.allOf(List.copyOf(sftpDialogs).stream()
-                .map(SftpTransferDialog::closeAsync).map(CompletionStage::toCompletableFuture)
+        var profiles = List.copyOf(sftpDialogs).stream().map(SftpTransferDialog::closeAsync);
+        var sessions = List.copyOf(sessionTransfers.values()).stream().map(transfer -> transfer.workspace().closeAsync());
+        return CompletableFuture.allOf(java.util.stream.Stream.concat(profiles, sessions).map(CompletionStage::toCompletableFuture)
                 .toArray(CompletableFuture<?>[]::new));
     }
 
@@ -131,11 +145,76 @@ public final class DesktopTransfers {
 
     public void openInspectorSftp(Window frame, ActiveSessionNode session,
                                    SessionCurrentDirectory directory) {
+        var existing = session == null ? null : sessionTransfers.get(session.id());
+        if (existing != null && existing.target().current().getAsBoolean() && !existing.workspace().isClosed()) {
+            if (existing.workspace().interactionOpen()) return;
+            if (directory != null && SftpTransferDialog.confirmDirectory(frame, session.targetLabel(), directory)) {
+                existing.workspace().applyReviewedDirectory(directory);
+            }
+            if (existing.presentation().state() == SessionSftpPresentation.State.WINDOW) existing.dialog().reveal();
+            else existing.workspace().focusFiles();
+            return;
+        }
+        openSessionWorkspace(frame, session, directory);
+    }
+
+    public SessionSftpPresentation.State sftpState(ActiveSessionNode session) {
+        var existing = session == null ? null : sessionTransfers.get(session.id());
+        return existing == null ? SessionSftpPresentation.State.CLOSED : existing.presentation().state();
+    }
+
+    public void toggleSessionSftp(Window owner, ActiveSessionNode session) {
+        var existing = sessionTransfers.get(session.id());
+        if (existing != null && existing.target().current().getAsBoolean() && !existing.workspace().isClosed()) {
+            existing.presentation().toggle();
+            refreshSessionTools(session);
+        } else {
+            openSessionWorkspace(owner, session, null);
+        }
+    }
+
+    public boolean separateForFullScreen(ActiveSessionNode session) {
+        var existing = sessionTransfers.get(session.id());
+        if (existing == null) return true;
+        if (!existing.presentation().separateForFullScreen()) return false;
+        refreshSessionTools(session);
+        return true;
+    }
+
+    public CompletionStage<Void> closeSessionSftp(ActiveSessionNode session) {
+        preferredModes.remove(session.id());
+        var existing = sessionTransfers.get(session.id());
+        return existing == null ? CompletableFuture.completedFuture(null) : existing.workspace().closeAsync();
+    }
+
+    private void openSessionWorkspace(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory) {
         var blocker = sessionSftpBlocker(session);
         if (blocker.isPresent()) {
             desktop.problem(frame, "Open SFTP", "SFTP_TARGET_UNAVAILABLE", blocker.get().message());
             return;
         }
+        if (!openingSessions.add(session.id())) return;
+        var existing = sessionTransfers.get(session.id());
+        if (existing == null) {
+            finishOpen(frame, session, directory);
+            return;
+        }
+        existing.workspace().closeAsync().whenComplete((ignored, failure) -> javax.swing.SwingUtilities.invokeLater(() -> {
+            if (failure == null) finishOpen(frame, session, directory);
+            else openingSessions.remove(session.id());
+        }));
+    }
+
+    private void finishOpen(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory) {
+        try {
+            if (sessionSftpBlocker(session).isPresent()) return;
+            openVerifiedWorkspace(frame, session, directory);
+        } finally {
+            openingSessions.remove(session.id());
+        }
+    }
+
+    private void openVerifiedWorkspace(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory) {
         var server = desktop.serverFor(session).orElseThrow();
         var reviewed = server.profile();
         BooleanSupplier live = session.coordinator().captureInputTarget();
@@ -152,12 +231,57 @@ public final class DesktopTransfers {
                 .ifPresent(parameters -> {
                     var latest = reviewableSftpDirectory(session, parameters, permitted);
                     var target = sftpTarget(session).orElseThrow();
-                    sftpDialog(session.coordinator()::recordSftpTransferActivity)
-                            .show(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
-                                    () -> reviewableSftpDirectory(session, parameters, permitted), target,
-                                    () -> desktop.sessions().sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
-                                            .flatMap(candidate -> sftpTarget(candidate).stream()).toList());
+                    var opening = SftpWorkspace.Opening.session(frame, parameters, latest.filter(candidate -> candidate.equals(directory)),
+                            () -> reviewableSftpDirectory(session, parameters, permitted), target,
+                            () -> desktop.sessions().sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal))
+                                    .flatMap(candidate -> sftpTarget(candidate).stream()).toList(),
+                            SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED),
+                            session.coordinator()::recordSftpTransferActivity);
+                    mountSessionWorkspace(session, target, opening);
                 });
+    }
+
+    private void mountSessionWorkspace(ActiveSessionNode session, SftpSessionTarget target, SftpWorkspace.Opening opening) {
+        var workspace = new SftpWorkspace(opening, sftpTransferService);
+        var dialog = new SftpTransferDialog(sftpTransferService, opening.activity(), opening.defaultAppearance());
+        dialog.placeWith(desktop::place);
+        var presentation = new SessionSftpPresentation(new SessionSftpPresentation.Hosts() {
+            @Override public void attach(SessionSftpPresentation.Mode mode, boolean focus) {
+                boolean overlay = mode == SessionSftpPresentation.Mode.OVERLAY;
+                workspace.setOverlay(overlay);
+                if (overlay) {
+                    session.view().mountSftpOverlay(workspace.component());
+                    if (focus) workspace.focusFiles();
+                } else {
+                    dialog.attach(desktop.mainFrame(), workspace, focus);
+                }
+            }
+
+            @Override public void detach(SessionSftpPresentation.Mode mode) {
+                if (mode == SessionSftpPresentation.Mode.OVERLAY) session.view().unmountSftpOverlay(workspace.component());
+                else dialog.detach();
+            }
+        }, () -> !workspace.interactionOpen(), preferredModes.getOrDefault(session.id(), SessionSftpPresentation.Mode.WINDOW));
+        var transfer = new SessionTransfer(target, workspace, presentation, dialog);
+        sessionTransfers.put(session.id(), transfer);
+        workspace.onClosing(() -> {
+            if (!session.isRetiring()) preferredModes.put(session.id(), presentation.preferred());
+            presentation.close();
+            refreshSessionTools(session);
+            if (workspace.shouldRestoreFocusOnClose() && session.terminalPanel().isShowing()) {
+                session.terminalPanel().requestFocusInWindow();
+            }
+        });
+        workspace.onClosed(() -> sessionTransfers.remove(session.id(), transfer));
+        presentation.toggle();
+        workspace.start();
+        refreshSessionTools(session);
+    }
+
+    private void refreshSessionTools(ActiveSessionNode session) {
+        if (session.isRetiring() || !desktop.acceptsSessions()) return;
+        session.view().refreshTools();
+        desktop.refreshActions();
     }
 
     private Optional<SftpSessionTarget> sftpTarget(ActiveSessionNode session) {
