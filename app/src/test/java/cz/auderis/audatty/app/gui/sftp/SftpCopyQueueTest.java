@@ -5,11 +5,13 @@ import org.junit.jupiter.api.Test;
 
 import javax.swing.SwingUtilities;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 
@@ -48,6 +50,27 @@ class SftpCopyQueueTest {
             assertThat(closed).isCompleted();
             assertThat(service.started).hasSize(1);
         });
+    }
+
+    @Test
+    void shouldExcludeQueueWaitAndEdtDelay() throws Exception {
+        var service = new Transfers();
+        var clock = new AtomicLong();
+        var events = new ArrayList<SftpCompletionNotice.Event>();
+        var notices = new SftpCompletionNotice(clock::get, events::add);
+        var queue = new SftpCopyQueue(service, Runnable::run, () -> {}, notices);
+        SwingUtilities.invokeAndWait(() -> {
+            queue.enqueue(plan("/first"), Map.of(), () -> true);
+            queue.enqueue(plan("/second"), Map.of(), () -> true);
+            service.active.complete(new SftpCopyJob.Result(List.of()));
+            clock.set(Duration.ofSeconds(30).toNanos());
+        });
+        SwingUtilities.invokeAndWait(() -> {
+            assertThat(service.started).hasSize(2);
+            service.active.complete(new SftpCopyJob.Result(List.of()));
+            clock.set(Duration.ofSeconds(60).toNanos());
+        });
+        SwingUtilities.invokeAndWait(() -> assertThat(events).isEmpty());
     }
 
     private static SftpCopyPlan plan(String path) {

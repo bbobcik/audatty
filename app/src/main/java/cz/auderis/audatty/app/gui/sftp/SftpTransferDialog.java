@@ -28,6 +28,7 @@ public final class SftpTransferDialog {
     private SftpWorkspace workspace;
     private JDialog window;
     private SftpNavigation.Catalog catalog = SftpNavigation.Catalog.transientCatalog();
+    private Consumer<String> completion = ignored -> {};
     private cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey endpointKey;
 
     public SftpTransferDialog(SftpTransferService transferService, Consumer<SftpTransferActivity> activities,
@@ -42,6 +43,7 @@ public final class SftpTransferDialog {
     }
 
     public void placeWith(Consumer<JDialog> place) { placement = place; }
+    void noticeWith(Consumer<String> sink) { completion = sink; }
 
     void navigateWith(SftpNavigation.Catalog catalog, cz.auderis.audatty.settings.SftpNavigationPreferences.EndpointKey key) {
         this.catalog = catalog;
@@ -62,6 +64,7 @@ public final class SftpTransferDialog {
     private void show(SftpWorkspace.Opening opening) {
         var owned = new SftpWorkspace(opening, transferService);
         owned.configureNavigation(catalog, endpointKey);
+        owned.noticeWith(completion, () -> {});
         owned.onClosing(this::detach);
         owned.onClosed(() -> onClosed.run());
         attach(owned);

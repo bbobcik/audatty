@@ -164,6 +164,8 @@ In an SFTP remote pane, **Protocol…** shows the SFTP version and extension nam
 Use **Bookmarks** to save a single folder or both loaded folders, and **Link browsing** to follow the same relative path in the other pane.
 Audatty remembers the last successfully loaded directory for Local and for each saved-profile endpoint.
 A paired bookmark uses the two currently selected endpoints and shows up when both match.
+Transfers and confirmed file commands show a completion notice after at least 10 seconds of execution time.
+SFTP shows the result in its workspace and uses the configured Windows taskbar flash when Audatty is in the background.
 Choose a session with the arrow keys and activate it with Enter.
 Escape closes the preview and returns to the previous workspace.
 The left toolbar includes the workspace, connection, and tree-editing commands.

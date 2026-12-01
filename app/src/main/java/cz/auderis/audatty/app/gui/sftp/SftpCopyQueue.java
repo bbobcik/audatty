@@ -27,6 +27,7 @@ final class SftpCopyQueue {
     private final SftpTransferService service;
     private final Executor worker;
     private final Runnable changed;
+    private final SftpCompletionNotice notices;
     private final Map<Long, Entry> history = new LinkedHashMap<>();
     private final ArrayDeque<Entry> pending = new ArrayDeque<>();
     private final CompletableFuture<Void> closed = new CompletableFuture<>();
@@ -35,9 +36,14 @@ final class SftpCopyQueue {
     private boolean closing;
 
     SftpCopyQueue(SftpTransferService service, Executor worker, Runnable changed) {
+        this(service, worker, changed, new SftpCompletionNotice(System::nanoTime, ignored -> {}));
+    }
+
+    SftpCopyQueue(SftpTransferService service, Executor worker, Runnable changed, SftpCompletionNotice notices) {
         this.service = service;
         this.worker = worker;
         this.changed = changed;
+        this.notices = notices;
     }
 
     void enqueue(SftpCopyPlan plan, Map<Integer, SftpCopyJob.Approval> approvals, BooleanSupplier current) {
@@ -63,6 +69,7 @@ final class SftpCopyQueue {
         var entry = history.get(jobId);
         if (entry == null || entry.result != null) return;
         if (entry == active) {
+            entry.operatorCancelled = true;
             entry.job.handle().cancel();
         } else if (pending.remove(entry)) {
             finish(entry, cancelled(entry.plan, Reason.CANCELLED));
@@ -101,7 +108,10 @@ final class SftpCopyQueue {
             finish(entry, cancelled(entry.plan, Reason.CANCELLED));
         }
         if (active == null) closed.complete(null);
-        else active.job.handle().cancel();
+        else {
+            active.operatorCancelled = true;
+            active.job.handle().cancel();
+        }
         return closed;
     }
 
@@ -112,6 +122,7 @@ final class SftpCopyQueue {
                 finish(entry, cancelled(entry.plan, Reason.UNAVAILABLE));
                 continue;
             }
+            var ticket = notices.started(SftpCompletionNotice.Operation.COPY);
             try {
                 entry.job = service.startCopy(entry.plan, entry.approvals, entry.target.current(),
                         progress -> entry.progress = progress);
@@ -122,12 +133,24 @@ final class SftpCopyQueue {
             active = entry;
             entry.target.started().accept(entry);
             changed.run();
-            entry.job.result().whenComplete((result, failure) -> SwingUtilities.invokeLater(() -> {
-                active = null;
-                finish(entry, failure == null ? result : cancelled(entry.plan, Reason.COPY_FAILED));
-                if (closing) closed.complete(null);
-                else startNext();
-            }));
+            entry.job.result().whenComplete((result, failure) -> {
+                var finished = failure == null ? result : cancelled(entry.plan, Reason.COPY_FAILED);
+                SwingUtilities.invokeLater(() -> {
+                    active = null;
+                    finish(entry, finished);
+                    if (closing) closed.complete(null);
+                    else startNext();
+                });
+                int complete = (int) finished.items().stream().filter(item -> item.status() == Status.COPIED).count();
+                int remaining = (int) finished.items().stream()
+                        .filter(item -> item.status() == Status.FAILED || item.status() == Status.CANCELLED
+                                || item.status() == Status.REVIEW_REQUIRED).count();
+                var outcome = SftpCompletionNotice.outcome(complete, remaining, entry.operatorCancelled);
+                if (outcome == SftpCompletionNotice.Outcome.SUCCEEDED && complete == 0 && finished.warning() != null) {
+                    outcome = SftpCompletionNotice.Outcome.FAILED;
+                }
+                ticket.finish(outcome, complete, remaining);
+            });
         }
     }
 
@@ -152,6 +175,7 @@ final class SftpCopyQueue {
         private final Map<Integer, SftpCopyJob.Approval> approvals;
         SftpCopyJob job;
         volatile SftpCopyJob.Progress progress;
+        volatile boolean operatorCancelled;
         SftpCopyJob.Result result;
 
         Entry(long id, SftpCopyPlan plan, Map<Integer, SftpCopyJob.Approval> approvals, Target target) {

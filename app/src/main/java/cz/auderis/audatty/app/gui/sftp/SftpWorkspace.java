@@ -45,11 +45,14 @@ final class SftpWorkspace {
     private final SftpFileViewer fileViewer;
     private final JLabel fileOperationStatus = SftpBrowser.statusLabel();
     private final JButton fileOperationDetails = new JButton("Result details");
+    private final JButton completionNotice = new JButton();
     private String lastFileOperationDetails;
     private final JToggleButton linkBrowsing = new JToggleButton("Link browsing");
     private SftpNavigation.Catalog navigationCatalog = SftpNavigation.Catalog.transientCatalog();
     private Runnable onClosed = () -> {};
     private Runnable onClosing = () -> {};
+    private Consumer<String> onCompletion = ignored -> {};
+    private Runnable onNoticeChanged = () -> {};
     private Runnable updateActions = () -> {};
     private boolean started;
     private volatile boolean closed;
@@ -73,7 +76,8 @@ final class SftpWorkspace {
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
         navigation = new SftpNavigation((side, path, cause) -> browser(side).navigate(path, cause));
         fileViewer = new SftpFileViewer(this, transferService, worker, log);
-        fileActions = new SftpFileActions(this, transferService, worker, log, fileViewer);
+        var notices = new SftpCompletionNotice(System::nanoTime, this::operationCompleted);
+        fileActions = new SftpFileActions(this, transferService, worker, log, fileViewer, notices);
         left.fileActions.addActionListener(ignored -> fileActions.showMenu(left));
         right.fileActions.addActionListener(ignored -> fileActions.showMenu(right));
         right.setEndpointKey(EndpointKey.local());
@@ -93,7 +97,7 @@ final class SftpWorkspace {
         queue = new SftpCopyQueue(transferService, worker, () -> {
             var view = queueViewRef.get();
             if (!closed && view != null) view.refresh();
-        });
+        }, notices);
         var review = new SftpCopyReview(transferService, worker);
         var queueView = new SftpQueueView(this::owner, queue, entry ->
                 queue.prepareRetry(entry.id).whenComplete((plan, failure) -> SwingUtilities.invokeLater(() -> {
@@ -145,7 +149,13 @@ final class SftpWorkspace {
         var close = new JButton("Close SFTP");
         close.addActionListener(ignored -> requestClose());
         linkBrowsing.addActionListener(ignored -> linkBrowsing.setSelected(navigation.setLinked(linkBrowsing.isSelected())));
-        content.add(status, "split 4, growx, wmin 0");
+        completionNotice.setVisible(false);
+        completionNotice.addActionListener(ignored -> {
+            completionNotice.setVisible(false);
+            onNoticeChanged.run();
+        });
+        content.add(status, "split 5, growx, wmin 0");
+        content.add(completionNotice);
         content.add(fileViewer.cancelButton);
         content.add(linkBrowsing);
         content.add(close, "alignx right");
@@ -197,6 +207,22 @@ final class SftpWorkspace {
     SftpCopyQueue queue() { return queue; }
     boolean interactionOpen() { return interactions > 0; }
     boolean isClosed() { return closed; }
+    boolean completionPending() { return completionNotice.isVisible(); }
+
+    void noticeWith(Consumer<String> completion, Runnable changed) {
+        onCompletion = completion;
+        onNoticeChanged = changed;
+    }
+
+    private void operationCompleted(SftpCompletionNotice.Event event) {
+        if (closed) return;
+        String summary = event.summary();
+        completionNotice.setText(summary);
+        completionNotice.setToolTipText("Acknowledge this SFTP result");
+        completionNotice.setVisible(true);
+        onCompletion.accept(summary);
+        onNoticeChanged.run();
+    }
     boolean shouldRestoreFocusOnClose() { return restoreFocusOnClose; }
 
     void setOverlay(boolean overlay) {

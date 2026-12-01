@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app.gui.sftp;
 
 import cz.auderis.audatty.app.diagnostics.UserDiagnostic;
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+import cz.auderis.audatty.app.gui.mcp.WindowsTaskbarAttention;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.session.SessionWorkspace;
@@ -15,6 +17,7 @@ import cz.auderis.audatty.ssh.SftpEndpoint;
 import cz.auderis.audatty.ssh.SftpTransferService;
 import cz.auderis.audatty.ssh.SshConnectionParameters;
 import java.awt.Component;
+import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.time.Instant;
 import java.util.HashSet;
@@ -39,6 +42,8 @@ public final class DesktopTransfers {
         void refreshActions();
         SftpNavigationPreferences sftpNavigation();
         boolean updateSftpNavigation(java.util.function.UnaryOperator<SftpNavigationPreferences> change, boolean persistNow);
+        boolean flashSftpCompletion(ActiveSessionNode session, ServerNode profile);
+        void sftpCompletionMessage(String summary);
         void place(JDialog window);
         SessionWorkspace sessions();
         Optional<ServerNode> serverFor(Object target);
@@ -89,6 +94,7 @@ public final class DesktopTransfers {
             var dialog = sftpDialog(activity -> recordSftpTransferActivity(serverNode, activity));
             dialog.navigateWith(navigationCatalog(), new EndpointKey(serverNode.profile().id(),
                     parameters.host(), parameters.port(), parameters.username()));
+            dialog.noticeWith(summary -> publishSftpNotice(null, serverNode, summary));
             dialog.showProfile(frame, parameters, serverNode.profile().name(), sftpAppearance(serverNode));
         });
     }
@@ -174,6 +180,13 @@ public final class DesktopTransfers {
         return existing == null ? SessionSftpPresentation.State.CLOSED : existing.presentation().state();
     }
 
+    public String sftpActionLabel(ActiveSessionNode session) {
+        var existing = sessionTransfers.get(session.id());
+        if (existing == null) return SessionSftpPresentation.State.CLOSED.action();
+        String action = existing.presentation().state().action();
+        return existing.workspace().completionPending() ? action + " · SFTP result ready" : action;
+    }
+
     public void toggleSessionSftp(Window owner, ActiveSessionNode session) {
         var existing = sessionTransfers.get(session.id());
         if (existing != null && existing.target().current().getAsBoolean() && !existing.workspace().isClosed()) {
@@ -255,6 +268,7 @@ public final class DesktopTransfers {
     private void mountSessionWorkspace(ActiveSessionNode session, SftpSessionTarget target, SftpWorkspace.Opening opening) {
         var workspace = new SftpWorkspace(opening, sftpTransferService);
         workspace.configureNavigation(navigationCatalog(), target.endpointKey());
+        workspace.noticeWith(summary -> publishSftpNotice(session, null, summary), () -> refreshSessionTools(session));
         var dialog = new SftpTransferDialog(sftpTransferService, opening.activity(), opening.defaultAppearance());
         dialog.placeWith(desktop::place);
         var presentation = new SessionSftpPresentation(new SessionSftpPresentation.Hosts() {
@@ -294,6 +308,22 @@ public final class DesktopTransfers {
         if (session.isRetiring() || !desktop.acceptsSessions()) return;
         session.view().refreshTools();
         desktop.refreshActions();
+    }
+
+    private void publishSftpNotice(ActiveSessionNode session, ServerNode profile, String summary) {
+        if (!desktop.acceptsSessions() || session != null && session.isRetiring()) return;
+        String identity = session == null ? "SFTP" : "SFTP #" + session.ordinal();
+        desktop.sftpCompletionMessage(identity + " · " + summary);
+        boolean background = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusedWindow() == null;
+        boolean flash = com.sun.jna.Platform.isWindows() && desktop.flashSftpCompletion(session, profile);
+        SftpCompletionNotice.backgroundCue(background, flash, () -> {
+            try {
+                WindowsTaskbarAttention.pulse(desktop.mainFrame());
+            } catch (RuntimeException | LinkageError failure) {
+                desktop.sftpCompletionMessage(OperationDiagnostics.report(log, "Flash SFTP notification", "SFTP_FLASH_UNAVAILABLE",
+                        "Windows taskbar flashing is unavailable. Check the completion notice in SFTP."));
+            }
+        });
     }
 
     private Optional<SftpSessionTarget> sftpTarget(ActiveSessionNode session) {

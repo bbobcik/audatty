@@ -203,7 +203,7 @@ final class DesktopSessionControls {
                         () -> desktop.transfers().toggleSessionSftp(desktop.windowFor(session), session),
                         () -> desktop.transfers().sftpState(session) != SessionSftpPresentation.State.CLOSED,
                         () -> desktop.sessionSftpBlocker(session).map(UserDiagnostic::message).orElse(""),
-                        () -> desktop.transfers().sftpState(session).action()),
+                        () -> desktop.transfers().sftpActionLabel(session)),
                 new SessionTerminalView.Tool("Command Editor", "Ctrl+Shift+E", WorkspaceIcon.EDIT, available,
                         () -> desktop.interaction().showSessionCommandEditor(session)),
                 new SessionTerminalView.Tool("Input Sequences", "Ctrl+Shift+U", WorkspaceIcon.KEY,
@@ -295,6 +295,12 @@ final class DesktopSessionControls {
     private cz.auderis.audatty.settings.SessionAttentionSettings attentionSettings(ActiveSessionNode session) {
         var override = session.notificationOverride();
         return override == null ? inheritedAttention(session) : override;
+    }
+
+    boolean flashSftpCompletion(ActiveSessionNode session, ServerNode profile) {
+        if (session != null) return attentionSettings(session).flash();
+        if (profile != null) return desktop.effectiveSettings(profile).notifications().flash();
+        return desktop.settings().systemPreferences().sessionAttention().flash();
     }
 
     private cz.auderis.audatty.settings.SessionAttentionSettings inheritedAttention(ActiveSessionNode session) {

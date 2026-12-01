@@ -270,6 +270,10 @@ public final class MainWindowFactory {
                     java.util.function.UnaryOperator<cz.auderis.audatty.settings.SftpNavigationPreferences> change, boolean persistNow) {
                 return desktopSettings().updateSftpNavigation(frame, change, persistNow);
             }
+            @Override public boolean flashSftpCompletion(ActiveSessionNode session, ServerNode profile) {
+                return controls.flashSftpCompletion(session, profile);
+            }
+            @Override public void sftpCompletionMessage(String summary) { statusBarPanel.setStatusText(summary); }
             @Override public void place(JDialog window) { workspaceLayouts.place(window, DialogPlacementPreferences.Type.SFTP); }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public Optional<ServerNode> serverFor(Object target) { return connections.serverFor(target); }

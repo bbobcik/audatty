@@ -24,14 +24,17 @@ final class SftpFileActions {
     private final ExecutorService worker;
     private final Logger log;
     private final SftpFileViewer viewer;
+    private final SftpCompletionNotice notices;
     private boolean busy;
 
-    SftpFileActions(SftpWorkspace workspace, SftpTransferService service, ExecutorService worker, Logger log, SftpFileViewer viewer) {
+    SftpFileActions(SftpWorkspace workspace, SftpTransferService service, ExecutorService worker, Logger log,
+                    SftpFileViewer viewer, SftpCompletionNotice notices) {
         this.workspace = workspace;
         this.service = service;
         this.worker = worker;
         this.log = log;
         this.viewer = viewer;
+        this.notices = notices;
     }
 
     boolean busy() { return busy; }
@@ -111,11 +114,16 @@ final class SftpFileActions {
 
     private void execute(SftpBrowser browser, SftpFileOperation.Plan plan, cz.auderis.audatty.ssh.SftpLocation directory,
                          BooleanSupplier available) {
+        var ticket = notices.started(SftpCompletionNotice.Operation.valueOf(plan.kind().name()));
         try {
             var result = service.performFileOperation(plan, available);
             SwingUtilities.invokeLater(() -> showResult(browser, result, directory));
+            int complete = result.completed();
+            int remaining = result.items().size() - complete;
+            ticket.finish(SftpCompletionNotice.outcome(complete, remaining, workspace.isClosed()), complete, remaining);
         } catch (IOException | RuntimeException failure) {
             failed(browser, "Apply SFTP file operation", failure);
+            ticket.finish(SftpCompletionNotice.outcome(0, plan.items().size(), workspace.isClosed()), 0, plan.items().size());
         }
     }
 
