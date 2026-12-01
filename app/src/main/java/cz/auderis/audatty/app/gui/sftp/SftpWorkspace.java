@@ -41,13 +41,17 @@ final class SftpWorkspace {
     private final Timer timestampTimer;
     private final Opening opening;
     private final SftpNavigation navigation;
+    private final SftpFileActions fileActions;
+    private final JLabel fileOperationStatus = SftpBrowser.statusLabel();
+    private final JButton fileOperationDetails = new JButton("Result details");
+    private String lastFileOperationDetails;
     private final JToggleButton linkBrowsing = new JToggleButton("Link browsing");
     private SftpNavigation.Catalog navigationCatalog = SftpNavigation.Catalog.transientCatalog();
     private Runnable onClosed = () -> {};
     private Runnable onClosing = () -> {};
     private Runnable updateActions = () -> {};
     private boolean started;
-    private boolean closed;
+    private volatile boolean closed;
     private boolean restoreFocusOnClose;
     private CompletableFuture<Void> closeCompletion;
     private int interactions;
@@ -67,6 +71,9 @@ final class SftpWorkspace {
         right = new SftpBrowser(this::owner, LOCAL, new SftpEndpoint.Local(), () -> true, Optional::empty, SftpBrowser.localStart(),
                 transferService, worker, () -> closed, () -> updateActions.run(), log);
         navigation = new SftpNavigation((side, path, cause) -> browser(side).navigate(path, cause));
+        fileActions = new SftpFileActions(this, transferService, worker, log);
+        left.fileActions.addActionListener(ignored -> fileActions.showMenu(left));
+        right.fileActions.addActionListener(ignored -> fileActions.showMenu(right));
         right.setEndpointKey(EndpointKey.local());
         installNavigation(left, LEFT);
         installNavigation(right, RIGHT);
@@ -101,10 +108,10 @@ final class SftpWorkspace {
         queueViewRef.set(queueView);
 
         leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
-                left.terminalDirectory, left.status, download, left.protocol, left.back, left.forward, left.bookmarks);
+                left.terminalDirectory, left.status, download, left.protocol, left.back, left.forward, left.bookmarks, left.fileActions);
         rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
                 right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status,
-                upload, drop, right.protocol, right.back, right.forward, right.bookmarks);
+                upload, drop, right.protocol, right.back, right.forward, right.bookmarks, right.fileActions);
 
         left.pane.setAppearance(appearance);
         right.pane.setAppearance(defaultAppearance.local());
@@ -121,9 +128,18 @@ final class SftpWorkspace {
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, leftPanel, rightPanel);
         split.setResizeWeight(0.5);
         split.setOpaque(false);
-        content = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[grow,fill]", "[grow,fill][][]"));
+        content = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[grow,fill]", "[grow,fill][][][]"));
         content.add(split, "wrap");
         content.add(queueView.panel, "growx, wrap");
+        fileOperationStatus.setVisible(false);
+        fileOperationDetails.setVisible(false);
+        fileOperationDetails.addActionListener(ignored -> interact(() -> {
+            if (lastFileOperationDetails != null) ResizableOptionPane.showMessageDialog(owner(),
+                    SftpFileActions.details(lastFileOperationDetails), "SFTP File Operation", JOptionPane.INFORMATION_MESSAGE);
+            return null;
+        }));
+        content.add(fileOperationStatus, "split 2, growx, wmin 0");
+        content.add(fileOperationDetails, "wrap");
         var close = new JButton("Close SFTP");
         close.addActionListener(ignored -> requestClose());
         linkBrowsing.addActionListener(ignored -> linkBrowsing.setSelected(navigation.setLinked(linkBrowsing.isSelected())));
@@ -242,6 +258,13 @@ final class SftpWorkspace {
         linkBrowsing.setEnabled(navigation.linked() || left.current().isPresent() && right.current().isPresent());
     }
 
+    void showFileOperationResult(String summary, String details) {
+        lastFileOperationDetails = details;
+        fileOperationStatus.setText(summary);
+        fileOperationStatus.setVisible(true);
+        fileOperationDetails.setVisible(details != null);
+    }
+
     <T> T interact(Supplier<T> action) {
         interactions++;
         try {
@@ -290,7 +313,7 @@ final class SftpWorkspace {
     void onClosed(Runnable action) { onClosed = action; }
     void onClosing(Runnable action) { onClosing = action; }
 
-    boolean hasPendingWork() { return queue.hasPendingWork(); }
+    boolean hasPendingWork() { return queue.hasPendingWork() || fileActions.busy(); }
 
     CompletionStage<Void> closeAsync() {
         if (closeCompletion != null) return closeCompletion;
@@ -298,7 +321,10 @@ final class SftpWorkspace {
         sessionTimer.stop();
         timestampTimer.stop();
         worker.shutdownNow();
-        closeCompletion = queue.closeAsync().toCompletableFuture();
+        var copyCleanup = queue.closeAsync().toCompletableFuture();
+        if (worker.isTerminated()) closeCompletion = copyCleanup;
+        else closeCompletion = CompletableFuture.allOf(copyCleanup, CompletableFuture.runAsync(worker::close))
+                .thenRunAsync(() -> {}, SwingUtilities::invokeLater);
         onClosing.run();
         closeCompletion.thenRun(onClosed);
         return closeCompletion;

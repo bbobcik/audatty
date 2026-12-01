@@ -90,3 +90,14 @@ tasks.register('forwardingMetricsIntegrationTest', Test) {
     filter { includeTestsMatching '*SshForwardingMetricsIT' }
     addTestListener(new RequiredCases(5))
 }
+
+tasks.register('sftpFileOperationsIntegrationTest', Test) {
+    description = 'Checks reviewed SFTP file mutations against disposable OpenSSH.'
+    group = 'verification'
+    testClassesDirs = sourceSets.integrationTest.output.classesDirs
+    classpath = sourceSets.integrationTest.runtimeClasspath
+    outputs.upToDateWhen { false }
+    outputs.doNotCacheIf('Requires a live Docker environment') { true }
+    filter { includeTestsMatching '*SftpFileOperationsOpenSshIT' }
+    addTestListener(new RequiredCases(2))
+}

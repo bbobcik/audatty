@@ -49,6 +49,14 @@ public interface SftpTransferService {
         throw new IOException("Copy preparation is unavailable");
     }
 
+    default SftpFileOperation.Plan prepareFileOperation(SftpFileOperation.Request request, BooleanSupplier current) throws IOException {
+        throw new UnsupportedOperationException();
+    }
+
+    default SftpFileOperation.Result performFileOperation(SftpFileOperation.Plan plan, BooleanSupplier current) throws IOException {
+        throw new UnsupportedOperationException();
+    }
+
     default SftpCopyPlan.Comparison compareCopyItem(SftpCopyPlan plan, int itemId) throws IOException {
         throw new IOException("Copy comparison is unavailable");
     }

@@ -38,6 +38,7 @@ final class SftpBrowser {
     final JButton back = new JButton("Back");
     final JButton forward = new JButton("Forward");
     final JButton bookmarks = new JButton("Bookmarks");
+    final JButton fileActions = new JButton("Actions");
     private Optional<SftpTransferService.ProtocolDetails> protocolDetails = Optional.empty();
     private final Supplier<Window> owner;
     private String identity;
@@ -173,6 +174,8 @@ final class SftpBrowser {
         terminalDirectory.setVisible(endpoint instanceof SftpEndpoint.Remote);
         terminalDirectory.setEnabled(available && directory.get().isPresent());
         protocol.setVisible(endpoint instanceof SftpEndpoint.Remote);
+        fileActions.setVisible(endpoint instanceof SftpEndpoint.Remote);
+        fileActions.setEnabled(available && current().isPresent());
         protocol.setEnabled(available && protocolDetails.isPresent());
     }
 

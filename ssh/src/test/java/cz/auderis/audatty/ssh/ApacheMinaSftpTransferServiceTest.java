@@ -53,6 +53,28 @@ class ApacheMinaSftpTransferServiceTest {
     }
 
     @Test
+    void shouldExecuteReviewedRemoteFileCommands() throws Exception {
+        try (var fixture = new Fixture()) {
+            var service = fixture.service;
+            var remote = new SftpEndpoint.Remote(fixture.parameters, fixture.fingerprint);
+            var root = new SftpLocation(remote, "/");
+            var create = service.prepareFileOperation(new SftpFileOperation.Request(SftpFileOperation.Kind.CREATE_DIRECTORY,
+                    root, List.of(), "reviewed", false), () -> true);
+            assertThat(service.performFileOperation(create, () -> true).completed()).isEqualTo(1);
+            var file = service.listDirectory(root).entries().stream().filter(entry -> entry.name().equals(NAME)).findFirst().orElseThrow();
+            var move = service.prepareFileOperation(new SftpFileOperation.Request(SftpFileOperation.Kind.MOVE,
+                    root, List.of(file), "/reviewed", false), () -> true);
+            assertThat(service.performFileOperation(move, () -> true).completed()).isEqualTo(1);
+            assertThat(fixture.remoteDirectory.resolve("reviewed").resolve(NAME)).hasContent(PAYLOAD);
+            var folder = service.listDirectory(root).entries().getFirst();
+            var delete = service.prepareFileOperation(new SftpFileOperation.Request(SftpFileOperation.Kind.DELETE,
+                    root, List.of(folder), null, true), () -> true);
+            assertThat(service.performFileOperation(delete, () -> true).completed()).isEqualTo(2);
+            assertThat(fixture.remoteDirectory.resolve("reviewed")).doesNotExist();
+        }
+    }
+
+    @Test
     void rejectsADifferentPeerBeforeSftpAuthentication() throws Exception {
         try (var fixture = new Fixture()) {
             var target = new SftpEndpoint.Remote(fixture.parameters, "SHA256:not-the-terminal-key");

@@ -33,6 +33,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     private final SftpTransferEngine transferEngine;
     private final SftpCopyPlanner copyPlanner;
     private final SftpCopyEngine copyEngine;
+    private final SftpFileOperations fileOperations;
     private final ExecutorService transferExecutor;
     private final Set<SftpTransferTask> active = new HashSet<>();
     private final CompletableFuture<Void> closed = new CompletableFuture<>();
@@ -47,6 +48,7 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
         this.transferEngine = new SftpTransferEngine();
         this.copyPlanner = new SftpCopyPlanner(this::openCopyFiles);
         this.copyEngine = new SftpCopyEngine(this::openCopyFiles);
+        this.fileOperations = new SftpFileOperations(this::openCopyFiles);
         this.transferExecutor = Executors.newThreadPerTaskExecutor(Thread.ofVirtual()
                                                                          .name("audatty-sftp-", 0)
                                                                          .factory());
@@ -72,6 +74,16 @@ public final class ApacheMinaSftpTransferService implements SftpTransferService 
     public SftpCopyPlan prepareCopy(SftpLocation source, List<SftpFileEntry> selected, SftpLocation destination)
             throws IOException {
         return readTracked(() -> copyPlanner.prepareCopy(source, selected, destination));
+    }
+
+    @Override
+    public SftpFileOperation.Plan prepareFileOperation(SftpFileOperation.Request request, BooleanSupplier current) throws IOException {
+        return readTracked(() -> fileOperations.prepare(request, current));
+    }
+
+    @Override
+    public SftpFileOperation.Result performFileOperation(SftpFileOperation.Plan plan, BooleanSupplier current) throws IOException {
+        return readTracked(() -> fileOperations.perform(plan, current));
     }
 
     @Override

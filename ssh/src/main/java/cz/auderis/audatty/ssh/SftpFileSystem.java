@@ -35,6 +35,14 @@ interface SftpFileSystem extends AutoCloseable {
     String parent(String path);
     String name(String path);
     void checkDirectory(String directory) throws IOException;
+    default String canonicalDirectory(String directory) throws IOException { checkDirectory(directory); return directory; }
+    default boolean supportsNoReplaceRename() { return false; }
+    default void renameNoReplace(String source, String destination) throws IOException {
+        throw new UnsupportedOperationException();
+    }
+    default void remove(String path, SftpFileEntry.Kind kind) throws IOException {
+        throw new UnsupportedOperationException();
+    }
     AccessPolicy accessPolicy(String directory) throws IOException;
     boolean sameNamespace(SftpFileSystem other);
     void createDirectory(String path) throws IOException;
@@ -211,6 +219,23 @@ interface SftpFileSystem extends AutoCloseable {
         }
 
         @Override public AccessPolicy accessPolicy(String directory) { return AccessPolicy.POSIX; }
+
+        @Override public String canonicalDirectory(String directory) throws IOException {
+            String canonical = client.canonicalPath(directory);
+            checkDirectory(canonical);
+            return canonical;
+        }
+
+        @Override public boolean supportsNoReplaceRename() { return client.getVersion() >= 3; }
+
+        @Override public void renameNoReplace(String source, String destination) throws IOException {
+            client.rename(source, destination);
+        }
+
+        @Override public void remove(String path, SftpFileEntry.Kind kind) throws IOException {
+            if (kind == SftpFileEntry.Kind.DIRECTORY) client.rmdir(path);
+            else client.remove(path);
+        }
 
         @Override public void createDirectory(String path) throws IOException {
             checkDirectory(parent(path));
