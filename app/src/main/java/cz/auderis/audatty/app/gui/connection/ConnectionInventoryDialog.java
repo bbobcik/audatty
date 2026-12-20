@@ -76,11 +76,14 @@ public final class ConnectionInventoryDialog {
         var viewFilter = new JLabel(" ");
         viewFilter.putClientProperty("html.disable", true);
         var clearView = new JButton("Clear View");
-        clearView.setVisible(false);
+        var scope = new JPanel(new MigLayout("insets 0, fillx", "[grow][]", "[]"));
+        scope.add(viewFilter, "growx, wmin 0");
+        scope.add(clearView);
+        scope.setVisible(false);
         var close = new JButton("Close");
         var search = new ConnectionInventorySearch(new ConnectionInventorySearch.Sources(
                 actions.capture(), actions.tags(), actions.views(), actions.editFilter(), actions.saveViews()),
-                dialog, query, results, status, filterTag, viewFilter, clearView, () -> {
+                dialog, query, results, status, filterTag, viewFilter, scope, () -> {
                     showProfile.setEnabled(false);
                     openProfile.setEnabled(false);
                     editTags.setEnabled(false);
@@ -109,7 +112,7 @@ public final class ConnectionInventoryDialog {
             destination.setForeground(renderer.getForeground());
             source.setForeground(selected ? renderer.getForeground()
                     : cz.auderis.audatty.app.gui.GuiPalette.SECONDARY.on(rowPanel));
-            int width = Math.max(100, (list.getWidth() - 34) / 2);
+            int width = Math.max(1, (list.getVisibleRect().width - 46) / 2);
             name.setText(cz.auderis.audatty.app.gui.SessionCaption.shorten(value.name(), name.getFontMetrics(name.getFont()), width));
             destination.setText(cz.auderis.audatty.app.gui.SessionCaption.destination(value.destination(),
                     destination.getFontMetrics(destination.getFont()), width));
@@ -218,10 +221,6 @@ public final class ConnectionInventoryDialog {
         view.add(query, "growx, wrap");
         view.add(filterLabel);
         view.add(filterTag, "growx, wrap");
-        var scope = new JPanel(new MigLayout("insets 0, fillx", "[grow][][]", "[]"));
-        scope.add(viewFilter, "growx, wmin 0");
-        cz.auderis.audatty.app.gui.GuiLayouts.followVisibility(clearView, scope);
-        scope.add(clearView);
         view.add(scope, "span, growx, wrap, hidemode 3");
         view.add(scroll, "span, grow, wrap");
         view.add(unavailable, "span, growx, wmin 0, wrap");

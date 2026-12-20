@@ -36,7 +36,7 @@ final class ConnectionInventorySearch implements DocumentListener {
     private final JLabel status;
     private final JComboBox<TagChoice> filterTag;
     private final JLabel viewFilter;
-    private final JButton clearView;
+    private final javax.swing.JPanel scope;
     private final Runnable onSearchStarted;
     private final Logger log;
     private final Map<String, TagDefinition> renderTags = new HashMap<>();
@@ -48,7 +48,7 @@ final class ConnectionInventorySearch implements DocumentListener {
     private long searchRevision;
 
     ConnectionInventorySearch(Sources actions, JDialog dialog, JTextField query, JList<ConnectionInventory.Result> results,
-                              JLabel status, JComboBox<TagChoice> filterTag, JLabel viewFilter, JButton clearView,
+                              JLabel status, JComboBox<TagChoice> filterTag, JLabel viewFilter, javax.swing.JPanel scope,
                               Runnable onSearchStarted, Logger log) {
         this.actions = actions;
         this.dialog = dialog;
@@ -57,7 +57,7 @@ final class ConnectionInventorySearch implements DocumentListener {
         this.status = status;
         this.filterTag = filterTag;
         this.viewFilter = viewFilter;
-        this.clearView = clearView;
+        this.scope = scope;
         this.onSearchStarted = onSearchStarted;
         this.log = log;
     }
@@ -156,7 +156,7 @@ final class ConnectionInventorySearch implements DocumentListener {
         currentView = id;
         favorites = favoritesOnly;
         viewFilter.setText(label);
-        clearView.setVisible(!label.isBlank());
+        scope.setVisible(!label.isBlank());
         filterTag.setSelectedIndex(0);
         query.setText(filter.text());
         update();
