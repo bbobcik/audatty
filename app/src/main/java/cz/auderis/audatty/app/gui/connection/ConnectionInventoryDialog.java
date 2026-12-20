@@ -51,17 +51,20 @@ public final class ConnectionInventoryDialog {
         var results = new JList<ConnectionInventory.Result>();
         results.getAccessibleContext().setAccessibleName("Matching saved connections");
         results.setSelectionMode(ListSelectionModel.MULTIPLE_INTERVAL_SELECTION);
-        var renderer = new DefaultListCellRenderer();
-        renderer.putClientProperty("html.disable", true);
-        var scroll = new JScrollPane(results);
+        results.addComponentListener(new java.awt.event.ComponentAdapter() {
+            @Override public void componentResized(java.awt.event.ComponentEvent event) {
+                results.setFixedCellWidth(Math.max(1, results.getVisibleRect().width));
+            }
+        });
+        var scroll = new JScrollPane(results, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_NEVER);
         scroll.setPreferredSize(new Dimension(660, 280));
 
         var status = new JLabel(" ");
         var unavailable = new JLabel();
         unavailable.setVisible(false);
-        var metadata = new JButton("Profile Details…");
+        var metadata = new JButton("View Details…");
         metadata.setEnabled(false);
-        var showProfile = new JButton("Show Profile");
+        var showProfile = new JButton("Reveal in Tree");
         var openProfile = new JButton("Open Session");
         var editTags = new javax.swing.JMenuItem("Edit Tags…");
         editTags.setEnabled(false);
@@ -83,12 +86,41 @@ public final class ConnectionInventoryDialog {
                     editTags.setEnabled(false);
                     metadata.setEnabled(false);
                 }, org.slf4j.LoggerFactory.getLogger(ConnectionInventoryDialog.class));
+        var renderer = new DefaultListCellRenderer();
+        renderer.putClientProperty("html.disable", true);
+        var rowPanel = new JPanel(new java.awt.BorderLayout(0, 2));
+        var columns = new JPanel(new java.awt.GridLayout(1, 2, 12, 0));
+        columns.setOpaque(false);
+        var name = new JLabel();
+        var destination = new JLabel();
+        var source = new JLabel();
+        for (var field : java.util.List.of(name, destination, source)) field.putClientProperty("html.disable", true);
+        name.setFont(name.getFont().deriveFont(java.awt.Font.BOLD));
+        columns.add(name);
+        columns.add(destination);
+        rowPanel.add(columns, java.awt.BorderLayout.CENTER);
+        rowPanel.add(source, java.awt.BorderLayout.SOUTH);
         results.setCellRenderer((list, value, row, selected, focused) -> {
-            var label = (JLabel) renderer.getListCellRendererComponent(list, resultLabel(value), row, selected, focused);
-            label.setIcon(ConnectionTagChips.icon(search.resultTags(value), label.getFontMetrics(label.getFont())));
-            label.setHorizontalTextPosition(JLabel.LEADING);
-            return label;
+            renderer.getListCellRendererComponent(list, "", row, selected, focused);
+            rowPanel.setBackground(renderer.getBackground());
+            rowPanel.setBorder(javax.swing.BorderFactory.createCompoundBorder(renderer.getBorder(),
+                    javax.swing.BorderFactory.createEmptyBorder(4, 8, 4, 8)));
+            name.setForeground(renderer.getForeground());
+            destination.setForeground(renderer.getForeground());
+            source.setForeground(selected ? renderer.getForeground()
+                    : cz.auderis.audatty.app.gui.GuiPalette.SECONDARY.on(rowPanel));
+            int width = Math.max(100, (list.getWidth() - 34) / 2);
+            name.setText(cz.auderis.audatty.app.gui.SessionCaption.shorten(value.name(), name.getFontMetrics(name.getFont()), width));
+            destination.setText(cz.auderis.audatty.app.gui.SessionCaption.destination(value.destination(),
+                    destination.getFontMetrics(destination.getFont()), width));
+            source.setText((value.ambiguous() ? "Duplicate profile ID · " : "") + value.provenance()
+                    + (value.groups().isBlank() ? "" : " · " + value.groups()));
+            source.setIcon(ConnectionTagChips.icon(search.resultTags(value), source.getFontMetrics(source.getFont())));
+            rowPanel.getAccessibleContext().setAccessibleName(resultLabel(value));
+            rowPanel.setToolTipText("Profile · " + resultLabel(value));
+            return rowPanel;
         });
+        javax.swing.ToolTipManager.sharedInstance().registerComponent(results);
         Runnable choose = () -> {
             if (!results.isEnabled()) {
                 return;
@@ -181,29 +213,30 @@ public final class ConnectionInventoryDialog {
         });
         bind(dialog.getRootPane(), JComponent.WHEN_IN_FOCUSED_WINDOW, KeyEvent.VK_ESCAPE, "close-inventory", dialog::dispose);
 
-        var view = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[][grow]", "[][][grow][][][]"));
+        var view = new JPanel(new MigLayout("insets 12, fill, hidemode 3", "[][grow]", "[][][grow][][][][]"));
         view.add(queryLabel);
         view.add(query, "growx, wrap");
         view.add(filterLabel);
         view.add(filterTag, "growx, wrap");
         var scope = new JPanel(new MigLayout("insets 0, fillx", "[grow][][]", "[]"));
         scope.add(viewFilter, "growx, wmin 0");
-        scope.add(metadata);
+        cz.auderis.audatty.app.gui.GuiLayouts.followVisibility(clearView, scope);
         scope.add(clearView);
         view.add(scope, "span, growx, wrap, hidemode 3");
         view.add(scroll, "span, grow, wrap");
         view.add(unavailable, "span, growx, wmin 0, wrap");
         view.add(status, "span, growx, wmin 0, wrap");
-        var buttons = new JPanel(new MigLayout("insets 0, fillx", "[][grow][][][]", ""));
+        var buttons = new JPanel(new MigLayout("insets 0, fillx", "[][grow][][][][]", ""));
         buttons.add(options);
-        buttons.add(showProfile, "skip");
-        buttons.add(close);
+        buttons.add(metadata, "skip");
+        buttons.add(showProfile);
         buttons.add(openProfile);
+        buttons.add(close);
         view.add(buttons, "span, right, growx");
         dialog.setContentPane(view);
         dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         search.refresh();
-        dialog.pack();
+        cz.auderis.audatty.app.gui.GuiLayouts.packEditor(dialog, 700, 460);
         dialog.setLocationRelativeTo(owner);
         dialog.setVisible(true);
         query.requestFocusInWindow();

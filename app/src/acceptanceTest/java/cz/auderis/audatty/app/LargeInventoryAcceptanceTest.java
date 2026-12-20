@@ -129,7 +129,7 @@ class LargeInventoryAcceptanceTest {
                 tag.setSelectedIndex(0);
                 awaitRows(results, 3);
                 press(query, KeyEvent.VK_UP);
-                GuiWorkspaceFixture.buttons(finder).filter(button -> "Show Profile".equals(button.getText()))
+                GuiWorkspaceFixture.buttons(finder).filter(button -> "Reveal in Tree".equals(button.getText()))
                         .findFirst().orElseThrow().doClick(0);
                 assertThat(finder.isShowing()).isFalse();
                 var selected = (DefaultMutableTreeNode) visible(owner, JTree.class).getLastSelectedPathComponent();

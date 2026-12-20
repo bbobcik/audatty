@@ -22,11 +22,39 @@ import java.util.Set;
 /** Searchable projection of the saved profiles currently published in the connection tree. */
 public final class ConnectionInventory {
     private static final Comparator<Result> DISPLAY_ORDER = Comparator
-            .comparing(Result::name, String.CASE_INSENSITIVE_ORDER)
+            .comparing(Result::name, ConnectionInventory::compareNames)
             .thenComparing(result -> result.key().sourceId())
             .thenComparing(Result::groups, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(Result::destination, String.CASE_INSENSITIVE_ORDER)
             .thenComparing(result -> result.key().nodeId());
+
+    static int compareNames(String left, String right) {
+        int i = 0, j = 0;
+        while (i < left.length() && j < right.length()) {
+            char a = left.charAt(i), b = right.charAt(j);
+            if (digit(a) && digit(b)) {
+                int start = i, other = j;
+                while (i < left.length() && digit(left.charAt(i))) i++;
+                while (j < right.length() && digit(right.charAt(j))) j++;
+                while (start < i - 1 && left.charAt(start) == '0') start++;
+                while (other < j - 1 && right.charAt(other) == '0') other++;
+                int order = Integer.compare(i - start, j - other);
+                if (order == 0) order = left.substring(start, i).compareTo(right.substring(other, j));
+                if (order != 0) return order;
+            } else {
+                int order = Character.compare(Character.toLowerCase(a), Character.toLowerCase(b));
+                if (order != 0) return order;
+                i++;
+                j++;
+            }
+        }
+        int order = Integer.compare(left.length() - i, right.length() - j);
+        return order == 0 ? Integer.compare(left.length(), right.length()) : order;
+    }
+
+    private static boolean digit(char value) {
+        return value >= '0' && value <= '9';
+    }
 
     public record Result(ConnectionNodeKey key, String name, String destination, String provenance, String groups,
                   boolean ambiguous, Set<String> tags, List<GroupIdentity> ancestors, InventoryFacets facets,

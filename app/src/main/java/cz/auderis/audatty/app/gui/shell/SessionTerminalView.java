@@ -359,6 +359,18 @@ public final class SessionTerminalView extends JPanel {
         configureToolbarButton(input, "Session input mode", "Session input mode");
         input.setMargin(new java.awt.Insets(0, 0, 0, 0));
         var menu = new JPopupMenu();
+        var identity = new javax.swing.JMenuItem();
+        identity.putClientProperty("html.disable", true);
+        identity.setEnabled(false);
+        menu.add(identity);
+        menu.addSeparator();
+        menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
+            @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent event) {
+                identity.setText(caption.full());
+            }
+            @Override public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent event) {}
+            @Override public void popupMenuCanceled(javax.swing.event.PopupMenuEvent event) {}
+        });
         var group = new ButtonGroup();
         for (var mode : TerminalInputMode.values()) {
             var item = new JRadioButtonMenuItem(inputAction(mode), mode == inputMode);
@@ -379,7 +391,7 @@ public final class SessionTerminalView extends JPanel {
         if (snippetLocked) {
             String description = "Input blocked by the snippet wizard";
             input.setIcon(WorkspaceIcon.SNIPPET_LOCK); input.setToolTipText(description);
-            input.getAccessibleContext().setAccessibleName(description); input.getAccessibleContext().setAccessibleDescription(description);
+            input.getAccessibleContext().setAccessibleName(description); input.getAccessibleContext().setAccessibleDescription(caption.full() + " · " + description);
             return;
         }
         input.getAccessibleContext().setAccessibleName("Session input mode");
@@ -394,7 +406,7 @@ public final class SessionTerminalView extends JPanel {
         };
         input.setIcon(icon);
         input.setToolTipText(description);
-        input.getAccessibleContext().setAccessibleDescription(description);
+        input.getAccessibleContext().setAccessibleDescription(caption.full() + " · " + description);
     }
 
     private static String inputAction(TerminalInputMode mode) {

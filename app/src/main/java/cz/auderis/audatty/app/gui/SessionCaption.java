@@ -17,6 +17,10 @@ public record SessionCaption(String profile, String endpoint) {
         return shorten(profile, metrics, room - hostWidth) + " · " + shorten(host, metrics, hostWidth, true);
     }
 
+    public static String destination(String text, FontMetrics metrics, int width) {
+        return shorten(text, metrics, width, true);
+    }
+
     public static String shorten(String text, FontMetrics metrics, int width) {
         return shorten(text, metrics, width, false);
     }
@@ -28,7 +32,7 @@ public record SessionCaption(String profile, String endpoint) {
         String result = "…";
         while (low + 1 < high) {
             int keep = (low + high) / 2;
-            int prefix = host ? Math.max(0, keep - Math.max(6, keep / 3)) : keep / 5;
+            int prefix = host ? Math.max(0, keep - Math.max(6, keep / 3)) : keep < 15 ? 0 : keep / 5;
             String candidate = text.substring(0, text.offsetByCodePoints(0, prefix)) + "…"
                     + text.substring(text.offsetByCodePoints(text.length(), prefix - keep));
             if (metrics.stringWidth(candidate) <= width) {

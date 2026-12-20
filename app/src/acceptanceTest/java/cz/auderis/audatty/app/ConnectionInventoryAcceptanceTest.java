@@ -84,7 +84,7 @@ class ConnectionInventoryAcceptanceTest {
                     var query = findComponent(dialog, JTextField.class);
                     query.setText("deploy-alias");
                     assertThat(findComponent(dialog, JList.class).getModel().getSize()).isEqualTo(1);
-                    GuiWorkspaceFixture.buttons(dialog).filter(button -> "Show Profile".equals(button.getText()))
+                    GuiWorkspaceFixture.buttons(dialog).filter(button -> "Reveal in Tree".equals(button.getText()))
                             .findFirst().orElseThrow().doClick(0);
                     assertThat(tree.getLastSelectedPathComponent().toString()).isEqualTo("deploy-alias");
                     assertThat(model.getIndexOfChild(group, tree.getLastSelectedPathComponent())).isEqualTo(1);
@@ -171,7 +171,7 @@ class ConnectionInventoryAcceptanceTest {
                         assertThat(result.destination()).isEqualTo("remote@remote.example:2222");
                     });
                     render(dialog);
-                    GuiWorkspaceFixture.buttons(dialog).filter(button -> "Show Profile".equals(button.getText()))
+                    GuiWorkspaceFixture.buttons(dialog).filter(button -> "Reveal in Tree".equals(button.getText()))
                             .findFirst().orElseThrow().doClick(0);
                     assertThat(dialog.isShowing()).isFalse();
                     var tree = components(owner).filter(JTree.class::isInstance).map(JTree.class::cast).findFirst().orElseThrow();
