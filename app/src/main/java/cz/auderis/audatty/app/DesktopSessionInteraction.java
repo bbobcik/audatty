@@ -248,8 +248,10 @@ final class DesktopSessionInteraction {
             SwingUtilities.invokeLater(() -> {
                 if (!previous.isShowing() || desktop.sessions().committedSession().orElse(null) != originalSession) return;
                 var owner = SwingUtilities.getWindowAncestor(previous);
-                if (owner != null && !owner.isFocused()) owner.toFront();
-                previous.requestFocusInWindow();
+                if (owner != null && !owner.isFocused()) {
+                    owner.toFront();
+                    previous.requestFocus();
+                } else previous.requestFocusInWindow();
             });
         }
     }

@@ -215,8 +215,10 @@ final class DesktopConnectionNavigation {
             desktop.chrome().change(prior -> new UiLayoutSettings.ChromeVisibility(true, prior.detailedStatus(), prior.sessionToolbar()));
         }
         frame.setExtendedState(frame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
-        if (!frame.isFocused()) frame.toFront();
-        desktop.connectionTree().requestFocusInWindow();
+        if (!frame.isFocused()) {
+            frame.toFront();
+            desktop.connectionTree().requestFocus();
+        } else desktop.connectionTree().requestFocusInWindow();
     }
 
     void showSelectedNode(JFrame frame) {

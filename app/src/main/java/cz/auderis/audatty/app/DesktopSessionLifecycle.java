@@ -147,7 +147,13 @@ final class DesktopSessionLifecycle {
 
     void focusTerminal(Window owner, ActiveSessionNode session) {
         if (owner instanceof JFrame ownerFrame) ownerFrame.setExtendedState(ownerFrame.getExtendedState() & ~java.awt.Frame.ICONIFIED);
-        if (!owner.isFocused()) owner.toFront();
+        if (!owner.isFocused()) {
+            owner.toFront();
+            // An in-window request alone cannot transfer focus from a detached terminal.
+            if (session.terminalPanel().isShowing() && windowFor(session) == owner) {
+                session.terminalPanel().requestFocus();
+            }
+        }
         if (!session.terminalPanel().requestFocusInWindow()) {
             SwingUtilities.invokeLater(() -> {
                 if (workspace.contains(session) && windowFor(session) == owner && session.terminalPanel().isShowing()) {
