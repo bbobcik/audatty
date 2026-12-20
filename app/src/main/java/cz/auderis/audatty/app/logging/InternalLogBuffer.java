@@ -2,7 +2,9 @@ package cz.auderis.audatty.app.logging;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.List;
 
 /**
@@ -17,8 +19,8 @@ public final class InternalLogBuffer {
     private final long maxAllMessageBytes;
     private final long maxRetainedMessageBytes;
     private final Duration groupGap;
-    private final List<InternalLogRecord> allMessages;
-    private final List<List<InternalLogRecord>> retainedGroups;
+    private final Deque<InternalLogRecord> allMessages;
+    private final Deque<List<InternalLogRecord>> retainedGroups;
     private long allMessageBytes;
     private long retainedMessageBytes;
 
@@ -37,8 +39,8 @@ public final class InternalLogBuffer {
         this.maxAllMessageBytes = capacityBytes * 3 / 4;
         this.maxRetainedMessageBytes = capacityBytes - maxAllMessageBytes;
         this.groupGap = groupGap == null ? DEFAULT_GROUP_GAP : groupGap;
-        this.allMessages = new ArrayList<>();
-        this.retainedGroups = new ArrayList<>();
+        this.allMessages = new ArrayDeque<>();
+        this.retainedGroups = new ArrayDeque<>();
     }
 
     /**
@@ -144,7 +146,7 @@ public final class InternalLogBuffer {
                                                          .flatMap(List::stream)
                                                          .toList();
         return new InternalLogBufferSnapshot(
-                allMessages,
+                List.copyOf(allMessages),
                 retained,
                 allMessageBytes,
                 retainedMessageBytes,

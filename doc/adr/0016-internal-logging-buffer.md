@@ -21,6 +21,12 @@ Audatty configures Logback programmatically during application startup.
 The application entry point bootstraps logging before normal startup logs, Guice injector creation, or module
 provisioning.
 The bootstrap installs console, per-run file, and internal-memory appenders.
+Record INFO and above by default.
+Operators can enable DEBUG or TRACE for the Audatty namespace for fifteen minutes independently of the viewer filter.
+Keep library logging restrictions in force at every recording level.
+Use deques for eviction to avoid shifting the remaining records as each old record is removed.
+Accumulate shell read and completed write counts, byte totals and last activity times per connection attempt.
+Exclude desktop sudo responses from write counters and never pass payloads to the counters.
 The existing redaction converters remain part of console and file formatting.
 The internal-memory appender redacts formatted messages and throwable text before storing records.
 

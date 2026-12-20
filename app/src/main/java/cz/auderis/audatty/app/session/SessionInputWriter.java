@@ -40,6 +40,7 @@ final class SessionInputWriter implements AutoCloseable {
     private final ThreadPoolExecutor executor;
     private final BiConsumer<SshShellSession, IOException> failureHandler;
     private final int capacity;
+    private final ShellTraffic traffic;
     private final AtomicBoolean closed = new AtomicBoolean();
     private int reservedBytes;
     private int reservedCount;
@@ -90,6 +91,7 @@ final class SessionInputWriter implements AutoCloseable {
                     disposition = WriteDisposition.OUTCOME_UNKNOWN;
                     session.write(copy);
                     disposition = WriteDisposition.SENT;
+                    traffic.written(copy.length);
                 }
             } catch (IOException failure) { fail(session, failure); }
             finally { Arrays.fill(copy, (byte) 0); release(copy.length); completed.accept(disposition); }
@@ -135,6 +137,11 @@ final class SessionInputWriter implements AutoCloseable {
     }
 
     SessionInputWriter(int capacity, BiConsumer<SshShellSession, IOException> failureHandler) {
+        this(capacity, failureHandler, new ShellTraffic(java.time.Clock.systemUTC()));
+    }
+
+    SessionInputWriter(int capacity, BiConsumer<SshShellSession, IOException> failureHandler, ShellTraffic traffic) {
+        this.traffic = traffic;
         this.failureHandler = failureHandler;
         this.capacity = capacity;
         this.executor = new ThreadPoolExecutor(
@@ -205,6 +212,7 @@ final class SessionInputWriter implements AutoCloseable {
                     disposition = WriteDisposition.OUTCOME_UNKNOWN;
                     session.write(copy);
                     disposition = WriteDisposition.SENT;
+                    if (!sudoInput) traffic.written(copy.length);
                 } else {
                     log.trace("Skipping queued SSH write because the writer, session, or authorization is no longer active");
                 }

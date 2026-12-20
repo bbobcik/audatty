@@ -343,6 +343,15 @@ An independent named tunnel has its own connection.
 - Choose **Send One-Off Sensitive Text…** to send a value without saving it.
 - Use **Tools > SSH Trust and Credentials > Credential Migration** for legacy settings with saved values.
 
+## Diagnostic recording
+
+Open the Diagnostics log viewer and use **Record** to change the amount of information collected.
+INFO is the default for the console, application log and internal buffer.
+DEBUG and TRACE temporarily increase detail for Audatty code for 15 minutes, even after closing the viewer.
+Select INFO to stop early.
+**Show from** only filters the displayed records.
+Raw communication capture and the SSH library logging restrictions are independent of these controls.
+
 ## MCP
 
 These settings control the optional local MCP endpoint.

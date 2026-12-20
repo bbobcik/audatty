@@ -108,7 +108,16 @@ class SshTelemetrySinksTest {
         public static void main(String[] arguments) throws Exception {
             AudattyLogging.bootstrap(Path.of(arguments[1]));
             AudattyLogging.bootstrap(Path.of(System.getProperty("user.home"), "ignored-logs"));
+            var logger = LoggerFactory.getLogger(Fixture.class);
+            assertThat(logger.isDebugEnabled()).isFalse();
+            AudattyLogging.recordAt(cz.auderis.audatty.app.logging.InternalLogLevel.DEBUG);
+            assertThat(logger.isDebugEnabled()).isTrue();
+            assertThat(logger.isTraceEnabled()).isFalse();
+            AudattyLogging.recordAt(cz.auderis.audatty.app.logging.InternalLogLevel.TRACE);
+            assertThat(logger.isTraceEnabled()).isTrue();
             assertNoLibraryFormatting();
+            AudattyLogging.recordAt(cz.auderis.audatty.app.logging.InternalLogLevel.INFO);
+            assertThat(logger.isDebugEnabled()).isFalse();
             rejectUnreviewedProxy();
             runConnections(Boolean.parseBoolean(arguments[0]));
             var records = AudattyLogging.internalLogBuffer().snapshot().chronologicalMessages();

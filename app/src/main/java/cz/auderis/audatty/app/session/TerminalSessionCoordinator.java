@@ -682,6 +682,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private void onDisposed(SessionConnectionAttempt attempt, Throwable failure) {
+        log.info("SSH shell traffic {}", attempt.traffic.snapshot());
         attempts.remove(attempt);
         if (failure != null) {
             log.warn("SSH attempt cleanup failed type={}", failure.getClass().getSimpleName());
@@ -882,7 +883,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
 
     private void handleEvent(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
         switch (event.type()) {
-            case OUTPUT -> attempt.output.accept(event.byteCount(), event::copyRange, attempt.isConnectingThread());
+            case OUTPUT -> {
+                attempt.traffic.read(event.byteCount());
+                attempt.output.accept(event.byteCount(), event::copyRange, attempt.isConnectingThread());
+            }
             case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null, event.closeReason()), false);
             case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.interruptedSession()), false);
             case CONNECTION_STEP -> SwingUtilities.invokeLater(() -> recordConnectionStep(attempt, event));

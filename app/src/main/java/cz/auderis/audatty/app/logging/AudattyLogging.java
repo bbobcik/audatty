@@ -14,6 +14,8 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Provides audatty logging behavior for application logging code.
@@ -27,6 +29,32 @@ public final class AudattyLogging {
 
     private static final InternalLogBuffer INTERNAL_LOG_BUFFER = new InternalLogBuffer();
     private static volatile boolean bootstrapped;
+    private static volatile InternalLogLevel recordingLevel = InternalLogLevel.INFO;
+    private static long generation;
+
+    public static InternalLogLevel recordingLevel() {
+        return recordingLevel;
+    }
+
+    /** Keep third-party logging at INFO or lower verbosity, including during troubleshooting. */
+    public static synchronized void recordAt(InternalLogLevel level) {
+        if (level != InternalLogLevel.INFO && level != InternalLogLevel.DEBUG && level != InternalLogLevel.TRACE) {
+            throw new IllegalArgumentException("Expected INFO, DEBUG or TRACE");
+        }
+        if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) return;
+        var logger = context.getLogger("cz.auderis.audatty");
+        logger.setLevel(Level.valueOf(level.name()));
+        recordingLevel = level;
+        long token = ++generation;
+        logger.info("Diagnostic recording level={} durationMinutes={}", level, level == InternalLogLevel.INFO ? 0 : 15);
+        if (level != InternalLogLevel.INFO) {
+            CompletableFuture.delayedExecutor(15, TimeUnit.MINUTES).execute(() -> expire(token));
+        }
+    }
+
+    private static synchronized void expire(long token) {
+        if (token == generation) recordAt(InternalLogLevel.INFO);
+    }
 
     private AudattyLogging() {
     }
@@ -55,12 +83,12 @@ public final class AudattyLogging {
         InternalLogAppender internalLogAppender = internalLogAppender(context);
 
         ch.qos.logback.classic.Logger rootLogger = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
-        rootLogger.setLevel(Level.TRACE);
+        rootLogger.setLevel(Level.INFO);
         rootLogger.addAppender(consoleAppender);
         rootLogger.addAppender(fileAppender);
         rootLogger.addAppender(internalLogAppender);
         context.getLogger("cz.auderis.audatty")
-               .setLevel(Level.TRACE);
+               .setLevel(Level.INFO);
         bootstrapped = true;
     }
 

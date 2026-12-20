@@ -20,6 +20,7 @@ final class SessionConnectionAttempt {
 
     final SessionOutputQueue output;
     final SessionInputWriter input;
+    final ShellTraffic traffic = new ShellTraffic(java.time.Clock.systemUTC());
     final boolean automaticResume;
     final CompletableFuture<Void> disposed = new CompletableFuture<>();
     private final CountDownLatch stop = new CountDownLatch(1);
@@ -74,7 +75,7 @@ final class SessionConnectionAttempt {
                              BiConsumer<SessionConnectionAttempt, IOException> writeFailed, boolean automaticResume) {
         this.automaticResume = automaticResume;
         output = new SessionOutputQueue(bytes -> consume.accept(this, bytes), () -> afterBatch.accept(this));
-        input = new SessionInputWriter(SessionInputWriter.DEFAULT_CAPACITY, (_, failure) -> writeFailed.accept(this, failure));
+        input = new SessionInputWriter(SessionInputWriter.DEFAULT_CAPACITY, (_, failure) -> writeFailed.accept(this, failure), traffic);
     }
 
     void start(SshShellSessionConnector connector, SshConnectionParameters parameters, TerminalSize initialSize,

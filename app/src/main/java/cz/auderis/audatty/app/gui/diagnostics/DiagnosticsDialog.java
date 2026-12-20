@@ -3,6 +3,7 @@ package cz.auderis.audatty.app.gui.diagnostics;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.app.logging.AudattyLogging;
 import cz.auderis.audatty.app.logging.InternalLogBuffer;
 import cz.auderis.audatty.app.logging.InternalLogBufferSnapshot;
 import cz.auderis.audatty.app.logging.InternalLogLevel;
@@ -70,6 +71,9 @@ public final class DiagnosticsDialog extends JDialog {
     private final transient DiagnosticsLogTableModel tableModel;
     private final JTable table;
     private final JComboBox<InternalLogLevel> thresholdSelector;
+    private final JComboBox<InternalLogLevel> recording = new JComboBox<>(new InternalLogLevel[]{
+            InternalLogLevel.INFO, InternalLogLevel.DEBUG, InternalLogLevel.TRACE});
+    private final javax.swing.Timer recordingRefresh = new javax.swing.Timer(1000, _ -> syncRecording());
     private final JLabel summaryLabel;
     private final Font fixedWidthFont;
 
@@ -89,10 +93,18 @@ public final class DiagnosticsDialog extends JDialog {
         pack();
         setLocationRelativeTo(owner);
         refresh();
+        recordingRefresh.start();
+    }
+
+    private void syncRecording() {
+        if (!recording.isPopupVisible() && recording.getSelectedItem() != AudattyLogging.recordingLevel()) {
+            recording.setSelectedItem(AudattyLogging.recordingLevel());
+        }
     }
 
     @Override
     public void dispose() {
+        recordingRefresh.stop();
         bindings.close();
         super.dispose();
     }
@@ -134,8 +146,15 @@ public final class DiagnosticsDialog extends JDialog {
         thresholdSelector.setSelectedItem(InternalLogLevel.TRACE);
         thresholdSelector.addActionListener(event -> refresh());
 
-        JPanel filters = new JPanel(new MigLayout("insets 8, fillx", "[][160!][grow][]", ""));
-        filters.add(new JLabel("Level threshold"));
+        syncRecording();
+        recording.addActionListener(_ -> {
+            var level = (InternalLogLevel) recording.getSelectedItem();
+            if (level != AudattyLogging.recordingLevel()) AudattyLogging.recordAt(level);
+        });
+        JPanel filters = new JPanel(new MigLayout("insets 8, fillx", "[][100!][][100!][grow][]", ""));
+        filters.add(new JLabel("Record (DEBUG/TRACE for 15 min)"));
+        filters.add(recording, "growx");
+        filters.add(new JLabel("Show from"));
         filters.add(thresholdSelector, "growx");
         filters.add(summaryLabel, "growx");
         DiagnosticsDialogActions actions = new DiagnosticsDialogActions(this::refresh, this::showSelectedDetail, this::dispose);
