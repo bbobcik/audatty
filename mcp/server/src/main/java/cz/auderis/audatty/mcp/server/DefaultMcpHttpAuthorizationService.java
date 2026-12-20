@@ -80,10 +80,15 @@ final class DefaultMcpHttpAuthorizationService implements McpHttpAuthorizationSe
         return tokenPrincipal;
     }
 
+    static boolean hasContinuation(HttpExchange exchange) {
+        var headers = exchange.getRequestHeaders().get(SESSION_HEADER);
+        return headers != null && headers.size() == 1 && headers.getFirst().matches("[A-Za-z0-9_-]{43}");
+    }
+
     private McpClientIdentity approvedIdentity(HttpExchange exchange, boolean initialize, long epoch) {
         var headers = exchange.getRequestHeaders().get(SESSION_HEADER);
         if (headers != null) {
-            if (headers.size() != 1 || !headers.getFirst().matches("[A-Za-z0-9_-]{43}")) {
+            if (!hasContinuation(exchange)) {
                 return null;
             }
             synchronized (this) {

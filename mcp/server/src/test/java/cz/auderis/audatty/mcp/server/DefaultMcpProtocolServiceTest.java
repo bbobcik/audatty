@@ -21,6 +21,18 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class DefaultMcpProtocolServiceTest {
+    @Test
+    void answersTemplateDiscoveryForAStaticResourceCatalog() {
+        assertThat(service.handle(Map.of("jsonrpc", "2.0", "id", 1, "method", "resources/templates/list")))
+                .isEqualTo(Map.of("jsonrpc", "2.0", "id", 1, "result", Map.of("resourceTemplates", List.of())));
+    }
+
+    @Test
+    void reportsUnknownMethodsWithoutEchoingTheRequest() {
+        assertThat(service.handle(Map.of("jsonrpc", "2.0", "id", 2, "method", "unknown/private")))
+                .isEqualTo(Map.of("jsonrpc", "2.0", "id", 2,
+                        "error", Map.of("code", -32601, "message", "Method not found")));
+    }
 
     private final DefaultMcpProtocolService service = new DefaultMcpProtocolService(
             new FakeRegistry(),
@@ -52,6 +64,7 @@ class DefaultMcpProtocolServiceTest {
     @ParameterizedTest
     @CsvSource({
             "2025-11-25, 2025-11-25",
+            "2025-06-18, 2025-06-18",
             "2024-11-05, 2025-11-25"
     })
     void shouldNegotiateInitializeProtocolVersion(String requestedVersion, String expectedVersion) {

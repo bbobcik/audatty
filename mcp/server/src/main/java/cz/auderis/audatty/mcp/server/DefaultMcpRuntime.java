@@ -205,13 +205,13 @@ public final class DefaultMcpRuntime implements McpRuntime {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(McpHttpIntake.RESPONSE_DEADLINE_SECONDS);
         var timeout = timer.schedule(exchange::close, McpHttpIntake.RESPONSE_DEADLINE_SECONDS, TimeUnit.SECONDS);
         try (exchange) {
-            log.info("MCP HTTP request received method={} remote={}", exchange.getRequestMethod(), exchange.getRemoteAddress());
             if (!"POST".equals(exchange.getRequestMethod())) {
-                log.info("MCP HTTP request rejected method={} status=405", exchange.getRequestMethod());
+                exchange.getResponseHeaders().set("Allow", "POST");
                 send(exchange, 405, Map.of("error", "MCP endpoint accepts POST only"));
                 return;
             }
             if (!McpHttpRequestPolicy.accepts(exchange)) {
+                log.info("MCP HTTP request rejected reason=ENDPOINT_POLICY status=403");
                 send(exchange, 403, Map.of("error", "MCP endpoint policy rejected the request"));
                 return;
             }
@@ -233,22 +233,30 @@ public final class DefaultMcpRuntime implements McpRuntime {
             }
             boolean initialize = "initialize".equals(request.get("method")) && request.containsKey("id");
             var identity = authorizationService.authorize(exchange, settings, token, initialize);
+            // Only signal reinitialization before dispatch. A completed tool must never be replayed.
+            if ((identity == null || !identity.isCurrent()) && settings.authorizationMode() == McpAuthorizationMode.APPROVAL_DIALOG
+                    && DefaultMcpHttpAuthorizationService.hasContinuation(exchange)) {
+                log.info("MCP HTTP request rejected reason=SESSION_NOT_FOUND status=404");
+                send(exchange, 404, Map.of("error", "Session unavailable. Send initialize without Mcp-Session-Id."));
+                return;
+            }
             if (identity == null || !identity.isCurrent() || System.nanoTime() >= deadline) {
-                log.info("MCP HTTP request rejected method={} status=403", exchange.getRequestMethod());
+                log.info("MCP HTTP request rejected reason=AUTHORIZATION_REQUIRED status=403");
                 send(exchange, 403, Map.of("error", "MCP request is not authorized"));
                 return;
             }
             Object response = McpRequestContext.call(identity, () -> protocolService.handle(request));
             if (!identity.isCurrent() || System.nanoTime() >= deadline) {
-                send(exchange, 403, Map.of("error", "MCP request authority expired or revoked"));
+                log.warn("MCP HTTP response withheld reason=AUTHORITY_OR_DEADLINE_AFTER_DISPATCH status=403");
+                send(exchange, 403, Map.of("error", "Authority or deadline expired. Verify the operation before retrying."));
                 return;
             }
             if (response == null) {
-                log.info("MCP HTTP request accepted notification status=202");
+                log.debug("MCP HTTP request accepted notification status=202");
                 exchange.sendResponseHeaders(202, -1);
                 return;
             }
-            log.info("MCP HTTP request completed status=200");
+            log.debug("MCP HTTP request completed status=200");
             send(exchange, 200, response);
         } catch (IOException | RuntimeException exception) {
             log.warn("MCP HTTP request failed reason={}", exception.getClass().getSimpleName());

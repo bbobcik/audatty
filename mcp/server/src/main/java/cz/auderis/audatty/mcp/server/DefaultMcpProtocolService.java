@@ -25,7 +25,7 @@ import java.util.Set;
 public final class DefaultMcpProtocolService implements McpProtocolService {
 
     static final String PROTOCOL_VERSION = "2025-11-25";
-    private static final Set<String> SUPPORTED_PROTOCOL_VERSIONS = Set.of(PROTOCOL_VERSION);
+    static final Set<String> HANDSHAKE_VERSIONS = Set.of(PROTOCOL_VERSION, "2025-06-18");
     private static final String SERVER_DESCRIPTION = """
             Audatty is a desktop SSH terminal and connection manager with a Model Context Protocol interface.
             The MCP server exposes bounded, policy-aware access to application status, saved connection profiles, active terminal sessions, diagnostics, terminal control workflows, and SSH probes.
@@ -77,19 +77,19 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         Object id = request.get("id");
         String method = String.valueOf(request.get("method"));
         if (!request.containsKey("id")) {
-            log.info("MCP notification received method={}", method);
+            log.debug("MCP notification received");
             return null;
         }
-        log.info("MCP request received method={} id={}", method, id);
         try {
             Object result = resultFor(method, request);
-            log.info("MCP request completed method={} id={}", method, id);
+            if (result == null) return error(id, -32_601, "Method not found");
+            log.debug("MCP request completed method={}", method);
             return success(id, result);
         } catch (IllegalArgumentException exception) {
-            log.info("MCP request rejected method={} id={} reason={}", method, id, exception.getMessage());
+            log.info("MCP request rejected reason=INVALID_PARAMS");
             return error(id, -32_602, exception.getMessage());
         } catch (RuntimeException exception) {
-            log.warn("MCP request failed method={} id={}", method, id, exception);
+            log.warn("MCP request failed reason=INTERNAL_ERROR type={}", exception.getClass().getSimpleName());
             return error(id, -32_603, "Internal MCP error");
         }
     }
@@ -99,10 +99,11 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
             case "initialize" -> initializeResult(request);
             case "ping" -> Map.of();
             case "resources/list" -> resourcesListResult();
+            case "resources/templates/list" -> Map.of("resourceTemplates", List.of());
             case "resources/read" -> resourcesReadResult(request);
             case "tools/list" -> toolsListResult();
             case "tools/call" -> toolsCallResult(request);
-            default -> throw new IllegalArgumentException("Unsupported MCP method: " + method);
+            default -> null;
         };
     }
 
@@ -136,10 +137,10 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         final Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
         final String requestedProtocolVersion = String.valueOf(params.getOrDefault("protocolVersion", ""));
         final String negotiatedVersion;
-        if (SUPPORTED_PROTOCOL_VERSIONS.contains(requestedProtocolVersion)) {
+        if (HANDSHAKE_VERSIONS.contains(requestedProtocolVersion)) {
             negotiatedVersion = requestedProtocolVersion;
         } else {
-            log.warn("MCP client protocol version not supported: {}", requestedProtocolVersion);
+            log.debug("MCP initialize using preferred version reason=VERSION_FALLBACK");
             negotiatedVersion = PROTOCOL_VERSION;
         }
         return orderedMap(

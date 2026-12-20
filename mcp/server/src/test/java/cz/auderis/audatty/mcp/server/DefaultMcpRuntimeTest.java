@@ -227,11 +227,22 @@ class DefaultMcpRuntimeTest {
             URI uri = URI.create("http://127.0.0.1:" + port + "/mcp");
             String initialize = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}";
             String notification = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
+            for (String method : java.util.List.of("GET", "DELETE")) {
+                var response = client.send(HttpRequest.newBuilder(uri)
+                        .method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
+                assertThat(response.statusCode()).isEqualTo(405);
+                assertThat(response.headers().firstValue("Allow")).contains("POST");
+            }
+            assertThat(post(client, uri, initialize, "Mcp-Session-Id", "bad").statusCode()).isEqualTo(403);
+            assertThat(post(client, uri, initialize, "Mcp-Session-Id", "a".repeat(43)).statusCode()).isEqualTo(404);
+            assertThat(approvals).hasValue(0);
             var first = post(client, uri, initialize);
             assertThat(first.statusCode()).isEqualTo(200);
             String credential = first.headers().firstValue(DefaultMcpHttpAuthorizationService.SESSION_HEADER).orElseThrow();
             assertThat(post(client, uri, notification).statusCode()).isEqualTo(403);
             assertThat(post(client, uri, notification, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(202);
+            assertThat(post(client, uri, notification, "Mcp-Session-Id", credential, "Mcp-Session-Id", credential)
+                    .statusCode()).isEqualTo(403);
             assertThat(identities).hasSize(2);
             assertThat(identities.getFirst()).isSameAs(identities.getLast());
             var second = post(client, uri, initialize);
@@ -247,7 +258,11 @@ class DefaultMcpRuntimeTest {
             assertThat(approvals).hasValue(initialPromptCount);
             authority.resetApprovals();
             assertThat(identities.getFirst().isCurrent()).isFalse();
-            assertThat(post(client, uri, initialize, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(403);
+            var stale = post(client, uri, notification, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential);
+            assertThat(stale.statusCode()).isEqualTo(404);
+            assertThat(stale.body()).contains("initialize").doesNotContain(credential);
+            assertThat(post(client, uri, initialize, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(404);
+            assertThat(approvals).hasValue(initialPromptCount);
             assertThat(post(client, uri, initialize).statusCode()).isEqualTo(200);
             assertThat(approvals).hasValue(initialPromptCount + 1);
             assertThat(Files.readString(file)).doesNotContain(credential);

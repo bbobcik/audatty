@@ -404,7 +404,10 @@ Select **Allow all local MCP clients for this run** and click **Allow** to appro
 This choice lasts until the MCP listener stops or you choose **Help > Reset AI access**.
 After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
 The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by **Help > Reset AI access** or listener shutdown.
-An invalid, expired, or revoked continuation returns HTTP 403 without opening another dialog; discard it and initialize again for fresh approval.
+An expired, revoked or unknown well-formed continuation returns HTTP 404 before dispatch.
+Discard it and initialize without a session header for fresh approval.
+Malformed or duplicate credentials and unauthorized requests return HTTP 403.
+If authorization expires after dispatch, verify the outcome before retrying any operation.
 There can be at most sixty-four approved clients and one approval dialog in progress.
 The legacy tool `clientId` argument remains accepted for compatibility but does not confer authority or choose the authenticated identity.
 Control grants additionally expire after five minutes and bind to the authenticated principal, session, profile destination, and current preset.

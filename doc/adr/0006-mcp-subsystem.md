@@ -146,6 +146,11 @@ Internal domain objects must not be serialized directly.
 
 `APPROVAL_DIALOG` is the default authorization mode.
 In this mode, a new local MCP client must initialize to obtain a short-lived continuation.
+The listener negotiates the 2025-06-18 and 2025-11-25 handshake revisions.
+For a well-formed continuation that has expired or been revoked, return HTTP 404 before dispatch so the client can initialize again.
+Keep HTTP 403 for denied approval, missing or malformed credentials and withheld responses after dispatch.
+An unsupported GET stream or client DELETE receives HTTP 405 with POST in the Allow header.
+Neither request changes approval state.
 The approval dialog asks the user to allow the request and offers optional automatic approval for the current listener run.
 The prompt is modal across Audatty's windows.
 When Audatty is in the background, a desktop alert stays visible until the approval dialog is activated or closed.
