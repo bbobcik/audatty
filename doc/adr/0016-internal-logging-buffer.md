@@ -27,6 +27,13 @@ Keep library logging restrictions in force at every recording level.
 Use deques for eviction to avoid shifting the remaining records as each old record is removed.
 Accumulate shell read and completed write counts, byte totals and last activity times per connection attempt.
 Exclude desktop sudo responses from write counters and never pass payloads to the counters.
+Record SSH health as key-value events in the redacted application log.
+A generated session identifier groups attempts without using the remote address, username or credentials.
+Record initial, reconnect and wake attempts, effective keepalive, connection establishment, changed traffic at five-minute intervals and a final snapshot at retirement.
+Elapsed and connected durations use the monotonic clock.
+The last read and write use UTC.
+Summarize repeated shell timeout warnings per attempt on subsequent prompts at most once every five minutes and at change, recovery or retirement.
+Do not count UI reads, infer recovery from leaving a prompt, or suppress unrelated failures and audit events.
 The existing redaction converters remain part of console and file formatting.
 The internal-memory appender redacts formatted messages and throwable text before storing records.
 

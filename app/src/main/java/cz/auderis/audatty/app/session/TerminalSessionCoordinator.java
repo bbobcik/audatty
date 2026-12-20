@@ -70,6 +70,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private final TerminalFeaturePolicyService terminalFeaturePolicyService;
     private final SessionCommunicationCapture communication = new SessionCommunicationCapture();
     private final LongSupplier monotonicNanos;
+    private final SessionHealth health;
     private final SessionAttentionWatch attentionWatch;
     private Consumer<SessionAttentionWatch.Alert> attentionAlert = _ -> {};
     private final Set<SessionConnectionAttempt> attempts = new HashSet<>();
@@ -119,6 +120,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         this.connector = connector;
         this.tmuxTimeout = tmuxTimeout;
         this.monotonicNanos = monotonicNanos;
+        this.health = new SessionHealth(monotonicNanos, log);
         this.commands = new SessionCommandTracking(monotonicNanos, this::timeoutSessionId);
         this.attentionWatch = new SessionAttentionWatch(monotonicNanos, alert -> attentionAlert.accept(alert));
         this.timeoutClockOrigin = monotonicNanos.getAsLong();
@@ -200,7 +202,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
      * closed.
      */
     private void handleWriteFailure(SessionConnectionAttempt attempt, IOException exception) {
-        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(exception)), true);
+        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(exception), SessionHealth.End.WRITE_FAILED), true);
     }
 
     public void setShellTimeoutSettings(ShellTimeoutSettings policy) { timeoutController.setShellTimeoutSettings(policy); }
@@ -447,6 +449,8 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             @Override public void inputBlocked(ShellTimeoutProtection owner, boolean blocked) { timeoutController.setTimeoutInputBlocked(owner, blocked); }
         });
         currentAttempt = attempt;
+        health.begin(connectionAttemptsStarted, automaticResume, parameters.keepalivePolicy().effectiveShellInterval().toSeconds(),
+                attempt.traffic);
         attentionWatch.reset();
         attempts.add(attempt);
         attempt.disposed.whenComplete((_, failure) -> SwingUtilities.invokeLater(() -> onDisposed(attempt, failure)));
@@ -474,6 +478,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         attempt.verifiedBinding = session.connectionBinding();
         reconnectParameters = reusable;
         if (attempt.output.open() && attempt.publishIfLive()) {
+            health.connected();
             TerminalSize currentSize = terminalPanel.currentTerminalSize();
             if (!initialSize.equals(currentSize)) {
                 attempt.input.resize(session, currentSize);
@@ -490,7 +495,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         if (attempt != currentAttempt) {
             return;
         }
-        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(failure)), true);
+        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(failure), SessionHealth.End.CONNECT_FAILED), true);
         attempt.output.open();
     }
 
@@ -609,6 +614,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
         sudoController.retire(attempt);
         timeoutController.retireTimeoutProtection(attempt, false);
+        health.end(forSleep ? SessionHealth.End.SYSTEM_SLEEP : SessionHealth.End.LOCAL_DISCONNECT);
         currentAttempt = null;
         communication.reset();
         stopAntiIdle();
@@ -661,6 +667,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
             closed = true;
             communication.reset();
             var lastAttempt = currentAttempt;
+            health.end(SessionHealth.End.SESSION_CLOSED);
             if (lastAttempt != null) sudoController.retire(lastAttempt);
             if (lastAttempt != null) lastAttempt.timeoutProtection.shutdown();
             currentAttempt = null;
@@ -682,7 +689,6 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private void onDisposed(SessionConnectionAttempt attempt, Throwable failure) {
-        log.info("SSH shell traffic {}", attempt.traffic.snapshot());
         attempts.remove(attempt);
         if (failure != null) {
             log.warn("SSH attempt cleanup failed type={}", failure.getClass().getSimpleName());
@@ -887,21 +893,24 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 attempt.traffic.read(event.byteCount());
                 attempt.output.accept(event.byteCount(), event::copyRange, attempt.isConnectingThread());
             }
-            case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null, event.closeReason()), false);
-            case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.interruptedSession()), false);
+            case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null, switch (event.closeReason()) {
+                case REMOTE_DISCONNECT -> SessionHealth.End.REMOTE_DISCONNECT;
+                case IDLE_TIMEOUT -> SessionHealth.End.IDLE_TIMEOUT;
+                case TRANSPORT_ERROR -> SessionHealth.End.TRANSPORT_ERROR;
+                case UNKNOWN -> SessionHealth.End.UNKNOWN;
+            }), false);
+            case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.interruptedSession(),
+                    SessionHealth.End.TRANSPORT_ERROR), false);
             case CONNECTION_STEP -> SwingUtilities.invokeLater(() -> recordConnectionStep(attempt, event));
             case STATE -> { /* Handle publication and queue completion own public state. */ }
         }
     }
 
-    private void finishAttempt(SessionConnectionAttempt attempt, UserDiagnostic failure) {
-        finishAttempt(attempt, failure, SshShellSessionEvent.CloseReason.UNKNOWN);
-    }
-
-    private void finishAttempt(SessionConnectionAttempt attempt, UserDiagnostic failure, SshShellSessionEvent.CloseReason reason) {
+    private void finishAttempt(SessionConnectionAttempt attempt, UserDiagnostic failure, SessionHealth.End reason) {
         if (attempt != currentAttempt) {
             return;
         }
+        health.end(reason);
         commands.disconnected();
         timeoutController.retireTimeoutProtection(attempt, true);
         sudoController.retire(attempt);
@@ -916,7 +925,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
                 case IDLE_TIMEOUT -> "SSH connection timed out while idle. Reconnect to continue.";
                 case REMOTE_DISCONNECT -> "The SSH server disconnected. Reconnect to continue.";
                 case TRANSPORT_ERROR -> diagnosticMapper.interruptedSession().message();
-                case UNKNOWN -> "SSH connection ended. Check connectivity and reconnect.";
+                default -> "SSH connection ended. Check connectivity and reconnect.";
             };
             log.info("SSH session closed reason={}. {}", reason, message);
             reportStatus(SshConnectionState.DISCONNECTED, message);

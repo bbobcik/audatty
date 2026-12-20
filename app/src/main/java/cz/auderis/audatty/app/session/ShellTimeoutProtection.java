@@ -46,6 +46,8 @@ final class ShellTimeoutProtection {
     private List<Runnable> cancellationContinuations;
     private String diagnostic = "";
     private String reportedIssue = "";
+    private long repeatedPrompts;
+    private long lastReport;
     private boolean directFeedback;
 
     ShellTimeoutProtection(SessionConnectionAttempt attempt, TmuxTimeoutControl tmuxTimeout, Desktop desktop) {
@@ -58,6 +60,7 @@ final class ShellTimeoutProtection {
     void onSignal(ShellTimeoutSignal signal) {
         var policy = settings();
         boolean newPrompt = shellTimeout.receive(signal, now(), policy);
+        if (newPrompt && signal.direct()) observeIssue(true);
         if (newPrompt && signal.direct() && directFeedback) {
             diagnostic = "";
             directFeedback = false;
@@ -80,18 +83,42 @@ final class ShellTimeoutProtection {
     long armedPanes() { return shellTimeout.armedPanes(now(), settings()); }
     String diagnostic() {
         if (desktop.alternateScreen()) return diagnostic;
+        String issue = observeIssue(false);
+        return diagnostic.isEmpty() ? issue : diagnostic;
+    }
+
+    // Count prompts, not repeated UI reads. Leaving a prompt is not evidence of recovery.
+    private String observeIssue(boolean newPrompt) {
         var policy = settings();
         String mismatch = shellTimeout.directHoldMismatch(policy);
         String deadline = shellTimeout.deadlineDiagnostic(policy);
         String issue = (deadline + " " + mismatch).strip();
+        if (issue.isEmpty() && !newPrompt) return issue;
         if (!issue.equals(reportedIssue)) {
+            if (!reportedIssue.isEmpty()) summarize(issue.isEmpty() ? "RECOVERED" : "CHANGED");
             reportedIssue = issue;
+            lastReport = now();
             if (!issue.isEmpty()) {
                 log.warn("Shell timeout reason={} sessionId={}. {}",
                         mismatch.isEmpty() ? "NO_SHELL_DEADLINE" : "HOLD_SETTINGS_MISMATCH", desktop.sessionId(), issue);
             }
+        } else if (newPrompt && !issue.isEmpty()) {
+            repeatedPrompts++;
+            if (now() - lastReport >= 300) summarize("PERSISTING");
         }
-        return diagnostic.isEmpty() ? issue : diagnostic;
+        return issue;
+    }
+
+    private void summarize(String state) {
+        log.info("Shell timeout sessionId={} state={} repeatedPrompts={} previousIssue={}",
+                desktop.sessionId(), state, repeatedPrompts, reportedIssue);
+        lastReport = now();
+        repeatedPrompts = 0;
+    }
+
+    private void finishReporting() {
+        if (repeatedPrompts > 0) summarize("ENDED");
+        reportedIssue = "";
     }
     boolean cancelling() { return cancellationContinuations != null; }
 
@@ -101,6 +128,7 @@ final class ShellTimeoutProtection {
     }
 
     void connectionClosed(boolean unexpected) {
+        finishReporting();
         if (unexpected) reportMissedHold(true);
         shellTimeout.clear();
         tmuxAcknowledgementPending = false;
@@ -108,6 +136,7 @@ final class ShellTimeoutProtection {
     }
 
     void shutdown() {
+        finishReporting();
         if (holding()) endHold("");
     }
 

@@ -154,13 +154,14 @@ class TerminalSessionCoordinatorTest {
     @ParameterizedTest
     @CsvSource({"-,unknown", "0,disabled"})
     void reportsBothLegacyMismatchAndMissingDeadlineOnce(String timeout, String reason) throws Exception {
+        var clock = new java.util.concurrent.atomic.AtomicLong();
         var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ShellTimeoutProtection.class);
         var captured = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
         captured.start();
         logger.addAppender(captured);
         var connector = new FakeConnector();
         var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
-        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector, null, clock::get)) {
             coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(null, 0, 120,
                     ShellTimeoutSettings.Hold.WHEN_UNATTENDED, 9999, "default", false, false));
             coordinator.connect(parameters());
@@ -173,8 +174,16 @@ class TerminalSessionCoordinatorTest {
                 assertThat(coordinator.shellTimeoutDiagnostic()).isEqualTo(message);
                 assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
                         .filteredOn(line -> line.contains(message)).hasSize(1);
-                timeoutReport(panel, 2, "prompt;-;-;bash;2;900;hold");
+                timeoutReport(panel, "leave;-;-;bash;1");
+                coordinator.shellTimeoutDiagnostic();
+                clock.set(java.time.Duration.ofMinutes(5).toNanos());
+                timeoutReport(panel, "prompt;-;-;bash;2;" + timeout + ";900;default");
+                timeoutReport(panel, 2, "prompt;-;-;bash;3;900;hold");
                 assertThat(coordinator.shellTimeoutDiagnostic()).isEmpty();
+                assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                        .filteredOn(line -> line.contains("repeatedPrompts="))
+                        .satisfiesExactly(first -> assertThat(first).contains("PERSISTING", "repeatedPrompts=1"),
+                                second -> assertThat(second).contains("RECOVERED", "repeatedPrompts=0"));
                 assertThat(coordinator.canHoldShell()).isTrue();
             });
         } finally {
@@ -613,6 +622,10 @@ class TerminalSessionCoordinatorTest {
             SwingUtilities.invokeAndWait(() -> assertThat(messages).singleElement().asString().endsWith(expected));
             var logged = captured.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).toList();
             assertThat(logged).filteredOn(line -> line.contains(expected)).hasSize(1);
+            assertThat(logged).filteredOn(line -> line.contains("event=START")).singleElement().asString()
+                    .contains("attempt=1", "trigger=INITIAL", "keepaliveSeconds=14400");
+            assertThat(logged).filteredOn(line -> line.contains("event=END")).singleElement().asString()
+                    .contains("reason=" + (reason.equals("untrusted") ? "UNKNOWN" : reason), "connectedMs=", "receivedBytes=");
             assertThat(logged).noneMatch(line -> line.contains("unsafe detail") || line.contains("untrusted"));
         } finally {
             logger.detachAppender(captured);
