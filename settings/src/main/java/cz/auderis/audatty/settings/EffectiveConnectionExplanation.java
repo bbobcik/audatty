@@ -27,7 +27,11 @@ public record EffectiveConnectionExplanation(
 
     public record Origin(Layer layer, String sourceId, String targetId, String label, Ownership ownership) { }
 
-    public record Entry(String id, String label, String value, Origin origin) { }
+    public record Entry(String id, String label, String value, Origin origin) {
+        public boolean usesDefaultKeepalive() {
+            return id.equals("ssh.keepalive") && value.equals(EffectiveConnectionExplainer.DEFAULT_KEEPALIVE);
+        }
+    }
 
     /** Directive name only. Arguments can contain credentials or executable text. */
     public record UnsupportedDirective(String name, Reason reason) { }

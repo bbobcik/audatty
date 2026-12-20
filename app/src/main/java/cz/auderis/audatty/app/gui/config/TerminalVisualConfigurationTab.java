@@ -147,8 +147,8 @@ final class TerminalVisualConfigurationTab {
         tintStrengthSlider.setPaintTicks(true);
         tintStrengthSlider.setPaintLabels(true);
         TerminalVisualPreview visualPreview = new TerminalVisualPreview(snapshot ? TerminalPreferences.defaults() : ancestor,
-                themeBox, fontRenderingBox,
-                borderColorField, borderSizeField, tintColorField, tintStrengthField);
+                () -> selectedNullable(themeBox), () -> selectedNullable(fontRenderingBox),
+                borderColorField::getText, borderSizeField::getText, tintColorField::getText, tintStrengthField::getText);
         tintStrengthSlider.addChangeListener(event -> {
             int value = tintStrengthSlider.getValue();
             if (!Integer.valueOf(value).equals(optionalIntegerOrNull(tintStrengthField.getText()))) {
@@ -337,25 +337,25 @@ final class TerminalVisualConfigurationTab {
         return value == null ? "none" : value.toString();
     }
 
-    private static final class TerminalVisualPreview extends JComponent {
+    static final class TerminalVisualPreview extends JComponent {
         private static final long serialVersionUID = 1L;
         private final transient TerminalPreferences ancestor;
-        private final transient JComboBox<TerminalThemeName> themeBox;
-        private final transient JComboBox<FontRenderingMode> fontRenderingBox;
-        private final transient JTextField borderColorField;
-        private final transient JTextField borderSizeField;
-        private final transient JTextField tintColorField;
-        private final transient JTextField tintStrengthField;
+        private final transient java.util.function.Supplier<TerminalThemeName> themeBox;
+        private final transient java.util.function.Supplier<FontRenderingMode> fontRenderingBox;
+        private final transient java.util.function.Supplier<String> borderColorField;
+        private final transient java.util.function.Supplier<String> borderSizeField;
+        private final transient java.util.function.Supplier<String> tintColorField;
+        private final transient java.util.function.Supplier<String> tintStrengthField;
         private final Color[] sampleColors = { Color.WHITE, Color.BLACK, new Color(25, 80, 180), new Color(180, 40, 40), new Color(40, 140, 80), new Color(230, 190, 50), new Color(130, 80, 170), new Color(50, 160, 170), new Color(130, 130, 130) };
 
-        private TerminalVisualPreview(
+        TerminalVisualPreview(
                 TerminalPreferences ancestor,
-                JComboBox<TerminalThemeName> themeBox,
-                JComboBox<FontRenderingMode> fontRenderingBox,
-                JTextField borderColorField,
-                JTextField borderSizeField,
-                JTextField tintColorField,
-                JTextField tintStrengthField
+                java.util.function.Supplier<TerminalThemeName> themeBox,
+                java.util.function.Supplier<FontRenderingMode> fontRenderingBox,
+                java.util.function.Supplier<String> borderColorField,
+                java.util.function.Supplier<String> borderSizeField,
+                java.util.function.Supplier<String> tintColorField,
+                java.util.function.Supplier<String> tintStrengthField
         ) {
             this.ancestor = ancestor;
             this.themeBox = themeBox;
@@ -371,27 +371,27 @@ final class TerminalVisualConfigurationTab {
         protected void paintComponent(Graphics graphics) {
             Graphics2D graphics2d = (Graphics2D) graphics.create();
             try {
-                TerminalThemeName themeName = selectedNullable(themeBox);
+                TerminalThemeName themeName = themeBox.get();
                 if (themeName == null) {
                     themeName = ancestor.theme();
                 }
                 TerminalTheme theme = themeName == TerminalThemeName.LIGHT ? TerminalTheme.light() : TerminalTheme.dark();
-                FontRenderingMode fontRenderingMode = selectedNullable(fontRenderingBox);
+                FontRenderingMode fontRenderingMode = fontRenderingBox.get();
                 if (fontRenderingMode == null) {
                     fontRenderingMode = ancestor.fontRenderingMode();
                 }
                 Font font = getFont();
-                Color borderColor = parseColor(borderColorField.getText()).or(() -> parseColor(ancestor.borderColor()))
+                Color borderColor = parseColor(borderColorField.get()).or(() -> parseColor(ancestor.borderColor()))
                                                                           .orElse(null);
-                int borderSize = Optional.ofNullable(optionalIntegerOrNull(borderSizeField.getText()))
+                int borderSize = Optional.ofNullable(optionalIntegerOrNull(borderSizeField.get()))
                                          .orElse(Optional.ofNullable(ancestor.borderSize())
                                                          .orElse(0));
                 if (borderColor == null) {
                     borderSize = 0;
                 }
-                Color tint = parseColor(tintColorField.getText()).or(() -> parseColor(ancestor.tintColor()))
+                Color tint = parseColor(tintColorField.get()).or(() -> parseColor(ancestor.tintColor()))
                                                                  .orElse(null);
-                int strength = Optional.ofNullable(optionalIntegerOrNull(tintStrengthField.getText()))
+                int strength = Optional.ofNullable(optionalIntegerOrNull(tintStrengthField.get()))
                                        .orElse(Optional.ofNullable(ancestor.tintStrength())
                                                        .orElse(0));
                 final int clampedStrength = Math.clamp(strength, 0, 100);

@@ -127,11 +127,18 @@ final class ApplicationPreferencesView extends JPanel
     }
 
     void addSequenceEditor(ConfigurationEditorPanel.SequenceEditor catalog) {
-        tabs.addPage("Input Sequences", catalog.view(), false);
+        tabs.addPage("Input Sequences", editorPage(catalog.view()), false);
     }
 
     void addSnippetVariables(javax.swing.JComponent variables) {
-        tabs.addPage("Snippet Variables", variables, false);
+        tabs.addPage("Snippet Variables", editorPage(variables), false);
+    }
+
+    private static JPanel editorPage(java.awt.Component editor) {
+        var page = new JPanel(new BorderLayout());
+        page.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 18, 16, 18));
+        page.add(editor);
+        return page;
     }
 
     void addDisplayAppearance(DisplayAppearanceButton button) {
@@ -326,7 +333,37 @@ final class ApplicationPreferencesView extends JPanel
         addRow(panel, ApplicationVisualPreferencesEditResources.THEME_LABEL, theme);
         addRow(panel, ApplicationVisualPreferencesEditResources.CURSOR_STYLE_LABEL, cursorStyle);
         addRow(panel, ApplicationVisualPreferencesEditResources.FONT_RENDERING_MODE_LABEL, fontRenderingMode);
+        var preview = new TerminalVisualConfigurationTab.TerminalVisualPreview(
+                cz.auderis.audatty.settings.TerminalPreferences.defaults(),
+                () -> selectedOption(theme, ApplicationVisualPreferencesEditOptions.THEME_DESCRIPTORS),
+                () -> selectedOption(fontRenderingMode, ApplicationVisualPreferencesEditOptions.FONT_RENDERING_MODE_DESCRIPTORS),
+                () -> "", () -> "", () -> "", () -> "");
+        for (var group : List.of(theme, fontRenderingMode)) {
+            for (var item : group.getComponents()) ((JRadioButton) item).addItemListener(event -> preview.repaint());
+        }
+        Runnable refresh = () -> {
+            int size = 14;
+            try {
+                size = Math.clamp(Integer.parseInt(terminalFontSize.getText()), 1, 100);
+            } catch (NumberFormatException ignored) {
+                // Incomplete edits are validated by the form binding.
+            }
+            preview.setFont(new Font(terminalFontFamily.getText(), Font.PLAIN, size));
+        };
+        for (var field : List.of(terminalFontFamily, terminalFontSize)) {
+            field.getDocument().addDocumentListener((ConfigurationFormFields.SimpleDocumentListener) refresh::run);
+        }
+        refresh.run();
+        panel.add(new JLabel("Preview"), "top");
+        panel.add(preview, "growx, wrap");
         return panel;
+    }
+
+    private static <T> T selectedOption(JComponent group, List<? extends OptionDescriptor<T>> options) {
+        for (int i = 0; i < options.size(); i++) {
+            if (((JRadioButton) group.getComponent(i)).isSelected()) return options.get(i).value();
+        }
+        return null;
     }
 
     private JPanel shellPanel() {
@@ -379,6 +416,7 @@ final class ApplicationPreferencesView extends JPanel
         var fields = new JPanel(GuiLayouts.inlineField());
         fields.setOpaque(false);
         fields.add(codes, "growx");
+        installSwatch(color);
         fields.add(color);
         var choose = new JButton("Color…");
         choose.getAccessibleContext().setAccessibleName("Choose " + caption.toLowerCase(java.util.Locale.ROOT) + " color");
@@ -460,12 +498,26 @@ final class ApplicationPreferencesView extends JPanel
         return panel;
     }
 
+    private static void installSwatch(JTextField field) {
+        field.putClientProperty("JTextField.placeholderText", "Default");
+        Runnable update = () -> {
+            String value = field.getText().strip();
+            var swatch = new JLabel();
+            swatch.setOpaque(true);
+            swatch.setPreferredSize(new java.awt.Dimension(14, 14));
+            if (value.matches("#[a-fA-F0-9]{6}")) {
+                swatch.setBackground(Color.decode(value));
+                swatch.setBorder(javax.swing.BorderFactory.createLineBorder(java.awt.Color.GRAY));
+                field.putClientProperty("JTextField.leadingComponent", swatch);
+            } else field.putClientProperty("JTextField.leadingComponent", null);
+        };
+        field.getDocument().addDocumentListener((ConfigurationFormFields.SimpleDocumentListener) update::run);
+        update.run();
+    }
+
     private JPanel colorFieldPanel(JTextField field, cz.auderis.corusco.core.command.Command command) {
-        JPanel panel = new JPanel(GuiLayouts.inlineField());
-        panel.setOpaque(false);
-        panel.add(field, "growx");
-        panel.add(new JButton(new SwingActionAdapter(command, key -> resources.resolve(key, key.id()))));
-        return panel;
+        installSwatch(field);
+        return fontFieldPanel(field, command);
     }
 
     private ApplicationPreferencesActions actions() {

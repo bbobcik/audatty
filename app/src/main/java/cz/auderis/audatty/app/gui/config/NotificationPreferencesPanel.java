@@ -29,7 +29,7 @@ final class NotificationPreferencesPanel extends JPanel implements NotificationP
             new cz.auderis.audatty.app.gui.session.SessionAttentionSound()::play);
 
     NotificationPreferencesPanel() {
-        super(new MigLayout("insets 14, fillx", "[][grow]", ""));
+        super(cz.auderis.audatty.app.gui.GuiLayouts.settingsForm());
         setOpaque(false);
         row("Trigger", trigger);
         row("Terminal activity", activity);

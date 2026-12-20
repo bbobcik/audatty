@@ -16,6 +16,7 @@ import java.util.function.Function;
 
 /** Projects the current launch resolver without adding a second source precedence model. */
 public final class EffectiveConnectionExplainer {
+    static final String DEFAULT_KEEPALIVE = "Internal default";
 
     private static final Origin DEFAULT = new Origin(Layer.DEFAULT, "internal", "default", "Audatty default", Ownership.AUDATTY);
     private static final Origin APPLICATION = new Origin(Layer.APPLICATION, "internal", "application", "Application", Ownership.AUDATTY);
@@ -58,7 +59,7 @@ public final class EffectiveConnectionExplainer {
                 imported == null ? local : DEFAULT));
         var keepalive = profile.keepaliveSettings();
         entries.add(entry("ssh.keepalive", "SSH keepalive",
-                keepalive.enabled() ? "Every " + keepalive.intervalSeconds() + " s" : "Internal default", profileSettings));
+                keepalive.enabled() ? "Every " + keepalive.intervalSeconds() + " s" : DEFAULT_KEEPALIVE, profileSettings));
         var idle = profile.antiIdleSettings();
         entries.add(entry("ssh.antiIdle", "Shell anti-idle",
                 interval(idle.enabled() && !idle.sequence().isEmpty(), idle.intervalSeconds()), profileSettings));

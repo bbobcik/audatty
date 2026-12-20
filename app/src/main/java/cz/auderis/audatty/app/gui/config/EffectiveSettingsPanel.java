@@ -147,7 +147,8 @@ public final class EffectiveSettingsPanel extends JPanel {
             Entry entry = entries.get(row);
             return switch (column) {
                 case 0 -> entry.label();
-                case 1 -> entry.value();
+                case 1 -> entry.usesDefaultKeepalive()
+                        ? SshProfilePanel.defaultIntervalLabel() : entry.value();
                 case 2 -> entry.origin().label()
                         + (entry.origin().ownership() == Ownership.EXTERNAL_READ_ONLY ? " (read-only)" : "");
                 default -> throw new IndexOutOfBoundsException(column);
