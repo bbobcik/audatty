@@ -1,6 +1,7 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.mcp.SwingMcpApprovalHandler;
+import cz.auderis.audatty.app.gui.shell.DisplayObservation;
 
 import cz.auderis.audatty.app.launch.LaunchIntent;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
@@ -15,6 +16,7 @@ import javax.swing.JFrame;
 import javax.swing.SwingUtilities;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -44,6 +46,7 @@ public final class AudattyLauncher {
         }
         log.info("Audatty launcher starting runtime services");
         JFrame frame = createMainWindow();
+        var startupDisplays = mainWindowFactory.startupDisplayInventory();
         CompletableFuture<Void> lifetime = new CompletableFuture<>();
         AtomicBoolean startupFailed = new AtomicBoolean();
         frame.addWindowListener(new WindowAdapter() {
@@ -52,18 +55,20 @@ public final class AudattyLauncher {
                 if (!startupFailed.get()) lifetime.complete(null);
             }
         });
-        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime, startupFailed, intent));
+        Thread.ofVirtual().name("audatty-startup").start(() -> startRuntime(frame, lifetime, startupFailed, intent, startupDisplays));
         return lifetime;
     }
 
     private void startRuntime(JFrame frame, CompletableFuture<Void> lifetime, AtomicBoolean startupFailed,
-                              LaunchIntent intent) {
+                              LaunchIntent intent, CompletableFuture<List<DisplayObservation>> startupDisplays) {
         try {
             mcpRuntime.start();
             var status = mcpRuntime.status();
+            var displays = startupDisplays.join();
             SwingUtilities.invokeLater(() -> {
                 try {
                     mainWindowFactory.updateMcpStatus(status);
+                    mainWindowFactory.restoreStartupPosition(displays);
                     frame.setVisible(true);
                     switch (intent) {
                         case ConnectionOpenIntent connection -> mainWindowFactory.reviewExternalConnection(frame, connection);

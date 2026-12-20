@@ -67,8 +67,13 @@ The application samples public AWT screen information and retains the latest sta
 A loaded named workspace restores the destination's in-memory arrangement first, then its saved arrangement, and otherwise adapts the outgoing arrangement to the new screens.
 These placements operate on live windows and leave their SSH transports connected.
 On Windows, the main window uses the system title bar to keep its frame controls and content aligned through display scaling changes.
+After the main window resizes or the display configuration changes, Audatty revalidates and repaints the main window and menu bar and requests a Windows caption redraw.
+Terminal viewport changes settle before resizing the local screen and notifying SSH, so intermediate dimensions do not crop the terminal buffer.
 An explicit save writes the current and cached arrangements together.
 Without a loaded named layout, the application automatically saves anonymous shell geometry per setup.
+On Windows, application Display Appearance can independently enable automatic capture of the main window's normal position for a physical display.
+On startup or after a settled monitor setup change, that position is a fallback when the setup has no exact workspace arrangement.
+Fallback placement prefers the last-used eligible monitor and retains the size and maximized state supplied by workspace placement.
 
 SFTP and Terminal Capture remember their bounds separately for each monitor setup.
 Session SFTP can instead mount over the session viewport while leaving its header and terminal dimensions in place.

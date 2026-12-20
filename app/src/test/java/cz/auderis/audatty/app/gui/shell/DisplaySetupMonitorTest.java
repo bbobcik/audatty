@@ -1,13 +1,32 @@
 package cz.auderis.audatty.app.gui.shell;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
+import java.awt.Rectangle;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DisplaySetupMonitorTest {
+    @ParameterizedTest
+    @CsvSource({"-1920,1.0,true", "1920,1.0,false", "-1920,1.25,false"})
+    void shouldOnlyUseInventoryForTheCurrentGeometry(int externalX, double externalScale, boolean matches) {
+        var laptop = new DisplaySetup.Screen(0, 0, 1700, 1000, 2550, 1500, 1.5, 1.5, true);
+        var external = new DisplaySetup.Screen(-1920, 0, 1920, 1080, 1920, 1080, 1, 1, false);
+        var setup = new DisplaySetup(List.of(laptop, external));
+        var inventory = List.of(
+                new DisplayObservation("external", new Rectangle(externalX, 0, 1920, 1080), "External", 1920, 1080,
+                        externalScale, externalScale, Optional.empty(), Optional.empty()),
+                new DisplayObservation("laptop", new Rectangle(0, 0, 1700, 1000), "Laptop", 2550, 1500,
+                        1.5, 1.5, Optional.empty(), Optional.empty()));
+
+        assertThat(setup.matchesInventory(inventory)).isEqualTo(matches);
+    }
+
     @Test
     void acceptsOnlyStableChangesAndIgnoresDeviceOrder() {
         var laptop = new DisplaySetup.Screen(0, 0, 1700, 1000, 2550, 1500, 1.5, 1.5, true);

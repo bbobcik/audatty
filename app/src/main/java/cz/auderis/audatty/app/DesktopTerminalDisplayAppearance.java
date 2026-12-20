@@ -42,7 +42,7 @@ final class DesktopTerminalDisplayAppearance implements AutoCloseable {
     private final Timer geometryTimer = new Timer(100, _ -> refresh());
     private List<DisplayObservation> inventory = List.of();
     private List<DisplayObservation> pendingInventory;
-    private boolean sampling;
+    private CompletableFuture<List<DisplayObservation>> sampling;
     private boolean samplingFailed;
     private boolean closed;
 
@@ -101,21 +101,37 @@ final class DesktopTerminalDisplayAppearance implements AutoCloseable {
         if (!geometryTimer.isRunning()) refresh();
     }
 
-    private void sample() {
-        if (sampling || closed) return;
-        sampling = true;
-        CompletableFuture.supplyAsync(sampler).whenComplete((observed, failure) -> SwingUtilities.invokeLater(() -> {
-            sampling = false;
-            if (closed) return;
+    List<DisplayObservation> inventory() { return inventory; }
+
+    CompletableFuture<List<DisplayObservation>> resampleInventory() {
+        return sampling == null ? sample() : sampling.thenCompose(_ -> sample());
+    }
+
+    CompletableFuture<List<DisplayObservation>> sample() {
+        if (closed) return CompletableFuture.completedFuture(List.of());
+        if (sampling != null) return sampling.copy();
+        var result = new CompletableFuture<List<DisplayObservation>>();
+        sampling = result;
+        CompletableFuture.supplyAsync(() -> List.copyOf(sampler.get())).whenComplete((observed, failure) -> SwingUtilities.invokeLater(() -> {
+            sampling = null;
+            if (closed) {
+                result.complete(List.of());
+                return;
+            }
             boolean failed = failure != null;
             if (failed && !samplingFailed) {
                 log.warn("Read display identity reason=DISPLAY_IDENTITY_UNAVAILABLE. {}", WindowsDisplayInventory.IDENTITY_UNAVAILABLE);
             }
             samplingFailed = failed;
-            var next = failed ? List.<DisplayObservation>of() : List.copyOf(observed);
-            if (pendingInventory == null || next.equals(pendingInventory)) acceptInventory(next);
-            pendingInventory = next;
+            var next = failed ? List.<DisplayObservation>of() : observed;
+            try {
+                if (pendingInventory == null || next.equals(pendingInventory)) acceptInventory(next);
+                pendingInventory = next;
+            } finally {
+                result.complete(next);
+            }
         }));
+        return result.copy();
     }
 
     @Override public void close() {

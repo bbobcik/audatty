@@ -67,8 +67,16 @@ public final class WindowPlacementSupport {
         return Optional.of(placementOf(normalBounds, maximized));
     }
 
+    public Optional<Rectangle> normalBounds() {
+        captureNormalBounds();
+        return Optional.ofNullable(normalBounds).map(Rectangle::new);
+    }
+
     public static WindowPlacement placementOf(Rectangle bounds, boolean maximized) {
-        var displays = displays();
+        return placementOf(bounds, maximized, displays());
+    }
+
+    public static WindowPlacement placementOf(Rectangle bounds, boolean maximized, List<Display> displays) {
         var display = displays.stream().max(Comparator.comparingLong(candidate -> overlap(candidate.workArea(), bounds)))
                 .orElse(displays.getFirst());
         var work = display.workArea();
@@ -134,7 +142,7 @@ public final class WindowPlacementSupport {
         return (long) Math.max(0, common.width) * Math.max(0, common.height);
     }
 
-    private static List<Display> displays() {
+    public static List<Display> displays() {
         var environment = GraphicsEnvironment.getLocalGraphicsEnvironment();
         var primary = environment.getDefaultScreenDevice();
         var result = new ArrayList<Display>();

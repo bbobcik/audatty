@@ -980,6 +980,16 @@ servers.
 - For shared appearance that should follow later edits, save the display profile at the common ancestor.
 - If display identity is unavailable, reconnect the display or use ordinary Appearance settings.
 
+#### Remember position
+
+- On Windows, enable **Remember position** for a display in application Settings → **Appearance** → **Display Appearance…**, then save Settings.
+- The option is off by default and can be used without saving an appearance snapshot.
+- Audatty remembers the main window's location after a move settles on an enabled display.
+- At startup or after a monitor setup change, an exact workspace arrangement takes priority.
+- Otherwise Audatty prefers the last-used monitor if it is connected and has an enabled, remembered position, then tries the monitor chosen by ordinary workspace placement.
+- The remembered location is relative to that monitor's usable area, and workspace placement supplies the window size and maximized state.
+- Moving the main window onto a monitor leaves it where you place it.
+
 ### Font Family
 
 - Appears in: Application, Group, Saved server.

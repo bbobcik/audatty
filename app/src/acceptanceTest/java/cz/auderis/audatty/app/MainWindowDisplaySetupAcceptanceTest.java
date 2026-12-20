@@ -72,6 +72,10 @@ class MainWindowDisplaySetupAcceptanceTest {
                 assertThat(toolbar.isShowing()).isTrue();
                 assertThat(toolbar.getVisibleRect().getSize()).isEqualTo(toolbar.getSize());
                 assertThat(terminal.getVisibleRect().getSize()).isEqualTo(terminal.getSize());
+                var menuBar = app.frame.getJMenuBar();
+                assertThat(menuBar.isShowing()).isTrue();
+                assertThat(menuBar.getVisibleRect().getSize()).isEqualTo(menuBar.getSize());
+                assertThat(menuBar.getWidth()).isEqualTo(app.frame.getContentPane().getWidth());
                 assertThat(session.status().connectionState()).isEqualTo(SshConnectionState.CONNECTED);
                 assertThat(app.frame.getExtendedState()).isEqualTo(Frame.NORMAL);
                 assertThat(app.frame.isUndecorated()).isFalse();

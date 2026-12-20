@@ -86,8 +86,12 @@ final class GuiWorkspaceFixture implements AutoCloseable {
                 injector.getInstance(LookAndFeelInstaller.class).install();
                 JFrame window = displays != null ? factory.create(sampler, displays)
                         : sampler == null ? factory.create() : factory.create(sampler);
-                window.setVisible(true);
                 return window;
+            });
+            var inventory = edt(factory::startupDisplayInventory).join();
+            edt(() -> {
+                factory.restoreStartupPosition(inventory);
+                frame.setVisible(true);
             });
         } catch (RuntimeException | Error failure) {
             restoreHome();

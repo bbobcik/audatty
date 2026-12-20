@@ -93,6 +93,32 @@ class DisplayAppearanceDialogAcceptanceTest {
     }
 
     @Test
+    void stagesRememberPositionWithoutTakingAnAppearanceSnapshot() throws Exception {
+        var store = writeSettings();
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("Appearance editing must not open a connection.");
+        }, () -> DisplaySetup.current().orElse(null), () -> List.of(currentDisplay()))) {
+            var parent = selectEditor(app, Target.APPLICATION);
+            var dialog = openDisplayEditor(parent);
+            edt(() -> buttons(dialog).filter(button -> "Remember position".equals(button.getText()))
+                    .findFirst().orElseThrow().doClick(0));
+            assertThat(store.load().configurationTree().displayPositionPreferences()).isEmpty();
+            edt(() -> buttons(dialog).filter(button -> "Close".equals(button.getText())).findFirst().orElseThrow().doClick(0));
+            edt(() -> buttons(parent).filter(button -> "Save".equals(button.getText())).findFirst().orElseThrow().doClick(0));
+            await(() -> {
+                try {
+                    return !store.load().configurationTree().displayPositionPreferences().isEmpty();
+                } catch (IOException failure) {
+                    throw new UncheckedIOException(failure);
+                }
+            });
+            var tree = store.load().configurationTree();
+            assertThat(tree.displayPositionPreferences()).containsExactly(new DisplayPositionPreference(DISPLAY, "Example display"));
+            assertThat(tree.displayAppearanceProfiles(Scope.application())).isEmpty();
+        }
+    }
+
+    @Test
     void keepsADirtyCandidateOnItsDisplayAndRevertsOfflineRemoval() throws Exception {
         var store = writeSettings();
         var scope = Scope.group(new GroupIdentity("internal", "team"));

@@ -41,6 +41,8 @@ public final class AnonymousWorkspaceState {
         return shells.getOrDefault(setup, alternate == null ? fallback : alternate);
     }
 
+    boolean hasExactShell(DisplaySetup setup) { return shells.containsKey(setup); }
+
     public WorkspaceArrangement.Shell fallback() {
         return fallback;
     }

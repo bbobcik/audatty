@@ -32,6 +32,8 @@ class AnonymousWorkspaceStateTest {
 
         var restored = new AnonymousWorkspaceState(layouts, initial, () -> fail("read failed"), () -> fail("write failed"));
         restored.load();
+        assertThat(restored.hasExactShell(one)).isTrue();
+        assertThat(restored.hasExactShell(setup(1600))).isFalse();
         assertThat(restored.shell(one, null)).isEqualTo(latest);
         assertThat(restored.shell(two, null)).isEqualTo(first);
         assertThat(restored.shell(setup(1600), null)).isEqualTo(latest);

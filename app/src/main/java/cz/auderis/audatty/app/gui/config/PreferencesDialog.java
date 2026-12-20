@@ -115,12 +115,14 @@ public final class PreferencesDialog {
         if (snippetVariables != null) view.addSnippetVariables(snippetVariables);
         var scope = Scope.application();
         var originalProfiles = effective.configurationTree().displayAppearanceProfiles(scope);
-        var displayDraft = new DisplayAppearanceDraft(originalProfiles);
+        var originalPositionPreferences = effective.configurationTree().displayPositionPreferences();
+        var displayDraft = new DisplayAppearanceDraft(originalProfiles, originalPositionPreferences);
         Optional<ApplicationSettings> accepted;
         try (var session = ApplicationPreferencesSession.from(effective);
              var controller = new FormDialog<>(session, view,
                      () -> session.state().value().dirty() || catalog != null && catalog.hasDraft()
-                             || !originalProfiles.equals(displayDraft.profiles()), confirmDiscard(owner));
+                             || !originalProfiles.equals(displayDraft.profiles())
+                             || !originalPositionPreferences.equals(displayDraft.positionPreferences()), confirmDiscard(owner));
              var shell = FormDialogShell.create(owner, DIALOG_TITLE, controller);
              var lifecycle = FormDialogLifecycle.of(controller)) {
             if (referenceDisplay != null) {
@@ -151,7 +153,8 @@ public final class PreferencesDialog {
             view.installDialogBindings(shell, controller, validation, lifecycle, catalog);
             view.updateFontGuidance();
             accepted = shell.showModal().acceptedValue().map(updated -> updated.withConfigurationTree(
-                    updated.configurationTree().withDisplayAppearanceProfiles(scope, displayDraft.profiles())));
+                    updated.configurationTree().withDisplayAppearanceProfiles(scope, displayDraft.profiles())
+                            .withDisplayPositionPreferences(displayDraft.positionPreferences())));
         } finally {
             if (catalog != null) catalog.discardDraft();
         }

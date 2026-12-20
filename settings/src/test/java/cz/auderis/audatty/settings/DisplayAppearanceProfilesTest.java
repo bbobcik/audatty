@@ -16,17 +16,21 @@ class DisplayAppearanceProfilesTest {
                 {"applicationName":"Audatty","lastPort":22,"configurationTree":{"version":2}}
                 """, ApplicationSettings.class);
         assertThat(old.configurationTree().displayAppearanceProfiles(Scope.application())).isEmpty();
+        assertThat(old.configurationTree().displayPositionPreferences()).isEmpty();
         var first = row("first", true);
         var second = row("second", true);
         var importedRow = row("second", false);
         var imported = Scope.imported("ssh-config", "gateway");
+        var position = new DisplayPositionPreference(second.display(), second.label());
         var updated = old.withConfigurationTree(old.configurationTree()
+                .withDisplayPositionPreferences(List.of(position))
                 .withDisplayAppearanceProfiles(Scope.application(), List.of(first, second))
                 .withDisplayAppearanceProfiles(imported, List.of(importedRow)));
         var restored = mapper.readValue(mapper.writeValueAsString(updated), ApplicationSettings.class);
         assertThat(restored.configurationTree().displayAppearanceProfiles(Scope.application())).containsExactly(first, second);
         assertThat(restored.configurationTree().overlay("ssh-config", "gateway").orElseThrow().displayAppearances())
                 .containsExactly(importedRow);
+        assertThat(restored.configurationTree().displayPositionPreferences()).containsExactly(position);
         assertThatThrownBy(() -> restored.configurationTree().withDisplayAppearanceProfiles(Scope.application(), List.of(first, first)))
                 .isInstanceOf(IllegalArgumentException.class);
     }

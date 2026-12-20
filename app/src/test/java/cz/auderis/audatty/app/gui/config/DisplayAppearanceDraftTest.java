@@ -3,6 +3,7 @@ package cz.auderis.audatty.app.gui.config;
 import cz.auderis.audatty.settings.DisplayAppearanceProfile;
 import cz.auderis.audatty.settings.DisplayAppearanceProfile.DisplayId;
 import cz.auderis.audatty.settings.DisplayAppearanceSnapshot;
+import cz.auderis.audatty.settings.DisplayPositionPreference;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import org.junit.jupiter.api.Test;
 
@@ -12,6 +13,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DisplayAppearanceDraftTest {
+    @Test
+    void stagesRememberPositionWithoutCreatingOrRemovingAnAppearanceSnapshot() {
+        var external = new DisplayId("external");
+        var draft = new DisplayAppearanceDraft(List.of(), List.of());
+        draft.rememberPosition(external, "External", true);
+        assertThat(draft.positionPreferences()).containsExactly(new DisplayPositionPreference(external, "External"));
+        assertThat(draft.profiles()).isEmpty();
+
+        draft.saveCurrent(external, external, "External", snapshot());
+        draft.rememberPosition(external, "External", false);
+        assertThat(draft.positionPreferences()).isEmpty();
+        assertThat(draft.profiles()).hasSize(1);
+    }
+
     @Test
     void stagesAndReplacesOneRowPerDisplayAndRemovesOfflineRows() {
         var external = new DisplayId("external");

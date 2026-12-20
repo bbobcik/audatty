@@ -135,7 +135,8 @@ final class DesktopSettings {
                 stored.chromeVisibility(), stored.chromeBeforeCompact());
         var scope = Scope.application();
         var tree = desktop.currentTree(settings).withDisplayAppearanceProfiles(scope,
-                updated.configurationTree().displayAppearanceProfiles(scope));
+                updated.configurationTree().displayAppearanceProfiles(scope))
+                .withDisplayPositionPreferences(updated.configurationTree().displayPositionPreferences());
         var system = updated.systemPreferences().withSftpNavigation(settings.systemPreferences().sftpNavigation());
         var candidate = updated.withConfigurationTree(tree).withUiLayoutSettings(layout).withSystemPreferences(system);
         try {

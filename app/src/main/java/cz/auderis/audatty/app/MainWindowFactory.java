@@ -73,6 +73,7 @@ import cz.auderis.audatty.settings.EffectiveConnectionSettings;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation;
 import cz.auderis.audatty.settings.DisplayAppearanceResolver;
 import cz.auderis.audatty.settings.DisplayAppearanceProfile.DisplayId;
+import cz.auderis.audatty.settings.DisplayPositionPreference;
 import cz.auderis.audatty.settings.TerminalPreferences;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
@@ -164,6 +165,14 @@ public final class MainWindowFactory {
 
     public JFrame create() {
         return create(() -> DisplaySetup.current().orElse(null));
+    }
+
+    java.util.concurrent.CompletableFuture<List<DisplayObservation>> startupDisplayInventory() {
+        return workspaceLayouts.startupDisplayInventory();
+    }
+
+    void restoreStartupPosition(List<DisplayObservation> inventory) {
+        workspaceLayouts.restoreStartupPosition(inventory);
     }
 
     JFrame create(Supplier<DisplaySetup> sampler) {
@@ -880,6 +889,14 @@ public final class MainWindowFactory {
                 desktopSettings().settings().uiLayoutSettings(), new DesktopWorkspaceLayouts.Desktop() {
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public UiLayoutSettings storedLayout() { return desktopSettings().settings().uiLayoutSettings(); }
+            @Override public java.util.Set<DisplayId> positionDisplays() {
+                return desktopSettings().settings().configurationTree().displayPositionPreferences().stream()
+                        .map(DisplayPositionPreference::display).collect(java.util.stream.Collectors.toUnmodifiableSet());
+            }
+            @Override public List<DisplayObservation> observedDisplays() { return displayAppearance.inventory(); }
+            @Override public java.util.concurrent.CompletableFuture<List<DisplayObservation>> sampleDisplays(boolean fresh) {
+                return fresh ? displayAppearance.resampleInventory() : displayAppearance.sample();
+            }
             @Override public MainWindowShellPanel shellPanel() { return shellPanel; }
             @Override public DesktopChrome chrome() { return chrome; }
             @Override public SessionOverviewWindow overview() { return interaction.overview(); }

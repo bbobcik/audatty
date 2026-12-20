@@ -8,19 +8,23 @@ import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.session.DesktopChrome;
 import cz.auderis.audatty.app.gui.session.SessionWorkspace;
 import cz.auderis.audatty.app.gui.shell.DetachedSessionWindow;
+import cz.auderis.audatty.app.gui.shell.DisplayObservation;
 import cz.auderis.audatty.app.gui.shell.DisplaySetup;
 import cz.auderis.audatty.app.gui.shell.DisplaySetupMonitor;
+import cz.auderis.audatty.app.gui.shell.MainWindowDisplayRefresh;
 import cz.auderis.audatty.app.gui.shell.MainWindowShellPanel;
 import cz.auderis.audatty.app.gui.shell.WindowPlacementSupport;
 import cz.auderis.audatty.app.launch.ConnectionOpenIntent;
 import cz.auderis.audatty.app.workspace.AnonymousWorkspaceLayouts;
 import cz.auderis.audatty.app.workspace.DialogPlacementPreferences;
+import cz.auderis.audatty.app.workspace.MainWindowPositions;
 import cz.auderis.audatty.app.workspace.WorkspaceArrangement;
 import cz.auderis.audatty.app.workspace.WorkspaceLayout;
 import cz.auderis.audatty.app.workspace.WorkspaceProfile;
 import cz.auderis.audatty.app.workspace.WorkspaceProfileMigration;
 import cz.auderis.audatty.app.workspace.WorkspaceProfiles;
 import cz.auderis.audatty.settings.SettingsJsonMapper;
+import cz.auderis.audatty.settings.DisplayAppearanceProfile.DisplayId;
 import cz.auderis.audatty.settings.UiLayoutSettings;
 import cz.auderis.audatty.settings.WindowPlacement;
 import java.awt.Component;
@@ -38,10 +42,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import java.util.function.BiFunction;
 import java.util.function.Supplier;
 import javax.swing.Action;
@@ -50,12 +56,18 @@ import javax.swing.JFrame;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import org.slf4j.Logger;
+import com.sun.jna.Platform;
 
 /** Coordinates saved workspace slots, display changes, and persistent window placement. */
 public final class DesktopWorkspaceLayouts {
+    private static final long DISPLAY_SAMPLE_TIMEOUT_MILLIS = 1_000;
+
     public interface Desktop {
         SessionWorkspace sessions();
         UiLayoutSettings storedLayout();
+        Set<DisplayId> positionDisplays();
+        List<DisplayObservation> observedDisplays();
+        CompletableFuture<List<DisplayObservation>> sampleDisplays(boolean fresh);
         MainWindowShellPanel shellPanel();
         DesktopChrome chrome();
         SessionOverviewWindow overview();
@@ -80,6 +92,7 @@ public final class DesktopWorkspaceLayouts {
     }
 
     private final JFrame mainFrame;
+    private final MainWindowDisplayRefresh mainWindowDisplayRefresh;
     private final Supplier<DisplaySetup> displaySampler;
     private final Desktop desktop;
     private final Logger log;
@@ -87,9 +100,13 @@ public final class DesktopWorkspaceLayouts {
     private NamedWorkspaceDesktop namedWorkspaces;
     private AnonymousWorkspaceState anonymousWorkspace;
     private DialogPlacementPreferences dialogPlacements;
+    private DesktopMainWindowPositions mainWindowPositions;
     private Map<UUID, ActiveSessionNode> workspaceSlots = Map.of();
     private DisplaySetupMonitor displaySetupMonitor;
     private WindowPlacement overviewPlacement;
+    private record DisplayChange(DisplaySetup previous, DisplaySetup current,
+                                 CompletableFuture<List<DisplayObservation>> inventory) {}
+    private DisplayChange pendingDisplayChange;
 
     private final WorkspaceArrangementController arrangements = new WorkspaceArrangementController(new WorkspaceArrangementController.Effects() {
         @Override public DisplaySetup sample() { return displaySampler.get(); }
@@ -105,10 +122,12 @@ public final class DesktopWorkspaceLayouts {
         @Override public WorkspaceArrangement.Shell anonymousShell(DisplaySetup setup, WorkspaceArrangement.Shell fallback) {
             return anonymousWorkspace.shell(setup, fallback);
         }
+        @Override public boolean hasAnonymousShell(DisplaySetup setup) { return anonymousWorkspace.hasExactShell(setup); }
         @Override public boolean acceptsSaves() { return desktop.acceptsSessions(); }
         @Override public boolean resetWindows() { return recoverWindowPositions(); }
         @Override public DisplaySetup stableSetupForCapture() {
-            return mainFrame.isShowing() && displaySetupMonitor.settled() ? displaySetupMonitor.stableSetup().orElse(null) : null;
+            return mainFrame.isShowing() && pendingDisplayChange == null && displaySetupMonitor.settled()
+                    ? displaySetupMonitor.stableSetup().orElse(null) : null;
         }
         @Override public Map<UUID, ActiveSessionNode> liveSlots() { return liveWorkspaceSlots(); }
         @Override public List<ActiveSessionNode> sessions() { return List.copyOf(desktop.sessions().sessions()); }
@@ -129,6 +148,7 @@ public final class DesktopWorkspaceLayouts {
     public DesktopWorkspaceLayouts(Path directory, JFrame frame, Supplier<DisplaySetup> sampler,
                                    UiLayoutSettings initialLayout, Desktop desktop, Logger log) {
         this.mainFrame = frame;
+        this.mainWindowDisplayRefresh = new MainWindowDisplayRefresh(frame);
         this.displaySampler = sampler;
         this.desktop = desktop;
         this.log = log;
@@ -150,15 +170,39 @@ public final class DesktopWorkspaceLayouts {
 
     public void captureAndStop() {
         captureStableWorkspace(true);
-        displaySetupMonitor.stop();
+        stopMonitoring();
     }
 
     public void stopMonitoring() {
         if (displaySetupMonitor != null) displaySetupMonitor.stop();
+        pendingDisplayChange = null;
     }
 
     public CompletableFuture<Void> writes() {
-        return CompletableFuture.allOf(anonymousWorkspace.writes(), dialogPlacements.writes());
+        var positionWrites = mainWindowPositions == null ? CompletableFuture.completedFuture(null) : mainWindowPositions.writes();
+        return CompletableFuture.allOf(anonymousWorkspace.writes(), dialogPlacements.writes(), positionWrites);
+    }
+
+    public CompletableFuture<List<DisplayObservation>> startupDisplayInventory() {
+        return canRestorePosition(displaySetupMonitor.stableSetup().orElse(null))
+                ? sampleDisplays(false) : CompletableFuture.completedFuture(List.of());
+    }
+
+    public void restoreStartupPosition(List<DisplayObservation> inventory) {
+        var setup = displaySetupMonitor.stableSetup().orElse(null);
+        if (!mainFrame.isShowing() && !inventory.isEmpty() && setup != null && pendingDisplayChange == null
+                && canRestorePosition(setup) && displaySetupMonitor.settled() && setup.equals(displaySampler.get())) {
+            mainWindowPositions.restore(mainWindowPlacement, setup, inventory);
+        }
+    }
+
+    private boolean canRestorePosition(DisplaySetup setup) {
+        return setup != null && mainWindowPositions != null && mainWindowPositions.canRestore()
+                && !arrangements.hasExactArrangement(setup);
+    }
+
+    private CompletableFuture<List<DisplayObservation>> sampleDisplays(boolean fresh) {
+        return desktop.sampleDisplays(fresh).completeOnTimeout(List.of(), DISPLAY_SAMPLE_TIMEOUT_MILLIS, TimeUnit.MILLISECONDS);
     }
 
     public boolean hasActiveProfile() {
@@ -216,6 +260,14 @@ public final class DesktopWorkspaceLayouts {
                 });
         dialogPlacements = new DialogPlacementPreferences(directory, mapper, guidance -> desktop.status(
                 OperationDiagnostics.report(log, "Remember dialog positions", "DIALOG_PLACEMENT_WRITE_FAILED", guidance)));
+        if (Platform.isWindows()) {
+            mainWindowPositions = new DesktopMainWindowPositions(frame, new MainWindowPositions(directory, mapper),
+                    desktop::positionDisplays,
+                    () -> desktop.problem(frame, "Restore remembered position", "DISPLAY_POSITION_READ_FAILED",
+                            "Check main-window-display-positions-v1.json in the Audatty directory. Audatty will use workspace placement."),
+                    () -> desktop.status(OperationDiagnostics.report(log, "Remember main-window position", "DISPLAY_POSITION_WRITE_FAILED",
+                            "The position could not be saved. Check the Audatty directory permissions, then move the window to retry.")));
+        }
         namedWorkspaces.loadInitial(frame);
         anonymousWorkspace.load();
         try {
@@ -303,7 +355,7 @@ public final class DesktopWorkspaceLayouts {
     }
 
     private void runWhenDisplaySettles(Runnable save) {
-        arrangements.saveWhenSettled(displaySetupMonitor.settled()
+        arrangements.saveWhenSettled(pendingDisplayChange == null && displaySetupMonitor.settled()
                 && DisplaySetup.current().equals(displaySetupMonitor.stableSetup()), save);
     }
 
@@ -420,15 +472,57 @@ public final class DesktopWorkspaceLayouts {
 
     private void captureStableWorkspace(boolean immediate) {
         if (!mainFrame.isShowing() || !displaySetupMonitor.settled()) return;
-        arrangements.captureStable(displaySetupMonitor.stableSetup().orElseThrow(), immediate);
+        if (pendingDisplayChange != null) {
+            if (!immediate) applyPendingDisplayChange();
+            return;
+        }
+        var setup = displaySetupMonitor.stableSetup().orElseThrow();
+        if (mainWindowPositions != null && setup.equals(displaySampler.get())) {
+            mainWindowPositions.capture(setup, desktop.observedDisplays());
+        }
+        arrangements.captureStable(setup, immediate);
     }
 
     private void switchDisplaySetup(DisplaySetup previous, DisplaySetup current) {
-        arrangements.switchSetup(previous, current);
+        var outgoing = pendingDisplayChange == null ? previous : pendingDisplayChange.previous();
+        if (current.equals(outgoing)) {
+            pendingDisplayChange = null;
+            restoreStableDisplaySetup();
+            return;
+        }
+        var inventory = canRestorePosition(current) ? sampleDisplays(true) : CompletableFuture.<List<DisplayObservation>>completedFuture(List.of());
+        var change = new DisplayChange(outgoing, current, inventory);
+        pendingDisplayChange = change;
+        if (inventory.isDone()) {
+            applyPendingDisplayChange();
+        } else {
+            inventory.thenRunAsync(() -> {
+                if (pendingDisplayChange == change) applyPendingDisplayChange();
+            }, SwingUtilities::invokeLater);
+        }
+    }
+
+    private void applyPendingDisplayChange() {
+        var change = pendingDisplayChange;
+        if (change == null || !change.inventory().isDone() || !displaySetupMonitor.settled()
+                || !change.current().equals(displaySampler.get())) return;
+        pendingDisplayChange = null;
+        var inventory = change.inventory().join();
+        boolean remembered = canRestorePosition(change.current());
+        if (mainWindowPositions != null) mainWindowPositions.rebaseline();
+        arrangements.switchSetup(change.previous(), change.current());
+        if (remembered && !inventory.isEmpty()) mainWindowPositions.restore(mainWindowPlacement, change.current(), inventory);
+        mainWindowDisplayRefresh.schedule();
     }
 
     private void restoreStableDisplaySetup() {
+        if (pendingDisplayChange != null) {
+            applyPendingDisplayChange();
+            return;
+        }
+        if (mainWindowPositions != null) mainWindowPositions.rebaseline();
         arrangements.recoverStableSetup();
+        mainWindowDisplayRefresh.schedule();
     }
 
     private void installWindowRecoveryShortcut(JFrame frame) {
@@ -462,6 +556,7 @@ public final class DesktopWorkspaceLayouts {
     private boolean recoverWindowPositions() {
         desktop.exitFullScreen();
         if (DisplaySetup.current().isEmpty()) return false;
+        if (mainWindowPositions != null) mainWindowPositions.rebaseline();
         for (var window : Window.getWindows()) {
             if (window.isShowing() && ownsWindow(window) && (window instanceof JFrame || window instanceof javax.swing.JDialog)) {
                 WindowPlacementSupport.recover(window);
@@ -474,6 +569,7 @@ public final class DesktopWorkspaceLayouts {
         desktop.chrome().restore(shell.chrome(), shell.beforeCompact());
         desktop.shellPanel().setExpandedDividerLocation(shell.divider());
         if (shell.main() != null) {
+            if (mainWindowPositions != null) mainWindowPositions.rebaseline();
             frame.setLocationByPlatform(false);
             mainWindowPlacement.restore(shell.main(), frame.getSize());
         }
@@ -486,7 +582,7 @@ public final class DesktopWorkspaceLayouts {
 
     public UiLayoutSettings uiLayoutSettingsForPersistence(JFrame frame) {
         var layout = currentUiLayoutSettings(frame);
-        if (arrangements.profile() == null && displaySetupMonitor != null && displaySetupMonitor.settled()
+        if (arrangements.profile() == null && pendingDisplayChange == null && displaySetupMonitor != null && displaySetupMonitor.settled()
                 && DisplaySetup.current().equals(displaySetupMonitor.stableSetup())) return layout;
         var shell = anonymousWorkspace.fallback();
         var stored = desktop.storedLayout();

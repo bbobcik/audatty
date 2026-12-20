@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app.gui.shell;
 
 import java.awt.GraphicsEnvironment;
+import java.awt.Rectangle;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -15,6 +17,12 @@ public record DisplaySetup(List<Screen> screens) {
                 throw new IllegalArgumentException("Invalid display geometry");
             }
         }
+
+        private boolean matches(DisplayObservation observed) {
+            return observed.logicalBounds().equals(new Rectangle(x, y, width, height))
+                    && observed.pixelWidth() == pixelWidth && observed.pixelHeight() == pixelHeight
+                    && observed.scaleX() == scaleX && observed.scaleY() == scaleY;
+        }
     }
 
     private static final Comparator<Screen> SCREEN_ORDER = Comparator.comparing(Screen::primary).reversed()
@@ -26,6 +34,17 @@ public record DisplaySetup(List<Screen> screens) {
     public DisplaySetup {
         screens = screens.stream().sorted(SCREEN_ORDER).toList();
         if (screens.stream().filter(Screen::primary).count() != 1) throw new IllegalArgumentException("Missing primary display");
+    }
+
+    public boolean matchesInventory(List<DisplayObservation> observations) {
+        if (observations.size() != screens.size()) return false;
+        var unmatched = new ArrayList<>(observations);
+        for (var screen : screens) {
+            var observed = unmatched.stream().filter(screen::matches).findFirst();
+            if (observed.isEmpty()) return false;
+            unmatched.remove(observed.orElseThrow());
+        }
+        return true;
     }
 
     public static Optional<DisplaySetup> current() {

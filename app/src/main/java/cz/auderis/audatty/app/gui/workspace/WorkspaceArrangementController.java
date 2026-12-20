@@ -25,6 +25,7 @@ public final class WorkspaceArrangementController {
         default void recoverDialogs() {}
         default void saveAnonymous(DisplaySetup setup, WorkspaceArrangement.Shell shell) {}
         default WorkspaceArrangement.Shell anonymousShell(DisplaySetup setup, WorkspaceArrangement.Shell fallback) { return fallback; }
+        default boolean hasAnonymousShell(DisplaySetup setup) { return false; }
         default boolean acceptsSaves() { return true; }
         default boolean resetWindows() { return false; }
         default DisplaySetup stableSetupForCapture() { return null; }
@@ -187,6 +188,12 @@ public final class WorkspaceArrangementController {
         if (previous != null) return previous;
         if (profile == null) return fallback;
         return profile.arrangement(setup).orElse(fallback == null ? profile.fallback() : fallback);
+    }
+
+    boolean hasExactArrangement(DisplaySetup setup) {
+        if (setup == null) return false;
+        if (cached.containsKey(setup)) return true;
+        return profile == null ? effects.hasAnonymousShell(setup) : profile.arrangement(setup).isPresent();
     }
 
     public void applied(WorkspaceArrangement arrangement) {

@@ -15,7 +15,8 @@ public record ConfigurationTree(
         OrganizationSettings organization,
         ScopedInputSequences inputSequenceCatalog,
         List<DisplayAppearanceProfile.Scoped> displayAppearances,
-        ScopedSnippetVariables snippetVariables
+        ScopedSnippetVariables snippetVariables,
+        List<DisplayPositionPreference> displayPositionPreferences
 ) {
 
     public static final int CURRENT_VERSION = 2;
@@ -33,10 +34,21 @@ public record ConfigurationTree(
         organization = organization == null ? OrganizationSettings.empty() : organization;
         displayAppearances = displayAppearances == null ? List.of() : List.copyOf(displayAppearances);
         snippetVariables = snippetVariables == null ? ScopedSnippetVariables.empty() : snippetVariables;
+        displayPositionPreferences = displayPositionPreferences == null ? List.of() : List.copyOf(displayPositionPreferences);
+        var positionDisplays = new HashSet<DisplayAppearanceProfile.DisplayId>();
+        for (var entry : displayPositionPreferences) {
+            if (!positionDisplays.add(entry.display())) throw new IllegalArgumentException("A display position preference appears twice.");
+        }
         var appearanceScopes = new HashSet<DisplayAppearanceProfile.Scope>();
         for (var entry : displayAppearances) {
             if (!appearanceScopes.add(entry.scope())) throw new IllegalArgumentException("A display appearance scope appears twice.");
         }
+    }
+
+    public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays,
+                             OrganizationSettings organization, ScopedInputSequences inputSequenceCatalog,
+                             List<DisplayAppearanceProfile.Scoped> displayAppearances, ScopedSnippetVariables snippetVariables) {
+        this(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables, null);
     }
 
     public ConfigurationTree(int version, List<ConfigurationSourceSettings> sources, List<VirtualServerOverlay> virtualServerOverlays,
@@ -122,23 +134,27 @@ public record ConfigurationTree(
      * Returns a tree with virtual server overlays replaced by the supplied list.
      */
     public ConfigurationTree withVirtualServerOverlays(List<VirtualServerOverlay> overlays) {
-        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables);
+        return new ConfigurationTree(version, sources, overlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables, displayPositionPreferences);
     }
 
     public ConfigurationTree withOrganization(OrganizationSettings updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog, displayAppearances, snippetVariables);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, updated, inputSequenceCatalog, displayAppearances, snippetVariables, displayPositionPreferences);
     }
 
     public ConfigurationTree withSources(List<ConfigurationSourceSettings> updated) {
-        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables);
+        return new ConfigurationTree(version, updated, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables, displayPositionPreferences);
     }
 
     public ConfigurationTree withInputSequenceCatalog(ScopedInputSequences updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated, displayAppearances, snippetVariables);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, updated, displayAppearances, snippetVariables, displayPositionPreferences);
     }
 
     public ConfigurationTree withSnippetVariables(ScopedSnippetVariables updated) {
-        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, updated);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, updated, displayPositionPreferences);
+    }
+
+    public ConfigurationTree withDisplayPositionPreferences(List<DisplayPositionPreference> updated) {
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, displayAppearances, snippetVariables, updated);
     }
 
     public ConfigurationTree withoutSnippetVariables(ScopedInputSequences.Scope scope) {
@@ -166,7 +182,7 @@ public record ConfigurationTree(
         var updated = new ArrayList<>(displayAppearances);
         updated.removeIf(entry -> entry.scope().equals(scope));
         if (!profiles.isEmpty()) updated.add(new DisplayAppearanceProfile.Scoped(scope, profiles));
-        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, updated, snippetVariables);
+        return new ConfigurationTree(version, sources, virtualServerOverlays, organization, inputSequenceCatalog, updated, snippetVariables, displayPositionPreferences);
     }
 
     public ConfigurationTree withoutInputSequences(ScopedInputSequences.Scope scope) {

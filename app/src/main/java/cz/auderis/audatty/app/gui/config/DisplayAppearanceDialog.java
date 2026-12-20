@@ -14,6 +14,7 @@ import cz.auderis.audatty.settings.TerminalPreferences;
 
 import javax.swing.BorderFactory;
 import javax.swing.JButton;
+import javax.swing.JCheckBox;
 import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JOptionPane;
@@ -32,6 +33,7 @@ import java.awt.Dimension;
 import java.awt.FlowLayout;
 import java.awt.Window;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Optional;
 import java.util.function.BiFunction;
 import java.util.function.Consumer;
@@ -59,6 +61,8 @@ public final class DisplayAppearanceDialog {
     private final JLabel status = plainLabel();
     private final JButton save = new JButton("Save current");
     private final JButton remove = new JButton("Remove");
+    private final JCheckBox rememberPosition = new JCheckBox("Remember position");
+    private final JLabel positionDisplay = plainLabel();
     private final JPanel contents = new JPanel(new BorderLayout(0, 8));
     private final JPanel editor = new JPanel(new BorderLayout(0, 8));
     private final JTable table;
@@ -88,13 +92,13 @@ public final class DisplayAppearanceDialog {
         table = new JTable(rows);
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         configureMarker(table);
-        table.getSelectionModel().addListSelectionListener(event -> remove.setEnabled(table.getSelectedRow() >= 0));
+        table.getSelectionModel().addListSelectionListener(event -> updateSelectionActions());
         var list = new JScrollPane(table);
         list.setPreferredSize(new Dimension(620, 110));
         var header = new JPanel(new BorderLayout(0, 6));
         header.add(displayInfo, BorderLayout.NORTH);
         header.add(list, BorderLayout.CENTER);
-        header.add(status, BorderLayout.SOUTH);
+        header.add(context.applicationScope() ? positionOptions() : status, BorderLayout.SOUTH);
         contents.setBorder(BorderFactory.createEmptyBorder(10, 12, 10, 12));
         contents.add(header, BorderLayout.NORTH);
         contents.add(new JScrollPane(editor), BorderLayout.CENTER);
@@ -104,6 +108,57 @@ public final class DisplayAppearanceDialog {
         dialog.setPreferredSize(new Dimension(680, 580));
         dialog.pack();
         dialog.setLocationRelativeTo(owner);
+    }
+
+    private JPanel positionOptions() {
+        var target = new JPanel(new FlowLayout(FlowLayout.LEADING, 6, 0));
+        target.add(rememberPosition);
+        target.add(positionDisplay);
+        rememberPosition.setEnabled(false);
+        rememberPosition.addActionListener(event -> updatePositionPreference());
+        var panel = new JPanel(new BorderLayout(0, 4));
+        panel.add(status, BorderLayout.NORTH);
+        panel.add(target, BorderLayout.SOUTH);
+        return panel;
+    }
+
+    private void updatePositionPreference() {
+        var target = positionTarget();
+        if (target == null) return;
+        draft.rememberPosition(target.display(), target.label(), rememberPosition.isSelected());
+        refreshRows();
+    }
+
+    private void updateSelectionActions() {
+        var selected = selectedRow();
+        remove.setEnabled(selected != null && selected.appearance() != null);
+        if (!context.applicationScope()) return;
+        var target = positionTarget();
+        rememberPosition.setEnabled(target != null);
+        rememberPosition.setSelected(target != null && draft.remembersPosition(target.display()));
+        positionDisplay.setText(target == null ? "" : "for " + target.label());
+    }
+
+    private Row positionTarget() {
+        var selected = selectedRow();
+        if (selected != null) return selected;
+        var id = currentId();
+        return id == null ? null : new Row(id, currentDisplay.orElseThrow().label(), null);
+    }
+
+    private Row selectedRow() {
+        int index = table.getSelectedRow();
+        return index < 0 ? null : rows.row(table.convertRowIndexToModel(index));
+    }
+
+    private void refreshRows() {
+        var selected = selectedRow();
+        rows.changed();
+        if (selected != null) {
+            int index = rows.indexOf(selected.display());
+            if (index >= 0) table.setRowSelectionInterval(index, index);
+        }
+        updateSelectionActions();
     }
 
     private JPanel actions() {
@@ -178,7 +233,7 @@ public final class DisplayAppearanceDialog {
             var value = candidate();
             draft.saveCurrent(editingDisplay, currentId(), currentDisplay.orElseThrow().label(), value);
             loaded = value;
-            rows.changed();
+            refreshRows();
             updateActions();
         } catch (IllegalArgumentException invalid) {
             ResizableOptionPane.showMessageDialog(dialog, invalid.getMessage(), "Display Appearance", JOptionPane.WARNING_MESSAGE);
@@ -186,12 +241,12 @@ public final class DisplayAppearanceDialog {
     }
 
     private void removeSelected() {
-        int selected = table.getSelectedRow();
-        if (selected < 0) return;
-        var id = draft.profiles().get(table.convertRowIndexToModel(selected)).display();
+        var selected = selectedRow();
+        if (selected == null || selected.appearance() == null) return;
+        var id = selected.display();
         boolean reload = id.equals(editingDisplay) && !hasEdits();
         draft.remove(id);
-        rows.changed();
+        refreshRows();
         if (reload && currentId() != null) loadEditor(currentId());
         updateActions();
     }
@@ -199,6 +254,7 @@ public final class DisplayAppearanceDialog {
     private void updateActions() {
         var id = currentId();
         save.setEnabled(id != null && id.equals(editingDisplay));
+        updateSelectionActions();
         if (id == null) {
             status.setText(WindowsDisplayInventory.IDENTITY_UNAVAILABLE);
         } else if (!id.equals(editingDisplay)) {
@@ -258,23 +314,26 @@ public final class DisplayAppearanceDialog {
         });
     }
 
+    private record Row(DisplayId display, String label, DisplayAppearanceSnapshot appearance) {}
+
     @SuppressWarnings("serial")
     private static final class TableRows extends AbstractTableModel {
         private static final List<String> COLUMNS = List.of("Status", "Display", "Font", "Size");
         private final transient DisplayAppearanceDraft draft;
+        private List<Row> entries;
         private DisplayId current;
 
-        TableRows(DisplayAppearanceDraft draft) { this.draft = draft; }
-        @Override public int getRowCount() { return draft.profiles().size(); }
+        TableRows(DisplayAppearanceDraft draft) { this.draft = draft; entries = entries(); }
+        @Override public int getRowCount() { return entries.size(); }
         @Override public int getColumnCount() { return COLUMNS.size(); }
         @Override public String getColumnName(int index) { return COLUMNS.get(index); }
         @Override public Object getValueAt(int row, int column) {
-            var profile = draft.profiles().get(row);
+            var profile = row(row);
             return switch (column) {
                 case 0 -> profile.display().equals(current) ? "Current display" : "";
                 case 1 -> profile.label();
-                case 2 -> profile.appearance().visual().fontFamily();
-                case 3 -> profile.appearance().visual().fontSize();
+                case 2 -> profile.appearance() == null ? "" : profile.appearance().visual().fontFamily();
+                case 3 -> profile.appearance() == null ? "" : profile.appearance().visual().fontSize();
                 default -> throw new IndexOutOfBoundsException(column);
             };
         }
@@ -285,6 +344,29 @@ public final class DisplayAppearanceDialog {
             if (getRowCount() > 0) fireTableRowsUpdated(0, getRowCount() - 1);
         }
 
-        void changed() { fireTableDataChanged(); }
+        Row row(int index) { return entries.get(index); }
+
+        int indexOf(DisplayId id) {
+            for (int index = 0; index < entries.size(); index++) {
+                if (entries.get(index).display().equals(id)) return index;
+            }
+            return -1;
+        }
+
+        void changed() {
+            entries = entries();
+            fireTableDataChanged();
+        }
+
+        private List<Row> entries() {
+            var displays = new java.util.LinkedHashMap<DisplayId, Row>();
+            for (var profile : draft.profiles()) {
+                displays.put(profile.display(), new Row(profile.display(), profile.label(), profile.appearance()));
+            }
+            for (var preference : draft.positionPreferences()) {
+                displays.putIfAbsent(preference.display(), new Row(preference.display(), preference.label(), null));
+            }
+            return new ArrayList<>(displays.values());
+        }
     }
 }
