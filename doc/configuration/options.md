@@ -352,6 +352,38 @@ Select INFO to stop early.
 **Show from** only filters the displayed records.
 Raw communication capture and the SSH library logging restrictions are independent of these controls.
 
+Look for `SSH health` in the application log to follow a session across connection attempts.
+The session identifier is generated locally and the attempt number increases on reconnect.
+Audatty records the effective SSH keepalive in seconds, connection setup time, changed traffic totals every five minutes and an end summary.
+The summary distinguishes local disconnect, system sleep, session closure, remote disconnect and failures when the cause is known.
+Times of last activity are in UTC and durations are in milliseconds.
+The counts cover shell output and completed shell writes except desktop sudo responses.
+They exclude SSH protocol overhead, port forwarding and SFTP traffic.
+
+### Application log rotation and retention
+
+These JVM system properties are read at startup, before profile settings are loaded.
+
+| Property | Default | Meaning |
+|---|---:|---|
+| `audatty.log.maxFileMiB` | 10 | Target maximum size of one application log file in MiB |
+| `audatty.log.maxTotalMiB` | 100 | Combined budget for managed application logs in MiB |
+| `audatty.log.maxAgeDays` | 30 | Maximum age since a file was last modified, in days |
+
+For example, use `-Daudatty.log.maxAgeDays=14` to retain two weeks of application logs.
+Use positive whole numbers and a total budget at least as large as one file.
+If any value is invalid, Audatty uses all three defaults and reports `INVALID_LOG_LIMITS` in Diagnostics.
+
+Files in the Audatty home directory under `logs` include a run timestamp, random run identifier and segment number.
+The first record of a run opens a new file.
+The next record starts a new file after 24 hours or before it would exceed the size target.
+An oversized record stays intact.
+When opening a file, Audatty removes expired managed files and then the oldest remaining closed files until the new segment fits.
+Files still being written by another instance, oversized records and unavailable files can temporarily put the directory over budget.
+Legacy timestamp-only logs, unrelated files, audit records stored separately and crash reports are outside this policy.
+If file logging fails, check Diagnostics for `LOG_FILE_UNAVAILABLE` and verify disk space and permissions.
+Audatty retries on the first event after a minute and reports the number of missed records when writing resumes.
+
 ## MCP
 
 These settings control the optional local MCP endpoint.

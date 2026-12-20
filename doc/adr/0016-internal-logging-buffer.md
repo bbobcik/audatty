@@ -35,6 +35,11 @@ The last read and write use UTC.
 Summarize repeated shell timeout warnings per attempt on subsequent prompts at most once every five minutes and at change, recovery or retirement.
 Do not count UI reads, infer recovery from leaving a prompt, or suppress unrelated failures and audit events.
 The existing redaction converters remain part of console and file formatting.
+The file appender rotates encoded records together and keeps a separate run identifier for concurrent starts.
+Use exclusive locks outside the log data range so retention can identify active files while readers can inspect them.
+Only files with the managed naming convention participate in [retention](../configuration/options.md#application-log-rotation-and-retention).
+Check age and total space at each new segment and leave existing timestamp-only logs outside automated cleanup.
+Report file failures to the console and internal buffer without storing unsent payloads for replay.
 The internal-memory appender redacts formatted messages and throwable text before storing records.
 
 SSH authentication diagnostics cross a stricter boundary before those appenders.

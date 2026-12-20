@@ -5,13 +5,10 @@ import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.encoder.PatternLayoutEncoder;
 import ch.qos.logback.core.ConsoleAppender;
 import ch.qos.logback.core.CoreConstants;
-import ch.qos.logback.core.FileAppender;
 import org.slf4j.LoggerFactory;
 
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.time.LocalDateTime;
-import java.time.format.DateTimeFormatter;
+import java.time.Clock;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
@@ -25,7 +22,6 @@ public final class AudattyLogging {
 
     private static final String CONSOLE_PATTERN = "%d{HH:mm:ss.SSS} %-5level [%thread] %logger - %redactedMsg%n%redactedEx";
     private static final String FILE_PATTERN = "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger - %redactedMsg%n%redactedEx";
-    private static final DateTimeFormatter RUN_TIMESTAMP = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
     private static final InternalLogBuffer INTERNAL_LOG_BUFFER = new InternalLogBuffer();
     private static volatile boolean bootstrapped;
@@ -79,14 +75,13 @@ public final class AudattyLogging {
         registerRedactionConverters(context);
 
         ConsoleAppender<ch.qos.logback.classic.spi.ILoggingEvent> consoleAppender = consoleAppender(context);
-        FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender = fileAppender(context, logDirectory);
         InternalLogAppender internalLogAppender = internalLogAppender(context);
 
         ch.qos.logback.classic.Logger rootLogger = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME);
         rootLogger.setLevel(Level.INFO);
         rootLogger.addAppender(consoleAppender);
-        rootLogger.addAppender(fileAppender);
         rootLogger.addAppender(internalLogAppender);
+        rootLogger.addAppender(fileAppender(context, logDirectory));
         context.getLogger("cz.auderis.audatty")
                .setLevel(Level.INFO);
         bootstrapped = true;
@@ -118,19 +113,14 @@ public final class AudattyLogging {
     /**
      * Coordinates the file appender helper behavior for the surrounding workflow.
      */
-    private static FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> fileAppender(LoggerContext context, Path logDirectory) {
-        Path logPath = logDirectory.resolve("audatty-" + RUN_TIMESTAMP.format(LocalDateTime.now()) + ".log");
-        try {
-            Files.createDirectories(logPath.getParent());
-        } catch (java.io.IOException exception) {
-            throw new IllegalStateException("Cannot create Audatty log directory " + logPath.getParent(), exception);
-        }
-        FileAppender<ch.qos.logback.classic.spi.ILoggingEvent> appender = new FileAppender<>();
+    private static RunLogAppender fileAppender(LoggerContext context, Path logDirectory) {
+        var logger = context.getLogger(AudattyLogging.class);
+        var limits = LogRetention.load(System.getProperties(), logger::warn);
+        var clock = Clock.systemDefaultZone();
+        var files = new RunLogFiles(logDirectory, limits, clock, logger::warn);
+        var appender = new RunLogAppender(files, encoder(context, FILE_PATTERN), clock, logger::warn);
         appender.setName("RUN_FILE");
         appender.setContext(context);
-        appender.setFile(logPath.toString());
-        appender.setAppend(false);
-        appender.setEncoder(encoder(context, FILE_PATTERN));
         appender.start();
         return appender;
     }
