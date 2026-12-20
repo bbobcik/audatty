@@ -166,14 +166,16 @@ final class DesktopSessionControls {
             case FAILED -> cz.auderis.audatty.app.gui.WorkspaceIcon.ERROR;
             case DISCONNECTED -> cz.auderis.audatty.app.gui.WorkspaceIcon.INACTIVE;
         };
+        boolean ready = state == cz.auderis.audatty.ssh.SshConnectionState.CONNECTED
+                && session.coordinator().captureInputTarget().getAsBoolean();
         String keyMode = session.terminalPanel().specialKeysSentToServer() ? "Keys to shell" : "Keys to Audatty";
         boolean signals = !session.coordinator().semanticStateSource().snapshot().discrepancies().isEmpty();
         String text = connection
                 + (session.status().alternateScreen() ? "  ·  Alternate screen" : "")
-                + "  ·  " + keyMode
+                + (ready ? "  ·  " + keyMode : "")
                 + (signals ? "  ·  Inspect session" : "");
         String timeout = session.shellTimeoutDiagnostic();
-        text = timeout.isBlank() ? session.status().statusBarText(text) : timeout;
+        text = !ready || timeout.isBlank() ? session.status().statusBarText(text) : timeout;
         String details = session.status().displayText() + " | " + session.coordinator().executionContext().statusText();
         if (session.armedTmuxPanes() > 0) details += " | " + ShellTimeout.describeArmed(session.armedTmuxPanes());
         desktop.statusBar().setStatus(text, timeout.isBlank() ? icon : WorkspaceIcon.WAITING, timeout.isBlank() ? details : timeout);

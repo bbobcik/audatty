@@ -90,7 +90,7 @@ public final class ActiveSessionNode {
 
     public void setRoleLabel(String role) {
         roleLabel = role;
-        view.setSessionLabel(locationLabel());
+        view.setSessionIdentity(displayLabel(), destinationLabel());
     }
 
     public long ordinal() {

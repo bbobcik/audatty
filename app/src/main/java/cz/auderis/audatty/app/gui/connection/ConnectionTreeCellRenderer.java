@@ -62,9 +62,11 @@ public final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
             if (!details.isEmpty()) accessibleName += " · " + details;
         } else if (session != null) {
             setIcon(session.icon());
-            setText(session.text());
+            int width = tree.getVisibleRect().width - getFontMetrics(getFont()).charWidth('m') * (node.getLevel() + 4);
+            setText(width > 0 ? cz.auderis.audatty.app.gui.SessionCaption.shorten(session.text(), getFontMetrics(getFont()), width)
+                    : session.text());
             accessibleName = session.accessibleName();
-            details = session.details();
+            details = session.text() + " · " + session.details();
         }
         if (session != null && session.warning() != null) {
             setIcon(beside(getIcon(), session.warning()));

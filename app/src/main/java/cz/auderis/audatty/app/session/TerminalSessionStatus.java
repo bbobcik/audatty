@@ -28,7 +28,8 @@ public record TerminalSessionStatus(
 
     /** Give recovery guidance priority over keyboard cues when no shell is connected. */
     public String statusBarText(String normalText) {
-        return connectionState == SshConnectionState.DISCONNECTED && !message.equals(connectionState.name())
+        return (connectionState == SshConnectionState.DISCONNECTED || connectionState == SshConnectionState.FAILED)
+                && !message.equals(connectionState.name())
                 ? message : normalText;
     }
 

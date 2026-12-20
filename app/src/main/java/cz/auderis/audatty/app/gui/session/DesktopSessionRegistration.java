@@ -98,7 +98,7 @@ public final class DesktopSessionRegistration {
         session.setConnectionPending(true);
         log.info("SSH session node created sessionId={} title={} host={} port={} username={}", session.id(), session.title(), parameters.host(), parameters.port(), parameters.username());
         coordinator.recordIdentity(new SessionIdentity(session.id(), profile.id(), session.title(), parameters.host(), parameters.port(), parameters.username()));
-        session.view().setSessionLabel(session.displayLabel() + " · " + session.destinationLabel());
+        session.view().setSessionIdentity(session.displayLabel(), session.destinationLabel());
         coordinator.recordSessionStarted(activate);
         coordinator.recordParserPlugin(effective.terminalPreferences().parserPluginId());
         var identity = connector.terminalIdentity();

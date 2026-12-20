@@ -1,6 +1,8 @@
 package cz.auderis.audatty.app.gui.shell;
 
 import cz.auderis.audatty.app.gui.GuiDefaults;
+import cz.auderis.audatty.app.gui.GuiPalette;
+import cz.auderis.audatty.app.gui.SessionCaption;
 import cz.auderis.audatty.app.gui.WorkspaceIcon;
 import cz.auderis.audatty.terminal.swing.TerminalInputMode;
 import javax.swing.AbstractButton;
@@ -27,6 +29,9 @@ public final class SessionTerminalView extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final int HEADER_GAP = 6;
 
+    private SessionCaption caption = new SessionCaption("", "");
+    private final JLabel unavailable = new JLabel();
+    private final JButton more = new JButton("…");
     private final JLabel label = new JLabel();
     private final JButton input = new JButton(WorkspaceIcon.KEYBOARD_OFF) {
         @Override
@@ -102,6 +107,13 @@ public final class SessionTerminalView extends JPanel {
         label.setMinimumSize(new Dimension(0, 0));
         header.add(environment);
         header.add(label);
+        header.add(unavailable);
+        unavailable.setVisible(false);
+        more.setMargin(new java.awt.Insets(0, 4, 0, 4));
+        more.getAccessibleContext().setAccessibleName("More session actions");
+        more.setToolTipText("More session actions");
+        more.addActionListener(event -> showOverflow());
+        header.add(more);
         configureInputMenu();
         setInputState(false, "Disconnected", false);
         tools.setOpaque(false);
@@ -238,8 +250,30 @@ public final class SessionTerminalView extends JPanel {
         header.repaint();
     }
 
+    private void showOverflow() {
+        var menu = new JPopupMenu();
+        var identity = new javax.swing.JMenuItem();
+        identity.putClientProperty("html.disable", true);
+        identity.setText(caption.full());
+        identity.setEnabled(false);
+        menu.add(identity);
+        menu.addSeparator();
+        for (int i = 0; i < commands.size(); i++) {
+            var command = commands.get(i);
+            var button = (AbstractButton) tools.getComponent(i);
+            javax.swing.JMenuItem item = command.selected() == null
+                    ? new javax.swing.JMenuItem(command.hint(), command.icon())
+                    : new javax.swing.JCheckBoxMenuItem(command.hint(), command.selected().getAsBoolean());
+            item.setEnabled(command.enabled().getAsBoolean());
+            item.addActionListener(event -> button.doClick(0));
+            menu.add(item);
+        }
+        menu.show(more, more.getWidth() - menu.getPreferredSize().width, more.getHeight());
+    }
+
     private int titleReservation() {
-        return Math.min(label.getPreferredSize().width, 12 * label.getFontMetrics(label.getFont()).charWidth('m'));
+        var metrics = label.getFontMetrics(label.getFont());
+        return Math.min(metrics.stringWidth(caption.full()), 42 * metrics.charWidth('m'));
     }
 
     private int identityInset() {
@@ -248,6 +282,7 @@ public final class SessionTerminalView extends JPanel {
 
     private int rightWidth(boolean withTools) {
         return input.getPreferredSize().width
+                + (unavailable.isVisible() ? unavailable.getPreferredSize().width + HEADER_GAP : 0)
                 + (timeout.isVisible() ? timeout.getPreferredSize().width + HEADER_GAP : 0)
                 + (withTools ? tools.getPreferredSize().width + HEADER_GAP : 0);
     }
@@ -258,15 +293,19 @@ public final class SessionTerminalView extends JPanel {
         int height = Math.max(0, header.getHeight() - insets.top - insets.bottom);
         boolean fits = showTools && width >= identityInset() + titleReservation() + HEADER_GAP + rightWidth(true);
         tools.setVisible(fits);
+        more.setVisible(showTools && !fits && !commands.isEmpty());
 
         int right = insets.left + width;
         right = placeTrailing(input, right, insets.left, insets.top, height);
+        if (more.isVisible()) right = placeTrailing(more, right, insets.left, insets.top, height);
+        if (unavailable.isVisible()) right = placeTrailing(unavailable, right, insets.left, insets.top, height);
         if (tools.isVisible()) right = placeTrailing(tools, right, insets.left, insets.top, height);
         if (timeout.isVisible()) right = placeTrailing(timeout, right, insets.left, insets.top, height);
         int titleStart = Math.min(right, insets.left + identityInset());
         if (environment.isVisible()) {
             environment.setBounds(insets.left, insets.top, Math.max(0, titleStart - insets.left - HEADER_GAP), height);
         }
+        label.setText(caption.fit(label.getFontMetrics(label.getFont()), right - titleStart));
         label.setBounds(titleStart, insets.top, right - titleStart, height);
     }
 
@@ -285,7 +324,15 @@ public final class SessionTerminalView extends JPanel {
     }
 
     public void setSessionLabel(String name) {
+        setSessionIdentity(name, "");
+    }
+
+    public void setSessionIdentity(String profile, String endpoint) {
+        caption = new SessionCaption(profile, endpoint);
+        String name = caption.full();
         label.setText(name);
+        input.getAccessibleContext().setAccessibleDescription(name);
+        header.revalidate();
         label.setToolTipText(name);
         label.getAccessibleContext().setAccessibleName(name);
     }
@@ -294,6 +341,11 @@ public final class SessionTerminalView extends JPanel {
         this.keyboardOwner = keyboardOwner;
         this.connected = connected;
         this.connectionState = state;
+        boolean failed = state.equals("FAILED") || state.equals("CLOSE FAILED");
+        unavailable.setVisible(failed || state.equals("DISCONNECTED"));
+        unavailable.setText(failed ? "Failed" : "Disconnected");
+        unavailable.setForeground((failed ? GuiPalette.FAILURE : GuiPalette.SECONDARY).on(header));
+        header.revalidate();
         refreshInputCue();
     }
 
