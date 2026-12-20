@@ -143,12 +143,27 @@ class ApplicationSettingsStoreTest {
         ApplicationSettings settings = store.load();
 
         // Then
-        assertThat(settings.terminalPreferences())
-                .isEqualTo(TerminalPreferences.defaults()
-                                              .withScrollbackSize(750));
-        assertThat(settings.scrollbackSize()).isEqualTo(750);
+        assertThat(settings.terminalPreferences()).isEqualTo(TerminalPreferences.defaults().withScrollbackSize(1_000));
+        assertThat(settings.scrollbackSize()).isEqualTo(1_000);
         assertThat(settings.mcpSettings()).isEqualTo(McpSettings.defaults());
         assertThat(settings.inputSequences()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @CsvSource({",10000", "1000,1000", "200000,200000"})
+    void roundTripsAnExplicitScrollbackSizeAndDefaultsAMissingSize(Integer configured, int expected) throws Exception {
+        var file = tempDir.resolve("settings.json");
+        var mapper = new SettingsJsonMapper();
+        var document = mapper.objectMapper().createObjectNode().put("applicationName", "Audatty").put("lastPort", 22);
+        document.putObject("terminalPreferences").put("fontSize", 18);
+        if (configured != null) document.put("scrollbackSize", configured);
+        Files.writeString(file, document.toString());
+        var store = new ApplicationSettingsStore(file, mapper);
+
+        var settings = store.load();
+        store.save(settings);
+
+        assertThat(store.load().terminalPreferences().scrollbackSize()).isEqualTo(expected);
     }
 
     /**

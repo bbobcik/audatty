@@ -22,6 +22,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 import javax.swing.SwingUtilities;
@@ -286,39 +287,56 @@ class TerminalPanelTest {
         assertThat(sizes.getFirst()).isEqualTo(panel.currentTerminalSize());
     }
 
-    /**
-     * Coordinates the should resize screen model when component size changes helper behavior for the surrounding workflow.
-     */
-    @Test
-    void shouldResizeScreenModelWhenComponentSizeChanges() {
-        // Given
-        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
-        panel.setSize(120, 60);
+    @ParameterizedTest
+    @CsvSource({"4,8", "20,2"})
+    void shouldPreserveScreenContentsThroughIntermediateViewportSizes(int columns, int rows) throws Exception {
+        var originalSize = new TerminalSize(20, 8);
+        var finalSize = new TerminalSize(22, 9);
+        var sizes = new LinkedBlockingQueue<TerminalSize>();
+        var screen = new TerminalScreen(originalSize, 10);
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new TerminalPanel(screen);
+            var metrics = panel.getFontMetrics(panel.getFont());
+            int cellWidth = metrics.charWidth('W');
+            int cellHeight = metrics.getHeight();
+            int scrollbarWidth = panel.getComponent(0).getPreferredSize().width;
+            int inset = 2 * panel.contentInset();
+            panel.setSize(20 * cellWidth + scrollbarWidth + inset, 8 * cellHeight + inset);
+            panel.addSizeListener(sizes::add);
+            panel.acceptOutput("\u001B[8;16Hedge".getBytes(StandardCharsets.UTF_8));
 
-        // When
-        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+            panel.setSize(columns * cellWidth + scrollbarWidth + inset, rows * cellHeight + inset);
+            panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+            assertThat(panel.currentTerminalSize()).isEqualTo(originalSize);
+            panel.setSize(22 * cellWidth + scrollbarWidth + inset, 9 * cellHeight + inset);
+            panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
+        });
 
-        // Then
-        assertThat(panel.screen()
-                        .size()).isEqualTo(panel.currentTerminalSize());
+        assertThat(sizes.poll(2, TimeUnit.SECONDS)).isEqualTo(finalSize);
+        SwingUtilities.invokeAndWait(() -> assertThat(screen.lineText(7)).contains("edge"));
     }
 
-    /**
-     * Coordinates the should refresh terminal size without resize event helper behavior for the surrounding workflow.
-     */
+    @ParameterizedTest
+    @CsvSource({"1,120", "240,1"})
+    void shouldKeepExistingGridWhenTheViewportCannotFitACell(int width, int height) throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var originalSize = new TerminalSize(80, 24);
+            var panel = new TerminalPanel(new TerminalScreen(originalSize, 10));
+            panel.setSize(width, height);
+
+            assertThat(panel.estimateTerminalSize()).isEqualTo(originalSize);
+        });
+    }
+
     @Test
-    void shouldRefreshTerminalSizeWithoutResizeEvent() {
-        // Given
-        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
-        panel.setSize(240, 120);
-
-        // When
-        TerminalSize size = panel.currentTerminalSize();
-
-        // Then
-        assertThat(size).isEqualTo(panel.estimateTerminalSize());
-        assertThat(panel.screen()
-                        .size()).isEqualTo(size);
+    void shouldApplyInitialTerminalSizeWithoutWaitingForAResizeEvent() throws Exception {
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(4, 2), 10));
+            panel.setSize(240, 120);
+            var size = panel.prepareInitialTerminalSize();
+            assertThat(size).isEqualTo(panel.estimateTerminalSize());
+            assertThat(panel.screen().size()).isEqualTo(size);
+        });
     }
 
     /**
@@ -446,27 +464,21 @@ class TerminalPanelTest {
         assertThat(borderedSize.rows()).isLessThan(plainSize.rows());
     }
 
-    /**
-     * Coordinates the should recalculate terminal size when font size changes helper behavior for the surrounding workflow.
-     */
     @Test
-    void shouldRecalculateTerminalSizeWhenFontSizeChanges() {
-        // Given
-        TerminalPanel panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
-        panel.setSize(800, 400);
-        panel.dispatchEvent(new java.awt.event.ComponentEvent(panel, java.awt.event.ComponentEvent.COMPONENT_RESIZED));
-        TerminalSize originalSize = panel.currentTerminalSize();
-
-        // When
-        panel.applyPreferences(new TerminalPanelPreferences(
-                "Monospaced",
-                28,
-                TerminalTheme.dark(),
-                TerminalCursorStyle.BLOCK,
-                TerminalPastePolicy.CONFIRM_MULTILINE));
-
-        // Then
-        assertThat(panel.currentTerminalSize()).isNotEqualTo(originalSize);
+    void shouldRecalculateTerminalSizeWhenFontSizeChanges() throws Exception {
+        var sizes = new LinkedBlockingQueue<TerminalSize>();
+        SwingUtilities.invokeAndWait(() -> {
+            var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 24), 10));
+            panel.setSize(800, 400);
+            var originalSize = panel.prepareInitialTerminalSize();
+            panel.addSizeListener(sizes::add);
+            panel.applyPreferences(new TerminalPanelPreferences(
+                    "Monospaced", 28, TerminalTheme.dark(), TerminalCursorStyle.BLOCK,
+                    TerminalPastePolicy.CONFIRM_MULTILINE));
+            assertThat(panel.estimateTerminalSize()).isNotEqualTo(originalSize);
+            assertThat(panel.currentTerminalSize()).isEqualTo(originalSize);
+        });
+        assertThat(sizes.poll(2, TimeUnit.SECONDS)).isNotNull();
     }
 
     /**
@@ -922,7 +934,7 @@ class TerminalPanelTest {
 
     @Test
     void shouldPublishOnlyTheFinalViewportAfterReparenting() throws Exception {
-        var sizes = new java.util.concurrent.LinkedBlockingQueue<TerminalSize>();
+        var sizes = new LinkedBlockingQueue<TerminalSize>();
         var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(20, 2), 10));
         javax.swing.SwingUtilities.invokeAndWait(() -> {
             panel.addSizeListener(sizes::add);

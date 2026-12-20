@@ -70,9 +70,7 @@ public record InheritableTerminalPreferences(
         if (fontSize != null && fontSize <= 0) {
             throw new IllegalArgumentException("Font size must be positive");
         }
-        if (scrollbackSize != null && scrollbackSize < 0) {
-            throw new IllegalArgumentException("Scrollback size must not be negative");
-        }
+        if (scrollbackSize != null) scrollbackSize = TerminalPreferences.effectiveScrollbackSize(scrollbackSize);
         if (borderSize != null && borderSize < 0) {
             throw new IllegalArgumentException("Terminal border size must not be negative");
         }

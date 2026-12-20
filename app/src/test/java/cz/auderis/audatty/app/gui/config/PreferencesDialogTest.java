@@ -169,13 +169,22 @@ class PreferencesDialogTest {
                         TerminalThemeName.DARK,
                         CursorStyle.BLOCK,
                         FontRenderingMode.ANTIALIAS,
-                        1_000, 4));
+                        10_000, 4));
 
         // When
         model.terminalFontSize.setRawText(rawFontSize, StandardChangeOrigin.USER);
 
         // Then
         assertThat(model.isCommittable()).isEqualTo(expectedCommittable);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"999,false", "1000,true", "200000,true", "1000001,false"})
+    void shouldValidateTheScrollbackRange(String rawSize, boolean expectedCommittable) {
+        try (var session = ApplicationPreferencesSession.from(ApplicationSettings.defaults())) {
+            session.visual().scrollbackSize.setRawText(rawSize, StandardChangeOrigin.USER);
+            assertThat(session.visual().isCommittable()).isEqualTo(expectedCommittable);
+        }
     }
 
     @ParameterizedTest

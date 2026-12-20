@@ -21,6 +21,8 @@ public record TerminalPreferences(
         ShellTimeoutSettings shellTimeout
 ) {
     public static final String DEFAULT_FONT_FAMILY = "DejaVu Sans Mono";
+    public static final int MIN_SCROLLBACK_ROWS = 1_000;
+    public static final int DEFAULT_SCROLLBACK_ROWS = 10_000;
 
     public TerminalPreferences(String fontFamily, int fontSize, TerminalThemeName theme, CursorStyle cursorStyle,
                                FontRenderingMode fontRenderingMode, int scrollbackSize, PastePolicy pastePolicy,
@@ -81,9 +83,7 @@ public record TerminalPreferences(
         if (fontRenderingMode == null) {
             fontRenderingMode = FontRenderingMode.ANTIALIAS;
         }
-        if (scrollbackSize < 0) {
-            throw new IllegalArgumentException("Scrollback size must not be negative");
-        }
+        scrollbackSize = effectiveScrollbackSize(scrollbackSize);
         if (pastePolicy == null) {
             pastePolicy = PastePolicy.CONFIRM_MULTILINE;
         }
@@ -98,6 +98,11 @@ public record TerminalPreferences(
         }
         borderColor = normalizedColor(borderColor, "Terminal border color");
         tintColor = normalizedColor(tintColor, "Terminal tint color");
+    }
+
+    static int effectiveScrollbackSize(int requested) {
+        if (requested < 0) throw new IllegalArgumentException("Scrollback size must not be negative");
+        return Math.max(MIN_SCROLLBACK_ROWS, requested);
     }
 
     /**
@@ -149,7 +154,7 @@ public record TerminalPreferences(
                 TerminalThemeName.DARK,
                 CursorStyle.BLOCK,
                 FontRenderingMode.ANTIALIAS,
-                1_000,
+                DEFAULT_SCROLLBACK_ROWS,
                 PastePolicy.CONFIRM_MULTILINE,
                 null,
                 null,

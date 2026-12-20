@@ -1074,13 +1074,16 @@ servers.
     - Group: `InheritableTerminalPreferences.scrollbackSize`.
     - Saved server: `SavedServerProfile.terminalPreferences.scrollbackSize`.
 - Inherited: Yes for group and saved-server values.
-- Validation: Non-negative integer.
-- Current application default: `1000`.
+- Validation: A whole number of at least `1000`.
+- Current application default: `10000`.
 - UI section: **Terminal** in application, group, and saved connection settings.
 - Notes: `ApplicationSettings.scrollbackSize` is retained for compatibility and
   mirrors `terminalPreferences.scrollbackSize`.
   A new session uses the resolved value as its history limit.
-  Zero disables history retention.
+  Existing settings below `1000`, including zero, load as `1000`.
+  Enter `200000` to retain up to 200,000 rows per new session.
+  **Capture Terminal → Export…** saves the entire retained history and live screen in the **Scrollback and screen** capture.
+  The on-screen preview is limited to 65,536 characters independently of the export.
 
 ### Paste Policy
 

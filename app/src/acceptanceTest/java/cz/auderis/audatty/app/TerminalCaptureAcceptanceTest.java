@@ -10,6 +10,7 @@ import cz.auderis.audatty.terminal.swing.TerminalPanel;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Timeout;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import javax.imageio.ImageIO;
@@ -18,6 +19,7 @@ import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JDialog;
 import javax.swing.JFrame;
+import javax.swing.JLabel;
 import javax.swing.JMenuItem;
 import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
@@ -46,10 +48,47 @@ import static cz.auderis.audatty.app.GuiWorkspaceFixture.*;
 class TerminalCaptureAcceptanceTest {
     @TempDir Path home;
 
+    @Test
+    @Timeout(20)
+    void showsTheBulkCaptureAndItsPreviewLimit() throws Exception {
+        var owner = edt(() -> {
+            var frame = new JFrame();
+            frame.setSize(520, 380);
+            frame.setVisible(true);
+            return frame;
+        });
+        try {
+            SwingUtilities.invokeLater(() -> {
+                var terminal = new TerminalPanel(new TerminalScreen(new TerminalSize(120, 2), 10_000));
+                String history = "oldest retained row\r\n" + "a retained terminal history row\r\n".repeat(9_999);
+                terminal.acceptOutput((history + "current screen\r\nnewest row").getBytes(StandardCharsets.UTF_8));
+                TerminalCaptureDialog.show(owner, terminal, "Bulk capture fixture", FixedWidthFonts.defaultFont(16));
+            });
+            await(() -> showingCapture(owner) != null);
+            var dialog = edt(() -> showingCapture(owner));
+            edt(() -> {
+                var source = components(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast)
+                        .findFirst().orElseThrow();
+                assertThat(source.getItemCount()).isEqualTo(2);
+                source.setSelectedItem(TerminalPanel.CaptureArea.SCROLLBACK);
+                var preview = components(dialog).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
+                        .findFirst().orElseThrow();
+                assertThat(preview.getText()).startsWith("oldest retained row").doesNotContain("newest row");
+                assertThat(components(dialog).filter(JLabel.class::isInstance).map(JLabel.class::cast)
+                        .anyMatch(label -> label.isShowing() && label.getText().contains("Preview is shortened"))).isTrue();
+                assertThat(components(dialog).filter(JButton.class::isInstance).map(JButton.class::cast)
+                        .anyMatch(button -> "Export…".equals(button.getText()) && button.isEnabled())).isTrue();
+                dialog.dispose();
+            });
+        } finally {
+            edt(owner::dispose);
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     @Timeout(20)
-    void carriesThePaneSelectionIntoCaptureAndSwitchesModes(boolean detached) throws Exception {
+    void opensCurrentScreenCaptureEvenWithAnActiveSelection(boolean detached) throws Exception {
         try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> new SshShellSession() {
             @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
             @Override public void write(byte[] bytes) {}
@@ -88,15 +127,13 @@ class TerminalCaptureAcceptanceTest {
                     var combos = components(dialog).filter(JComboBox.class::isInstance).map(JComboBox.class::cast).toList();
                     var preview = components(dialog).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)
                             .findFirst().orElseThrow();
-                    assertThat(combos.getFirst().getSelectedItem()).isEqualTo(TerminalPanel.CaptureArea.SELECTION);
-                    var mode = combos.get(1);
-                    assertThat(mode.getSelectedItem()).isEqualTo(TerminalPanel.SelectionMode.BLOCK);
-                    assertThat(preview.getText()).isEqualTo("cde" + System.lineSeparator() + "345");
+                    assertThat(combos).singleElement().satisfies(source -> {
+                        assertThat(source.getSelectedItem()).isEqualTo(TerminalPanel.CaptureArea.VIEWPORT);
+                        assertThat(source.getItemCount()).isEqualTo(1);
+                    });
+                    assertThat(preview.getText()).contains("abcdef", "123456");
                     terminal.acceptOutput("\u001b[1;3HX".getBytes(StandardCharsets.UTF_8));
-                    mode.setSelectedItem(TerminalPanel.SelectionMode.LINE);
-                    assertThat(preview.getText()).isEqualTo("cdef" + System.lineSeparator() + "12345");
-                    combos.getFirst().setSelectedItem(TerminalPanel.CaptureArea.VIEWPORT);
-                    assertThat(mode.isEnabled()).isFalse();
+                    assertThat(preview.getText()).contains("abcdef", "123456").doesNotContain("abXdef");
                 });
             } finally {
                 app.answer(dialog, "Cancel");

@@ -7,6 +7,26 @@ import org.junit.jupiter.params.provider.ValueSource;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class TerminalCaptureTest {
+    @Test
+    void keepsCompleteRowsAfterLiveEditsAndHistoryEviction() throws java.io.IOException {
+        var screen = new TerminalScreen(new TerminalSize(120, 2), 1_000);
+        var parser = new TerminalParser(screen);
+        String text = "first漢\r\n" + "middle\r\n".repeat(999) + "before\r\nlast";
+        parser.accept(text.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var capture = TerminalCapture.snapshotRows(screen, screen.firstCapturableLine(), screen.scrolledLineCount() + 1)
+                .orElseThrow();
+        assertThat(TerminalCapture.sample(screen, new TerminalCapture.Point(screen.firstCapturableLine(), 0),
+                new TerminalCapture.Point(screen.scrolledLineCount() + 1, 119), false)).isEmpty();
+
+        parser.accept(("\rchanged\r\n" + "overwrite\r\n".repeat(1_002)).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        var exported = new java.io.StringWriter();
+        capture.writePlainText(exported, false, false);
+
+        assertThat(capture.rows()).hasSize(1_002);
+        assertThat(exported.toString().lines()).hasSize(1_002);
+        assertThat(exported.toString()).startsWith("first漢").endsWith("before" + System.lineSeparator() + "last");
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = { false, true })
     void shouldSampleLinesAndRectanglesAcrossScrollback(boolean rectangle) {

@@ -71,6 +71,11 @@ final class TerminalScrollback {
         return row(index).softWrapped();
     }
 
+    TerminalCapture.Row snapshotRow(int index) {
+        var row = row(index);
+        return TerminalCapture.Row.detached(row.cells(), row.softWrapped());
+    }
+
     private Row row(int index) {
         if (index < 0 || index >= size) {
             throw new IndexOutOfBoundsException("Scrollback row outside retained range: " + index);

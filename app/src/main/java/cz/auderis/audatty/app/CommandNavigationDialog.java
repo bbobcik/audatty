@@ -210,7 +210,7 @@ final class CommandNavigationDialog {
             report(message, Failure.BLOCK_UNAVAILABLE);
             return;
         }
-        TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, false, font);
+        TerminalCaptureDialog.show(owner, session.displayLabel() + " — OSC 133 ranges", choices, font);
     }
 
     private static void shareOutput(Component owner, ActiveSessionNode session, CommandRanges.Block block,

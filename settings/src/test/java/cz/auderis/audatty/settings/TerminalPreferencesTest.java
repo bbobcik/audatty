@@ -15,6 +15,17 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 
 class TerminalPreferencesTest {
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({"0,1000", "999,1000", "1000,1000", "9999,9999", "10000,10000", "200000,200000"})
+    void enforcesTheScrollbackMinimumAtApplicationAndInheritedScopes(int configured, int expected) {
+        var defaults = TerminalPreferences.defaults();
+        assertThat(defaults.scrollbackSize()).isEqualTo(10_000);
+        assertThat(defaults.withScrollbackSize(configured).scrollbackSize()).isEqualTo(expected);
+        var override = InheritableTerminalPreferences.empty().withTerminalInput(configured, null);
+        assertThat(override.scrollbackSize()).isEqualTo(expected);
+        assertThat(override.applyTo(defaults).scrollbackSize()).isEqualTo(expected);
+    }
+
 
     private static Stream<Arguments> defaultingCases() {
         TerminalPreferences expected = new TerminalPreferences(

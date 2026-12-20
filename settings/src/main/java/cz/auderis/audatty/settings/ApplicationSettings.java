@@ -190,7 +190,7 @@ public record ApplicationSettings(
                 22,
                 "",
                 "",
-                1_000,
+                TerminalPreferences.DEFAULT_SCROLLBACK_ROWS,
                 TerminalPreferences.defaults(),
                 ConfigurationTree.defaults(),
                 ConnectionGroup.root(),

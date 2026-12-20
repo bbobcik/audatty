@@ -459,7 +459,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         SshConnectionParameters reusable = reconnectableParameters(parameters);
         SessionForwardingActivity.ForwardingSummary forwarding = SessionForwardingActivity.ForwardingSummary.from(parameters.portForwardingRules());
         SshAntiIdlePolicy antiIdle = parameters.antiIdlePolicy();
-        TerminalSize initialSize = terminalPanel.currentTerminalSize();
+        TerminalSize initialSize = terminalPanel.prepareInitialTerminalSize();
         semanticModel.recordTerminalSize(initialSize);
         semanticModel.setRemoteHost(parameters.host());
         forwardingActivity.reset();

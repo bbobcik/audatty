@@ -74,7 +74,7 @@ class EffectiveConnectionExplainerTest {
             assertThat(entry.origin().layer()).isEqualTo(layer);
             assertThat(entry.origin().targetId()).isEqualTo(profileOverride ? "server" : "parent");
         });
-        assertThat(entry(explanation, "terminal.scrollback.size").value()).isEqualTo("900");
+        assertThat(entry(explanation, "terminal.scrollback.size").value()).isEqualTo("1000");
         assertThat(entry(explanation, "ssh.auth.method").value()).isEqualTo("public key");
         assertThat(entry(explanation, "ssh.auth.privateKeyFile").origin().targetId()).isEqualTo("parent");
         assertThat(entry(explanation, "ssh.startupCommand").value()).contains("launch leaves it unused");

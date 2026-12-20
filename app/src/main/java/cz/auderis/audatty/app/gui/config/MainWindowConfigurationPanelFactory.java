@@ -570,9 +570,9 @@ public final class MainWindowConfigurationPanelFactory {
         if (text.isEmpty()) return null;
         try {
             int lines = Integer.parseInt(text);
-            if (lines >= 0) return lines;
+            if (lines >= TerminalPreferences.MIN_SCROLLBACK_ROWS) return lines;
         } catch (NumberFormatException ignored) { }
-        throw new IllegalArgumentException("Scrollback lines must be zero or a positive whole number.");
+        throw new IllegalArgumentException("Scrollback lines must be a whole number of at least " + TerminalPreferences.MIN_SCROLLBACK_ROWS + ".");
     }
 
     private static int validatedPort(String text) {

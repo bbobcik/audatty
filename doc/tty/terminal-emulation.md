@@ -813,7 +813,10 @@ Audatty reads marks from the SSH terminal output as the shell redraws its prompt
 
 Use `ESC ]` for `OSC` and either `BEL` or the byte pair `0x1b 0x5c` for `ST`.
 Run a short command that displays a line, then open **Session → Find and Capture → Command History** to check that the range and exit code appear.
-Use **Session → Find and Capture → Capture Terminal** for manual selection if the shell lacks marks, marks arrive out of sequence, or the range has been evicted.
+Use **Session → Find and Capture → Capture Terminal** to capture the currently visible screen or, when available, the retained scrollback and live screen together.
+**Scrollback and screen** is available on the main screen when retained history exists.
+**Export…** writes the complete selected capture as plain text or HTML, even when the preview is shortened.
+**Copy** supports up to 16,777,216 UTF-16 code units per clipboard format, so use **Export…** for larger captures.
 The marks and any working-directory reports come from terminal output and count as advisory context.
 SSH peer verification and credential release use their own checks.
 

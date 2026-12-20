@@ -228,6 +228,12 @@ public final class TerminalScreen {
         return line < scrolledLineCount ? scrollback.get((int) (line - firstCapturableLine())).length : size.columns();
     }
 
+    TerminalCapture.Row snapshotRow(long line) {
+        if (line < scrolledLineCount) return scrollback.snapshotRow((int) (line - firstCapturableLine()));
+        int row = (int) (line - scrolledLineCount);
+        return TerminalCapture.Row.detached(buffer.rowCopy(row), buffer.softWrapped(row));
+    }
+
     public boolean isSoftWrappedLine(long line) {
         if (capturableLineColumns(line) == 0) {
             return false;

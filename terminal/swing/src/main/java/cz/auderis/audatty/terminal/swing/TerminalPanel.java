@@ -28,6 +28,7 @@ import javax.swing.JComponent;
 import javax.swing.KeyStroke;
 import javax.swing.Timer;
 import java.awt.Dimension;
+import java.awt.EventQueue;
 import java.awt.FontMetrics;
 import java.awt.Graphics;
 import java.awt.Graphics2D;
@@ -91,10 +92,10 @@ public final class TerminalPanel extends JComponent {
     private final transient TerminalParserPlugin parserPlugin;
     private transient TerminalStreamParser parser;
     private final transient TerminalScreen screen;
-    private final transient Timer resizeNotificationTimer;
+    private final transient Timer viewportResizeTimer;
     private final transient Timer synchronizedOutputRepaintTimer;
     private final transient Timer bellFlashTimer;
-    private transient volatile TerminalSize lastReportedSize;
+    private transient volatile TerminalSize terminalSize;
     private transient TerminalPanelPreferences preferences;
     private transient TerminalPasteInspector pasteInspector;
     private transient TerminalPasteReviewRequest.Reviewer pasteReviewer;
@@ -102,7 +103,6 @@ public final class TerminalPanel extends JComponent {
     private transient TerminalPastePolicyEvaluator pastePolicyEvaluator;
     private final transient TerminalSelection selection;
     private boolean viewportResizeSuspended;
-    private boolean pendingViewportNotification;
     private transient boolean acceptedOutputDisplayed;
     private transient Clipboard clipboard;
     private final transient List<Consumer<String>> titleListeners;
@@ -143,13 +143,13 @@ public final class TerminalPanel extends JComponent {
         this.keyboard = new TerminalKeyboardHandler(this, screen, selection, inputEncoder);
         this.inputListeners = new ArrayList<>();
         this.sizeListeners = new ArrayList<>();
-        this.lastReportedSize = screen.size();
+        this.terminalSize = screen.size();
         this.preferences = TerminalPanelPreferences.defaults();
         this.pasteInspector = new GenericTerminalPasteInspector();
         this.pasteReviewer = TerminalPanel::pasteAsIs;
         this.pastePolicyEvaluator = ReviewedPaste::defaultPolicyDecision;
-        this.resizeNotificationTimer = new Timer(120, event -> notifyTerminalSizeListeners());
-        this.resizeNotificationTimer.setRepeats(false);
+        this.viewportResizeTimer = new Timer(120, event -> applyPendingViewportResize());
+        this.viewportResizeTimer.setRepeats(false);
         this.synchronizedOutputRepaintTimer = new Timer(SYNCHRONIZED_OUTPUT_TIMEOUT_MILLIS, event -> repaintImmediately());
         this.synchronizedOutputRepaintTimer.setRepeats(false);
         this.bellFlashTimer = new Timer(BELL_FLASH_MILLIS, event -> repaintImmediately());
@@ -305,28 +305,39 @@ public final class TerminalPanel extends JComponent {
         focusStateListeners.add(listener);
     }
 
-    /**
-     * Handles the current terminal size operation.
-     */
+    /** Returns the grid in use by the terminal model. */
     public TerminalSize currentTerminalSize() {
-        refreshTerminalSize();
-        return lastReportedSize;
+        return terminalSize;
     }
 
-    /**
-     * Coordinates the refresh terminal size helper behavior for the surrounding workflow.
-     */
-    private void refreshTerminalSize() {
-        if (viewportResizeSuspended) return;
-        TerminalSize size = estimateTerminalSize();
-        if (!size.equals(lastReportedSize)) {
-            lastReportedSize = size;
-            screen.resize(size);
-            selection.invalidateEndpoints();
-            setScrollOffset(viewport.scrollOffset());
-            log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
-            resizeNotificationTimer.restart();
+    /** Applies the initial grid for a new connection whose PTY is about to be created. Call on the EDT. */
+    public TerminalSize prepareInitialTerminalSize() {
+        if (!viewportResizeSuspended) {
+            viewportResizeTimer.stop();
+            applyTerminalSize(estimateTerminalSize());
         }
+        return terminalSize;
+    }
+
+    private void scheduleViewportResize() {
+        if (!viewportResizeSuspended) viewportResizeTimer.restart();
+    }
+
+    private void applyPendingViewportResize() {
+        if (viewportResizeSuspended) return;
+        var size = estimateTerminalSize();
+        if (applyTerminalSize(size)) notifyTerminalSizeListeners(size);
+    }
+
+    private boolean applyTerminalSize(TerminalSize size) {
+        if (size.equals(terminalSize)) return false;
+        screen.resize(size);
+        terminalSize = size;
+        selection.invalidateEndpoints();
+        setScrollOffset(viewport.scrollOffset());
+        repaint();
+        log.info("Terminal resized columns={} rows={}", size.columns(), size.rows());
+        return true;
     }
 
     /**
@@ -336,12 +347,9 @@ public final class TerminalPanel extends JComponent {
         if (viewportResizeSuspended == suspended) return;
         viewportResizeSuspended = suspended;
         if (suspended) {
-            pendingViewportNotification = resizeNotificationTimer.isRunning();
-            resizeNotificationTimer.stop();
+            viewportResizeTimer.stop();
         } else {
-            refreshTerminalSize();
-            if (pendingViewportNotification && !resizeNotificationTimer.isRunning()) resizeNotificationTimer.start();
-            pendingViewportNotification = false;
+            scheduleViewportResize();
         }
     }
 
@@ -350,18 +358,14 @@ public final class TerminalPanel extends JComponent {
      * size, font metrics, and configured outer border.
      */
     public TerminalSize estimateTerminalSize() {
-        if (getWidth() <= 0 || getHeight() <= 0) {
-            return lastReportedSize;
-        }
         FontMetrics metrics = getFontMetrics(getFont());
         int border = contentInset();
-        int contentWidth = Math.max(1, contentAreaWidth() - border * 2);
-        int contentHeight = Math.max(1, getHeight() - border * 2);
+        int contentWidth = contentAreaWidth() - border * 2;
+        int contentHeight = getHeight() - border * 2;
         final int measuredCellWidth = Math.max(1, metrics.charWidth('W'));
         final int measuredCellHeight = Math.max(1, metrics.getHeight());
-        int columns = Math.max(1, contentWidth / measuredCellWidth);
-        int rows = Math.max(1, contentHeight / measuredCellHeight);
-        return new TerminalSize(columns, rows);
+        if (contentWidth < measuredCellWidth || contentHeight < measuredCellHeight) return terminalSize;
+        return new TerminalSize(contentWidth / measuredCellWidth, contentHeight / measuredCellHeight);
     }
 
     /**
@@ -424,8 +428,8 @@ public final class TerminalPanel extends JComponent {
 
     /**
      * Applies visual and interaction preferences to the component.
-     * Font changes trigger preferred-size recalculation, size refresh, layout
-     * invalidation, and immediate repainting.
+     * Font changes trigger preferred-size recalculation, layout invalidation,
+     * repainting, and a deferred grid resize.
      */
     public void applyPreferences(TerminalPanelPreferences preferences) {
         this.preferences = preferences == null ? TerminalPanelPreferences.defaults() : preferences;
@@ -436,7 +440,7 @@ public final class TerminalPanel extends JComponent {
                                       .background());
         setBorder(null);
         updatePreferredTerminalSize();
-        refreshTerminalSize();
+        scheduleViewportResize();
         revalidate();
         repaintImmediately();
         log.info("Terminal preferences applied fontFamily={} fontSize={} pastePolicy={}",
@@ -709,7 +713,7 @@ public final class TerminalPanel extends JComponent {
 
     public enum CaptureArea {
         SELECTION("Selection"),
-        VIEWPORT("Viewport"),
+        VIEWPORT("Current screen"),
         SCROLLBACK("Scrollback and screen");
 
         private final String label;
@@ -732,8 +736,7 @@ public final class TerminalPanel extends JComponent {
     }
 
     private Optional<TerminalCapture> sampleLines(long first, long last) {
-        return TerminalCapture.sample(screen, new TerminalCapture.Point(first, 0),
-                new TerminalCapture.Point(last, Integer.MAX_VALUE), false);
+        return TerminalCapture.snapshotRows(screen, first, last);
     }
 
     public SelectionCaptures captureSelectionModes() {
@@ -858,6 +861,7 @@ public final class TerminalPanel extends JComponent {
     protected void paintComponent(Graphics graphics) {
         Graphics2D graphics2d = (Graphics2D) graphics.create();
         try {
+            graphics2d.clipRect(0, 0, contentAreaWidth(), getHeight());
             TerminalScreenPainter.paint(
                     graphics2d,
                     screen,
@@ -922,10 +926,16 @@ public final class TerminalPanel extends JComponent {
              */
             @Override
             public void componentResized(ComponentEvent event) {
-                refreshTerminalSize();
+                scheduleViewportResize();
                 repaintImmediately();
             }
         });
+        addPropertyChangeListener("graphicsConfiguration", event -> EventQueue.invokeLater(() -> {
+            updatePreferredTerminalSize();
+            revalidate();
+            scheduleViewportResize();
+            repaintImmediately();
+        }));
     }
 
     private void installFocusHandling() {
@@ -963,8 +973,7 @@ public final class TerminalPanel extends JComponent {
     /**
      * Coordinates the notify terminal size listeners helper behavior for the surrounding workflow.
      */
-    private void notifyTerminalSizeListeners() {
-        TerminalSize size = lastReportedSize;
+    private void notifyTerminalSizeListeners(TerminalSize size) {
         log.debug("Terminal size listeners notified columns={} rows={} listenerCount={}",
                 size.columns(),
                 size.rows(),

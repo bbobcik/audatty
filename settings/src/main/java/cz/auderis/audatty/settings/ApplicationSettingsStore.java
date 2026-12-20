@@ -25,6 +25,7 @@ import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
 @Slf4j
 public final class ApplicationSettingsStore {
     private static final String TERMINAL_FONT_MIGRATED = "terminalFontDefaultMigrated";
+    private static final String SCROLLBACK_SIZE = "scrollbackSize";
     private static final Object WRITES = new Object();
     private static final int MAX_SETTINGS_BYTES = 16 * 1024 * 1024;
 
@@ -59,6 +60,7 @@ public final class ApplicationSettingsStore {
             throw new IOException("Legacy settings need private access. Review Credential Migration.");
         }
         migrateTerminalFontDefault(document.settings());
+        applyScrollbackDefault(document.settings());
         ApplicationSettings settings = toSettings(document.settings());
         log.debug("Application settings loaded path={}", path);
         return settings;
@@ -166,6 +168,13 @@ public final class ApplicationSettingsStore {
             return objectMapper.treeToValue(data, ApplicationSettings.class);
         } catch (IOException | RuntimeException exception) {
             throw new IOException("Cannot load settings. Check the settings values locally.");
+        }
+    }
+
+    private static void applyScrollbackDefault(ObjectNode data) {
+        if (!data.hasNonNull(SCROLLBACK_SIZE)) data.put(SCROLLBACK_SIZE, TerminalPreferences.DEFAULT_SCROLLBACK_ROWS);
+        if (data.get("terminalPreferences") instanceof ObjectNode terminal && !terminal.hasNonNull(SCROLLBACK_SIZE)) {
+            terminal.set(SCROLLBACK_SIZE, data.get(SCROLLBACK_SIZE));
         }
     }
 
