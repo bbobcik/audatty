@@ -47,7 +47,7 @@ class ForwardingRulesAcceptanceTest {
                 assertThat(page.getWidth() - table.x - table.width).isBetween(12, 28);
                 var add = button(page, "Add Rule…");
                 var sftp = button(page, "Open SFTP…");
-                var keepalive = button(page, "Enable SSH keepalive");
+                var keepalive = button(page, "Use custom SSH keepalive interval");
                 assertThat(SwingUtilities.convertPoint(add.getParent(), add.getLocation(), page).x).isEqualTo(table.x);
                 assertThat(SwingUtilities.convertPoint(sftp.getParent(), sftp.getLocation(), page).x).isEqualTo(table.x);
                 assertThat(SwingUtilities.convertPoint(keepalive.getParent(), keepalive.getLocation(), page).x).isEqualTo(table.x);

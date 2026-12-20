@@ -22,6 +22,11 @@ import org.apache.sshd.common.config.keys.writer.openssh.OpenSSHKeyPairResourceW
 import org.apache.sshd.common.file.virtualfs.VirtualFileSystemFactory;
 import org.apache.sshd.common.keyprovider.KeyPairProvider;
 import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.ReservedSessionMessagesHandler;
+import org.apache.sshd.common.session.SessionHeartbeatController.HeartbeatType;
+import org.apache.sshd.common.session.helpers.TimeoutIndicator.TimeoutStatus;
+import org.apache.sshd.common.util.buffer.Buffer;
+import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.common.session.SessionListener;
 import org.apache.sshd.server.Environment;
 import org.apache.sshd.server.ExitCallback;
@@ -47,6 +52,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyPair;
 import java.security.PublicKey;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -67,6 +73,94 @@ class SshPurposeConnectionTest {
     private static final SshProbeDefinition PROBE = SshProbeDefinition.readOnly("fixture", "Fixture", "", "fixture", List.of());
     @TempDir
     Path directory;
+
+    @ParameterizedTest
+    @CsvSource({"false,14400", "true,1"})
+    void quietShellOutlivesInheritedIdleTimeout(boolean custom, int seconds) throws Exception {
+        try (var fixture = new Fixture()) {
+            var heartbeat = new CountDownLatch(1);
+            fixture.server.setReservedSessionMessagesHandler(new ReservedSessionMessagesHandler() {
+                @Override public void handleIgnoreMessage(Session session, Buffer buffer) {
+                    if (session == fixture.shellTransport.get()) heartbeat.countDown();
+                }
+            });
+            var policy = new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE);
+            var clientSession = new AtomicReference<Session>();
+            var clients = new SshClientFactory() {
+                @Override public org.apache.sshd.client.SshClient createClient() {
+                    var client = fixture.clients.createClient();
+                    CoreModuleProperties.IDLE_TIMEOUT.set(client, Duration.ofSeconds(2));
+                    client.addSessionListener(new SessionListener() {
+                        @Override public void sessionCreated(Session session) { clientSession.set(session); }
+                    });
+                    return client;
+                }
+            };
+            var connector = new ApacheMinaSshShellSessionConnector(clients, policy);
+            var base = fixture.parameters;
+            var parameters = new SshConnectionParameters(base.host(), base.port(), base.username(),
+                    base.authentication(), base.antiIdlePolicy(), new SshKeepalivePolicy(custom, Duration.ofSeconds(1)));
+            var received = new java.util.concurrent.LinkedBlockingQueue<byte[]>();
+            try (var shell = connector.connect(parameters, new TerminalSize(80, 24), event -> {
+                if (event.type() == SshShellSessionEventType.OUTPUT) received.add(event.bytes());
+            })) {
+                var session = clientSession.get();
+                var setup = new ApacheMinaSshConnectionSetup(clients, policy);
+                try (var control = setup.openSftp(base)) {
+                    var sftp = clientSession.get();
+                    assertThat(sftp.getIdleTimeout()).isEqualTo(Duration.ofSeconds(2));
+                    assertThat(sftp.getSessionHeartbeatType()).isEqualTo(HeartbeatType.NONE);
+                    var expired = new CountDownLatch(1);
+                    sftp.addCloseFutureListener(_ -> expired.countDown());
+                    assertThat(expired.await(8, SECONDS)).isTrue();
+                    assertThat(sftp.getTimeoutStatus().getStatus()).isEqualTo(TimeoutStatus.IdleTimeout);
+                    assertThat(control.isOpen()).isFalse();
+                }
+                assertThat(session.isOpen()).isTrue();
+                assertThat(session.getIdleTimeout()).isEqualTo(Duration.ZERO);
+                assertThat(session.getSessionHeartbeatType()).isEqualTo(HeartbeatType.IGNORE);
+                assertThat(session.getSessionHeartbeatInterval()).isEqualTo(Duration.ofSeconds(seconds));
+                assertThat(heartbeat.getCount()).isEqualTo(custom ? 0L : 1L);
+                assertThat(fixture.commandStarted.await(5, SECONDS)).isTrue();
+                var serverShell = fixture.shellCommand.get();
+                var input = new java.util.concurrent.FutureTask<Integer>(() -> serverShell.input.read());
+                Thread.startVirtualThread(input);
+                shell.write(new byte[] {42});
+                assertThat(input.get(5, SECONDS)).isEqualTo(42);
+                serverShell.output.write(43);
+                serverShell.output.flush();
+                assertThat(received.poll(5, SECONDS)).containsExactly(43);
+                assertThat(shell.tmuxTimeout(SshTmuxTimeout.cancel(TMUX_GENERATION)).status())
+                        .isEqualTo(SshTmuxTimeout.Status.CANCELLED);
+            }
+        }
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true,REMOTE_DISCONNECT", "false,UNKNOWN"})
+    void distinguishesPeerDisconnectFromUnexplainedEof(boolean explicit, SshShellSessionEvent.CloseReason expected)
+            throws Exception {
+        try (var fixture = new Fixture()) {
+            var connector = new ApacheMinaSshShellSessionConnector(fixture.clients,
+                    new HostKeyPolicy(fixture.pins, _ -> HostKeyDecision.TRUST_AND_STORE));
+            var ended = new java.util.concurrent.LinkedBlockingQueue<SshShellSessionEvent>();
+            try (var shell = connector.connect(fixture.parameters, new TerminalSize(80, 24), event -> {
+                if (event.type() == SshShellSessionEventType.CLOSED || event.type() == SshShellSessionEventType.FAILURE)
+                    ended.add(event);
+            })) {
+                assertThat(fixture.commandStarted.await(5, SECONDS)).isTrue();
+                var server = fixture.shellTransport.get();
+                if (explicit) server.disconnect(org.apache.sshd.common.SshConstants.SSH2_DISCONNECT_BY_APPLICATION, "fixture detail");
+                else server.close(true);
+                var event = ended.poll(5, SECONDS);
+                assertThat(event).isNotNull();
+                assertThat(event.closeReason()).isEqualTo(expected);
+                assertThat(event.toString()).doesNotContain("fixture detail");
+                assertThat(shell.state()).isEqualTo(SshConnectionState.DISCONNECTED);
+            }
+            assertThat(ended).isEmpty();
+        }
+    }
 
     @Test
     void tmuxCompanionUsesTheAuthenticatedShellTransportWithoutAPty() throws Exception {
@@ -504,6 +598,7 @@ class SshPurposeConnectionTest {
         private final CountDownLatch commandDestroyed = new CountDownLatch(1);
         private final CountDownLatch transportClosed = new CountDownLatch(1);
         private final AtomicReference<Session> shellTransport = new AtomicReference<>();
+        private final AtomicReference<FixtureCommand> shellCommand = new AtomicReference<>();
         private final AtomicReference<Session> companionTransport = new AtomicReference<>();
         private final AtomicReference<String> companionTerminal = new AtomicReference<>();
         private final SshConnectionParameters parameters;
@@ -600,6 +695,7 @@ class SshPurposeConnectionTest {
             private final boolean exitOnStart;
             private final String command;
             private ExitCallback callback;
+            private InputStream input;
             private OutputStream output;
 
             FixtureCommand(boolean exitOnStart) {
@@ -613,8 +709,11 @@ class SshPurposeConnectionTest {
 
             @Override
             public void start(ChannelSession channel, Environment environment) throws IOException {
+                if (command.isEmpty()) {
+                    shellTransport.set(channel.getSession());
+                    shellCommand.set(this);
+                }
                 commandStarted.countDown();
-                if (command.isEmpty()) shellTransport.set(channel.getSession());
                 if (exitOnStart) {
                     if ("whoami".equals(command)) {
                         output.write((ACCOUNT + "\n").getBytes(java.nio.charset.StandardCharsets.UTF_8));
@@ -641,7 +740,7 @@ class SshPurposeConnectionTest {
             }
 
             @Override
-            public void setInputStream(InputStream input) {}
+            public void setInputStream(InputStream input) { this.input = input; }
 
             @Override
             public void setOutputStream(OutputStream output) {

@@ -3,7 +3,7 @@ package cz.auderis.audatty.settings;
 /**
  * Saved-server SSH transport keepalive settings.
  *
- * @param enabled         whether SSH protocol keepalive is enabled
+ * @param enabled         whether to override the internal shell heartbeat interval
  * @param intervalSeconds interval between SSH keepalive messages
  */
 public record SshKeepaliveSettings(boolean enabled, int intervalSeconds) {
@@ -17,9 +17,9 @@ public record SshKeepaliveSettings(boolean enabled, int intervalSeconds) {
     }
 
     /**
-     * Returns disabled default SSH keepalive settings.
+     * Keeps the internal interval in effect until a custom interval is enabled.
      *
-     * @return disabled settings
+     * @return settings with the custom interval disabled
      */
     public static SshKeepaliveSettings disabled() {
         return new SshKeepaliveSettings(false, DEFAULT_INTERVAL_SECONDS);

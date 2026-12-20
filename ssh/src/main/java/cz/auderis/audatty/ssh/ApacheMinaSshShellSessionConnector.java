@@ -1,12 +1,15 @@
 package cz.auderis.audatty.ssh;
 
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
+import cz.auderis.audatty.ssh.SshShellSessionEvent.CloseReason;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.apache.sshd.client.SshClient;
 import org.apache.sshd.client.channel.ChannelShell;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.PtyChannelConfiguration;
-import org.apache.sshd.common.session.SessionHeartbeatController;
+import org.apache.sshd.common.session.Session;
+import org.apache.sshd.common.session.SessionListener;
+import org.apache.sshd.common.session.helpers.TimeoutIndicator.TimeoutStatus;
 
 import com.google.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
@@ -113,7 +116,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 @Override
                 public void connected(ClientSession session) {
                     listener.onEvent(SshShellSessionEvent.connectionStep("TRANSPORT_CONNECTED", "SUCCEEDED", ""));
-                    configureKeepalive(session, parameters.keepalivePolicy());
                 }
 
                 @Override
@@ -132,6 +134,8 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 }
             });
             ClientSession session = transport.session();
+            var evidence = new CloseEvidence();
+            session.addSessionListener(evidence);
             startPortForwarding(transport, parameters.portForwardingRules(), listener, forwardingTrackers);
             SshInterruption.check();
             log.trace("SSH authentication complete, opening shell channel with initial size {}x{}", initialSize.columns(), initialSize.rows());
@@ -144,7 +148,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             SshInterruption.check();
             openingChannel = false;
             listener.onEvent(SshShellSessionEvent.connectionStep("SHELL_CHANNEL_OPENED", "SUCCEEDED", ""));
-            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(transport, channel, listener, forwardingTrackers);
+            ApacheMinaSshShellSession shellSession = new ApacheMinaSshShellSession(transport, channel, listener, forwardingTrackers, evidence);
             listener.onEvent(SshShellSessionEvent.state(SshConnectionState.CONNECTED));
             shellSession.startOutputReader();
             log.info("SSH shell channel opened host={} port={} username={}", parameters.host(), parameters.port(), parameters.username());
@@ -175,20 +179,6 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
             }
             throw exception;
         }
-    }
-
-    /**
-     * Coordinates the configure keepalive helper behavior for the surrounding workflow.
-     */
-    private void configureKeepalive(ClientSession session, SshKeepalivePolicy keepalivePolicy) {
-        SshKeepalivePolicy policy = keepalivePolicy == null ? SshKeepalivePolicy.disabled() : keepalivePolicy;
-        if (!policy.enabled()) {
-            log.debug("SSH keepalive disabled for session");
-            return;
-        }
-        session.setSessionHeartbeat(SessionHeartbeatController.HeartbeatType.IGNORE, policy.interval());
-        log.info("SSH keepalive enabled intervalSeconds={}", policy.interval()
-                                                                   .toSeconds());
     }
 
     private static AutoCloseable[] resources(ApacheMinaSshTransport transport, ChannelShell channel,
@@ -252,9 +242,26 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         return pty;
     }
 
-    /**
-     * Provides apache mina ssh shell session behavior for SSH transport code.
-     */
+    /** MINA may report a disconnect before the channel reader sees EOF. */
+    static final class CloseEvidence implements SessionListener {
+        private volatile boolean remoteDisconnect;
+        private volatile boolean transportError;
+
+        @Override public void sessionDisconnect(Session session, int code, String message, String language, boolean initiator) {
+            if (!initiator) remoteDisconnect = true;
+        }
+
+        @Override public void sessionException(Session session, Throwable cause) {
+            transportError = true;
+        }
+
+        CloseReason reason(TimeoutStatus timeout, boolean readFailed) {
+            if (timeout == TimeoutStatus.IdleTimeout) return CloseReason.IDLE_TIMEOUT;
+            if (remoteDisconnect) return CloseReason.REMOTE_DISCONNECT;
+            return readFailed || transportError ? CloseReason.TRANSPORT_ERROR : CloseReason.UNKNOWN;
+        }
+    }
+
     static final class ApacheMinaSshShellSession implements SshShellSession {
 
         private final ApacheMinaSshTransport transport;
@@ -262,6 +269,7 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
         private final SshShellSessionListener listener;
         private final List<AutoCloseable> forwardingTrackers;
         private final AtomicBoolean closed;
+        private final CloseEvidence evidence;
         private final CountDownLatch released = new CountDownLatch(1);
         private volatile SshConnectionState state;
         private volatile Thread reader;
@@ -271,9 +279,11 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                 ApacheMinaSshTransport transport,
                 ChannelShell channel,
                 SshShellSessionListener listener,
-                List<AutoCloseable> forwardingTrackers
+                List<AutoCloseable> forwardingTrackers,
+                CloseEvidence evidence
         ) {
             this.transport = transport;
+            this.evidence = evidence;
             this.channel = channel;
             this.listener = listener;
             this.forwardingTrackers = forwardingTrackers == null ? List.of() : List.copyOf(forwardingTrackers);
@@ -419,14 +429,18 @@ public final class ApacheMinaSshShellSessionConnector implements SshShellSession
                     }
                 }
             } catch (IOException | RuntimeException failure) {
-                finishReading(SshShellSessionEvent.failure(failure), SshConnectionState.FAILED);
+                finishReading(true);
                 return;
             }
-            finishReading(new SshShellSessionEvent(SshShellSessionEventType.CLOSED, null, ""), SshConnectionState.DISCONNECTED);
+            finishReading(false);
         }
 
-        private void finishReading(SshShellSessionEvent event, SshConnectionState finalState) {
+        private void finishReading(boolean readFailed) {
             if (closed.compareAndSet(false, true)) {
+                var reason = evidence.reason(transport.session().getTimeoutStatus().getStatus(), readFailed);
+                var event = SshShellSessionEvent.ended(reason);
+                var finalState = event.type() == SshShellSessionEventType.FAILURE
+                        ? SshConnectionState.FAILED : SshConnectionState.DISCONNECTED;
                 state = finalState;
                 try {
                     // Signal EOF/failure promptly, including when it races handle publication.

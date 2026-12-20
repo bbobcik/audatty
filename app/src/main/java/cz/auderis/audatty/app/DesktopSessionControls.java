@@ -173,7 +173,7 @@ final class DesktopSessionControls {
                 + "  ·  " + keyMode
                 + (signals ? "  ·  Inspect session" : "");
         String timeout = session.shellTimeoutDiagnostic();
-        if (!timeout.isBlank()) text = timeout;
+        text = timeout.isBlank() ? session.status().statusBarText(text) : timeout;
         String details = session.status().displayText() + " | " + session.coordinator().executionContext().statusText();
         if (session.armedTmuxPanes() > 0) details += " | " + ShellTimeout.describeArmed(session.armedTmuxPanes());
         desktop.statusBar().setStatus(text, timeout.isBlank() ? icon : WorkspaceIcon.WAITING, timeout.isBlank() ? details : timeout);

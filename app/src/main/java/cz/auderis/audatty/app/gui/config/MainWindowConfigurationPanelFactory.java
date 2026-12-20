@@ -456,7 +456,7 @@ public final class MainWindowConfigurationPanelFactory {
     ) {
         SshKeepaliveSettings keepalive = server.profile()
                                                .keepaliveSettings();
-        JCheckBox keepaliveEnabledBox = new JCheckBox("Enable SSH keepalive");
+        JCheckBox keepaliveEnabledBox = new JCheckBox("Use custom SSH keepalive interval");
         keepaliveEnabledBox.setSelected(keepalive.enabled());
         JSpinner keepaliveIntervalSpinner = new JSpinner(new SpinnerNumberModel(keepalive.intervalSeconds(), 1, 86_400, 30));
         var forwardingRules = new ForwardingRulesEditor(server.profile().portForwardingRules());

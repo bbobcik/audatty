@@ -56,8 +56,9 @@ public final class EffectiveConnectionExplainer {
         entries.add(entry("ssh.startupCommand", "Startup command",
                 profile.startupCommand().isBlank() ? "Not configured" : "Stored value, launch leaves it unused",
                 imported == null ? local : DEFAULT));
+        var keepalive = profile.keepaliveSettings();
         entries.add(entry("ssh.keepalive", "SSH keepalive",
-                interval(profile.keepaliveSettings().enabled(), profile.keepaliveSettings().intervalSeconds()), profileSettings));
+                keepalive.enabled() ? "Every " + keepalive.intervalSeconds() + " s" : "Internal default", profileSettings));
         var idle = profile.antiIdleSettings();
         entries.add(entry("ssh.antiIdle", "Shell anti-idle",
                 interval(idle.enabled() && !idle.sequence().isEmpty(), idle.intervalSeconds()), profileSettings));

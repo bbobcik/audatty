@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.config;
 
+import cz.auderis.audatty.ssh.SshKeepalivePolicy;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.JButton;
@@ -22,6 +23,14 @@ final class SshProfilePanel extends JPanel implements Scrollable {
 
         heading("Keepalive", 0);
         add(keepalive, "left, wrap");
+        var fallback = new JLabel("Default is " + SshKeepalivePolicy.DEFAULT_SHELL_INTERVAL.toMinutes() + " minutes");
+        add(fallback, "left, wrap, hidemode 3");
+        Runnable refresh = () -> {
+            fallback.setVisible(!keepalive.isSelected());
+            interval.setEnabled(keepalive.isSelected());
+        };
+        keepalive.addItemListener(_ -> refresh.run());
+        refresh.run();
         var seconds = new JLabel("Interval (seconds)");
         seconds.setLabelFor(interval);
         add(seconds, "split 2, left, gapright 8");

@@ -551,6 +551,43 @@ class TerminalSessionCoordinatorTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+            "CLOSED, IDLE_TIMEOUT, SSH connection timed out while idle. Reconnect to continue.",
+            "CLOSED, REMOTE_DISCONNECT, The SSH server disconnected. Reconnect to continue.",
+            "CLOSED, untrusted, SSH connection ended. Check connectivity and reconnect.",
+            "FAILURE, TRANSPORT_ERROR, The SSH session ended with an error. Check the connection and reconnect. Verify the last command's outcome before repeating it."
+    })
+    void explainsCloseOnceInStatusAndLog(SshShellSessionEventType type, String reason, String expected) throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(TerminalSessionCoordinator.class);
+        var captured = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        var connector = new FakeConnector();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        var messages = new java.util.concurrent.CopyOnWriteArrayList<String>();
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setStatusConsumer(status -> {
+                if (status.connectionState() == SshConnectionState.DISCONNECTED) messages.add(status.statusBarText("Disconnected"));
+                if (status.connectionState() == SshConnectionState.FAILED) messages.add(status.message());
+            });
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            var event = new SshShellSessionEvent(type, null, "unsafe detail",
+                    java.util.Map.of("reason", reason));
+            connector.listener.onEvent(event);
+            connector.listener.onEvent(event);
+            awaitCondition(() -> !messages.isEmpty());
+            SwingUtilities.invokeAndWait(() -> assertThat(messages).singleElement().asString().endsWith(expected));
+            var logged = captured.list.stream().map(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage).toList();
+            assertThat(logged).filteredOn(line -> line.contains(expected)).hasSize(1);
+            assertThat(logged).noneMatch(line -> line.contains("unsafe detail") || line.contains("untrusted"));
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
     @Test
     void earlyReadFailureNeverPublishesConnectedAndDrainsStartupOutput() throws Exception {
         FakeSession session = new FakeSession();
@@ -704,7 +741,7 @@ class TerminalSessionCoordinatorTest {
             for (var parameters : List.of(first, replacement)) {
                 CountDownLatch ended = new CountDownLatch(1);
                 coordinator.setStatusConsumer(status -> {
-                    if ("REMOTE CLOSED".equals(status.message())) {
+                    if (status.connectionState() == SshConnectionState.DISCONNECTED) {
                         ended.countDown();
                     }
                 });
@@ -931,7 +968,7 @@ class TerminalSessionCoordinatorTest {
             coordinator.setDiagnosticConsumer(diagnostics::add);
             coordinator.setStatusConsumer(status -> {
                 states.add(status.connectionState());
-                if ("REMOTE CLOSED".equals(status.message())) {
+                if (status.connectionState() == SshConnectionState.DISCONNECTED) {
                     remoteClosed.countDown();
                 }
             });
@@ -994,7 +1031,7 @@ class TerminalSessionCoordinatorTest {
             coordinator.setStatusConsumer(status -> {
                 if (status.connectionState() == SshConnectionState.CONNECTED) {
                     connectedAgain.countDown();
-                } else if ("REMOTE CLOSED".equals(status.message())) {
+                } else if (status.connectionState() == SshConnectionState.DISCONNECTED) {
                     remoteClosed.countDown();
                 }
             });

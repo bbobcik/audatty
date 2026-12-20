@@ -78,19 +78,25 @@ public record SshShellSessionEvent(SshShellSessionEventType type, byte[] bytes, 
                         "showWarning", Boolean.toString(showWarning)));
     }
 
-    /**
-     * Handles the failure operation.
-     */
-    public static SshShellSessionEvent failure(Throwable failure) {
-        String message = failure.getMessage();
-        if (message == null || message.isBlank()) {
-            message = failure.getClass()
-                             .getSimpleName();
-        } else {
-            message = failure.getClass()
-                             .getSimpleName() + ": " + message;
+    public enum CloseReason { UNKNOWN, REMOTE_DISCONNECT, IDLE_TIMEOUT, TRANSPORT_ERROR }
+
+    public static SshShellSessionEvent ended(CloseReason reason) {
+        var type = reason == CloseReason.TRANSPORT_ERROR
+                ? SshShellSessionEventType.FAILURE : SshShellSessionEventType.CLOSED;
+        return new SshShellSessionEvent(type, null, "", Map.of("reason", reason.name()));
+    }
+
+    public CloseReason closeReason() {
+        String code = attributes.get("reason");
+        for (var reason : CloseReason.values()) {
+            if (reason.name().equals(code)) return reason;
         }
-        return new SshShellSessionEvent(SshShellSessionEventType.FAILURE, new byte[0], message);
+        return CloseReason.UNKNOWN;
+    }
+
+    /** Never propagate arbitrary transport exception text to consumers. */
+    public static SshShellSessionEvent failure(Throwable failure) {
+        return ended(CloseReason.TRANSPORT_ERROR);
     }
 
     /**

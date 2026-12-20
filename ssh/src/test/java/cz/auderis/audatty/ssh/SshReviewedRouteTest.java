@@ -18,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -38,6 +39,28 @@ class SshReviewedRouteTest {
     private static final String ROUTE_LABEL = "<html>route-label-sentinel</html>";
 
     @TempDir Path directory;
+
+    @ParameterizedTest
+    @ValueSource(ints = {17, 86400})
+    void shellAppliesTheSameIntervalToEveryHop(int seconds) throws Exception {
+        var pins = new FileKnownHostsStore(directory.resolve("known_hosts"));
+        try (var destination = new Fixture("destination", pins, null);
+             var first = new Fixture("first", pins, destination)) {
+            var hop = destination.hop();
+            var interval = java.time.Duration.ofSeconds(seconds);
+            var parameters = new SshConnectionParameters(HOST, destination.port(), hop.account(), hop.authentication(),
+                    null, new SshKeepalivePolicy(true, interval))
+                    .withReviewedRoute(new SshReviewedRoute("route", List.of(first.hop()), hop, () -> true));
+            try (var shell = setup(pins).openShell(parameters, false,
+                    ApacheMinaSshConnectionSetup.ShellConnectionEvents.NONE)) {
+                var parent = (ApacheMinaSshTransport) shell.parents().getFirst();
+                for (var session : List.of(parent.session(), shell.session())) {
+                    assertThat(session.getIdleTimeout()).isEqualTo(java.time.Duration.ZERO);
+                    assertThat(session.getSessionHeartbeatInterval()).isEqualTo(interval);
+                }
+            }
+        }
+    }
 
     @ParameterizedTest
     @CsvSource({"0, 1", "1, 2", "2, 3"})

@@ -62,8 +62,8 @@ public record SshReviewedRoute(String name, List<Hop> bastions, Hop destination,
             return normalized + "\0" + port;
         }
 
-        SshConnectionParameters connectionParameters() {
-            return new SshConnectionParameters(host, port, account, authentication);
+        SshConnectionParameters connectionParameters(SshKeepalivePolicy keepalive) {
+            return new SshConnectionParameters(host, port, account, authentication, null, keepalive);
         }
 
         @Override

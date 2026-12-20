@@ -702,21 +702,27 @@ Private key paths and startup command contents are hidden in the explanation.
 - Appears in: Saved server.
 - Code field: `SavedServerProfile.keepaliveSettings`.
 - Inherited: No.
-- Validation: Null becomes disabled settings.
-- Current default: disabled, interval `60`.
-- UI section: Saved server / Terminal.
+- Validation: Null disables the custom override.
+- Current default: 240 minutes with a stored custom interval of `60` seconds.
+- UI section: Saved server / SSH.
 - Notes:
     - SSH keepalive uses SSH protocol heartbeat messages.
+    - Interactive shells send SSH IGNORE every 240 minutes by default, including ad hoc connections and existing profiles with the override off.
+    - Audatty disables MINA's local inactivity cutoff for these transports, including dedicated bastion hops.
+    - A heartbeat cannot prevent a shorter network timeout or restore a lost connection.
     - SSH keepalive is distinct from shell anti-idle and does not send shell input.
 
 ### SSH Keepalive Enabled
+
+Select **Use custom SSH keepalive interval** to override the internal interval.
+Clearing it retains the saved seconds for later use.
 
 - Appears in: Saved server.
 - Code field: `SshKeepaliveSettings.enabled`.
 - Inherited: No.
 - Validation: Boolean.
 - Current default: `false`.
-- UI section: Saved server / Terminal.
+- UI section: Saved server / SSH.
 
 ### SSH Keepalive Interval Seconds
 
@@ -724,8 +730,8 @@ Private key paths and startup command contents are hidden in the explanation.
 - Code field: `SshKeepaliveSettings.intervalSeconds`.
 - Inherited: No.
 - Validation: Non-positive values become `60`.
-- Current default: `60`.
-- UI section: Saved server / Terminal.
+- Current default: `60` when the override is enabled.
+- UI section: Saved server / SSH.
 
 ### Port Forwarding Rules
 

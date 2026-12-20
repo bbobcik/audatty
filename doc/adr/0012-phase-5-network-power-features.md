@@ -71,6 +71,13 @@ Keep them visually and semantically distinct from shell anti-idle.
 The first Phase 5B slice uses Apache MINA SSHD session heartbeat with `IGNORE` requests.
 The keepalive setting is saved-server-only and disabled by default.
 
+#### Amendment 2026-12-20
+
+Interactive shells now use a 240-minute SSH IGNORE interval when the saved override is off or absent.
+The existing boolean selects a custom interval in seconds and requires no migration.
+Disable the independent MINA idle cutoff for each shell transport, including dedicated route hops.
+Keep shell anti-idle and non-shell connection policies independent.
+
 ### Phase 5C: Port Forwarding
 
 **Saved rules and session startup completed.** The rule editor and automatic listener lifecycle are delivered, and Named Tunnels can start and stop supported rules independently.

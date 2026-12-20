@@ -26,6 +26,12 @@ public record TerminalSessionStatus(
         return new TerminalSessionStatus(SshConnectionState.DISCONNECTED, "DISCONNECTED", alternateScreen);
     }
 
+    /** Give recovery guidance priority over keyboard cues when no shell is connected. */
+    public String statusBarText(String normalText) {
+        return connectionState == SshConnectionState.DISCONNECTED && !message.equals(connectionState.name())
+                ? message : normalText;
+    }
+
     /**
      * Handles the display text operation.
      */

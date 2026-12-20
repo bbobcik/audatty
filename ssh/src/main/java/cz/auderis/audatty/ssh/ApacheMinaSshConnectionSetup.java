@@ -9,6 +9,7 @@ import org.apache.sshd.client.channel.ChannelExec;
 import org.apache.sshd.client.channel.ChannelDirectTcpip;
 import org.apache.sshd.client.session.ClientSession;
 import org.apache.sshd.common.channel.StreamingChannel.Streaming;
+import org.apache.sshd.common.session.SessionHeartbeatController.HeartbeatType;
 import org.apache.sshd.common.util.net.SshdSocketAddress;
 import org.apache.sshd.core.CoreModuleProperties;
 import org.apache.sshd.sftp.client.SftpClient;
@@ -209,6 +210,15 @@ public final class ApacheMinaSshConnectionSetup {
             events.connecting();
             SshInterruption.check();
             session = client.connect(direct).verify(CONNECT_TIMEOUT).getSession();
+            if (purpose == SshConnectionPurpose.SHELL) {
+                // MINA's independent ten-minute timer would expire before the default heartbeat.
+                CoreModuleProperties.IDLE_TIMEOUT.set(session, Duration.ZERO);
+                var policy = parameters.keepalivePolicy();
+                var interval = policy.effectiveShellInterval();
+                session.setSessionHeartbeat(HeartbeatType.IGNORE, interval);
+                log.info("SSH shell keepalive intervalSeconds={} source={}", interval.toSeconds(),
+                        policy.enabled() ? "profile" : "default");
+            }
             events.connected(session);
             SshInterruption.check();
             requireApproval(permitted);
@@ -285,7 +295,8 @@ public final class ApacheMinaSshConnectionSetup {
                     }
                 }
                 boolean last = index == targets.size() - 1;
-                var transport = authenticate(last ? destination : hop.target().connectionParameters(), purpose,
+                var parameters = last ? destination : hop.target().connectionParameters(destination.keepalivePolicy());
+                var transport = authenticate(parameters, purpose,
                         last ? events : ShellConnectionEvents.NONE, null, HostTrust.PIN_REQUIRED, null, UNCONDITIONAL, hop, channel);
                 resources.add(transport);
                 verified.add(transport.binding().verifiedPath().getFirst());

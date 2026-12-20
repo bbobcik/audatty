@@ -11,6 +11,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class SshShellSessionEventTest {
+    @ParameterizedTest
+    @CsvSource({"IdleTimeout,false,false,IDLE_TIMEOUT", "NoTimeout,true,false,TRANSPORT_ERROR",
+            "NoTimeout,false,true,TRANSPORT_ERROR", "NoTimeout,false,false,UNKNOWN"})
+    void classifiesOnlyConfirmedEvidence(org.apache.sshd.common.session.helpers.TimeoutIndicator.TimeoutStatus timeout,
+                                         boolean exception, boolean readFailed, SshShellSessionEvent.CloseReason expected) {
+        var evidence = new ApacheMinaSshShellSessionConnector.CloseEvidence();
+        evidence.sessionDisconnect(null, 0, "private", "", true);
+        if (exception) evidence.sessionException(null, new java.io.IOException("private"));
+        assertThat(evidence.reason(timeout, readFailed)).isEqualTo(expected);
+    }
+
     @Test
     void exposesDefensiveBoundedRanges() {
         SshShellSessionEvent event = SshShellSessionEvent.output(new byte[] {1, 2, 3, 4});
@@ -37,16 +48,11 @@ class SshShellSessionEventTest {
         assertThat(event.bytes()).containsExactly(1, 2);
     }
 
-    /**
-     * Coordinates the should include exception type in failure message helper behavior for the surrounding workflow.
-     */
     @Test
-    void shouldIncludeExceptionTypeInFailureMessage() {
-        // When
+    void readFailureDoesNotCarryArbitraryExceptionText() {
         SshShellSessionEvent event = SshShellSessionEvent.failure(new IllegalStateException("bad state"));
-
-        // Then
-        assertThat(event.message()).isEqualTo("IllegalStateException: bad state");
+        assertThat(event.toString()).doesNotContain("bad state");
+        assertThat(event.attributes()).containsEntry("reason", "TRANSPORT_ERROR");
     }
 
     /**

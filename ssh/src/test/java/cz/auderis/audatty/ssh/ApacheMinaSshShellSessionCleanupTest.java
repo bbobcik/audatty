@@ -109,7 +109,7 @@ class ApacheMinaSshShellSessionCleanupTest {
         var session = new ApacheMinaSshShellSessionConnector.ApacheMinaSshShellSession(transport, channel, _ -> {}, List.of(() -> {
             resourceReleasing.countDown();
             await(releaseResource);
-        }));
+        }), new ApacheMinaSshShellSessionConnector.CloseEvidence());
         session.startOutputReader();
         await(readerStarted);
         var first = new CompletableFuture<Void>();

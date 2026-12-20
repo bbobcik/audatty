@@ -883,7 +883,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private void handleEvent(SessionConnectionAttempt attempt, SshShellSessionEvent event) {
         switch (event.type()) {
             case OUTPUT -> attempt.output.accept(event.byteCount(), event::copyRange, attempt.isConnectingThread());
-            case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null), false);
+            case CLOSED -> attempt.finish(() -> finishAttempt(attempt, null, event.closeReason()), false);
             case FAILURE -> attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.interruptedSession()), false);
             case CONNECTION_STEP -> SwingUtilities.invokeLater(() -> recordConnectionStep(attempt, event));
             case STATE -> { /* Handle publication and queue completion own public state. */ }
@@ -891,6 +891,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     }
 
     private void finishAttempt(SessionConnectionAttempt attempt, UserDiagnostic failure) {
+        finishAttempt(attempt, failure, SshShellSessionEvent.CloseReason.UNKNOWN);
+    }
+
+    private void finishAttempt(SessionConnectionAttempt attempt, UserDiagnostic failure, SshShellSessionEvent.CloseReason reason) {
         if (attempt != currentAttempt) {
             return;
         }
@@ -904,7 +908,14 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         stopAntiIdle();
         attempt.stop();
         if (failure == null) {
-            reportStatus(SshConnectionState.DISCONNECTED, "REMOTE CLOSED");
+            String message = switch (reason) {
+                case IDLE_TIMEOUT -> "SSH connection timed out while idle. Reconnect to continue.";
+                case REMOTE_DISCONNECT -> "The SSH server disconnected. Reconnect to continue.";
+                case TRANSPORT_ERROR -> diagnosticMapper.interruptedSession().message();
+                case UNKNOWN -> "SSH connection ended. Check connectivity and reconnect.";
+            };
+            log.info("SSH session closed reason={}. {}", reason, message);
+            reportStatus(SshConnectionState.DISCONNECTED, message);
         } else {
             publishFailure(failure, attempt.automaticResume);
         }

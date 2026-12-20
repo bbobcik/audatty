@@ -78,6 +78,7 @@ class EffectiveConnectionExplainerTest {
         assertThat(entry(explanation, "ssh.auth.method").value()).isEqualTo("public key");
         assertThat(entry(explanation, "ssh.auth.privateKeyFile").origin().targetId()).isEqualTo("parent");
         assertThat(entry(explanation, "ssh.startupCommand").value()).contains("launch leaves it unused");
+        assertThat(entry(explanation, "ssh.keepalive").value()).isEqualTo("Internal default");
         assertThat(explanation.toString()).doesNotContain("hidden-fixture-key-path", "hidden-fixture-startup");
         assertThatThrownBy(explanation.entries()::clear).isInstanceOf(UnsupportedOperationException.class);
     }
