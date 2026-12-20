@@ -16,7 +16,7 @@ import cz.auderis.corusco.swing.dialog.FormDialogShell;
 import cz.auderis.corusco.swing.dialog.FormDialogValidationBinding;
 import lombok.extern.slf4j.Slf4j;
 import java.awt.Color;
-import java.awt.Dimension;
+import cz.auderis.audatty.app.gui.GuiLayouts;
 import java.awt.Font;
 import java.awt.Frame;
 import java.lang.reflect.InvocationTargetException;
@@ -142,9 +142,8 @@ public final class PreferencesDialog {
             ApplicationPresentationPreferencesEditBindings.install(view, session.presentation(), formScope);
             ApplicationMcpPreferencesEditBindings.install(view, session.mcp(), formScope);
 
-            shell.dialog().getContentPane().setPreferredSize(new Dimension(680, 420));
             shell.dialog().setResizable(true);
-            shell.dialog().pack();
+            GuiLayouts.packEditor(shell.dialog(), 700, 460);
             shell.dialog()
                  .setLocationRelativeTo(owner);
 

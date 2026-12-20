@@ -111,6 +111,9 @@ final class ApplicationPreferencesView extends JPanel
         titleFontFamily.setEditable(false);
         titleFontFace.setEditable(false);
         titleFontFace.putClientProperty("JTextField.placeholderText", "Bold");
+        pastePolicy.setLayout(new MigLayout(GuiLayouts.STACKED_CHOICES));
+        mcpAuthorizationMode.setLayout(new MigLayout(GuiLayouts.STACKED_CHOICES));
+        fontRenderingMode.setLayout(new MigLayout(GuiLayouts.STACKED_CHOICES));
         appearance = visualPanel();
         tabs.addPage("Appearance", appearance, true);
         tabs.addPage("Terminal", shellPanel(), true);
@@ -353,7 +356,7 @@ final class ApplicationPreferencesView extends JPanel
 
     private JPanel systemPanel() {
         var panel = sectionPanel();
-        wakePolicy.setLayout(new MigLayout("insets 0, wrap 1", "", "[]0[]0[]"));
+        wakePolicy.setLayout(new MigLayout(GuiLayouts.STACKED_CHOICES));
         addRow(panel, ApplicationSystemPreferencesEditResources.WAKE_POLICY_LABEL, wakePolicy);
         addRow(panel, ApplicationSystemPreferencesEditResources.GESTURE_INTERVAL_MILLIS_LABEL, gestureIntervalMillis);
         if (!SystemSleepCoordinator.isSupported()) {
@@ -406,13 +409,13 @@ final class ApplicationPreferencesView extends JPanel
         addRow(panel, ApplicationMcpPreferencesEditResources.PORT_LABEL, mcpPort);
         addRow(panel, ApplicationMcpPreferencesEditResources.AUTHORIZATION_MODE_LABEL, mcpAuthorizationMode);
         addRow(panel, ApplicationMcpPreferencesEditResources.ACCESS_TOKEN_HTTP_HEADER_LABEL, mcpAccessTokenHttpHeader);
-        panel.add(new JLabel("Changes take effect after restart."), "skip, wrap");
-        panel.add(new JLabel("Manage permanent and temporary tokens in Tools > AI Access > MCP Status."), "skip, wrap");
+        panel.add(new JLabel("Changes take effect after restart."), "span, wrap");
+        panel.add(new JLabel("Manage tokens in Tools > AI Access > MCP Status."), "span, wrap");
         return panel;
     }
 
     private JPanel buttonPanel() {
-        JPanel panel = new JPanel(new MigLayout("insets 8, fillx", "[grow][][pref!][pref!]", "[]"));
+        JPanel panel = new JPanel(new MigLayout(GuiLayouts.ACTION_ROW, "[grow][][pref!][pref!]", "[]"));
         validationSummary.setForeground(new Color(180, 32, 32));
         panel.add(validationSummary, "growx");
         panel.add(new JLabel(), "growx");
@@ -429,8 +432,22 @@ final class ApplicationPreferencesView extends JPanel
 
     private void addRow(JPanel panel, ResourceKey<String> labelKey, JComponent component) {
         var label = new JLabel(resources.require(labelKey));
-        label.setLabelFor(component);
-        panel.add(label);
+        if (component instanceof JCheckBox check) {
+            check.setText(label.getText());
+            panel.add(check, "span, left, wrap");
+            return;
+        }
+        var target = component instanceof JPanel nested ? nested.getComponent(0) : component;
+        label.setLabelFor(target);
+        if (component instanceof JPanel nested && target instanceof JTextField) {
+            for (var child : nested.getComponents()) {
+                if (child instanceof JButton button) {
+                    button.getAccessibleContext().setAccessibleName("Choose " + label.getText());
+                }
+            }
+        }
+        GuiLayouts.followVisibility(component, label);
+        panel.add(label, component instanceof JPanel && target instanceof JRadioButton ? "top, gaptop 3" : "");
         String width = component instanceof JTextField text && text.getColumns() <= 8 ? ", wmax 104" : "";
         panel.add(component, "growx, left, wmin 0" + width + ", wrap");
     }

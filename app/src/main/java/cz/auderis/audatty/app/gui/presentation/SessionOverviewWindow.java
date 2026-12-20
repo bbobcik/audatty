@@ -123,8 +123,8 @@ public final class SessionOverviewWindow extends JDialog {
         displayControls.add(listView);
         displayControls.add(status);
         var buttons = new JPanel(new FlowLayout(FlowLayout.TRAILING, 8, 5));
-        buttons.add(close);
         buttons.add(open);
+        buttons.add(close);
         actions.add(displayControls, BorderLayout.WEST);
         actions.add(buttons, BorderLayout.EAST);
         getRootPane().setDefaultButton(open);

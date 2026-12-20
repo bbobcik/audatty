@@ -130,7 +130,7 @@ public final class ConnectDialog {
         }
 
         private JPanel content(JButton cancel) {
-            var panel = new JPanel(new MigLayout("insets 14 16, fillx, hidemode 3", "[][0,grow,fill]", ""));
+            var panel = new JPanel(cz.auderis.audatty.app.gui.GuiLayouts.compactForm());
             panel.add(heading("Destination"), "span 2, wrap");
             panel.add(label("Host", host, KeyEvent.VK_H));
             panel.add(host, "growx, wmin 0, wrap");
@@ -153,8 +153,8 @@ public final class ConnectDialog {
             keyFields.add(browseCertificate, "wrap");
             panel.add(keyFields, "span 2, growx, wrap");
             panel.add(status, "span 2, growx, wrap");
-            panel.add(cancel, "span 2, split 2, right");
-            panel.add(connect);
+            panel.add(connect, "span 2, split 2, right");
+            panel.add(cancel);
             return panel;
         }
 
