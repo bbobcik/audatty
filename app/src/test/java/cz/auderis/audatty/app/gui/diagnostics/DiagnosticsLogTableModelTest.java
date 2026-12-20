@@ -24,6 +24,19 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class DiagnosticsLogTableModelTest {
 
+    @ParameterizedTest
+    @CsvSource({"All sessions, FAILURE, 2", "Unscoped, FAILURE, 1", "00000000-0000-0000-0000-000000000001, failure, 1",
+            "00000000-0000-0000-0000-000000000002, failure, 0", "All sessions, missing, 0"})
+    void filtersOnlyOnExplicitHealthMetadata(String scope, String text, int count) {
+        var id = new java.util.UUID(0, 1);
+        var scoped = new InternalLogRecord(Instant.EPOCH, "", "", InternalLogLevel.ERROR,
+                "failure", "", false, 0, id);
+        var unscoped = record("failure SSH health session=" + id, InternalLogLevel.INFO, "");
+        var model = new DiagnosticsLogTableModel();
+        model.setSnapshot(snapshot(scoped, unscoped), InternalLogLevel.TRACE, text, scope);
+        assertThat(model.getRowCount()).isEqualTo(count);
+    }
+
     @Test
     void shouldPublishChangedSnapshotsOnceUnderAnActiveSorter() {
         SwingEdt.runAndWait(() -> {

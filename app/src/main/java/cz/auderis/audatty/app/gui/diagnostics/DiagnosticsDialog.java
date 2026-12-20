@@ -75,6 +75,10 @@ public final class DiagnosticsDialog extends JDialog {
     private final JComboBox<InternalLogLevel> recording = new JComboBox<>(new InternalLogLevel[]{
             InternalLogLevel.INFO, InternalLogLevel.DEBUG, InternalLogLevel.TRACE});
     private final javax.swing.Timer recordingRefresh = new javax.swing.Timer(1000, _ -> syncRecording());
+    private final javax.swing.JTextField query = new javax.swing.JTextField(16);
+    private final JComboBox<String> health = new JComboBox<>();
+    private InternalLogBufferSnapshot snapshot;
+    private boolean loading;
     private final JLabel summaryLabel;
     private final Font fixedWidthFont;
 
@@ -90,10 +94,10 @@ public final class DiagnosticsDialog extends JDialog {
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPane());
-        getContentPane().setPreferredSize(new Dimension(1100, 650));
-        pack();
+        cz.auderis.audatty.app.gui.GuiLayouts.packEditor(this, 1100, 650);
         setLocationRelativeTo(owner);
         refresh();
+        javax.swing.SwingUtilities.invokeLater(this::jumpToLatest);
         recordingRefresh.start();
     }
 
@@ -145,19 +149,31 @@ public final class DiagnosticsDialog extends JDialog {
         configureTable();
 
         thresholdSelector.setSelectedItem(InternalLogLevel.TRACE);
-        thresholdSelector.addActionListener(event -> refresh());
+        thresholdSelector.addActionListener(event -> applyFilters());
 
         syncRecording();
         recording.addActionListener(_ -> {
             var level = (InternalLogLevel) recording.getSelectedItem();
             if (level != AudattyLogging.recordingLevel()) AudattyLogging.recordAt(level);
         });
-        JPanel filters = new JPanel(new MigLayout("insets 8, fillx", "[][100!][][100!][grow][]", ""));
-        filters.add(new JLabel("Record (DEBUG/TRACE for 15 min)"));
-        filters.add(recording, "growx");
-        filters.add(new JLabel("Show from"));
-        filters.add(thresholdSelector, "growx");
-        filters.add(summaryLabel, "growx");
+        JPanel filters = new JPanel(new MigLayout("insets 10 14, fillx", "[][grow,fill][][grow,fill][]", ""));
+        filters.add(caption("Recording level", recording));
+        filters.add(recording, "left, wmin 100");
+        filters.add(new JLabel("DEBUG and TRACE expire after 15 minutes"), "span 3, wrap");
+        filters.add(caption("Show from", thresholdSelector));
+        filters.add(thresholdSelector, "left, wmin 100");
+        filters.add(caption("SSH health ID", health));
+        health.setToolTipText("Correlation ID for SSH health events, separate from the runtime session ID");
+        filters.add(health, "growx, wrap");
+        filters.add(caption("Filter text", query));
+        filters.add(query, "growx");
+        filters.add(summaryLabel, "span 2, growx");
+        health.addActionListener(event -> applyFilters());
+        query.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            @Override public void insertUpdate(javax.swing.event.DocumentEvent event) { applyFilters(); }
+            @Override public void removeUpdate(javax.swing.event.DocumentEvent event) { applyFilters(); }
+            @Override public void changedUpdate(javax.swing.event.DocumentEvent event) { applyFilters(); }
+        });
         DiagnosticsDialogActions actions = new DiagnosticsDialogActions(this::refresh, this::showSelectedDetail, this::dispose);
         JButton refreshButton = new JButton(new SwingActionAdapter(
                 DiagnosticsDialogActionsActions.refreshCommand(actions),
@@ -172,6 +188,9 @@ public final class DiagnosticsDialog extends JDialog {
                 COMMAND_RESOURCES));
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        var latest = new JButton("Jump to latest");
+        latest.addActionListener(event -> jumpToLatest());
+        buttons.add(latest);
         buttons.add(detailsButton);
         buttons.add(closeButton);
 
@@ -231,12 +250,56 @@ public final class DiagnosticsDialog extends JDialog {
         bindings.add(TableHeaderTooltipBinding.install(table, tableModel.tableModel(), RESOURCES));
     }
 
+    private static JLabel caption(String text, javax.swing.JComponent field) {
+        JLabel label = new JLabel(text);
+        label.setLabelFor(field);
+        field.getAccessibleContext().setAccessibleName(text);
+        return label;
+    }
+
+    private void jumpToLatest() {
+        if (tableModel.getRowCount() == 0) return;
+        int view = table.convertRowIndexToView(tableModel.getRowCount() - 1);
+        table.setRowSelectionInterval(view, view);
+        table.scrollRectToVisible(table.getCellRect(view, 0, true));
+    }
+
     private void refresh() {
-        InternalLogBufferSnapshot snapshot = buffer.snapshot();
-        InternalLogLevel threshold = (InternalLogLevel) thresholdSelector.getSelectedItem();
-        tableModel.setSnapshot(snapshot, threshold);
+        var visible = table.getVisibleRect();
+        int index = table.getSelectedRow();
+        var selected = index < 0 ? null : tableModel.recordAt(table.convertRowIndexToModel(index));
+        snapshot = buffer.snapshot();
+        String previous = (String) health.getSelectedItem();
+        loading = true;
+        try {
+            health.removeAllItems();
+            health.addItem("All sessions");
+            health.addItem("Unscoped");
+            snapshot.chronologicalMessages().stream().map(InternalLogRecord::healthId)
+                    .filter(java.util.Objects::nonNull).distinct().forEach(id -> health.addItem(id.toString()));
+            if (previous != null) health.setSelectedItem(previous);
+        } finally {
+            loading = false;
+        }
+        applyFilters();
+        if (selected != null) {
+            for (int i = 0; i < tableModel.getRowCount(); i++) {
+                if (selected.equals(tableModel.recordAt(i))) {
+                    int view = table.convertRowIndexToView(i);
+                    table.setRowSelectionInterval(view, view);
+                    break;
+                }
+            }
+        }
+        table.scrollRectToVisible(visible);
+        log.debug("Diagnostics log viewer refreshed visibleRecords={}", tableModel.getRowCount());
+    }
+
+    private void applyFilters() {
+        if (loading || snapshot == null) return;
+        tableModel.setSnapshot(snapshot, (InternalLogLevel) thresholdSelector.getSelectedItem(),
+                query.getText(), (String) health.getSelectedItem());
         summaryLabel.setText(summaryText(snapshot, tableModel.getRowCount()));
-        log.debug("Diagnostics log viewer refreshed threshold={} visibleRecords={}", threshold, tableModel.getRowCount());
     }
 
     /**

@@ -28,6 +28,12 @@ public final class InternalLogAppender extends AppenderBase<ILoggingEvent> {
         String throwableText = event.getThrowableProxy() == null
                 ? ""
                 : LogRedactor.redactThrowable(ThrowableProxyUtil.asString(event.getThrowableProxy()));
+        java.util.UUID healthId = null;
+        if (event.getKeyValuePairs() != null) {
+            for (var pair : event.getKeyValuePairs()) {
+                if ("sshHealthId".equals(pair.key) && pair.value instanceof java.util.UUID uuid) healthId = uuid;
+            }
+        }
         buffer.append(new InternalLogRecord(
                 Instant.ofEpochMilli(event.getTimeStamp()),
                 event.getThreadName(),
@@ -36,6 +42,7 @@ public final class InternalLogAppender extends AppenderBase<ILoggingEvent> {
                 message,
                 throwableText,
                 false,
-                InternalLogRecord.estimate(event.getThreadName(), event.getLoggerName(), message, throwableText)));
+                InternalLogRecord.estimate(event.getThreadName(), event.getLoggerName(), message, throwableText)
+                        + (healthId == null ? 0 : 32), healthId));
     }
 }

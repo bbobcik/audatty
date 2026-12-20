@@ -13,6 +13,24 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class InternalLogBufferTest {
 
+    @Test
+    void appenderKeepsTypedHealthIdAndRedactsMessage() {
+        var buffer = new InternalLogBuffer(2_000, Duration.ofSeconds(2));
+        var appender = new InternalLogAppender(buffer);
+        var event = new ch.qos.logback.classic.spi.LoggingEvent();
+        var id = new java.util.UUID(0, 7);
+        event.setLoggerName("test");
+        event.setLevel(ch.qos.logback.classic.Level.INFO);
+        event.setMessage("password=private-value");
+        event.addKeyValuePair(new org.slf4j.event.KeyValuePair("sshHealthId", id));
+        appender.append(event);
+        assertThat(buffer.snapshot().chronologicalMessages()).singleElement().satisfies(record -> {
+            assertThat(record.healthId()).isEqualTo(id);
+            assertThat(record.retainedCopy().healthId()).isEqualTo(id);
+            assertThat(record.message()).doesNotContain("private-value");
+        });
+    }
+
     /**
      * Coordinates the should discard old debug groups when all message capacity is exceeded helper behavior for the surrounding workflow.
      */

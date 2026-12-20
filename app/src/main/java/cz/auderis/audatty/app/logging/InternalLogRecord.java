@@ -14,7 +14,13 @@ public record InternalLogRecord(
         String message,
         String throwableText,
         boolean retained,
-        long estimatedBytes) {
+        long estimatedBytes,
+        java.util.UUID healthId) {
+
+    public InternalLogRecord(Instant timestamp, String threadName, String loggerName, InternalLogLevel level,
+                             String message, String throwableText, boolean retained, long estimatedBytes) {
+        this(timestamp, threadName, loggerName, level, message, throwableText, retained, estimatedBytes, null);
+    }
 
     public InternalLogRecord {
         timestamp = timestamp == null ? Instant.EPOCH : timestamp;
@@ -55,6 +61,6 @@ public record InternalLogRecord(
                 message,
                 throwableText,
                 true,
-                estimatedBytes);
+                estimatedBytes, healthId);
     }
 }

@@ -12,7 +12,7 @@ final class SessionHealth {
     enum End { LOCAL_DISCONNECT, SYSTEM_SLEEP, SESSION_CLOSED, CONNECT_FAILED, WRITE_FAILED,
         TRANSPORT_ERROR, REMOTE_DISCONNECT, IDLE_TIMEOUT, UNKNOWN }
 
-    private final String id = UUID.randomUUID().toString();
+    private final UUID id = UUID.randomUUID();
     private final LongSupplier nanos;
     private final Logger log;
     private final Timer timer = new Timer(300_000, _ -> sample());
@@ -34,14 +34,14 @@ final class SessionHealth {
         this.started = nanos.getAsLong();
         last = traffic.snapshot();
         live = false;
-        log.info("SSH health session={} attempt={} event=START trigger={} keepaliveSeconds={}",
+        log.atInfo().addKeyValue("sshHealthId", id).log("SSH health session={} attempt={} event=START trigger={} keepaliveSeconds={}",
                 id, number, resume ? "WAKE" : number == 1 ? "INITIAL" : "RECONNECT", keepaliveSeconds);
     }
 
     void connected() {
         connected = nanos.getAsLong();
         live = true;
-        log.info("SSH health session={} attempt={} event=CONNECTED setupMs={}",
+        log.atInfo().addKeyValue("sshHealthId", id).log("SSH health session={} attempt={} event=CONNECTED setupMs={}",
                 id, number, TimeUnit.NANOSECONDS.toMillis(connected - started));
         timer.restart();
     }
@@ -66,7 +66,7 @@ final class SessionHealth {
 
     private void report(String event, End reason, ShellTraffic.Snapshot s) {
         long now = nanos.getAsLong();
-        log.info("SSH health session={} attempt={} event={} reason={} elapsedMs={} connectedMs={} "
+        log.atInfo().addKeyValue("sshHealthId", id).log("SSH health session={} attempt={} event={} reason={} elapsedMs={} connectedMs={} "
                         + "reads={} receivedBytes={} lastRead={} writes={} sentBytes={} lastWrite={}",
                 id, number, event, reason == null ? "ACTIVE" : reason, TimeUnit.NANOSECONDS.toMillis(now - started),
                 live ? TimeUnit.NANOSECONDS.toMillis(now - connected) : 0,

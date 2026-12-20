@@ -49,9 +49,19 @@ final class DiagnosticsLogTableModel {
      * Coordinates the set snapshot helper behavior for the surrounding workflow.
      */
     void setSnapshot(InternalLogBufferSnapshot snapshot, InternalLogLevel threshold) {
+        setSnapshot(snapshot, threshold, "", "All sessions");
+    }
+
+    void setSnapshot(InternalLogBufferSnapshot snapshot, InternalLogLevel threshold, String query, String health) {
+        String text = query.strip().toLowerCase(java.util.Locale.ROOT);
         InternalLogLevel effectiveThreshold = threshold == null ? InternalLogLevel.TRACE : threshold;
         List<DiagnosticsLogRecordRow> filtered = new ArrayList<>();
         for (InternalLogRecord record : snapshot.chronologicalMessages()) {
+            if (!"All sessions".equals(health)
+                    && !health.equals(record.healthId() == null ? "Unscoped" : record.healthId().toString())) continue;
+            if (!text.isEmpty() && !record.message().toLowerCase(java.util.Locale.ROOT).contains(text)
+                    && !record.loggerName().toLowerCase(java.util.Locale.ROOT).contains(text)
+                    && !record.throwableText().toLowerCase(java.util.Locale.ROOT).contains(text)) continue;
             if (record.level()
                       .atLeast(effectiveThreshold)) {
                 filtered.add(row(record));
