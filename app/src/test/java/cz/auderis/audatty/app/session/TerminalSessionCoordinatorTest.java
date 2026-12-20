@@ -152,6 +152,38 @@ class TerminalSessionCoordinatorTest {
     }
 
     @ParameterizedTest
+    @CsvSource({"-,unknown", "0,disabled"})
+    void reportsBothLegacyMismatchAndMissingDeadlineOnce(String timeout, String reason) throws Exception {
+        var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(ShellTimeoutProtection.class);
+        var captured = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+        captured.start();
+        logger.addAppender(captured);
+        var connector = new FakeConnector();
+        var panel = new TerminalPanel(new TerminalScreen(new TerminalSize(80, 25), 100));
+        try (var coordinator = new TerminalSessionCoordinator(panel, connector)) {
+            coordinator.setShellTimeoutSettings(new ShellTimeoutSettings(null, 0, 120,
+                    ShellTimeoutSettings.Hold.WHEN_UNATTENDED, 9999, "default", false, false));
+            coordinator.connect(parameters());
+            awaitConnection(connector, coordinator);
+            SwingUtilities.invokeAndWait(() -> {
+                timeoutReport(panel, "prompt;-;-;bash;1;" + timeout + ";900;default");
+                String message = coordinator.shellTimeoutDiagnostic();
+                assertThat(message).contains(reason, "900", "9999", "Set Up Shell Timeout");
+                assertThat(coordinator.canHoldShell()).isFalse();
+                assertThat(coordinator.shellTimeoutDiagnostic()).isEqualTo(message);
+                assertThat(captured.list).extracting(ch.qos.logback.classic.spi.ILoggingEvent::getFormattedMessage)
+                        .filteredOn(line -> line.contains(message)).hasSize(1);
+                timeoutReport(panel, 2, "prompt;-;-;bash;2;900;hold");
+                assertThat(coordinator.shellTimeoutDiagnostic()).isEmpty();
+                assertThat(coordinator.canHoldShell()).isTrue();
+            });
+        } finally {
+            logger.detachAppender(captured);
+            captured.stop();
+        }
+    }
+
+    @ParameterizedTest
     @CsvSource({"CANCELLED, none", "UNAVAILABLE, none", "REJECTED, none", "UNAVAILABLE, active", "UNAVAILABLE, retired"})
     void disconnectedAttemptPublishesLateCancellationDiagnostic(String cancellationStatus, String replacement) throws Exception {
         var callbacks = new LinkedBlockingQueue<Runnable>();

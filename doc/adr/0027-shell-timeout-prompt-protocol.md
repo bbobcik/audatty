@@ -31,6 +31,10 @@ The timeout tracker anchors a deadline to the first report for a prompt.
 A duplicate report cannot restart a deadline or clear an acknowledgement.
 `-` represents an unknown timeout and `0` represents a disabled timeout.
 A fixed estimate still requires a prompt report.
+An automatic hold needs both a positive deadline and a compatible hold action.
+Report missing deadline and incompatible snippet independently so repairing one does not hide the other.
+A manual direct request suppresses automatic dispatch at that prompt only.
+Only automatic attempts consume the unattended allowance across prompts until keyboard activity.
 
 OSC is advisory.
 A direct hold requires a current hold-capable prompt and either a manual request or the corresponding automatic policy.

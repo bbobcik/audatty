@@ -80,7 +80,9 @@ final class ShellTimeoutConfigurationTab {
         action.setToolTipText("Use default for the built-in hold, or enter the name of a reviewed Bash function.");
         addTimeoutField(panel, "Background warning sound", sound);
         panel.add(detached, "span, wrap");
-        panel.add(new JLabel("Install the current Shell Timeout snippet once. Each hold uses the settings from this profile."),
+        panel.add(new JLabel("Replace legacy Bash snippets using Set Up Shell Timeout. The current snippet uses this profile."),
+                "span, wmin 0, wrap");
+        panel.add(new JLabel("Automatic holds need a positive Bash TMOUT or a fixed estimate. Manual holds need no deadline."),
                 "span, wmin 0, wrap");
 
         Runnable availability = () -> {

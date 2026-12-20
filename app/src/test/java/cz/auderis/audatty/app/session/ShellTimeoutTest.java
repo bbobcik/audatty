@@ -11,6 +11,40 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class ShellTimeoutTest {
     @ParameterizedTest
+    @CsvSource({"false,false", "true,true"})
+    void onlyAutomaticAttemptsConsumeFuturePromptsUntilKeyboardInput(boolean automatic, boolean suppressed) {
+        var state = new ShellTimeout();
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
+                900, "default", false, false);
+        var first = direct(PROMPT, 1);
+        state.receive(first, 0, policy);
+        state.markAttempted(first, automatic);
+        assertThat(state.candidate(295, policy, false)).isNull();
+        state.receive(direct(PROMPT, 2), 300, policy);
+        assertThat(state.candidate(595, policy, false) == null).isEqualTo(suppressed);
+        state.acknowledgeDirect(596, policy);
+        state.receive(direct(PROMPT, 3), 600, policy);
+        assertThat(state.candidate(895, policy, false)).isNotNull();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"-1,unknown", "0,disabled"})
+    void manualHoldRemainsAvailableWithoutAnAutomaticDeadline(int seconds, String reason) {
+        var state = new ShellTimeout();
+        var policy = new ShellTimeoutSettings(null, 0, 120, ShellTimeoutSettings.Hold.WHEN_UNATTENDED,
+                9999, "default", false, false);
+        state.receive(new ShellTimeoutSignal(PROMPT, "-", "-", "bash", 1, seconds, 0, "hold", 2), 0, policy);
+        assertThat(state.manualCandidate(1, policy)).isNotNull();
+        assertThat(state.candidate(1, policy, true)).isNull();
+        assertThat(state.deadlineDiagnostic(policy)).contains(reason, "Fixed estimate");
+        var fixed = new ShellTimeoutSettings(ShellTimeoutSettings.Source.FIXED, 60, 30, policy.hold(),
+                9999, "default", false, false);
+        assertThat(state.deadlineDiagnostic(fixed)).isEmpty();
+        assertThat(state.candidate(55, fixed, false)).isNotNull();
+        assertThat(state.deadlineDiagnostic(ShellTimeoutSettings.defaults())).isEmpty();
+    }
+
+    @ParameterizedTest
     @CsvSource({
             "900, default, Bash reports a 900-second hold",
             "86400, custom, The hold action differs"

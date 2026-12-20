@@ -621,7 +621,11 @@ Private key paths and startup command contents are hidden in the explanation.
 - Appears in **Shell Timeout** for saved servers, groups, and OpenSSH profiles with local overlays.
 - The whole policy inherits from the parent group unless the profile specifies its own policy.
 - **From shell** reads Bash's reported `TMOUT`.
+- If Bash reports an unknown (`-`) or disabled (`0`) timeout, Audatty cannot schedule an automatic hold from that report.
+  The status bar explains the missing deadline when automatic holds are enabled.
+  A compatible prompt can still accept **Hold Shell** manually.
 - **Fixed estimate** uses the configured number of seconds from each reported primary prompt.
+  This estimate does not change the server's timeout.
 - **Warn before expiry** defaults to 120 seconds.
 - The alarm and countdown appear in the session title and Connections row and refresh in five-second steps.
 - The optional sound plays when a warning first appears in a background session.
@@ -636,8 +640,12 @@ Private key paths and startup command contents are hidden in the explanation.
 - The countdown alarm is green while an automatic hold is pending, red after keyboard acknowledgement, and amber when neither state applies.
 - In a tmux session with more than one warning, the alarm color follows the earliest pane deadline.
 - AudaTTY makes one automatic attempt until the foreground terminal accepts keyboard input.
+  A manual direct hold prevents a second automatic attempt at the same prompt and leaves the next prompt eligible unless an earlier automatic attempt is still in effect.
 - **Session → Shell and Input → Hold Shell** explicitly requests a hold at the primary Bash prompt.
 - To upgrade a legacy pinned snippet, review **Set Up Shell Timeout**, replace the old snippet in Bash startup, and reconnect.
+  The legacy snippet requires an exact match for both the hold duration and action.
+  The current snippet receives those parameters from Audatty for each request.
+  Hold duration controls how long Bash waits after a successful hold and is separate from the prompt deadline.
 - When a hold starts, the Bash snippet prints the server's local date and time with its UTC offset.
 - After using **Hold Shell** in the session toolbar, press Enter in the terminal to resume the default hold.
 - A pause icon in Connections marks a confirmed hold, whether it started automatically or manually.

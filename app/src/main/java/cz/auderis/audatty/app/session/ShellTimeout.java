@@ -190,6 +190,15 @@ public final class ShellTimeout {
         return prompt.signal;
     }
 
+    String deadlineDiagnostic(ShellTimeoutSettings policy) {
+        var prompt = directPrompt();
+        if (prompt == null || prompt.left || policy.hold() == ShellTimeoutSettings.Hold.OFF
+                || policy.source() != ShellTimeoutSettings.Source.FROM_SHELL || prompt.signal.seconds() > 0) return "";
+        String state = prompt.signal.seconds() == 0 ? "disabled" : "unknown";
+        return "Automatic hold unavailable. Bash timeout is " + state
+                + ". Check TMOUT or choose Fixed estimate if you know the deadline.";
+    }
+
     String directHoldMismatch(ShellTimeoutSettings policy) {
         var prompt = directPrompt();
         if (prompt == null || prompt.left || matchesAction(prompt.signal, policy)) return "";
@@ -200,7 +209,7 @@ public final class ShellTimeout {
         String duration = signal.holdSeconds() == policy.holdSeconds() ? ""
                 : " Bash reports a " + signal.holdSeconds() + "-second hold and this profile expects "
                         + policy.holdSeconds() + " seconds.";
-        return "Shell Timeout snippet differs from this profile." + duration
+        return "Legacy Shell Timeout snippet differs from this profile." + duration
                 + (signal.action().equals(policy.action()) ? "" : " The hold action differs.")
                 + " Review Set Up Shell Timeout, replace the old block in Bash startup, and reconnect.";
     }
@@ -216,9 +225,11 @@ public final class ShellTimeout {
         return true;
     }
 
-    void markAttempted(ShellTimeoutSignal signal) {
+    void markAttempted(ShellTimeoutSignal signal, boolean automatic) {
         var prompt = prompts.get(Pane.of(signal));
-        if (prompt != null && matches(prompt.signal, signal)) prompt.attempted = true;
+        if (prompt == null || !matches(prompt.signal, signal)) return;
+        prompt.attempted = true;
+        if (!automatic) return;
         if (signal.direct()) automaticConsumed = true;
         else tmuxAutomaticConsumed.add(Pane.of(signal));
     }

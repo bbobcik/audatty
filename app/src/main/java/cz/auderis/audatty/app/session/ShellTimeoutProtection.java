@@ -45,7 +45,8 @@ final class ShellTimeoutProtection {
     private long tmuxAcknowledgementAt;
     private List<Runnable> cancellationContinuations;
     private String diagnostic = "";
-    private String reportedMismatch = "";
+    private String reportedIssue = "";
+    private boolean directFeedback;
 
     ShellTimeoutProtection(SessionConnectionAttempt attempt, TmuxTimeoutControl tmuxTimeout, Desktop desktop) {
         this.attempt = attempt;
@@ -57,6 +58,10 @@ final class ShellTimeoutProtection {
     void onSignal(ShellTimeoutSignal signal) {
         var policy = settings();
         boolean newPrompt = shellTimeout.receive(signal, now(), policy);
+        if (newPrompt && signal.direct() && directFeedback) {
+            diagnostic = "";
+            directFeedback = false;
+        }
         if (newPrompt && signal.direct() && policy.hold() != ShellTimeoutSettings.Hold.OFF) {
             log.debug("Shell timeout prompt sessionId={} prompt={} reportedSeconds={} policySource={} holdMode={} holdMatchesSnippet={}",
                     desktop.sessionId(), signal.prompt(), signal.seconds(), policy.source(), policy.hold(),
@@ -74,12 +79,19 @@ final class ShellTimeoutProtection {
     boolean holding() { return holdRequest != null; }
     long armedPanes() { return shellTimeout.armedPanes(now(), settings()); }
     String diagnostic() {
-        String mismatch = desktop.alternateScreen() ? "" : shellTimeout.directHoldMismatch(settings());
-        if (!mismatch.isBlank() && !mismatch.equals(reportedMismatch)) {
-            reportedMismatch = mismatch;
-            log.warn("Shell timeout reason=HOLD_SETTINGS_MISMATCH sessionId={}. {}", desktop.sessionId(), mismatch);
+        if (desktop.alternateScreen()) return diagnostic;
+        var policy = settings();
+        String mismatch = shellTimeout.directHoldMismatch(policy);
+        String deadline = shellTimeout.deadlineDiagnostic(policy);
+        String issue = (deadline + " " + mismatch).strip();
+        if (!issue.equals(reportedIssue)) {
+            reportedIssue = issue;
+            if (!issue.isEmpty()) {
+                log.warn("Shell timeout reason={} sessionId={}. {}",
+                        mismatch.isEmpty() ? "NO_SHELL_DEADLINE" : "HOLD_SETTINGS_MISMATCH", desktop.sessionId(), issue);
+            }
         }
-        return mismatch.isBlank() ? diagnostic : mismatch;
+        return diagnostic.isEmpty() ? issue : diagnostic;
     }
     boolean cancelling() { return cancellationContinuations != null; }
 
@@ -117,12 +129,13 @@ final class ShellTimeoutProtection {
     }
 
     void automaticHold(boolean displaySleep) {
-        if (!desktop.alternateScreen()) requestHold(shellTimeout.candidate(now(), settings(), displaySleep));
+        if (!desktop.alternateScreen()) requestHold(shellTimeout.candidate(now(), settings(), displaySleep), true);
         else if (!tmuxAcknowledgementPending) requestTmuxHold(shellTimeout.tmuxCandidate(now(), settings(), displaySleep, true), true);
     }
 
     void reportMissedHold(boolean closing) {
         if (desktop.alternateScreen() || !shellTimeout.takeMissedDirectHold(now(), settings(), closing)) return;
+        directFeedback = true;
         diagnostic = closing
                 ? "The session closed near the reported Bash timeout before an automatic hold was requested. Reconnect and check the shell timeout settings."
                 : "The reported Bash timeout elapsed before an automatic hold was requested. Check the shell and reconnect if needed.";
@@ -136,12 +149,12 @@ final class ShellTimeoutProtection {
 
     void hold() {
         if (desktop.alternateScreen()) requestTmuxHold(shellTimeout.tmuxCandidate(now(), settings(), false, false), false);
-        else requestHold(shellTimeout.manualCandidate(now(), settings()));
+        else requestHold(shellTimeout.manualCandidate(now(), settings()), false);
     }
 
-    private void requestHold(ShellTimeoutSignal candidate) {
+    private void requestHold(ShellTimeoutSignal candidate, boolean automatic) {
         if (candidate == null || attempt.handle == null || attempt.terminalSignalled()) return;
-        shellTimeout.markAttempted(candidate);
+        shellTimeout.markAttempted(candidate, automatic);
         var request = beginHold(candidate);
         if (writeHoldKey(request, HOLD_PROBE)) {
             log.info("Shell timeout hold probe queued sessionId={} prompt={}", desktop.sessionId(), candidate.prompt());
@@ -207,6 +220,7 @@ final class ShellTimeoutProtection {
     }
 
     private void endHold(String message) {
+        directFeedback = holdRequest != null && holdRequest.prompt().direct();
         holdRequest = null;
         holdWatchdog.stop();
         desktop.inputBlocked(this, false);
@@ -255,7 +269,7 @@ final class ShellTimeoutProtection {
     private void requestTmuxHold(ShellTimeoutSignal signal, boolean automatic) {
         if (signal == null || attempt.handle == null || attempt.verifiedBinding.isEmpty()
                 || !signal.tmuxServer().matches("tmux-[0-9]{1,10}")) return;
-        if (automatic) shellTimeout.markAttempted(signal);
+        if (automatic) shellTimeout.markAttempted(signal, true);
         var hold = beginHold(signal);
         tmuxControlUsed = true;
         var command = automatic ? SshTmuxTimeout.hold(tmuxPrompt(signal), hold.duration(), hold.action())
@@ -340,6 +354,7 @@ final class ShellTimeoutProtection {
     }
     private static String newTmuxGeneration() { return java.util.UUID.randomUUID().toString().replace("-", ""); }
     private void setTmuxDiagnostic(String message) {
+        directFeedback = false;
         if (!diagnostic.equals(message)) {
             diagnostic = message;
             if (!message.isEmpty()) log.info("Shell timeout companion: {}", message);
