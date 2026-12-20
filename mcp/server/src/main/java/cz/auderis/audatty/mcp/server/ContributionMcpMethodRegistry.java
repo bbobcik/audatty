@@ -102,12 +102,12 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
         if (!McpRequestContext.permitsRead()) {
             throw new IllegalArgumentException("MCP request authority expired or revoked");
         }
-        log.info("MCP resource read requested uri={}", uri);
         ResourceEntry resource = resources.get(uri);
         if (resource == null) {
-            log.warn("MCP resource read rejected unknownUri={}", uri);
-            throw new IllegalArgumentException("Unknown MCP resource URI: " + uri);
+            log.warn("MCP resource read rejected reason=UNKNOWN_RESOURCE. Use resources/list.");
+            throw new IllegalArgumentException("Unknown MCP resource URI. Use resources/list.");
         }
+        log.info("MCP resource read requested uri={}", uri);
         Object result = resource.contribution()
                                 .readResource(uri);
         log.info("MCP resource read completed uri={}", uri);
@@ -130,12 +130,12 @@ public final class ContributionMcpMethodRegistry implements McpMethodRegistry {
     @Override
     public Object callTool(String name, Map<String, Object> arguments) {
         Map<String, Object> safeArguments = arguments == null ? Map.of() : new LinkedHashMap<>(arguments);
-        log.info("MCP tool call requested name={} argumentCount={}", name, safeArguments.size());
         ToolEntry tool = tools.get(name);
         if (tool == null) {
-            log.warn("MCP tool call rejected unknownName={}", name);
-            throw new IllegalArgumentException("Unknown MCP tool name: " + name);
+            log.warn("MCP tool call rejected reason=UNKNOWN_TOOL. Use tools/list.");
+            throw new IllegalArgumentException("Unknown MCP tool name. Use tools/list.");
         }
+        log.info("MCP tool call requested name={} argumentCount={}", name, safeArguments.size());
         if (!McpRequestContext.permitsRead()
                 || !tool.descriptor().annotations().readOnlyHint() && !McpRequestContext.permitsControl()) {
             throw new IllegalArgumentException("MCP operation requires current authenticated authority");

@@ -231,7 +231,7 @@ class DefaultMcpProtocolServiceTest {
     /**
      * Provides fake registry behavior for MCP server code.
      */
-    private static final class FakeRegistry implements McpMethodRegistry {
+    static final class FakeRegistry implements McpMethodRegistry {
 
         /**
          * {@inheritDoc}

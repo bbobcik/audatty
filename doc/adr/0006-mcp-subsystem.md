@@ -167,7 +167,20 @@ It should still be clearly labeled as unsafe in the application preferences UI.
 
 ## Transport And Protocol Shape
 
-The MCP transport is streaming HTTP.
+The MCP transport is Streamable HTTP with JSON responses to POST requests.
+The listener does not offer a persistent event stream or advertise subscriptions.
+In `TOKEN` and `NONE` modes, the listener also supports [2026-07-28 per-request discovery](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http).
+Check the version, method and applicable name or URI headers against the request body before dispatch.
+Discovery, listing and resource reads return private results with a zero cache lifetime because authorization and session state can change between calls.
+Both protocol paths use the same registry, grants and application policy.
+Approval mode rejects stateless discovery with HTTP 400 so dual-version clients can fall back to initialization and obtain a continuation.
+Do not treat client metadata as proof of approval.
+
+An isolated compatibility check with a synthetic tool exercised both token and approval modes.
+Codex CLI 0.179.0-alpha.5.1 negotiated 2025-06-18 and requested tools, resources and resource templates in both modes.
+Claude Code 2.1.322 used 2026-07-28 discovery in token mode and negotiated 2025-11-25 in approval mode.
+Repeat discovery in both modes when updating clients because their negotiation behavior can change.
+
 The endpoint starts and stops with the application lifecycle.
 The endpoint implementation must remain independent from Swing components.
 The endpoint publishes data through application-level service facades and dedicated MCP DTOs.

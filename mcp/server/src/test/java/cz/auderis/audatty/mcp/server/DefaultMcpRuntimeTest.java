@@ -40,6 +40,113 @@ class DefaultMcpRuntimeTest {
     @TempDir
     Path tempDir;
 
+    private static String modernRequest(String method, String fields) {
+        return """
+                {"jsonrpc":"2.0","id":7,"method":"%s","params":{%s"_meta":{
+                  "io.modelcontextprotocol/protocolVersion":"2026-07-28",
+                  "io.modelcontextprotocol/clientCapabilities":{}}}}
+                """.formatted(method, fields);
+    }
+
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "server/discover, supportedVersions", "tools/list, tools", "resources/list, resources",
+            "resources/templates/list, resourceTemplates"
+    })
+    void modernDiscoveryIsAuthorizedAndPrivate(String method, String field) throws Exception {
+        try (var fixture = new TokenFixture(tempDir)) {
+            var request = modernRequest(method, "");
+            var response = fixture.send(request, method);
+            assertThat(response.statusCode()).isEqualTo(200);
+            var result = fixture.mapper.readTree(response.body()).path("result");
+            assertThat(result.has(field)).isTrue();
+            assertThat(result.path("resultType").asText()).isEqualTo("complete");
+            assertThat(result.path("ttlMs").asInt(-1)).isZero();
+            assertThat(result.path("cacheScope").asText()).isEqualTo("private");
+            assertThat(result.path("_meta").path("io.modelcontextprotocol/serverInfo").path("name").asText())
+                    .isEqualTo("Audatty");
+            assertThat(post(fixture.client, fixture.uri, request, "Mcp-Method", method,
+                    "MCP-Protocol-Version", "2026-07-28").statusCode()).isEqualTo(403);
+        }
+    }
+
+    @Test
+    void modernCallValidatesTheEnvelopeBeforeDispatch() throws Exception {
+        try (var fixture = new TokenFixture(tempDir)) {
+            var request = modernRequest("tools/call", "\"name\":\"application.status\",");
+            String name = "application.status";
+            for (var invalid : java.util.List.of(
+                    fixture.send(request, "tools/list", "Mcp-Name", name),
+                    fixture.send(request, "tools/call"),
+                    fixture.send(request, "tools/call", "Mcp-Name", "other"),
+                    fixture.send(request, "tools/call", "Mcp-Name", name, "Mcp-Name", name),
+                    fixture.send(request.replace("2026-07-28", "2025-11-25"), "tools/call", "Mcp-Name", name))) {
+                assertThat(invalid.statusCode()).isEqualTo(400);
+                assertThat(invalid.body()).contains("-32020");
+            }
+            for (var malformed : java.util.List.of(request + "{}", request.replace("\"name\":", "\"name\":\"other\",\"name\":"))) {
+                assertThat(fixture.send(malformed, "tools/call", "Mcp-Name", name).statusCode()).isEqualTo(400);
+            }
+            assertThat(fixture.calls).hasValue(0);
+            var response = fixture.send(request, "tools/call", "Mcp-Name", name);
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.body()).contains("complete", "Audatty");
+            assertThat(fixture.calls).hasValue(1);
+            var encoded = "=?base64?" + java.util.Base64.getEncoder().encodeToString(name.getBytes(java.nio.charset.StandardCharsets.UTF_8)) + "?=";
+            assertThat(fixture.send(request, "tools/call", "Mcp-Name", encoded).body()).contains("complete", "Audatty");
+            var badArgs = modernRequest("tools/call", "\"name\":\"application.status\",\"arguments\":[],");
+            assertThat(fixture.send(badArgs, "tools/call", "Mcp-Name", name).body()).contains("-32602");
+            var unknown = fixture.send(modernRequest("missing", ""), "missing");
+            assertThat(unknown.statusCode()).isEqualTo(404);
+            assertThat(unknown.body()).contains("-32601");
+            var future = post(fixture.client, fixture.uri, modernRequest("server/discover", "").replace("2026-07-28", "2099-01-01"),
+                    "Mcp-Method", "server/discover", "MCP-Protocol-Version", "2099-01-01",
+                    McpSettings.DEFAULT_ACCESS_TOKEN_HTTP_HEADER, TokenFixture.TOKEN);
+            assertThat(future.statusCode()).isEqualTo(400);
+            assertThat(future.body()).contains("-32022", "2026-07-28");
+        }
+    }
+
+    private static final class TokenFixture implements AutoCloseable {
+        static final String TOKEN = "synthetic-ephemeral-token";
+        final ObjectMapper mapper = new ObjectMapper();
+        final AtomicInteger calls = new AtomicInteger();
+        final DefaultMcpRuntime runtime;
+        final HttpClient client = HttpClient.newHttpClient();
+        final URI uri;
+
+        TokenFixture(Path directory) throws Exception {
+            int port;
+            try (var socket = new ServerSocket(0, 1, InetAddress.getByName("127.0.0.1"))) {
+                port = socket.getLocalPort();
+            }
+            uri = URI.create("http://127.0.0.1:" + port + "/mcp");
+            var file = directory.resolve("modern.json");
+            Files.writeString(file, """
+                    {"applicationName":"Fixture","lastPort":22,
+                     "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"TOKEN"}}
+                    """.formatted(port));
+            var service = new DefaultMcpProtocolService(new DefaultMcpProtocolServiceTest.FakeRegistry(), mapper);
+            runtime = runtime(file, request -> {
+                calls.incrementAndGet();
+                return service.handle(request);
+            }, new DefaultMcpHttpAuthorizationService(_ -> DENY), mapper);
+            start(runtime, TOKEN);
+        }
+
+        HttpResponse<String> send(String body, String method, String... extra) throws Exception {
+            var headers = new java.util.ArrayList<>(java.util.List.of(McpSettings.DEFAULT_ACCESS_TOKEN_HTTP_HEADER, TOKEN,
+                    "MCP-Protocol-Version", "2026-07-28", "Mcp-Method", method));
+            headers.addAll(java.util.List.of(extra));
+            return post(client, uri, body, headers.toArray(String[]::new));
+        }
+
+        @Override public void close() {
+            runtime.stop();
+            client.close();
+        }
+    }
+
     @Test
     void reloadsListenerSettingsAfterStopWithoutReloadingLiveRequests() throws Exception {
         int port;
@@ -212,10 +319,11 @@ class DefaultMcpRuntimeTest {
                  "mcpSettings":{"enabled":true,"port":%d,"authorizationMode":"APPROVAL_DIALOG"}}
                 """.formatted(port));
         var approvals = new AtomicInteger();
+        var clock = new DefaultMcpHttpAuthorizationServiceTest.MutableClock();
         var authority = new DefaultMcpHttpAuthorizationService(_ -> {
             approvals.incrementAndGet();
             return allowForRun ? ALLOW_FOR_LISTENER_RUN : ALLOW_ONCE;
-        });
+        }, clock);
         var identities = new CopyOnWriteArrayList<McpClientIdentity>();
         var runtime = runtime(file, request -> {
             identities.add(McpRequestContext.identity());
@@ -227,6 +335,11 @@ class DefaultMcpRuntimeTest {
             URI uri = URI.create("http://127.0.0.1:" + port + "/mcp");
             String initialize = "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\"}";
             String notification = "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}";
+            var probe = post(client, uri, modernRequest("server/discover", ""),
+                    "MCP-Protocol-Version", "2026-07-28", "Mcp-Method", "server/discover");
+            assertThat(probe.statusCode()).isEqualTo(400);
+            assertThat(probe.body()).contains("initialize").doesNotContain("-32022");
+            assertThat(approvals).hasValue(0);
             for (String method : java.util.List.of("GET", "DELETE")) {
                 var response = client.send(HttpRequest.newBuilder(uri)
                         .method(method, HttpRequest.BodyPublishers.noBody()).build(), HttpResponse.BodyHandlers.discarding());
@@ -256,11 +369,24 @@ class DefaultMcpRuntimeTest {
             assertThat(post(client, uri, "not-json").statusCode()).isEqualTo(400);
             int initialPromptCount = allowForRun ? 1 : 2;
             assertThat(approvals).hasValue(initialPromptCount);
-            authority.resetApprovals();
+            if (allowForRun) authority.resetApprovals();
+            else clock.now = clock.now.plus(DefaultMcpHttpAuthorizationService.APPROVAL_LIFETIME);
             assertThat(identities.getFirst().isCurrent()).isFalse();
-            var stale = post(client, uri, notification, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential);
-            assertThat(stale.statusCode()).isEqualTo(404);
-            assertThat(stale.body()).contains("initialize").doesNotContain(credential);
+            var logger = (ch.qos.logback.classic.Logger) org.slf4j.LoggerFactory.getLogger(DefaultMcpRuntime.class);
+            var events = new ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>();
+            events.start();
+            logger.addAppender(events);
+            try {
+                var stale = post(client, uri, notification, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential);
+                assertThat(stale.statusCode()).isEqualTo(404);
+                assertThat(stale.body()).contains("initialize").doesNotContain(credential);
+                assertThat(events.list).extracting(event -> event.getFormattedMessage())
+                        .anySatisfy(message -> assertThat(message).contains("SESSION_NOT_FOUND", "Send initialize"))
+                        .allSatisfy(message -> assertThat(message).doesNotContain(credential));
+            } finally {
+                logger.detachAppender(events);
+                events.stop();
+            }
             assertThat(post(client, uri, initialize, DefaultMcpHttpAuthorizationService.SESSION_HEADER, credential).statusCode()).isEqualTo(404);
             assertThat(approvals).hasValue(initialPromptCount);
             assertThat(post(client, uri, initialize).statusCode()).isEqualTo(200);

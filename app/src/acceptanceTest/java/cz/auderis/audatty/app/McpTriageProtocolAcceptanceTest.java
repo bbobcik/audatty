@@ -14,6 +14,8 @@ import cz.auderis.audatty.mcp.api.McpRuntime;
 import cz.auderis.audatty.mcp.api.McpRuntimeState;
 import cz.auderis.audatty.settings.McpAccessPreset;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.net.InetAddress;
@@ -36,8 +38,12 @@ class McpTriageProtocolAcceptanceTest {
     @TempDir Path directory;
     private final ObjectMapper json = new ObjectMapper();
 
-    @Test
-    void reviewedProfileBlocksEachDirectInputThroughTheHttpRegistry() throws Exception {
+    private boolean modern;
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void reviewedProfileBlocksEachDirectInputThroughTheHttpRegistry(boolean modern) throws Exception {
+        this.modern = modern;
         int port;
         try (var socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             port = socket.getLocalPort();
@@ -69,8 +75,13 @@ class McpTriageProtocolAcceptanceTest {
         try (var http = HttpClient.newHttpClient()) {
             runtime.startWithToken(token);
             assertThat(runtime.status().state()).isEqualTo(McpRuntimeState.RUNNING);
-            assertThat(request(http, port, token, "initialize", Map.of("protocolVersion", "2025-11-25"))
-                    .path("result").path("protocolVersion").asText()).isEqualTo("2025-11-25");
+            if (modern) {
+                assertThat(request(http, port, token, "server/discover", Map.of())
+                        .path("result").path("supportedVersions").toString()).contains("2026-07-28");
+            } else {
+                assertThat(request(http, port, token, "initialize", Map.of("protocolVersion", "2025-11-25"))
+                        .path("result").path("protocolVersion").asText()).isEqualTo("2025-11-25");
+            }
             assertThat(request(http, port, token, "tools/list", Map.of()).toString()).contains("terminal.command.stage", "sftp.activity.list");
             assertThat(call(http, port, token, "sessions.control_grant.request", Map.of()).path("granted").asBoolean()).isTrue();
             assertThat(call(http, port, token, "sftp.activity.list", Map.of()).path("status").asText())
@@ -270,15 +281,25 @@ class McpTriageProtocolAcceptanceTest {
 
     private JsonNode request(HttpClient http, int port, char[] token, String method, Map<String, ?> params)
             throws Exception {
-        var request = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/mcp"))
+        var builder = HttpRequest.newBuilder(URI.create("http://127.0.0.1:" + port + "/mcp"))
                 .timeout(Duration.ofSeconds(10))
                 .header("Content-Type", "application/json")
-                .header("X-Audatty-MCP-Token", new String(token))
-                .POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
+                .header("X-Audatty-MCP-Token", new String(token));
+        if (modern) {
+            builder.header("MCP-Protocol-Version", "2026-07-28").header("Mcp-Method", method);
+            if (method.equals("tools/call")) builder.header("Mcp-Name", params.get("name").toString());
+            var extended = new java.util.HashMap<String, Object>(params);
+            extended.put("_meta", Map.of("io.modelcontextprotocol/protocolVersion", "2026-07-28",
+                    "io.modelcontextprotocol/clientCapabilities", Map.of()));
+            params = extended;
+        }
+        var request = builder.POST(HttpRequest.BodyPublishers.ofString(json.writeValueAsString(
                         Map.of("jsonrpc", "2.0", "id", 1, "method", method, "params", params))))
                 .build();
         var response = http.send(request, HttpResponse.BodyHandlers.ofString());
         assertThat(response.statusCode()).isEqualTo(200);
-        return json.readTree(response.body());
+        var body = json.readTree(response.body());
+        if (modern) assertThat(body.path("result").path("resultType").asText()).isEqualTo("complete");
+        return body;
     }
 }

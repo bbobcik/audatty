@@ -16,7 +16,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.MissingResourceException;
 import java.util.ResourceBundle;
-import java.util.Set;
 
 /**
  * Provides default mcp protocol service behavior for MCP server code.
@@ -24,8 +23,7 @@ import java.util.Set;
 @Slf4j
 public final class DefaultMcpProtocolService implements McpProtocolService {
 
-    static final String PROTOCOL_VERSION = "2025-11-25";
-    static final Set<String> HANDSHAKE_VERSIONS = Set.of(PROTOCOL_VERSION, "2025-06-18");
+    private static final Map<String, Object> CAPABILITIES = Map.of("resources", Map.of(), "tools", Map.of());
     private static final String SERVER_DESCRIPTION = """
             Audatty is a desktop SSH terminal and connection manager with a Model Context Protocol interface.
             The MCP server exposes bounded, policy-aware access to application status, saved connection profiles, active terminal sessions, diagnostics, terminal control workflows, and SSH probes.
@@ -81,10 +79,14 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
             return null;
         }
         try {
-            Object result = resultFor(method, request);
+            if (request.containsKey("params") && !(request.get("params") instanceof Map<?, ?>)) {
+                throw new IllegalArgumentException("Expected a params object.");
+            }
+            boolean modern = McpWireProtocol.modern(request);
+            var result = resultFor(method, request, modern);
             if (result == null) return error(id, -32_601, "Method not found");
             log.debug("MCP request completed method={}", method);
-            return success(id, result);
+            return success(id, modern ? complete(method, result) : result);
         } catch (IllegalArgumentException exception) {
             log.info("MCP request rejected reason=INVALID_PARAMS");
             return error(id, -32_602, exception.getMessage());
@@ -94,9 +96,22 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         }
     }
 
-    private Object resultFor(String method, Map<String, Object> request) {
+    private Map<String, Object> complete(String method, Map<String, Object> result) {
+        var response = new LinkedHashMap<>(result);
+        response.put("resultType", "complete");
+        response.put("_meta", Map.of("io.modelcontextprotocol/serverInfo", SERVER_INFO));
+        if (!method.equals("tools/call") && !method.equals("ping")) {
+            response.put("ttlMs", 0);
+            response.put("cacheScope", "private");
+        }
+        return response;
+    }
+
+    private Map<String, Object> resultFor(String method, Map<String, Object> request, boolean modern) {
         return switch (method) {
-            case "initialize" -> initializeResult(request);
+            case "initialize" -> modern ? null : initializeResult(request);
+            case "server/discover" -> modern ? orderedMap("supportedVersions", McpWireProtocol.SUPPORTED,
+                    "capabilities", CAPABILITIES, "instructions", CLIENT_INSTRUCTIONS) : null;
             case "ping" -> Map.of();
             case "resources/list" -> resourcesListResult();
             case "resources/templates/list" -> Map.of("resourceTemplates", List.of());
@@ -137,17 +152,15 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
         final Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
         final String requestedProtocolVersion = String.valueOf(params.getOrDefault("protocolVersion", ""));
         final String negotiatedVersion;
-        if (HANDSHAKE_VERSIONS.contains(requestedProtocolVersion)) {
+        if (McpWireProtocol.HANDSHAKE.contains(requestedProtocolVersion)) {
             negotiatedVersion = requestedProtocolVersion;
         } else {
             log.debug("MCP initialize using preferred version reason=VERSION_FALLBACK");
-            negotiatedVersion = PROTOCOL_VERSION;
+            negotiatedVersion = McpWireProtocol.PREFERRED;
         }
         return orderedMap(
                 "protocolVersion", negotiatedVersion,
-                "capabilities", orderedMap(
-                        "resources", Map.of(),
-                        "tools", Map.of()),
+                "capabilities", CAPABILITIES,
                 "serverInfo", SERVER_INFO,
                 "instructions", CLIENT_INSTRUCTIONS);
     }
@@ -195,6 +208,9 @@ public final class DefaultMcpProtocolService implements McpProtocolService {
     private Map<String, Object> toolsCallResult(Map<String, Object> request) {
         Map<String, Object> params = (Map<String, Object>) request.getOrDefault("params", Map.of());
         String name = String.valueOf(params.get("name"));
+        if (params.containsKey("arguments") && !(params.get("arguments") instanceof Map<?, ?>)) {
+            throw new IllegalArgumentException("Expected an arguments object.");
+        }
         Map<String, Object> arguments = (Map<String, Object>) params.getOrDefault("arguments", Map.of());
         Object value = registry.callTool(name, arguments);
         return Map.of(

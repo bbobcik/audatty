@@ -352,6 +352,12 @@ For the default bind address and port, native MCP clients connect to `http://127
 The HTTP `Host` must name `127.0.0.1` or `localhost` with the listener port.
 Browser requests with an `Origin` header are unsupported, including browser-based inspectors without a native proxy.
 Only POST requests to the exact `/mcp` path without a query string are accepted.
+Clients can initialize with MCP 2025-06-18 or 2025-11-25.
+Token and unauthenticated modes also support MCP 2026-07-28 per-request discovery.
+Approval dialogs require a client that supports initialization.
+If a client supports only per-request discovery, use token mode and configure the token header in the client.
+Keep the default token header separate from the MCP version, method and name headers.
+After a session expires or is revoked, initialize again without the old session ID.
 Request bodies are limited to 64 KiB, with eight active handlers, sixteen queued exchanges, and a seventy-five-second response deadline.
 Excess connections can be rejected by the HTTP executor; clients must use bounded retries.
 

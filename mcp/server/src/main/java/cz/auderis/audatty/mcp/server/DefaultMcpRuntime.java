@@ -1,6 +1,8 @@
 package cz.auderis.audatty.mcp.server;
 
+import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.google.inject.Inject;
 import com.sun.net.httpserver.HttpExchange;
@@ -222,8 +224,12 @@ public final class DefaultMcpRuntime implements McpRuntime {
             }
             Map<String, Object> request;
             try {
-                request = objectMapper.readValue(body, REQUEST_TYPE);
+                request = objectMapper.readerFor(REQUEST_TYPE)
+                        .with(JsonParser.Feature.STRICT_DUPLICATE_DETECTION)
+                        .with(DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+                        .readValue(body);
             } catch (IOException exception) {
+                log.debug("MCP HTTP request rejected reason=INVALID_JSON status=400");
                 send(exchange, 400, Map.of("error", "Invalid MCP request"));
                 return;
             }
@@ -231,13 +237,20 @@ public final class DefaultMcpRuntime implements McpRuntime {
                 send(exchange, 400, Map.of("error", "Invalid MCP request"));
                 return;
             }
+            var rejection = McpWireProtocol.validate(exchange.getRequestHeaders(), request, settings.authorizationMode());
+            if (rejection != null) {
+                log.debug("MCP HTTP request rejected reason={} status=400", rejection.reason());
+                send(exchange, 400, rejection.response());
+                return;
+            }
             boolean initialize = "initialize".equals(request.get("method")) && request.containsKey("id");
             var identity = authorizationService.authorize(exchange, settings, token, initialize);
             // Only signal reinitialization before dispatch. A completed tool must never be replayed.
             if ((identity == null || !identity.isCurrent()) && settings.authorizationMode() == McpAuthorizationMode.APPROVAL_DIALOG
                     && DefaultMcpHttpAuthorizationService.hasContinuation(exchange)) {
-                log.info("MCP HTTP request rejected reason=SESSION_NOT_FOUND status=404");
-                send(exchange, 404, Map.of("error", "Session unavailable. Send initialize without Mcp-Session-Id."));
+                String recovery = "Session unavailable. Send initialize without Mcp-Session-Id.";
+                log.info("MCP HTTP request rejected reason=SESSION_NOT_FOUND status=404 {}", recovery);
+                send(exchange, 404, Map.of("error", recovery));
                 return;
             }
             if (identity == null || !identity.isCurrent() || System.nanoTime() >= deadline) {
@@ -256,8 +269,9 @@ public final class DefaultMcpRuntime implements McpRuntime {
                 exchange.sendResponseHeaders(202, -1);
                 return;
             }
-            log.debug("MCP HTTP request completed status=200");
-            send(exchange, 200, response);
+            int status = McpWireProtocol.responseStatus(request, response);
+            log.debug("MCP HTTP request completed status={}", status);
+            send(exchange, status, response);
         } catch (IOException | RuntimeException exception) {
             log.warn("MCP HTTP request failed reason={}", exception.getClass().getSimpleName());
             throw exception;

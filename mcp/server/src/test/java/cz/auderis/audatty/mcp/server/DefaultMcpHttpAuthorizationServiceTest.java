@@ -169,7 +169,7 @@ class DefaultMcpHttpAuthorizationServiceTest {
         assertThat(identity.isCurrent()).isFalse();
     }
 
-    private static final class MutableClock extends Clock {
+    static final class MutableClock extends Clock {
         Instant now = Instant.parse("2026-11-14T12:00:00Z");
         public ZoneId getZone() { return ZoneOffset.UTC; }
         public Clock withZone(ZoneId zone) { return Clock.fixed(now, zone); }
