@@ -454,7 +454,7 @@ final class ApplicationPreferencesView extends JPanel
 
     private JPanel buttonPanel() {
         JPanel panel = new JPanel(new MigLayout(GuiLayouts.ACTION_ROW, "[grow][][pref!][pref!]", "[]"));
-        validationSummary.setForeground(new Color(180, 32, 32));
+        validationSummary.setForeground(cz.auderis.audatty.app.gui.GuiPalette.FAILURE.on(validationSummary));
         panel.add(validationSummary, "growx");
         panel.add(new JLabel(), "growx");
         panel.add(saveButton);

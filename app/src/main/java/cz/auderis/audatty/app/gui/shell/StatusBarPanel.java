@@ -48,6 +48,9 @@ public final class StatusBarPanel extends JPanel {
     public void setStatus(String text, WorkspaceIcon icon, String details) {
         statusLabel.setText(text);
         statusLabel.setIcon(icon);
+        var role = icon == WorkspaceIcon.ERROR ? cz.auderis.audatty.app.gui.GuiPalette.FAILURE
+                : cz.auderis.audatty.app.gui.GuiPalette.BODY;
+        statusLabel.setForeground(role.on(this));
         statusLabel.setToolTipText(details);
     }
 

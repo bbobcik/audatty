@@ -19,10 +19,12 @@ class SshProfilePanelTest {
             var panel = new SshProfilePanel(custom, seconds, new ForwardingRulesEditor(List.of()),
                     new JButton(), new JButton());
             var fallback = Arrays.stream(panel.getComponents()).filter(JLabel.class::isInstance)
-                    .map(JLabel.class::cast).filter(label -> "Default is 240 minutes".equals(label.getText()))
+                    .map(JLabel.class::cast).filter(label -> "Every 4 hours (default)".equals(label.getText()))
                     .findFirst().orElseThrow();
             assertThat(fallback.isVisible()).isEqualTo(!enabled);
+            assertThat(seconds.isVisible()).isEqualTo(enabled);
             custom.doClick(0);
+            assertThat(seconds.isVisible()).isEqualTo(!enabled);
             assertThat(seconds.isEnabled()).isEqualTo(!enabled);
             assertThat(fallback.isVisible()).isEqualTo(enabled);
             assertThat(seconds.getValue()).isEqualTo(300);

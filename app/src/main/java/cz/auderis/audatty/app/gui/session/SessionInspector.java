@@ -38,8 +38,11 @@ public final class SessionInspector {
                           Supplier<Optional<SshProtocolDetails>> sshProtocol, Supplier<Optional<UserDiagnostic>> sftpBlocker, Runnable openManual,
                           Consumer<SessionCurrentDirectory> openSuggested, Font font) {
         var dialog = new JDialog(owner, "Session Inspector");
+        dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
         var summary = new JTextArea(8, 60);
         var diagnostics = new JTextArea(12, 60);
+        summary.getAccessibleContext().setAccessibleName("Session identity and shell observations");
+        diagnostics.getAccessibleContext().setAccessibleName("Protocol and session diagnostics");
         Font sized = font.deriveFont(12f);
         for (var area : new JTextArea[] { summary, diagnostics }) {
             area.setEditable(false);
@@ -75,11 +78,18 @@ public final class SessionInspector {
             reviewCommand.setEnabled(blocker.isEmpty() && SftpInitialDirectory.suggested(snapshot, Clock.systemUTC().instant()).isPresent());
             manual.putValue(javax.swing.Action.SHORT_DESCRIPTION, blocker.map(UserDiagnostic::message).orElse("Transfer files for this session."));
         };
-        var buttons = new JPanel(new MigLayout("insets 8", "[][]"));
+        var buttons = new JPanel(new MigLayout(cz.auderis.audatty.app.gui.GuiLayouts.ACTION_ROW, "[][][grow][]"));
         buttons.add(new JButton(review));
         buttons.add(new JButton(manual));
-        dialog.add(new JScrollPane(summary), BorderLayout.NORTH);
-        dialog.add(new JScrollPane(diagnostics), BorderLayout.CENTER);
+        var close = new JButton("Close");
+        close.addActionListener(event -> dialog.dispose());
+        buttons.add(close, "skip");
+        dialog.getRootPane().registerKeyboardAction(event -> dialog.dispose(),
+                javax.swing.KeyStroke.getKeyStroke("ESCAPE"), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        var pages = new javax.swing.JTabbedPane();
+        pages.addTab("Summary", new JScrollPane(summary));
+        pages.addTab("Technical details", new JScrollPane(diagnostics));
+        dialog.add(pages, BorderLayout.CENTER);
         dialog.add(buttons, BorderLayout.SOUTH);
         var timer = new Timer(750, event -> refresh.run());
         dialog.addWindowListener(new WindowAdapter() {
@@ -87,7 +97,7 @@ public final class SessionInspector {
             @Override public void windowClosed(WindowEvent event) { timer.stop(); }
         });
         refresh.run();
-        dialog.pack();
+        cz.auderis.audatty.app.gui.GuiLayouts.packEditor(dialog, 700, 380);
         dialog.setLocationRelativeTo(owner);
         return dialog;
     }
