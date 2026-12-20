@@ -19,6 +19,54 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 
 class TerminalMirrorPanelTest {
+
+    @ParameterizedTest
+    @ValueSource(doubles = {1.25, 1.5, 2.0})
+    void paintsAtNativePixelResolutionWithoutChangingTheSource(double scale) {
+        var grid = new TerminalSize(43, 13);
+        var screen = new TerminalScreen(grid, 20);
+        for (char c : "status 1234 | sample".toCharArray()) screen.put(c);
+        screen.moveCursorTo(42, 12);
+        var prefs = TerminalPanelPreferences.defaults();
+        var mirror = new TerminalMirrorPanel(screen, prefs);
+        int width = (int) (400 * scale);
+        int height = (int) (240 * scale);
+        var scaled = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        var nativeImage = new BufferedImage(width, height, BufferedImage.TYPE_INT_RGB);
+        for (var image : new BufferedImage[]{scaled, nativeImage}) {
+            var graphics = image.createGraphics();
+            try {
+                double factor = image == scaled ? scale : 1;
+                graphics.scale(factor, factor);
+                mirror.setSize((int) (width / factor), (int) (height / factor));
+                mirror.paint(graphics);
+            } finally {
+                graphics.dispose();
+            }
+        }
+        assertThat(screen.size()).isEqualTo(grid);
+        var pixels = scaled.getRGB(0, 0, width, height, null, 0, width);
+        // The translucent cursor is composited onto the background in the final row.
+        assertThat(java.util.Arrays.stream(pixels, width * (height / 2), pixels.length)
+                .anyMatch(rgb -> rgb != prefs.theme().background().getRGB())).isTrue();
+        assertThat(java.util.Arrays.equals(pixels, nativeImage.getRGB(0, 0, width, height, null, 0, width))).isTrue();
+    }
+
+    @ParameterizedTest
+    @CsvSource({"80,24", "132,43", "50,52"})
+    void initialSizeMatchesACompleteGrid(int columns, int rows) {
+        var mirror = new TerminalMirrorPanel(new TerminalScreen(new TerminalSize(columns, rows), 10),
+                TerminalPanelPreferences.defaults());
+        var limit = new java.awt.Dimension(1200, 740);
+        var size = mirror.preferredGridSize(limit);
+        assertThat(size.width).isLessThanOrEqualTo(limit.width);
+        assertThat(size.height).isLessThanOrEqualTo(limit.height);
+        mirror.setSize(size);
+        var metrics = mirror.getFontMetrics(mirror.presentationFont());
+        assertThat(size.width).isEqualTo(columns * metrics.charWidth('W'));
+        assertThat(size.height).isEqualTo(rows * metrics.getHeight());
+    }
+
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void blockCursorPaintsItsCenterOnlyWithKeyboardFocus(boolean focused) {

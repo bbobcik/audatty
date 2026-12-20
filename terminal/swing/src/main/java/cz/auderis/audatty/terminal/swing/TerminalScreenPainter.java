@@ -61,6 +61,12 @@ final class TerminalScreenPainter {
             boolean cursorFocused,
             int scrollOffset
     ) {
+        paint(graphics, screen, preferences, font, width, height, selection, cursorVisible, cursorFocused, scrollOffset, 1);
+    }
+
+    static void paint(Graphics2D graphics, TerminalScreen screen, TerminalPanelPreferences preferences,
+                      Font font, int width, int height, Selection selection, boolean cursorVisible,
+                      boolean cursorFocused, int scrollOffset, double pixelScale) {
         graphics.setColor(preferences.theme()
                                      .background());
         graphics.fillRect(0, 0, width, height);
@@ -71,8 +77,8 @@ final class TerminalScreenPainter {
         int cellWidth = Math.max(1, metrics.charWidth('W'));
         int cellHeight = Math.max(1, metrics.getHeight());
         int baselineOffset = metrics.getAscent();
-        int border = outerBorderSize(preferences);
-        int inset = contentInset(preferences);
+        int border = (int) Math.round(outerBorderSize(preferences) * pixelScale);
+        int inset = (int) Math.round(contentInset(preferences) * pixelScale);
         for (int row = 0; row < screen.size()
                                       .rows(); row++) {
             for (int column = 0; column < screen.size()

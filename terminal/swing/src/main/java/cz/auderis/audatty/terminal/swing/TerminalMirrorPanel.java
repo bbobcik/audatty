@@ -69,15 +69,21 @@ public final class TerminalMirrorPanel extends JComponent {
     protected void paintComponent(Graphics graphics) {
         Graphics2D graphics2d = (Graphics2D) graphics.create();
         try {
-            TerminalScreenPainter.paint(
-                    graphics2d,
-                    source,
-                    preferences,
-                    presentationFont(),
-                    getWidth(),
-                    getHeight(),
-                    null,
-                    cursorVisible);
+            // Work in device pixels so that cell origins remain integral at fractional display scales.
+            var transform = graphics2d.getTransform();
+            double scale = 1;
+            if (transform.getScaleX() > 0 && transform.getScaleX() == transform.getScaleY()
+                    && transform.getShearX() == 0 && transform.getShearY() == 0) {
+                scale = transform.getScaleX();
+                graphics2d.setTransform(java.awt.geom.AffineTransform.getTranslateInstance(
+                        Math.round(transform.getTranslateX()), Math.round(transform.getTranslateY())));
+            }
+            int width = (int) Math.round(getWidth() * scale);
+            int height = (int) Math.round(getHeight() * scale);
+            TerminalScreenPainter.applyFontRendering(graphics2d, preferences.fontRendering());
+            int size = fit(width, height, scale, MAX_FONT_SIZE, graphics2d::getFontMetrics);
+            TerminalScreenPainter.paint(graphics2d, source, preferences, preferences.font().deriveFont((float) size),
+                    width, height, null, cursorVisible, false, 0, scale);
         } finally {
             graphics2d.dispose();
         }
@@ -92,37 +98,42 @@ public final class TerminalMirrorPanel extends JComponent {
      * the current component bounds.
      */
     int presentationFontSize() {
-        int border = TerminalScreenPainter.contentInset(preferences);
-        int availableWidth = Math.max(1, getWidth() - border * 2);
-        int availableHeight = Math.max(1, getHeight() - border * 2);
-        int columns = source.size()
-                            .columns();
-        int rows = source.size()
-                         .rows();
-        int low = MIN_FONT_SIZE;
-        int high = MAX_FONT_SIZE;
-        int best = MIN_FONT_SIZE;
-        while (low <= high) {
-            int candidate = low + (high - low) / 2;
-            if (fits(candidate, columns, rows, availableWidth, availableHeight)) {
-                best = candidate;
-                low = candidate + 1;
-            } else {
-                high = candidate - 1;
-            }
-        }
-        return best;
+        return fit(getWidth(), getHeight(), 1, MAX_FONT_SIZE, this::getFontMetrics);
     }
 
-    /**
-     * Tests whether a candidate font size can display every source cell within
-     * the available pixel area.
-     */
-    private boolean fits(int fontSize, int columns, int rows, int availableWidth, int availableHeight) {
-        Font font = preferences.font().deriveFont((float) fontSize);
-        FontMetrics metrics = getFontMetrics(font);
-        int cellWidth = Math.max(1, metrics.charWidth('W'));
-        int cellHeight = Math.max(1, metrics.getHeight());
-        return columns * cellWidth <= availableWidth && rows * cellHeight <= availableHeight;
+    /** Choose an initial window content size with a larger font and no unused rows or columns. */
+    public Dimension preferredGridSize(Dimension limit) {
+        var config = getGraphicsConfiguration();
+        double scale = config == null ? 1 : config.getDefaultTransform().getScaleX();
+        var probe = new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB).createGraphics();
+        try {
+            TerminalScreenPainter.applyFontRendering(probe, preferences.fontRendering());
+            int target = Math.min(MAX_FONT_SIZE, (int) Math.round(preferences.font().getSize2D() * 1.25 * scale));
+            int size = fit((int) (limit.width * scale), (int) (limit.height * scale), scale, target, probe::getFontMetrics);
+            var metrics = probe.getFontMetrics(preferences.font().deriveFont((float) size));
+            int margins = 2 * (int) Math.round(TerminalScreenPainter.contentInset(preferences) * scale);
+            return new Dimension((int) Math.ceil((metrics.charWidth('W') * source.size().columns() + margins) / scale),
+                    (int) Math.ceil((metrics.getHeight() * source.size().rows() + margins) / scale));
+        } finally {
+            probe.dispose();
+        }
+    }
+
+    private int fit(int width, int height, double scale, int maximum,
+                    java.util.function.Function<Font, FontMetrics> measure) {
+        int margins = 2 * (int) Math.round(TerminalScreenPainter.contentInset(preferences) * scale);
+        var grid = source.size();
+        int maxWidth = (width - margins) / grid.columns();
+        int maxHeight = (height - margins) / grid.rows();
+        int low = MIN_FONT_SIZE, high = maximum, best = MIN_FONT_SIZE;
+        while (low <= high) {
+            int candidate = low + (high - low) / 2;
+            var metrics = measure.apply(preferences.font().deriveFont((float) candidate));
+            if (Math.max(1, metrics.charWidth('W')) <= maxWidth && metrics.getHeight() <= maxHeight) {
+                best = candidate;
+                low = candidate + 1;
+            } else high = candidate - 1;
+        }
+        return best;
     }
 }

@@ -335,6 +335,9 @@ An independent named tunnel has its own connection.
     - These settings control presentation title rendering and whether invisible special keys are shown as transient
       overlays.
     - The presentation window remains a single shared window.
+    - On opening, it sizes itself to the source grid and available display area, aiming for text about 25% larger.
+    - Resizing the mirror fits the full grid without changing the SSH terminal size.
+    - Unused space remains when the window and grid have different proportions.
 
 ### Sensitive Text Vault
 

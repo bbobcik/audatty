@@ -47,6 +47,7 @@ public final class PresentationWindow extends JFrame {
     private static PresentationWindow sharedWindow;
 
     private final JLabel presentationTitleLabel;
+    private final JPanel badge = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 6, 3));
     private final JLabel environment = new JLabel();
     private final OverlayLabel specialKeyOverlay;
     private final JPanel contentPanel;
@@ -61,8 +62,8 @@ public final class PresentationWindow extends JFrame {
     /**
      * Coordinates the presentation window helper behavior for the surrounding workflow.
      */
-    private PresentationWindow() {
-        super("Presentation");
+    private PresentationWindow(java.awt.GraphicsConfiguration display) {
+        super("Presentation", display);
         this.presentationTitleLabel = new JLabel("", SwingConstants.CENTER);
         this.specialKeyOverlay = new OverlayLabel();
         this.contentPanel = new JPanel(new BorderLayout());
@@ -73,8 +74,7 @@ public final class PresentationWindow extends JFrame {
 
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setContentPane(contentPanel);
-        setMinimumSize(new Dimension(800, 520));
-        setSize(new Dimension(960, 640));
+        setMinimumSize(new Dimension(360, 200));
         setLocationByPlatform(true);
         configureTitleLabel();
         installCloseShortcut();
@@ -110,7 +110,7 @@ public final class PresentationWindow extends JFrame {
      */
     private void configureTitleLabel() {
         presentationTitleLabel.setOpaque(true);
-        presentationTitleLabel.setBorder(new EmptyBorder(18, 24, 14, 24));
+        presentationTitleLabel.setBorder(new EmptyBorder(6, 12, 6, 12));
         presentationTitleLabel.setFont(presentationTitleLabel.getFont()
                                                              .deriveFont(Font.BOLD, 28f));
         specialKeyOverlay.setVisible(false);
@@ -166,7 +166,7 @@ public final class PresentationWindow extends JFrame {
                 presentationSettings != null && presentationSettings.showSpecialKeys());
         PresentationWindow window = sharedWindow;
         if (window == null || !window.isDisplayable()) {
-            window = new PresentationWindow();
+            window = new PresentationWindow(source.getGraphicsConfiguration());
             sharedWindow = window;
             log.debug("Created shared presentation window");
         }
@@ -201,7 +201,6 @@ public final class PresentationWindow extends JFrame {
         this.source = source;
         mirror = new TerminalMirrorPanel(source.screen(), preferences);
         var header = new JPanel(new BorderLayout());
-        var badge = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.LEADING, 6, 3));
         badge.add(environment);
         header.add(badge, BorderLayout.WEST);
         header.add(presentationTitleLabel, BorderLayout.CENTER);
@@ -216,9 +215,23 @@ public final class PresentationWindow extends JFrame {
         contentPanel.repaint();
         refreshTimer.start();
         refresh();
+        if (!isShowing()) sizeToGrid();
         setVisible(true);
         toFront();
         log.info("Presentation window visible sessionTitle={}", sessionTitle);
+    }
+
+    private void sizeToGrid() {
+        pack();
+        var config = getGraphicsConfiguration();
+        var bounds = config.getBounds();
+        var insets = getToolkit().getScreenInsets(config);
+        int chromeWidth = getWidth() - mirrorLayer.getWidth();
+        int chromeHeight = getHeight() - mirrorLayer.getHeight();
+        var limit = new Dimension(bounds.width - insets.left - insets.right - chromeWidth,
+                bounds.height - insets.top - insets.bottom - chromeHeight);
+        var grid = mirror.preferredGridSize(limit);
+        setSize(Math.min(limit.width, grid.width) + chromeWidth, Math.min(limit.height, grid.height) + chromeHeight);
     }
 
     public static void updateSourceAppearance(TerminalPanel source, SessionAppearance appearance) {
@@ -235,6 +248,7 @@ public final class PresentationWindow extends JFrame {
 
     private void applyAppearance(SessionAppearance appearance) {
         appearance.applyToBadge(environment);
+        badge.setVisible(environment.isVisible());
         contentPanel.setBorder(appearance.perimeter());
     }
 
