@@ -29,7 +29,7 @@ public record EffectiveConnectionExplanation(
 
     public record Entry(String id, String label, String value, Origin origin) {
         public boolean usesDefaultKeepalive() {
-            return id.equals("ssh.keepalive") && value.equals(EffectiveConnectionExplainer.DEFAULT_KEEPALIVE);
+            return id.equals("ssh.keepalive") && origin.layer() == Layer.DEFAULT;
         }
     }
 

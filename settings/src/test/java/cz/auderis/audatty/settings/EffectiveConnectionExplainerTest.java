@@ -79,6 +79,7 @@ class EffectiveConnectionExplainerTest {
         assertThat(entry(explanation, "ssh.auth.privateKeyFile").origin().targetId()).isEqualTo("parent");
         assertThat(entry(explanation, "ssh.startupCommand").value()).contains("launch leaves it unused");
         assertThat(entry(explanation, "ssh.keepalive").usesDefaultKeepalive()).isTrue();
+        assertThat(entry(explanation, "ssh.keepalive").origin().label()).isEqualTo("Audatty default");
         assertThat(explanation.toString()).doesNotContain("hidden-fixture-key-path", "hidden-fixture-startup");
         assertThatThrownBy(explanation.entries()::clear).isInstanceOf(UnsupportedOperationException.class);
     }
