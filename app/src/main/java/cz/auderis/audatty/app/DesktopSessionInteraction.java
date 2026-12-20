@@ -45,6 +45,7 @@ final class DesktopSessionInteraction {
         InputSequenceDesktop inputSequences();
         SensitiveTextVault vault();
         void focusTerminal(Window owner, ActiveSessionNode session);
+        void updateStatus(ActiveSessionNode session);
         boolean activateSession(ActiveSessionNode session, boolean focus);
         WindowPlacement overviewPlacement();
         Font fixedWidthFont();
@@ -96,7 +97,9 @@ final class DesktopSessionInteraction {
     void refreshKeyboardCue() {
         if (desktop.sessions() == null) return;
         for (var session : desktop.sessions().sessions()) {
-            if (session.view().isShowing()) updateKeyboardCue(session);
+            if (!session.view().isShowing()) continue;
+            if (desktop.sessions().owner() == session) desktop.updateStatus(session);
+            else updateKeyboardCue(session);
         }
     }
 
@@ -213,13 +216,16 @@ final class DesktopSessionInteraction {
         if (failure != null) dialog.sendFailed(failure.guidance());
     }
 
-    void updateKeyboardCue(ActiveSessionNode session) {
+    boolean updateKeyboardCue(ActiveSessionNode session) {
         session.view().setSnippetLocked(session.coordinator().snippetInstallationActive());
         var focus = KeyboardFocusManager.getCurrentKeyboardFocusManager();
         boolean owner = focus.getFocusOwner() == session.terminalPanel()
                 && focus.getFocusedWindow() == SwingUtilities.getWindowAncestor(session.terminalPanel())
                 && MenuSelectionManager.defaultManager().getSelectedPath().length == 0;
-        session.view().setInputState(owner, session.stateLabel(), session.coordinator().captureInputTarget().getAsBoolean());
+        boolean ready = session.coordinator().captureInputTarget().getAsBoolean();
+        session.view().setInputState(owner, session.stateLabel(), ready);
+        return owner && ready && session.terminalPanel().inputMode().keyboardAllowed()
+                && !session.coordinator().snippetInstallationActive();
     }
 
     void showSessionOverview(JFrame frame) {

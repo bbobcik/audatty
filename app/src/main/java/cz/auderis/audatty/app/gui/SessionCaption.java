@@ -9,7 +9,8 @@ public record SessionCaption(String profile, String endpoint) {
     }
 
     public String fit(FontMetrics metrics, int width) {
-        if (endpoint.isBlank() || metrics.stringWidth(full()) <= width) return shorten(full(), metrics, width);
+        if (endpoint.isBlank()) return shorten(profile, metrics, width);
+        if (metrics.stringWidth(full()) <= width) return full();
         String host = endpoint.substring(endpoint.lastIndexOf('@') + 1);
         int room = width - metrics.stringWidth(" · ");
         int hostWidth = Math.min(metrics.stringWidth(host), Math.max(room / 2, room - metrics.stringWidth(profile)));

@@ -30,6 +30,7 @@ public final class SessionTerminalView extends JPanel {
     private static final int HEADER_GAP = 6;
 
     private SessionCaption caption = new SessionCaption("", "");
+    private final javax.swing.JMenuItem inputIdentity = new javax.swing.JMenuItem();
     private final JLabel unavailable = new JLabel();
     private final JButton more = new JButton("…");
     private final JLabel label = new JLabel();
@@ -334,6 +335,7 @@ public final class SessionTerminalView extends JPanel {
         input.getAccessibleContext().setAccessibleDescription(name);
         header.revalidate();
         label.setToolTipText(name);
+        inputIdentity.setText(name);
         label.getAccessibleContext().setAccessibleName(name);
     }
 
@@ -359,18 +361,10 @@ public final class SessionTerminalView extends JPanel {
         configureToolbarButton(input, "Session input mode", "Session input mode");
         input.setMargin(new java.awt.Insets(0, 0, 0, 0));
         var menu = new JPopupMenu();
-        var identity = new javax.swing.JMenuItem();
-        identity.putClientProperty("html.disable", true);
-        identity.setEnabled(false);
-        menu.add(identity);
+        inputIdentity.putClientProperty("html.disable", true);
+        inputIdentity.setEnabled(false);
+        menu.add(inputIdentity);
         menu.addSeparator();
-        menu.addPopupMenuListener(new javax.swing.event.PopupMenuListener() {
-            @Override public void popupMenuWillBecomeVisible(javax.swing.event.PopupMenuEvent event) {
-                identity.setText(caption.full());
-            }
-            @Override public void popupMenuWillBecomeInvisible(javax.swing.event.PopupMenuEvent event) {}
-            @Override public void popupMenuCanceled(javax.swing.event.PopupMenuEvent event) {}
-        });
         var group = new ButtonGroup();
         for (var mode : TerminalInputMode.values()) {
             var item = new JRadioButtonMenuItem(inputAction(mode), mode == inputMode);

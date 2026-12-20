@@ -322,6 +322,7 @@ public final class MainWindowFactory {
             }
         }, namedForwarding, forwardingRegistry, probeExecutor, knownHosts, mcpAccessControl, mcpSessionRegistry, snippetLibrary, log);
         interaction = new DesktopSessionInteraction(new DesktopSessionInteraction.Desktop() {
+            @Override public void updateStatus(ActiveSessionNode session) { controls.updateStatus(session); }
             @Override public JFrame mainFrame() { return mainFrame; }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }

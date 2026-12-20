@@ -151,7 +151,7 @@ final class DesktopSessionControls {
     }
 
     void updateStatus(ActiveSessionNode session) {
-        desktop.interaction().updateKeyboardCue(session);
+        boolean ownsKeyboard = desktop.interaction().updateKeyboardCue(session);
         var state = session.status().connectionState();
         String connection = switch (state) {
             case CONNECTED -> "Connected";
@@ -172,10 +172,10 @@ final class DesktopSessionControls {
         boolean signals = !session.coordinator().semanticStateSource().snapshot().discrepancies().isEmpty();
         String text = connection
                 + (session.status().alternateScreen() ? "  ·  Alternate screen" : "")
-                + (ready ? "  ·  " + keyMode : "")
+                + (ready && ownsKeyboard ? "  ·  " + keyMode : "")
                 + (signals ? "  ·  Inspect session" : "");
-        String timeout = session.shellTimeoutDiagnostic();
-        text = !ready || timeout.isBlank() ? session.status().statusBarText(text) : timeout;
+        String timeout = ready ? session.shellTimeoutDiagnostic() : "";
+        text = timeout.isBlank() ? session.status().statusBarText(text) : timeout;
         String details = session.status().displayText() + " | " + session.coordinator().executionContext().statusText();
         if (session.armedTmuxPanes() > 0) details += " | " + ShellTimeout.describeArmed(session.armedTmuxPanes());
         desktop.statusBar().setStatus(text, timeout.isBlank() ? icon : WorkspaceIcon.WAITING, timeout.isBlank() ? details : timeout);
