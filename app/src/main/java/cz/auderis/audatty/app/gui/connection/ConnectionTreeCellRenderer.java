@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.GuiPalette;
 import cz.auderis.audatty.app.session.ExecutionContext;
 import cz.auderis.audatty.settings.TagDefinition;
 
@@ -20,7 +21,7 @@ import java.util.function.Function;
  */
 public final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     private static final long serialVersionUID = 1L;
-    private static final Color NEUTRAL_ICON = new Color(112, 112, 112);
+    private static final Color NEUTRAL_ICON = GuiPalette.NEUTRAL.ink();
     private final transient Function<DefaultMutableTreeNode, List<TagDefinition>> tags;
     private final transient Function<ServerNode, ExecutionContext.Environment> environment;
     private final transient Function<Object, SessionRow> sessions;
@@ -46,7 +47,7 @@ public final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
         String details = "";
         String accessibleName = getText();
         if (userObject instanceof ApplicationNode) {
-            setIcon(new NodeIcon(new Color(89, 101, 120), NodeIconKind.APPLICATION));
+            setIcon(new NodeIcon(GuiPalette.NEUTRAL.ink(), NodeIconKind.APPLICATION));
         } else if (userObject instanceof GroupNode) {
             setIcon(new NodeIcon(NEUTRAL_ICON, NodeIconKind.GROUP));
         } else if (userObject instanceof ServerNode server) {

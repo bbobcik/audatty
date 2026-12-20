@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.diagnostics;
 
+import cz.auderis.audatty.app.gui.GuiPalette;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
 
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
@@ -296,11 +297,11 @@ public final class DiagnosticsDialog extends JDialog {
 
         private static Color colorFor(InternalLogLevel level) {
             return switch (level) {
-                case TRACE -> new Color(105, 105, 105);
-                case DEBUG -> new Color(38, 96, 133);
-                case INFO -> new Color(24, 114, 57);
-                case WARN -> new Color(156, 92, 0);
-                case ERROR -> new Color(180, 32, 32);
+                case TRACE -> GuiPalette.SECONDARY.ink();
+                case DEBUG -> GuiPalette.SECONDARY.ink();
+                case INFO -> GuiPalette.INFORMATION.ink();
+                case WARN -> GuiPalette.ATTENTION.ink();
+                case ERROR -> GuiPalette.FAILURE.ink();
             };
         }
 
@@ -321,7 +322,7 @@ public final class DiagnosticsDialog extends JDialog {
             Graphics2D g2 = (Graphics2D) graphics.create();
             try {
                 g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-                g2.setColor(new Color(180, 32, 32));
+                g2.setColor(GuiPalette.FAILURE.ink());
                 g2.drawRoundRect(x + 2, y + 1, 7, 9, 2, 2);
                 g2.drawLine(x + 4, y + 4, x + 11, y + 4);
                 g2.drawLine(x + 4, y + 7, x + 11, y + 7);

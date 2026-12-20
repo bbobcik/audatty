@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.shell;
 
+import cz.auderis.audatty.app.gui.GuiPalette;
 import javax.swing.BorderFactory;
 import javax.swing.JLabel;
 import javax.swing.UIManager;
@@ -10,8 +11,8 @@ import java.awt.Font;
 /** The local environment label and application perimeter for a session. */
 public record SessionAppearance(String environmentText, boolean production) {
     private static final int PERIMETER = 2;
-    private static final Color PRODUCTION_BORDER = new Color(200, 66, 57);
-    private static final Color PRODUCTION_BADGE = new Color(148, 42, 36);
+    private static final Color PRODUCTION_BORDER = GuiPalette.PRODUCTION.ink();
+    private static final Color PRODUCTION_BADGE = GuiPalette.PRODUCTION.ink();
 
     public String accessibleEnvironment() {
         return production ? "Production" : environmentText;

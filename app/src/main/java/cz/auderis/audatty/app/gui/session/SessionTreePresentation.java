@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.session;
 
+import cz.auderis.audatty.app.gui.GuiPalette;
 import cz.auderis.audatty.app.gui.connection.ConnectionTreeCellRenderer;
 import cz.auderis.audatty.app.gui.connection.NodeIcon;
 import cz.auderis.audatty.app.gui.connection.NodeIconKind;
@@ -63,17 +64,17 @@ public final class SessionTreePresentation {
     private static Icon icon(ActiveSessionNode session) {
         if (session.isRetiring()) {
             return session.retirementFailed()
-                    ? new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_CLOSE_FAILED)
-                    : new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTING);
+                    ? new NodeIcon(GuiPalette.FAILURE.ink(), NodeIconKind.SESSION_CLOSE_FAILED)
+                    : new NodeIcon(GuiPalette.SECONDARY.ink(), NodeIconKind.SESSION_DISCONNECTING);
         }
         return switch (session.status().connectionState()) {
             case CONNECTED -> session.shellHeld()
-                    ? new NodeIcon(new Color(109, 82, 171), NodeIconKind.SESSION_HELD)
-                    : new NodeIcon(new Color(68, 157, 99), NodeIconKind.SESSION_ACTIVE);
-            case CONNECTING -> new NodeIcon(new Color(176, 126, 36), NodeIconKind.SESSION_CONNECTING);
-            case DISCONNECTING -> new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTING);
-            case DISCONNECTED -> new NodeIcon(new Color(132, 141, 151), NodeIconKind.SESSION_DISCONNECTED);
-            case FAILED -> new NodeIcon(new Color(197, 76, 70), NodeIconKind.SESSION_FAILED);
+                    ? new NodeIcon(GuiPalette.HELD.ink(), NodeIconKind.SESSION_HELD)
+                    : new NodeIcon(GuiPalette.CONNECTED.ink(), NodeIconKind.SESSION_ACTIVE);
+            case CONNECTING -> new NodeIcon(GuiPalette.ATTENTION.ink(), NodeIconKind.SESSION_CONNECTING);
+            case DISCONNECTING -> new NodeIcon(GuiPalette.SECONDARY.ink(), NodeIconKind.SESSION_DISCONNECTING);
+            case DISCONNECTED -> new NodeIcon(GuiPalette.SECONDARY.ink(), NodeIconKind.SESSION_DISCONNECTED);
+            case FAILED -> new NodeIcon(GuiPalette.FAILURE.ink(), NodeIconKind.SESSION_FAILED);
         };
     }
 }

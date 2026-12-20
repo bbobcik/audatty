@@ -15,9 +15,9 @@ class SftpPaneAppearanceTest {
     @CsvSource({
             "'#225588', 1, '#225588'",
             "'#225588', 9, '#225588'",
-            "'#225588', 0, '#C84239'",
-            "'#225588', , '#C84239'",
-            ", 3, '#C84239'"
+            "'#225588', 0, '#9F362F'",
+            "'#225588', , '#9F362F'",
+            ", 3, '#9F362F'"
     })
     void usesOnlyAnEnabledExplicitBorderAndKeepsWidthFixed(String color, Integer width, String expected) {
         var appearance = SftpAppearances.profile(color, width, ExecutionContext.Environment.PRODUCTION);

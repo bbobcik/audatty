@@ -71,7 +71,8 @@ final class SftpFileCellRenderer extends DefaultTableCellRenderer {
                 setText(permissions.mode() == null ? permissions.inaccessible() ? "Restricted" : ""
                         : String.format(Locale.ROOT, "%04o", permissions.mode()));
                 if (permissions.inaccessible()) {
-                    highlight(0xA92730, 0xFFAEA8, "Appears inaccessible to this account");
+                    setForeground(cz.auderis.audatty.app.gui.GuiPalette.FAILURE.on(this));
+                    describe("Appears inaccessible to this account");
                 }
             }
             case null, default -> { }
@@ -82,11 +83,6 @@ final class SftpFileCellRenderer extends DefaultTableCellRenderer {
     private void markFreshness(Freshness freshness) {
         setIcon(freshness);
         describe(freshness.hint);
-    }
-
-    private void highlight(int onLight, int onDark, String hint) {
-        setForeground(new Color(isDark(getBackground()) ? onDark : onLight));
-        describe(hint);
     }
 
     private void describe(String hint) {

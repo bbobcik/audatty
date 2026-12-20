@@ -10,21 +10,21 @@ import java.awt.RenderingHints;
 
 /** Small action icons for the workspace and its menus. Color follows the action or state. */
 public enum WorkspaceIcon implements Icon {
-    CONNECT(0x218051), NEW_CONNECTION(0x218051), FIND(0x3469A5), CONNECTIONS(0x3469A5),
-    OVERVIEW(0x3469A5), FOCUS(0x555F6F), SETTINGS(0x555F6F), FILES(0x927020),
-    ADD_SERVER(0x218051), ADD_GROUP(0x927020), DUPLICATE(0x3469A5), UP(0x555F6F), DOWN(0x555F6F), REMOVE(0xB3342C),
-    RECONNECT(0x218051), DISCONNECT(0xB3342C), EDIT(0x3469A5), KEY(0x927020), INSPECT(0x3469A5), CLOSE(0xB3342C),
-    MOVE_WINDOW(0x3469A5), PLAY(0x218051),
-    ALARM(0x927020), ALARM_ARMED(0x218051), ALARM_ACKNOWLEDGED(0xB3342C),
-    NOTIFICATION(0x555F6F), NOTIFICATION_PENDING(0xA85414), NOTIFICATION_ACKNOWLEDGED(0x687789),
-    KEYBOARD_ACTIVE(0x218051), KEYBOARD_IDLE(0x687789), KEYBOARD_OFF(0x687789),
-    INPUT_KEYBOARD_DISABLED(0xAD6817), INPUT_MOUSE_DISABLED(0xAD6817), INPUT_ALL_DISABLED(0xB3342C), SNIPPET_LOCK(0x927020),
-    READY(0x218051), WAITING(0x927020), ERROR(0xB3342C), INACTIVE(0x687789);
+    CONNECT(GuiPalette.ACTION), NEW_CONNECTION(GuiPalette.ACTION), FIND(GuiPalette.ACTION), CONNECTIONS(GuiPalette.ACTION),
+    OVERVIEW(GuiPalette.ACTION), FOCUS(GuiPalette.SECONDARY), SETTINGS(GuiPalette.SECONDARY), FILES(GuiPalette.SECONDARY),
+    ADD_SERVER(GuiPalette.ACTION), ADD_GROUP(GuiPalette.ACTION), DUPLICATE(GuiPalette.ACTION), UP(GuiPalette.SECONDARY), DOWN(GuiPalette.SECONDARY), REMOVE(GuiPalette.DESTRUCTIVE),
+    RECONNECT(GuiPalette.ACTION), DISCONNECT(GuiPalette.ATTENTION), EDIT(GuiPalette.ACTION), KEY(GuiPalette.SECONDARY), INSPECT(GuiPalette.ACTION), CLOSE(GuiPalette.SECONDARY),
+    MOVE_WINDOW(GuiPalette.ACTION), PLAY(GuiPalette.ACTION),
+    ALARM(GuiPalette.SECONDARY), ALARM_ARMED(GuiPalette.CONNECTED), ALARM_ACKNOWLEDGED(GuiPalette.SECONDARY),
+    NOTIFICATION(GuiPalette.SECONDARY), NOTIFICATION_PENDING(GuiPalette.ATTENTION), NOTIFICATION_ACKNOWLEDGED(GuiPalette.SECONDARY),
+    KEYBOARD_ACTIVE(GuiPalette.CONNECTED), KEYBOARD_IDLE(GuiPalette.SECONDARY), KEYBOARD_OFF(GuiPalette.SECONDARY),
+    INPUT_KEYBOARD_DISABLED(GuiPalette.ATTENTION), INPUT_MOUSE_DISABLED(GuiPalette.ATTENTION), INPUT_ALL_DISABLED(GuiPalette.ATTENTION), SNIPPET_LOCK(GuiPalette.HELD),
+    READY(GuiPalette.CONNECTED), WAITING(GuiPalette.ATTENTION), ERROR(GuiPalette.FAILURE), INACTIVE(GuiPalette.SECONDARY);
 
-    private final Color color;
+    private final GuiPalette role;
 
-    WorkspaceIcon(int rgb) {
-        color = new Color(rgb);
+    WorkspaceIcon(GuiPalette role) {
+        this.role = role;
     }
 
     @Override public int getIconWidth() { return 16; }
@@ -35,7 +35,7 @@ public enum WorkspaceIcon implements Icon {
         var g = (Graphics2D) graphics.create(x, y, getIconWidth(), getIconHeight());
         try {
             g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
-            g.setColor(component == null || component.isEnabled() ? color : new Color(0x9AA2AC));
+            g.setColor(role.on(component));
             g.setStroke(new BasicStroke(1.45f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND));
             switch (this) {
                 case PLAY -> g.fillPolygon(new int[]{5, 12, 5}, new int[]{3, 8, 13}, 3);
@@ -117,7 +117,7 @@ public enum WorkspaceIcon implements Icon {
                     g.drawLine(4, 13, 8, 13);
                     g.setColor(component == null ? Color.WHITE : component.getBackground());
                     g.fillRect(8, 7, 7, 7);
-                    g.setColor(component == null || component.isEnabled() ? color : new Color(0x9AA2AC));
+                    g.setColor(role.on(component));
                     g.drawLine(8, 11, 14, 11);
                     g.drawLine(11, 8, 11, 14);
                 }
@@ -173,8 +173,10 @@ public enum WorkspaceIcon implements Icon {
                 case UP -> g.drawPolyline(new int[]{4, 8, 12}, new int[]{10, 6, 10}, 3);
                 case DOWN -> g.drawPolyline(new int[]{4, 8, 12}, new int[]{6, 10, 6}, 3);
                 case REMOVE -> {
-                    g.drawLine(4, 4, 12, 12);
-                    g.drawLine(4, 12, 12, 4);
+                    g.drawLine(3, 4, 13, 4);
+                    g.drawLine(6, 2, 10, 2);
+                    g.drawRect(5, 5, 6, 8);
+                    g.drawLine(8, 7, 8, 11);
                 }
                 case READY -> g.drawPolyline(new int[]{4, 7, 12}, new int[]{8, 11, 5}, 3);
                 case WAITING -> {
