@@ -1,6 +1,7 @@
 # Audatty visual design implementation plan
 
-**Status** — Proposed for review, based on Windows 0.8.2 at `d05543d4`.
+**Status** — Phases 0–5 implemented and checked on Windows, with remaining checks and per-window exceptions recorded in the [review inventory](visual-review-inventory.md).
+The original comparison uses 0.8.2 at `d05543d4`.
 
 **Goal** — Before typing, an operator can identify the destination and tell whether the shell will accept input.
 When editing a profile, the operator can read every choice, distinguish effective values from overrides and predict what a button will do.

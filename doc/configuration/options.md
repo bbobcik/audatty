@@ -177,6 +177,9 @@ Session toolbar tooltips and the Session menu show the keyboard shortcuts, which
 Tree-editing buttons stay on the toolbar when Connections is hidden and become available again when the tree is visible and the selection supports them.
 Use Audatty > Settings > Workspace to save the normal workspace's panel visibility, tree expansion preference, and OpenSSH alias display.
 Toggling Compact Mode off restores the prior visibility settings and divider position.
+View > Fit 80 Columns narrows the visible Connections panel only as much as the active docked terminal needs.
+The command uses the current font, padding and scrollbar and reports the available columns if the window is too narrow.
+Hiding and showing Connections restores the saved divider position unless you drag the divider to choose a new one.
 Ctrl+Shift+L shows and focuses the connection tree.
 Audatty remembers the normal bounds of the main window and Session Overview in logical display coordinates.
 It restores the main window's maximized state and fits both windows to the usable display area.
@@ -765,6 +768,9 @@ Private key paths and startup command contents are hidden in the explanation.
 - UI section: Saved server / SSH.
 - Notes:
     - SSH keepalive uses SSH protocol heartbeat messages.
+    - The SSH page and Effective settings show the four-hour default when the custom interval is off.
+    - Enabling the override reveals the saved number of seconds.
+    - Disabling the override keeps that number for later use.
     - Interactive shells send SSH IGNORE every 240 minutes by default, including ad hoc connections and existing profiles with the override off.
     - Audatty disables MINA's local inactivity cutoff for these transports, including dedicated bastion hops.
     - A heartbeat cannot prevent a shorter network timeout or restore a lost connection.

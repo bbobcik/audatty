@@ -23,3 +23,15 @@ This package configures application logging and exposes redacted diagnostics for
 ## Verification
 
 From the repository root, run `bash ./gradlew :app:test` on Linux or `./gradlew.bat :app:test` on Windows.
+
+## Reading recent events
+
+Application log opens at the latest buffered record.
+Use Refresh to read a new snapshot while keeping your place, or Jump to latest to select the newest visible record in the current snapshot.
+Recording level controls collection.
+Show from, Filter text and SSH health ID affect the display only.
+Text search uses the buffered message, logger name and stack trace after the existing redaction step.
+The SSH health ID is the correlation UUID shared by health events across connection attempts.
+It is distinct from the runtime session ID.
+Unscoped includes records without explicit health metadata, including other messages about the same connection.
+Select All sessions when tracing events across these boundaries.

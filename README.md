@@ -24,13 +24,15 @@ work.
 - The left-docked connection manager contains groups, saved servers, and active sessions.
 - Use `Connections > Find Saved Connections` or `Ctrl+Shift+P` to search profile names, accounts, hosts, groups, and source labels.
   Use Up or Down to choose a result and Enter to open it.
-  Use `Show Profile` to reveal the result in the tree.
+  Use `View Details…` to inspect a match, `Reveal in Tree` to locate it, or `Open Session` to connect.
   The results distinguish saved Audatty profiles from OpenSSH profiles read at application startup.
   Open the profile's `Effective settings` tab to see where inherited and imported values come from.
 - Browse the tree while a session is displayed, or use `Edit Profile…` to enter its editor.
 - Open a saved profile with Enter, a double-click, or `Open Session`.
 - Use the left workspace strip to hide or restore Connections, open Session Overview, or enter Compact Mode.
   Press `Ctrl+Shift+M` to restore the panels after entering Compact Mode.
+  Use `View > Fit 80 Columns` to make room for a docked terminal at its current font size.
+  When the header is narrow, use the ellipsis for session actions or open the input menu to read the complete destination.
 - Open `Audatty > Settings` for application defaults, or select a profile and choose a category in its editor.
 - Saved servers can be created, edited, duplicated, moved, deleted, and launched.
 - Groups can be created, edited, duplicated, moved, and deleted.
