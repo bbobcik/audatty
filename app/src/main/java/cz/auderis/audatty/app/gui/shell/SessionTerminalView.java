@@ -305,7 +305,7 @@ public final class SessionTerminalView extends JPanel {
         if (environment.isVisible()) {
             environment.setBounds(insets.left, insets.top, Math.max(0, titleStart - insets.left - HEADER_GAP), height);
         }
-        label.setText(caption.fit(label.getFontMetrics(label.getFont()), right - titleStart));
+        if (width > 0) label.setText(caption.fit(label.getFontMetrics(label.getFont()), right - titleStart));
         label.setBounds(titleStart, insets.top, right - titleStart, height);
     }
 

@@ -65,7 +65,7 @@ class SessionHeaderLayoutAcceptanceTest {
             layout(view);
             assertThat(toolbar.isVisible()).as("toolbar with room for the complete short title").isTrue();
             var bounds = SwingUtilities.convertRectangle(toolbar.getParent(), toolbar.getBounds(), view);
-            assertThat(bounds.y + bounds.height).isLessThanOrEqualTo(terminal.getY());
+            assertThat(bounds.y + bounds.height).isLessThanOrEqualTo(SwingUtilities.convertPoint(terminal, 0, 0, view).y);
             assertThat(bounds.x + bounds.width).isLessThanOrEqualTo(view.getWidth() - view.getInsets().right);
             System.out.printf("scale=%s width=%d toolbar=%s terminal=%s%n", scale, threshold, bounds, terminal.getBounds());
             view.setSize(threshold - 1, 240);

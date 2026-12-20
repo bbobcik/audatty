@@ -185,7 +185,7 @@ class ConfigurationDraftAcceptanceTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"Appearance,Font size,0,14", "Terminal,Scrollback lines,-1,0", "Appearance,Border size,-5,2", "Appearance,Tint strength,101,25"})
+    @CsvSource({"Appearance,Font size,0,14", "Terminal,Scrollback lines,999,1000", "Appearance,Border size,-5,2", "Appearance,Tint strength,101,25"})
     void shouldMarkInvalidConfigurationNumbersBeforeSaving(String page, String label, String invalid, String valid) throws Exception {
         try (var app = fixture()) {
             app.select(edt(() -> app.profile("gateway")));
