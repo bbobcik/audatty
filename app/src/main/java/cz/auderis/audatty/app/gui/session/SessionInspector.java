@@ -118,11 +118,25 @@ public final class SessionInspector {
         return text.replace("\r", "\\r").replace("\n", "\\n");
     }
 
-    private static void replaceIfChanged(JTextArea area, String text, Font font) {
+    static void replaceIfChanged(JTextArea area, String text, Font font) {
         if (!text.equals(area.getText())) {
+            var viewport = area.getParent() instanceof javax.swing.JViewport parent ? parent : null;
+            var position = viewport == null ? null : viewport.getViewPosition();
+            int mark = area.getCaret().getMark();
+            int dot = area.getCaretPosition();
             area.setFont(FixedWidthFonts.forText(font, text));
             area.setText(text);
-            area.setCaretPosition(0);
+            area.setCaretPosition(Math.min(mark, text.length()));
+            area.moveCaretPosition(Math.min(dot, text.length()));
+            // The caret queues its own scroll after a document replacement.
+            if (viewport != null) javax.swing.SwingUtilities.invokeLater(() -> {
+                if (viewport.getView() != area) return;
+                var extent = viewport.getExtentSize();
+                var size = area.getPreferredSize();
+                position.x = Math.min(position.x, Math.max(0, size.width - extent.width));
+                position.y = Math.min(position.y, Math.max(0, size.height - extent.height));
+                viewport.setViewPosition(position);
+            });
         }
     }
 }
