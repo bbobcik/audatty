@@ -844,6 +844,11 @@ public final class TerminalPanel extends JComponent {
     void setScrollOffset(int offset) { viewport.setScrollOffset(offset); }
     long viewTopLine() { return viewport.viewTopLine(); }
     private int scrollBarWidth() { return viewport.scrollBarWidth(); }
+    /** Width in component coordinates, including current padding, frame and scrollbar. */
+    public int widthForColumns(int columns) {
+        return Math.max(1, getFontMetrics(getFont()).charWidth('W')) * columns + 2 * contentInset() + scrollBarWidth();
+    }
+
     int contentAreaWidth() { return viewport.contentAreaWidth(); }
 
     /**

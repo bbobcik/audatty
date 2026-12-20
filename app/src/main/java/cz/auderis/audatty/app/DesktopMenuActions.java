@@ -163,6 +163,7 @@ final class DesktopMenuActions {
     private Action sessionToolbarVisibilityAction;
     private Action serverSnippetsAction;
     private Action holdShellAction;
+    private Action fitColumnsAction;
     private Action compactModeAction;
     private Action terminalFullScreenAction;
     private Action settingsAction;
@@ -205,6 +206,18 @@ final class DesktopMenuActions {
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), !desktop.shellPanel().chromeVisibility().detailedStatus(), prior.sessionToolbar())));
         sessionToolbarVisibilityAction = workspaceToggle("Session Toolbar", () -> desktop.chrome().change(prior ->
                 new UiLayoutSettings.ChromeVisibility(prior.manager(), prior.detailedStatus(), !desktop.shellPanel().chromeVisibility().sessionToolbar())));
+        fitColumnsAction = workspaceAction("Fit 80 Columns", () -> desktop.sessions().committedSession().ifPresent(session -> {
+            var terminal = session.terminalPanel();
+            if (!terminal.isShowing() || javax.swing.SwingUtilities.getWindowAncestor(terminal) != frame) return;
+            desktop.shellPanel().fitTerminal(terminal.widthForColumns(80) - terminal.getWidth());
+            frame.validate();
+            int available = terminal.estimateTerminalSize().columns();
+            if (available < 80) {
+                cz.auderis.audatty.app.gui.dialog.ResizableOptionPane.showMessageDialog(frame,
+                        "The terminal fits " + available + " columns at this font size. Widen the window or use Terminal Full Screen.",
+                        "Fit 80 Columns", javax.swing.JOptionPane.INFORMATION_MESSAGE);
+            }
+        }));
         compactModeAction = workspaceToggle("Compact Mode", () -> desktop.chrome().toggleCompact());
         terminalFullScreenAction = workspaceAction("Terminal Full Screen",
                 () -> desktop.interaction().toggleTerminalFullScreen(frame, desktop.selectedSession().orElse(null)));
@@ -296,7 +309,7 @@ final class DesktopMenuActions {
                 serverSnippetsAction,
                 holdShellAction,
                 new MainMenuFactory.WorkspaceActions(overviewAction, managerVisibilityAction,
-                        detailedStatusVisibilityAction, compactModeAction, manageWorkspaceAction,
+                        detailedStatusVisibilityAction, compactModeAction, fitColumnsAction, manageWorkspaceAction,
                         saveWorkspaceAsAction, sessionToolbarVisibilityAction, terminalFullScreenAction, resetPositions),
                 new MainMenuFactory.SessionActions(sessionAttentionAction, sessionSettingsAction,
                         action("Tunnel Overview…", () -> desktop.showTunnelOverview(frame))));
@@ -453,6 +466,9 @@ final class DesktopMenuActions {
         refreshAttentionActions();
         desktop.sessions().sessions().stream().filter(session -> session.view().isShowing()).forEach(session -> session.view().refreshTools());
         if (terminalFullScreenAction != null) {
+            fitColumnsAction.setEnabled(desktop.sessions().committedSession().map(session ->
+                    session.terminalPanel().isShowing() && javax.swing.SwingUtilities.getWindowAncestor(session.terminalPanel()) == desktop.mainFrame())
+                    .orElse(false));
             terminalFullScreenAction.setEnabled(desktop.interaction().canToggleTerminalFullScreen(desktop.mainFrame(), desktop.selectedSession().orElse(null)));
         }
         if (connectAction == null || !desktop.acceptsSessions()) {

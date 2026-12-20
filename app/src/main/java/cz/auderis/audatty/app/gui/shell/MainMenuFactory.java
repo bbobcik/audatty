@@ -19,7 +19,7 @@ import java.awt.event.KeyEvent;
 public final class MainMenuFactory {
 
     public record WorkspaceActions(Action overview, Action connections, Action statusBar,
-                                   Action compact, Action manageProfiles, Action saveAs, Action sessionToolbar,
+                                   Action compact, Action fitColumns, Action manageProfiles, Action saveAs, Action sessionToolbar,
                                    Action terminalFullScreen, Action resetPositions) { }
     public record SessionActions(Action notifyMe, Action settings, Action tunnelOverview) { }
 
@@ -109,6 +109,7 @@ public final class MainMenuFactory {
         addItems(view, workspace.overview());
         if (workspace.terminalFullScreen() != null) view.add(new JMenuItem(workspace.terminalFullScreen()));
         view.add(new JCheckBoxMenuItem(workspace.compact()));
+        view.add(new JMenuItem(workspace.fitColumns()));
         var panels = menu("Panels", focusConnectionTreeAction);
         for (Action action : List.of(workspace.connections(), workspace.statusBar(), workspace.sessionToolbar())) {
             panels.add(new JCheckBoxMenuItem(action));

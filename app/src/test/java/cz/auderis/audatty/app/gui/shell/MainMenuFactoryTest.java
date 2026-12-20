@@ -70,7 +70,7 @@ class MainMenuFactoryTest {
                 action("Target Server Snippets"),
                 action("Hold Shell"),
                 new MainMenuFactory.WorkspaceActions(action("Session Overview"), action("Connections panel"),
-                        action("Status bar"), action("Compact Mode"),
+                        action("Status bar"), action("Compact Mode"), action("Fit 80 Columns"),
                         action("Manage Workspace Profiles"), action("Save Workspace As"), action("Session Toolbar"), null,
                         action("Reset Window Positions")),
                 new MainMenuFactory.SessionActions(action("Notify me"), action("Session Settings"), action("Tunnel Overview")));

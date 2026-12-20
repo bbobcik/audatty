@@ -20,6 +20,7 @@ public final class MainWindowShellPanel extends JPanel {
     private final WorkspaceToolStrip controls;
     private final int dividerSize;
     private int expandedDivider;
+    private int fittedDivider = -1;
     private transient UiLayoutSettings.ChromeVisibility visibility;
 
     public MainWindowShellPanel(
@@ -59,10 +60,19 @@ public final class MainWindowShellPanel extends JPanel {
     }
 
     public int expandedDividerLocation() {
+        if (fittedDivider >= 0 && splitPane.getDividerLocation() == fittedDivider) return expandedDivider;
         return visibility.manager() && splitPane.getDividerLocation() > 0 ? splitPane.getDividerLocation() : expandedDivider;
     }
 
+    public void fitTerminal(int missingWidth) {
+        if (!visibility.manager() || missingWidth <= 0) return;
+        expandedDivider = expandedDividerLocation();
+        fittedDivider = Math.max(0, splitPane.getDividerLocation() - missingWidth);
+        splitPane.setDividerLocation(fittedDivider);
+    }
+
     public void setExpandedDividerLocation(int pixels) {
+        fittedDivider = -1;
         expandedDivider = pixels;
         if (visibility.manager()) splitPane.setDividerLocation(pixels);
     }
@@ -77,6 +87,7 @@ public final class MainWindowShellPanel extends JPanel {
         visibility = next;
         statusBar.setDetailsVisible(next.detailedStatus());
         if (managerChanged) {
+            fittedDivider = -1;
             splitPane.setLeftComponent(next.manager() ? managerPanel : null);
             splitPane.setDividerSize(next.manager() ? dividerSize : 0);
             splitPane.setDividerLocation(next.manager() ? expandedDivider : 0);
