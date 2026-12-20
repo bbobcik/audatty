@@ -127,18 +127,11 @@ final class ApplicationPreferencesView extends JPanel
     }
 
     void addSequenceEditor(ConfigurationEditorPanel.SequenceEditor catalog) {
-        tabs.addPage("Input Sequences", editorPage(catalog.view()), false);
+        tabs.addPage("Input Sequences", catalog.view(), false);
     }
 
     void addSnippetVariables(javax.swing.JComponent variables) {
-        tabs.addPage("Snippet Variables", editorPage(variables), false);
-    }
-
-    private static JPanel editorPage(java.awt.Component editor) {
-        var page = new JPanel(new BorderLayout());
-        page.setBorder(javax.swing.BorderFactory.createEmptyBorder(16, 18, 16, 18));
-        page.add(editor);
-        return page;
+        tabs.addPage("Snippet Variables", variables, false);
     }
 
     void addDisplayAppearance(DisplayAppearanceButton button) {

@@ -5,7 +5,6 @@ import cz.auderis.audatty.settings.EffectiveConnectionExplanation.Entry;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.Ownership;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.SourceState;
 
-import javax.swing.BorderFactory;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -35,7 +34,6 @@ public final class EffectiveSettingsPanel extends JPanel {
     public EffectiveSettingsPanel(Supplier<EffectiveConnectionExplanation> source) {
         super(new BorderLayout(0, 8));
         this.source = source;
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
         var table = new SettingsTable(rows);
         table.setToolTipText("");
         table.getAccessibleContext().setAccessibleName("Effective settings");

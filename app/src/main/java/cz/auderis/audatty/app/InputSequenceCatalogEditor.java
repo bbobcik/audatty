@@ -71,7 +71,7 @@ public final class InputSequenceCatalogEditor extends JPanel implements Configur
     private boolean saving;
 
     InputSequenceCatalogEditor(String scope, Access access, SensitiveTextVault vault) {
-        super(new MigLayout("insets 8 12, fill, hidemode 3", "[110:155:210, grow 25,fill][0,grow 75,fill]",
+        super(new MigLayout("insets 0, fill, hidemode 3, gap 12 8", "[110:155:210, grow 25,fill][0,grow 75,fill]",
                 "[][0,grow,fill][]"));
         this.access = access;
         this.vault = vault;
@@ -92,6 +92,7 @@ public final class InputSequenceCatalogEditor extends JPanel implements Configur
         title.putClientProperty("html.disable", true);
         add(title, "span, wrap");
         add(new JScrollPane(list), "grow");
+        form.setOpaque(false);
         add(form, "grow, wrap");
         addField(form, new JLabel("Name"), name, "growx, wrap");
         addField(form, new JLabel("Type"), kind, "growx, wrap");
@@ -101,6 +102,7 @@ public final class InputSequenceCatalogEditor extends JPanel implements Configur
         form.add(valueStatus, "skip, top, wrap");
         var actions = new JPanel(new MigLayout("insets 0, fillx, hidemode 3, wrap 3", "[][][grow, left]"));
         for (var button : List.of(add, edit, setValue, remove, lock, save, cancel)) actions.add(button);
+        actions.setOpaque(false);
         add(actions, "span, growx");
 
         list.addListSelectionListener(event -> { if (mode == Mode.VIEW && !event.getValueIsAdjusting()) showSelected(); });

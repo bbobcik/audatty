@@ -40,6 +40,7 @@ public final class SnippetVariablesPanel extends JPanel {
         table.setFillsViewportHeight(true);
         add(new JScrollPane(table), BorderLayout.CENTER);
         var header = new JPanel(new BorderLayout(8, 0));
+        header.setOpaque(false);
         header.add(new JLabel(heading), BorderLayout.CENTER);
         var refresh = (Runnable) () -> {
             model.setRowCount(0);

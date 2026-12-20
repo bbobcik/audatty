@@ -72,7 +72,7 @@ final class TerminalVisualConfigurationTab {
                     () -> context.apply(controls.read().get().applyTo(current.get())));
             JComponent[] fields = controls.fields();
             if (button != null) {
-                controls.panel().add(button, "span, left, wrap");
+                controls.scope().add(button, java.awt.BorderLayout.EAST);
                 fields = Arrays.copyOf(fields, fields.length + 1);
                 fields[fields.length - 1] = button;
             }
@@ -90,7 +90,7 @@ final class TerminalVisualConfigurationTab {
         });
     }
 
-    record VisualControls(JPanel panel, Supplier<TerminalVisualPreferences> read, Runnable reload, JComponent[] fields) {}
+    record VisualControls(JPanel panel, JPanel scope, Supplier<TerminalVisualPreferences> read, Runnable reload, JComponent[] fields) {}
 
     static VisualControls visualControls(
             Component frame,
@@ -171,8 +171,12 @@ final class TerminalVisualConfigurationTab {
                          });
 
         JPanel panel = editorPanel(GuiLayouts.FORM_COLUMNS_WITH_TRAILING_ACTION);
-        JLabel status = new JLabel(owner);
-        panel.add(status, "span, wrap");
+        var scope = new JPanel(new java.awt.BorderLayout(8, 0));
+        scope.setOpaque(false);
+        var status = new JLabel(owner);
+        status.setToolTipText(owner);
+        scope.add(status, java.awt.BorderLayout.CENTER);
+        if (!owner.isBlank()) panel.add(scope, "span, growx, wmin 0, wrap");
         JLabel effectiveFont = new JLabel();
         var fontGuidance = new JTextArea();
         fontGuidance.setEditable(false);
@@ -196,9 +200,6 @@ final class TerminalVisualConfigurationTab {
         fontField.getDocument().addDocumentListener(fontChanged);
         fontFaceField.getDocument().addDocumentListener(fontChanged);
         fontSizeField.getDocument().addDocumentListener(fontChanged);
-        panel.add(new JLabel("Effective font"), "");
-        panel.add(effectiveFont, "growx, wmin 0, wrap 2");
-        panel.add(fontGuidance, "span, growx, wmin 0, hidemode 3, wrap");
         addVisualRow(snapshot, panel, "Font family", fontRow, fontField, "Inherited value: " + ancestor.fontFamily(), () -> {
             fontField.setText("");
             fontFaceField.setText("");
@@ -209,7 +210,7 @@ final class TerminalVisualConfigurationTab {
         addVisualRow(snapshot, panel, "Font rendering", fontRenderingBox, fontRenderingBox, "Inherited value: " + SettingsLabels.choice(ancestor.fontRenderingMode()), () -> fontRenderingBox.setSelectedItem(null));
         var frameHeading = new JLabel("Border and tint");
         frameHeading.setFont(frameHeading.getFont().deriveFont(Font.BOLD));
-        panel.add(frameHeading, "span, gaptop 10, wrap");
+        panel.add(frameHeading, "span, gaptop 4, wrap");
         addVisualRow(snapshot, panel, "Border color", colorFieldPanel(frame, borderColorField), borderColorField,
                 "Inherited value: " + colorLabel(ancestor.borderColor()), () -> borderColorField.setText(""));
         addVisualRow(snapshot, panel, "Border size", borderSizeField, borderSizeField, "Ancestor value: " + valueLabel(ancestor.borderSize()), () -> borderSizeField.setText(""));
@@ -220,8 +221,15 @@ final class TerminalVisualConfigurationTab {
             tintStrengthSlider.setValue(0);
             tintStrengthField.setText("");
         });
-        panel.add(new JLabel("Preview"), "");
-        panel.add(visualPreview, "growx, h 96!, wrap 2");
+        var previewHeading = new JLabel("Preview");
+        previewHeading.setFont(frameHeading.getFont());
+        panel.add(previewHeading, "gaptop 4");
+        var fontLabel = new JLabel("Effective font");
+        fontLabel.setLabelFor(effectiveFont);
+        panel.add(fontLabel, "span 2, split 2, left, gapright 8, gaptop 4");
+        panel.add(effectiveFont, "growx, wmin 0, gaptop 4, wrap");
+        panel.add(fontGuidance, "span, growx, wmin 0, hidemode 3, wrap");
+        panel.add(visualPreview, "span, growx, h 88!, wrap");
         Runnable reload = () -> {
             InheritableTerminalPreferences saved = current.get();
             fontField.setText(nullToEmpty(saved.fontFamily()));
@@ -243,7 +251,7 @@ final class TerminalVisualConfigurationTab {
                 selectedNullable(themeBox), selectedNullable(cursorBox), selectedNullable(fontRenderingBox),
                 blankToNull(borderColorField.getText()), borderSize.get(),
                 blankToNull(tintColorField.getText()), tintStrength.get(), blankToNull(fontFaceField.getText()));
-        return new VisualControls(panel, read, reload, new JComponent[]{fontField, fontFaceField, fontSizeField, themeBox,
+        return new VisualControls(panel, scope, read, reload, new JComponent[]{fontField, fontFaceField, fontSizeField, themeBox,
                 cursorBox, fontRenderingBox, borderColorField, borderSizeField, tintColorField, tintStrengthField});
     }
 
@@ -277,6 +285,8 @@ final class TerminalVisualConfigurationTab {
 
     private static JPanel tintStrengthPanel(JTextField field, JSlider slider) {
         JPanel panel = new JPanel(new MigLayout("insets 0, fillx", "[][grow]", ""));
+        panel.setOpaque(false);
+        slider.setOpaque(false);
         field.setColumns(4);
         panel.add(field, "");
         panel.add(slider, "growx");
@@ -441,13 +451,19 @@ final class TerminalVisualConfigurationTab {
                 }
 
                 int textX = innerX + gridWidth + 12;
-                final int previewFontSize = Math.clamp(font.getSize(), 9, 22);
-                graphics2d.setFont(font.deriveFont((float) previewFontSize));
                 applyFontRendering(graphics2d, fontRenderingMode);
+                int lineHeight = innerHeight / 3;
+                int size = Math.clamp(font.getSize(), 9, 22);
+                graphics2d.setFont(font.deriveFont((float) size));
+                while (size > 9 && graphics2d.getFontMetrics().getHeight() > lineHeight) {
+                    graphics2d.setFont(font.deriveFont((float) --size));
+                }
+                var metrics = graphics2d.getFontMetrics();
+                int baseline = innerY + (lineHeight - metrics.getHeight()) / 2 + metrics.getAscent();
                 graphics2d.setColor(theme.foreground());
-                graphics2d.drawString("user@prod:~$ tail -f app.log", textX, innerY + 22);
-                graphics2d.drawString("WARN deploy window active", textX, innerY + 44);
-                graphics2d.drawString("OK   service healthy", textX, innerY + 66);
+                graphics2d.drawString("user@prod:~$ tail -f app.log", textX, baseline);
+                graphics2d.drawString("WARN deploy window active", textX, baseline + lineHeight);
+                graphics2d.drawString("OK   service healthy", textX, baseline + 2 * lineHeight);
                 if (tint != null && alpha > 0) {
                     final int tintRed = tint.getRed();
                     final int tintGreen = tint.getGreen();

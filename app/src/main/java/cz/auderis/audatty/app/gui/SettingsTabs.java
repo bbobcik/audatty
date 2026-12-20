@@ -36,14 +36,18 @@ public final class SettingsTabs extends JTabbedPane {
         page.setBackground(UIManager.getColor("TextField.background"));
         var heading = new JLabel(title);
         heading.setFont(heading.getFont().deriveFont(Font.BOLD, heading.getFont().getSize2D() + 4));
-        heading.setBorder(BorderFactory.createEmptyBorder(14, 17, 2, 12));
+        heading.setBorder(BorderFactory.createEmptyBorder(14, 18, 2, 18));
         page.add(heading, BorderLayout.NORTH);
         if (scroll) {
             var pane = scrollForm(content);
             pane.getViewport().setBackground(page.getBackground());
             page.add(pane, BorderLayout.CENTER);
         } else {
-            page.add(content, BorderLayout.CENTER);
+            var body = new JPanel(new MigLayout("insets 16 18, fill", "[0,grow,fill]", "[0,grow,fill]"));
+            body.setOpaque(false);
+            content.setOpaque(false);
+            body.add(content);
+            page.add(body, BorderLayout.CENTER);
         }
         addTab(title, page);
     }
