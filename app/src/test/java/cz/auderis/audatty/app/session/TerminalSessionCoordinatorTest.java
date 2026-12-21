@@ -805,6 +805,37 @@ class TerminalSessionCoordinatorTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void offersRetryAfterAFailedAttemptUntilTheNextOneStarts(boolean keyAuthentication) throws Exception {
+        var fail = new java.util.concurrent.atomic.AtomicBoolean(true);
+        SshShellSessionConnector connector = (parameters, size, listener) -> {
+            if (fail.get()) throw new java.net.ConnectException("refused");
+            return new FakeSession();
+        };
+        var parameters = new SshConnectionParameters("host", 22, "user", keyAuthentication
+                ? new SshAuthentication.PublicKeyFile(java.nio.file.Path.of("key")) : new SshAuthentication.Password(new char[0]));
+        try (var coordinator = new TerminalSessionCoordinator(new TerminalPanel(new TerminalScreen(new TerminalSize(10, 2), 10)), connector)) {
+            var states = new LinkedBlockingQueue<SshConnectionState>();
+            coordinator.setStatusConsumer(status -> {
+                if (status.connectionState() != SshConnectionState.CONNECTING) states.add(status.connectionState());
+            });
+            assertThat(coordinator.canRetry()).isFalse();
+            coordinator.connect(parameters);
+            assertThat(states.poll(5, TimeUnit.SECONDS)).isNotNull();
+            assertThat(coordinator.canRetry()).isTrue();
+            assertThat(coordinator.canReconnect()).isFalse();
+            assertThat(coordinator.developmentJobParameters()).isNull();
+
+            fail.set(false);
+            states.clear();
+            coordinator.connect(parameters);
+            assertThat(states.poll(5, TimeUnit.SECONDS)).isEqualTo(SshConnectionState.CONNECTED);
+            assertThat(coordinator.canRetry()).isFalse();
+            assertThat(coordinator.canReconnect()).isEqualTo(keyAuthentication);
+        }
+    }
+
     @Test
     void freshCaptureClearsPriorAttemptContentAndKeepsLiveTerminalModes() throws Exception {
         var listeners = new LinkedBlockingQueue<SshShellSessionListener>();

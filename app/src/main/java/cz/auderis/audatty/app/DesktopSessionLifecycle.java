@@ -46,6 +46,8 @@ final class DesktopSessionLifecycle {
         EffectiveConnectionSettings effective(ServerNode server);
         ExecutionContext.Environment environment(ServerNode server);
         ConnectionNodeKey key(ServerNode server);
+        Optional<SavedConnectionAdmission.Target> resolve(ServerNode server);
+        boolean current(SavedConnectionAdmission.Target target);
     }
 
     interface Rows {
@@ -169,6 +171,44 @@ final class DesktopSessionLifecycle {
             session.coordinator().reconnect(() -> workspace.contains(session)
                     && !connections.removed(server) && permitted.getAsBoolean());
         }
+    }
+
+    /** Reconnects when parameters are retained. After a failed first attempt it resolves the profile and credentials again. */
+    void reconnectOrRetry(ActiveSessionNode session) {
+        var coordinator = session.coordinator();
+        if (coordinator.canReconnect()) {
+            reconnect(session, () -> true);
+            return;
+        }
+        var server = rows.parent(session);
+        if (server == null || !workspace.contains(session) || !coordinator.canRetry() || connections.removed(server)) return;
+        var target = server.isTemporary() ? null : connections.resolve(server).orElse(null);
+        if (target == null && !server.isTemporary()) return;
+        var owner = windowFor(session);
+        if (!connections.admit(owner, server)) return;
+        BooleanSupplier profileCurrent = () -> presentation.acceptsSessions() && !connections.removed(server)
+                && connections.current(server) && (target == null || connections.current(target));
+        BooleanSupplier permitted = () -> profileCurrent.getAsBoolean() && workspace.contains(session) && coordinator.canRetry();
+        var parameters = connections.parameters(owner, server, permitted, target).orElse(null);
+        if (parameters == null || !permitted.getAsBoolean()) return;
+        log.info("Retry SSH session requested sessionId={} title={}", session.id(), session.title());
+        if (sameDestination(session, parameters, target)) {
+            coordinator.connect(parameters);
+            return;
+        }
+        // Session labels and MCP authority are bound to the original destination, so an edited profile needs a new session.
+        open(owner, server, Optional.of(parameters), profileCurrent, true, target).ifPresent(replacement -> {
+            if (session.commandEditor() == null) close(session);
+        });
+    }
+
+    private static boolean sameDestination(ActiveSessionNode session, SshConnectionParameters parameters,
+                                           SavedConnectionAdmission.Target target) {
+        var coordinator = session.coordinator();
+        return (target == null || target.environment() == coordinator.executionContext().environment())
+                && coordinator.semanticStateSource().snapshot().identity()
+                .filter(identity -> identity.remoteHost().equals(parameters.host()) && identity.remotePort() == parameters.port()
+                        && identity.username().equals(parameters.username())).isPresent();
     }
 
     boolean requestClose(Window owner, ActiveSessionNode session) {

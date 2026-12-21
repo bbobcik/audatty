@@ -38,6 +38,8 @@ public final class ConnectionTreeDesktopModel {
     private Supplier<ConnectionTreeCellRenderer> rendererFactory;
     private final ConnectionTreeLookup lookup;
 
+    private ActiveSessionNode displayedSession;
+
     public ConnectionTreeDesktopModel(Supplier<ApplicationSettings> settings,
                                Function<DefaultMutableTreeNode, DefaultMutableTreeNode> openSshSource) {
         this.settings = settings;
@@ -65,11 +67,28 @@ public final class ConnectionTreeDesktopModel {
         tree = new JTree(manager.treeModel());
         tree.setRootVisible(true);
         tree.setShowsRootHandles(true);
-        rendererFactory = () -> new ConnectionTreeCellRenderer(tags, environment, SessionTreePresentation::row);
+        rendererFactory = () -> new ConnectionTreeCellRenderer(tags, environment, this::sessionRow);
         tree.setCellRenderer(rendererFactory.get());
         ToolTipManager.sharedInstance().registerComponent(tree);
         tree.addTreeSelectionListener(event -> selectionChanged.run());
         ConnectionTreeActions.install(tree, activate, menu);
+    }
+
+    private ConnectionTreeCellRenderer.SessionRow sessionRow(Object value) {
+        var row = SessionTreePresentation.row(value);
+        return row != null && value == displayedSession ? row.asDisplayed() : row;
+    }
+
+    /** Marks the row of the terminal shown in the main window, or no row for null. */
+    public void displayedSession(ActiveSessionNode session) {
+        if (session == displayedSession) return;
+        var previous = displayedSession;
+        displayedSession = session;
+        // The marker changes the row width, which Swing caches until the node changes.
+        for (var changed : new ActiveSessionNode[]{previous, session}) {
+            var node = changed == null ? null : lookup.findNode(changed);
+            if (node != null) treeModel().nodeChanged(node);
+        }
     }
 
     public void refreshPresentation(OrganizationSettings previous) {

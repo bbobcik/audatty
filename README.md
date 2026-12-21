@@ -81,7 +81,11 @@ work.
   Use a trusted local directory and filesystem that supports atomic replacement or exclusive hard-link creation for the selected overwrite mode.
   Keep the selected directory in place while a download runs so Audatty can remove its staging file if the transfer stops.
 - Saved servers expose MCP through coarse access presets: off, read-only, or control and probes.
-- Disconnect, reconnect, close, copy, paste, and special-key actions apply to the selected active session.
+- Disconnect, reconnect, close, copy, paste, and special-key actions apply to the session displayed in the main window.
+  Its name appears in the session commands, and its row in the connection tree is bold.
+- After a failed first connection, Retry or Reconnect uses the current profile and asks for credentials again if they are needed.
+  If the destination changed, a new session replaces the failed one.
+  Connections through a reviewed SSH route must be reviewed again.
 - Exit and the window close button use the same confirmation when sessions are open or still closing, or when SFTP operations are active.
   Audatty cancels active SFTP transfers and waits for transfer cleanup and terminal sessions to finish closing.
   If it takes more than 15 seconds, Retry keeps waiting for the same cleanup.

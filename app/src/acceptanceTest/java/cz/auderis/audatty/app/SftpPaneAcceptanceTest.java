@@ -83,6 +83,25 @@ class SftpPaneAcceptanceTest {
     }
 
     @Test
+    void showsEveryPaneControlAtTheDefaultSize() {
+        var owner = edt(() -> { return new JFrame(); });
+        try {
+            edt(() -> new SftpTransferDialog(new RecordingSftp(), ignored -> { }, SftpAppearances.profile(null, null, ExecutionContext.Environment.UNSPECIFIED)).show(owner,
+                    new SshConnectionParameters("files.example.test", 22, "operator", new SshAuthentication.Password(new char[0])),
+                    Optional.empty(), Optional::empty, null, List::of));
+            edt(() -> {
+                var content = ((JDialog) owner.getOwnedWindows()[0]).getContentPane();
+                assertThat(buttons(content).filter(java.awt.Component::isShowing)).isNotEmpty().allSatisfy(button -> {
+                    var bounds = javax.swing.SwingUtilities.convertRectangle(button.getParent(), button.getBounds(), content);
+                    assertThat(bounds.x + bounds.width).as(button.getText() + button.getToolTipText()).isLessThanOrEqualTo(content.getWidth());
+                });
+            });
+        } finally {
+            edt(owner::dispose);
+        }
+    }
+
+    @Test
     void keepsTheLatestListingWhenEndpointsSwitch() throws Exception {
         var owner = edt(() -> { return new JFrame(); });
         var started = new CountDownLatch(1);

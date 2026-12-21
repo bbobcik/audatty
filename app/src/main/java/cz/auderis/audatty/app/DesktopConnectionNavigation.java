@@ -31,7 +31,6 @@ import cz.auderis.audatty.settings.WindowPlacement;
 import java.awt.Component;
 import java.awt.Window;
 import java.util.Optional;
-import java.util.function.BooleanSupplier;
 import javax.swing.Action;
 import javax.swing.JComponent;
 import javax.swing.JFrame;
@@ -51,7 +50,7 @@ final class DesktopConnectionNavigation {
         Action workspaceAction(String label, Runnable work);
         Action action(String label, Runnable work);
         Optional<ServerNode> profileFor(Object target);
-        void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted);
+        void reconnectOrRetry(ActiveSessionNode session);
         Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session);
         void openInspectorSftp(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory);
         Window windowFor(ActiveSessionNode session);
@@ -135,8 +134,8 @@ final class DesktopConnectionNavigation {
                 menu.add(desktop.workspaceAction("Focus Terminal", () -> desktop.activateSession(session, true)));
                 desktop.profileFor(session).map(desktop::connectionNodeKey).ifPresent(profile ->
                         menu.add(desktop.action("Open Another Session", () -> desktop.savedConnections().open(frame, new ConnectionOpenIntent(profile)))));
-                if (session.coordinator().canReconnect()) {
-                    menu.add(desktop.action("Reconnect", () -> desktop.reconnectSession(session, () -> true)));
+                if (session.coordinator().canReconnectOrRetry()) {
+                    menu.add(desktop.action("Reconnect", () -> desktop.reconnectOrRetry(session)));
                 }
                 if (session.coordinator().canDisconnect()) {
                     menu.add(desktop.action("Disconnect", session.coordinator()::disconnect));

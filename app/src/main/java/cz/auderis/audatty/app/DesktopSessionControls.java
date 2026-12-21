@@ -56,7 +56,7 @@ final class DesktopSessionControls {
         void refreshAttentionActions();
         DefaultMutableTreeNode findNode(Object target);
         Optional<ActiveSessionNode> selectedSession();
-        void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted);
+        void reconnectOrRetry(ActiveSessionNode session);
         Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session);
         DesktopTransfers transfers();
         Window windowFor(ActiveSessionNode session);
@@ -197,7 +197,7 @@ final class DesktopSessionControls {
         BooleanSupplier available = () -> desktop.acceptsSessions() && desktop.sessions().contains(session) && !session.isRetiring();
         view.setTools(List.of(
                 new SessionTerminalView.Tool("Reconnect", "Ctrl+Shift+R", WorkspaceIcon.RECONNECT,
-                        () -> available.getAsBoolean() && session.coordinator().canReconnect(), () -> desktop.reconnectSession(session, available)),
+                        () -> available.getAsBoolean() && session.coordinator().canReconnectOrRetry(), () -> desktop.reconnectOrRetry(session)),
                 new SessionTerminalView.Tool("Disconnect", "Ctrl+Shift+D", WorkspaceIcon.DISCONNECT,
                         () -> available.getAsBoolean() && session.coordinator().canDisconnect(), session.coordinator()::disconnect),
                 new SessionTerminalView.Tool("Open SFTP", "Ctrl+Shift+S", WorkspaceIcon.FILES,

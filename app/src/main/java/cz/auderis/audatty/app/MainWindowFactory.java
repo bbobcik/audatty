@@ -243,7 +243,7 @@ public final class MainWindowFactory {
             @Override public void refreshAttentionActions() { commands.refreshAttentionActions(); }
             @Override public DefaultMutableTreeNode findNode(Object target) { return MainWindowFactory.this.findNode(target); }
             @Override public Optional<ActiveSessionNode> selectedSession() { return MainWindowFactory.this.selectedSession(); }
-            @Override public void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted) { MainWindowFactory.this.reconnectSession(session, permitted); }
+            @Override public void reconnectOrRetry(ActiveSessionNode session) { sessionLifecycle.reconnectOrRetry(session); }
             @Override public Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session) { return MainWindowFactory.this.sessionSftpBlocker(session); }
             @Override public DesktopTransfers transfers() { return transfers; }
             @Override public Window windowFor(ActiveSessionNode session) { return MainWindowFactory.this.windowFor(session); }
@@ -313,6 +313,7 @@ public final class MainWindowFactory {
                 return connectionParameters(owner, server, permitted);
             }
             @Override public Window windowFor(ActiveSessionNode session) { return MainWindowFactory.this.windowFor(session); }
+            @Override public void reconnectOrRetry(ActiveSessionNode session) { sessionLifecycle.reconnectOrRetry(session); }
             @Override public Font fixedWidthFont() { return MainWindowFactory.this.fixedWidthFont(); }
             @Override public DesktopTransfers transfers() { return transfers; }
             @Override public DesktopSessionInteraction interaction() { return interaction; }
@@ -378,7 +379,6 @@ public final class MainWindowFactory {
             @Override public void showCanaryProbes(JFrame frame) { operatorTools.showCanaryProbes(frame); }
             @Override public void showNamedTunnels(JFrame frame) { operatorTools.showNamedTunnels(frame); }
             @Override public boolean activateSession(ActiveSessionNode session, boolean focus) { return MainWindowFactory.this.activateSession(session, focus); }
-            @Override public void saveWorkspaceAs(JFrame frame) { MainWindowFactory.this.saveWorkspaceAs(frame); }
             @Override public void showDiagnostics(JFrame frame) { operatorTools.showDiagnostics(frame); }
             @Override public void showLiveCommunication(JFrame frame) { operatorTools.showLiveCommunication(frame); }
             @Override public McpDesktopControls mcpDesktopControls() { return MainWindowFactory.this.mcpDesktopControls(); }
@@ -426,7 +426,7 @@ public final class MainWindowFactory {
             @Override public DesktopWorkspaceLayouts workspace() { return workspaceLayouts; }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public JFrame mainFrame() { return mainFrame; }
-            @Override public void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted) { sessionLifecycle.reconnect(session, permitted); }
+            @Override public void reconnectOrRetry(ActiveSessionNode session) { sessionLifecycle.reconnectOrRetry(session); }
             @Override public void showSessionDiagnostics(Window owner, ActiveSessionNode session) { operatorTools.showSessionDiagnostics(owner, session); }
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
             @Override public ApplicationSettings settings() { return desktopSettings().settings(); }
@@ -476,6 +476,12 @@ public final class MainWindowFactory {
             @Override public EffectiveConnectionSettings effective(ServerNode server) { return effectiveSettings(server); }
             @Override public ExecutionContext.Environment environment(ServerNode server) { return connections.localEnvironment(server); }
             @Override public ConnectionNodeKey key(ServerNode server) { return connections.connectionNodeKey(server); }
+            @Override public Optional<SavedConnectionAdmission.Target> resolve(ServerNode server) {
+                return connections.savedConnections().resolve(frame, new ConnectionOpenIntent(connections.connectionNodeKey(server)), false, () -> true);
+            }
+            @Override public boolean current(SavedConnectionAdmission.Target target) {
+                return connections.admission().revalidate(target) == SavedConnectionAdmission.Status.CURRENT;
+            }
         }, new DesktopSessionLifecycle.Rows() {
             @Override public boolean contains(ActiveSessionNode session) { return findNode(session) != null; }
             @Override public boolean contains(ServerNode server) { return findNode(server) != null; }
@@ -597,7 +603,7 @@ public final class MainWindowFactory {
             @Override public Action workspaceAction(String label, Runnable work) { return commands.workspaceAction(label, work); }
             @Override public Action action(String label, Runnable work) { return MainWindowFactory.this.action(label, work); }
             @Override public Optional<ServerNode> profileFor(Object target) { return connections.profileFor(target); }
-            @Override public void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted) { MainWindowFactory.this.reconnectSession(session, permitted); }
+            @Override public void reconnectOrRetry(ActiveSessionNode session) { sessionLifecycle.reconnectOrRetry(session); }
             @Override public Optional<UserDiagnostic> sessionSftpBlocker(ActiveSessionNode session) { return MainWindowFactory.this.sessionSftpBlocker(session); }
             @Override public void openInspectorSftp(Window frame, ActiveSessionNode session, SessionCurrentDirectory directory) { MainWindowFactory.this.openInspectorSftp(frame, session, directory); }
             @Override public Window windowFor(ActiveSessionNode session) { return MainWindowFactory.this.windowFor(session); }
@@ -750,7 +756,7 @@ public final class MainWindowFactory {
     private void reconnectSelectedSession() {
         selectedSession().ifPresent(session -> {
             log.info("Reconnect selected SSH session requested sessionId={} title={}", session.id(), session.title());
-            reconnectSession(session, () -> true);
+            sessionLifecycle.reconnectOrRetry(session);
         });
     }
 
@@ -835,7 +841,10 @@ public final class MainWindowFactory {
     private void showServerSnippet(JFrame frame, ActiveSessionNode session, ServerSnippets.Task initial) {
         operatorTools.showServerSnippet(frame, session, initial);
     }
-    void refreshActionState() { commands.refreshActionState(); }
+    void refreshActionState() {
+        if (connectionTreeDesktop != null && connectionTree != null) connectionTreeDesktop.displayedSession(selectedSession().orElse(null));
+        commands.refreshActionState();
+    }
     private void refreshConnectionEditingActions() { commands.refreshConnectionEditingActions(); }
     private Action action(String label, Runnable run) { return commands.action(label, run); }
     private ExecutionContext.Environment displayedEnvironment(ServerNode server) { return connections.displayedEnvironment(server); }
@@ -860,7 +869,6 @@ public final class MainWindowFactory {
     private Optional<ConfigurationSourceSettings> configuredFileInventory() { return connections.fileInventory().configured(); }
     private void showFileInventory(JFrame frame) { connections.fileInventory().show(frame); }
     private void chooseFileInventory(JFrame frame) { connections.fileInventory().choose(frame); }
-    private void saveWorkspaceAs(JFrame frame) { chooseFileInventory(frame); }
     private void refreshFileInventory(JFrame frame, ConfigurationSourceSettings source) { connections.fileInventory().refresh(frame, source); }
     private boolean inventoryCurrent(ServerNode server) { return connections.fileInventory().current(server); }
     private boolean inventoryAdmission(Window owner, ServerNode server) { return connections.fileInventory().admit(owner, server); }
@@ -912,6 +920,7 @@ public final class MainWindowFactory {
             @Override public void sessionRoleChanged(ActiveSessionNode session) {
                 var row = findNode(session);
                 if (row != null) treeModel.nodeChanged(row);
+                refreshActionState();
             }
             @Override public void activate(ActiveSessionNode session) { activateSession(session, false); }
             @Override public boolean canDock(ActiveSessionNode session, DetachedSessionWindow window) {

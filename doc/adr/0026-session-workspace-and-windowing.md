@@ -49,6 +49,7 @@ The move pauses viewport size updates until Swing lays out the destination windo
 Closing a detached window returns the terminal to the main workspace.
 Closing a session retires the transport and disposes its window.
 Main-window actions apply to the main window's displayed terminal, while detached commands retain their own session target.
+Those main-window commands name the displayed session, and the connection tree marks its row, because the highlighted row can differ.
 The detached Command Editor keeps its draft in a session-bound dialog owned by the main frame.
 Hiding the editor or returning the terminal retains that draft, and the main window can reopen it once the terminal returns.
 The overview and tree shortcuts work from either terminal window.

@@ -48,7 +48,7 @@ public final class SessionTreePresentation {
                 (warning == null ? "" : warning.text() + "  ") + session.displayLabel(),
                 session.displayLabel() + " · " + state,
                 session.targetLabel() + " · " + state + (session.remoteTitle().isBlank() ? "" : " · " + session.remoteTitle()),
-                locked ? beside(icon(session), WorkspaceIcon.SNIPPET_LOCK) : icon(session), attention == null && warning != null ? ShellTimeoutIndicator.icon(warning) : attention);
+                locked ? beside(icon(session), WorkspaceIcon.SNIPPET_LOCK) : icon(session), attention == null && warning != null ? ShellTimeoutIndicator.icon(warning) : attention, false);
     }
 
     private static Icon beside(Icon connection, Icon lock) {

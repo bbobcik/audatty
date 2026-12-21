@@ -66,6 +66,7 @@ final class DesktopOperatorTools {
         EffectiveConnectionSettings effectiveSettings(ServerNode server);
         Optional<SshConnectionParameters> parameters(Window owner, ServerNode server, BooleanSupplier permitted);
         Window windowFor(ActiveSessionNode session);
+        void reconnectOrRetry(ActiveSessionNode session);
         Font fixedWidthFont();
         DesktopTransfers transfers();
         DesktopSessionInteraction interaction();
@@ -294,6 +295,14 @@ final class DesktopOperatorTools {
         });
         var dismiss = new javax.swing.JButton("Dismiss");
         dismiss.addActionListener(event -> window.dispose());
+        if (session.coordinator().canReconnectOrRetry()) {
+            var retry = new javax.swing.JButton("Retry");
+            retry.addActionListener(event -> {
+                window.dispose();
+                desktop.reconnectOrRetry(session);
+            });
+            actions.add(retry);
+        }
         actions.add(reveal);
         actions.add(dismiss);
         window.add(new JScrollPane(message), java.awt.BorderLayout.CENTER);

@@ -300,6 +300,11 @@ public final class DesktopWorkspaceLayouts {
             });
             return;
         }
+        saveWorkspaceAs(frame);
+    }
+
+    /** Captures the current sessions under a name the user chooses. A loaded profile stays loaded and unchanged. */
+    public void saveWorkspaceAs(JFrame frame) {
         var candidates = new ArrayList<WorkspaceLayoutDialog.ProposedSlot>();
         var omitted = new ArrayList<String>();
         for (var session : sessions().sessions().stream().sorted(java.util.Comparator.comparingLong(ActiveSessionNode::ordinal)).toList()) {

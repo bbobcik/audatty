@@ -90,8 +90,8 @@ final class SftpFilePane {
     }
 
     JPanel panel(JComponent identity, String side, JTextField path, JButton refresh, JButton up,
-                 JButton open, JComponent shortcut, JLabel status, JComponent... actions) {
-        var pane = new JPanel(new MigLayout("insets 8, fill", "[grow,fill][]", "[][][][grow,fill][][][]"));
+                 JButton open, JComponent shortcut, JLabel status, JComponent dropTarget, JComponent... actions) {
+        var pane = new JPanel(new MigLayout("insets 8, fill, hidemode 3", "[grow,fill][]", "[][][][grow,fill][][][][]"));
         panel = pane;
         pane.getAccessibleContext().setAccessibleName(side + " SFTP pane");
         identity.getAccessibleContext().setAccessibleName(side + " endpoint");
@@ -119,6 +119,8 @@ final class SftpFilePane {
         var actionRow = new JPanel(new MigLayout("insets 0", "", "[]"));
         for (JComponent action : actions) actionRow.add(action);
         pane.add(actionRow, "span, wrap");
+        // On its own row, the hint does not widen the pane beyond half of the window.
+        if (dropTarget != null) pane.add(dropTarget, "span, growx, wmin 0, wrap");
         pane.add(shortcut, "span, wrap");
         pane.add(status, "span, wmin 0, wrap");
         return pane;

@@ -85,6 +85,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
     private volatile ExecutionContext.Environment environment = ExecutionContext.Environment.UNSPECIFIED;
     private volatile SessionConnectionAttempt currentAttempt;
     private volatile SshConnectionParameters reconnectParameters;
+    private volatile boolean retryable;
     private volatile ScheduledFuture<?> antiIdleTask;
     private volatile Consumer<TerminalSessionStatus> statusConsumer = ignored -> {
     };
@@ -436,6 +437,7 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         evidenceTerminalSensitive = false;
         commands.advanceEvidenceEpoch();
         connectionAttemptsStarted++;
+        retryable = false;
         SessionConnectionAttempt attempt = new SessionConnectionAttempt(
                 this::applyOutput, this::publishOutputState, this::handleWriteFailure, automaticResume);
         timeoutController.clearRetiredDiagnostic();
@@ -464,9 +466,10 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         semanticModel.setRemoteHost(parameters.host());
         forwardingActivity.reset();
         reportStatus(SshConnectionState.CONNECTING, automaticResume ? "Reconnecting after system sleep…" : "CONNECTING");
+        boolean directRoute = parameters.reviewedRoute() == null;
         attempt.start(connector, parameters, initialSize, event -> handleEvent(attempt, event),
                 session -> installHandle(attempt, session, initialSize, reusable, forwarding, antiIdle),
-                failure -> connectFailed(attempt, failure));
+                failure -> connectFailed(attempt, failure, directRoute));
     }
 
     private void installHandle(SessionConnectionAttempt attempt, SshShellSession session, TerminalSize initialSize,
@@ -491,11 +494,14 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         }
     }
 
-    private void connectFailed(SessionConnectionAttempt attempt, Exception failure) {
+    private void connectFailed(SessionConnectionAttempt attempt, Exception failure, boolean directRoute) {
         if (attempt != currentAttempt) {
             return;
         }
-        attempt.finish(() -> finishAttempt(attempt, diagnosticMapper.map(failure), SessionHealth.End.CONNECT_FAILED), true);
+        attempt.finish(() -> {
+            if (attempt == currentAttempt) retryable = directRoute;
+            finishAttempt(attempt, diagnosticMapper.map(failure), SessionHealth.End.CONNECT_FAILED);
+        }, true);
         attempt.output.open();
     }
 
@@ -529,6 +535,19 @@ public class TerminalSessionCoordinator implements McpTerminalInputTarget, AutoC
         return !closed && reconnectParameters != null
                 && currentState != SshConnectionState.CONNECTING
                 && currentState != SshConnectionState.DISCONNECTING;
+    }
+
+    /**
+     * Returns whether the last attempt failed to connect and the user may try again from the profile.
+     * Credentials are not kept, so a retry resolves the connection parameters again.
+     * A reviewed SSH route needs a new review and is excluded.
+     */
+    public boolean canRetry() {
+        return retryable && canConnect();
+    }
+
+    public boolean canReconnectOrRetry() {
+        return canReconnect() || canRetry();
     }
 
     public boolean canConnect() {

@@ -40,7 +40,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import javax.swing.AbstractAction;
 import javax.swing.Action;
 import javax.swing.JFrame;
@@ -67,7 +66,6 @@ final class DesktopMenuActions {
         void showCanaryProbes(JFrame frame);
         void showNamedTunnels(JFrame frame);
         boolean activateSession(ActiveSessionNode session, boolean focus);
-        void saveWorkspaceAs(JFrame frame);
         void showDiagnostics(JFrame frame);
         void showLiveCommunication(JFrame frame);
         McpDesktopControls mcpDesktopControls();
@@ -115,7 +113,7 @@ final class DesktopMenuActions {
         DesktopWorkspaceLayouts workspace();
         SessionWorkspace sessions();
         JFrame mainFrame();
-        void reconnectSession(ActiveSessionNode session, BooleanSupplier permitted);
+        void reconnectOrRetry(ActiveSessionNode session);
         void showSessionDiagnostics(Window owner, ActiveSessionNode session);
         boolean acceptsSessions();
         ApplicationSettings settings();
@@ -246,7 +244,7 @@ final class DesktopMenuActions {
         final Action saveWorkspaceAction = action("Save Workspace…", () -> desktop.workspace().saveWorkspace(frame));
         final Action restoreWorkspaceAction = action("Open Workspace…", () -> desktop.workspace().choose(frame, false));
         final Action manageWorkspaceAction = action("Manage Workspace Profiles…", () -> desktop.workspace().choose(frame, true));
-        final Action saveWorkspaceAsAction = action("Save Workspace As…", () -> desktop.saveWorkspaceAs(frame));
+        final Action saveWorkspaceAsAction = action("Save Workspace As…", () -> desktop.workspace().saveWorkspaceAs(frame));
         final Action resetPositions = action("Reset Window Positions", desktop.workspace()::resetWindowPositions);
         resetPositions.putValue(Action.ACCELERATOR_KEY, javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_F12,
                 InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
@@ -336,9 +334,9 @@ final class DesktopMenuActions {
         sftpAction.putValue(Action.SMALL_ICON, cz.auderis.audatty.app.gui.WorkspaceIcon.FILES);
         detachSessionAction = workspaceAction("Move Session to Separate Window",
                 () -> desktop.selectedSession().ifPresent(session -> desktop.detachSession(session, null, true)));
-        disconnectAction = action("Disconnect Selected Session", desktop::disconnectSelectedSession);
-        reconnectAction = action("Reconnect Selected Session", desktop::reconnectSelectedSession);
-        closeSessionAction = action("Close Selected Session", () -> desktop.closeSelectedSession(frame));
+        disconnectAction = action("Disconnect Session", desktop::disconnectSelectedSession);
+        reconnectAction = action("Reconnect Session", desktop::reconnectSelectedSession);
+        closeSessionAction = action("Close Session", () -> desktop.closeSelectedSession(frame));
         copyAction = action("Copy", () -> desktop.selectedSession().ifPresent(session -> session.terminalPanel().copyVisibleTextToClipboard()));
         captureAction = action("Capture Terminal…", () -> desktop.selectedSession().ifPresent(desktop::showTerminalCapture));
         commandHistoryAction = action("Command History…", () -> desktop.selectedSession().ifPresent(session ->
@@ -496,9 +494,14 @@ final class DesktopMenuActions {
                 .orElse("Open SFTP") + "…");
         sftpAction.putValue(Action.SHORT_DESCRIPTION, sftpBlocker.map(UserDiagnostic::message).orElse("Transfer files for this session."));
         boolean hasSelectedSession = selectedSession.isPresent();
+        // These act on the displayed terminal, which can differ from the highlighted tree row.
+        String target = selectedSession.map(ActiveSessionNode::displayLabel).map(DesktopMenuActions::menuLabel).orElse("Session");
+        disconnectAction.putValue(Action.NAME, "Disconnect " + target);
+        reconnectAction.putValue(Action.NAME, "Reconnect " + target);
+        closeSessionAction.putValue(Action.NAME, "Close " + target);
         disconnectAction.setEnabled(selectedSession.map(session -> session.coordinator().canDisconnect())
                                                    .orElse(false));
-        reconnectAction.setEnabled(selectedSession.map(session -> session.coordinator().canReconnect())
+        reconnectAction.setEnabled(selectedSession.map(session -> session.coordinator().canReconnectOrRetry())
                                                   .orElse(false));
         closeSessionAction.setEnabled(hasSelectedSession);
         copyAction.setEnabled(hasSelectedSession);
@@ -522,6 +525,12 @@ final class DesktopMenuActions {
                                                                           .orElse(false));
         presentationModeAction.putValue(Action.SELECTED_KEY, PresentationWindow.isPresenting());
         refreshConnectionEditingActions();
+    }
+
+    private static String menuLabel(String session) {
+        int length = session.codePointCount(0, session.length());
+        return length <= 48 ? session : session.substring(0, session.offsetByCodePoints(0, 24)) + "…"
+                + session.substring(session.offsetByCodePoints(session.length(), -23));
     }
 
     void refreshConnectionEditingActions() {
@@ -604,7 +613,7 @@ final class DesktopMenuActions {
         addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
                 workspaceAction("Disconnect Session", session.coordinator()::disconnect));
         addDetachedShortcut(window, "session.reconnect", KeyEvent.VK_R,
-                workspaceAction("Reconnect Session", () -> desktop.reconnectSession(session, () -> true)));
+                workspaceAction("Reconnect Session", () -> desktop.reconnectOrRetry(session)));
         window.separateSessionActions();
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel()::copyVisibleTextToClipboard));
         var paste = workspaceAction("Paste", () -> paste(session));

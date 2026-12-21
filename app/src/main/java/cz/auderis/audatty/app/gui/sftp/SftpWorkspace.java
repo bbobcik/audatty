@@ -115,10 +115,10 @@ final class SftpWorkspace {
         queueViewRef.set(queueView);
 
         leftPanel = left.pane.panel(identityLabel(identity, appearance), "Left", left.path, left.refresh, left.up, left.open,
-                left.terminalDirectory, left.status, download, left.protocol, left.back, left.forward, left.bookmarks, left.fileActions);
+                left.terminalDirectory, left.status, null, download, left.protocol, left.back, left.forward, left.bookmarks, left.fileActions);
         rightPanel = right.pane.panel(source == null ? identityLabel(LOCAL, defaultAppearance.local()) : rightPicker, "Right",
                 right.path, right.refresh, right.up, right.open, right.terminalDirectory, right.status,
-                upload, drop, right.protocol, right.back, right.forward, right.bookmarks, right.fileActions);
+                drop, upload, right.protocol, right.back, right.forward, right.bookmarks, right.fileActions);
 
         left.pane.setAppearance(appearance);
         right.pane.setAppearance(defaultAppearance.local());
@@ -160,7 +160,8 @@ final class SftpWorkspace {
         content.add(fileViewer.cancelButton);
         content.add(linkBrowsing);
         content.add(close, "alignx right");
-        content.setPreferredSize(new Dimension(1050, 650));
+        // Larger fonts or display scaling can need more than the usual width.
+        content.setPreferredSize(new Dimension(Math.max(1050, content.getMinimumSize().width), 650));
 
         updateActions = () -> {
             left.updateActions();

@@ -67,6 +67,40 @@ class WorkspaceBookmarkReviewAcceptanceTest {
         }
     }
 
+    @org.junit.jupiter.api.Test
+    void savesUnderAnotherNameAndKeepsTheLoadedProfile() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (parameters, size, listener) -> new SshShellSession() {
+            @Override public SshConnectionState state() { return SshConnectionState.CONNECTED; }
+            @Override public void write(byte[] bytes) { }
+            @Override public void resize(TerminalSize size) { }
+            @Override public void close() { }
+        })) {
+            var store = new WorkspaceProfiles(app.settingsFile.getParent(), new SettingsJsonMapper());
+            var loaded = new WorkspaceProfile(java.util.UUID.randomUUID(), "Operations", List.of(new WorkspaceProfile.Slot(
+                    java.util.UUID.randomUUID(), "Gateway", "server:internal:gateway")), List.of(), null);
+            store.replace(null, loaded);
+            SwingUtilities.invokeLater(() -> app.factory.openWorkspace(app.frame, loaded, false));
+            app.answer(app.dialog("Restore Workspace Profile"), "Review Connections");
+            app.answer(app.dialog("Open Saved Connection"), "Connect");
+            app.answer(app.dialog("Workspace Restore Result"), "OK");
+            await(() -> app.sessions().anyMatch(session -> session.status().connectionState() == SshConnectionState.CONNECTED));
+
+            SwingUtilities.invokeLater(() -> menuItem(app.frame, "Save Workspace As…").doClick(0));
+            enterName(app, "Night shift");
+            app.answer(app.dialog("Review Workspace Profile"), "Save Workspace");
+
+            await(() -> {
+                try {
+                    return store.read().profiles().size() == 2;
+                } catch (java.io.IOException unreadable) {
+                    return false;
+                }
+            });
+            assertThat(references(store, "Night shift")).containsExactly("server:internal:gateway");
+            assertThat(store.read().profiles()).contains(loaded);
+        }
+    }
+
     private static void enterName(GuiWorkspaceFixture app, String name) throws Exception {
         var dialog = app.dialog("Save Workspace");
         edt(() -> children(dialog).filter(JTextField.class::isInstance).map(JTextField.class::cast)

@@ -27,7 +27,12 @@ public final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
     private final transient Function<Object, SessionRow> sessions;
     private final transient ConnectionTreeTagIcons rowTags = new ConnectionTreeTagIcons();
 
-    public record SessionRow(String text, String accessibleName, String details, Icon icon, Icon warning) { }
+    /** Presents one session. {@code displayed} marks the terminal that main-window session commands act on. */
+    public record SessionRow(String text, String accessibleName, String details, Icon icon, Icon warning, boolean displayed) {
+        public SessionRow asDisplayed() {
+            return new SessionRow(text, accessibleName + " · Displayed", details + " · Displayed", icon, warning, true);
+        }
+    }
 
     public ConnectionTreeCellRenderer(Function<DefaultMutableTreeNode, List<TagDefinition>> tags,
                                Function<ServerNode, ExecutionContext.Environment> environment,
@@ -40,10 +45,12 @@ public final class ConnectionTreeCellRenderer extends DefaultTreeCellRenderer {
 
     @Override
     public Component getTreeCellRendererComponent(JTree tree, Object value, boolean selected, boolean expanded, boolean leaf, int row, boolean hasFocus) {
+        setFont(null);
         Component component = super.getTreeCellRendererComponent(tree, value, selected, expanded, leaf, row, hasFocus);
         var node = (DefaultMutableTreeNode) value;
         Object userObject = node.getUserObject();
         SessionRow session = sessions.apply(userObject);
+        if (session != null && session.displayed()) setFont(tree.getFont().deriveFont(java.awt.Font.BOLD));
         String details = "";
         String accessibleName = getText();
         if (userObject instanceof ApplicationNode) {
