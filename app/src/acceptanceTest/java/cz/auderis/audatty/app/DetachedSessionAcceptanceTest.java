@@ -107,11 +107,11 @@ class DetachedSessionAcceptanceTest {
             edt(() -> menuItem(app.frame, "Move Session to Separate Window").doClick(0));
             var detachedAgain = edt(() -> (JFrame) app.factory.windowFor(original));
             var cancellation = closePrompt(detachedAgain);
-            app.answer(cancellation, "No");
+            app.answer(cancellation, "Cancel");
             await(() -> !cancellation.isShowing());
             assertThat(closes.get()).isZero();
             assertThat(edt(detachedAgain::isShowing)).isTrue();
-            app.answer(closePrompt(detachedAgain), "Yes");
+            app.answer(closePrompt(detachedAgain), "Close Session");
             await(() -> closes.get() == 1 && !detachedAgain.isDisplayable() && app.factory.findNode(original) == null);
         }
     }

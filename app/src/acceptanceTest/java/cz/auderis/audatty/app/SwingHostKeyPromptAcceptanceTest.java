@@ -89,14 +89,14 @@ class SwingHostKeyPromptAcceptanceTest {
                 dialog.setSize(originalSize.width + 100, originalSize.height + 45);
                 dialog.validate();
                 assertThat(dialog.getWidth()).isGreaterThan(originalSize.width);
-                assertActionsFit(dialog, "Cancel", "Trust and Save");
+                assertActionsFit(dialog, "Trust and Save", "Cancel");
                 dialog.setSize(originalSize.width - 30, originalSize.height + 45);
                 dialog.validate();
                 assertThat(dialog.getWidth()).isLessThan(originalSize.width);
-                assertActionsFit(dialog, "Cancel", "Trust and Save");
+                assertActionsFit(dialog, "Trust and Save", "Cancel");
                 dialog.setSize(originalSize);
                 dialog.validate();
-                assertActionsFit(dialog, "Cancel", "Trust and Save");
+                assertActionsFit(dialog, "Trust and Save", "Cancel");
                 var lastLine = content.modelToView2D(content.getDocument().getLength());
                 assertThat(content.getVisibleRect().contains(lastLine)).isTrue();
                 saveEvidence(dialog, "first-use-" + ownerWidth);

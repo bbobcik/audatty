@@ -143,7 +143,8 @@ class CommandHistoryAcceptanceTest {
                     .map(JTextArea.class::cast).findFirst().orElseThrow().getText());
             assertThat(shown.stripTrailing()).isEqualTo("selected output");
             assertThat(cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id(), recipient)).isEmpty();
-            app.answer(preview, "OK");
+            assertThat(edt(() -> preview.getRootPane().getDefaultButton().getText())).isEqualTo("Cancel");
+            app.answer(preview, "Share");
             await(() -> cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id(), recipient).size() == 1);
             var reference = cz.auderis.audatty.app.mcp.McpFixtureAccess.evidence(registry).list(session.id(), recipient).getFirst();
             assertThat(reference.operationId()).isEqualTo(operation);

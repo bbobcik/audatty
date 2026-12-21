@@ -95,6 +95,7 @@ public final class RemoteTerminalRequests {
         String preview = request.text()
                                 .length() > 500 ? request.text()
                                                          .substring(0, 500) + "\n..." : request.text();
+        Object[] options = {"Allow", "Deny"};
         JOptionPane pane = new JOptionPane(
                 /* language=text */ """
                         Allow remote application to write the local clipboard?
@@ -105,9 +106,9 @@ public final class RemoteTerminalRequests {
 
                         %s""".formatted(request.selection()
                                                .isBlank() ? "default" : request.selection(), request.characterCount(), request.lineCount(),
-                        preview), JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION);
+                        preview), JOptionPane.WARNING_MESSAGE, JOptionPane.DEFAULT_OPTION, null, options, options[1]);
         prompt.accept(session, ResizableOptionPane.createDialog(pane, frame, "Remote Clipboard Request"));
-        if (!Integer.valueOf(JOptionPane.YES_OPTION).equals(pane.getValue())
+        if (!options[0].equals(pane.getValue())
                 || !liveSession.test(session) || !isCurrent.getAsBoolean()) {
             log.info("OSC 52 clipboard request denied selection={} characterCount={}", request.selection(), request.characterCount());
             return false;

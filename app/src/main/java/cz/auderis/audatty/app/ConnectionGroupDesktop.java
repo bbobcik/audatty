@@ -118,7 +118,7 @@ final class ConnectionGroupDesktop {
             var candidate = target != null ? GroupEdits.move(base.configurationTree(), target, destination)
                     : GroupEdits.moveProfile(base.configurationTree(),
                     new EffectiveConnectionExplanation.ProfileIdentity("internal", ((ServerNode) node.getUserObject()).profile().id()), destination);
-            if (confirmGroupChange(frame, "Move connection", "Move the selected item and keep its identity?", base, candidate)) {
+            if (confirmGroupChange(frame, "Move connection", "Move", "Move the selected item and keep its identity?", base, candidate)) {
                 desktop.commit(frame, frame, base, candidate, () -> {
                     moveTreeNode(node, newParent);
                     desktop.reveal(node);
@@ -153,7 +153,7 @@ final class ConnectionGroupDesktop {
             var candidate = GroupEdits.remove(base.configurationTree(), target, destination);
             String message = children.isEmpty() ? "Remove the empty group and its tag assignments?"
                     : "Remove the group and move its child groups and profiles to the reviewed destination?";
-            if (confirmGroupChange(frame, "Remove group", message, base, candidate)) {
+            if (confirmGroupChange(frame, "Remove group", "Remove Group", message, base, candidate)) {
                 desktop.commit(frame, frame, base, candidate, () -> {
                     children.forEach(child -> moveTreeNode(child, newParent));
                     desktop.treeModel().removeNodeFromParent(selected);
@@ -172,12 +172,15 @@ final class ConnectionGroupDesktop {
             desktop.problem(frame, title, "NO_LOCAL_DESTINATIONS", "Create a local group outside the selected group and try again.");
             return null;
         }
-        var answer = (Destination) ResizableOptionPane.showInputDialog(frame, "Destination group", title,
-                JOptionPane.PLAIN_MESSAGE, null, destinations, destinations[0]);
-        return answer == null ? null : answer.destination().group();
+        var choices = new javax.swing.JComboBox<>(destinations);
+        choices.getAccessibleContext().setAccessibleName("Destination group");
+        Object[] options = {"OK", "Cancel"};
+        if (ResizableOptionPane.showOptionDialog(frame, new Object[]{"Destination group", choices}, title,
+                JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, options, options[0], choices) != 0) return null;
+        return ((Destination) choices.getSelectedItem()).destination().group();
     }
 
-    private boolean confirmGroupChange(JFrame frame, String title, String description,
+    private boolean confirmGroupChange(JFrame frame, String title, String action, String description,
                                        ApplicationSettings before, ConfigurationTree candidate) {
         List<ConnectionGroupChange.Impact> impacts;
         try {
@@ -207,8 +210,7 @@ final class ConnectionGroupDesktop {
         text.setLineWrap(true);
         text.setWrapStyleWord(true);
         text.setCaretPosition(0);
-        return ResizableOptionPane.showConfirmDialog(frame, new javax.swing.JScrollPane(text), title,
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE) == JOptionPane.OK_OPTION;
+        return ResizableOptionPane.confirm(frame, new javax.swing.JScrollPane(text), title, action, JOptionPane.QUESTION_MESSAGE);
     }
 
     private void moveTreeNode(DefaultMutableTreeNode node, DefaultMutableTreeNode parent) {

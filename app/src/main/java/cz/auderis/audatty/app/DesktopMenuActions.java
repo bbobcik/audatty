@@ -155,6 +155,10 @@ final class DesktopMenuActions {
     private Action moveDownAction;
     private Action deleteNodeAction;
     private Action liveCommunicationAction;
+    private Action renameGroupAction;
+    private Action moveGroupAction;
+    private Action removeGroupAction;
+    private Action environmentAction;
     private MainWindowActionSet actionSet;
     private Action managerVisibilityAction;
     private Action detailedStatusVisibilityAction;
@@ -229,13 +233,13 @@ final class DesktopMenuActions {
         final Action editTagsAction = action("Edit Selected Tags…", () -> desktop.editSelectedConnectionTags(frame));
         final Action tagRelationshipsAction = action("Tag Relationships…", () -> desktop.organizationDesktop().manageTagRelationships(frame));
         final Action tagTimeoutAction = action("Copy Shell Timeout to Tagged Profiles…", () -> desktop.copyTimeoutToTag(frame));
-        final Action renameGroupAction = action("Rename Group…", () -> desktop.renameConnectionGroup(frame));
-        final Action moveGroupAction = action("Move to Group…", () -> desktop.moveConnectionItem(frame));
-        final Action removeGroupAction = action("Remove Group…", () -> desktop.removeConnectionGroup(frame));
+        renameGroupAction = action("Rename Group…", () -> desktop.renameConnectionGroup(frame));
+        moveGroupAction = action("Move to Group…", () -> desktop.moveConnectionItem(frame));
+        removeGroupAction = action("Remove Group…", () -> desktop.removeConnectionGroup(frame));
         final Action fileInventoryAction = action("File Inventory…", () -> desktop.showFileInventory(frame));
         findProfilesAction.putValue(Action.ACCELERATOR_KEY,
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_P, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
-        final Action environmentAction = action("Set Profile Environment…", () -> desktop.chooseEnvironment(frame));
+        environmentAction = action("Set Profile Environment…", () -> desktop.chooseEnvironment(frame));
         final Action probesAction = action("Connection Probes…", () -> desktop.showConnectionProbes(frame));
         final Action canaryProbesAction = action("Canary Probes…", () -> desktop.showCanaryProbes(frame));
         final Action tunnelAction = action("Named Tunnels…", () -> desktop.showNamedTunnels(frame));
@@ -295,14 +299,7 @@ final class DesktopMenuActions {
                 action("SSH Host Pins…", () -> HostPinsDialog.show(frame, knownHosts)),
                 aboutAction,
                 exitAction,
-                workspaceAction("Keyboard Shortcuts…", () -> ResizableOptionPane.showMessageDialog(frame,
-                        "Alt+S   Session menu\nAlt+T   Tools menu\nCtrl+,   Settings\n\n"
-                                + "Ctrl+Shift+L   Focus the connection tree\nCtrl+Shift+P   Find saved connections\n"
-                                + "Ctrl+Shift+O   Session overview\nCtrl+Shift+M   Compact mode\n"
-                                + "Ctrl+Shift+F   Find in terminal\nEnter   Open the focused tree row\n"
-                                + "Shift+F10   Show actions for the focused row\n"
-                                + "Esc, Esc   Focus the visible terminal\nShift, Shift   Omni-command",
-                        "Keyboard Shortcuts", JOptionPane.PLAIN_MESSAGE)),
+                workspaceAction("Keyboard Shortcuts…", () -> cz.auderis.audatty.app.gui.shell.KeyboardShortcuts.show(frame)),
                 List.copyOf(presentationModeActions.values()),
                 serverSnippetsAction,
                 holdShellAction,
@@ -556,6 +553,28 @@ final class DesktopMenuActions {
             case GroupNode group -> group.persisted() && desktop.selectedTreeNode().filter(node -> !desktop.isProtectedRootNode(node)).isPresent();
             case null, default -> false;
         });
+        if (renameGroupAction == null) return;
+        boolean localGroup = desktop.acceptsSessions() && desktop.selectedTreeNode().filter(node -> !desktop.isProtectedRootNode(node))
+                .map(DefaultMutableTreeNode::getUserObject).filter(GroupNode.class::isInstance).map(GroupNode.class::cast)
+                .filter(GroupNode::persisted).isPresent();
+        boolean localProfile = desktop.acceptsSessions() && row instanceof ServerNode server && server.persisted();
+        enable(renameGroupAction, localGroup, "Select a local group below Connections.");
+        enable(removeGroupAction, localGroup, "Select a local group below Connections.");
+        enable(moveGroupAction, localGroup || localProfile, "Select a local saved profile or group.");
+        enable(environmentAction, desktop.acceptsSessions() && environmentTarget(), "Select a saved profile or one of its sessions.");
+    }
+
+    private boolean environmentTarget() {
+        return desktop.selectedTreeNode().map(node -> node.getUserObject() instanceof ActiveSessionNode
+                        && node.getParent() instanceof DefaultMutableTreeNode parent ? parent : node)
+                .map(DefaultMutableTreeNode::getUserObject).filter(ServerNode.class::isInstance).map(ServerNode.class::cast)
+                .filter(server -> server.persisted() || !"internal".equals(server.sourceId())).isPresent();
+    }
+
+    /** Explains in the tooltip what a disabled command needs. */
+    private static void enable(Action action, boolean enabled, String requirement) {
+        action.setEnabled(enabled);
+        action.putValue(Action.SHORT_DESCRIPTION, enabled ? null : requirement);
     }
 
     /**

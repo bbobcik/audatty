@@ -55,6 +55,7 @@ public final class TunnelOverviewDialog {
         dialog = new JDialog(owner, "Tunnel Overview", Dialog.ModalityType.MODELESS);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         table.setAutoCreateRowSorter(true);
+        table.getAccessibleContext().setAccessibleName("Tunnels");
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.setDefaultRenderer(Long.class, new DefaultTableCellRenderer() {
@@ -187,9 +188,9 @@ public final class TunnelOverviewDialog {
     }
 
     private void confirmDisable(Snapshot entry) {
-        if (ResizableOptionPane.showConfirmDialog(dialog,
+        if (ResizableOptionPane.confirm(dialog,
                 "Disable " + entry.rule().name() + " and disconnect the clients using this tunnel?",
-                "Disable tunnel", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.OK_OPTION) {
+                "Disable tunnel", "Disable", JOptionPane.WARNING_MESSAGE)) {
             change(entry, false, true);
         }
     }

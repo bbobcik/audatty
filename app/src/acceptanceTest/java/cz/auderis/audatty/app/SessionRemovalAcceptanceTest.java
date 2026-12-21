@@ -96,7 +96,9 @@ class SessionRemovalAcceptanceTest {
             var gateway = edt(() -> app.sessions().filter(node -> node.title().equals("Gateway")).findFirst().orElseThrow());
             edt(() -> app.factory.connectionTree.setSelectionPath(new TreePath(app.factory.findNode(gateway).getPath())));
             app.clickLater("Close Session…");
-            app.answer(app.dialog("Close Session"), "Yes");
+            var prompt = app.dialog("Close Session");
+            assertThat(edt(() -> prompt.getRootPane().getDefaultButton().getText())).isEqualTo("Cancel");
+            app.answer(prompt, "Close Session");
 
             await(() -> closed.contains("gateway.example.test"));
             assertThat(edt(() -> app.factory.findNode(gateway))).isNotNull();

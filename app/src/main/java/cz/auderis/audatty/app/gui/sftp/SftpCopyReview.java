@@ -53,6 +53,7 @@ final class SftpCopyReview {
         };
         content.add(plain(plan.items().size() + " items · " + files + " files · " + bytes + " known bytes"), "wrap");
         var table = new JTable(choices);
+        table.getAccessibleContext().setAccessibleName("Files to copy");
         table.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         table.setFillsViewportHeight(true);
         table.getColumnModel().getColumn(0).setPreferredWidth(320);

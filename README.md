@@ -121,7 +121,7 @@ work.
   Choose the canary, review the command and target order, and run the canary.
   A verified result allows you to approve the remaining profiles, which run one at a time.
   A failed or uncertain result, a changed profile or pin, or cancellation stops the run and leaves later profiles unstarted.
-- `Help > Diagnostics > Export Incident Evidence` previews evidence selected from the active session and saves it as a local text file.
+- `Tools > Diagnostics > Export Incident Evidence` previews evidence selected from the active session and saves it as a local text file.
   Review the automatic redactions and use `Redact Selection` to remove any remaining private information before saving.
   Terminal excerpts are unavailable after reconnecting or sending sensitive text because the terminal can retain earlier output.
 - `View > Presentation Mode` opens an inert larger-text mirror of the selected active session.

@@ -60,7 +60,10 @@ public final class NamedForwardingDialog {
             }
             return label;
         });
+        rules.getAccessibleContext().setAccessibleName("Forwarding rule");
+        list.getAccessibleContext().setAccessibleName("Running tunnels");
         start.setEnabled(keys.length > 0);
+        stop.setEnabled(false);
         start.addActionListener(event -> {
             var key = (NamedForwarding.Key) rules.getSelectedItem();
             if (key == null || !current.getAsBoolean()) {
@@ -83,7 +86,10 @@ public final class NamedForwardingDialog {
                 manager.stop(selected.key());
             }
         });
-        list.addListSelectionListener(event -> browse.setEnabled(webEndpoint(list.getSelectedValue(), true).isPresent()));
+        list.addListSelectionListener(event -> {
+            stop.setEnabled(list.getSelectedValue() != null);
+            browse.setEnabled(webEndpoint(list.getSelectedValue(), true).isPresent());
+        });
         browse.addActionListener(event -> {
             var selected = list.getSelectedValue();
             if (webEndpoint(selected, true).isEmpty()) {

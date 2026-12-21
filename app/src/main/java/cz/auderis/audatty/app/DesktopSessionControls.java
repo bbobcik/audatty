@@ -365,11 +365,10 @@ final class DesktopSessionControls {
         if (origin == null) return;
         var owner = desktop.windowFor(session);
         var current = session.coordinator().captureInputTarget();
-        int choice = ResizableOptionPane.showConfirmDialog(owner,
+        if (!ResizableOptionPane.confirm(owner,
                 "Start a temporary sudo companion for " + origin.account() + "@" + origin.host() + ":" + origin.port()
                         + "?\nThe next step reviews the activation snippet for Bash or Zsh.",
-                "Set Up Desktop Sudo", JOptionPane.OK_CANCEL_OPTION);
-        if (choice != JOptionPane.OK_OPTION || !current.getAsBoolean()) return;
+                "Set Up Desktop Sudo", "Continue", JOptionPane.QUESTION_MESSAGE) || !current.getAsBoolean()) return;
         var activation = cz.auderis.audatty.ssh.SshSudoCompanion.Activation.create();
         session.coordinator().enableDesktopSudo(activation,
                 () -> session.coordinator().desktopSudo().ifPresent(approval -> {

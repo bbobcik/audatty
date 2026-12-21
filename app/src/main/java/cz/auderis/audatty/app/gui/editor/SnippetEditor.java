@@ -266,8 +266,8 @@ public final class SnippetEditor extends JPanel {
         var encoding = charset;
         runFileOperation("Save text file", () -> Files.exists(file), overwrite -> {
             if (!isShowing() || !area.isEditable() || revision != before) return;
-            if (overwrite && ResizableOptionPane.showConfirmDialog(this, "Replace the existing text file?",
-                    "Save Text File", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.YES_OPTION) return;
+            if (overwrite && !ResizableOptionPane.confirm(this, "Replace the existing text file?",
+                    "Save Text File", "Replace", JOptionPane.WARNING_MESSAGE)) return;
             if (!area.isEditable() || revision != before) return;
             runFileOperation("Save text file", () -> {
                 SnippetFiles.save(file, contents, encoding, overwrite);

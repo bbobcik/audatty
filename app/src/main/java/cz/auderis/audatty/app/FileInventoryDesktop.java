@@ -63,7 +63,7 @@ final class FileInventoryDesktop {
             // The operator can recover by choosing a new file.
         }
         OperationDiagnostics.report(log, "File inventory", "INVALID_FILE_INVENTORY_LOCATION",
-                "Choose a readable file in Connection → File Inventory.");
+                "Choose a readable file in Connections > File Inventory.");
         return Optional.empty();
     }
 

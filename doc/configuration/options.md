@@ -84,7 +84,7 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 
 ### Read-Only File Inventory
 
-- Open Connection → File Inventory to choose one UTF-8 JSON file, refresh its profiles, or disable the source.
+- Open Connections → File Inventory to choose one UTF-8 JSON file, refresh its profiles, or disable the source.
 - Audatty stores the enabled declaration and absolute `location` in its own settings.
 - The file uses `schemaVersion: 1` and a `profiles` array.
 - Each profile supplies a distinct `id`, a `name`, a `host`, and a numeric `port`.
@@ -454,9 +454,9 @@ The prompt blocks Audatty's other windows while it waits for an answer.
 When Audatty is in the background, select **Review request** on the desktop alert to open the approval prompt.
 On Windows, Audatty also flashes its taskbar button while the request needs attention.
 Select **Allow all local MCP clients for this run** and click **Allow** to approve future local client connections automatically.
-This choice lasts until the MCP listener stops or you choose **Help > Reset AI access**.
+This choice lasts until the MCP listener stops or you choose **Tools > AI Access > Reset AI access**.
 After approval, the initialize response returns a random `Mcp-Session-Id`; the client must retain and replay it on every subsequent request, including `notifications/initialized`.
-The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by **Help > Reset AI access** or listener shutdown.
+The continuation credential stays in volatile memory, expires after fifteen minutes, and is invalidated by **Tools > AI Access > Reset AI access** or listener shutdown.
 An expired, revoked or unknown well-formed continuation returns HTTP 404 before dispatch.
 Discard it and initialize without a session header for fresh approval.
 Malformed or duplicate credentials and unauthorized requests return HTTP 403.

@@ -58,6 +58,23 @@ class SessionRetryAcceptanceTest {
     }
 
     @Test
+    void escapeDismissesTheFailureNotice() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new ConnectException("Connection refused");
+        })) {
+            app.open("gateway");
+            await(() -> notice(app) != null);
+            edt(() -> {
+                var root = notice(app).getRootPane();
+                assertThat(root.getDefaultButton().getText()).isEqualTo("Dismiss");
+                root.getActionForKeyStroke(javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0))
+                        .actionPerformed(new java.awt.event.ActionEvent(root, 0, ""));
+                assertThat(notice(app)).isNull();
+            });
+        }
+    }
+
+    @Test
     void namesAndMarksTheDisplayedSessionWhileAnotherRowIsHighlighted() throws Exception {
         try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> new ConnectedSession())) {
             for (var profile : List.of("gateway", "staging")) {

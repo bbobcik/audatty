@@ -176,9 +176,8 @@ final class SftpFileActions {
         if (kind == DELETE) {
             var recursive = new JCheckBox("Review and delete contents of selected directories");
             recursive.setEnabled(selection.stream().anyMatch(SftpFileEntry::directory));
-            var option = ResizableOptionPane.showConfirmDialog(browser.owner(), recursive, "Prepare SFTP Delete",
-                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
-            return option == JOptionPane.OK_OPTION ? new Input(null, recursive.isSelected()) : null;
+            return ResizableOptionPane.confirm(browser.owner(), recursive, "Prepare SFTP Delete",
+                    "Continue", JOptionPane.QUESTION_MESSAGE) ? new Input(null, recursive.isSelected()) : null;
         }
         String prompt = kind == MOVE ? "Destination directory on this endpoint" : "New name";
         String text = ResizableOptionPane.showInputDialog(browser.owner(), prompt, label(kind), JOptionPane.PLAIN_MESSAGE);

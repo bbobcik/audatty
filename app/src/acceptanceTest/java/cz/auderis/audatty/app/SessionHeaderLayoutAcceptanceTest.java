@@ -58,7 +58,7 @@ class SessionHeaderLayoutAcceptanceTest {
             var title = children(view).filter(component -> component.getAccessibleContext() != null
                     && "db".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
             var headerInsets = ((JPanel) title.getParent()).getInsets();
-            int threshold = toolbar.getPreferredSize().width + production.getPreferredSize().width
+            int threshold = java.util.Arrays.stream(((Container) toolbar).getComponents()).mapToInt(tool -> tool.getPreferredSize().width).sum() + production.getPreferredSize().width
                     + countdown.getPreferredSize().width + title.getPreferredSize().width + 22 + 4 * 6
                     + headerInsets.left + headerInsets.right + view.getInsets().left + view.getInsets().right;
             view.setSize(threshold, 240);
@@ -70,7 +70,7 @@ class SessionHeaderLayoutAcceptanceTest {
             System.out.printf("scale=%s width=%d toolbar=%s terminal=%s%n", scale, threshold, bounds, terminal.getBounds());
             view.setSize(threshold - 1, 240);
             layout(view);
-            assertThat(toolbar.isVisible()).isFalse();
+            assertThat(((Container) toolbar).getComponent(0).isVisible()).isFalse();
             view.setSize(72, 240);
             layout(view);
             var input = children(view).filter(component -> component.getAccessibleContext() != null
@@ -78,6 +78,33 @@ class SessionHeaderLayoutAcceptanceTest {
             assertThat(production.getBounds().intersects(input.getBounds())).isFalse();
             assertThat(production.getBounds().intersects(countdown.getBounds())).isFalse();
             assertThat(input.getBounds().width).isEqualTo(input.getPreferredSize().width);
+        });
+    }
+
+    @org.junit.jupiter.api.Test
+    void movesCommandsIntoTheOverflowMenuOneAtATimeFromTheEnd() throws Exception {
+        edt(() -> {
+            var view = new SessionTerminalView("db", new JPanel());
+            view.setInputState(true, "CONNECTED", true);
+            view.setTools(java.util.stream.IntStream.range(0, 8).mapToObj(index ->
+                    new SessionTerminalView.Tool("Tool " + index, "", WorkspaceIcon.RECONNECT, () -> true, () -> {})).toList());
+            var toolbar = (Container) children(view).filter(component -> component.getAccessibleContext() != null
+                    && "Session toolbar".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+            var more = children(view).filter(component -> component.getAccessibleContext() != null
+                    && "More session actions".equals(component.getAccessibleContext().getAccessibleName())).findFirst().orElseThrow();
+            var counts = new java.util.LinkedHashSet<Integer>();
+            for (int width = 600; width >= 60; width--) {
+                view.setSize(width, 100);
+                layout(view);
+                var visible = java.util.Arrays.stream(toolbar.getComponents()).map(Component::isVisible).toList();
+                int shown = toolbar.isVisible() ? (int) visible.stream().filter(value -> value).count() : 0;
+                assertThat(visible.subList(0, shown)).doesNotContain(false);
+                assertThat(more.isVisible()).as("overflow at width " + width).isEqualTo(shown < 8);
+                if (shown > 0) assertThat(toolbar.getWidth()).isEqualTo(toolbar.getPreferredSize().width);
+                counts.add(shown);
+            }
+            assertThat(List.copyOf(counts)).startsWith(8, 7).endsWith(1, 0).isSortedAccordingTo(java.util.Comparator.reverseOrder());
+            assertThat(counts.size()).isGreaterThan(6);
         });
     }
 

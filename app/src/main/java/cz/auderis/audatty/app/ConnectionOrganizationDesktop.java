@@ -275,9 +275,7 @@ final class ConnectionOrganizationDesktop {
         var question = base.configurationTree().inputSequenceCatalog().entries(scope).isEmpty()
                 ? "Remove this tag from all profiles and groups?"
                 : "Remove this tag and its input sequences from all profiles and groups?";
-        var answer = ResizableOptionPane.showConfirmDialog(owner, question,
-                "Delete Tag", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-        if (answer != JOptionPane.OK_OPTION) return;
+        if (!ResizableOptionPane.confirm(owner, question, "Delete Tag", "Delete Tag", JOptionPane.WARNING_MESSAGE)) return;
         try {
             var repaired = TagRelationshipsDialog.repairRemoval(owner, organization, organization.views(), TagReference.Kind.TAG, tag.id());
             if (repaired != null) access.commit(frame, owner, base,

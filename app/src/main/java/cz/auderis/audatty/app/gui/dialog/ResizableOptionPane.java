@@ -35,6 +35,12 @@ public final class ResizableOptionPane {
         return showConfirmDialog(owner, message, title, optionType, JOptionPane.QUESTION_MESSAGE);
     }
 
+    /** Asks about a consequential action. The action names itself, and Cancel is the default. */
+    public static boolean confirm(Component owner, Object message, String title, String action, int messageType) {
+        Object[] options = {action, "Cancel"};
+        return showOptionDialog(owner, message, title, JOptionPane.DEFAULT_OPTION, messageType, null, options, options[1]) == 0;
+    }
+
     public static Color chooseColor(Component owner, String title, Color initial) {
         var chooser = new JColorChooser(initial == null ? Color.WHITE : initial);
         var accepted = new AtomicBoolean();

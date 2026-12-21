@@ -32,9 +32,8 @@ final class DevJobDialog {
             if (preview == null) return;
             var text = new JTextArea(preview.text(), 12, 64);
             text.setEditable(false);
-            int result = JOptionPane.showConfirmDialog(dialog, new JScrollPane(text), "Share Development Output",
-                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-            if (result == JOptionPane.OK_OPTION && !jobs.approve(preview)) {
+            if (cz.auderis.audatty.app.gui.dialog.ResizableOptionPane.confirm(dialog, new JScrollPane(text),
+                    "Share Development Output", "Share", JOptionPane.PLAIN_MESSAGE) && !jobs.approve(preview)) {
                 JOptionPane.showMessageDialog(dialog, "Output changed. Open the preview again.");
             }
         });

@@ -49,6 +49,8 @@ public final class CanaryProbeDialog {
         var profiles = inventory.search("").stream().filter(result -> !result.ambiguous()).toList();
         var choices = new JComboBox<>(catalog.stream().map(SshProbeDefinition::name).toArray(String[]::new));
         var list = new JList<>(profiles.toArray(ConnectionInventory.Result[]::new));
+        choices.getAccessibleContext().setAccessibleName("Probe");
+        list.getAccessibleContext().setAccessibleName("Saved profiles");
         list.setVisibleRowCount(9);
         var renderer = plainRenderer();
         list.setCellRenderer((view, value, index, selected, focused) -> renderer.getListCellRendererComponent(
@@ -76,6 +78,7 @@ public final class CanaryProbeDialog {
                 .toArray(String[]::new));
         canaries.setRenderer(plainRenderer());
         canaries.setSelectedIndex(-1);
+        canaries.getAccessibleContext().setAccessibleName("First profile to run");
         var chooseCanary = new JPanel(new MigLayout("insets 0", "[grow]"));
         chooseCanary.add(new JLabel("Choose the first profile to run."), "wrap");
         chooseCanary.add(canaries, "growx");

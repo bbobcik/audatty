@@ -26,6 +26,7 @@ public final class WorkspaceProfileManagerDialog {
         var list = new JList<>(ordered);
         list.setSelectionMode(javax.swing.ListSelectionModel.SINGLE_SELECTION);
         list.setSelectedIndex(0);
+        list.getAccessibleContext().setAccessibleName("Workspace profiles");
         var renderer = new DefaultListCellRenderer();
         renderer.putClientProperty("html.disable", true);
         list.setCellRenderer((rows, profile, index, selected, focus) ->

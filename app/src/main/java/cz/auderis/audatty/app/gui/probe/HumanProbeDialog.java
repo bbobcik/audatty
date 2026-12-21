@@ -105,6 +105,7 @@ public final class HumanProbeDialog {
         var dialog = new JDialog(owner, "Connection Probes", false);
         var catalog = StandardProbeCatalog.definitions();
         var choices = new JComboBox<>(catalog.stream().map(SshProbeDefinition::name).toArray(String[]::new));
+        choices.getAccessibleContext().setAccessibleName("Probe");
         var run = new JButton("Run selected probe");
         var cancel = new JButton("Cancel probe");
         cancel.setEnabled(false);
@@ -210,6 +211,7 @@ public final class HumanProbeDialog {
                 var candidates = options.stream().map(HumanProbeDialog::comparisonLabel).toArray(String[]::new);
                 var selection = new JComboBox<>(candidates);
                 selection.setSelectedIndex(-1);
+                selection.getAccessibleContext().setAccessibleName("Observation to compare");
                 var review = new JPanel(new MigLayout("insets 0", "[grow]"));
                 var baseLabel = new JLabel("Current observation: " + comparisonLabel(baseline));
                 baseLabel.putClientProperty("html.disable", true);

@@ -27,7 +27,7 @@ Tree actions stay in place and are disabled when the tree is hidden or the selec
 Compact Mode hides the strip and optional panels while the menu and its shortcut provide a way to restore them.
 The terminal header retains the session identity and environment and the status bar uses a smaller type size for supplemental information.
 The session header includes session-bound action buttons in both docked and detached windows.
-The buttons hide when the header needs room for the session identity and keyboard input status.
+When the header needs room for the session identity and keyboard input status, buttons move from the end of the toolbar into its overflow menu one at a time.
 The keyboard status uses a fixed-width icon with an accessible state description, so changing focus leaves the toolbar in place.
 The View menu controls the persisted toolbar preference, and Compact Mode hides it until the normal layout is restored.
 Terminal padding is an application appearance setting measured inside the session border and participates in the viewport, cursor, and pointer geometry.

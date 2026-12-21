@@ -99,15 +99,20 @@ final class CommandNavigationDialog {
                     OperationDiagnostics.report(LOG, "Share command watch", "WATCH_UNAVAILABLE",
                             "Start a command in this session and give the agent control."));
         });
+        Runnable refreshWatch = () -> {
+            boolean available = session.coordinator().watchedCommandId() != null && registry.evidenceRecipient(session.id()) != null;
+            watch.setEnabled(available);
+            watch.setToolTipText(available ? null : "Start a command in this session and give the agent control.");
+        };
+        refreshWatch.run();
         panel.add(watch, "wrap");
         if (session.coordinator().canStartFreshEvidenceCapture()) {
             var fresh = new JButton("Start Fresh Evidence Capture…");
             var originalAttempt = session.coordinator().captureInputTarget();
             fresh.addActionListener(event -> {
-                int decision = JOptionPane.showConfirmDialog(owner,
+                if (ResizableOptionPane.confirm(owner,
                         "Clear visible terminal content and scrollback for " + session.displayLabel() + "?",
-                        "Start Fresh Evidence Capture", JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE);
-                if (decision == JOptionPane.OK_OPTION) {
+                        "Start Fresh Evidence Capture", "Clear and Start", JOptionPane.WARNING_MESSAGE)) {
                     boolean opened = session.coordinator().startFreshEvidenceCapture(originalAttempt);
                     message.setText(opened ? "Fresh capture is ready. Reopen Command History after the next command."
                             : "The session changed. Check the current connection and try again.");
@@ -118,7 +123,10 @@ final class CommandNavigationDialog {
         }
         panel.add(failures);
         panel.add(preview, "wrap");
-        var refresh = new Timer(1_000, event -> table.repaint());
+        var refresh = new Timer(1_000, event -> {
+            table.repaint();
+            refreshWatch.run();
+        });
         refresh.start();
         try {
             ResizableOptionPane.showMessageDialog(owner, panel, "Command History", JOptionPane.PLAIN_MESSAGE);
@@ -235,10 +243,9 @@ final class CommandNavigationDialog {
         var text = new JTextArea(excerpt, 12, 70);
         text.setFont(FixedWidthFonts.forText(font.deriveFont(text.getFont().getSize2D()), excerpt));
         text.setEditable(false);
-        int decision = JOptionPane.showConfirmDialog(owner,
+        if (!ResizableOptionPane.confirm(owner,
                 new Object[] {"Share this excerpt with " + recipient.id() + "?", new JScrollPane(text)},
-                "Share Command Output", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (decision != JOptionPane.OK_OPTION) {
+                "Share Command Output", "Share", JOptionPane.PLAIN_MESSAGE)) {
             return;
         }
         if (!currentAttempt.getAsBoolean() || registry.evidenceRecipient(session.id()) != recipient) {

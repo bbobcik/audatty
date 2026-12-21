@@ -102,7 +102,7 @@ class ConnectionGroupAcceptanceTest {
                 }
                 invokeMenu(owner, "Move to Group…");
                 chooseDestination(owner, "Move to Group", "Connections / Destination");
-                respondToPreview(owner, "Move connection", "OK", "move-review",
+                respondToPreview(owner, "Move connection", "Move", "move-review",
                         "Profiles affected: 1", "Saved target", "Private key file", "Paste policy");
                 if (failPublication) {
                     var recovered = awaitDialog(owner, "Reload connection tree");
@@ -122,7 +122,7 @@ class ConnectionGroupAcceptanceTest {
 
                 invokeMenu(owner, "Remove Group…");
                 chooseDestination(owner, "Move Group Contents", "Connections");
-                respondToPreview(owner, "Remove group", "OK", "remove-review",
+                respondToPreview(owner, "Remove group", "Remove Group", "remove-review",
                         "Profiles affected: 1", "Saved target", "Destination / Nested", "confirm multiline");
                 await(() -> onEdt(() -> node(owner, "Saved target").getParent().toString().equals("Connections")));
                 assertThat(onEdt(() -> selected(owner).toString())).isEqualTo("Connections");

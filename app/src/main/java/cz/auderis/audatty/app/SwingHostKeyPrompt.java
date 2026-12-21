@@ -33,8 +33,8 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
 
                     Verify this fingerprint through a trusted source before saving the key.
                     """.formatted(identity.hostAndPort(), describe(identity));
-            int choice = show("Trust SSH host key", message, "Cancel", "Trust and Save");
-            return choice == 1 ? HostKeyDecision.TRUST_AND_STORE : HostKeyDecision.REJECT;
+            int choice = show("Trust SSH host key", message, "Trust and Save", "Cancel");
+            return choice == 0 ? HostKeyDecision.TRUST_AND_STORE : HostKeyDecision.REJECT;
         });
     }
 
@@ -63,6 +63,7 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
         return details.keyType() + "\n" + details.fingerprint();
     }
 
+    /** The last option is the safe default. */
     private static int show(String title, String message, String... options) {
         var owner = KeyboardFocusManager.getCurrentKeyboardFocusManager().getActiveWindow();
         var display = owner == null ? GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice()
@@ -86,7 +87,7 @@ public final class SwingHostKeyPrompt implements HostKeyPrompt {
         scroll.setPreferredSize(new Dimension(width, Math.min(wrappedHeight, height)));
         body.setCaretPosition(0);
         return ResizableOptionPane.showOptionDialog(owner, scroll, title, JOptionPane.DEFAULT_OPTION,
-                JOptionPane.WARNING_MESSAGE, null, options, options[0]);
+                JOptionPane.WARNING_MESSAGE, null, options, options[options.length - 1]);
     }
 
     private static HostKeyDecision onEventThread(Supplier<HostKeyDecision> action) {

@@ -227,8 +227,9 @@ final class DesktopSessionLifecycle {
 
     private boolean confirmClose(Window owner, ActiveSessionNode session) {
         if (session.coordinator().hasPendingCleanup() || session.pendingConnection()) {
-            int result = ResizableOptionPane.showConfirmDialog(owner, "Close active session " + session.displayLabel() + "?", "Close Session", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
-            if (result != JOptionPane.YES_OPTION) {
+            boolean confirmed = ResizableOptionPane.confirm(owner, "Close active session " + session.displayLabel() + "?",
+                    "Close Session", "Close Session", JOptionPane.WARNING_MESSAGE);
+            if (!confirmed) {
                 log.debug("Close active SSH session prompt declined sessionId={} title={}", session.id(), session.title());
                 return false;
             }

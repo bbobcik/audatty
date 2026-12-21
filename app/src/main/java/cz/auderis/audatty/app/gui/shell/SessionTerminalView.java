@@ -95,9 +95,9 @@ public final class SessionTerminalView extends JPanel {
                 int height = Math.max(label.getPreferredSize().height, input.getPreferredSize().height);
                 if (environment.isVisible()) height = Math.max(height, environment.getPreferredSize().height);
                 if (timeout.isVisible()) height = Math.max(height, timeout.getPreferredSize().height);
-                if (showTools) height = Math.max(height, tools.getPreferredSize().height);
+                if (showTools) height = Math.max(height, toolsHeight());
                 return new Dimension(insets.left + insets.right + identityInset()
-                        + titleReservation() + rightWidth(showTools) + HEADER_GAP,
+                        + titleReservation() + rightWidth(showTools ? commands.size() : -1) + HEADER_GAP,
                         insets.top + insets.bottom + height);
             }
         };
@@ -262,6 +262,7 @@ public final class SessionTerminalView extends JPanel {
         for (int i = 0; i < commands.size(); i++) {
             var command = commands.get(i);
             var button = (AbstractButton) tools.getComponent(i);
+            if (tools.isVisible() && button.isVisible()) continue;
             javax.swing.JMenuItem item = command.selected() == null
                     ? new javax.swing.JMenuItem(command.hint(), command.icon())
                     : new javax.swing.JCheckBoxMenuItem(command.hint(), command.selected().getAsBoolean());
@@ -281,20 +282,39 @@ public final class SessionTerminalView extends JPanel {
         return environment.isVisible() ? environment.getPreferredSize().width + HEADER_GAP : 0;
     }
 
-    private int rightWidth(boolean withTools) {
+    private int toolsHeight() {
+        int height = 0;
+        for (var tool : tools.getComponents()) height = Math.max(height, tool.getPreferredSize().height);
+        return height;
+    }
+
+    /** Measures the toolbar with its first {@code count} commands, whether or not they are showing now. */
+    private int toolsWidth(int count) {
+        int width = presentationControls == null ? 0 : presentationControls.getPreferredSize().width;
+        for (int index = 0; index < count; index++) width += tools.getComponent(index).getPreferredSize().width;
+        return width;
+    }
+
+    /** Returns the space right of the title. A negative count leaves the toolbar out. */
+    private int rightWidth(int commandCount) {
         return input.getPreferredSize().width
                 + (unavailable.isVisible() ? unavailable.getPreferredSize().width + HEADER_GAP : 0)
                 + (timeout.isVisible() ? timeout.getPreferredSize().width + HEADER_GAP : 0)
-                + (withTools ? tools.getPreferredSize().width + HEADER_GAP : 0);
+                + (commandCount >= 0 && toolsWidth(commandCount) > 0 ? toolsWidth(commandCount) + HEADER_GAP : 0);
     }
 
     private void layoutHeader() {
         var insets = header.getInsets();
         int width = Math.max(0, header.getWidth() - insets.left - insets.right);
         int height = Math.max(0, header.getHeight() - insets.top - insets.bottom);
-        boolean fits = showTools && width >= identityInset() + titleReservation() + HEADER_GAP + rightWidth(true);
-        tools.setVisible(fits);
-        more.setVisible(showTools && !fits && !commands.isEmpty());
+        int room = width - identityInset() - titleReservation() - HEADER_GAP;
+        // Commands move to the overflow menu from the end, so the first ones stay visible longest.
+        int shown = showTools ? commands.size() : -1;
+        while (shown >= 0 && room < rightWidth(shown)
+                + (shown < commands.size() ? more.getPreferredSize().width + HEADER_GAP : 0)) shown--;
+        for (int index = 0; index < commands.size(); index++) tools.getComponent(index).setVisible(index < shown);
+        tools.setVisible(shown >= 0 && toolsWidth(shown) > 0);
+        more.setVisible(showTools && shown < commands.size());
 
         int right = insets.left + width;
         right = placeTrailing(input, right, insets.left, insets.top, height);

@@ -170,11 +170,11 @@ public final class PreferencesDialog {
     }
 
     private static CancelConfirmation confirmDiscard(Frame owner) {
-        return () -> JOptionPane.YES_OPTION == ResizableOptionPane.showConfirmDialog(
+        return () -> ResizableOptionPane.confirm(
                 owner,
                 "Discard unsaved preference changes?",
                 DIALOG_TITLE,
-                JOptionPane.YES_NO_OPTION,
+                "Discard",
                 JOptionPane.WARNING_MESSAGE);
     }
 

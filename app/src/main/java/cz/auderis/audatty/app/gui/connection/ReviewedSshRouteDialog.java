@@ -52,7 +52,7 @@ public final class ReviewedSshRouteDialog {
         editor.setPreferredSize(new java.awt.Dimension(560, 365));
         while (currentProfile.getAsBoolean()) {
             if (ResizableOptionPane.showOptionDialog(owner, editor, "SSH route", JOptionPane.DEFAULT_OPTION,
-                    JOptionPane.PLAIN_MESSAGE, null, new String[]{"Cancel", "Review Path"}, "Cancel") != 1) {
+                    JOptionPane.PLAIN_MESSAGE, null, new String[]{"Review Path", "Cancel"}, "Cancel") != 0) {
                 return Optional.empty();
             }
             try {
@@ -64,7 +64,7 @@ public final class ReviewedSshRouteDialog {
                 path.setText(format(route));
                 path.setCaretPosition(0);
                 if (ResizableOptionPane.showOptionDialog(owner, new JScrollPane(path), "Review SSH route", JOptionPane.DEFAULT_OPTION,
-                        JOptionPane.PLAIN_MESSAGE, null, new String[]{"Back", "Open Route"}, "Back") == 1) {
+                        JOptionPane.PLAIN_MESSAGE, null, new String[]{"Open Route", "Back"}, "Back") == 0) {
                     return currentProfile.getAsBoolean() ? Optional.of(destination.withReviewedRoute(route)) : Optional.empty();
                 }
             } catch (IllegalArgumentException invalid) {

@@ -286,6 +286,7 @@ final class DesktopOperatorTools {
         message.setLineWrap(true);
         message.setWrapStyleWord(true);
         message.setCaretPosition(0);
+        message.getAccessibleContext().setAccessibleName("Connection failure");
         var actions = new javax.swing.JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.TRAILING));
         var reveal = new javax.swing.JButton("Show affected session");
         reveal.addActionListener(event -> {
@@ -307,6 +308,13 @@ final class DesktopOperatorTools {
         actions.add(dismiss);
         window.add(new JScrollPane(message), java.awt.BorderLayout.CENTER);
         window.add(actions, java.awt.BorderLayout.SOUTH);
+        window.getRootPane().registerKeyboardAction(event -> window.dispose(),
+                javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0), javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+        window.getRootPane().setDefaultButton(dismiss);
+        // The text area would otherwise take the first focus and swallow Enter.
+        window.setFocusTraversalPolicy(new javax.swing.LayoutFocusTraversalPolicy() {
+            @Override public java.awt.Component getInitialComponent(Window ignored) { return dismiss; }
+        });
         window.setAutoRequestFocus(session.terminalPanel().isFocusOwner());
         window.pack();
         window.setLocationRelativeTo(frame);

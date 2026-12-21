@@ -185,7 +185,7 @@ class SudoApprovalAcceptanceTest {
 
     private static JDialog reviewActivation(GuiWorkspaceFixture app, JDialog configuration) throws InterruptedException {
         app.answer(configuration, "Set Up Desktop Sudo…");
-        app.answer(app.dialog("Set Up Desktop Sudo"), "OK");
+        app.answer(app.dialog("Set Up Desktop Sudo"), "Continue");
         var review = app.dialog("Review Desktop Sudo Activation");
         edt(() -> {
             assertThat(children(review).filter(JTextArea.class::isInstance).map(JTextArea.class::cast)

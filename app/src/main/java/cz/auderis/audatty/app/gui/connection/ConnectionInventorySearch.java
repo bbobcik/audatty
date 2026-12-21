@@ -193,8 +193,8 @@ final class ConnectionInventorySearch implements DocumentListener {
             });
             menuItem(choices, "Delete Saved View…", () -> {
                 var view = InventoryViewDialog.choose(dialog, views.views(), "Delete Saved View");
-                if (view != null && ResizableOptionPane.showConfirmDialog(dialog, "Delete the selected saved view?",
-                        "Delete Saved View", javax.swing.JOptionPane.OK_CANCEL_OPTION) == javax.swing.JOptionPane.OK_OPTION
+                if (view != null && ResizableOptionPane.confirm(dialog, "Delete the selected saved view?",
+                        "Delete Saved View", "Delete View", javax.swing.JOptionPane.WARNING_MESSAGE)
                         && actions.saveViews().apply(dialog, views.withoutView(view.id())) && view.id().equals(currentView)) {
                     apply(InventoryQuery.empty(), null, " ", false);
                 }

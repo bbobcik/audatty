@@ -71,7 +71,7 @@ public final class SwingMcpApprovalHandler implements McpApprovalHandler {
         var prompt = new JLabel("Allow MCP access from " + clientDescription + "?");
         prompt.putClientProperty("html.disable", true);
         var pane = new JOptionPane(new Object[] {prompt, allowForRun,
-                        "You can turn this off from Help > Reset AI access."},
+                        "You can turn this off from Tools > AI Access > Reset AI access."},
                 JOptionPane.WARNING_MESSAGE, JOptionPane.YES_NO_OPTION, null, options, options[1]);
         Window active = foregroundWindow();
         var dialog = ResizableOptionPane.createDialog(pane, active == null ? mainWindow : active, "MCP Access Request");

@@ -104,8 +104,8 @@ final class PasteReviewDialog extends JDialog {
         var footer = new JPanel(new MigLayout("insets 8, fillx", "[][0,grow,fill][][]", ""));
         footer.add(options);
         footer.add(status);
-        footer.add(cancel);
         footer.add(paste);
+        footer.add(cancel);
 
         var content = new JPanel(new BorderLayout());
         content.add(header, BorderLayout.NORTH);

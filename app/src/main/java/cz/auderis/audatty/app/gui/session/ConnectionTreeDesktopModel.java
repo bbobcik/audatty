@@ -65,6 +65,7 @@ public final class ConnectionTreeDesktopModel {
                 settings.get().uiLayoutSettings().showFirstOpenSshAliasOnly());
         manager = new ConnectionManagerModel(root, lookup::connectionNodeKey, aliases);
         tree = new JTree(manager.treeModel());
+        tree.getAccessibleContext().setAccessibleName("Connections");
         tree.setRootVisible(true);
         tree.setShowsRootHandles(true);
         rendererFactory = () -> new ConnectionTreeCellRenderer(tags, environment, this::sessionRow);
