@@ -186,15 +186,26 @@ public final class SessionOverviewWindow extends JDialog {
         int available = scroll.getViewport().getWidth() - insets.left - insets.right;
         int columns = Math.min(Math.max(1, available / 228), Math.max(1, sessions.size()));
         int width = available > 0 ? Math.clamp(available / columns, 208, 376) : 248;
-        int height = Math.round(width * 0.60f + 20);
+        int height = tileHeight(width);
         if (list.getFixedCellWidth() != width) list.setFixedCellWidth(width);
         if (list.getFixedCellHeight() != height) list.setFixedCellHeight(height);
+    }
+
+    /** Shapes tiles like the displayed terminal; other shapes are centred on the mirror's matte. */
+    private int tileHeight(int width) {
+        var entries = java.util.Collections.list(sessions.elements());
+        var reference = entries.stream().filter(Entry::committed).findFirst()
+                .or(() -> entries.stream().findFirst());
+        if (reference.isEmpty()) return Math.round(width * 0.60f);
+        var entry = reference.get();
+        return previews.computeIfAbsent(entry.id(), unused -> new Preview(entry)).height(entry, width);
     }
 
     private void updateSessions() {
         if (!isShowing() || (getOwner() instanceof Frame frame && (frame.getExtendedState() & Frame.ICONIFIED) != 0)) return;
         updateModel();
         if (!listView.isSelected()) {
+            updateTileSize();
             var visible = scroll.getViewport().getViewRect();
             list.repaint(visible);
         }
@@ -208,8 +219,8 @@ public final class SessionOverviewWindow extends JDialog {
         list.clearSelection();
         sessions.clear();
         sessions.addAll(latest);
-        updateTileSize();
         previews.keySet().retainAll(latest.stream().map(Entry::id).collect(java.util.stream.Collectors.toSet()));
+        updateTileSize();
         if (selectedId != null) {
             for (int i = 0; i < latest.size(); i++) {
                 if (selectedId.equals(latest.get(i).id())) {
@@ -269,6 +280,7 @@ public final class SessionOverviewWindow extends JDialog {
             preferences = entry.source().preferences();
             mirror = new TerminalMirrorPanel(entry.source().screen(), preferences);
             mirror.setCursorVisible(false);
+            mirror.setMiniature(true);
             cell.setOpaque(false);
             cell.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
             title.putClientProperty("html.disable", true);
@@ -281,6 +293,20 @@ public final class SessionOverviewWindow extends JDialog {
             tile.add(heading, BorderLayout.NORTH);
             tile.add(mirror, BorderLayout.CENTER);
             cell.add(tile, BorderLayout.CENTER);
+        }
+
+        /** The cell height at which the mirror takes the proportions of its terminal grid. */
+        private int height(Entry entry, int width) {
+            var palette = new JLabel();
+            update(entry, palette);
+            var outer = cell.getInsets();
+            var inner = tile.getInsets();
+            int mirrorWidth = Math.max(1, width - outer.left - outer.right - inner.left - inner.right);
+            var grid = mirror.fittedGridSize(new Dimension(1600, 1200));
+            // Very tall or very flat grids would make the tiles unusable, so the matte takes over there.
+            float shape = Math.clamp(grid.height / (float) grid.width, 0.35f, 0.9f);
+            return Math.round(mirrorWidth * shape) + heading.getPreferredSize().height
+                    + outer.top + outer.bottom + inner.top + inner.bottom;
         }
 
         private Component update(Entry entry, JLabel palette) {

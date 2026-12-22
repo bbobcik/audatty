@@ -31,6 +31,8 @@ public final class TerminalMirrorPanel extends JComponent {
     private final transient TerminalScreen source;
     private transient TerminalPanelPreferences preferences;
     private boolean cursorVisible = true;
+    private boolean miniature;
+    private static final int MINIATURE_OVERSAMPLE = 4;
 
     /**
      * Creates a mirror for an existing terminal screen.
@@ -65,6 +67,15 @@ public final class TerminalMirrorPanel extends JComponent {
     }
 
     /**
+     * Draws a thumbnail by shrinking a larger rendering.
+     * Cell sizes are whole pixels, so fonts small enough for a thumbnail would distort the grid's proportions.
+     */
+    public void setMiniature(boolean miniature) {
+        this.miniature = miniature;
+        repaint();
+    }
+
+    /**
      * {@inheritDoc}
      */
     @Override
@@ -83,15 +94,20 @@ public final class TerminalMirrorPanel extends JComponent {
             int width = (int) Math.round(getWidth() * scale);
             int height = (int) Math.round(getHeight() * scale);
             TerminalScreenPainter.applyFontRendering(graphics2d, preferences.fontRendering());
-            int size = fit(width, height, scale, MAX_FONT_SIZE, graphics2d::getFontMetrics);
+            int oversample = miniature ? MINIATURE_OVERSAMPLE : 1;
+            int size = fit(width * oversample, height * oversample, scale, MAX_FONT_SIZE, graphics2d::getFontMetrics);
             Font font = preferences.font().deriveFont((float) size);
             Dimension grid = gridPixels(graphics2d.getFontMetrics(font), scale);
-            int gridWidth = Math.min(width, grid.width);
-            int gridHeight = Math.min(height, grid.height);
+            int gridWidth = Math.min(width * oversample, grid.width);
+            int gridHeight = Math.min(height * oversample, grid.height);
+            double shrink = miniature
+                    ? Math.min((double) width / gridWidth, (double) height / gridHeight) : 1;
             // The window rarely has the terminal's proportions, so frame the centred grid with a matte.
             graphics2d.setColor(matteColor());
             graphics2d.fillRect(0, 0, width, height);
-            graphics2d.translate((width - gridWidth) / 2, (height - gridHeight) / 2);
+            graphics2d.translate((int) Math.round((width - gridWidth * shrink) / 2),
+                    (int) Math.round((height - gridHeight * shrink) / 2));
+            graphics2d.scale(shrink, shrink);
             TerminalScreenPainter.paint(graphics2d, source, preferences, font,
                     gridWidth, gridHeight, null, cursorVisible, false, 0, scale);
         } finally {
