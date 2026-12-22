@@ -146,15 +146,25 @@ public final class ConnectionTagDialog {
         form.add(labelCaption);
         form.add(label, "growx, wrap");
         form.add(colorCaption);
-        form.add(color, "growx");
-        int choice = ResizableOptionPane.showConfirmDialog(owner, form, before == null ? "New Tag" : "Edit Tag",
-                JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
-        if (choice != JOptionPane.OK_OPTION) {
-            return null;
+        form.add(color, "growx, wrap");
+        var platform = new TagPlatformFields(before == null ? null : before.platform(), before == null ? label : null);
+        platform.addTo(form);
+        while (true) {
+            int choice = ResizableOptionPane.showConfirmDialog(owner, form, before == null ? "New Tag" : "Edit Tag",
+                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
+            if (choice != JOptionPane.OK_OPTION) {
+                return null;
+            }
+            var problem = platform.problem();
+            if (problem.isEmpty()) {
+                break;
+            }
+            ResizableOptionPane.showMessageDialog(owner, problem.get(), "Version Not Saved", JOptionPane.WARNING_MESSAGE);
         }
-        return new TagDefinition(before == null ? UUID.randomUUID().toString() : before.id(),
-                label.getText(), color.getSelectedIndex() == 0 ? null : (String) color.getSelectedItem(),
-                before == null ? null : before.notifications());
+        String chosenColor = color.getSelectedIndex() == 0 ? null : (String) color.getSelectedItem();
+        return before == null
+                ? new TagDefinition(UUID.randomUUID().toString(), label.getText(), chosenColor, null, platform.value())
+                : before.withPresentation(label.getText(), chosenColor).withPlatform(platform.value());
     }
 
     private record TagChoice(TagDefinition tag) {

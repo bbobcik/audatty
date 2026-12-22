@@ -64,6 +64,26 @@ class OrganizationSettingsTest {
     }
 
     @ParameterizedTest
+    @ValueSource(strings = {"presentation", "notifications", "platform"})
+    void changingOnePartOfATagKeepsTheOthers(String part) {
+        var policy = SessionAttentionSettings.DEFAULTS;
+        var platform = new TagPlatform("debian", "12");
+        var before = new TagDefinition("tag-1", "Operations", "blue", policy, platform);
+
+        var changed = switch (part) {
+            case "presentation" -> before.withPresentation("Operators", null);
+            case "notifications" -> before.withNotifications(null);
+            default -> before.withPlatform(null);
+        };
+
+        assertThat(changed).isEqualTo(switch (part) {
+            case "presentation" -> new TagDefinition("tag-1", "Operators", null, policy, platform);
+            case "notifications" -> new TagDefinition("tag-1", "Operations", "blue", null, platform);
+            default -> new TagDefinition("tag-1", "Operations", "blue", policy, null);
+        });
+    }
+
+    @ParameterizedTest
     @ValueSource(strings = {"Operations", "operations", "  OPERATIONS  "})
     void rejectsDuplicateTagLabels(String label) {
         var before = OrganizationSettings.empty().withTag(TAG);

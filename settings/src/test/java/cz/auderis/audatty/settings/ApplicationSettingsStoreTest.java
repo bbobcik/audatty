@@ -325,7 +325,8 @@ class ApplicationSettingsStoreTest {
         var store = new ApplicationSettingsStore(tempDir.resolve("settings.json"), new SettingsJsonMapper());
         var application = ApplicationSettings.defaults();
         var tree = application.configurationTree();
-        var organization = OrganizationSettings.empty().withTag(new TagDefinition("id", "Triage", null));
+        var organization = OrganizationSettings.empty().withTag(
+                new TagDefinition("id", "Triage", null).withPlatform(new TagPlatform("alpine", "3.20")));
         store.save(application.withConfigurationTree(tree.withOrganization(organization)));
 
         store.save(store.load().withInputSequences(List.of(new InputSequence("seq", "List files", "ls"))));

@@ -283,7 +283,7 @@ final class ConnectionOrganizationDesktop {
                     "This tag is no longer available. Reopen Manage Connection Tags and select a current tag.");
             return false;
         }
-        var updated = new cz.auderis.audatty.settings.TagDefinition(id, tag.label(), tag.color(), policy);
+        var updated = tag.withNotifications(policy);
         return access.commit(frame, owner, base, tree.withOrganization(organization.withTag(updated)), () -> {});
     }
 

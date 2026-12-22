@@ -2,10 +2,11 @@ package cz.auderis.audatty.settings;
 
 import java.util.List;
 
-/** A personal inventory tag with a stable ID and an optional presentation color. */
-public record TagDefinition(String id, String label, String color, SessionAttentionSettings notifications) {
+/** A personal inventory tag with a stable ID, an optional presentation color and an optional platform. */
+public record TagDefinition(String id, String label, String color, SessionAttentionSettings notifications,
+                            TagPlatform platform) {
     public TagDefinition(String id, String label, String color) {
-        this(id, label, color, null);
+        this(id, label, color, null, null);
     }
     public static final List<String> COLORS = List.of("blue", "teal", "green", "yellow", "orange", "red", "purple", "gray");
 
@@ -20,5 +21,17 @@ public record TagDefinition(String id, String label, String color, SessionAttent
         if (color != null && !COLORS.contains(color)) {
             throw new IllegalArgumentException("Select a tag color from the palette.");
         }
+    }
+
+    public TagDefinition withPresentation(String label, String color) {
+        return new TagDefinition(id, label, color, notifications, platform);
+    }
+
+    public TagDefinition withNotifications(SessionAttentionSettings notifications) {
+        return new TagDefinition(id, label, color, notifications, platform);
+    }
+
+    public TagDefinition withPlatform(TagPlatform platform) {
+        return new TagDefinition(id, label, color, notifications, platform);
     }
 }

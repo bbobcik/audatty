@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import cz.auderis.audatty.settings.EffectiveConnectionExplanation.ProfileIdentity;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 import java.util.List;
@@ -28,11 +29,40 @@ class SettingsJsonMapperTest {
                 .isEqualTo(SessionAttentionSettings.SoundCue.DEFAULT);
         var custom = new SessionAttentionSettings(legacy.trigger(), legacy.activity(), 30, 15, true, true,
                 new SessionAttentionSettings.SoundCue(SessionAttentionSettings.SoundMode.CUSTOM, "C:/Sounds/alert.wav"));
-        var tag = new TagDefinition("production", "Production", null, custom);
+        var tag = new TagDefinition("production", "Production", null, custom, new TagPlatform("rhel", "9"));
         var root = new ConnectionGroup("root", "Root", InheritableTerminalPreferences.empty().withNotifications(custom),
                 java.util.List.of(), java.util.List.of());
         var tree = ConfigurationTree.fromLegacyRoot(root).withOrganization(OrganizationSettings.empty().withTag(tag));
         assertThat(mapper.readValue(mapper.writeValueAsBytes(tree), ConfigurationTree.class)).isEqualTo(tree);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', nullValues = "NONE", textBlock = """
+            # stored platform;                  id;      version
+            {"id":"debian","version":"12"};     debian;  12
+            {"id":"arch"};                      arch;    NONE
+            {"id":"gentoo","version":"2.15"};   gentoo;  2.15
+            {"id":"debian","version":"a b"};    debian;  a b
+            {"id":"  ","version":""};           '  ';    ''
+            {"version":"9"};                    NONE;    9
+            {"id":"rhel","future":true};        rhel;    NONE
+            """)
+    void loadsAndKeepsATagPlatformAsStored(String stored, String id, String version) throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+        var tag = mapper.readValue("{\"id\":\"tag\",\"label\":\"Servers\",\"platform\":" + stored + "}",
+                TagDefinition.class);
+
+        assertThat(tag.platform()).isEqualTo(new TagPlatform(id, version));
+        assertThat(mapper.readValue(mapper.writeValueAsString(tag), TagDefinition.class)).isEqualTo(tag);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"id\":\"tag\",\"label\":\"Servers\"}",
+            "{\"id\":\"tag\",\"label\":\"Servers\",\"platform\":null}"})
+    void loadsATagWithoutAPlatform(String stored) throws Exception {
+        var mapper = new SettingsJsonMapper().objectMapper();
+
+        assertThat(mapper.readValue(stored, TagDefinition.class).platform()).isNull();
     }
 
     @Test

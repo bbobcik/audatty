@@ -48,6 +48,12 @@ The same window defines a predicate, which is a named combination of tags that v
 A tag can carry **Input Sequences**, **Notifications** and **Snippet Variables** for everything that it labels.
 {menu:tags.copy-timeout} copies the shell timeout settings of the selected profile or group to all profiles with a tag.
 
+A tag can also state the Linux **Platform** of its servers, such as Debian or the RHEL family.
+Set it with **New Tag…** or **Rename or Recolor…**, and add the **Version** of the release if you know it.
+Choosing a platform for a new tag suggests its name.
+The platform is stored with the tag and does not change any command or connection.
+A platform that this Audatty version does not know is shown as **Unrecognized platform** and is kept until you choose another.
+
 ## If it fails
 
 - **Edit Tags says that there are no tags.** Create one in **Manage Connection Tags** first.

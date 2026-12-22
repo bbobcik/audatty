@@ -115,7 +115,11 @@ Audatty-owned overlays may still inherit or override settings when the settings 
 - Hover over an icon to see its tag name.
 - Open Connections > Tags > Manage Connection Tags to browse the current hierarchy.
 - Each tag shows how many connections and groups carry it directly, and selecting it lists them.
-- Rename or Recolor changes the name and color, and Nest Under reviews affected profiles and views before saving.
+- Rename or Recolor changes the name, color and platform, and Nest Under reviews affected profiles and views before saving.
+- A tag can carry an optional platform (`TagDefinition.platform`) with an `id` and an optional `version`.
+- Platform IDs are `debian`, `ubuntu`, `rhel`, `fedora`, `suse`, `alpine` and `arch`.
+- Versions are a major number for Debian, RHEL family and Fedora, year and month for Ubuntu, major and minor for Alpine, a major number or `tumbleweed` for SUSE, and none for Arch.
+- An unknown ID or malformed version loads and saves as written, and an older Audatty version drops the platform when it saves.
 - Use Connections > Tags > Edit Selected Tags to tick the tags of the selected connections or groups.
 - The dialog shows current and inherited assignments, and nothing changes until you choose Save Tags.
 

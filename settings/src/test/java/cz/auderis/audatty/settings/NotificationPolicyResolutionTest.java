@@ -16,8 +16,8 @@ class NotificationPolicyResolutionTest {
         String source = "internal";
         var profileId = new EffectiveConnectionExplanation.ProfileIdentity(source, "gateway");
         var tags = new OrganizationSettings(
-                List.of(new TagDefinition("a-parent", "Parent", null, policy(45)),
-                        new TagDefinition("z-direct", "Direct", null, policy(50))),
+                List.of(new TagDefinition("a-parent", "Parent", null, policy(45), null),
+                        new TagDefinition("z-direct", "Direct", null, policy(50), null)),
                 mostSpecific == Scope.APPLICATION ? List.of() : List.of(new OrganizationSettings.ProfileMembership(profileId, "z-direct")),
                 List.of()).withViews(new ViewOrganization(List.of(), java.util.Set.of(),
                         java.util.Map.of("z-direct", "a-parent"), List.of()));

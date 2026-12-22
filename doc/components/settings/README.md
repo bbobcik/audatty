@@ -14,6 +14,7 @@ This package models Audatty preferences, saved connections, and configuration so
 - [`EffectiveConnectionExplainer.explain`](../../../settings/src/main/java/cz/auderis/audatty/settings/EffectiveConnectionExplainer.java) reports effective connection values with their origins.
 - [`SshConfigParser`](../../../settings/src/main/java/cz/auderis/audatty/settings/SshConfigParser.java) parses supported OpenSSH configuration text, and [`SshConfigVirtualSource`](../../../settings/src/main/java/cz/auderis/audatty/settings/SshConfigVirtualSource.java) loads and reviews virtual hosts from disk.
 - [`OrganizationSettings`](../../../settings/src/main/java/cz/auderis/audatty/settings/OrganizationSettings.java), [`ViewOrganization`](../../../settings/src/main/java/cz/auderis/audatty/settings/ViewOrganization.java), and [`InventoryIndex`](../../../settings/src/main/java/cz/auderis/audatty/settings/InventoryIndex.java) model tag memberships, saved views, favorites, and structured matching.
+- [`PlatformCatalog`](../../../settings/src/main/java/cz/auderis/audatty/settings/PlatformCatalog.java) holds the names and paths of the Linux platforms that a tag can state, per release.
 - [`ScopedInputSequences`](../../../settings/src/main/java/cz/auderis/audatty/settings/ScopedInputSequences.java) models and resolves the application, group, tag, and connection layers for input sequences.
 - [File inventory](./inventory.md) handles externally owned inventory snapshots and their local cache.
 
