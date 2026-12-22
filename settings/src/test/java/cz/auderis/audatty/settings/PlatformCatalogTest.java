@@ -91,6 +91,7 @@ class PlatformCatalogTest {
             rhel,       NONE,       rhel,    MISSING
             rhel,       '',         rhel,    MISSING
             debian,     99,         debian,  UNKNOWN
+            alpine,     3.25,       alpine,  KNOWN
             alpine,     9.9,        alpine,  UNKNOWN
             """)
     void identifiesThePlatformAndStatesItsVersion(String id, String version, String family, VersionState state) {

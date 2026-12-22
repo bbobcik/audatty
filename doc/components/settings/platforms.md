@@ -29,7 +29,7 @@ A container has no running init system, so no service was started and no log lin
 | RHEL family | 7.9, 8.10, 9.9, 10.3 | `centos` and `almalinux`, which stand in for RHEL |
 | Fedora | 40 to 45 | `fedora` |
 | SUSE | 15.6, 16.0, Tumbleweed 20261221 | `opensuse/leap` and `opensuse/tumbleweed`, which stand in for SLES |
-| Alpine | 3.17 to 3.24 | `alpine` |
+| Alpine | 3.17 to 3.25 | `alpine` |
 | Arch | 20261220 | `archlinux` |
 
 Releases whose mirrors have moved installed their packages from `archive.debian.org`, `old-releases.ubuntu.com` or `vault.centos.org`.
@@ -62,8 +62,15 @@ A value that the documentation does not state was removed from the catalog.
 ## Lifecycle
 
 A release counts as supported while its vendor maintains it without a paid extension.
-The vendor pages confirmed this for Debian 12 and 13, Ubuntu 22.04, 24.04, 26.04 and 26.10, SLES 15 and 16, and Alpine 3.22 to 3.24.
-The dates for RHEL 8 to 10, Fedora 43 to 45 and openSUSE Leap could not be read.
+The dates were checked on 2026-12-22.
 
-Alpine 3.25 was released on 2026-12-03 and is not yet in the catalog.
-A tag for it supplies the values that the supported Alpine releases share.
+| Releases | Basis |
+|---|---|
+| Debian 12 and 13, Ubuntu 22.04, 24.04, 26.04 and 26.10, SLES 15 and 16, Alpine 3.22 to 3.25 | The vendor pages |
+| RHEL 8 to 10 | Red Hat's life cycle page states ten years of full and maintenance support, and the oldest of them, RHEL 8, was released in 2019 |
+| openSUSE Leap 16.0 | The openSUSE lifetime page, as quoted by a web search, states maintenance until at least October 2027 |
+| Fedora 44 and 45 | Third-party lists only, because Fedora's own pages could not be read |
+
+Fedora 43 counts as unsupported.
+The sources give end dates from 2026-11-28 to 2026-12-09, all before the check.
+openSUSE Leap 15.6 ended on 2026-04-30, but SUSE 15 stays supported through SLES 15.

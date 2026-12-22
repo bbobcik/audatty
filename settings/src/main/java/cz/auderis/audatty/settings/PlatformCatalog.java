@@ -212,8 +212,8 @@ public final class PlatformCatalog {
                 "pkg_refresh", "dnf makecache", "admin_group", "wheel", "ca_dir", "/etc/pki/ca-trust/source/anchors",
                 "ca_bundle", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "ca_update", "update-ca-trust");
         return releases(
-                old(current, "40", "41", "42"),
-                supported(current, "43", "44", "45"));
+                old(current, "40", "41", "42", "43"),
+                supported(current, "44", "45"));
     }
 
     private static List<Release> suse() {
@@ -242,7 +242,7 @@ public final class PlatformCatalog {
                 "ca_update", "update-ca-certificates", "auth_log", "/var/log/messages", "syslog", "/var/log/messages");
         return releases(
                 old(current, "3.17", "3.18", "3.19", "3.20", "3.21"),
-                supported(current, "3.22", "3.23", "3.24"));
+                supported(current, "3.22", "3.23", "3.24", "3.25"));
     }
 
     private static List<Release> arch() {
