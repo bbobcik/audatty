@@ -38,9 +38,9 @@ Two probes are stricter.
 |---|---|
 | **SSH service state** | The value is `active` |
 | **Current user** | The value equals the user name of the profile |
-| **Default working directory**, **Operating system**, **Kernel version**, **Linux load average** | A value in the expected form comes back |
+| **Default working directory**, **Operating system**, **Kernel version**, **Linux load average**, **Distribution release** | A value in the expected form comes back |
 
-The last four show a value but do not judge it.
+The last five show a value but do not judge it.
 **Kernel version** passes on the old kernel too, so read the value of each server yourself.
 The commands are listed in {topic:probe.connection}.
 

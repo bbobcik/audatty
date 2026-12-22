@@ -17,6 +17,7 @@ This package executes bounded diagnostic commands over separate SSH exec channel
 - [`ApacheMinaSshProbeExecutor.executePinned`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/ApacheMinaSshProbeExecutor.java) limits pinned execution to catalog probes and delegates fingerprint verification to [`ApacheMinaSshConnectionSetup.openPinnedProbe`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/ApacheMinaSshConnectionSetup.java).
 - [`ApacheMinaSshProbeExecutor.executeCommand`](../../../ssh/src/main/java/cz/auderis/audatty/ssh/probe/ApacheMinaSshProbeExecutor.java) counts stdout and stderr, parses bounded stdout for known probes, and clears the temporary output buffer.
 - The `ssh-service` probe asks `systemctl` about both `ssh.service` and `sshd.service` and reduces the two answers to one state, which is `active` if either unit runs.
+- The `platform-release` probe reduces `/etc/os-release` to `ID` and `VERSION_ID`, such as `rocky 9.4`, and keeps no other line.
 - `inactive` is an observation only with exit 3; a recent `systemd` answers exit 4 when neither unit exists, which stays unknown.
 
 ## Side Effects

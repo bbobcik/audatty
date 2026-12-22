@@ -31,12 +31,15 @@ No open session is needed, because the probe makes its own connection and may as
 | **Kernel version** | `uname -r` | `version` | Did the reboot bring up the new kernel? |
 | **SSH service state** | `systemctl is-active ssh.service sshd.service` | `state` | Does the service still run after a change? |
 | **Linux load average** | `cat /proc/loadavg` | `load` | Is the machine busy? |
+| **Distribution release** | `cat /etc/os-release` | `release` | Which distribution and version does it run? |
 
 You cannot add or change commands.
 The commands run without a terminal (no PTY), so shell prompts and aliases do not take part.
 **SSH service state** needs systemd.
 Distributions name the SSH service `ssh.service` or `sshd.service`, so the probe asks for both and reports `active` if either runs.
 A server that has neither can also show `inactive`, and with a recent systemd the probe then reports a failed check.
+**Distribution release** keeps only the `ID` and `VERSION_ID` fields of the file, such as `rocky 9.4`.
+RHEL 6 and other old releases have no `/etc/os-release`, so the check fails there.
 
 ## Controls
 
