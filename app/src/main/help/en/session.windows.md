@@ -33,12 +33,14 @@ Closing a separate window returns its terminal to the main window, and the sessi
 In the **View** menu, **Connections**, **Status Bar** and **Session Toolbar** show or hide one part each.
 {menu:view.fit-columns} narrows the Connections panel until the terminal has 80 columns, if the window is wide enough.
 
+The buttons above each terminal are explained in {topic:session.toolbar}.
+
 ## Defaults and limits
 
 - The previews do not send input or change the size of the remote terminal.
 - Press {key:workspace.compact} again to leave Compact Mode.
   The panels that were visible before return.
-- A narrow terminal header hides buttons behind an ellipsis.
+- A narrow terminal header moves buttons into its **…** menu.
 - Audatty remembers window positions for each monitor arrangement.
   If a window is off the screen, choose {menu:view.reset-positions}.
 

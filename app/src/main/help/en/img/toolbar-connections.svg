@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="376" viewBox="0 0 440 376" font-family="DejaVu Sans" font-size="12">
+  <title>The toolbar on the left of the main window, with the name of each button</title>
+  <rect width="440" height="376" fill="#ffffff"/>
+  <image href="screens/toolbar-connections.png" x="8" y="8" width="40" height="360"/>
+  <path d="M50 25.5 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="29.5" text-anchor="start" fill="#1f2937">Connections</text>
+  <path d="M50 55.5 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="59.5" text-anchor="start" fill="#1f2937">Session Overview</text>
+  <path d="M50 85.5 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="89.5" text-anchor="start" fill="#1f2937">Compact Mode</text>
+  <path d="M50 124.2 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="128.2" text-anchor="start" fill="#1f2937">New Connection</text>
+  <path d="M50 154.2 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="158.2" text-anchor="start" fill="#1f2937">Find Saved Connections</text>
+  <path d="M50 193.0 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="197.0" text-anchor="start" fill="#1f2937">Add Profile</text>
+  <path d="M50 223.0 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="227.0" text-anchor="start" fill="#1f2937">Add Group</text>
+  <path d="M50 253.0 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="257.0" text-anchor="start" fill="#1f2937">Duplicate</text>
+  <path d="M50 283.0 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="287.0" text-anchor="start" fill="#1f2937">Move Up</text>
+  <path d="M50 313.0 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="317.0" text-anchor="start" fill="#1f2937">Move Down</text>
+  <path d="M50 346.8 H62" fill="none" stroke="#64748b" stroke-width="1.5"/>
+  <text x="68" y="350.8" text-anchor="start" fill="#1f2937">Remove Profile… or Remove Group…</text>
+  <path d="M300 15.5 H308 V95.5 H300" fill="none" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="318" y="59.5" text-anchor="start" fill="#1f2937" font-weight="bold">What is shown</text>
+  <path d="M300 114.2 H308 V164.2 H300" fill="none" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="318" y="143.2" text-anchor="start" fill="#1f2937" font-weight="bold">Connect</text>
+  <path d="M300 183.0 H308 V356.8 H300" fill="none" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="318" y="273.9" text-anchor="start" fill="#1f2937" font-weight="bold">Edit the tree</text>
+</svg>

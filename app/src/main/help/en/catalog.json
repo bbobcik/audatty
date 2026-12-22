@@ -331,6 +331,20 @@
       "title": "Sessions and windows",
       "topics": [
         {
+          "id": "session.toolbar",
+          "title": "The session header and its toolbar",
+          "type": "screen",
+          "keywords": [
+            "toolbar",
+            "header",
+            "buttons",
+            "icons",
+            "input mode",
+            "badge"
+          ],
+          "surfaces": []
+        },
+        {
           "id": "session.lifecycle",
           "title": "Connect, disconnect, reconnect and close",
           "type": "concept",
@@ -1286,6 +1300,36 @@
       "version": "0.9.0"
     },
     {
+      "file": "canary-first.png",
+      "alt": "The Canary Probes dialog asking for the first profile to run, with Staging web chosen",
+      "version": "0.9.0"
+    },
+    {
+      "file": "canary-select.png",
+      "alt": "The Canary Probes dialog with the SSH service state probe and four profiles selected",
+      "version": "0.9.0"
+    },
+    {
+      "file": "canary-stopped.png",
+      "alt": "A stopped canary run: two servers verified, the database failed and one server not run",
+      "version": "0.9.0"
+    },
+    {
+      "file": "canary-verified.png",
+      "alt": "A canary run after the first server was verified, with three servers not yet run",
+      "version": "0.9.0"
+    },
+    {
+      "file": "capture-command.png",
+      "alt": "The Capture Terminal window with one command and its output",
+      "version": "0.9.0"
+    },
+    {
+      "file": "capture-history.png",
+      "alt": "The Capture Terminal window with Scrollback and screen chosen",
+      "version": "0.9.0"
+    },
+    {
       "file": "capture-terminal.png",
       "alt": "The Capture Terminal window with a preview of the current screen",
       "version": "0.9.0"
@@ -1306,13 +1350,13 @@
       "alt": "The Connect window with host, port, user name and authentication"
     },
     {
-      "file": "connection-probes.png",
-      "alt": "The Connection Probes window with a probe chosen",
+      "file": "connection-navigator.png",
+      "alt": "The Connections tree with server icons colored by environment and tag icons after the names",
       "version": "0.9.0"
     },
     {
-      "file": "connection-navigator.png",
-      "alt": "The Connections tree with server icons colored by environment and tag icons after the names",
+      "file": "connection-probes.png",
+      "alt": "The Connection Probes window with a probe chosen",
       "version": "0.9.0"
     },
     {
@@ -1381,6 +1425,16 @@
       "version": "0.9.0"
     },
     {
+      "file": "probe-compare.png",
+      "alt": "Connection Probes comparing the SSH service state of two servers",
+      "version": "0.9.0"
+    },
+    {
+      "file": "probe-previous.png",
+      "alt": "Connection Probes showing an active service and the previous inactive result",
+      "version": "0.9.0"
+    },
+    {
       "file": "profile-editor.png",
       "alt": "The profile editor with its list of pages",
       "version": "0.9.0"
@@ -1403,6 +1457,11 @@
     {
       "file": "session-settings.png",
       "alt": "The Session Settings window showing the Notifications category",
+      "version": "0.9.0"
+    },
+    {
+      "file": "session-toolbar.png",
+      "alt": "The header of a production session with all of its buttons",
       "version": "0.9.0"
     },
     {
@@ -1463,6 +1522,11 @@
     {
       "file": "tag-manager.png",
       "alt": "The Manage Connection Tags window with nested tags and the profiles of one tag",
+      "version": "0.9.0"
+    },
+    {
+      "file": "toolbar-connections.png",
+      "alt": "The toolbar on the left of the main window",
       "version": "0.9.0"
     },
     {

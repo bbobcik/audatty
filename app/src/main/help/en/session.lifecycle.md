@@ -42,6 +42,7 @@ Automatic reconnect works only with a private key that needs no passphrase and a
 
 ## Related topics
 
+- {topic:session.toolbar}
 - {topic:trouble.network}
 - {topic:session.keepalive}
 - {topic:settings.system}
