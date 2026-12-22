@@ -17,7 +17,7 @@ public final class StandardProbeCatalog {
             entry("pwd", "Default working directory", "pwd", "path", "/[^\\p{Cntrl}]{0,1023}"),
             entry("uname", "Operating system", "uname -s", "system", "[A-Za-z0-9_.-]{1,128}"),
             entry("kernel-version", "Kernel version", "uname -r", "version", "[A-Za-z0-9_.+-]{1,128}"),
-            entry("ssh-service", "SSH service state", "systemctl is-active ssh.service", "state",
+            entry("ssh-service", "SSH service state", "systemctl is-active ssh.service sshd.service", "state",
                     "active|inactive|failed|activating|deactivating|reloading|unknown"),
             entry("load-average", "Linux load average", "cat /proc/loadavg", "load",
                     "\\d{1,9}\\.\\d{1,4} \\d{1,9}\\.\\d{1,4} \\d{1,9}\\.\\d{1,4} \\d{1,9}/\\d{1,9} \\d{1,12}"));
@@ -70,8 +70,21 @@ public final class StandardProbeCatalog {
     }
 
     static Optional<Map<String, String>> parse(SshProbeDefinition definition, String output) {
-        return ENTRIES.stream().filter(entry -> entry.definition().equals(definition)).findFirst()
-                .filter(entry -> entry.pattern().matcher(output.strip()).matches())
-                .map(entry -> Map.of(entry.field(), output.strip()));
+        return ENTRIES.stream().filter(entry -> entry.definition().equals(definition)).findFirst().flatMap(entry -> {
+            String value = "ssh-service".equals(definition.id()) ? serviceState(entry.pattern(), output.strip()) : output.strip();
+            return entry.pattern().matcher(value).matches() ? Optional.of(Map.of(entry.field(), value)) : Optional.empty();
+        });
+    }
+
+    /**
+     * Reduces the answers for the two unit names of the SSH service to one state. Distributions use one name or both,
+     * and a name that a server does not have reads as inactive or unknown. Returns an empty string for other output.
+     */
+    private static String serviceState(Pattern state, String output) {
+        var states = output.lines().toList();
+        if (states.size() != 2 || !states.stream().allMatch(line -> state.matcher(line).matches())) return "";
+        if (states.contains("active")) return "active";
+        return states.stream().filter(line -> !line.equals("inactive") && !line.equals("unknown")).findFirst()
+                .orElse(states.contains("inactive") ? "inactive" : "unknown");
     }
 }
