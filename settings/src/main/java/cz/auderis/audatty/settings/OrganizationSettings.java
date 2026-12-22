@@ -59,6 +59,25 @@ public record OrganizationSettings(
     }
 
     List<String> rankedProfileTags(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
+        return profileTagRanks(profile, rootToParent).entrySet().stream()
+                .sorted(Map.Entry.<String, TagRank>comparingByValue(TagRank.ORDER).thenComparing(Map.Entry.comparingByKey()))
+                .map(Map.Entry::getKey).toList();
+    }
+
+    /**
+     * The platform of a saved connection, from the best ranked matching tags that state one.
+     * Unlike other tag settings, the tag ID never decides between tags of equal rank, because it is random.
+     */
+    public PlatformChoice platform(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
+        if (profile == null) return PlatformChoice.none();
+        var ranks = profileTagRanks(profile, rootToParent);
+        var stating = tags.stream().filter(tag -> tag.platform() != null && ranks.containsKey(tag.id())).toList();
+        var best = stating.stream().map(tag -> ranks.get(tag.id())).min(TagRank.ORDER);
+        if (best.isEmpty()) return PlatformChoice.none();
+        return PlatformChoice.among(stating.stream().filter(tag -> ranks.get(tag.id()).equals(best.get())).toList());
+    }
+
+    private Map<String, TagRank> profileTagRanks(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
         var candidates = new HashMap<String, TagRank>();
         var parents = views.tagParents();
         for (var membership : membershipIndex().effectiveProfileTags(profile, rootToParent)) {
@@ -70,9 +89,7 @@ public record OrganizationSettings(
                 candidates.merge(tag, rank, (first, next) -> TagRank.ORDER.compare(first, next) <= 0 ? first : next);
             }
         }
-        return candidates.entrySet().stream()
-                .sorted(Map.Entry.<String, TagRank>comparingByValue(TagRank.ORDER).thenComparing(Map.Entry.comparingByKey()))
-                .map(Map.Entry::getKey).toList();
+        return candidates;
     }
 
     public SessionAttentionSettings inheritedTagNotifications(String id, SessionAttentionSettings fallback) {
