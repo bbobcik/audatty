@@ -9,6 +9,7 @@ def jarName = tasks.named('jar', Jar).flatMap { it.archiveFileName }
 def appVersion = version.toString().replace('-SNAPSHOT', '')
 def mainClass = application.mainClass.get()
 def libraries = layout.buildDirectory.dir('install/app/lib')
+def launcherIcon = layout.projectDirectory.file('src/dist/icons/audatty.ico')
 def jdk = javaToolchains.launcherFor(java.toolchain)
 def imageParent = layout.buildDirectory.dir('windows-app-image')
 def image = imageParent.map { it.dir('Audatty') }
@@ -18,6 +19,7 @@ def packageTask = tasks.register('windowsAppImage', AudattyPackagingExec) {
     dependsOn tasks.named('installDist')
     timeout = java.time.Duration.ofMinutes(3)
     inputs.dir(libraries)
+    inputs.file(launcherIcon)
     inputs.property('packagedVersion', appVersion)
     inputs.property('packagedMainClass', mainClass)
     inputs.property('packagingJdk', jdk.map {
@@ -33,6 +35,7 @@ def packageTask = tasks.register('windowsAppImage', AudattyPackagingExec) {
         executable = jdk.get().metadata.installationPath.file('bin/jpackage.exe').asFile
         args '--type', 'app-image', '--name', 'Audatty', '--app-version', appVersion,
                 '--dest', imageParent.get().asFile,
+                '--icon', launcherIcon.asFile,
                 '--input', libraries.get().asFile,
                 '--main-jar', jarName.get(),
                 '--main-class', mainClass,

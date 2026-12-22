@@ -9,6 +9,18 @@ plugins {
     id 'application'
 }
 
+// Recheck the day even when Gradle reuses a configuration cache entry.
+abstract class BuildDay implements ValueSource<String, org.gradle.api.provider.ValueSourceParameters.None> {
+    String obtain() {
+        java.time.LocalDate.now(java.time.ZoneOffset.UTC).toString()
+    }
+}
+
+def buildDay = providers.of(BuildDay) {}.get()
+tasks.named('writeBuildVersion', WriteProperties) {
+    property 'buildDate', buildDay
+}
+
 abstract class DevelopmentRunClasspath implements BuildService<BuildServiceParameters.None>, AutoCloseable {
     @Inject abstract FileSystemOperations getFileSystemOperations()
     @Inject abstract ObjectFactory getObjects()

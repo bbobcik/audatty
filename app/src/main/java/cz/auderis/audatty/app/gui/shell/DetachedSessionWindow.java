@@ -23,6 +23,7 @@ public final class DetachedSessionWindow extends JFrame {
     private final transient java.util.List<Action> windowActions;
 
     public DetachedSessionWindow(JFrame owner, SessionTerminalView view, Action returnToMain, Action closeSession) {
+        setIconImages(owner.getIconImages());
         setDefaultCloseOperation(DO_NOTHING_ON_CLOSE);
         setMinimumSize(new Dimension(520, 340));
         initialSize = new Dimension(Math.max(640, view.getWidth() + 18), Math.max(420, view.getHeight() + 64));

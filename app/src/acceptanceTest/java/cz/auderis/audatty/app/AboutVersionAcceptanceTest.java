@@ -3,7 +3,7 @@ package cz.auderis.audatty.app;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import javax.swing.JOptionPane;
+import javax.swing.JLabel;
 import javax.swing.SwingUtilities;
 import java.nio.file.Path;
 
@@ -24,9 +24,11 @@ class AboutVersionAcceptanceTest {
         })) {
             SwingUtilities.invokeLater(() -> menuItem(app.frame, "About Audatty").doClick(0));
             var dialog = app.dialog("About");
-            var message = edt(() -> children(dialog).filter(JOptionPane.class::isInstance)
-                    .map(JOptionPane.class::cast).findFirst().orElseThrow().getMessage());
-            assertThat(message).isEqualTo("Audatty " + expectedVersion);
+            var labels = edt(() -> children(dialog).filter(JLabel.class::isInstance)
+                    .map(JLabel.class::cast).map(JLabel::getText).toList());
+            assertThat(labels).contains("Audatty", "Version " + expectedVersion + "    ·    Built " + AudattyVersion.buildDate(),
+                    "Library licenses");
+            assertThat(edt(app.frame::getIconImages)).isNotEmpty();
         }
     }
 }

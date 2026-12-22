@@ -167,6 +167,11 @@ The GitHub Actions workflow runs the JDK 25 Windows build, desktop Find acceptan
 On Windows, run `.\gradlew.bat :app:windowsAppImage` to build `app/build/windows-app-image/Audatty/Audatty.exe` and its bundled Java runtime.
 Run `.\gradlew.bat :app:windowsAppImageSmoke` to verify the packaged launcher with a fresh profile and without `JAVA_HOME`.
 Add built-in media to `app/src/main/resources/cz/auderis/audatty/app/media/` so the application JAR carries it into both distributions.
+Help → About Audatty shows the terminal cat, version, UTC build date, Auderis website and offline library license list.
+Keep the credits in `AboutPanel` aligned with runtime dependencies when updating libraries.
+Desktop windows select an icon for their display scale.
+The Windows app image embeds the icon in `Audatty.exe`.
+For shortcuts to the portable scripts, use the ICO or ICNS file in the distribution's `icons` directory.
 When starting Audatty, pass `--open server:SOURCE:PROFILE` or `--open audatty://connection/v1/server:SOURCE:PROFILE` to review a saved connection.
 Pass `--workspace "NAME"` to review the saved connections in a named workspace.
 Use **Audatty → Save Workspace…** to remember open saved connections and optionally include their window arrangement.

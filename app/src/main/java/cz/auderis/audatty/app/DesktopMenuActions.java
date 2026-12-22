@@ -259,7 +259,7 @@ final class DesktopMenuActions {
         final Action mcpStatusAction = action("AI Access Status…", () -> desktop.mcpDesktopControls().showMcpStatus(frame));
         final Action resetAccessAction = action("Reset AI Access", () -> desktop.resetMcpAccess(frame));
         final Action aboutAction = action("About Audatty", () -> ResizableOptionPane.showMessageDialog(
-                frame, AudattyVersion.displayName(), "About", JOptionPane.INFORMATION_MESSAGE));
+                frame, AboutPanel.create(), "About", JOptionPane.PLAIN_MESSAGE));
         final Action exitAction = action("Exit", desktop::requestExit);
         MainWindowKeyBindings.installDefaults(frame, actionSet, settingsAction, focusTreeAction, exitAction);
         MainWindowKeyBindings.bindWorkspaceCommand(frame, "session.overview", KeyEvent.VK_O, overviewAction);

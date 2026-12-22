@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.presentation;
 
+import cz.auderis.audatty.app.AudattyArtwork;
 import cz.auderis.audatty.app.gui.dialog.FontChoice;
 
 import cz.auderis.audatty.app.gui.shell.SessionAppearance;
@@ -76,6 +77,7 @@ public final class PresentationWindow extends JFrame {
      */
     private PresentationWindow(java.awt.GraphicsConfiguration display) {
         super("Presentation", display);
+        setIconImages(AudattyArtwork.windowIcons());
         this.presentationTitleLabel = new JLabel("", SwingConstants.CENTER);
         this.specialKeyOverlay = new OverlayLabel();
         this.contentPanel = new JPanel(new BorderLayout());

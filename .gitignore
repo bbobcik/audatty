@@ -137,6 +137,7 @@ __pycache__/
 node_modules/
 jspm_packages/
 dist/
+!app/src/dist/
 bin/
 storybook-static/
 

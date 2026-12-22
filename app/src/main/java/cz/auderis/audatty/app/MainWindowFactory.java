@@ -183,6 +183,7 @@ public final class MainWindowFactory {
         java.util.Objects.requireNonNull(sampler);
         log.trace("Creating main application window");
         JFrame frame = new JFrame("Audatty");
+        AudattyArtwork.install(frame);
         if (Platform.isWindows()) {
             // FlatLaf title bars can retain stale frame geometry after a Windows display scaling change.
             frame.getRootPane().putClientProperty(FlatClientProperties.USE_WINDOW_DECORATIONS, Boolean.FALSE);
