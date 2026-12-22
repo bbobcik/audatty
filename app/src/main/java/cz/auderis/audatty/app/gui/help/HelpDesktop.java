@@ -24,11 +24,14 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.function.Consumer;
 
 /** Opens the single help window of the application, and finds the topic for the part of the interface in use. */
 @Slf4j
-public final class HelpDesktop {
+public final class HelpDesktop implements HelpSurfaces.Help {
+    public static final String UNAVAILABLE = "The help content could not be read. Reinstall Audatty to restore it.";
+
     private final JFrame owner;
     private final Consumer<Window> placement;
     private final KeyEventDispatcher keys = this::dispatch;
@@ -40,7 +43,7 @@ public final class HelpDesktop {
     public HelpDesktop(JFrame owner, Consumer<Window> placement) {
         this.owner = owner;
         this.placement = placement;
-        HelpSurfaces.install(owner.getRootPane(), this::openFor);
+        HelpSurfaces.install(owner.getRootPane(), this);
         KeyboardFocusManager.getCurrentKeyboardFocusManager().addKeyEventDispatcher(keys);
         owner.addWindowListener(new WindowAdapter() {
             @Override public void windowClosed(WindowEvent event) {
@@ -71,12 +74,12 @@ public final class HelpDesktop {
                 && !(source instanceof TerminalPanel) && SwingUtilities.getAncestorOfClass(TerminalPanel.class, source) == null;
         if (!everywhere && !functionKey || window != null && SwingUtilities.isDescendingFrom(source, window)) return false;
         swallowing = everywhere;
-        openFor(source);
+        open(source);
         return true;
     }
 
     /** Shows the topic for a component, a highlighted menu item first, or the contents when nothing describes it. */
-    public void openFor(Component source) {
+    @Override public void open(Component source) {
         var surfaces = new ArrayList<String>();
         var selected = MenuSelectionManager.defaultManager().getSelectedPath();
         if (selected.length > 0 && selected[selected.length - 1] instanceof JMenuItem item) {
@@ -88,17 +91,33 @@ public final class HelpDesktop {
         open(surfaces.stream().flatMap(surface -> library.topicFor(surface).stream()).findFirst().orElse(null));
     }
 
-    private boolean load() {
+    @Override public boolean documents(String surface) { return available() && library.topicFor(surface).isPresent(); }
+
+    /** Tells whether the help content can be read, and logs the reason when it cannot. */
+    public boolean available() {
         if (library != null) return true;
         try {
             library = HelpLibrary.load();
             return true;
         } catch (IOException failure) {
-            ResizableOptionPane.showMessageDialog(owner, OperationDiagnostics.report(log, "Open help", "HELP_CONTENT_UNAVAILABLE",
-                    "The help content could not be read. Reinstall Audatty to restore it."), "Audatty Help", JOptionPane.WARNING_MESSAGE);
+            OperationDiagnostics.report(log, "Open help", "HELP_CONTENT_UNAVAILABLE", UNAVAILABLE);
             return false;
         }
     }
+
+    private boolean load() {
+        if (available()) return true;
+        ResizableOptionPane.showMessageDialog(owner, UNAVAILABLE, "Audatty Help", JOptionPane.WARNING_MESSAGE);
+        return false;
+    }
+
+    /** The topics that match the query, the best first, or all topics in the order of the contents when it is blank. */
+    public List<HelpLibrary.Topic> search(String query) {
+        if (!available()) return List.of();
+        return query.isBlank() ? library.sections().stream().flatMap(section -> section.topics().stream()).toList() : library.search(query);
+    }
+
+    public void showContents() { open((String) null); }
 
     /** Shows a topic, or the contents when {@code topic} is null. */
     public void open(String topic) {

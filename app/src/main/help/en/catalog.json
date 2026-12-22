@@ -75,7 +75,10 @@
             "connection.move-down",
             "connection.organize",
             "connection.focus-tree",
-            "view.connections"
+            "view.connections",
+            "problem.GROUP_REQUIRED",
+            "problem.LOCAL_TARGET_REQUIRED",
+            "problem.NO_LOCAL_DESTINATIONS"
           ]
         },
         {
@@ -127,7 +130,9 @@
             "inventory"
           ],
           "surfaces": [
-            "connection.find"
+            "connection.find",
+            "problem.PROFILE_REFERENCE_UNAVAILABLE",
+            "problem.INVALID_INVENTORY_REFERENCES"
           ]
         },
         {
@@ -145,7 +150,11 @@
             "tags.manage",
             "tags.relationships",
             "tags.copy-timeout",
-            "tags.menu"
+            "tags.menu",
+            "problem.NO_TAGS",
+            "problem.NO_SAVED_TARGET",
+            "problem.INVALID_TAG_PARENT",
+            "problem.TAG_REFERENCES_UNRESOLVED"
           ]
         },
         {
@@ -177,7 +186,8 @@
           "surfaces": [
             "connection.copy-local",
             "virtual-group.overview",
-            "virtual-server.main"
+            "virtual-server.main",
+            "failure.configuration"
           ]
         },
         {
@@ -187,10 +197,12 @@
           "keywords": [
             "shared server list",
             "JSON inventory",
+            "export profiles",
             "read-only source"
           ],
           "surfaces": [
-            "connection.file-inventory"
+            "connection.file-inventory",
+            "problem.INVENTORY_NOT_CURRENT"
           ]
         },
         {
@@ -205,7 +217,8 @@
             "gateway"
           ],
           "surfaces": [
-            "ssh.route"
+            "ssh.route",
+            "failure.route"
           ]
         }
       ]
@@ -307,7 +320,8 @@
             "sudo.approve",
             "sudo.activate",
             "sudo.request",
-            "session.sudo"
+            "session.sudo",
+            "failure.sudo"
           ]
         }
       ]
@@ -374,7 +388,11 @@
             "workspace.save",
             "workspace.save-as",
             "workspace.open",
-            "workspace.manage"
+            "workspace.manage",
+            "problem.WORKSPACE_NAME_IN_USE",
+            "problem.WORKSPACE_CHANGED",
+            "problem.WORKSPACE_READ_FAILED",
+            "problem.WORKSPACE_STORAGE_FAILED"
           ]
         },
         {
@@ -385,7 +403,8 @@
             "command palette",
             "quick switch",
             "jump to session",
-            "double shift"
+            "double shift",
+            "search help"
           ],
           "surfaces": [
             "app.omni"
@@ -612,7 +631,9 @@
             "base64"
           ],
           "surfaces": [
-            "session.editor"
+            "session.editor",
+            "problem.TEXT_ENCODING",
+            "problem.TEXT_BOM_CONFLICT"
           ]
         },
         {
@@ -658,7 +679,8 @@
             "wizard"
           ],
           "surfaces": [
-            "snippets.install"
+            "snippets.install",
+            "problem.SNIPPET_INSTALL_BUSY"
           ]
         },
         {
@@ -693,7 +715,8 @@
             "bookmarks"
           ],
           "surfaces": [
-            "session.sftp"
+            "session.sftp",
+            "problem.SFTP_TARGET_UNAVAILABLE"
           ]
         },
         {
@@ -1022,7 +1045,9 @@
             "unknown host",
             "network error"
           ],
-          "surfaces": []
+          "surfaces": [
+            "failure.network"
+          ]
         },
         {
           "id": "trouble.authentication",
@@ -1035,7 +1060,9 @@
             "key rejected",
             "passphrase"
           ],
-          "surfaces": []
+          "surfaces": [
+            "failure.authentication"
+          ]
         },
         {
           "id": "trouble.host-key",
@@ -1050,7 +1077,8 @@
             "man in the middle"
           ],
           "surfaces": [
-            "trust.host-pins"
+            "trust.host-pins",
+            "failure.host-key"
           ]
         },
         {
@@ -1063,7 +1091,9 @@
             "forwarding refused",
             "address already in use"
           ],
-          "surfaces": []
+          "surfaces": [
+            "failure.forwarding"
+          ]
         },
         {
           "id": "trouble.sftp",
@@ -1076,6 +1106,27 @@
             "partial file"
           ],
           "surfaces": []
+        },
+        {
+          "id": "trouble.saving",
+          "title": "A change is not saved",
+          "type": "troubleshooting",
+          "keywords": [
+            "settings error",
+            "cannot save",
+            "write failed",
+            "configuration changed",
+            "reload"
+          ],
+          "surfaces": [
+            "problem.EDIT_STALE",
+            "problem.EDIT_WRITE_FAILED",
+            "problem.EDIT_INTERRUPTED",
+            "problem.SETTINGS_READ_FAILED",
+            "problem.SETTINGS_WRITE_FAILED",
+            "problem.CONFIGURATION_RELOAD_REQUIRED",
+            "problem.UNUSED_VAULT_VALUE"
+          ]
         },
         {
           "id": "trouble.startup",
@@ -1183,6 +1234,34 @@
           ]
         },
         {
+          "id": "ref.snippets",
+          "title": "Built-in snippets",
+          "type": "reference",
+          "keywords": [
+            "shell integration",
+            "color prompt",
+            "public key",
+            "sudo askpass",
+            "shell timeout",
+            "tmux",
+            "readline"
+          ],
+          "surfaces": []
+        },
+        {
+          "id": "ref.snippet-variables",
+          "title": "Snippet variable reference",
+          "type": "reference",
+          "keywords": [
+            "audatty_host",
+            "audatty_username",
+            "built-in variables",
+            "template expressions",
+            ".env"
+          ],
+          "surfaces": []
+        },
+        {
           "id": "ref.licenses",
           "title": "Third-party licenses",
           "type": "reference",
@@ -1203,7 +1282,7 @@
   "screenshots": [
     {
       "file": "application-log.png",
-      "alt": "The Application Log window with its level and filter fields",
+      "alt": "The Application Log window listing records, among them a failed connection and a tunnel whose port is in use",
       "version": "0.9.0"
     },
     {
@@ -1232,13 +1311,18 @@
       "version": "0.9.0"
     },
     {
+      "file": "connection-navigator.png",
+      "alt": "The Connections tree with server icons colored by environment and tag icons after the names",
+      "version": "0.9.0"
+    },
+    {
       "file": "connection-tree.png",
       "alt": "The Connections tree with two groups, four profiles and three open sessions",
       "version": "0.9.0"
     },
     {
       "file": "file-inventory.png",
-      "alt": "The File Inventory window asking for an inventory file",
+      "alt": "The File Inventory window reporting a current file with two profiles",
       "version": "0.9.0"
     },
     {
@@ -1273,7 +1357,7 @@
     },
     {
       "file": "live-communication.png",
-      "alt": "The Live Communication window of a session",
+      "alt": "The Live Communication window showing sent and received bytes",
       "version": "0.9.0"
     },
     {
@@ -1283,12 +1367,12 @@
     },
     {
       "file": "named-tunnels.png",
-      "alt": "The Named Tunnels window before any tunnel is started",
+      "alt": "The Named Tunnels window with two ready tunnels",
       "version": "0.9.0"
     },
     {
       "file": "omni-command.png",
-      "alt": "The Omni-command window with its two choices",
+      "alt": "The Omni-command window with its three choices",
       "version": "0.9.0"
     },
     {
@@ -1378,7 +1462,7 @@
     },
     {
       "file": "tag-manager.png",
-      "alt": "The Manage Connection Tags window before any tag exists",
+      "alt": "The Manage Connection Tags window with nested tags and the profiles of one tag",
       "version": "0.9.0"
     },
     {

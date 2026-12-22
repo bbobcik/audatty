@@ -2,6 +2,16 @@
 
 A probe runs one fixed, read-only command on a server over a separate connection, without using your terminal.
 
+## When to use it
+
+You want one fact about a server without opening a shell or disturbing the one that is busy.
+
+Run a probe to:
+
+- check the operating system before you run commands for it,
+- check the load or the SSH service while your terminal is occupied,
+- compare the same fact on two servers.
+
 ![](img/screens/connection-probes.png)
 
 ## Open it

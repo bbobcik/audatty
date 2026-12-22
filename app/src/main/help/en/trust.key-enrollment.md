@@ -2,6 +2,18 @@
 
 Enrollment prepares a key for a profile and checks that the server accepts it.
 
+## When to use it
+
+A password can be guessed or reused, and you must type it each time.
+A key avoids this, but if you switch before you test it, you can lock yourself out.
+Enrollment lets you check the key first.
+
+Use it to:
+
+- move a server from password sign-in to a key,
+- prepare the public key that an administrator asks for,
+- replace an old key and confirm that the new one works.
+
 ## Before you start
 
 You need:

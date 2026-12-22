@@ -107,6 +107,8 @@ final class HelpWindow extends JFrame {
         topic.add(toolBar(), BorderLayout.NORTH);
         topic.add(pageScroll, BorderLayout.CENTER);
         topic.add(findBar(), BorderLayout.SOUTH);
+        // A smaller window takes the space from the contents first, because the widest table needs this much.
+        topic.setMinimumSize(new Dimension(510, 0));
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, navigation(), topic);
         split.setBorder(null);
         split.setDividerLocation(320);

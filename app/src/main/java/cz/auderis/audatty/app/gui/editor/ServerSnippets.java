@@ -34,7 +34,7 @@ public final class ServerSnippets {
         public String id() { return id; }
     }
 
-    private static final Set<String> BUILT_INS = Set.of("audatty_app_name", "audatty_version", "audatty_shell",
+    static final Set<String> BUILT_INS = Set.of("audatty_app_name", "audatty_version", "audatty_shell",
             "audatty_connection_name", "audatty_host", "audatty_port", "audatty_username", "audatty_environment");
 
     public record Context(ShellTimeoutSettings timeout, Map<String, String> builtIns,

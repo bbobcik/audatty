@@ -2,6 +2,16 @@
 
 Audatty checks pasted text before it reaches the shell, because a line break can run a command at once.
 
+## When to use it
+
+Text from a web page, a chat or a document can hold more than you see, and the shell acts on it at once.
+
+The review protects you when you:
+
+- copy commands from instructions that you did not write,
+- paste into a production server,
+- paste several lines that need a change before they run.
+
 ![](img/screens/paste-review.png)
 
 ## Before you start

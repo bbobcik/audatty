@@ -2,6 +2,16 @@
 
 Search the text that your terminals have shown, without sending anything to the server.
 
+## When to use it
+
+The line that you need has scrolled away, or you do not remember which server showed it.
+
+Search to:
+
+- find an error message in a long output,
+- find which of your servers printed a warning,
+- go back to a command that failed.
+
 ![](img/screens/find-across.png)
 
 ## Before you start

@@ -2,6 +2,16 @@
 
 The application log records what Audatty did and why something failed.
 
+## When to use it
+
+An error window says what failed, but not always what led to it.
+
+Open the log to:
+
+- find the reason code of a failed connection or save,
+- collect details for your administrator,
+- see what happened just before a problem.
+
 ![](img/screens/application-log.png)
 
 ## Before you start

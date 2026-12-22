@@ -2,6 +2,16 @@
 
 Every copy is reviewed before it starts, so that nothing is replaced by surprise.
 
+## When to use it
+
+A copy that silently replaces a file can destroy the only good version of it.
+
+You copy files to:
+
+- collect logs from a server,
+- deploy new files and keep or replace the old ones on purpose,
+- move a folder from one server to another.
+
 ## Before you start
 
 Open {topic:files.browse} and go to the source and destination folders.
@@ -20,7 +30,7 @@ Open {topic:files.browse} and go to the source and destination folders.
 
 The files appear in the destination pane.
 You can cancel a running copy and retry items that the queue offers.
-Longer transfers show a notice when they finish.
+A transfer that takes ten seconds or more shows a notice when it finishes.
 
 You can also drag one remote file onto **Drop here to review a download**.
 

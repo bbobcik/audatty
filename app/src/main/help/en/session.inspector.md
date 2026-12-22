@@ -2,6 +2,16 @@
 
 The Session Inspector shows what Audatty knows about a session and where each fact comes from.
 
+## When to use it
+
+Before a risky command, or when a session behaves strangely, you need facts rather than what the prompt claims.
+
+Use the inspector to:
+
+- confirm the server and account of a session,
+- read the negotiated algorithms for a security question,
+- open SFTP in the folder where the shell is.
+
 ![](img/screens/session-inspector.png)
 
 ## Open it

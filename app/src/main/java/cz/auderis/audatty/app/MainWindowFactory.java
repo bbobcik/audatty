@@ -329,6 +329,7 @@ public final class MainWindowFactory {
         interaction = new DesktopSessionInteraction(new DesktopSessionInteraction.Desktop() {
             @Override public void updateStatus(ActiveSessionNode session) { controls.updateStatus(session); }
             @Override public JFrame mainFrame() { return mainFrame; }
+            @Override public HelpDesktop help() { return help; }
             @Override public SessionWorkspace sessions() { return sessionWorkspace; }
             @Override public boolean acceptsSessions() { return shutdown.acceptsSessions(); }
             @Override public boolean separateSftpForFullScreen(ActiveSessionNode session) { return transfers.separateForFullScreen(session); }

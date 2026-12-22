@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.connection;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.*;
 import cz.auderis.audatty.ssh.*;
@@ -74,8 +75,8 @@ public final class AdHocConnectionDesktop {
                                });
         } catch (IOException exception) {
             log.warn("Unable to load settings for ad-hoc connect flow", exception);
-            final String errorMessage = exception.getMessage();
-            ResizableOptionPane.showMessageDialog(frame, errorMessage, "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, HelpSurfaces.problem(frame, exception.getMessage(), "SETTINGS_READ_FAILED"),
+                    "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 

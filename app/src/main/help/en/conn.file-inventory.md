@@ -2,13 +2,73 @@
 
 A file inventory lists servers from a JSON file that someone else maintains.
 
+## When to use it
+
+A team often keeps its server list in one central place, and a copy typed by hand soon goes out of date.
+
+Use a file inventory for:
+
+- a list that your administrator maintains for the team,
+- a list that a script exports from an inventory system,
+- many servers that are added and removed often.
+
 ![](img/screens/file-inventory.png)
 
 ## Before you start
 
-You need a UTF-8 JSON file with `"schemaVersion": 1` and a `profiles` list.
-Each profile needs an `id`, a `name`, a `host` and a numeric `port`, and it can have an `account` and `metadata`.
-The file can be up to 4 MiB with up to 10,000 profiles.
+You need an inventory file in the format below.
+Audatty only reads this format.
+It cannot export your saved profiles to it, so write the file by hand or generate it with a script.
+
+## The file
+
+This example lists two servers:
+
+```json
+{
+  "schemaVersion": 1,
+  "profiles": [
+    {
+      "id": "web-01",
+      "name": "Web 01",
+      "host": "web01.example.com",
+      "port": 22,
+      "account": "operator",
+      "metadata": {
+        "inventory.environment": "PRODUCTION",
+        "inventory.site": "Prague",
+        "system.role": ["web"]
+      }
+    },
+    {
+      "id": "db-01",
+      "name": "Orders database",
+      "host": "db.example.com",
+      "port": 22
+    }
+  ]
+}
+```
+
+| Field | Required | Value |
+|---|---|---|
+| `id` | Yes | A name that is unique in the file. Keep it, so that your tags and favorites stay with the server. |
+| `name` | Yes | The name in the tree |
+| `host` | Yes | Host name or address |
+| `port` | Yes | A number |
+| `account` | No | User name |
+| `metadata` | No | Facts that saved views can filter by |
+
+In `metadata` you can use these three keys:
+
+| Key | Value |
+|---|---|
+| `inventory.environment` | `UNSPECIFIED`, `DEVELOPMENT`, `TEST` or `PRODUCTION` |
+| `inventory.site` | One text |
+| `system.role` | A list of texts |
+
+The file is UTF-8, up to 4 MiB with up to 10,000 profiles.
+A field or key that is not listed here makes Audatty reject the file.
 
 ## Steps
 
@@ -30,6 +90,7 @@ Without an `account`, the connection review shows your local account name.
 - **The window lists problems.** Correct the file at its source, then select **Refresh**.
 - **The file is unavailable.** You can browse the last copy that was read, with its time shown.
   Connecting needs a current copy.
+- **A profile is unavailable or stale.** Select **Refresh**, and then select the profile again.
 
 ## Related topics
 

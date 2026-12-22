@@ -2,6 +2,17 @@
 
 Ask Audatty to alert you once when a session in the background has something new.
 
+## When to use it
+
+A long task finishes while you do something else.
+Watching it wastes time, and forgetting it delays the next step.
+
+Ask to be notified when you wait for:
+
+- a build, an update or a backup to report its result,
+- a quiet log to show new lines,
+- a program on the server that sends its own notification.
+
 ## Before you start
 
 Open the session that you want to watch.

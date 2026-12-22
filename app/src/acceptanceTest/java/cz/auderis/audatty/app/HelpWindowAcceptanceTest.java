@@ -2,9 +2,12 @@ package cz.auderis.audatty.app;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import javax.swing.JEditorPane;
 import javax.swing.JFrame;
+import javax.swing.JList;
 import javax.swing.JTextField;
 import java.awt.Component;
 import java.awt.Container;
@@ -47,6 +50,56 @@ class HelpWindowAcceptanceTest {
             });
         }
         edt(() -> assertThat(help[0].isDisplayable()).isFalse());
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            EDIT_WRITE_FAILED, A change is not saved
+            NO_TAGS, Tags and tag relationships
+            SESSION_MOVE_FAILED,
+            """)
+    void offersHelpOnAnErrorWhoseRecoveryIsDocumented(String reason, String topic) throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("No connection is needed");
+        })) {
+            javax.swing.SwingUtilities.invokeLater(() -> DesktopConnectionBindings.showProblem(
+                    org.slf4j.LoggerFactory.getLogger(getClass()), app.frame, "Test operation", reason, "Do this next."));
+            var message = app.dialog("Test operation");
+            var help = edt(() -> buttons(message).filter(button -> "Help".equals(button.getText())).findFirst());
+
+            assertThat(help.isPresent()).isEqualTo(topic != null);
+            if (topic != null) {
+                edt(() -> help.orElseThrow().doClick(0));
+                await(() -> shows(topic));
+                edt(() -> helpWindows().getFirst().dispose());
+            }
+            edt(message::dispose);
+        }
+    }
+
+    @Test
+    void searchesAndOpensATopicFromOmniCommand() throws Exception {
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("No connection is needed");
+        })) {
+            javax.swing.SwingUtilities.invokeLater(() -> menuItem(app.frame, "Omni-command…").doClick(0));
+            var palette = app.dialog("Omni-command");
+            var query = edt(() -> components(palette).filter(JTextField.class::isInstance).map(JTextField.class::cast).findFirst().orElseThrow());
+            await(query::isFocusOwner);
+            edt(() -> query.setText("?changed host key"));
+            assertThat(edt(() -> suggestions(palette).getModel().getSize())).isPositive();
+            String first = edt(() -> ((OmniCommandDialog.Item) suggestions(palette).getSelectedValue()).name());
+            assertThat(first).containsIgnoringCase("host key");
+            edt(() -> {
+                press(query, KeyEvent.VK_ENTER, 0);
+                query.dispatchEvent(new KeyEvent(query, KeyEvent.KEY_RELEASED, System.currentTimeMillis(), 0, KeyEvent.VK_ENTER, KeyEvent.CHAR_UNDEFINED));
+            });
+            await(() -> !palette.isShowing() && shows(first));
+        }
+    }
+
+    private static JList<?> suggestions(Container dialog) {
+        return components(dialog).filter(JList.class::isInstance).map(component -> (JList<?>) component).findFirst().orElseThrow();
     }
 
     @Test

@@ -2,6 +2,17 @@
 
 The wizard installs snippets for the account that is at the prompt, and shows every change before it makes it.
 
+## When to use it
+
+A sent snippet lasts only as long as the shell.
+Keeping it means editing files on the server, without damaging what they already hold.
+
+Use the wizard to:
+
+- make shell integration or a prompt permanent,
+- set up several items on an account in one reviewed step,
+- see every change before it is made.
+
 ![](img/install-flow.svg)
 
 ## Before you start
@@ -35,6 +46,8 @@ To install by hand instead, select **Save script file…**, copy the file to the
 
 - **Inspect or Apply is blocked.** A command is running, or a full-screen program is open.
   Return to the prompt.
+- **The wizard asks you to wait.** Input, an approval or a shell hold is still pending.
+  Finish it, and then open the wizard again.
 - **Something changed since the review.** Select **Inspect** again.
 - **The connection stopped during Apply.** Some files may already be changed.
   Inspect again before you continue.
@@ -42,4 +55,5 @@ To install by hand instead, select **Save script file…**, copy the file to the
 ## Related topics
 
 - {topic:input.snippets}
+- {topic:ref.snippets}
 - {topic:trust.key-enrollment}

@@ -2,6 +2,16 @@
 
 Most keys go to the program on the server, and a few combinations belong to Audatty.
 
+## Why it matters
+
+One key press can be meant for Audatty or for the program on the server.
+
+Look here when:
+
+- a full-screen program needs function keys or navigation keys,
+- you want to prevent accidental typing into a session,
+- a shortcut does something other than you expect.
+
 ## Keys that Audatty keeps
 
 Combinations of **Ctrl+Shift** with a letter run Audatty commands and are not sent.

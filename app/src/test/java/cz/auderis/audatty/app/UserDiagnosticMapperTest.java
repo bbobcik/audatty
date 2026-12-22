@@ -17,6 +17,7 @@ import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -62,6 +63,21 @@ class UserDiagnosticMapperTest {
     void shouldMapExceptions(Throwable failure, String expectedTitle) {
         assertThat(mapper.map(failure)
                          .title()).isEqualTo(expectedTitle);
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            Network Failure, failure.network
+            Authentication Failure, failure.authentication
+            Private-Key Failure, failure.authentication
+            Host-Key Failure, failure.host-key
+            Port Forwarding Failure, failure.forwarding
+            SSH Route Failure, failure.route
+            SSH Configuration, failure.configuration
+            Channel Failure, session.failure
+            """)
+    void namesTheHelpForEachKindOfFailure(String title, String surface) {
+        assertThat(new UserDiagnostic(title, "Reason").helpSurface()).isEqualTo(surface);
     }
 
     @ParameterizedTest

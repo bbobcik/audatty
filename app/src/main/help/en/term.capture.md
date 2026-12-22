@@ -2,6 +2,16 @@
 
 Capture Terminal shows you exactly what you are about to copy or save from a terminal.
 
+## When to use it
+
+Dragging over a long output is awkward, and you can easily copy more than you meant to.
+
+Use a capture to:
+
+- attach the output of a session to a ticket,
+- save the history before you close a session,
+- put output with its colors into a document.
+
 ![](img/screens/capture-terminal.png)
 
 ## Open it

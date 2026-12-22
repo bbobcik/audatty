@@ -2,6 +2,15 @@
 
 Run a read-only probe on one server first, and on the others only after you have seen that result.
 
+## When to use it
+
+A check that behaves unexpectedly is better noticed on one server than on all of them.
+
+Use a canary run to:
+
+- read the same fact from a few similar servers,
+- confirm that the result makes sense before you continue with the rest.
+
 ![](img/canary-flow.svg)
 
 ## Before you start

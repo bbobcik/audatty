@@ -2,6 +2,15 @@
 
 Start the local endpoint, give chosen profiles access and approve your AI client.
 
+## When to use it
+
+No AI tool can reach Audatty until you start the endpoint and allow the client.
+
+Do this when you want to:
+
+- connect an AI assistant or agent that runs on your computer,
+- give it only the servers that its task needs.
+
 ![](img/screens/settings-ai-access.png)
 
 ## Before you start

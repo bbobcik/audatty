@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.TerminalFindDialog;
+import cz.auderis.audatty.app.gui.help.HelpDesktop;
 import cz.auderis.audatty.app.gui.presentation.SessionOverviewWindow;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.session.CommandEditorDialog;
@@ -18,10 +19,12 @@ import java.awt.KeyboardFocusManager;
 import java.awt.Window;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import javax.swing.Action;
 import javax.swing.JDialog;
@@ -49,6 +52,7 @@ final class DesktopSessionInteraction {
         boolean activateSession(ActiveSessionNode session, boolean focus);
         WindowPlacement overviewPlacement();
         Font fixedWidthFont();
+        HelpDesktop help();
         void trackSessionDialog(ActiveSessionNode session, JDialog dialog);
         void showSessionPrompt(ActiveSessionNode session, JDialog dialog);
         void problem(Component owner, String operation, String reason, String recovery);
@@ -154,8 +158,10 @@ final class DesktopSessionInteraction {
         boolean bound = attempt.getAsBoolean();
         BooleanSupplier current = () -> bound && desktop.sessions().contains(target) && !target.isRetiring() && attempt.getAsBoolean();
         String destination = bound ? target.targetLabel() : "";
-        var handlers = Map.<Character, Supplier<List<OmniCommandDialog.Item>>>of(
-                '.', this::omniSessions, '+', () -> omniSnippets(owner, target, current));
+        var handlers = new HashMap<Character, Function<String, List<OmniCommandDialog.Item>>>();
+        handlers.put('.', query -> OmniCommandDialog.match(omniSessions(), query));
+        handlers.put('+', query -> OmniCommandDialog.match(omniSnippets(owner, target, current), query));
+        if (desktop.help().available()) handlers.put('?', this::omniHelp);
         var dialog = new OmniCommandDialog(owner, handlers,
                 () -> bound ? Optional.of(destination) : Optional.empty());
         dialog.setVisible(true);
@@ -182,6 +188,14 @@ final class DesktopSessionInteraction {
                         });
                     });
                 }).toList();
+    }
+
+    private List<OmniCommandDialog.Item> omniHelp(String query) {
+        return desktop.help().search(query).stream()
+                .map(topic -> new OmniCommandDialog.Item(topic.title(), "", "", (dialog, _) -> {
+                    dialog.dispose();
+                    SwingUtilities.invokeLater(() -> desktop.help().open(topic.id()));
+                })).toList();
     }
 
     List<OmniCommandDialog.Item> omniSnippets(JFrame owner, ActiveSessionNode target, BooleanSupplier current) {

@@ -2,6 +2,17 @@
 
 Three different things can end an idle session, and Audatty treats each one separately.
 
+## Why it matters
+
+A session that ends while you read or step away loses the state of your shell.
+What helps depends on who ends it.
+
+Look here when:
+
+- a firewall or VPN drops quiet connections,
+- the server ends an idle shell,
+- you need a shell to wait during a long review, and your rules allow it.
+
 ## SSH keepalive
 
 Keepalive sends an SSH message that the shell never sees.

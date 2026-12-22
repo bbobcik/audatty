@@ -2,6 +2,17 @@
 
 Send a password or another secret to the terminal without typing it in plain view, and keep it in a PIN-protected vault if you need it again.
 
+## When to use it
+
+Programs on a server ask for secrets, and long secrets are hard to type.
+A note file or the clipboard would expose them.
+
+Use it for:
+
+- a long generated password of a database or an administrator account,
+- a passphrase that you need on several servers,
+- a token that you send once and do not keep.
+
 ## Before you start
 
 Open a session and make sure that the program in the terminal is asking for the secret.

@@ -2,6 +2,16 @@
 
 A profile saves the address, account and settings of a server, so that you can open it with one action.
 
+## When to use it
+
+Typing the host, port and user name each time is slow, and a typing mistake can lead to the wrong server.
+
+Create a profile for:
+
+- every server that you will visit again,
+- a server that needs its own settings, such as another port or a tunnel,
+- a server that you want in a saved workspace, or want to give an AI client access to.
+
 ![](img/screens/profile-editor.png)
 
 ## Before you start
@@ -34,6 +44,7 @@ The profile is in the tree and opens with Enter or a double-click.
 - **You want to undo your edits.** Select **Revert All**, which reloads the saved values.
 - **The fields are read-only.** The profile comes from OpenSSH or a file inventory.
   See {topic:conn.openssh} or {topic:conn.file-inventory}.
+- **A message says that the change was not saved.** See {topic:trouble.saving}.
 
 Removing a profile with {menu:connection.remove-profile} cannot be undone.
 

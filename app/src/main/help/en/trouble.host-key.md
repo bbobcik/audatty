@@ -42,6 +42,8 @@ To see the keys that Audatty has saved, choose {menu:trust.host-pins}.
 - The key changed and nobody told you to expect it.
 - The fingerprints differ.
 - The message returns after the outdated key was removed.
+- The `known_hosts` file is damaged or has conflicting entries, and you have no copy that you trust.
+  Audatty blocks connections until the file is repaired or restored.
 - The message names a server on a route that you did not set up.
 
 Send the server's address and both fingerprints.

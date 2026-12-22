@@ -2,6 +2,16 @@
 
 Desktop sudo asks for the sudo password in an Audatty window instead of in the terminal.
 
+## When to use it
+
+A long `sudo` password is tedious to type, and the terminal does not show who is asking for it.
+
+Use desktop sudo when:
+
+- you run `sudo` often and keep the password in the vault,
+- you want to see the command, user and host before you answer,
+- you want the password entered in a separate window.
+
 ## Before you start
 
 You need:

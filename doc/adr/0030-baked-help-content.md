@@ -33,6 +33,8 @@ Show topics in one modeless help window that modal dialogs do not block.
 `app.help` loads and searches the baked content without Swing, and `app.gui.help` owns the window.
 Resolve menu paths and shortcuts from the live menu bar by command id, and never show a session name in help.
 Bind a topic to the application through surface ids, which are menu command ids, settings page ids and dialog marks set with `HelpSurfaces`.
+An error message offers Help when a topic lists its reason as `problem.<REASON>`, or its kind of session failure as `failure.<kind>`.
+Omni-command searches the topics with the `?` prefix.
 F1 and Ctrl+Shift+H open the topic of the nearest marked component, and a focused terminal keeps F1 for the server.
 The catalog lists each window that needs no help under `exempt` with its reason, and `HelpCoverageTest` rejects any other gap.
 A page can load only images from the application, and a link can open only a topic, a baked image or an allowed `https` site.

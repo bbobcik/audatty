@@ -2,6 +2,16 @@
 
 Select text in the terminal and copy it to the clipboard.
 
+## When to use it
+
+You often need a piece of the output elsewhere, such as in a ticket, a message or another command.
+
+For example, to:
+
+- copy a path or an identifier without retyping it,
+- copy one column of a table with a rectangle selection,
+- copy from a program that uses the mouse itself.
+
 ## Before you start
 
 Scroll to the text with the mouse wheel, or with Shift+PageUp and Shift+PageDown.

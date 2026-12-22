@@ -2,6 +2,16 @@
 
 An input sequence is saved text that you can send to a session whenever you need it.
 
+## When to use it
+
+You type the same commands again and again, often with a small difference each time.
+
+Save a sequence for:
+
+- a long diagnostic command that is hard to remember,
+- a command that needs a different number or name at each use,
+- a secret that a program asks for, stored as a sensitive entry.
+
 ![](img/screens/input-sequences.png)
 
 ## Before you start
@@ -18,8 +28,8 @@ Decide where the entry belongs.
 
 1. Open the **Input Sequences** page at the scope and select **New**.
 2. Enter a **Name** and the **Text**.
-3. Declare a secret as a sensitive entry, so that its value goes to the vault.
-4. Save the entry.
+3. For a secret, choose **Sensitive** under **Type**, so that its value goes to the vault.
+4. Select **Save Entry**, and then save the page with **Save** or **Save All**.
 5. Show a session and choose {menu:session.inputSequences}, or press {key:session.inputSequences}.
 6. Select the entry and select **Send** or **Send + Enter**.
 

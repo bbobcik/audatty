@@ -2,6 +2,16 @@
 
 A snippet variable is a named value that a snippet template inserts, so that one snippet fits many servers.
 
+## Why it matters
+
+One snippet often needs a different value on each server, such as a path or a service name.
+
+Variables let you:
+
+- keep one template for servers whose log folders differ,
+- set a default for most servers and change it for a few,
+- use the name or address of the current server in a command.
+
 ## Where to set them
 
 Use the **Snippet Variables** page of {menu:application.preferences}, of a group or profile, or the tab of a tag.
@@ -22,10 +32,12 @@ Write `@@{name}@@` to insert a value, or `@@{name:-default}@@` to use a default 
 Audatty quotes the value for the shell, so write the expression without quotes around it.
 
 Built-in values start with `audatty_`, for example `audatty_host` and `audatty_username`.
+{topic:ref.snippet-variables} lists them all, with every expression.
 
 Variables are stored in plain text, so do not put secrets in them.
 
 ## Related topics
 
 - {topic:input.snippets}
+- {topic:ref.snippet-variables}
 - {topic:trust.sensitive-text}

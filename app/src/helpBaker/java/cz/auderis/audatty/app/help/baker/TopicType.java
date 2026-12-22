@@ -7,8 +7,8 @@ import java.util.stream.Collectors;
 
 /** Kinds of topics with the sections that each one must have, in this order. */
 enum TopicType {
-    CONCEPT("Related topics"),
-    TASK("Before you start", "Steps", "Result", "If it fails", "Related topics"),
+    CONCEPT("Why it matters", "Related topics"),
+    TASK("When to use it", "Before you start", "Steps", "Result", "If it fails", "Related topics"),
     SCREEN("Open it", "Controls", "Defaults and limits", "Related topics"),
     TROUBLESHOOTING("Message", "Likely causes", "Checks", "When to contact the administrator", "Related topics"),
     REFERENCE;

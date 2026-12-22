@@ -4,7 +4,7 @@ A forwarding rule cannot open its listener, or connections through it fail.
 
 ## Message
 
-The session shows a warning that a forwarding rule could not start, or **Tunnel Overview** shows **Failed**.
+A window with **Port Forwarding Failure** in its title names the rule that could not start, or **Tunnel Overview** shows **Failed**.
 
 ## Likely causes
 

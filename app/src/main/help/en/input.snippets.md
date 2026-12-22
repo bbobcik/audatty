@@ -2,6 +2,16 @@
 
 Snippets are ready-made shell commands that Audatty prepares for the server that you are connected to.
 
+## When to use it
+
+Preparing a server shell by hand, with integration, a prompt or a key, is repetitive and easy to get wrong.
+
+Use snippets to:
+
+- set up a new account on a server,
+- turn on features that need help from the server, such as Command History,
+- get a ready-made command that you can read before it runs.
+
 ![](img/screens/snippets.png)
 
 ## Open it
@@ -22,6 +32,7 @@ Show a connected session and choose {menu:shell.snippets}.
 The built-in snippets enable shell integration, set a color prompt, install a public key and set up desktop sudo approval.
 Bash also has the shell timeout setup and the tmux companion.
 Generic has presets for Readline and tmux.
+{topic:ref.snippets} describes each one.
 
 ## Defaults and limits
 
@@ -34,4 +45,5 @@ Generic has presets for Readline and tmux.
 
 - {topic:input.install}
 - {topic:input.variables}
+- {topic:ref.snippets}
 - {topic:term.history}

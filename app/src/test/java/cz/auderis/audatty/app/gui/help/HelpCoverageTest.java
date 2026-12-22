@@ -117,7 +117,16 @@ class HelpCoverageTest {
             while (literals.find()) known.add(literals.group(1));
         }
 
-        assertThat(known).containsAll(surfaceTopics.keySet());
+        // An error message asks for the topic of its reason code, which the application adds to this prefix.
+        assertThat(known).containsAll(surfaceTopics.keySet().stream().map(surface -> surface.replaceFirst("^problem\\.", "")).toList());
+    }
+
+    @Test
+    void describesEveryKindOfConnectionFailure() throws IOException {
+        var kinds = Pattern.compile("\"(failure\\.[a-z-]+)\"").matcher(Files.readString(SOURCES.resolve("diagnostics/UserDiagnostic.java")))
+                .results().map(match -> match.group(1)).toList();
+
+        assertThat(kinds).hasSizeGreaterThan(5).allMatch(surfaceTopics::containsKey, "covered");
     }
 
     @Test

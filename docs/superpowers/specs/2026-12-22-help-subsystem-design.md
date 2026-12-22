@@ -182,8 +182,8 @@ Keywords include terms users bring from other clients, such as "PuTTY session", 
 
 | Type | Answers | Fixed structure |
 |---|---|---|
-| Concept | What is this and when do I need it | Summary, explanation, usually a diagram, related topics |
-| Task | How do I do it | Purpose, before you start, numbered steps, result, if it fails |
+| Concept | What is this and when do I need it | Summary, why it matters with typical cases, explanation, usually a diagram, related topics |
+| Task | How do I do it | Purpose, when to use it (the problem and typical cases), before you start, numbered steps, result, if it fails |
 | Screen | What does this window or page do | Purpose, how to open it, each control, defaults and limits, related tasks |
 | Troubleshooting | Why did it fail | Exact message, likely causes, checks in order, when to contact the administrator |
 
@@ -302,6 +302,8 @@ Topics marked ◆ carry a diagram.
 - `ref.command-line` Command-line options and links
 - `ref.storage` What Audatty stores and where
 - `ref.terminal` Terminal compatibility
+- `ref.snippets` Built-in snippets
+- `ref.snippet-variables` Snippet variable reference
 - `ref.licenses` Third-party licenses, generated from the license list
 
 The developer simulator and the development session dialog are exempt.
@@ -355,10 +357,14 @@ Each phase ends with its gate.
 | 5. Integration | Help on error messages, Omni-command `?`, user guidance moved out of the README | README covers overview, build and development, and links to the help |
 | 6. Acceptance | One desktop pass over keyboard use, scaling, modal dialogs and a sample of procedures followed literally | Findings fixed |
 
-Phases 0 to 4 are complete, and the owner approved phase 1.
+All phases are complete, and the owner approved phase 1.
 The coverage test has no pending list: it rejects a surface, menu command or window that has neither a topic nor an exemption.
-Four acceptance classes that need the real desktop, the clipboard or a packaged version were not run with phases 2 to 4.
-Phases 5 and 6 are not started.
+Four acceptance classes that need the real desktop, the clipboard or a packaged version were not run with phases 2 to 6.
+The phase 6 pass ran on a separate Windows desktop at 100%, 125%, 150% and 200%, and no run on the owner's desktop was used.
+It checked keyboard use, Help from a modal dialog and from an error message, and nine procedures followed literally.
+Its findings are fixed: wide images now shrink to the page, a small window takes space from the contents first, and steps name the exact buttons.
+At 200% text in the smallest window, the wide tables in `ref.command-line`, `ref.storage` and `ref.snippet-variables` still scroll sideways, which is accepted.
+The example file and its tables in `conn.file-inventory` scroll sideways there as well.
 
 Writing in bulk starts only after phase 1, so that a change of template affects four topics and not all of them.
 

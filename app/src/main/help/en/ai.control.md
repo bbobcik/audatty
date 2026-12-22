@@ -2,6 +2,16 @@
 
 Decide what a client runs, see what it receives and end its control.
 
+## When to use it
+
+A command that an assistant proposes can be wrong or harmful, so the decision stays with you.
+
+Use these actions to:
+
+- check each command before it runs,
+- share only the output that the client needs,
+- stop everything at once when a client does something unexpected.
+
 ## Before you start
 
 The profile needs a control access level, see {topic:ai.overview}.

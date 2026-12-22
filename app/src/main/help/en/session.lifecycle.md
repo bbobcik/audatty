@@ -2,6 +2,16 @@
 
 A session is one connection with its terminal, and it stays in the tree until you close it.
 
+## Why it matters
+
+Networks drop, computers sleep, and closing the wrong thing loses the text on the screen.
+
+Know these differences when you:
+
+- finish work but still need the output,
+- recover after the network or the VPN was interrupted,
+- are about to close a session in which a program is still running.
+
 ![](img/session-states.svg)
 
 ## Commands
@@ -14,10 +24,12 @@ A session is one connection with its terminal, and it stays in the tree until yo
 | {menu:application.exit} | Closes all sessions and Audatty | Yes, while sessions or transfers are active |
 
 Disconnecting ends the remote shell, and programs that run in it may stop.
+Exiting cancels active SFTP transfers and waits for the sessions to close.
+If that takes more than 15 seconds, a message appears, and **Retry** keeps waiting.
 
 ## After a failed connection
 
-The terminal area shows the reason.
+A window shows the reason, and its **Help** button opens the topic for that kind of failure.
 **Retry** or **Reconnect** uses the current profile and asks for credentials again.
 If the destination of the profile changed, a new session replaces the failed one.
 A connection through a route must be reviewed again.

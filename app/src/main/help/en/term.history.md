@@ -2,6 +2,16 @@
 
 Command History lists the commands of a session and takes you to their output.
 
+## When to use it
+
+In a long session, the results of earlier commands are buried in the scrollback.
+
+Use Command History to:
+
+- review what you ran during an incident,
+- find the failed step in a series of commands,
+- copy the output of exactly one command.
+
 ![](img/screens/command-history.png)
 
 ## Before you start

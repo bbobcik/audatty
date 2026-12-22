@@ -2,6 +2,16 @@
 
 The **Connections** tree holds your groups, your saved profiles and the sessions that are open now.
 
+## When to use it
+
+With more than a few servers, finding the right one and knowing which are open becomes the problem.
+
+Use the tree to:
+
+- group servers by customer, site or role,
+- set a shared value once on a group instead of on every server,
+- see which saved servers have an open session.
+
 ![](img/screens/connection-tree.png)
 
 ## Open it
@@ -35,6 +45,9 @@ The buttons of the workspace strip offer the same editing commands.
 - Open sessions are listed below their profile and are not saved.
 - A session in bold is the one that the session commands act on.
 - Profiles that come from OpenSSH or from a file inventory cannot be edited here.
+- The commands that rename, move or remove work only on your own groups and profiles.
+  If a message asks for a local group or profile, select one of those first.
+- To move or remove a group, you need another group outside it that can take its contents.
 - A profile's icon color shows its environment: red for production, amber for test, teal for development.
 
 ## Related topics

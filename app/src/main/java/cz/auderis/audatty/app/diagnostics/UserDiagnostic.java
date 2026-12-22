@@ -21,4 +21,18 @@ public record UserDiagnostic(String title, String message, String safeLogMessage
             message = "The connection failed. See logs for details.";
         }
     }
+
+    /** The help surface for this kind of failure. */
+    public String helpSurface() {
+        return switch (title) {
+            case "Network Failure" -> "failure.network";
+            case "Authentication Failure", "Private-Key Failure" -> "failure.authentication";
+            case "Host-Key Failure" -> "failure.host-key";
+            case "Port Forwarding Failure" -> "failure.forwarding";
+            case "SSH Route Failure", "SSH Route Cancelled" -> "failure.route";
+            case "SSH Configuration" -> "failure.configuration";
+            case "Desktop sudo" -> "failure.sudo";
+            default -> "session.failure";
+        };
+    }
 }

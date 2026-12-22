@@ -4,7 +4,7 @@ The connection stops before you are asked to sign in.
 
 ## Message
 
-The terminal area reports that the host name could not be resolved, or that the connection could not be opened or timed out.
+A window with **Network Failure** in its title reports that the host name could not be resolved, or that the connection could not be opened or timed out.
 
 ## Likely causes
 

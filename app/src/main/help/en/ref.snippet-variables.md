@@ -1,0 +1,67 @@
+# Snippet variable reference
+
+This page lists the built-in variables and the expressions that a snippet template can use.
+
+## Built-in variables
+
+| Variable | Value | Empty when |
+|---|---|---|
+| `audatty_app_name` | The application name from the settings | Never |
+| `audatty_version` | The version of Audatty | Never |
+| `audatty_shell` | `bash`, `zsh`, `fish` or `generic`, after the snippet's category | Never |
+| `audatty_connection_name` | The name of the saved connection | The session has no saved connection |
+| `audatty_host` | The host that the session connected to | The connection is not known |
+| `audatty_port` | The port that the session connected to | The connection is not known |
+| `audatty_username` | The account that the session signed in with | The connection is not known |
+| `audatty_environment` | `production`, `test` or `development` | The environment is unspecified |
+
+You cannot set these yourself, and names that start with `audatty_` are reserved.
+A template with an unknown `audatty_` name is rejected.
+
+## Expressions
+
+`name` stands for a variable and `text` for your own text.
+
+| Expression | Result |
+|---|---|
+| `@@{name}@@` | The value, or nothing when the variable is not set |
+| `@@{name:-text}@@` | `text` when the variable is not set or is empty |
+| `@@{name-text}@@` | `text` only when the variable is not set |
+| `@@{name:?}@@` | Stops with a message when the variable is not set or is empty |
+| `@@{name?}@@` | Stops with a message only when the variable is not set |
+| `@@{name@U}@@` | The value in capital letters |
+| `@@{name@L}@@` | The value in small letters |
+| `@@{name@u}@@` | The value with a capital first letter |
+| `@@{name@Q}@@` | The value with its shell quotes kept as part of the text |
+
+Audatty quotes every result for the shell, so write no quotes around an expression.
+To keep an expression as text, write a backslash before it.
+
+## Your own variables
+
+A name starts with a letter or `_` and continues with letters, digits or `_`.
+A value is one line without control characters.
+
+Set values in Audatty, see {topic:input.variables}, or in a file named `.env` next to a local snippet.
+Audatty reads the nearest such file, from the snippet's folder up to the `.audatty` folder.
+Each line is `name=value`, a comment that starts with `#`, or empty.
+
+## Where expressions work
+
+Expressions are replaced in a local snippet whose header contains `#~# template-type: variables`, and in the built-in snippets that have a type of their own.
+In a snippet without a template type, the text stays as it is.
+
+The header of a local snippet with the file name `my-snippet.sh` looks like this.
+
+```
+#~# audatty-snippet: my-snippet
+#~# name: My snippet
+#~# description: What it does.
+#~# template-type: variables
+```
+
+## Related topics
+
+- {topic:input.variables}
+- {topic:input.snippets}
+- {topic:ref.snippets}

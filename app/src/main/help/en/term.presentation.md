@@ -2,6 +2,16 @@
 
 Presentation Mode opens a second window that mirrors a terminal in larger text, for a projector or screen sharing.
 
+## When to use it
+
+When you share your screen, the audience cannot read small text, and your main window shows more than the topic.
+
+Use it for:
+
+- training and demonstrations,
+- a joint review of a problem on a projector,
+- showing which keys you press in a full-screen program.
+
 ## Before you start
 
 Open the session that you want to show.

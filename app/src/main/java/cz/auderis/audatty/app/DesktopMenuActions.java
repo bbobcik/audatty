@@ -318,7 +318,7 @@ final class DesktopMenuActions {
     }
 
     private Action helpAction() {
-        Action action = workspaceAction("Audatty Help", () -> desktop.help().open(null));
+        Action action = workspaceAction("Audatty Help", () -> desktop.help().showContents());
         action.putValue(Action.ACCELERATOR_KEY,
                 javax.swing.KeyStroke.getKeyStroke(KeyEvent.VK_H, InputEvent.CTRL_DOWN_MASK | InputEvent.SHIFT_DOWN_MASK));
         return action;

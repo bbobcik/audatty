@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.connection.AdHocConnectionDesktop;
 import cz.auderis.audatty.app.gui.sftp.DesktopTransfers;
 import cz.auderis.audatty.app.gui.connection.ConnectionTreeRecovery;
@@ -579,9 +580,9 @@ final class DesktopConnectionBindings {
     }
 
     static void showProblem(Logger log, Component owner, String operation, String reason, String recovery) {
-        ResizableOptionPane.showMessageDialog(owner, OperationDiagnostics.report(log, operation, reason, recovery),
-                operation, JOptionPane.WARNING_MESSAGE);
-        }
+        String message = OperationDiagnostics.report(log, operation, reason, recovery);
+        ResizableOptionPane.showMessageDialog(owner, HelpSurfaces.problem(owner, message, reason), operation, JOptionPane.WARNING_MESSAGE);
+    }
 
     void chooseEnvironment(JFrame frame) {
         var node = selectedTreeNode().orElse(null);

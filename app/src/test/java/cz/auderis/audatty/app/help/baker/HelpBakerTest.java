@@ -159,6 +159,7 @@ class HelpBakerTest {
                 Arguments.of("en/a.sample.md", "# Sample\n\nText\n", "sample.svg", ""),
                 Arguments.of("en/a.unlisted.md", "# Unlisted\n", "a.unlisted.md", "catalog.json"),
                 Arguments.of("en/catalog.json", CATALOG.replaceFirst("reference", "task"), "a.sample.md", "Before you start"),
+                Arguments.of("en/catalog.json", CATALOG.replaceFirst("reference", "concept"), "a.sample.md", "Why it matters"),
                 Arguments.of("en/catalog.json", CATALOG.replaceFirst("reference", "essay"), "catalog.json:2", ""),
                 Arguments.of("en/catalog.json", CATALOG.replace("a.other", "a.absent"), "catalog.json:3", "a.absent"),
                 Arguments.of("en/catalog.json", CATALOG.replace("a.other", "a.sample"), "catalog.json", "a.sample"),

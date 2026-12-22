@@ -2,6 +2,17 @@
 
 A host key is how a server proves its identity, and Audatty checks it before it sends your password or key signature.
 
+## Why it matters
+
+An encrypted connection protects you only when you know who is at the other end.
+Without this check, a computer between you and the server could pose as it and receive what you type.
+
+You meet host keys:
+
+- at the first connection, when you must decide whether to trust the server,
+- after a server was rebuilt and its key is different,
+- when something redirects the connection to another computer.
+
 ![](img/host-key-flow.svg)
 
 ## The first connection
@@ -27,6 +38,7 @@ See {topic:trouble.host-key}.
 ## Saved keys
 
 Audatty keeps the keys in the `known_hosts` file in the `.audatty` folder of your home folder.
+Each line starts with the address and port, and an IPv6 address is written as `[address]:port`.
 Choose {menu:trust.host-pins} to list the saved addresses and fingerprints.
 If the file cannot be read, or has conflicting entries, Audatty blocks connections until the file is repaired or restored.
 

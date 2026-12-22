@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.config.PreferencesDialog;
 import cz.auderis.audatty.app.gui.config.DisplayAppearanceDialog;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
@@ -175,7 +176,8 @@ final class DesktopSettings {
                     candidate.rootGroup().servers().size());
         } catch (IOException exception) {
             log.warn("Unable to save connection profile settings", exception);
-            ResizableOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
+            ResizableOptionPane.showMessageDialog(frame, HelpSurfaces.problem(frame, exception.getMessage(), "SETTINGS_WRITE_FAILED"),
+                    "Settings Error", JOptionPane.ERROR_MESSAGE);
         }
     }
 

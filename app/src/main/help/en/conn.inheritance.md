@@ -2,6 +2,17 @@
 
 A profile takes each setting from the nearest place that defines it, so that you set shared values once.
 
+## Why it matters
+
+Servers that belong together usually need the same settings.
+Inheritance lets you define them once and change them in one place, while a single server can still differ.
+
+This helps you to:
+
+- give all servers of one customer the same color,
+- set one sign-in method for a team's servers,
+- find out why one server behaves differently from its neighbors.
+
 ![](img/inheritance.svg)
 
 ## The order

@@ -2,6 +2,7 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
+import cz.auderis.audatty.app.gui.help.HelpDesktop;
 import net.miginfocom.swing.MigLayout;
 
 import javax.swing.*;
@@ -22,6 +23,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BiConsumer;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** The field and its anchored autocomplete list share one keyboard focus. */
@@ -35,7 +37,7 @@ final class OmniCommandDialog extends JDialog {
     private final JLabel destination = new JLabel();
     private final JLabel status = new JLabel(" ");
     private final Component previousFocus = KeyboardFocusManager.getCurrentKeyboardFocusManager().getFocusOwner();
-    private final transient Map<Character, Supplier<List<Item>>> handlers;
+    private final transient Map<Character, Function<String, List<Item>>> handlers;
     private final transient Supplier<Optional<String>> snippetDestination;
     private boolean enterDown;
     private boolean terminalEnter;
@@ -43,7 +45,8 @@ final class OmniCommandDialog extends JDialog {
     private transient Item pendingItem;
     private AtomicBoolean sendPermit;
 
-    OmniCommandDialog(JFrame owner, Map<Character, Supplier<List<Item>>> handlers,
+    /** @param handlers find the items for the text that follows each prefix */
+    OmniCommandDialog(JFrame owner, Map<Character, Function<String, List<Item>>> handlers,
                       Supplier<Optional<String>> snippetDestination) {
         super(owner, "Omni-command", ModalityType.APPLICATION_MODAL);
         this.handlers = Map.copyOf(handlers);
@@ -129,15 +132,16 @@ final class OmniCommandDialog extends JDialog {
         String message = " ";
         destination.setVisible(false);
         if (text.isEmpty()) {
-            matches = List.of(hint('.', "Switch session"), hint('+', "Send sensitive snippet"));
+            matches = List.of(hint('.', "Switch session"), hint('+', "Send sensitive snippet"), hint('?', "Search help"));
         } else {
             char prefix = text.charAt(0);
             var handler = handlers.get(prefix);
             if (handler == null) {
                 matches = List.of();
-                message = "Start with . to switch sessions or + to send a sensitive snippet.";
+                message = prefix == '?' ? HelpDesktop.UNAVAILABLE
+                        : "Start with . to switch sessions, + to send a sensitive snippet or ? to search help.";
             } else {
-                matches = match(handler.get(), text.substring(1));
+                matches = handler.apply(text.substring(1).strip());
                 message = prefix == '+' ? snippetGuidance(matches.isEmpty()) : matches.isEmpty() ? "No matches." : " ";
             }
         }

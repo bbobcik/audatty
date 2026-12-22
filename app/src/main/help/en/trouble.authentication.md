@@ -4,7 +4,7 @@ The server is reached, but it does not accept your sign-in.
 
 ## Message
 
-The terminal area reports that authentication failed.
+A window with **Authentication Failure** or **Private-Key Failure** in its title says what was refused.
 
 ## Likely causes
 

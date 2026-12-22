@@ -24,8 +24,8 @@ import java.util.stream.Stream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class HelpPaneTest {
-    /** Leaves room for the widest image and the page margins, and little more. */
-    private static final int NARROW_WIDTH = 700;
+    /** The page beside its scroll bar in the smallest help window. */
+    private static final int NARROW_WIDTH = 490;
 
     static Stream<String> shippedTopics() throws IOException {
         return HelpLibrary.load().sections().stream().flatMap(section -> section.topics().stream()).map(HelpLibrary.Topic::id);
@@ -46,6 +46,34 @@ class HelpPaneTest {
             assertThat(pane.getUI().getRootView(pane).getMinimumSpan(javax.swing.text.View.X_AXIS)).isLessThanOrEqualTo(NARROW_WIDTH);
             assertThat(pane.getPreferredSize().height).isGreaterThan(100);
         });
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            490, 446
+            900, 640
+            """)
+    void shrinksAnImageThatIsWiderThanThePage(int pageWidth, int imageWidth) throws Exception {
+        var library = HelpLibrary.load();
+        SwingUtilities.invokeAndWait(() -> {
+            var pane = new HelpPane(library, target -> { });
+            try {
+                pane.show("Image", library.html("session.windows"));
+            } catch (IOException failure) {
+                throw new AssertionError(failure);
+            }
+            pane.setSize(pageWidth, Short.MAX_VALUE);
+            // The rows that hold the images exist only after a layout.
+            assertThat(pane.getPreferredSize().height).isPositive();
+            assertThat(imageWidths(pane.getUI().getRootView(pane))).isNotEmpty().allMatch(width -> Math.abs(width - imageWidth) <= 1);
+        });
+    }
+
+    private static List<Float> imageWidths(javax.swing.text.View view) {
+        if (view instanceof javax.swing.text.html.ImageView) return List.of(view.getPreferredSpan(javax.swing.text.View.X_AXIS));
+        var widths = new ArrayList<Float>();
+        for (int index = 0; index < view.getViewCount(); index++) widths.addAll(imageWidths(view.getView(index)));
+        return widths;
     }
 
     @ParameterizedTest

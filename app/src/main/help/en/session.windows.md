@@ -2,6 +2,16 @@
 
 Arrange your sessions across windows and screens, and give the terminal as much room as you need.
 
+## When to use it
+
+With several sessions, finding the right terminal and giving it enough room become the problem.
+
+Use these views to:
+
+- watch a log on a second screen while you work on the first,
+- find a session by what its screen shows,
+- gain space for the terminal on a small screen.
+
 ![](img/screens/session-overview.png)
 
 ## Open it
@@ -26,7 +36,8 @@ In the **View** menu, **Connections**, **Status Bar** and **Session Toolbar** sh
 ## Defaults and limits
 
 - The previews do not send input or change the size of the remote terminal.
-- Leaving Compact Mode restores the panels that were visible before.
+- Press {key:workspace.compact} again to leave Compact Mode.
+  The panels that were visible before return.
 - A narrow terminal header hides buttons behind an ellipsis.
 - Audatty remembers window positions for each monitor arrangement.
   If a window is off the screen, choose {menu:view.reset-positions}.

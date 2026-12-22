@@ -2,6 +2,15 @@
 
 A named tunnel runs one forwarding rule of a profile in its own connection, without a terminal.
 
+## When to use it
+
+Sometimes you need a tunnel but no shell, and a tunnel tied to a terminal ends when you close it.
+
+Use a named tunnel to:
+
+- keep a database or web console reachable while you work in other programs,
+- run a tunnel that is not ended by closing a session.
+
 ![](img/screens/named-tunnels.png)
 
 ## Open it

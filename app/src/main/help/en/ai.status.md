@@ -2,6 +2,16 @@
 
 See whether the AI endpoint is running, manage its token and cut off clients.
 
+## When to use it
+
+You need to know whether a client can reach Audatty now, and to cut it off quickly.
+
+Open it to:
+
+- find the address to enter in the client,
+- create, replace or remove a token,
+- end all approvals after a task.
+
 ## Open it
 
 Choose {menu:ai.status}.

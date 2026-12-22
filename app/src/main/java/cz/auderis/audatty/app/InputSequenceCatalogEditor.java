@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
 
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
@@ -341,6 +342,6 @@ public final class InputSequenceCatalogEditor extends JPanel implements Configur
     private static void problem(Component owner, String reason, String recovery) {
         String message = OperationDiagnostics.report(LoggerFactory.getLogger(InputSequenceCatalogEditor.class),
                 "Manage input sequences", reason, recovery);
-        ResizableOptionPane.showMessageDialog(owner, message, "Input Sequences", JOptionPane.WARNING_MESSAGE);
+        ResizableOptionPane.showMessageDialog(owner, HelpSurfaces.problem(owner, message, reason), "Input Sequences", JOptionPane.WARNING_MESSAGE);
     }
 }

@@ -19,6 +19,8 @@ This package assembles the Swing desktop and coordinates application workflows a
 - `mcp` owns application endpoint registration and authority, and `gui.mcp` owns the desktop approval and token dialogs.
 - `help` loads and searches the baked help topics, and `gui.help` owns the help window and resolves menu paths and shortcuts from the live menu bar.
 - A new window, settings page or menu command needs a `HelpSurfaces` mark or command id that a topic in `app/src/main/help/en/catalog.json` lists as a surface, or an exemption there.
+- An error message built with `HelpSurfaces.problem` shows a Help link when a topic lists `problem.<REASON>`, and a session failure uses the `failure.<kind>` surface from `UserDiagnostic`.
+- Omni-command opens a help topic with the `?` prefix.
 - The `gui.editor`, `gui.diagnostics`, `gui.presentation`, `gui.forwarding`, and `gui.probe` packages group their respective windows and supporting components.
 - Compiled dependency checks guard the package directions behind the command-receipt interface, supplied session rows, and MCP desktop callbacks.
 

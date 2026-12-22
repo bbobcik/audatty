@@ -2,6 +2,16 @@
 
 Change how terminals look for all sessions, a group, one server or one screen.
 
+## When to use it
+
+Terminals that look alike invite commands on the wrong server, and one font size does not suit every screen.
+
+Change the appearance to:
+
+- give risky or important servers their own color,
+- make text larger and easier to read,
+- use another size on an external monitor than on the laptop.
+
 ![](img/screens/settings-appearance.png)
 
 ## Before you start

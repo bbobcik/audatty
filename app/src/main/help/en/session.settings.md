@@ -2,6 +2,15 @@
 
 Session Settings changes a few things for one open session without changing its profile.
 
+## When to use it
+
+Sometimes one session needs different behavior for a while, and you do not want to change the profile.
+
+Use it to:
+
+- get alerts from a session that runs a long task,
+- use desktop sudo in this session.
+
 ![](img/screens/session-settings.png)
 
 ## Open it

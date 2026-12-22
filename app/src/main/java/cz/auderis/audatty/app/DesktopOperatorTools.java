@@ -317,7 +317,7 @@ final class DesktopOperatorTools {
             @Override public java.awt.Component getInitialComponent(Window ignored) { return dismiss; }
         });
         window.setAutoRequestFocus(session.terminalPanel().isFocusOwner());
-        HelpSurfaces.attach(window, "session.failure");
+        HelpSurfaces.attach(window, diagnostic.helpSurface());
         window.pack();
         window.setLocationRelativeTo(frame);
         log.warn("Session notification sessionId={} label={}. {}", session.id(), session.displayLabel(), diagnostic.safeLogMessage());

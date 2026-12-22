@@ -2,6 +2,17 @@
 
 Tags label profiles and groups, so that you can filter them and give them shared settings.
 
+## When to use it
+
+A server has one place in the tree, but it has several traits, such as its role, customer and location.
+Tags cut across the groups.
+
+Use tags to:
+
+- find all database servers, wherever they are in the tree,
+- give the same saved commands to every web server,
+- filter by a combination, such as the database servers of one customer.
+
 ![](img/screens/tag-manager.png)
 
 ## Before you start
@@ -11,7 +22,7 @@ You need at least one profile.
 ## Steps
 
 1. Choose {menu:tags.manage}.
-2. Select **New Tag…**, then enter a name and choose a color.
+2. Select **New Tag…**, enter a name, choose a color and select **OK**.
    The tag appears in the list.
 3. Close the window.
 4. Select one or more profiles or groups in the Connections tree.
@@ -20,6 +31,12 @@ You need at least one profile.
    Colored tag icons appear after the names in the tree.
 
 ## Result
+
+In the Connections tree, each tag of a profile is a small label-shaped icon in the tag's color, after the name.
+Point at an icon to see the tag's name.
+The color of the server icon before the name is the environment, not a tag, see {topic:conn.environment}.
+
+![](img/screens/connection-navigator.png)
 
 You can filter by the tag in {topic:conn.find}.
 A tag on a group also applies to every profile in that group.
@@ -34,6 +51,8 @@ A tag can carry **Input Sequences**, **Notifications** and **Snippet Variables**
 ## If it fails
 
 - **Edit Tags says that there are no tags.** Create one in **Manage Connection Tags** first.
+- **A command asks you to select a profile or group.** Select a saved item in the tree.
+- **A tag cannot be moved below another.** The other tag is already below it, so choose a different parent.
 - **A tag cannot be deleted.** A saved view or predicate refers to it.
   Change or delete that view or predicate first.
 

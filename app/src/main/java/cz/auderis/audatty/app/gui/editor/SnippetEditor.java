@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app.gui.editor;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 
 import cz.auderis.audatty.app.gui.dialog.FixedWidthFonts;
@@ -305,7 +306,7 @@ public final class SnippetEditor extends JPanel {
 
     private void problem(String operation, String reason, String guidance) {
         String message = OperationDiagnostics.report(LoggerFactory.getLogger(SnippetEditor.class), operation, reason, guidance);
-        if (isShowing()) ResizableOptionPane.showMessageDialog(this, message, operation, JOptionPane.WARNING_MESSAGE);
+        if (isShowing()) ResizableOptionPane.showMessageDialog(this, HelpSurfaces.problem(this, message, reason), operation, JOptionPane.WARNING_MESSAGE);
     }
 
     int baselineForLine(int line) throws BadLocationException {

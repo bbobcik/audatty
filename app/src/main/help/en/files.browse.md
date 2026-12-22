@@ -2,6 +2,16 @@
 
 SFTP shows the files of the server beside your local files or beside another server.
 
+## When to use it
+
+Copying files with commands means typing paths from memory and reading long listings.
+
+Use SFTP to:
+
+- download a log to read on your computer,
+- upload a configuration file to the right folder,
+- compare the folders of two servers side by side.
+
 ![](img/screens/sftp.png)
 
 ## Open it
@@ -27,10 +37,13 @@ The SFTP button switches between a see-through view over the terminal and a sepa
 ## Defaults and limits
 
 - SFTP needs a direct, verified SSH session, not a connection through a route.
+  If the saved destination changed since you connected, reconnect first.
 - It opens its own connection with the sign-in of the profile.
 - The default order puts readable files first.
   Select a column heading to sort differently.
+- Each saved profile and your computer reopen in the folder that you last used.
 - **Permissions** highlights files that your account seems unable to open.
+- A circle beside a date marks a change in the last hour, and a half-circle marks one in the last 24 hours.
 
 ## Related topics
 

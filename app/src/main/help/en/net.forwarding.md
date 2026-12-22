@@ -1,7 +1,16 @@
 # Local, remote and dynamic forwarding
 
 A forwarding rule carries other network connections through your SSH session.
-Use one to reach a service that only the SSH server can reach, or to let the server reach a service on your computer.
+
+## Why it matters
+
+Services such as databases and administration pages are often closed to the network and open only to the server.
+
+Typical uses are:
+
+- a database tool on your computer that works with a database behind the server,
+- a web page that is visible only inside the network of the server,
+- a service on your computer that the server must call.
 
 ![](img/forwarding-kinds.svg)
 

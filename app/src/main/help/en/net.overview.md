@@ -2,6 +2,16 @@
 
 Tunnel Overview lists the tunnels of all open connections, shows who uses them, and lets you turn each one off and on.
 
+## When to use it
+
+A tunnel is invisible, so it is easy to forget one or not to know why a program cannot connect.
+
+Use the overview to:
+
+- see which tunnels are open and where they lead,
+- check whether a program is connected and data flows,
+- turn a tunnel off for a while without changing the saved rule.
+
 ![](img/screens/tunnel-overview.png)
 
 ## Open it

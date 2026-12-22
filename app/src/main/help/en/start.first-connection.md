@@ -3,6 +3,16 @@
 Open an SSH session to a server that you have not saved yet.
 You can keep the connection as a profile afterwards.
 
+## When to use it
+
+You have an address and an account, and you want a shell without setting anything up first.
+
+Typical cases are:
+
+- a server that you were just given,
+- a single visit to fix one thing,
+- a test that your access works before you save a profile.
+
 ![](img/screens/connect-dialog.png)
 
 ## Before you start

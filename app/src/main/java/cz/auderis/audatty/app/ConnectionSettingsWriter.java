@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
 import cz.auderis.audatty.settings.ApplicationSettings;
@@ -131,7 +132,8 @@ final class ConnectionSettingsWriter {
         try {
             requireWritable();
         } catch (IOException failure) {
-            ResizableOptionPane.showMessageDialog(owner, failure.getMessage(), "Save settings", JOptionPane.WARNING_MESSAGE);
+            ResizableOptionPane.showMessageDialog(owner, HelpSurfaces.problem(owner, failure.getMessage(), "CONFIGURATION_RELOAD_REQUIRED"),
+                    "Save settings", JOptionPane.WARNING_MESSAGE);
             return false;
         }
         return true;

@@ -2,9 +2,20 @@
 
 Audatty can let an AI client on your computer read about your sessions and act in them, within limits that you set.
 
-![](img/ai-access.svg)
-
 AI access is off until you turn it on, and each profile is hidden until you give it access.
+
+## Why it matters
+
+An AI assistant can help with a problem only when it can see it, but free access to your servers is a risk.
+These levels let you choose how much it gets for each server.
+
+For example, you can:
+
+- let an assistant explain output that you share with it,
+- let it collect facts with read-only probes,
+- let it propose commands that run only after you approve them.
+
+![](img/ai-access.svg)
 
 ## Access levels of a profile
 

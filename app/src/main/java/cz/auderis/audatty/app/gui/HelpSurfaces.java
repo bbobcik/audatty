@@ -16,7 +16,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.List;
-import java.util.function.Consumer;
+import java.util.Optional;
 
 /**
  * Names the parts of the user interface that help topics describe.
@@ -25,9 +25,18 @@ import java.util.function.Consumer;
 public final class HelpSurfaces {
     private static final String REGION = "audatty.help.region";
     private static final String PAGE = "audatty.help.page";
-    private static final String OPENER = "audatty.help.opener";
+    private static final String HELP = "audatty.help";
 
     private HelpSurfaces() {}
+
+    /** What the application offers as help. */
+    public interface Help {
+        /** Opens the topic that describes the component. */
+        void open(Component from);
+
+        /** Tells whether a topic is bound to the surface. */
+        boolean documents(String surface);
+    }
 
     /** Describes a component and everything inside it, or a whole window when it is the root pane. */
     public static <C extends JComponent> C mark(C component, String surface) {
@@ -68,6 +77,15 @@ public final class HelpSurfaces {
         return new Object[]{message, row(surface)};
     }
 
+    /**
+     * Adds a Help button to an error message when a topic explains the recovery for its reason code.
+     * The catalog binds such a topic to the surface {@code problem.REASON}.
+     */
+    public static Object problem(Component owner, Object message, String reason) {
+        String surface = "problem." + reason;
+        return help(owner).filter(help -> help.documents(surface)).map(_ -> withHelp(message, surface)).orElse(message);
+    }
+
     /** A row with a Help button, to add to a panel. */
     public static JPanel row(String surface) {
         return page(buttonRow("insets 0"), surface);
@@ -89,28 +107,26 @@ public final class HelpSurfaces {
         return row;
     }
 
-    /** Sets what opens help for the windows that belong to this root pane's window. */
-    public static void install(JRootPane main, Consumer<Component> opener) {
-        main.putClientProperty(OPENER, opener);
+    /** Sets the help for the windows that belong to this root pane's window. */
+    public static void install(JRootPane main, Help help) {
+        main.putClientProperty(HELP, help);
     }
 
     /** Opens help for the given component. Does nothing when the application has no help. */
-    @SuppressWarnings("unchecked")
     public static void open(Component from) {
+        help(from).ifPresent(help -> help.open(from));
+    }
+
+    private static Optional<Help> help(Component from) {
         for (Window window = windowOf(from); window != null; window = window.getOwner()) {
             if (window instanceof RootPaneContainer container
-                    && container.getRootPane().getClientProperty(OPENER) instanceof Consumer<?> opener) {
-                ((Consumer<Component>) opener).accept(from);
-                return;
-            }
+                    && container.getRootPane().getClientProperty(HELP) instanceof Help help) return Optional.of(help);
         }
         for (Window window : Window.getWindows()) {
             if (window.isShowing() && window instanceof RootPaneContainer container
-                    && container.getRootPane().getClientProperty(OPENER) instanceof Consumer<?> opener) {
-                ((Consumer<Component>) opener).accept(from);
-                return;
-            }
+                    && container.getRootPane().getClientProperty(HELP) instanceof Help help) return Optional.of(help);
         }
+        return Optional.empty();
     }
 
     /** The surfaces that describe the component, the most specific first. */

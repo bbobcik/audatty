@@ -15,14 +15,22 @@ import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Element;
 import javax.swing.text.ElementIterator;
+import javax.swing.text.StyleConstants;
+import javax.swing.text.View;
+import javax.swing.text.ViewFactory;
 import javax.swing.text.html.HTML;
 import javax.swing.text.html.HTMLDocument;
 import javax.swing.text.html.HTMLEditorKit;
+import javax.swing.text.html.ImageView;
 import javax.swing.text.html.StyleSheet;
 import java.awt.Color;
 import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.Rectangle;
+import java.awt.RenderingHints;
+import java.awt.Shape;
 import java.awt.event.ActionEvent;
 import java.awt.event.KeyEvent;
 import java.awt.image.BaseMultiResolutionImage;
@@ -195,6 +203,43 @@ final class HelpPane extends JEditorPane {
         }
     }
 
+    /** Shrinks an image that is wider than the page. Selecting the image opens it in full size. */
+    private static final class FittingImage extends ImageView {
+        /** The margins of the page body, and a little more for rounding. */
+        private static final int MARGINS = 44;
+        private static final int SMALLEST = 120;
+
+        FittingImage(Element element) { super(element); }
+
+        private double fit() {
+            var page = getContainer();
+            float width = super.getPreferredSpan(X_AXIS);
+            if (page == null || page.getWidth() == 0 || width <= 0) return 1;
+            return Math.min(1, Math.max(SMALLEST, page.getWidth() - MARGINS) / (double) width);
+        }
+
+        @Override public float getPreferredSpan(int axis) { return (float) (super.getPreferredSpan(axis) * fit()); }
+
+        @Override public float getMinimumSpan(int axis) {
+            return axis == X_AXIS ? Math.min(SMALLEST, super.getPreferredSpan(axis)) : getPreferredSpan(axis);
+        }
+
+        @Override public void paint(Graphics graphics, Shape allocation) {
+            double fit = fit();
+            if (fit == 1) {
+                super.paint(graphics, allocation);
+                return;
+            }
+            var place = allocation.getBounds();
+            var scaled = (Graphics2D) graphics.create();
+            scaled.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+            scaled.translate(place.x, place.y);
+            scaled.scale(fit, fit);
+            super.paint(scaled, new Rectangle(0, 0, (int) super.getPreferredSpan(X_AXIS), (int) super.getPreferredSpan(Y_AXIS)));
+            scaled.dispose();
+        }
+    }
+
     /** Keeps the help styles apart from other HTML in the application, which shares the toolkit's default sheet. */
     private static final class Kit extends HTMLEditorKit {
         private static final long serialVersionUID = 1L;
@@ -218,6 +263,15 @@ final class HelpPane extends JEditorPane {
         }
 
         @Override public StyleSheet getStyleSheet() { return styles; }
+
+        @Override public ViewFactory getViewFactory() {
+            return new HTMLFactory() {
+                @Override public View create(Element element) {
+                    return element.getAttributes().getAttribute(StyleConstants.NameAttribute) == HTML.Tag.IMG
+                            ? new FittingImage(element) : super.create(element);
+                }
+            };
+        }
 
         private static String hex(Color color) { return String.format("#%06x", color.getRGB() & 0xFFFFFF); }
     }

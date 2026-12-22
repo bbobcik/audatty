@@ -2,6 +2,15 @@
 
 Older settings files can contain secrets in plain text, and this moves them into the vault.
 
+## When to use it
+
+A secret in plain text can be read by anyone who gets a copy of the file, for example from a backup.
+
+You need this when:
+
+- your settings come from an older version that stored secrets,
+- Audatty refuses to save because old credentials remain.
+
 ## Before you start
 
 Make sure that you have each credential somewhere else too.

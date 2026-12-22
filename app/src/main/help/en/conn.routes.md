@@ -2,6 +2,17 @@
 
 A route reaches a server through one or more bastion servers, and you review the whole path before it opens.
 
+## When to use it
+
+Many servers cannot be reached directly, and you must pass through a bastion server first.
+Each server on the way handles your connection, so you check all of them before it opens.
+
+Use a route for:
+
+- a server in a private network behind a bastion,
+- access rules that require you to go through a jump server,
+- a path through several networks.
+
 ![](img/ssh-route.svg)
 
 ## Before you start
@@ -36,6 +47,8 @@ A route can have up to four bastions.
 
 - **A fingerprint does not match.** Do not continue.
   See {topic:trouble.host-key}.
+- **SSH Route Failure names a hop.** The connection stopped at that server.
+  Check the network, the account and the key for it, and that the server before it permits forwarding.
 - **SFTP or a probe is unavailable.** They need a direct connection.
 
 ## Related topics

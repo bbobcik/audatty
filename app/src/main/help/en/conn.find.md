@@ -28,6 +28,8 @@ Use the Up and Down keys to choose a result, and Enter to open it.
   You can filter by a value, or by whether the value is unknown, out of date or not set.
 - In a filter, `env::prod`, `site::Prague` and `role::database` are short forms of facet values.
 - Favorites keep their place even when their source is unavailable.
+- If a message says that a connection reference is unavailable, search for the profile here and choose the current one by its source.
+- A view that refers to a deleted tag or predicate cannot be saved until you change that filter.
 
 ## Related topics
 

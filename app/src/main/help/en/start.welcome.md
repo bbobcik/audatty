@@ -2,6 +2,17 @@
 
 Audatty is an SSH terminal client that keeps your saved servers, open sessions and file transfers in one window.
 
+## Why it matters
+
+Work on many servers soon means many terminal windows, addresses to remember and settings to repeat.
+Audatty keeps them in one place and shows which window belongs to which server.
+
+It helps when you:
+
+- visit the same servers again and again,
+- work on several servers at once and must not confuse them,
+- need a terminal, file transfer and tunnels for the same server.
+
 ![](img/main-window-parts.svg)
 
 ## The parts of the window
@@ -26,6 +37,7 @@ Audatty is an SSH terminal client that keeps your saved servers, open sessions a
 
 Press {key:help.contents} in most windows, or select **Help** in a dialog, to open the topic for what you are doing.
 When the terminal has the keyboard, `F1` goes to the server, so use {key:help.contents} there.
+You can also tap **Shift** twice and type `?` and a word, see {topic:session.omni}.
 
 ## Related topics
 

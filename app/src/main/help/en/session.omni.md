@@ -1,6 +1,16 @@
 # Omni-command
 
-Omni-command switches sessions and sends saved sensitive text from the keyboard.
+Omni-command switches sessions, sends saved sensitive text and searches this help from the keyboard.
+
+## When to use it
+
+Reaching for the mouse and the menus interrupts your typing.
+
+Use Omni-command to:
+
+- jump to another session by its name,
+- send a saved secret to a password question,
+- look up help while you work.
 
 ![](img/screens/omni-command.png)
 
@@ -14,9 +24,11 @@ Tap **Shift** twice in the main window or in a session window.
 |---|---|
 | `.` | Open sessions to switch to |
 | `+` | Saved sensitive entries for the connected session named in the window |
+| `?` | Help topics, the best match first |
 
 Use the arrow keys to choose, and Enter to run the choice.
 For a sensitive entry, Enter sends the value, and Shift+Enter also sends Enter to the terminal.
+For a help topic, Enter opens it in the help window.
 
 ## Defaults and limits
 

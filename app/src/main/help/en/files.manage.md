@@ -2,6 +2,16 @@
 
 Change files on the server from the SFTP view, and read small text files without downloading them.
 
+## When to use it
+
+After a transfer there are often small things to fix, and a wrong command in the shell can remove too much.
+
+Use these actions to:
+
+- check the content of a file before you download it,
+- rename a file before you replace it,
+- delete old files after you have seen the list of them.
+
 ## Before you start
 
 Open {topic:files.browse} and select the entries in a remote pane.
