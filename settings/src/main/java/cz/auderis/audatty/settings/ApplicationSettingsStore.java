@@ -6,6 +6,7 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.io.IOException;
 import java.nio.channels.FileChannel;
+import java.nio.file.AccessDeniedException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
@@ -28,12 +29,27 @@ public final class ApplicationSettingsStore {
     private static final String SCROLLBACK_SIZE = "scrollbackSize";
     private static final Object WRITES = new Object();
     private static final int MAX_SETTINGS_BYTES = 16 * 1024 * 1024;
+    /** Windows refuses to replace a file that another program has open, usually only for a moment. */
+    private static final int[] REPLACE_RETRY_DELAYS_MILLIS = {10, 20, 40, 80, 160, 200};
 
     private final Path path;
     private final ObjectMapper objectMapper;
+    private final Replacement replacement;
     private boolean migrated;
 
+    /** Atomically replaces one file with another. Tests substitute it to simulate a busy target. */
+    @FunctionalInterface
+    interface Replacement {
+        void replace(Path source, Path target) throws IOException;
+    }
+
     public ApplicationSettingsStore(Path path, SettingsJsonMapper mapper) {
+        this(path, mapper, (source, target) ->
+                Files.move(source, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING));
+    }
+
+    ApplicationSettingsStore(Path path, SettingsJsonMapper mapper, Replacement replacement) {
+        this.replacement = replacement;
         this.path = path.toAbsolutePath().normalize();
         this.objectMapper = mapper.objectMapper();
     }
@@ -137,18 +153,11 @@ public final class ApplicationSettingsStore {
 
     private LegacySettingsDocument readDocument() throws IOException {
         byte[] bytes;
-        try {
-            var attributes = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
-            if (!attributes.isRegularFile() || !Files.isDirectory(path.getParent(), NOFOLLOW_LINKS)) {
-                throw new IOException("Settings must be a regular file inside the profile directory.");
-            }
-            if (attributes.size() > MAX_SETTINGS_BYTES) {
-                throw new IOException("Settings file exceeds 16 MiB.");
-            }
-            try (var stream = Files.newInputStream(path, NOFOLLOW_LINKS)) {
-                bytes = stream.readNBytes(MAX_SETTINGS_BYTES + 1);
-            }
-        } catch (NoSuchFileException exception) {
+        // Reading under the write lock keeps this process from blocking its own replacement.
+        synchronized (WRITES) {
+            bytes = readBytes();
+        }
+        if (bytes == null) {
             return null;
         }
         try {
@@ -160,6 +169,23 @@ public final class ApplicationSettingsStore {
             throw new IOException("Cannot read settings. Check the JSON format and settings version locally.");
         } finally {
             Arrays.fill(bytes, (byte) 0);
+        }
+    }
+
+    private byte[] readBytes() throws IOException {
+        try {
+            var attributes = Files.readAttributes(path, BasicFileAttributes.class, NOFOLLOW_LINKS);
+            if (!attributes.isRegularFile() || !Files.isDirectory(path.getParent(), NOFOLLOW_LINKS)) {
+                throw new IOException("Settings must be a regular file inside the profile directory.");
+            }
+            if (attributes.size() > MAX_SETTINGS_BYTES) {
+                throw new IOException("Settings file exceeds 16 MiB.");
+            }
+            try (var stream = Files.newInputStream(path, NOFOLLOW_LINKS)) {
+                return stream.readNBytes(MAX_SETTINGS_BYTES + 1);
+            }
+        } catch (NoSuchFileException exception) {
+            return null;
         }
     }
 
@@ -211,8 +237,11 @@ public final class ApplicationSettingsStore {
             try (var channel = FileChannel.open(temporary, StandardOpenOption.WRITE, NOFOLLOW_LINKS)) {
                 channel.force(true);
             }
-            Files.move(temporary, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            replace(temporary);
         } catch (IOException | RuntimeException failure) {
+            // Only the exception type is logged; messages can contain local paths.
+            log.warn("Application settings write failed reason=SETTINGS_WRITE_FAILED type={}. "
+                    + "The previous settings remain in place.", failure.getClass().getSimpleName());
             IOException reported = new IOException("Cannot replace settings. The previous settings remain in place.");
             try {
                 Files.deleteIfExists(temporary);
@@ -220,6 +249,25 @@ public final class ApplicationSettingsStore {
                 reported.addSuppressed(new IOException("A temporary settings file could not be removed."));
             }
             throw reported;
+        }
+    }
+
+    private void replace(Path temporary) throws IOException {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                replacement.replace(temporary, path);
+                return;
+            } catch (AccessDeniedException busy) {
+                if (attempt == REPLACE_RETRY_DELAYS_MILLIS.length) {
+                    throw busy;
+                }
+                try {
+                    Thread.sleep(REPLACE_RETRY_DELAYS_MILLIS[attempt]);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw busy;
+                }
+            }
         }
     }
 }

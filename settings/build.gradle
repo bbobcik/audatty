@@ -2,4 +2,5 @@ dependencies {
     api libs.bundles.dependencyInjection
     implementation libs.bundles.jsonLibs
     implementation libs.bundles.loggingApi
+    testImplementation libs.logback.classic
 }

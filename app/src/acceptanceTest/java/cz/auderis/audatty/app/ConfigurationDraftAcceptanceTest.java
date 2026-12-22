@@ -269,18 +269,14 @@ class ConfigurationDraftAcceptanceTest {
             assertThat(Files.readString(app.settingsFile)).doesNotContain("soundCue");
             app.clickLater("Save All");
             var mapper = new cz.auderis.audatty.settings.SettingsJsonMapper().objectMapper();
-            await(() -> {
-                try {
-                    var saved = mapper.readValue(app.settingsFile.toFile(), cz.auderis.audatty.settings.ApplicationSettings.class);
-                    var terminal = group ? saved.rootGroup().terminalPreferences()
-                            : saved.rootGroup().servers().stream().filter(server -> server.id().equals("gateway"))
-                            .findFirst().orElseThrow().terminalPreferences();
-                    return terminal.notifications() != null && terminal.notifications().soundCue().mode()
-                            == cz.auderis.audatty.settings.SessionAttentionSettings.SoundMode.DEFAULT;
-                } catch (java.io.IOException pendingWrite) {
-                    return false;
-                }
-            });
+            // Read only after the save finishes: an open file stops Windows from replacing it.
+            await(() -> !saveButton(app).isEnabled());
+            var saved = mapper.readValue(app.settingsFile.toFile(), cz.auderis.audatty.settings.ApplicationSettings.class);
+            var terminal = group ? saved.rootGroup().terminalPreferences()
+                    : saved.rootGroup().servers().stream().filter(server -> server.id().equals("gateway"))
+                    .findFirst().orElseThrow().terminalPreferences();
+            assertThat(terminal.notifications().soundCue().mode())
+                    .isEqualTo(cz.auderis.audatty.settings.SessionAttentionSettings.SoundMode.DEFAULT);
         }
     }
 
