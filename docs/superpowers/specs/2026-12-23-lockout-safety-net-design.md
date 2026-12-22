@@ -1,6 +1,7 @@
 # Lockout Safety Net Design
 
-Status is proposed for review.
+Status is approved on 2026-12-23 and not implemented.
+The [implementation plan](../plans/2026-12-23-lockout-safety-net.md) lists the tasks.
 The rollback mechanism was tried in a prototype, see [Evidence](#evidence).
 The firewall part is not tested yet.
 
