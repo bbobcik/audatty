@@ -66,6 +66,7 @@ final class DesktopSessionControls {
         boolean reattachSession(ActiveSessionNode session, boolean focus);
         boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus);
         boolean requestCloseSession(Window owner, ActiveSessionNode session);
+        void requestDisconnectSession(Window owner, ActiveSessionNode session);
         EffectiveConnectionSettings effectiveSettings(ServerNode server);
         TerminalPreferences displayTerminalPreferences(ServerNode server, Optional<DisplayId> display);
         Optional<DisplayId> currentDisplay(ActiveSessionNode session);
@@ -195,36 +196,44 @@ final class DesktopSessionControls {
         session.terminalPanel().addFocusStateListener(watch::foreground);
         session.coordinator().onAttentionAlert(alert -> showSessionAttention(session, alert));
         BooleanSupplier available = () -> desktop.acceptsSessions() && desktop.sessions().contains(session) && !session.isRetiring();
-        view.setTools(List.of(
-                new SessionTerminalView.Tool("Reconnect", "Ctrl+Shift+R", WorkspaceIcon.RECONNECT,
-                        () -> available.getAsBoolean() && session.coordinator().canReconnectOrRetry(), () -> desktop.reconnectOrRetry(session)),
-                new SessionTerminalView.Tool("Disconnect", "Ctrl+Shift+D", WorkspaceIcon.DISCONNECT,
-                        () -> available.getAsBoolean() && session.coordinator().canDisconnect(), session.coordinator()::disconnect),
-                new SessionTerminalView.Tool("Open SFTP", "Ctrl+Shift+S", WorkspaceIcon.FILES,
-                        () -> available.getAsBoolean() && desktop.sessionSftpBlocker(session).isEmpty(),
-                        () -> desktop.transfers().toggleSessionSftp(desktop.windowFor(session), session),
-                        () -> desktop.transfers().sftpState(session) != SessionSftpPresentation.State.CLOSED,
-                        () -> desktop.sessionSftpBlocker(session).map(UserDiagnostic::message).orElse(""),
-                        () -> desktop.transfers().sftpActionLabel(session)),
-                new SessionTerminalView.Tool("Command Editor", "Ctrl+Shift+E", WorkspaceIcon.EDIT, available,
-                        () -> desktop.interaction().showSessionCommandEditor(session)),
-                new SessionTerminalView.Tool("Input Sequences", "Ctrl+Shift+U", WorkspaceIcon.KEY,
-                        () -> available.getAsBoolean() && session.coordinator().captureInputTarget().getAsBoolean(),
-                        () -> desktop.inputSequences().showInputSequences(desktop.mainFrame(), session)),
-                new SessionTerminalView.Tool("Session Inspector", "Ctrl+Shift+I", WorkspaceIcon.INSPECT, available,
-                        () -> desktop.showSessionDiagnostics(desktop.windowFor(session), session)),
-                new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
-                        () -> available.getAsBoolean() && session.coordinator().canHoldShell(), session.coordinator()::holdShell,
-                        null, session::shellTimeoutDiagnostic),
-                new SessionTerminalView.Tool("Notify Me", "", WorkspaceIcon.NOTIFICATION,
-                        () -> available.getAsBoolean() && canArmAttention(session), () -> toggleSessionAttention(session), watch::armed),
-                new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
-                        () -> available.getAsBoolean() && desktop.canMoveSession(session), () -> {
-                            if (desktop.sessions().detachedWindow(session).isPresent()) desktop.reattachSession(session, true);
-                            else desktop.detachSession(session, null, true);
-                        }),
-                new SessionTerminalView.Tool("Close Session", "Ctrl+Shift+W", WorkspaceIcon.CLOSE, available,
-                        () -> desktop.requestCloseSession(desktop.windowFor(session), session))));
+        // Everyday work comes first: a narrow header overflows from the end, and ending the session stays apart.
+        view.setToolGroups(List.of(
+                List.of(
+                        new SessionTerminalView.Tool("Open SFTP", "Ctrl+Shift+S", WorkspaceIcon.FILES,
+                                () -> available.getAsBoolean() && desktop.sessionSftpBlocker(session).isEmpty(),
+                                () -> desktop.transfers().toggleSessionSftp(desktop.windowFor(session), session),
+                                () -> desktop.transfers().sftpState(session) != SessionSftpPresentation.State.CLOSED,
+                                () -> desktop.sessionSftpBlocker(session).map(UserDiagnostic::message).orElse(""),
+                                () -> desktop.transfers().sftpActionLabel(session)),
+                        new SessionTerminalView.Tool("Command Editor", "Ctrl+Shift+E", WorkspaceIcon.EDIT, available,
+                                () -> desktop.interaction().showSessionCommandEditor(session)),
+                        new SessionTerminalView.Tool("Input Sequences", "Ctrl+Shift+U", WorkspaceIcon.KEY,
+                                () -> available.getAsBoolean() && session.coordinator().captureInputTarget().getAsBoolean(),
+                                () -> desktop.inputSequences().showInputSequences(desktop.mainFrame(), session))),
+                List.of(
+                        new SessionTerminalView.Tool("Session Inspector", "Ctrl+Shift+I", WorkspaceIcon.INSPECT, available,
+                                () -> desktop.showSessionDiagnostics(desktop.windowFor(session), session)),
+                        new SessionTerminalView.Tool("Notify Me", "", WorkspaceIcon.NOTIFICATION,
+                                () -> available.getAsBoolean() && canArmAttention(session), () -> toggleSessionAttention(session),
+                                watch::armed),
+                        new SessionTerminalView.Tool("Hold Shell", "", WorkspaceIcon.ALARM,
+                                () -> available.getAsBoolean() && session.coordinator().canHoldShell(), session.coordinator()::holdShell,
+                                null, session::shellTimeoutDiagnostic)),
+                List.of(
+                        new SessionTerminalView.Tool("Reconnect", "Ctrl+Shift+R", WorkspaceIcon.RECONNECT,
+                                () -> available.getAsBoolean() && session.coordinator().canReconnectOrRetry(),
+                                () -> desktop.reconnectOrRetry(session)),
+                        new SessionTerminalView.Tool("Disconnect", "Ctrl+Shift+D", WorkspaceIcon.DISCONNECT,
+                                () -> available.getAsBoolean() && session.coordinator().canDisconnect(),
+                                () -> desktop.requestDisconnectSession(desktop.windowFor(session), session))),
+                List.of(
+                        new SessionTerminalView.Tool("Move Session Between Windows", "Ctrl+Shift+B", WorkspaceIcon.MOVE_WINDOW,
+                                () -> available.getAsBoolean() && desktop.canMoveSession(session), () -> {
+                                    if (desktop.sessions().detachedWindow(session).isPresent()) desktop.reattachSession(session, true);
+                                    else desktop.detachSession(session, null, true);
+                                }),
+                        new SessionTerminalView.Tool("Close Session", "Ctrl+Shift+W", WorkspaceIcon.CLOSE, available,
+                                () -> desktop.requestCloseSession(desktop.windowFor(session), session)))));
         view.setToolsVisible(desktop.shellPanel().chromeVisibility().sessionToolbar());
     }
 

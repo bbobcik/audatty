@@ -217,6 +217,20 @@ final class DesktopSessionLifecycle {
         return true;
     }
 
+    /** Disconnects once the user confirms; every user-initiated disconnect passes through here. */
+    void requestDisconnect(Window owner, ActiveSessionNode session) {
+        if (!workspace.contains(session) || !session.coordinator().canDisconnect()) return;
+        String question = "Disconnect " + session.displayLabel() + "?\n"
+                + "The remote shell will end, and programs running in it may stop.";
+        if (!ResizableOptionPane.confirm(owner, question, "Disconnect Session", "Disconnect", JOptionPane.WARNING_MESSAGE)) {
+            log.debug("Disconnect SSH session prompt declined sessionId={} title={}", session.id(), session.title());
+            return;
+        }
+        if (!workspace.contains(session)) return;
+        log.info("Disconnect SSH session confirmed sessionId={} title={}", session.id(), session.title());
+        session.coordinator().disconnect();
+    }
+
     CompletionStage<Void> close(ActiveSessionNode session) {
         var cleanup = retire(session);
         presentation.refreshActions();

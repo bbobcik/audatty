@@ -253,6 +253,7 @@ public final class MainWindowFactory {
             @Override public boolean reattachSession(ActiveSessionNode session, boolean focus) { return MainWindowFactory.this.reattachSession(session, focus); }
             @Override public boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus) { return MainWindowFactory.this.detachSession(session, placement, focus); }
             @Override public boolean requestCloseSession(Window owner, ActiveSessionNode session) { return MainWindowFactory.this.requestCloseSession(owner, session); }
+            @Override public void requestDisconnectSession(Window owner, ActiveSessionNode session) { MainWindowFactory.this.requestDisconnectSession(owner, session); }
             @Override public EffectiveConnectionSettings effectiveSettings(ServerNode server) { return connections.effectiveSettings(server); }
             @Override public TerminalPreferences displayTerminalPreferences(ServerNode server, Optional<DisplayId> display) {
                 var settings = desktopSettings().settings();
@@ -398,6 +399,7 @@ public final class MainWindowFactory {
             @Override public DesktopTransfers transfers() { return transfers; }
             @Override public boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus) { return MainWindowFactory.this.detachSession(session, placement, focus); }
             @Override public void disconnectSelectedSession() { MainWindowFactory.this.disconnectSelectedSession(); }
+            @Override public void requestDisconnectSession(Window owner, ActiveSessionNode session) { MainWindowFactory.this.requestDisconnectSession(owner, session); }
             @Override public void reconnectSelectedSession() { MainWindowFactory.this.reconnectSelectedSession(); }
             @Override public void closeSelectedSession(JFrame frame) { MainWindowFactory.this.closeSelectedSession(frame); }
             @Override public void showTerminalCapture(ActiveSessionNode session) { operatorTools.showTerminalCapture(session); }
@@ -611,6 +613,7 @@ public final class MainWindowFactory {
             @Override public boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus) { return MainWindowFactory.this.detachSession(session, placement, focus); }
             @Override public Optional<ActiveSessionNode> findSessionById(String id) { return MainWindowFactory.this.findSessionById(id); }
             @Override public boolean requestCloseSession(Window frame, ActiveSessionNode session) { return MainWindowFactory.this.requestCloseSession(frame, session); }
+            @Override public void requestDisconnectSession(Window frame, ActiveSessionNode session) { MainWindowFactory.this.requestDisconnectSession(frame, session); }
             @Override public void saveTemporaryAsProfile(JFrame frame, ServerNode server) { MainWindowFactory.this.saveTemporaryAsProfile(frame, server); }
             @Override public boolean inventoryCurrent(ServerNode server) { return MainWindowFactory.this.inventoryCurrent(server); }
             @Override public Optional<ConfigurationSourceSettings> configuredFileInventory() { return MainWindowFactory.this.configuredFileInventory(); }
@@ -747,10 +750,11 @@ public final class MainWindowFactory {
     }
 
     private void disconnectSelectedSession() {
-        selectedSession().ifPresent(session -> {
-            log.info("Disconnect selected SSH session requested sessionId={} title={}", session.id(), session.title());
-            session.coordinator().disconnect();
-        });
+        selectedSession().ifPresent(session -> requestDisconnectSession(windowFor(session), session));
+    }
+
+    private void requestDisconnectSession(Window owner, ActiveSessionNode session) {
+        sessionLifecycle.requestDisconnect(owner, session);
     }
 
     private void reconnectSelectedSession() {

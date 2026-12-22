@@ -58,6 +58,7 @@ final class DesktopConnectionNavigation {
         boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus);
         Optional<ActiveSessionNode> findSessionById(String id);
         boolean requestCloseSession(Window frame, ActiveSessionNode session);
+        void requestDisconnectSession(Window frame, ActiveSessionNode session);
         void saveTemporaryAsProfile(JFrame frame, ServerNode server);
         boolean inventoryCurrent(ServerNode server);
         Optional<ConfigurationSourceSettings> configuredFileInventory();
@@ -138,7 +139,7 @@ final class DesktopConnectionNavigation {
                     menu.add(desktop.action("Reconnect", () -> desktop.reconnectOrRetry(session)));
                 }
                 if (session.coordinator().canDisconnect()) {
-                    menu.add(desktop.action("Disconnect", session.coordinator()::disconnect));
+                    menu.add(desktop.action("Disconnect", () -> desktop.requestDisconnectSession(desktop.windowFor(session), session)));
                 }
                 if (desktop.sessionSftpBlocker(session).isEmpty()) {
                     menu.add(desktop.action("Open SFTP…", () -> desktop.openInspectorSftp(desktop.windowFor(session), session, null)));

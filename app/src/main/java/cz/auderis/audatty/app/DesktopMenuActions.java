@@ -85,6 +85,7 @@ final class DesktopMenuActions {
         DesktopTransfers transfers();
         boolean detachSession(ActiveSessionNode session, WindowPlacement placement, boolean focus);
         void disconnectSelectedSession();
+        void requestDisconnectSession(Window owner, ActiveSessionNode session);
         void reconnectSelectedSession();
         void closeSelectedSession(JFrame frame);
         void showTerminalCapture(ActiveSessionNode session);
@@ -637,7 +638,7 @@ final class DesktopMenuActions {
         addDetachedShortcut(window, "session.reconnect", KeyEvent.VK_R,
                 workspaceAction("Reconnect Session", () -> desktop.reconnectOrRetry(session)));
         addDetachedShortcut(window, "session.disconnect", KeyEvent.VK_D,
-                workspaceAction("Disconnect Session", session.coordinator()::disconnect));
+                workspaceAction("Disconnect Session", () -> desktop.requestDisconnectSession(window, session)));
         window.addWindowActions();
         window.separateSessionActions();
         window.addSessionAction(workspaceAction("Copy", session.terminalPanel()::copyVisibleTextToClipboard));

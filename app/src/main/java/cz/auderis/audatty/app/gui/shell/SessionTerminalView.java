@@ -19,7 +19,10 @@ import java.awt.BorderLayout;
 import java.awt.Dimension;
 import java.awt.Font;
 import java.awt.FlowLayout;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -53,6 +56,9 @@ public final class SessionTerminalView extends JPanel {
     private boolean connected;
     private String connectionState;
     private transient List<Tool> commands = List.of();
+    private final List<AbstractButton> buttons = new ArrayList<>();
+    /** Dividers keyed by the index of the command that opens their group. */
+    private final Map<Integer, JComponent> dividers = new HashMap<>();
     private PresentationKeystrokeControls presentationControls;
     private boolean showTools = true;
 
@@ -131,9 +137,23 @@ public final class SessionTerminalView extends JPanel {
     }
 
     public void setTools(List<Tool> commands) {
-        this.commands = List.copyOf(commands);
+        setToolGroups(List.of(commands));
+    }
+
+    /** Shows the commands in order, with a divider between consecutive groups. */
+    public void setToolGroups(List<List<Tool>> groups) {
+        this.commands = groups.stream().flatMap(List::stream).toList();
         tools.removeAll();
-        for (var command : commands) {
+        buttons.clear();
+        dividers.clear();
+        int groupStart = 0;
+        for (var group : groups) {
+            if (groupStart > 0 && !group.isEmpty()) dividers.put(groupStart, new ToolDivider());
+            groupStart += group.size();
+        }
+        for (var command : this.commands) {
+            var divider = dividers.get(buttons.size());
+            if (divider != null) tools.add(divider);
             AbstractButton button = command.selected() == null ? new JButton(command.icon())
                     : new javax.swing.JToggleButton(command.icon());
             configureToolbarButton(button, command.name(), command.hint());
@@ -144,6 +164,7 @@ public final class SessionTerminalView extends JPanel {
                 }
             });
             tools.add(button);
+            buttons.add(button);
         }
         if (presentationControls != null) tools.add(presentationControls);
         refreshTools();
@@ -153,7 +174,7 @@ public final class SessionTerminalView extends JPanel {
     public void refreshTools() {
         for (int index = 0; index < commands.size(); index++) {
             Tool command = commands.get(index);
-            AbstractButton button = (AbstractButton) tools.getComponent(index);
+            AbstractButton button = buttons.get(index);
             button.setEnabled(command.enabled().getAsBoolean());
             if (command.selected() != null) button.setSelected(command.selected().getAsBoolean());
             if (command.currentName() != null) button.getAccessibleContext().setAccessibleName(command.displayName());
@@ -173,6 +194,17 @@ public final class SessionTerminalView extends JPanel {
     }
 
     public boolean sftpOverlayMounted() { return terminalLayers.overlayHolder.getParent() == terminalLayers; }
+
+    private static final class ToolDivider extends JComponent {
+        private static final long serialVersionUID = 1L;
+
+        @Override public Dimension getPreferredSize() { return new Dimension(11, 18); }
+
+        @Override protected void paintComponent(java.awt.Graphics graphics) {
+            graphics.setColor(GuiDefaults.TOOL_EDGE);
+            graphics.drawLine(getWidth() / 2, 1, getWidth() / 2, getHeight() - 2);
+        }
+    }
 
     private static final class TerminalLayers extends javax.swing.JLayeredPane {
         private final JComponent terminal;
@@ -259,10 +291,13 @@ public final class SessionTerminalView extends JPanel {
         identity.setEnabled(false);
         menu.add(identity);
         menu.addSeparator();
+        boolean listed = false;
         for (int i = 0; i < commands.size(); i++) {
             var command = commands.get(i);
-            var button = (AbstractButton) tools.getComponent(i);
+            var button = buttons.get(i);
             if (tools.isVisible() && button.isVisible()) continue;
+            if (listed && dividers.containsKey(i)) menu.addSeparator();
+            listed = true;
             javax.swing.JMenuItem item = command.selected() == null
                     ? new javax.swing.JMenuItem(command.hint(), command.icon())
                     : new javax.swing.JCheckBoxMenuItem(command.hint(), command.selected().getAsBoolean());
@@ -291,7 +326,11 @@ public final class SessionTerminalView extends JPanel {
     /** Measures the toolbar with its first {@code count} commands, whether or not they are showing now. */
     private int toolsWidth(int count) {
         int width = presentationControls == null ? 0 : presentationControls.getPreferredSize().width;
-        for (int index = 0; index < count; index++) width += tools.getComponent(index).getPreferredSize().width;
+        for (int index = 0; index < count; index++) {
+            var divider = dividers.get(index);
+            if (divider != null) width += divider.getPreferredSize().width;
+            width += buttons.get(index).getPreferredSize().width;
+        }
         return width;
     }
 
@@ -312,7 +351,8 @@ public final class SessionTerminalView extends JPanel {
         int shown = showTools ? commands.size() : -1;
         while (shown >= 0 && room < rightWidth(shown)
                 + (shown < commands.size() ? more.getPreferredSize().width + HEADER_GAP : 0)) shown--;
-        for (int index = 0; index < commands.size(); index++) tools.getComponent(index).setVisible(index < shown);
+        for (int index = 0; index < commands.size(); index++) buttons.get(index).setVisible(index < shown);
+        for (var divider : dividers.entrySet()) divider.getValue().setVisible(divider.getKey() < shown);
         tools.setVisible(shown >= 0 && toolsWidth(shown) > 0);
         more.setVisible(showTools && shown < commands.size());
 

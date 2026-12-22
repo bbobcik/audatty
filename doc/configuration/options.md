@@ -174,6 +174,9 @@ Use Connections, Status Bar, and Session Toolbar in the View menu for individual
 Use View > Session Toolbar to show or hide session actions in terminal headers.
 The header hides those actions automatically when the terminal is too narrow.
 Session toolbar tooltips and the Session menu show the keyboard shortcuts, which work in both window types.
+The session toolbar groups work tools, session monitoring, connection control and window commands, in that order.
+Narrow terminal headers move commands into the overflow menu from the end of that order.
+Disconnect asks for confirmation from the toolbar, menus and shortcuts, and Close Session asks while a connection is active.
 Tree-editing buttons stay on the toolbar when Connections is hidden and become available again when the tree is visible and the selection supports them.
 Use Audatty > Settings > Workspace to save the normal workspace's panel visibility, tree expansion preference, and OpenSSH alias display.
 Toggling Compact Mode off restores the prior visibility settings and divider position.
