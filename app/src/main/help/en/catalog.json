@@ -665,6 +665,7 @@
           ],
           "surfaces": [
             "session.inputSequences",
+            "problem.SEQUENCE_VARIABLE_UNSET",
             "group.sequences",
             "server.sequences",
             "virtual-server.sequences"

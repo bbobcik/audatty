@@ -2,9 +2,13 @@ package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.session.InputTargetControl;
 
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
+import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
+import cz.auderis.audatty.settings.PlatformChoice;
 import cz.auderis.audatty.settings.ScopedInputSequences;
+import cz.auderis.audatty.settings.ShellTimeoutSettings;
 import cz.auderis.audatty.ssh.SshConnectionState;
 import cz.auderis.audatty.ssh.SshShellSession;
 import cz.auderis.audatty.terminal.core.TerminalSize;
@@ -24,6 +28,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -32,6 +37,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class InputSequenceDraftAcceptanceTest {
     @TempDir Path home;
+    private Map<String, String> platformValues = Map.of();
+    private final InputSequenceDialog.VariableSource variables = session -> new ServerSnippets.Context(
+            ShellTimeoutSettings.defaults(), Map.of(), dotenv -> platformValues,
+            new PlatformNotice(PlatformChoice.Status.RESOLVED, "Platform: Debian 12 · tag web", null, null));
 
     @ParameterizedTest
     @ValueSource(strings = {"Cancel", "Send", "Send + Enter"})
@@ -130,6 +139,40 @@ class InputSequenceDraftAcceptanceTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldExpandVariablesBeforeReviewOrStopBeforeAsking(boolean set) throws Exception {
+        platformValues = set ? Map.of("platform_ssh_unit", "ssh") : Map.of();
+        var writes = new ConcurrentLinkedQueue<String>();
+        try (var app = fixture(writes)) {
+            app.open("gateway");
+            await(() -> app.sessions().anyMatch(node -> node.status().connectionState() == SshConnectionState.CONNECTED));
+            var dialog = edt(() -> open(app, InputSequenceDraftAcceptanceTest::defaultCatalog));
+            edt(() -> text(dialog).setText("systemctl status @@{platform_ssh_unit}@@ ${word:option}"));
+            SwingUtilities.invokeLater(() -> button(dialog, "Send").doClick(0));
+            if (set) {
+                await(() -> showingDialog(dialog, "Procedure Parameter") != null);
+                var parameter = edt(() -> showingDialog(dialog, "Procedure Parameter"));
+                edt(() -> children(parameter).filter(JTextField.class::isInstance).map(JTextField.class::cast)
+                        .findFirst().orElseThrow().setText("fixture"));
+                app.answer(parameter, "OK");
+                await(() -> review(dialog) != null);
+                var review = edt(() -> review(dialog));
+                assertThat(edt(() -> text(review).getText()))
+                        .contains("Platform: Debian 12 · tag web", "systemctl status 'ssh' fixture");
+                app.answer(review, "Send");
+                await(() -> !writes.isEmpty());
+                assertThat(writes).containsExactly("systemctl status 'ssh' fixture");
+            } else {
+                await(() -> showingDialog(dialog, "Send Input Sequence") != null);
+                var warning = edt(() -> showingDialog(dialog, "Send Input Sequence"));
+                assertThat(edt(() -> showingDialog(dialog, "Procedure Parameter"))).isNull();
+                app.answer(warning, "OK");
+                assertThat(writes).isEmpty();
+            }
+        }
+    }
+
     private GuiWorkspaceFixture fixture(ConcurrentLinkedQueue<String> writes) throws java.io.IOException {
         return fixture(writes, new AtomicInteger());
     }
@@ -158,7 +201,8 @@ class InputSequenceDraftAcceptanceTest {
     private InputSequenceDialog open(GuiWorkspaceFixture app, java.util.function.Supplier<List<InputSequenceDialog.Choice>> catalog) {
         var dialog = new InputSequenceDialog(app.frame,
                 new InputTargetControl(() -> app.sessions().filter(node -> node.title().equals("Gateway")).findFirst()),
-                ignored -> catalog.get(), new SensitiveTextVault(home.resolve("fixture-vault")), (session, entry, current) -> {});
+                ignored -> catalog.get(), new SensitiveTextVault(home.resolve("fixture-vault")), (session, entry, current) -> {},
+                variables);
         dialog.showDialog();
         return dialog;
     }

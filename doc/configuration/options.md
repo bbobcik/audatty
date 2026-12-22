@@ -325,6 +325,9 @@ An independent named tunnel has its own connection.
 - Editor character encodings apply to Base64 and local files, while terminal text is always sent as UTF-8.
 - Use `${text:name}` for a POSIX shell argument, `${word:name}` for a restricted unquoted word, or `${integer:name}` for an integer.
 - Enter parameter values at replay and review the expanded text and target before sending.
+- A sequence that is not Sensitive can use snippet expressions such as `@@{platform_ssh_unit}@@`.
+- They resolve for the profile of the target session without `.env`, and `audatty_shell` is not available.
+- A variable without a value or default stops the send with `SEQUENCE_VARIABLE_UNSET`, and `\@@{` sends `@@{` as text.
 - Declare stored credentials or other secret values as **Sensitive** when creating the entry.
 - A Sensitive entry stores a reference to the local PIN-protected vault in settings.
 - The picker can filter to Sensitive entries, set a missing value, and send one-off sensitive text.

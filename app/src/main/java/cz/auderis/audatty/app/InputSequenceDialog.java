@@ -1,18 +1,22 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.PlatformNotice;
 import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.dialog.SensitiveTextDialog;
 
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.session.InputTargetControl;
 
+import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.gui.editor.SnippetEditor;
 
 import cz.auderis.audatty.app.session.TerminalSessionCoordinator;
 import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
+import cz.auderis.audatty.app.snippets.SnippetFailure;
 
 import java.awt.Font;
 import cz.auderis.audatty.app.gui.dialog.ResizableOptionPane;
+import cz.auderis.audatty.settings.PlatformChoice;
 import cz.auderis.audatty.settings.ScopedInputSequences;
 import net.miginfocom.swing.MigLayout;
 
@@ -23,14 +27,23 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Shows the effective catalog for the explicitly bound terminal. */
 final class InputSequenceDialog extends JDialog {
     private static final long serialVersionUID = 1L;
+    private static final Logger log = LoggerFactory.getLogger(InputSequenceDialog.class);
+    // A sequence is not written for a known shell.
+    private static final Set<String> BUILT_INS = ServerSnippets.BUILT_INS.stream()
+            .filter(name -> !name.equals("audatty_shell")).collect(Collectors.toUnmodifiableSet());
 
     record Choice(ScopedInputSequences.Effective effective, String origin) {
         ScopedInputSequences.Entry entry() { return effective.entry(); }
@@ -47,10 +60,17 @@ final class InputSequenceDialog extends JDialog {
         void edit(ActiveSessionNode session, Choice choice, BooleanSupplier current);
     }
 
+    /** Supplies the variables of the profile behind a session. */
+    @FunctionalInterface
+    interface VariableSource {
+        ServerSnippets.Context capture(ActiveSessionNode session) throws SnippetFailure;
+    }
+
     private final InputTargetControl target;
     private final transient Function<ActiveSessionNode, List<Choice>> resolve;
     private final transient SensitiveTextVault vault;
     private final transient ReplaceValue setValue;
+    private final transient VariableSource variables;
     private final JList<Choice> rows = new JList<>(new DefaultListModel<>());
     private final SnippetEditor text = new SnippetEditor("Sequence text", 12, 48, true);
     private final JCheckBox sensitiveOnly = new JCheckBox("Sensitive only");
@@ -67,12 +87,13 @@ final class InputSequenceDialog extends JDialog {
     private boolean sendingSensitive;
 
     InputSequenceDialog(JFrame owner, InputTargetControl target, Function<ActiveSessionNode, List<Choice>> resolve,
-                        SensitiveTextVault vault, ReplaceValue setValue) {
+                        SensitiveTextVault vault, ReplaceValue setValue, VariableSource variables) {
         super(owner, "Input Sequences", false);
         this.target = target;
         this.resolve = resolve;
         this.vault = vault;
         this.setValue = setValue;
+        this.variables = variables;
         setDefaultCloseOperation(HIDE_ON_CLOSE);
         rows.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         rows.setCellRenderer(new DefaultListCellRenderer() {
@@ -209,7 +230,7 @@ final class InputSequenceDialog extends JDialog {
                         ResizableOptionPane.showMessageDialog(this, failure.guidance(), "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
                     }
                 } else {
-                    reviewNormal(coordinator, destination, template, enter, current);
+                    reviewNormal(session, coordinator, destination, template, enter, current);
                 }
             });
         } finally {
@@ -252,26 +273,42 @@ final class InputSequenceDialog extends JDialog {
         return sendingSensitive;
     }
 
-    private void reviewNormal(TerminalSessionCoordinator coordinator, String destination, String template,
-                              boolean enter, BooleanSupplier current) {
+    private void reviewNormal(ActiveSessionNode session, TerminalSessionCoordinator coordinator, String destination,
+                              String body, boolean enter, BooleanSupplier current) {
         var values = new LinkedHashMap<String, String>();
+        var platform = PlatformNotice.NONE;
         try {
-            for (var parameter : ProcedureParameters.parameters(template)) {
+            var template = SequenceTemplate.parse(body);
+            var resolved = new HashMap<String, String>();
+            if (template.hasExpressions()) {
+                var context = variables.capture(session);
+                resolved.putAll(context.resolveVariables().apply(Map.of()));
+                resolved.putAll(context.builtIns());
+                platform = context.platform();
+                platform.report(log);
+                template.checkVariables(resolved, BUILT_INS);
+            }
+            for (var parameter : template.parameters()) {
                 String value = ResizableOptionPane.showInputDialog(this, parameter.label(), "Procedure Parameter", JOptionPane.QUESTION_MESSAGE);
                 if (value == null || !current.getAsBoolean()) return;
                 values.put(parameter.name(), value);
             }
-            var expanded = ProcedureParameters.expand(template, values);
-            if (expanded.isEmpty()) throw new IllegalArgumentException("A value did not match its parameter type.");
+            var expanded = template.expand(values, resolved, BUILT_INS);
             var preview = new SnippetEditor("Reviewed sequence", 10, 58, false);
             preview.setFixedWidthFont(text.textArea().getFont());
-            preview.load(destination + "\n\n" + expanded.get());
+            var platformLine = platform.status() == PlatformChoice.Status.NONE ? "" : "\n" + platform.text();
+            preview.load(destination + platformLine + "\n\n" + expanded);
             preview.setEditable(false);
             Object[] choices = {enter ? sendAndEnter.getText() : send.getText(), "Cancel"};
             if (ResizableOptionPane.showOptionDialog(this, HelpSurfaces.withHelp(preview, "session.inputSequences"), "Review Procedure",
                     JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
-                coordinator.replayInputSequence(expanded.get(), enter, current);
+                coordinator.replayInputSequence(expanded, enter, current);
             }
+        } catch (SnippetFailure failure) {
+            var message = OperationDiagnostics.report(log, "Send input sequence", failure.reason(), failure.getMessage());
+            if (platform.reason() != null) message += "\n" + platform.text();
+            ResizableOptionPane.showMessageDialog(this, HelpSurfaces.problem(this, message, failure.reason()),
+                    "Send Input Sequence", JOptionPane.WARNING_MESSAGE);
         } catch (IllegalArgumentException failure) {
             ResizableOptionPane.showMessageDialog(this, failure.getMessage(), "Procedure Parameter", JOptionPane.WARNING_MESSAGE);
         }

@@ -100,6 +100,9 @@ Each line is `name=value`, a comment that starts with `#`, or empty.
 Expressions are replaced in a local snippet whose header contains `#~# template-type: variables`, and in the built-in snippets that have a template type, such as **Service status**.
 In a snippet without a template type, the text stays as it is.
 
+Input sequences that are not sensitive replace expressions too, with two differences.
+A variable without a value or a default stops the send, and there is no `.env` file or `audatty_shell`.
+
 The header of a local snippet with the file name `my-snippet.sh` looks like this.
 
 ```
@@ -113,4 +116,5 @@ The header of a local snippet with the file name `my-snippet.sh` looks like this
 
 - {topic:input.variables}
 - {topic:input.snippets}
+- {topic:input.sequences}
 - {topic:ref.snippets}

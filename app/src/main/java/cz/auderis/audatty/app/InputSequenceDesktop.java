@@ -1,10 +1,12 @@
 package cz.auderis.audatty.app;
 
 import cz.auderis.audatty.app.gui.connection.ConnectionNodeKey;
+import cz.auderis.audatty.app.gui.editor.ServerSnippets;
 import cz.auderis.audatty.app.gui.connection.GroupNode;
 import cz.auderis.audatty.app.gui.connection.ServerNode;
 import cz.auderis.audatty.app.gui.session.ActiveSessionNode;
 import cz.auderis.audatty.app.gui.session.InputTargetControl;
+import cz.auderis.audatty.app.snippets.SnippetFailure;
 import cz.auderis.audatty.settings.*;
 import org.slf4j.Logger;
 
@@ -63,12 +65,21 @@ final class InputSequenceDesktop {
         if (inputSequenceDialog == null) {
             inputSequenceDialog = new InputSequenceDialog(frame, new InputTargetControl(access::selectedSession),
                     this::effectiveSequences, access.vault(),
-                    (session, choice, current) -> setSequenceValue(frame, session, choice, current));
+                    (session, choice, current) -> setSequenceValue(frame, session, choice, current), this::sequenceVariables);
         }
         inputSequenceDialog.selectFrom(detachedTarget == null ? access::selectedSession
                 : () -> access.contains(detachedTarget) ? Optional.of(detachedTarget) : Optional.empty(), detachedTarget != null);
         inputSequenceDialog.setFixedWidthFont(access.font());
         inputSequenceDialog.showDialog();
+    }
+
+    private ServerSnippets.Context sequenceVariables(ActiveSessionNode session) throws SnippetFailure {
+        try {
+            return DesktopSnippetVariables.capture(access.settings(), session, access::uniqueProfileRow);
+        } catch (SnippetFailure failure) {
+            throw new SnippetFailure(failure.reason(), null, 0,
+                    "The saved profile of this session is unavailable. Send the sequence from a current connection.");
+        }
     }
 
     record SequenceLocation(ScopedInputSequences.Scope scope, SequenceOverlay overlay, String label,

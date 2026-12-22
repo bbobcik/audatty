@@ -13,6 +13,8 @@ public final class SnippetExpressions {
     private static final Pattern START = Pattern.compile("\\\\?@@\\{|@@([A-Z_]+)@@");
     private static final Pattern PRIVATE = Pattern.compile("@@([A-Z_]+)@@");
 
+    private static final Set<String> OPERATORS = Set.of("", "?", ":?", "@U", "@L", "@u", "@Q");
+
     private SnippetExpressions() {}
 
     /** A raw result is inserted as written; every other result is quoted for the shell. */
@@ -39,11 +41,21 @@ public final class SnippetExpressions {
                 output.append(source, start + 1, cursor);
             } else {
                 var expression = source.substring(markers.end(), end);
-                var expansion = expand(expression, source, path, start, shell, values, builtInNames);
+                var expansion = expand(expression, source, path, start, shell, values, builtInNames, false);
                 output.append(expansion.raw() ? expansion.text() : shell.quote(expansion.text()));
             }
         }
         return output.append(source, cursor, source.length()).toString();
+    }
+
+    /**
+     * One expression of an input sequence, quoted for a POSIX shell unless it is raw.
+     * Unlike in a snippet, an unset variable without a default stops the expansion.
+     */
+    public static String expandForSequence(String expression, Map<String, String> values, Set<String> builtInNames)
+            throws SnippetFailure {
+        var expansion = expand(expression, expression, null, 0, SnippetShell.BASH, values, builtInNames, true);
+        return expansion.raw() ? expansion.text() : SnippetShell.BASH.quote(expansion.text());
     }
 
     public static String renderPrivate(String source, Path path, Map<String, String> fields) throws SnippetFailure {
@@ -64,7 +76,8 @@ public final class SnippetExpressions {
     }
 
     private static Expansion expand(String expression, String source, Path path, int start, SnippetShell shell,
-                                    Map<String, String> values, Set<String> builtInNames) throws SnippetFailure {
+                                    Map<String, String> values, Set<String> builtInNames, boolean sequence)
+            throws SnippetFailure {
         var key = NAME.matcher(expression);
         if (expression.contains("@@{") || !key.lookingAt() || !validValue(expression)) {
             throw invalid(source, path, start, "Use a variable name and a supported single-line operator.");
@@ -92,6 +105,9 @@ public final class SnippetExpressions {
         if (raw && !Set.of("", "?", ":?").contains(suffix)) {
             throw invalid(source, path, start, "Use only a default or required-value operator after @R.");
         }
+        if (sequence && OPERATORS.contains(suffix) && (value == null || suffix.equals(":?") && empty)) {
+            throw unsetInSequence(name);
+        }
         // A raw value that silently disappears can change which command runs, so it must be set.
         if (((raw || suffix.equals("?")) && value == null) || (suffix.equals(":?") && empty)) {
             throw new SnippetFailure("REQUIRED_SNIPPET_VARIABLE", path, line(source, start),
@@ -105,6 +121,15 @@ public final class SnippetExpressions {
             case "@Q" -> value == null ? "" : shell.quote(data);
             default -> throw invalid(source, path, start, "Use a supported default, required-value, or transformation operator.");
         }, raw);
+    }
+
+    private static SnippetFailure unsetInSequence(String name) {
+        String shown = displayName(name);
+        String remedy = name.startsWith(BUILT_IN_PREFIX) ? shown + " has no value for this session. Give"
+                : "Set " + shown + " on the connection, group or tag"
+                        + (name.startsWith("platform_") ? ", give a tag of the connection a platform" : "") + ", or give";
+        return new SnippetFailure("SEQUENCE_VARIABLE_UNSET", null, 0,
+                remedy + " the sequence a default with @@{" + shown + ":-text}@@.");
     }
 
     private static String upperFirst(String value) {

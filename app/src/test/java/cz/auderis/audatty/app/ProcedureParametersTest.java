@@ -3,7 +3,7 @@ package cz.auderis.audatty.app;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-import java.util.Map;
+
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -17,10 +17,10 @@ class ProcedureParametersTest {
             "integer, 2.5, INVALID"
     })
     void rejectsValuesThatDoNotMatchTheDeclaredType(String type, String value, String outcome) {
-        var result = ProcedureParameters.expand("echo ${" + type + ":argument}", Map.of("argument", value));
+        var result = ProcedureParameters.argument(type, value);
         assertThat(result.isPresent()).isEqualTo(outcome.equals("VALID"));
         if (outcome.equals("VALID")) {
-            assertThat(result.orElseThrow()).isEqualTo("echo " + (type.equals("text") ? "'" + value + "'" : value));
+            assertThat(result.orElseThrow()).isEqualTo(type.equals("text") ? "'" + value + "'" : value);
         }
     }
 }
