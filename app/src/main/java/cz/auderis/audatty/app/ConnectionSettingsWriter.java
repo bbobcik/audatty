@@ -140,6 +140,9 @@ final class ConnectionSettingsWriter {
     }
 
     private void requireWritable() throws IOException {
+        if (store.storedSettingsKept()) {
+            throw new IOException(OperationDiagnostics.report(log, "Save settings", "SETTINGS_READ_FAILED", DesktopSettings.READ_RECOVERY));
+        }
         if (recoveryFailed) {
             throw new IOException(OperationDiagnostics.report(log, "Save settings", "CONFIGURATION_RELOAD_REQUIRED",
                     "Restart Audatty to reload the saved connection configuration before making more changes."));

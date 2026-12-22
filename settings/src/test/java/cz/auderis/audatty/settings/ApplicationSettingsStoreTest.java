@@ -8,6 +8,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -16,6 +17,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatIOException;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Provides application settings store test behavior for persisted settings code.
@@ -55,6 +57,36 @@ class ApplicationSettingsStoreTest {
         store.save(settings);
 
         assertThat(store.load().terminalPreferences()).isEqualTo(preferences);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"applicationName\":\"Audatty\",",
+            "{\"applicationName\":\"Audatty\",\"lastPort\":\"not a number\",\"configurationTree\":{\"version\":2,\"sources\":[]}}"})
+    void neverReplacesSettingsThatCannotBeLoaded(String stored) throws Exception {
+        Path file = tempDir.resolve("settings.json");
+        Files.writeString(file, stored);
+        var store = new ApplicationSettingsStore(file, new SettingsJsonMapper());
+
+        assertThatThrownBy(store::load).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> store.save(ApplicationSettings.defaults())).isInstanceOf(IOException.class);
+        assertThatThrownBy(() -> store.saveSftpNavigation(SftpNavigationPreferences::empty)).isInstanceOf(IOException.class);
+
+        assertThat(file).hasContent(stored);
+    }
+
+    @Test
+    void keepsSettingsThatWereRepairedWhileTheApplicationUsedOthers() throws Exception {
+        Path file = tempDir.resolve("settings.json");
+        var store = new ApplicationSettingsStore(file, new SettingsJsonMapper());
+        store.keepStoredSettings();
+        new ApplicationSettingsStore(file, new SettingsJsonMapper()).save(ApplicationSettings.defaults());
+        String repaired = Files.readString(file);
+
+        assertThatThrownBy(() -> store.save(ApplicationSettings.defaults())).isInstanceOf(IOException.class);
+
+        assertThat(store.storedSettingsKept()).isTrue();
+        assertThat(file).hasContent(repaired);
     }
 
     @Test

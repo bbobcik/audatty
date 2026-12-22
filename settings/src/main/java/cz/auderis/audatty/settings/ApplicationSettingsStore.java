@@ -36,6 +36,7 @@ public final class ApplicationSettingsStore {
     private final ObjectMapper objectMapper;
     private final Replacement replacement;
     private boolean migrated;
+    private volatile boolean storedSettingsKept;
 
     /** Atomically replaces one file with another. Tests substitute it to simulate a busy target. */
     @FunctionalInterface
@@ -75,15 +76,21 @@ public final class ApplicationSettingsStore {
                 && (!SettingsFileAccess.privateToCurrentUser(path.getParent()) || !SettingsFileAccess.privateToCurrentUser(path))) {
             throw new IOException("Legacy settings need private access. Review Credential Migration.");
         }
-        migrateTerminalFontDefault(document.settings());
-        applyScrollbackDefault(document.settings());
-        ApplicationSettings settings = toSettings(document.settings());
+        ApplicationSettings settings = toSettings(document);
         log.debug("Application settings loaded path={}", path);
         return settings;
     }
 
     /**
-     * Handles the save operation.
+     * Refuses to save until the application restarts.
+     * Call this when the application continues with other settings than the stored ones, so that it cannot replace them.
+     */
+    public void keepStoredSettings() { storedSettingsKept = true; }
+
+    public boolean storedSettingsKept() { return storedSettingsKept; }
+
+    /**
+     * Replaces the stored settings, unless they cannot be loaded.
      */
     public void save(ApplicationSettings settings) throws IOException {
         log.trace("Saving application settings path={}", path);
@@ -91,10 +98,15 @@ public final class ApplicationSettingsStore {
             if (migrated) {
                 throw new IOException("Restart Audatty before saving settings after credential migration.");
             }
+            if (storedSettingsKept) {
+                throw new IOException("The stored settings were not loaded. Restart Audatty before saving settings.");
+            }
             LegacySettingsDocument document = readDocument();
             if (document != null && (document.entries() != 0 || document.mcpToken())) {
                 throw new IOException("Legacy credentials remain. Review credential migration before saving settings.");
             }
+            // Settings that cannot be loaded were never shown to the user, so replacing them would lose them.
+            if (document != null) toSettings(document);
             ObjectNode data;
             try {
                 data = objectMapper.valueToTree(settings);
@@ -138,7 +150,7 @@ public final class ApplicationSettingsStore {
             if (!reviewed.matches(current) || !current.canMigrate()) {
                 throw new IOException("The settings or profile access changed. Review credential migration again.");
             }
-            toSettings(document.settings());
+            toSettings(document);
             write(document.settings(), true);
             migrated = true;
         }
@@ -189,7 +201,10 @@ public final class ApplicationSettingsStore {
         }
     }
 
-    private ApplicationSettings toSettings(ObjectNode data) throws IOException {
+    private ApplicationSettings toSettings(LegacySettingsDocument document) throws IOException {
+        ObjectNode data = document.settings().deepCopy();
+        migrateTerminalFontDefault(data);
+        applyScrollbackDefault(data);
         try {
             return objectMapper.treeToValue(data, ApplicationSettings.class);
         } catch (IOException | RuntimeException exception) {

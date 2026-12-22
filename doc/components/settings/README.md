@@ -26,6 +26,8 @@ This package models Audatty preferences, saved connections, and configuration so
 - [`InventoryIndex`](../../../settings/src/main/java/cz/auderis/audatty/settings/InventoryIndex.java) rejects cycles in tag hierarchy and named predicate relationships.
 - [`ScopedInputSequences.Entry`](../../../settings/src/main/java/cz/auderis/audatty/settings/ScopedInputSequences.java) stores sensitive entries as vault references without sequence text.
 - [`ApplicationSettingsStore.save`](../../../settings/src/main/java/cz/auderis/audatty/settings/ApplicationSettingsStore.java) rejects an ordinary save while legacy credentials remain in the document.
+- A save also fails when the stored settings cannot be loaded, so that it never replaces settings that the user has not seen.
+- `keepStoredSettings` blocks saves until a restart, and the desktop calls it when it continues with default settings after a failed load.
 - [`SettingsJsonMapper`](../../../settings/src/main/java/cz/auderis/audatty/settings/SettingsJsonMapper.java) rejects duplicate JSON keys and trailing tokens.
 
 ## Side Effects

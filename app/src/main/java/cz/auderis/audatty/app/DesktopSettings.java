@@ -1,5 +1,6 @@
 package cz.auderis.audatty.app;
 
+import cz.auderis.audatty.app.diagnostics.OperationDiagnostics;
 import cz.auderis.audatty.app.gui.HelpSurfaces;
 import cz.auderis.audatty.app.gui.config.PreferencesDialog;
 import cz.auderis.audatty.app.gui.config.DisplayAppearanceDialog;
@@ -22,6 +23,9 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** Owns desktop preferences and layout persistence, preserving the live settings baseline. */
 final class DesktopSettings {
+    static final String READ_RECOVERY = "The saved settings could not be loaded, so Audatty uses default settings and leaves settings.json unchanged. "
+            + "Correct the file or restore a copy, then restart Audatty. If it holds old credentials, choose Tools > Credential Migration first.";
+
     interface Desktop {
         boolean acceptsSessions();
         boolean writable(Component owner);
@@ -199,8 +203,10 @@ final class DesktopSettings {
             log.info("Application settings loaded into main window");
             return loadedSettings;
         } catch (IOException exception) {
-            log.warn("Unable to load application settings; using defaults", exception);
-            ResizableOptionPane.showMessageDialog(frame, exception.getMessage(), "Settings Error", JOptionPane.ERROR_MESSAGE);
+            store.keepStoredSettings();
+            String message = OperationDiagnostics.report(log, "Load settings", "SETTINGS_READ_FAILED", READ_RECOVERY);
+            ResizableOptionPane.showMessageDialog(frame, HelpSurfaces.problem(frame, message, "SETTINGS_READ_FAILED"),
+                    "Settings Error", JOptionPane.ERROR_MESSAGE);
             return ApplicationSettings.defaults();
         }
     }
