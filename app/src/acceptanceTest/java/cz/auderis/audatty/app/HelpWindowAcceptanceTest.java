@@ -4,11 +4,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import javax.swing.JEditorPane;
 import javax.swing.JFrame;
 import javax.swing.JList;
 import javax.swing.JTextField;
+import javax.swing.JTree;
 import java.awt.Component;
 import java.awt.Container;
 import java.awt.Dialog;
@@ -50,6 +52,42 @@ class HelpWindowAcceptanceTest {
             });
         }
         edt(() -> assertThat(help[0].isDisplayable()).isFalse());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"page", "contents", "button"})
+    void readsTopicsInTheOrderOfTheContents(String source) throws Exception {
+        var topics = cz.auderis.audatty.app.help.HelpLibrary.load().sections().stream()
+                .flatMap(section -> section.topics().stream()).toList();
+        try (var app = new GuiWorkspaceFixture(home, (_, _, _) -> {
+            throw new AssertionError("No connection is needed");
+        })) {
+            edt(() -> menuItem(app.frame, "Audatty Help").doClick());
+            edt(() -> {
+                var help = helpWindows().getFirst();
+                var page = page(help);
+                Component tree = components(help).filter(JTree.class::isInstance).findFirst().orElseThrow();
+                Component focused = source.equals("contents") ? tree : page;
+                var previous = buttons(help).filter(button -> "Previous Topic".equals(button.getText())).findFirst().orElseThrow();
+                var next = buttons(help).filter(button -> "Next Topic".equals(button.getText())).findFirst().orElseThrow();
+                Runnable forth = source.equals("button") ? () -> next.doClick(0)
+                        : () -> press(focused, KeyEvent.VK_RIGHT, InputEvent.CTRL_DOWN_MASK);
+                Runnable back = source.equals("button") ? () -> previous.doClick(0)
+                        : () -> press(focused, KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK);
+                assertThat(previous.isEnabled()).isFalse();
+                forth.run();
+                forth.run();
+                assertThat(page.getAccessibleContext().getAccessibleName()).isEqualTo(topics.get(1).title());
+                back.run();
+                assertThat(page.getAccessibleContext().getAccessibleName()).isEqualTo(topics.getFirst().title());
+                back.run();
+                assertThat(page.getAccessibleContext().getAccessibleName()).isEqualTo("Contents");
+                for (int step = 0; step < topics.size(); step++) forth.run();
+                assertThat(page.getAccessibleContext().getAccessibleName()).isEqualTo(topics.getLast().title());
+                assertThat(next.isEnabled()).isFalse();
+                help.dispose();
+            });
+        }
     }
 
     @ParameterizedTest

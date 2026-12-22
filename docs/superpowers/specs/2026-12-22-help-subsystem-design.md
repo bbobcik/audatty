@@ -157,6 +157,8 @@ The loader replaces them when a topic opens, and escapes the inserted labels.
 
 - One reusable, modeless window with contents and search on the left and the topic on the right.
 - Back, Forward, Contents, text size, find in topic, and copy.
+- Previous Topic and Next Topic (Ctrl+Left, Ctrl+Right) below the page follow the order of the contents.
+  Text fields keep these keys for moving by words.
 - It is excluded from application modality, so it works while a modal dialog is open.
 - Opening it never changes, submits or dismisses the dialog underneath.
 - It remembers its size and position through the existing window placement support.

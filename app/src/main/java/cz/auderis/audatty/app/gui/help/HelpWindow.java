@@ -83,11 +83,15 @@ final class HelpWindow extends JFrame {
     private final JLabel findStatus = new JLabel(" ");
     private final JLabel status = new JLabel();
     private final transient List<Visit> history = new ArrayList<>();
+    /** Contents, then every topic as the contents tree lists them. */
+    private final transient List<String> reading = new ArrayList<>();
     private int current = -1;
     private int textScale = NORMAL_TEXT;
     private boolean selecting;
     private final transient Action back = command("Back", KeyEvent.VK_LEFT, InputEvent.ALT_DOWN_MASK, () -> travel(-1));
     private final transient Action forward = command("Forward", KeyEvent.VK_RIGHT, InputEvent.ALT_DOWN_MASK, () -> travel(1));
+    private final transient Action previousTopic = command("Previous Topic", KeyEvent.VK_LEFT, InputEvent.CTRL_DOWN_MASK, () -> step(-1));
+    private final transient Action nextTopic = command("Next Topic", KeyEvent.VK_RIGHT, InputEvent.CTRL_DOWN_MASK, () -> step(1));
     private final transient Action smaller = command("Smaller Text", KeyEvent.VK_MINUS, InputEvent.CTRL_DOWN_MASK, () -> resizeText(textScale - 1));
     private final transient Action larger = command("Larger Text", KeyEvent.VK_EQUALS, InputEvent.CTRL_DOWN_MASK, () -> resizeText(textScale + 1));
 
@@ -99,6 +103,8 @@ final class HelpWindow extends JFrame {
         pageScroll = new JScrollPane(page, JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED, JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED);
         pageScroll.setBorder(null);
         tree = tree();
+        reading.add(CONTENTS);
+        library.sections().forEach(section -> section.topics().forEach(topic -> reading.add(topic.id())));
         setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
         setModalExclusionType(Dialog.ModalExclusionType.APPLICATION_EXCLUDE);
         setMinimumSize(new Dimension(720, 400));
@@ -106,7 +112,10 @@ final class HelpWindow extends JFrame {
         var topic = new JPanel(new BorderLayout());
         topic.add(toolBar(), BorderLayout.NORTH);
         topic.add(pageScroll, BorderLayout.CENTER);
-        topic.add(findBar(), BorderLayout.SOUTH);
+        var bottom = new JPanel(new BorderLayout());
+        bottom.add(findBar(), BorderLayout.NORTH);
+        bottom.add(topicBar(), BorderLayout.SOUTH);
+        topic.add(bottom, BorderLayout.SOUTH);
         // A smaller window takes the space from the contents first, because the widest table needs this much.
         topic.setMinimumSize(new Dimension(510, 0));
         var split = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT, navigation(), topic);
@@ -137,6 +146,11 @@ final class HelpWindow extends JFrame {
         display();
     }
 
+    private void step(int direction) {
+        int target = reading.indexOf(history.get(current).id) + direction;
+        if (target >= 0 && target < reading.size()) open(target == 0 ? null : reading.get(target));
+    }
+
     private void leave() {
         if (current >= 0) history.get(current).position = pageScroll.getViewport().getViewPosition();
     }
@@ -159,6 +173,9 @@ final class HelpWindow extends JFrame {
         setTitle(library.title(visit.id).map(title -> title + " – Audatty Help").orElse("Audatty Help"));
         back.setEnabled(current > 0);
         forward.setEnabled(current < history.size() - 1);
+        int place = reading.indexOf(visit.id);
+        previousTopic.setEnabled(place > 0);
+        nextTopic.setEnabled(place >= 0 && place < reading.size() - 1);
         selectInTree(visit.id);
         // The new page has no size until it is laid out.
         SwingUtilities.invokeLater(() -> pageScroll.getViewport().setViewPosition(visit.position));
@@ -248,6 +265,13 @@ final class HelpWindow extends JFrame {
         return bar;
     }
 
+    private JPanel topicBar() {
+        var bar = new JPanel(new MigLayout("insets 4 8 4 8", "[]push[]"));
+        bar.add(button(previousTopic));
+        bar.add(button(nextTopic));
+        return bar;
+    }
+
     private static JButton button(Action action) {
         var button = new JButton(action);
         button.setToolTipText(action.getValue(Action.SHORT_DESCRIPTION).toString());
@@ -257,6 +281,7 @@ final class HelpWindow extends JFrame {
     private Action command(String name, int key, int modifiers, Runnable operation) {
         var stroke = KeyStroke.getKeyStroke(key, modifiers);
         var action = action(name, operation);
+        action.putValue(Action.ACCELERATOR_KEY, stroke);
         String keyName = key == KeyEvent.VK_EQUALS ? "Plus" : KeyEvent.getKeyText(key);
         action.putValue(Action.SHORT_DESCRIPTION, name + " (" + InputEvent.getModifiersExText(modifiers) + "+" + keyName + ")");
         bind(stroke, action);
@@ -276,6 +301,15 @@ final class HelpWindow extends JFrame {
     }
 
     private void installKeys() {
+        // The page and the lists use Ctrl+arrows to move or scroll, so they need the binding themselves.
+        // Text fields keep it for moving by words.
+        for (var component : List.of(page, tree, resultList)) {
+            for (var action : List.of(previousTopic, nextTopic)) {
+                var stroke = (KeyStroke) action.getValue(Action.ACCELERATOR_KEY);
+                component.getInputMap().put(stroke, stroke.toString());
+                component.getActionMap().put(stroke.toString(), action);
+            }
+        }
         bind(KeyStroke.getKeyStroke(KeyEvent.VK_K, InputEvent.CTRL_DOWN_MASK), action("Search", () -> {
             search.requestFocusInWindow();
             search.selectAll();
