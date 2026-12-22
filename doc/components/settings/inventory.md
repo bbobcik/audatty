@@ -9,6 +9,8 @@ This package reads file-backed SSH inventory profiles and maintains a cache for 
 - [`FileInventoryReader.read`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryReader.java) turns one UTF-8 inventory document into a [`FileInventorySnapshot`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventorySnapshot.java) of immutable [`FileInventoryProfile`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryProfile.java) rows.
 - [`FileInventoryCache.load`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryCache.java) retrieves a snapshot for a matching source declaration, and [`FileInventoryCache.save`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryCache.java) stores a snapshot for later browsing.
 - [`FileInventoryException`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryException.java) identifies failures with predefined reasons and a row number when applicable.
+- [`SavedProfileExport.of`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/SavedProfileExport.java) copies the ID, name, host, port, optional account and environment mark of selected saved profiles, and never their authentication, key paths or commands.
+- [`FileInventoryWriter.write`](../../../settings/src/main/java/cz/auderis/audatty/settings/inventory/FileInventoryWriter.java) writes such an export within the reader's limits, and leaves an existing destination unchanged when it refuses or fails.
 
 ## Invariants
 

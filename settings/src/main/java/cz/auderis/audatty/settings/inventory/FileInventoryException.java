@@ -14,7 +14,12 @@ public final class FileInventoryException extends IOException {
         INVALID_ROW("An inventory profile contains invalid connection fields. Check its ID, name, host, port and account, then select Refresh."),
         DUPLICATE_ID("An inventory profile repeats an earlier ID. Assign a unique ID, then select Refresh."),
         CACHE_UNREADABLE("The inventory cache could not be loaded. Check profile directory access and select Refresh to rebuild the cache."),
-        CACHE_WRITE_FAILED("The inventory cache could not be saved. Check profile directory access and available disk space, then select Refresh.");
+        CACHE_WRITE_FAILED("The inventory cache could not be saved. Check profile directory access and available disk space, then select Refresh."),
+        EXPORT_WRITE_FAILED("The inventory file could not be written. Check the folder, your write permission and free disk space, then export again."),
+        EXPORT_TOO_LARGE("The export exceeds 4 MiB. Tick fewer profiles, then export again."),
+        EXPORT_TOO_MANY_ROWS("An inventory file holds at most 10,000 profiles. Tick fewer profiles, then export again."),
+        EXPORT_DUPLICATE_ID("Two ticked profiles share one ID. Untick one of them, then export again."),
+        EXPORT_INVALID_PROFILE("A ticked profile has a name, host or account that an inventory file cannot hold. Correct the profile or untick it, then export again.");
 
         private final String message;
 

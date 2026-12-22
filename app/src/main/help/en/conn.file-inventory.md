@@ -1,6 +1,7 @@
 # File inventory
 
 A file inventory lists servers from a JSON file that someone else maintains.
+You can also export your saved profiles to such a file, for example to give them to your team.
 
 ## When to use it
 
@@ -17,8 +18,7 @@ Use a file inventory for:
 ## Before you start
 
 You need an inventory file in the format below.
-Audatty only reads this format.
-It cannot export your saved profiles to it, so write the file by hand or generate it with a script.
+Write it by hand, generate it with a script, or export your saved profiles as described below.
 
 ## The file
 
@@ -85,8 +85,34 @@ The profiles are read-only.
 Your tags, views and favorites stay in your own settings and return with the same profiles.
 Without an `account`, the connection review shows your local account name.
 
+## Export your saved profiles
+
+1. In the tree, select the group or profile that you want to start with.
+2. Choose {menu:connection.file-inventory}, and then select **Export Profiles…**.
+3. Tick the profiles to export.
+   A tick on a group covers everything in it.
+4. Clear **Include account names** if the readers must not see your user names.
+5. Select **Export…** and choose the file.
+
+The file contains only these fields of each profile:
+
+| Field | Taken from |
+|---|---|
+| `id`, `name`, `host`, `port` | The profile |
+| `account` | The user name of the profile, if you include account names |
+| `inventory.environment` | Your environment mark, if the profile has one |
+
+Passwords, key file paths, authentication methods, startup commands, port forwarding, routes, tags and terminal settings are not written.
+A profile from OpenSSH or from a file inventory is not offered.
+Names and host names can themselves be confidential, so share the file with care.
+
+A reader who needs a jump host to reach a server has to set up that route separately.
+
 ## If it fails
 
+- **The export is refused.** The message names the reason, and the profiles that cause it.
+  Correct or untick them, or choose another folder, and export again.
+  An existing file stays as it was.
 - **The window lists problems.** Correct the file at its source, then select **Refresh**.
 - **The file is unavailable.** You can browse the last copy that was read, with its time shown.
   Connecting needs a current copy.
@@ -94,5 +120,6 @@ Without an `account`, the connection review shows your local account name.
 
 ## Related topics
 
+- {topic:conn.environment}
 - {topic:conn.openssh}
 - {topic:conn.find}

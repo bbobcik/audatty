@@ -68,27 +68,12 @@ public final class FileInventoryCache {
             var rows = root.putArray("profiles");
             for (FileInventoryProfile profile : snapshot.profiles()) {
                 var row = rows.addObject();
-                row.put("id", profile.id());
-                row.put("name", profile.name());
-                row.put("host", profile.host());
-                row.put("port", profile.port());
-                if (!profile.account().isEmpty()) {
-                    row.put("account", profile.account());
-                }
-                var metadata = row.putObject("metadata");
+                FileInventoryWriter.putConnection(row, profile);
+                FileInventoryWriter.putFacets(row.putObject("metadata"), profile);
                 var invalid = row.putArray("invalidFacets");
                 for (InventoryFacet descriptor : InventoryFacet.values()) {
-                    String id = descriptor.id();
-                    var values = profile.facets().get(id);
-                    if (values != null) {
-                        if (descriptor.multiple()) {
-                            var entries = metadata.putArray(id);
-                            values.forEach(entries::add);
-                        } else {
-                            metadata.put(id, values.getFirst());
-                        }
-                    } else if (profile.invalidFacets().contains(id)) {
-                        invalid.add(id);
+                    if (profile.invalidFacets().contains(descriptor.id())) {
+                        invalid.add(descriptor.id());
                     }
                 }
             }

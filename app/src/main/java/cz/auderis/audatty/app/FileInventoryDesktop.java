@@ -18,6 +18,7 @@ import java.util.*;
 /** Owns file inventory refresh, admission, and preservation of live session rows. */
 final class FileInventoryDesktop {
     static final String SOURCE_ID = "file-inventory";
+    private static final String EXPORT_CHOICE = "Export Profiles…";
     interface Desktop {
         ApplicationSettings settings();
         boolean acceptsSessions();
@@ -74,11 +75,15 @@ final class FileInventoryDesktop {
                 .orElseGet(() -> new javax.swing.JTextArea("Choose a read-only Audatty inventory JSON file.", 4, 44));
         details.setEditable(false);
         Object[] choices = active.isPresent()
-                ? new Object[] {"Refresh", "Choose File…", "Disable", "Close"}
-                : new Object[] {"Choose File…", "Close"};
+                ? new Object[] {"Refresh", "Choose File…", "Disable", EXPORT_CHOICE, "Close"}
+                : new Object[] {"Choose File…", EXPORT_CHOICE, "Close"};
         int answer = ResizableOptionPane.showOptionDialog(frame, HelpSurfaces.withHelp(new javax.swing.JScrollPane(details), "connection.file-inventory"), "File Inventory",
                 JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[0]);
         if (answer < 0 || answer == choices.length - 1) {
+            return;
+        }
+        if (EXPORT_CHOICE.equals(choices[answer])) {
+            export(frame);
             return;
         }
         if (active.isPresent() && answer == 0) {
@@ -100,6 +105,26 @@ final class FileInventoryDesktop {
             return;
         }
         choose(frame);
+    }
+
+    private void export(JFrame frame) {
+        var root = desktop.settings().configurationTree().internalRootGroup();
+        InventoryExportDialog.show(frame, root, selectedProfileIds(root), id -> InventoryFacet.Environment.valueOf(
+                LocalEnvironmentSettings.read(ConnectionNodeKey.server("internal", id).externalForm()).name()));
+    }
+
+    /** The saved profiles that the tree selection stands for, so that the export starts with them ticked. */
+    private Set<String> selectedProfileIds(ConnectionGroup root) {
+        for (var node = desktop.selected().orElse(null); node != null; node = (DefaultMutableTreeNode) node.getParent()) {
+            if (node.getUserObject() instanceof ServerNode server) {
+                return server.persisted() && "internal".equals(server.sourceId()) ? Set.of(server.profile().id()) : Set.of();
+            }
+            if (node.getUserObject() instanceof GroupNode group) {
+                return group.persisted() && group.sourceType() == ConfigurationSourceType.INTERNAL
+                        ? ProfileChecklist.profileIdsUnder(root, group.id()) : Set.of();
+            }
+        }
+        return Set.of();
     }
 
     void choose(JFrame frame) {

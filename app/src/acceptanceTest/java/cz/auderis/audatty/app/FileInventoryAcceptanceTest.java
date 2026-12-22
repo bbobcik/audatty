@@ -174,6 +174,93 @@ class FileInventoryAcceptanceTest {
         }
     }
 
+    @Test
+    void exportsTickedProfilesToAReadableFile() throws Exception {
+        var previousHome = System.getProperty("user.home");
+        System.setProperty("user.home", home.toString());
+        JFrame window = null;
+        try {
+            Path inventory = home.resolve("inventory.json");
+            Path exported = home.resolve("exported.json");
+            seedSettings(inventory);
+            var mapper = new ObjectMapper();
+            Path settingsFile = home.resolve(".audatty").resolve("settings.json");
+            var settings = mapper.readTree(settingsFile.toFile());
+            ((com.fasterxml.jackson.databind.node.ObjectNode) settings.path("configurationTree").path("sources").get(0))
+                    .set("rootGroup", mapper.readTree("""
+                            {"id":"root","name":"Connections","groups":[
+                              {"id":"web","name":"Web servers","servers":[
+                                {"id":"web-01","name":"Web 01","host":"web01.example.test","port":22,"username":"operator"},
+                                {"id":"web-02","name":"Web 02","host":"web02.example.test","port":22,"username":"operator"}]},
+                              {"id":"db","name":"Databases","servers":[
+                                {"id":"db-01","name":"Orders database","host":"[::1]","port":22,"username":"operator"}]}]}
+                            """));
+            mapper.writeValue(settingsFile.toFile(), settings);
+            Files.writeString(inventory, """
+                    {"schemaVersion":1,"profiles":[
+                      {"id":"gateway","name":"Gateway","host":"gateway.example.test","port":22},
+                      {"id":"backup","name":"Backup","host":"backup.example.test","port":22}]}
+                    """);
+            window = openWindow(new AtomicInteger());
+            JFrame frame = window;
+            await(() -> managedNames(frame).size() == 2);
+
+            openInventoryControls(frame);
+            var controls = awaitDialog(frame, "File Inventory");
+            await(() -> text(controls).contains("Current"));
+            render(controls, "controls");
+            onEdtLater(() -> button(controls, "Export Profiles…").doClick(0));
+
+            var export = awaitDialog(frame, "Export Profiles");
+            assertThat(onEdt(() -> button(export, "Export…").isEnabled())).isFalse();
+            onEdt(() -> {
+                var tree = visible(export, JTree.class);
+                tree.setSelectionRow(0);
+                tree.getActionMap().get("tick").actionPerformed(null);
+            });
+            onEdtLater(() -> button(export, "Export…").doClick(0));
+            chooseExportFile(frame, exported);
+            await(() -> text(export).contains("Orders database"));
+            render(export, "export-refused");
+            assertThat(exported).doesNotExist();
+
+            onEdt(() -> {
+                var tree = visible(export, JTree.class);
+                var databases = java.util.stream.IntStream.range(0, tree.getRowCount())
+                        .filter(row -> tree.getPathForRow(row).getLastPathComponent().toString().equals("Databases"))
+                        .findFirst().orElseThrow();
+                tree.setSelectionRow(databases);
+                tree.getActionMap().get("tick").actionPerformed(null);
+            });
+            render(export, "export-partly-ticked");
+            onEdtLater(() -> button(export, "Export…").doClick(0));
+            chooseExportFile(frame, exported);
+            var done = awaitMatchingDialog(frame, dialog -> text(dialog).contains("Profiles exported: 2"));
+            render(done, "export-done");
+            onEdt(() -> button(done, "OK").doClick(0));
+
+            assertThat(new cz.auderis.audatty.settings.inventory.FileInventoryReader()
+                    .read(exported, java.time.Instant.EPOCH).profiles())
+                    .extracting(profile -> profile.id() + "@" + profile.account())
+                    .containsExactly("web-01@operator", "web-02@operator");
+        } finally {
+            if (window != null) {
+                dispose(window);
+            }
+            System.setProperty("user.home", previousHome);
+        }
+    }
+
+    private static void chooseExportFile(JFrame frame, Path target) throws InterruptedException {
+        var dialog = awaitMatchingDialog(frame, candidate -> components(candidate)
+                .anyMatch(javax.swing.JFileChooser.class::isInstance));
+        onEdt(() -> {
+            var chooser = visible(dialog, javax.swing.JFileChooser.class);
+            chooser.setSelectedFile(target.toFile());
+            chooser.approveSelection();
+        });
+    }
+
     private record Endpoint(String host, int port, String account, boolean password, boolean direct) {}
 
     private void seedSettings(Path inventory) throws IOException {
@@ -304,8 +391,11 @@ class FileInventoryAcceptanceTest {
 
     private static void render(Window window, String step) {
         onEdt(() -> {
-            var image = new BufferedImage(window.getWidth(), window.getHeight(), BufferedImage.TYPE_INT_RGB);
+            var scale = window.getGraphicsConfiguration().getDefaultTransform();
+            var image = new BufferedImage((int) Math.round(window.getWidth() * scale.getScaleX()),
+                    (int) Math.round(window.getHeight() * scale.getScaleY()), BufferedImage.TYPE_INT_RGB);
             var graphics = image.createGraphics();
+            graphics.scale(scale.getScaleX(), scale.getScaleY());
             try {
                 window.printAll(graphics);
                 Path output = Path.of("build", "reports", "connection-inventory", "file-inventory");
