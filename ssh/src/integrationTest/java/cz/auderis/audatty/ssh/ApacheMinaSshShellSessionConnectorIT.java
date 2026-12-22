@@ -5,6 +5,9 @@ import org.apache.sshd.client.config.hosts.HostConfigEntryResolver;
 import cz.auderis.audatty.ssh.hostkey.FileKnownHostsStore;
 import cz.auderis.audatty.ssh.hostkey.HostKeyDecision;
 import cz.auderis.audatty.ssh.hostkey.HostKeyPolicy;
+import cz.auderis.audatty.ssh.probe.ApacheMinaSshProbeExecutor;
+import cz.auderis.audatty.ssh.probe.SshProbeStatus;
+import cz.auderis.audatty.ssh.probe.StandardProbeCatalog;
 import cz.auderis.audatty.terminal.core.TerminalSize;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -101,6 +104,26 @@ final class ApacheMinaSshShellSessionConnectorIT {
                         .build());
     }
 
+    /** Runs the platform probe over its own connection, as Detect Platform does. */
+    private static void assertReadsDistributionRelease(SshConnectionParameters shell, HostKeyPolicy hostKeyPolicy) throws IOException {
+        var executor = new ApacheMinaSshProbeExecutor(
+                new SshClientFactory() {
+                    @Override
+                    protected HostConfigEntryResolver hostConfigResolver() {
+                        return HostConfigEntryResolver.EMPTY;
+                    }
+                },
+                hostKeyPolicy);
+        var probe = StandardProbeCatalog.definitions().stream()
+                .filter(definition -> definition.id().equals("platform-release")).findFirst().orElseThrow();
+
+        var result = executor.execute(new SshConnectionParameters(shell.host(), shell.port(),
+                shell.username(), shell.authentication(), null, null, List.of()), probe);
+
+        assertThat(result.status()).isEqualTo(SshProbeStatus.SUCCEEDED);
+        assertThat(result.parsedFields().get("release")).matches("alpine 3\\.20\\.\\d+");
+    }
+
     /**
      * Coordinates the copy private key helper behavior for the surrounding workflow.
      */
@@ -147,6 +170,7 @@ final class ApacheMinaSshShellSessionConnectorIT {
                 List.of(new SshPortForwardingRule("integration-check", SshPortForwardingKind.LOCAL, true,
                         "127.0.0.1", freeLocalPort(), "127.0.0.1", 22)));
         int forwardPort = parameters.portForwardingRules().getFirst().bindPort();
+        assertReadsDistributionRelease(parameters, hostKeyPolicy);
 
         SshShellSession session = null;
         try {
