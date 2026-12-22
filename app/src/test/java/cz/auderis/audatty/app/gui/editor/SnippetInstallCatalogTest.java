@@ -8,6 +8,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,11 +32,15 @@ class SnippetInstallCatalogTest {
     @ParameterizedTest
     @EnumSource(SnippetShell.class)
     void bundledInstallersDeclareTheirContractForEveryVariant(SnippetShell shell) throws Exception {
+        var manual = Set.of("service-status", "service-restart");
         var entries = new SnippetLibrary(profile).list(shell);
         assertThat(entries).isNotEmpty().allSatisfy(entry -> {
             assertThat(entry.issue()).isNull();
-            assertThat(entry.installSpec().kind()).isEqualTo(SnippetInstallSpec.Kind.INSTALLER);
+            assertThat(entry.installSpec().kind()).isEqualTo(manual.contains(entry.key().id())
+                    ? SnippetInstallSpec.Kind.MANUAL_ONLY : SnippetInstallSpec.Kind.INSTALLER);
         });
+        assertThat(entries).extracting(entry -> entry.key().id()).filteredOn(manual::contains)
+                .hasSize(shell == SnippetShell.GENERIC ? 2 : 0);
     }
 
     @ParameterizedTest

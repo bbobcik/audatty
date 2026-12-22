@@ -41,7 +41,8 @@ class SnippetLibraryTest {
         var library = new SnippetLibrary(profile);
         var result = library.exportBuiltIns();
         var file = profile.resolve("snippets/fish/public-key.fish");
-        assertThat(result.copied()).hasSize(30).contains(file, profile.resolve("snippets/bash/timeout.sh"),
+        assertThat(result.copied()).hasSize(32).contains(file, profile.resolve("snippets/bash/timeout.sh"),
+                profile.resolve("snippets/generic/service-restart.sh"),
                 profile.resolve("snippets/generic/readline-editing.sh"),
                 profile.resolve("snippets/generic/tmux-session-defaults.d/managed-config.sh"),
                 profile.resolve("snippets/zsh/shell-integration.d/integration-cwd.sh"),
@@ -93,7 +94,7 @@ class SnippetLibraryTest {
         var result = new SnippetLibrary(profile).exportBuiltIns(SnippetLibrary.ExistingFiles.REPLACE);
 
         assertThat(result.replaced()).containsExactlyInAnyOrder(template, helper);
-        assertThat(result.copied()).hasSize(27);
+        assertThat(result.copied()).hasSize(29);
         assertThat(result.failures()).singleElement().satisfies(failure ->
                 assertThat(failure.getMessage()).contains("color-prompt.fish"));
         assertThat(template).content().contains("#~# audatty-snippet: public-key");
@@ -109,7 +110,7 @@ class SnippetLibraryTest {
             var archiveProfile = Files.createDirectory(archive.getPath("/profile"));
             var library = new SnippetLibrary(archiveProfile);
             var result = library.exportBuiltIns();
-            assertThat(result.copied()).hasSize(30);
+            assertThat(result.copied()).hasSize(32);
             assertThat(result.failures()).isEmpty();
             var timeout = archiveProfile.resolve("snippets/bash/timeout.sh");
             assertThatThrownBy(() -> Files.createLink(archiveProfile.resolve("link"), timeout))
@@ -119,7 +120,7 @@ class SnippetLibraryTest {
             Files.writeString(timeout, "# Local timeout\n");
             var replaced = library.exportBuiltIns(SnippetLibrary.ExistingFiles.REPLACE);
             assertThat(replaced.failures()).isEmpty();
-            assertThat(replaced.replaced()).hasSize(30);
+            assertThat(replaced.replaced()).hasSize(32);
             assertThat(Files.readString(timeout)).isEqualTo(bundledTimeout);
         }
     }
@@ -163,7 +164,7 @@ class SnippetLibraryTest {
             assertThat(firstResult.failures()).isEmpty();
             assertThat(secondResult.failures()).isEmpty();
             assertThat(firstResult.copied()).doesNotContainAnyElementsOf(secondResult.copied());
-            assertThat(firstResult.copied().size() + secondResult.copied().size()).isEqualTo(29);
+            assertThat(firstResult.copied().size() + secondResult.copied().size()).isEqualTo(31);
             assertThat(Files.readAllBytes(local)).isEqualTo(original);
             assertThat(library.load(key).assets().get("public-key.sh")).contains("@@PUBLIC_KEY@@");
         }

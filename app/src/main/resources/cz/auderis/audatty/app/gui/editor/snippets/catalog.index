@@ -14,3 +14,5 @@ ZSH sudo-askpass sudo.sh sudo-askpass sudo-body.sh sudo-askpass.py
 FISH sudo-askpass sudo.fish sudo-askpass sudo-body.sh sudo-askpass.py
 GENERIC readline-editing readline-editing.sh managed-config managed-config.sh
 GENERIC tmux-session-defaults tmux-session-defaults.sh managed-config managed-config.sh
+GENERIC service-status service-status.sh variables
+GENERIC service-restart service-restart.sh variables

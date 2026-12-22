@@ -30,6 +30,7 @@ Show a connected session and choose {menu:shell.snippets}.
 | **Refresh** | Reads your local templates again |
 
 The built-in snippets enable shell integration, set a color prompt, install a public key and set up desktop sudo approval.
+Two of them check and restart a service with the commands of the server's platform.
 Bash also has the shell timeout setup and the tmux companion.
 Generic has presets for Readline and tmux.
 {topic:ref.snippets} describes each one.

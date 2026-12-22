@@ -1,6 +1,6 @@
 # Built-in snippets
 
-Audatty comes with eight snippets for the shell of the server that you are connected to.
+Audatty comes with ten snippets for the shell of the server that you are connected to.
 
 ## The snippets
 
@@ -14,11 +14,14 @@ Audatty comes with eight snippets for the shell of the server that you are conne
 | **Install tmux Timeout Companion** | Yes | No | No | No |
 | **Readline editing and completion** | No | No | No | Yes |
 | **tmux session defaults** | No | No | No | Yes |
+| **Service status** | No | No | No | Yes |
+| **Restart service** | No | No | No | Yes |
 
 ## Send or install
 
 **Review Snippet** opens the text in the Command Editor, and sending it affects the server once.
 **Install…** makes the change permanent, after it shows each effect, see {topic:input.install}.
+**Service status** and **Restart service** can only be sent, because they act on the server once.
 
 The wizard puts shell settings between the lines `# >>> Audatty name >>>` and `# <<< Audatty name <<<` of a startup file.
 To remove a snippet, delete that block and start a new shell.
@@ -112,6 +115,15 @@ It also allows passthrough and selects a 256-color terminal type where the serve
 - **File:** your existing tmux configuration, otherwise `~/.tmux.conf`.
 - **Refused:** two different tmux configuration files in the account.
 - **Takes effect:** in a new tmux server, or after `tmux source-file`.
+
+## Service status and Restart service
+
+Show the state of one service, or restart it, with the service manager of the server.
+
+- **Needs:** a platform on a tag of the connection, see {topic:conn.tags}, and a variable `service_name`, see {topic:input.variables}.
+  Without them Audatty names the missing variable and prepares nothing.
+- **Sent:** runs `systemctl`, `rc-service` or `service`, through `sudo` when the account is not root and `sudo` exists.
+- **Check:** the platform describes the saved connection, so after `ssh` to another host or inside a container the command can be wrong.
 
 ## Change a built-in snippet
 

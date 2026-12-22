@@ -167,6 +167,10 @@ The timeout setup and tmux companion are available for Bash.
 The public-key installer takes a reviewed OpenSSH `.pub` file.
 The account setup snippets can change the remote shell or write files under its home directory when executed.
 
+The Generic **Service status** and **Restart service** snippets branch on `platform_service_manager` and take the unit from the operator's `service_name`.
+Both stop with `REQUIRED_SNIPPET_VARIABLE` when either is missing, use `sudo` for a non-root account that has it, and have no `install-type`, so the installation wizard does not offer them.
+The platform rules are recorded in [ADR 0032](../../adr/0032-platform-tags.md).
+
 The sudo Askpass snippet opens an Audatty credential dialog when sudo needs authentication in a supported direct SSH session.
 The helper uses an invisible terminal challenge and falls back to ordinary terminal sudo if the desktop client is unavailable.
 The dialog shows the verified SSH endpoint separately from the user, host, and command reported by the server.

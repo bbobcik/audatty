@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.util.Map;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
@@ -17,6 +18,42 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class ServerSnippetsTest {
     @TempDir Path profile;
+
+    @ParameterizedTest
+    @CsvSource(delimiter = ';', textBlock = """
+            # snippet;        manager; command
+            service-status;   systemd; systemctl status --no-pager 'web server'
+            service-status;   openrc;  rc-service 'web server' status
+            service-status;   upstart; service 'web server' status
+            service-restart;  systemd; systemctl restart 'web server'
+            service-restart;  openrc;  rc-service 'web server' restart
+            service-restart;  sysvinit; service 'web server' restart
+            """)
+    void branchesAServiceSnippetOnTheServiceManager(String id, String manager, String command) throws Exception {
+        var body = renderService(id, Map.of("platform_service_manager", manager, "service_name", "web server"));
+
+        assertThat(body).contains("case '" + manager + "' in").contains("$as_root " + command + " ;;");
+    }
+
+    @ParameterizedTest
+    @CsvSource(textBlock = """
+            service-status,  service_name,             platform_service_manager
+            service-status,  platform_service_manager, service_name
+            service-restart, service_name,             platform_service_manager
+            service-restart, platform_service_manager, service_name
+            """)
+    void stopsAServiceSnippetWhenAVariableIsMissing(String id, String missing, String present) {
+        assertThatThrownBy(() -> renderService(id, Map.of(present, "systemd")))
+                .isInstanceOfSatisfying(SnippetFailure.class,
+                        failure -> assertThat(failure.reason()).isEqualTo("REQUIRED_SNIPPET_VARIABLE"))
+                .hasMessageContaining(missing);
+    }
+
+    private String renderService(String id, Map<String, String> variables) throws Exception {
+        var library = new SnippetLibrary(profile);
+        var context = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(), dotenv -> variables);
+        return ServerSnippets.renderFile(library, library.load(new SnippetLibrary.Key(SnippetShell.GENERIC, id)), null, context);
+    }
 
     @ParameterizedTest
     @ValueSource(strings = {"none", "variables"})

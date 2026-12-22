@@ -1260,7 +1260,9 @@
             "sudo askpass",
             "shell timeout",
             "tmux",
-            "readline"
+            "readline",
+            "restart service",
+            "service status"
           ],
           "surfaces": []
         },

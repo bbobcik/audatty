@@ -3,6 +3,7 @@ import fcntl
 import os
 from pathlib import Path
 import pty
+import shutil
 import struct
 import subprocess
 import sys
@@ -156,6 +157,33 @@ def verify_tmux(drafts, shell, env, home):
             assert f'set -g default-terminal "{term}"' in settings
 
 
+def verify_services(drafts, shell, env, home):
+    stubs = home / "service-tools"
+    stubs.mkdir()
+    scripts = {"id": """printf '%s\\n' "$TEST_UID\"""", "sudo": 'echo sudo\nexec "$@"'}
+    for tool in ("systemctl", "rc-service", "service"):
+        scripts[tool] = f"""printf '%s\\n' {tool} "$@\""""
+    for name, script in scripts.items():
+        (stubs / name).write_text("#!/bin/sh\n" + script + "\n")
+        (stubs / name).chmod(0o700)
+    for name in ("sh", shell):
+        (stubs / name).symlink_to(shutil.which(name, path=env["PATH"]))
+    status = {"systemd": ["systemctl", "status", "--no-pager", "web server"],
+              "openrc": ["rc-service", "web server", "status"]}
+    restart = {"systemd": ["systemctl", "restart", "web server"],
+               "openrc": ["rc-service", "web server", "restart"]}
+    for manager in ("systemd", "openrc", "upstart", "sysvinit"):
+        for action, commands in (("status", status), ("restart", restart)):
+            command = commands.get(manager, ["service", "web server", action])
+            preset = f"service-{action}-{manager}"
+            for uid, expected in (("1000", ["sudo", *command]), ("0", command)):
+                output = install(drafts, shell, preset, {**env, "PATH": str(stubs), "TEST_UID": uid})
+                assert output.splitlines() == expected, (preset, uid, output)
+    (stubs / "sudo").unlink()
+    output = install(drafts, shell, "service-restart-systemd", {**env, "PATH": str(stubs), "TEST_UID": "1000"})
+    assert output.splitlines() == restart["systemd"], output
+
+
 if __name__ == "__main__":
     drafts, shell = Path(sys.argv[1]).resolve(), sys.argv[2]
     with tempfile.TemporaryDirectory() as tmp:
@@ -165,4 +193,6 @@ if __name__ == "__main__":
         assert install(drafts, shell, "transport", env) == (drafts / "transport.expected").read_text()
         verify_readline(drafts, shell, env, home)
         verify_tmux(drafts, shell, env, home)
-        print(f"{shell}: transport, file preservation, Readline bindings, tmux settings and live Ctrl+Right passed")
+        verify_services(drafts, shell, env, home)
+        print(f"{shell}: transport, file preservation, Readline bindings, tmux settings, live Ctrl+Right "
+              "and service commands passed")

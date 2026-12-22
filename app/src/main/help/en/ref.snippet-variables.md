@@ -97,7 +97,7 @@ Each line is `name=value`, a comment that starts with `#`, or empty.
 
 ## Where expressions work
 
-Expressions are replaced in a local snippet whose header contains `#~# template-type: variables`, and in the built-in snippets that have a type of their own.
+Expressions are replaced in a local snippet whose header contains `#~# template-type: variables`, and in the built-in snippets that have a template type, such as **Service status**.
 In a snippet without a template type, the text stays as it is.
 
 The header of a local snippet with the file name `my-snippet.sh` looks like this.

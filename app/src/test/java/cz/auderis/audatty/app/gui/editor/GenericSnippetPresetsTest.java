@@ -76,6 +76,15 @@ class GenericSnippetPresetsTest {
             Files.writeString(directory.resolve(id + ".draft"), render(library, id));
         }
         Files.writeString(directory.resolve("transport.expected"), LABEL + "\n" + SnippetShell.GENERIC.quote(LABEL) + "\ngeneric\none two\nthree four\n");
+        for (String manager : new String[] {"systemd", "openrc", "upstart", "sysvinit"}) {
+            var platform = new ServerSnippets.Context(ShellTimeoutSettings.defaults(), Map.of(),
+                    values -> Map.of("platform_service_manager", manager, "service_name", "web server"));
+            for (String id : new String[] {"service-status", "service-restart"}) {
+                var template = library.load(new SnippetLibrary.Key(SnippetShell.GENERIC, id));
+                Files.writeString(directory.resolve(id + "-" + manager + ".draft"),
+                        ServerSnippets.render(library, template, null, platform));
+            }
+        }
     }
 
     private static String render(SnippetLibrary library, String id) throws Exception {
