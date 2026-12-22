@@ -58,35 +58,53 @@ public record OrganizationSettings(
                 .thenComparingInt(TagRank::distance);
     }
 
+    /**
+     * How one matching tag reaches a connection.
+     *
+     * @param distance 0 for a tag on the connection, 1 for the closest group, and so on outwards
+     * @param depth 0 for the assigned tag, 1 for its parent tag, and so on upwards
+     */
+    private record TagPath(int distance, int depth) {
+        private static final Comparator<TagPath> BY_PLACE =
+                Comparator.comparingInt(TagPath::distance).thenComparingInt(TagPath::depth);
+    }
+
     List<String> rankedProfileTags(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
-        return profileTagRanks(profile, rootToParent).entrySet().stream()
+        return bestTagRanks(profile, rootToParent,
+                path -> new TagRank(path.distance() == 0 && path.depth() == 0, path.distance() + path.depth()),
+                TagRank.ORDER).entrySet().stream()
                 .sorted(Map.Entry.<String, TagRank>comparingByValue(TagRank.ORDER).thenComparing(Map.Entry.comparingByKey()))
                 .map(Map.Entry::getKey).toList();
     }
 
     /**
-     * The platform of a saved connection, from the best ranked matching tags that state one.
+     * The platform of a saved connection, from the best placed matching tags that state one.
+     * A tag and its parents assigned to the connection come before anything from a group, and the same holds for a closer
+     * group before a farther one.
      * Unlike other tag settings, the tag ID never decides between tags of equal rank, because it is random.
      */
     public PlatformChoice platform(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
         if (profile == null) return PlatformChoice.none();
-        var ranks = profileTagRanks(profile, rootToParent);
+        var ranks = bestTagRanks(profile, rootToParent, Function.identity(), TagPath.BY_PLACE);
         var stating = tags.stream().filter(tag -> tag.platform() != null && ranks.containsKey(tag.id())).toList();
-        var best = stating.stream().map(tag -> ranks.get(tag.id())).min(TagRank.ORDER);
+        var best = stating.stream().map(tag -> ranks.get(tag.id())).min(TagPath.BY_PLACE);
         if (best.isEmpty()) return PlatformChoice.none();
         return PlatformChoice.among(stating.stream().filter(tag -> ranks.get(tag.id()).equals(best.get())).toList());
     }
 
-    private Map<String, TagRank> profileTagRanks(ProfileIdentity profile, List<GroupIdentity> rootToParent) {
-        var candidates = new HashMap<String, TagRank>();
+    /** Every tag that matches the connection, with the best rank of the ways it does so. */
+    private <R> Map<String, R> bestTagRanks(ProfileIdentity profile, List<GroupIdentity> rootToParent,
+                                            Function<TagPath, R> rank, Comparator<R> order) {
+        var candidates = new HashMap<String, R>();
         var parents = views.tagParents();
         for (var membership : membershipIndex().effectiveProfileTags(profile, rootToParent)) {
             int distance = membership.explicit() ? 0 : membership.inheritedFrom().stream()
                     .mapToInt(group -> rootToParent.size() - rootToParent.indexOf(group)).min().orElseThrow();
             var visited = new HashSet<String>();
+            int depth = 0;
             for (String tag = membership.tagId(); tag != null && visited.add(tag); tag = parents.get(tag)) {
-                var rank = new TagRank(membership.explicit() && distance == 0, distance++);
-                candidates.merge(tag, rank, (first, next) -> TagRank.ORDER.compare(first, next) <= 0 ? first : next);
+                candidates.merge(tag, rank.apply(new TagPath(distance, depth++)),
+                        (first, next) -> order.compare(first, next) <= 0 ? first : next);
             }
         }
         return candidates;
