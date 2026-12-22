@@ -30,6 +30,7 @@ An empty value also wins at its place.
 
 Write `@@{name}@@` to insert a value, or `@@{name:-default}@@` to use a default when it is empty.
 Audatty quotes the value for the shell, so write the expression without quotes around it.
+To insert a value without quotes, such as a command with arguments, write `@@{name@R}@@` and see {topic:ref.snippet-variables}.
 
 Built-in values start with `audatty_`, for example `audatty_host` and `audatty_username`.
 {topic:ref.snippet-variables} lists them all, with every expression.

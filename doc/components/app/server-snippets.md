@@ -137,7 +137,7 @@ Connection-specific built-ins depend on the saved profile, verified SSH binding,
 The `audatty_` prefix is reserved.
 
 Place expressions as whole unquoted data operands.
-Audatty quotes their results for the selected shell.
+Audatty quotes their results for the selected shell, except for `@R`.
 Generic snippets quote values for the inner sh interpreter and set `audatty_shell` to `generic`.
 
 | Expression | Result |
@@ -149,7 +149,12 @@ Generic snippets quote values for the inner sh interpreter and set `audatty_shel
 | `@@{name:?}@@` | Require a nonempty value |
 | `@@{name@U}@@`, `@@{name@u}@@`, `@@{name@L}@@` | Uppercase all, uppercase the first character, or lowercase all |
 | `@@{name@Q}@@` | The selected shell's literal representation of the value, passed as data |
+| `@@{name@R}@@` | The value without quotes, interpreted by the shell; requires a defined value |
 | `\@@{name}@@` | Literal `@@{name}@@` |
+
+`@R` accepts `-default`, `:-default`, `?` and `:?` after it, and no case or `@Q` operator.
+It is rejected for `audatty_` variables, because connection names, hosts and accounts can come from imported sources.
+A raw value is code, so separators, substitutions and redirects in it take effect, see [ADR 0031](../../adr/0031-raw-snippet-values.md).
 
 ## Built-ins
 

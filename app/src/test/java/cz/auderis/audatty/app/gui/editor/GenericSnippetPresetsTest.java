@@ -19,8 +19,9 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class GenericSnippetPresetsTest {
     private static final String LABEL = "operator's \\\\path\\ ! $HOME $(echo wrong)";
+    private static final String WORDS = "'one two' three\\ four";
     private static final ServerSnippets.Context CONTEXT = new ServerSnippets.Context(
-            ShellTimeoutSettings.defaults(), Map.of(), values -> Map.of("label", LABEL));
+            ShellTimeoutSettings.defaults(), Map.of(), values -> Map.of("label", LABEL, "words", WORDS));
 
     @TempDir Path directory;
 
@@ -68,13 +69,13 @@ class GenericSnippetPresetsTest {
                 #~# name: Variable transport
                 #~# description: Check expression quoting through the login shell.
                 #~# template-type: variables
-                printf '%s\\n' @@{label}@@ @@{label@Q}@@ @@{audatty_shell}@@
+                printf '%s\\n' @@{label}@@ @@{label@Q}@@ @@{audatty_shell}@@ @@{words@R}@@
                 """);
         var library = new SnippetLibrary(profile);
         for (String id : new String[] {"readline-editing", "tmux-session-defaults", "transport"}) {
             Files.writeString(directory.resolve(id + ".draft"), render(library, id));
         }
-        Files.writeString(directory.resolve("transport.expected"), LABEL + "\n" + SnippetShell.GENERIC.quote(LABEL) + "\ngeneric\n");
+        Files.writeString(directory.resolve("transport.expected"), LABEL + "\n" + SnippetShell.GENERIC.quote(LABEL) + "\ngeneric\none two\nthree four\n");
     }
 
     private static String render(SnippetLibrary library, String id) throws Exception {

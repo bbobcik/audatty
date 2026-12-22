@@ -15,6 +15,9 @@ public final class SnippetExpressions {
 
     private SnippetExpressions() {}
 
+    /** A raw result is inserted as written; every other result is quoted for the shell. */
+    private record Expansion(String text, boolean raw) {}
+
     public static String render(String source, Path path, SnippetShell shell, Map<String, String> values,
                                 Set<String> builtInNames, Map<String, String> privateFields) throws SnippetFailure {
         var output = new StringBuilder(source.length());
@@ -36,7 +39,8 @@ public final class SnippetExpressions {
                 output.append(source, start + 1, cursor);
             } else {
                 var expression = source.substring(markers.end(), end);
-                output.append(shell.quote(expand(expression, source, path, start, shell, values, builtInNames)));
+                var expansion = expand(expression, source, path, start, shell, values, builtInNames);
+                output.append(expansion.raw() ? expansion.text() : shell.quote(expansion.text()));
             }
         }
         return output.append(source, cursor, source.length()).toString();
@@ -59,8 +63,8 @@ public final class SnippetExpressions {
         return value.codePoints().noneMatch(code -> Character.isISOControl(code) || code == 0x2028 || code == 0x2029);
     }
 
-    private static String expand(String expression, String source, Path path, int start, SnippetShell shell,
-                                 Map<String, String> values, Set<String> builtInNames) throws SnippetFailure {
+    private static Expansion expand(String expression, String source, Path path, int start, SnippetShell shell,
+                                    Map<String, String> values, Set<String> builtInNames) throws SnippetFailure {
         var key = NAME.matcher(expression);
         if (expression.contains("@@{") || !key.lookingAt() || !validValue(expression)) {
             throw invalid(source, path, start, "Use a variable name and a supported single-line operator.");
@@ -74,20 +78,33 @@ public final class SnippetExpressions {
         String data = value == null ? "" : value;
         if (!validValue(data)) throw invalid(source, path, start, "Use a single-line value without control characters.");
         boolean empty = value == null || value.isEmpty();
-        if (suffix.startsWith(":-")) return empty ? suffix.substring(2) : value;
-        if (suffix.startsWith("-")) return value == null ? suffix.substring(1) : value;
-        if ((suffix.equals("?") && value == null) || (suffix.equals(":?") && empty)) {
+        boolean raw = suffix.startsWith("@R");
+        if (raw) {
+            // Connection names, hosts and accounts can come from imported sources, so they stay data.
+            if (name.startsWith(BUILT_IN_PREFIX)) {
+                throw new SnippetFailure("RAW_BUILT_IN_VARIABLE", path, line(source, start),
+                        "Remove @R from the built-in variable " + displayName(name) + " and review again.");
+            }
+            suffix = suffix.substring(2);
+        }
+        if (suffix.startsWith(":-")) return new Expansion(empty ? suffix.substring(2) : value, raw);
+        if (suffix.startsWith("-")) return new Expansion(value == null ? suffix.substring(1) : value, raw);
+        if (raw && !Set.of("", "?", ":?").contains(suffix)) {
+            throw invalid(source, path, start, "Use only a default or required-value operator after @R.");
+        }
+        // A raw value that silently disappears can change which command runs, so it must be set.
+        if (((raw || suffix.equals("?")) && value == null) || (suffix.equals(":?") && empty)) {
             throw new SnippetFailure("REQUIRED_SNIPPET_VARIABLE", path, line(source, start),
                     "Set the required variable " + displayName(name) + " in the snippet's configuration and review again.");
         }
-        return switch (suffix) {
+        return new Expansion(switch (suffix) {
             case "", "?", ":?" -> data;
             case "@U" -> data.toUpperCase(Locale.ROOT);
             case "@L" -> data.toLowerCase(Locale.ROOT);
             case "@u" -> upperFirst(data);
             case "@Q" -> value == null ? "" : shell.quote(data);
             default -> throw invalid(source, path, start, "Use a supported default, required-value, or transformation operator.");
-        };
+        }, raw);
     }
 
     private static String upperFirst(String value) {

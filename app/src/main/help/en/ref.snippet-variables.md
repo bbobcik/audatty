@@ -33,9 +33,28 @@ A template with an unknown `audatty_` name is rejected.
 | `@@{name@L}@@` | The value in small letters |
 | `@@{name@u}@@` | The value with a capital first letter |
 | `@@{name@Q}@@` | The value with its shell quotes kept as part of the text |
+| `@@{name@R}@@` | The value without quotes, see below |
 
-Audatty quotes every result for the shell, so write no quotes around an expression.
+Audatty quotes every result for the shell, except with `@R`, so write no quotes around an expression.
 To keep an expression as text, write a backslash before it.
+
+## Values without quotes
+
+Use `@R` when the value has to act as part of the command, such as a command with arguments, a list of options or a path with `~` or `*`.
+With `tool` set to `apt-get install`, `@@{tool}@@ nginx` gives `'apt-get install' nginx`, which fails, and `@@{tool@R}@@ nginx` gives `apt-get install nginx`.
+
+| Expression | Variable is not set | Variable is empty |
+|---|---|---|
+| `@@{name@R}@@` | Stops with a message | Nothing |
+| `@@{name@R?}@@` | Stops with a message | Nothing |
+| `@@{name@R:?}@@` | Stops with a message | Stops with a message |
+| `@@{name@R:-text}@@` | `text` without quotes | `text` without quotes |
+| `@@{name@R-text}@@` | `text` without quotes | Nothing |
+
+`@R` does not combine with `@U`, `@L`, `@u` or `@Q`, and it is not allowed for `audatty_` variables.
+
+A value without quotes runs as code, so a `;` or `$(…)` in it takes effect.
+Read the complete command before you send it, and use `@R` only where you know the value.
 
 ## Your own variables
 
