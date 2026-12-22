@@ -22,11 +22,16 @@ public final class NamedForwarding {
     enum State { STARTING, READY, DISABLED, STOPPING, FAILED }
 
     record Key(String profile, SshPortForwardingRule rule) {
-        @Override public String toString() {
-            return profile + " • " + rule.name() + " (" + rule.kind() + " " + rule.bindHost() + ":" + rule.bindPort() + ")";
+        /** Text shown to the user; the profile key is identity only and never displayed. */
+        String label(String profileName) {
+            return profileName + " • " + rule.name() + " (" + rule.kind() + " " + rule.bindHost() + ":" + rule.bindPort() + ")";
         }
     }
-    record Status(Key key, State state, String reason, java.util.UUID attempt) {}
+    record Status(Key key, String profileName, State state, String reason, java.util.UUID attempt) {
+        String label() {
+            return key.label(profileName);
+        }
+    }
 
     private static final int MAX_TUNNELS = 24;
     private final LinkedHashMap<Key, Running> entries = new LinkedHashMap<>();
@@ -42,6 +47,7 @@ public final class NamedForwarding {
     }
 
     private static final class Running {
+        final String profileName;
         final Object gate = new Object();
         final CompletableFuture<Void> stopped = new CompletableFuture<>();
         final java.util.UUID attempt = java.util.UUID.randomUUID();
@@ -50,6 +56,10 @@ public final class NamedForwarding {
         String reason = "";
         Thread worker;
         boolean stop;
+
+        Running(String profileName) {
+            this.profileName = profileName;
+        }
 
         void requestStop() {
             synchronized (gate) {
@@ -62,7 +72,7 @@ public final class NamedForwarding {
         }
     }
 
-    boolean start(Key key, SshConnectionParameters parameters, BooleanSupplier current) {
+    boolean start(Key key, String profileName, SshConnectionParameters parameters, BooleanSupplier current) {
         Running existing = entries.get(key);
         if (closed || (existing != null && existing.state != State.FAILED) || !current.getAsBoolean()) {
             return false;
@@ -71,7 +81,7 @@ public final class NamedForwarding {
         if (entries.size() >= MAX_TUNNELS) {
             return false;
         }
-        Running task = new Running();
+        Running task = new Running(profileName);
         entries.put(key, task);
         task.worker = Thread.ofVirtual().unstarted(() -> run(key, parameters, task));
         task.worker.start();
@@ -141,7 +151,7 @@ public final class NamedForwarding {
         return entries.entrySet().stream().map(entry -> {
             var task = entry.getValue();
             State state = task.state == State.READY && !listenerEnabled(task.lease) ? State.DISABLED : task.state;
-            return new Status(entry.getKey(), state, task.reason, task.attempt);
+            return new Status(entry.getKey(), task.profileName, state, task.reason, task.attempt);
         }).toList();
     }
 

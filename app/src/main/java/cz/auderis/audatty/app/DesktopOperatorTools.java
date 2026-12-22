@@ -259,7 +259,7 @@ final class DesktopOperatorTools {
     void showNamedTunnels(JFrame frame) {
         var server = desktop.selectedUserObject().flatMap(desktop::profileFor).orElse(null);
         if (server == null) {
-            NamedForwardingDialog.show(frame, namedForwarding, "", "", List.of(), Optional::empty, () -> false);
+            NamedForwardingDialog.show(frame, namedForwarding, "", "", "", List.of(), Optional::empty, () -> false);
             return;
         }
         var reviewed = server.profile();
@@ -267,9 +267,33 @@ final class DesktopOperatorTools {
                 .map(rule -> new cz.auderis.audatty.ssh.SshPortForwardingRule(rule.name(), SessionConnectionParameters.forwardingKind(rule.kind()),
                         rule.enabled(), rule.bindHost(), rule.bindPort(), rule.targetHost(), rule.targetPort())).toList();
         BooleanSupplier current = () -> desktop.acceptsSessions() && desktop.findNode(server) != null && server.profile() == reviewed;
-        NamedForwardingDialog.show(frame, namedForwarding, desktop.connectionKey(server).externalForm(),
-                reviewed.username() + "@" + reviewed.host() + ":" + reviewed.port(), rules,
+        var identity = profileIdentity(server);
+        NamedForwardingDialog.show(frame, namedForwarding, identity.key(),
+                NamedForwardingDialog.profileLabel(identity, savedProfileIdentities(server)), identity.destination(), rules,
                 () -> desktop.parameters(frame, server, current), current);
+    }
+
+    private List<NamedForwardingDialog.ProfileIdentity> savedProfileIdentities(ServerNode selected) {
+        var node = desktop.findNode(selected);
+        if (node == null || !(node.getRoot() instanceof DefaultMutableTreeNode root)) {
+            return List.of();
+        }
+        return java.util.Collections.list(root.preorderEnumeration()).stream()
+                .map(value -> ((DefaultMutableTreeNode) value).getUserObject())
+                .filter(value -> value instanceof ServerNode server && !server.isTemporary())
+                .map(value -> profileIdentity((ServerNode) value))
+                .toList();
+    }
+
+    private NamedForwardingDialog.ProfileIdentity profileIdentity(ServerNode server) {
+        var profile = server.profile();
+        var node = desktop.findNode(server);
+        // The group path, without the invisible root and the profile itself.
+        String group = node == null ? "" : java.util.Arrays.stream(node.getPath())
+                .skip(1).limit(Math.max(0, node.getLevel() - 1L))
+                .map(Object::toString).collect(java.util.stream.Collectors.joining(" / "));
+        return new NamedForwardingDialog.ProfileIdentity(desktop.connectionKey(server).externalForm(), profile.name(), group,
+                profile.username() + "@" + profile.host() + ":" + profile.port());
     }
 
     static void showSessionDialog(ActiveSessionNode session, JDialog dialog) {

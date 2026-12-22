@@ -17,6 +17,9 @@ Use a named tunnel to:
 
 Choose {menu:tunnels.named}.
 
+Each rule and tunnel starts with the profile name.
+When two profiles share a name, the group or address is added.
+
 ## Controls
 
 | Control | What it does |

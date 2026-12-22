@@ -29,6 +29,7 @@ import java.net.URI;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /** Starts reviewed forwarding rules independently of terminal sessions. */
@@ -36,13 +37,47 @@ import java.util.function.Supplier;
 public final class NamedForwardingDialog {
     private NamedForwardingDialog() {}
 
-    public static void show(JFrame owner, NamedForwarding manager, String profile, String destination,
+    /** What tells a saved profile apart from others that carry the same name. */
+    public record ProfileIdentity(String key, String name, String group, String destination) {}
+
+    /** The profile name, qualified by group or address only when another profile shares it. */
+    public static String profileLabel(ProfileIdentity profile, List<ProfileIdentity> saved) {
+        var namesakes = saved.stream()
+                .filter(other -> other.name().equals(profile.name()) && !other.key().equals(profile.key())).toList();
+        if (namesakes.isEmpty()) {
+            return profile.name();
+        }
+        List<Function<ProfileIdentity, String>> qualifiers = List.of(ProfileIdentity::group, ProfileIdentity::destination,
+                value -> value.group() + ", " + value.destination());
+        for (var qualifier : qualifiers) {
+            String own = qualifier.apply(profile);
+            if (!own.isBlank() && namesakes.stream().noneMatch(other -> qualifier.apply(other).equals(own))) {
+                return profile.name() + " [" + own + "]";
+            }
+        }
+        // Nothing visible differs, so number the namesakes in saved order.
+        var keys = saved.stream().filter(other -> other.name().equals(profile.name()))
+                .map(ProfileIdentity::key).distinct().toList();
+        return profile.name() + " [" + profile.destination() + " #" + (keys.indexOf(profile.key()) + 1) + "]";
+    }
+
+    public static void show(JFrame owner, NamedForwarding manager, String profile, String profileName, String destination,
                      List<SshPortForwardingRule> candidates, Supplier<Optional<SshConnectionParameters>> resolve,
                      BooleanSupplier current) {
         var dialog = new JDialog(owner, "Named Tunnels", false);
         var keys = candidates.stream().filter(SshPortForwardingRule::enabled)
                 .map(rule -> new NamedForwarding.Key(profile, rule)).toArray(NamedForwarding.Key[]::new);
         var rules = new JComboBox<>(keys);
+        rules.setRenderer((view, key, index, selected, focus) -> {
+            var label = new JLabel(key == null ? " " : key.label(profileName));
+            label.putClientProperty("html.disable", true);
+            label.setOpaque(selected);
+            if (selected) {
+                label.setBackground(view.getSelectionBackground());
+                label.setForeground(view.getSelectionForeground());
+            }
+            return label;
+        });
         var start = new JButton("Review and Start");
         var stop = new JButton("Stop Selected");
         var browse = new JButton("Open Web Endpoint…");
@@ -52,7 +87,7 @@ public final class NamedForwardingDialog {
         var listModel = new DefaultListModel<NamedForwarding.Status>();
         var list = new JList<>(listModel);
         list.setCellRenderer((view, item, index, selected, focus) -> {
-            var label = new JLabel(item.key() + " — " + item.state() + (item.reason().isBlank() ? "" : " — " + item.reason()));
+            var label = new JLabel(item.label() + " — " + item.state() + (item.reason().isBlank() ? "" : " — " + item.reason()));
             label.putClientProperty("html.disable", true);
             label.setOpaque(selected);
             if (selected) {
@@ -73,10 +108,10 @@ public final class NamedForwardingDialog {
             var rule = key.rule();
             var target = rule.targetHost().isBlank() ? "SOCKS endpoint" : rule.targetHost() + ":" + rule.targetPort();
             Object[] choices = { "Start", "Cancel" };
-            if (ResizableOptionPane.showOptionDialog(dialog, destination + "\n" + key + "\nTarget " + target,
+            if (ResizableOptionPane.showOptionDialog(dialog, destination + "\n" + key.label(profileName) + "\nTarget " + target,
                     "Review Tunnel", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[1]) == 0) {
                 resolve.get().ifPresent(parameters -> {
-                    boolean started = manager.start(key, parameters, current);
+                    boolean started = manager.start(key, profileName, parameters, current);
                     status.setText(started ? "Connecting…" : "Tunnel already active or target changed.");
                 });
             }
@@ -84,7 +119,7 @@ public final class NamedForwardingDialog {
         stop.addActionListener(event -> {
             var selected = list.getSelectedValue();
             if (selected != null && ResizableOptionPane.confirm(dialog,
-                    "Stop this tunnel?\nConnections through it are closed.\n" + selected.key(),
+                    "Stop this tunnel?\nConnections through it are closed.\n" + selected.label(),
                     "Stop Tunnel", "Stop Tunnel", JOptionPane.WARNING_MESSAGE)) {
                 manager.stop(selected.key());
             }
@@ -99,7 +134,7 @@ public final class NamedForwardingDialog {
                 return;
             }
             Object[] choices = { "Open HTTPS", "Open HTTP", "Cancel" };
-            var endpoint = new JLabel(selected.key().toString());
+            var endpoint = new JLabel(selected.label());
             endpoint.putClientProperty("html.disable", true);
             int choice = ResizableOptionPane.showOptionDialog(dialog, new Object[]{endpoint, "Open this local web endpoint in the browser?"},
                     "Review Web Endpoint", JOptionPane.DEFAULT_OPTION, JOptionPane.PLAIN_MESSAGE, null, choices, choices[2]);
