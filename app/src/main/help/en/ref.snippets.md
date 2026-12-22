@@ -116,14 +116,19 @@ It also allows passthrough and selects a 256-color terminal type where the serve
 - **Refused:** two different tmux configuration files in the account.
 - **Takes effect:** in a new tmux server, or after `tmux source-file`.
 
-## Service status and Restart service
+## Service status
 
-Show the state of one service, or restart it, with the service manager of the server.
+Shows the state of one service, with the service manager of the server.
 
 - **Needs:** a platform on a tag of the connection, see {topic:conn.tags}, and a variable `service_name`, see {topic:input.variables}.
   Without them Audatty names the missing variable and prepares nothing.
 - **Sent:** runs `systemctl`, `rc-service` or `service`, through `sudo` when the account is not root and `sudo` exists.
 - **Check:** the platform describes the saved connection, so after `ssh` to another host or inside a container the command can be wrong.
+
+## Restart service
+
+Restarts one service.
+It needs the same platform and `service_name`, runs through the same commands and calls for the same check as **Service status**.
 
 ## Change a built-in snippet
 
