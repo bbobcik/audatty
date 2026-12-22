@@ -37,7 +37,7 @@ Unlike the built-in variables, you can set your own value for each of them.
 | `platform_pkg` | The package manager |
 | `platform_pkg_install` | The command that installs packages, for use with `@R` |
 | `platform_pkg_refresh` | The command that refreshes the package lists, for use with `@R` |
-| `platform_admin_group` | The group whose members may use `sudo` |
+| `platform_admin_group` | The group whose members may use `sudo`, not set on SUSE, Alpine and Arch |
 | `platform_auth_log` | The sign-in log file |
 | `platform_syslog` | The general system log file |
 | `platform_ca_dir` | The folder for additional CA certificates |

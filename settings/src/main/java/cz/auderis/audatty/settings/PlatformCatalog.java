@@ -128,7 +128,7 @@ public final class PlatformCatalog {
     }
 
     // Each platform states all of its values, and nothing is looked up in another platform.
-    // The values are not yet verified on the releases, see the platform tags specification.
+    // doc/components/settings/platforms.md records which release each value was verified on, and how.
 
     private static List<Release> debian() {
         var current = map(
@@ -182,7 +182,7 @@ public final class PlatformCatalog {
                 "service_manager", "systemd", "service_ctl", "systemctl", "ssh_unit", "sshd", "cron_unit", "crond",
                 "firewall_unit", "firewalld", "time_unit", "chronyd", "pkg", "dnf", "pkg_install", "dnf install",
                 "pkg_refresh", "dnf makecache", "admin_group", "wheel", "ca_dir", "/etc/pki/ca-trust/source/anchors",
-                "ca_bundle", "/etc/pki/tls/certs/ca-bundle.crt", "ca_update", "update-ca-trust");
+                "ca_bundle", "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem", "ca_update", "update-ca-trust");
         return releases(
                 old(current, "40", "41", "42"),
                 supported(current, "43", "44", "45"));
@@ -208,7 +208,7 @@ public final class PlatformCatalog {
     private static List<Release> alpine() {
         var current = map(
                 "service_manager", "openrc", "service_ctl", "rc-service", "ssh_unit", "sshd", "cron_unit", "crond",
-                "pkg", "apk", "pkg_install", "apk add", "pkg_refresh", "apk update", "admin_group", "wheel",
+                "pkg", "apk", "pkg_install", "apk add", "pkg_refresh", "apk update",
                 "ca_dir", "/usr/local/share/ca-certificates", "ca_bundle", "/etc/ssl/certs/ca-certificates.crt",
                 "ca_update", "update-ca-certificates", "auth_log", "/var/log/messages", "syslog", "/var/log/messages");
         return releases(
@@ -219,7 +219,7 @@ public final class PlatformCatalog {
     private static List<Release> arch() {
         var current = map(
                 "service_manager", "systemd", "service_ctl", "systemctl", "ssh_unit", "sshd", "cron_unit", "cronie",
-                "time_unit", "systemd-timesyncd", "pkg", "pacman", "pkg_install", "pacman -S", "admin_group", "wheel",
+                "time_unit", "systemd-timesyncd", "pkg", "pacman", "pkg_install", "pacman -S",
                 "ca_dir", "/etc/ca-certificates/trust-source/anchors",
                 "ca_bundle", "/etc/ssl/certs/ca-certificates.crt", "ca_update", "update-ca-trust");
         return List.of(new Release(null, true, current));

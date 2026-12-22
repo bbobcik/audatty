@@ -52,6 +52,13 @@ class PlatformCatalogTest {
             alpine,     3.20,       pkg_install,      apk add
             arch,       NONE,       cron_unit,        cronie
             arch,       NONE,       pkg_refresh,      UNSET
+            arch,       NONE,       admin_group,      UNSET
+            alpine,     NONE,       admin_group,      UNSET
+            alpine,     3.20,       admin_group,      UNSET
+            rhel,       9,          admin_group,      wheel
+            rhel,       9,          ca_bundle,        /etc/pki/tls/certs/ca-bundle.crt
+            fedora,     45,         ca_bundle,        /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
+            fedora,     NONE,       ca_bundle,        /etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem
             """)
     void suppliesTheValuesOfAReleaseOrThoseThatSupportedReleasesShare(String id, String version, String variable,
                                                                       String value) {
